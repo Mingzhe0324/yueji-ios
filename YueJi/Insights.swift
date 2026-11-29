@@ -320,7 +320,7 @@ enum SpendingAlerts {
         var spentByCategory: [String: Int] = [:], usualByCategory: [String: Int] = [:]
         var history: [String: [Int]] = [:]
         var candidates: [Expense] = []
-        for entry in ledger.expenses where entry.tripID == nil && entry.date >= earliest && entry.date < periodEnd {
+        for entry in ledger.expenses where entry.countsTowardDailyBudget && entry.date >= earliest && entry.date < periodEnd {
             let personal = entry.personalSpending
             let oneOff = entry.recurringKey == nil && entry.renewalOf == nil
             if entry.date >= current.start {

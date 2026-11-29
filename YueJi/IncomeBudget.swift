@@ -517,7 +517,7 @@ extension Ledger {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = .current
         let current = monthKey(now)
-        let spending = expenses.filter { $0.tripID == nil }.reduce(into: [String: Int]()) {
+        let spending = expenses.filter { $0.countsTowardDailyBudget }.reduce(into: [String: Int]()) {
             $0[monthKey($1.date), default: 0] += $1.personalSpending
         }
         return (1...12).compactMap { month in

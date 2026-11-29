@@ -728,7 +728,9 @@ struct DashboardView: View {
     @State private var budgetAlertBeat = 0
     private var entries: [Expense] { summary.entries }
     private var personal: Int { summary.personal }
-    private var budgetSpent: Int { entries.filter { $0.tripID == nil }.reduce(0) { $0 + $1.personalSpending } }
+    private var budgetSpent: Int { entries.filter { $0.countsTowardDailyBudget }.reduce(0) { $0 + $1.personalSpending } }
+    private var outsideBudget: Int { entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }.reduce(0) { $0 + $1.personalSpending } }
+    private var travelSpent: Int { entries.filter { $0.tripID != nil }.reduce(0) { $0 + $1.personalSpending } }
     private var monthBudget: MonthlyBudget { model.ledger.monthlyBudget(monthKey(month)) }
     /// Base monthly budget plus the income the person added to this month.
     private var budget: Int { monthBudget.total }
@@ -1127,8 +1129,13 @@ struct DashboardView: View {
             }
             .foregroundStyle(IncomeStyle.tint)
             .accessibilityIdentifier("overview.recordIncome")
-            if personal != budgetSpent {
-                LabeledContent(tr("旅行消费 · 独立预算", "Travel · separate budget", "Perjalanan · bajet berasingan"), value: amountText(personal - budgetSpent))
+            if outsideBudget > 0 {
+                NavigationLink { LedgerStoryEntries(entries: entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }) } label: {
+                    LabeledContent(tr("预算外支出", "Outside budget", "Belanja luar bajet"), value: amountText(outsideBudget))
+                }
+            }
+            if travelSpent > 0 {
+                LabeledContent(tr("旅行消费 · 独立预算", "Travel · separate budget", "Perjalanan · bajet berasingan"), value: amountText(travelSpent))
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if summary.reimbursementClaimed > 0 {
@@ -1767,6 +1774,10 @@ struct ExpenseRow: View {
                         .accessibilityIdentifier("transaction.items.preview")
                 }
                 Text(entry.categorySummary + " · " + (timeOnly ? entry.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: AppLanguage.localeID))) : dateLabel(entry.date))).font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if entry.tripID == nil && entry.excludedFromBudget == true {
+                    Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 if let accountID = entry.bankAccountID,
                    let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
                     Label(account.name, systemImage: MalaysianBanks.walletsAndPayments.contains(account.institution ?? "") && account.institution != "TNG Card" ? "wallet.pass.fill" : "creditcard")
@@ -2593,6 +2604,10 @@ private struct ExpenseDetailHero: View {
             }
             Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+            if entry.tripID == nil && entry.excludedFromBudget == true {
+                Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(.secondary)
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
             // Visual-only interpolation cannot change the List row's height or
@@ -2678,6 +2693,7 @@ private struct ExpenseDeletionConfirmation: ViewModifier {
 }
 
 struct ExpenseEditorSnapshot: Codable, Equatable {
+    var excludedFromBudget: Bool? = nil
     var text: [String]
     var flags: [Bool]
     var date: Date
@@ -2882,6 +2898,7 @@ struct ExpenseEditor: View {
     @State private var deleting: Expense?
     @State private var name = ""
     @State private var entryDescription = ""
+    @State private var excludedFromBudget = false
     @State private var manualCategory = false
     @State private var place: ExpensePlace?
     @State private var bankAccountID: String?
@@ -2931,7 +2948,7 @@ struct ExpenseEditor: View {
     @State private var resumedDraft = false
     @State private var draftFinished = false
     private var snapshot: ExpenseEditorSnapshot {
-        ExpenseEditorSnapshot(text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
+        ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
                               date: date, items: itemDrafts, people: people, place: place, tripID: tripID, bankAccountID: bankAccountID)
     }
@@ -3013,6 +3030,14 @@ struct ExpenseEditor: View {
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
                 }
                 suggestedTripSection
+                if tripID == nil {
+                    Section {
+                        Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
+                            .accessibilityIdentifier("transaction.excludeBudget")
+                    } footer: {
+                        if excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                    }
+                }
                 if screenshotImport {
                     Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
                         ForEach(model.ledger.expenses.filter { screenshotMatches.contains("expense:" + $0.id) }) { entry in
@@ -3214,6 +3239,7 @@ struct ExpenseEditor: View {
         bankAccountID = draft.fields.bankAccountID
         guard draft.supported, draft.base == original else { return }
         let t = draft.fields.text, f = draft.fields.flags
+        excludedFromBudget = draft.fields.excludedFromBudget == true
         name = t[0]; entryDescription = t[1]; amount = t[2]; currency = t[3]; rate = t[4]
         category = t[5]; entryType = t[6]; payerName = t[7]; friendPaidMode = t[8]; friendShareText = t[9]
         reimbursementRecipient = t[10]; reimbursementAmount = t[11]; chargeSubtotal = t[12]
@@ -3397,6 +3423,7 @@ struct ExpenseEditor: View {
         if let e = original ?? initialDraft {
             name = e.merchant; date = e.date; category = e.category; fuel = e.fuel
             entryDescription = e.entryDescription ?? ""
+            excludedFromBudget = e.excludedFromBudget == true
             place = e.place
             tripID = e.tripID
             bankAccountID = e.bankAccountID
@@ -3463,6 +3490,7 @@ struct ExpenseEditor: View {
             entry.entryDescription = description.isEmpty ? nil : description
             entry.place = place
             entry.tripID = tripID
+            entry.excludedFromBudget = excludedFromBudget ? true : nil
             entry.bankAccountID = friendPays ? nil : bankAccountID
             var fx = try foreign()
             if let old = original?.foreign, old.currency == currency, old.quote.text == rate { fx?.quote = old.quote }

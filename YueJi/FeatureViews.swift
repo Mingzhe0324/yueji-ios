@@ -2214,14 +2214,14 @@ struct LedgerMonthStory: View {
                 }
                 Section(tr("剩余预算", "Remaining budget", "Baki bajet")) {
                     let budget = model.ledger.monthlyBudget(monthKey(month))
-                    let remaining = budget.total - summary.entries.filter { $0.tripID == nil }.reduce(0) { $0 + $1.personalSpending }
+                    let remaining = budget.total - summary.entries.filter { $0.countsTowardDailyBudget }.reduce(0) { $0 + $1.personalSpending }
                     if model.ledger.budgets[monthKey(month)] != nil || budget.income > 0 {
                         LabeledContent(tr("日常预算余额", "Daily budget balance", "Baki bajet harian"), value: money(remaining))
                         if monthKey(month) == monthKey(Date()), let range = Calendar.current.range(of: .day, in: .month, for: Date()) {
                             let days = max(1, range.count - Calendar.current.component(.day, from: Date()) + 1)
                             Text(remaining >= 0 ? tr("从今天起平均每天约 ", "Average per day from today: ", "Purata sehari mulai hari ini: ") + money(remaining / days) : tr("已超出预算，先核对本月消费。", "Over budget. Review this month's spending first.", "Melebihi bajet. Semak belanja bulan ini dahulu."))
                         }
-                        NavigationLink { LedgerStoryEntries(entries: summary.entries.filter { $0.tripID == nil }) } label: { Text(tr("查看日常消费", "View daily spending", "Lihat belanja harian")) }
+                        NavigationLink { LedgerStoryEntries(entries: summary.entries.filter { $0.countsTowardDailyBudget }) } label: { Text(tr("查看预算内支出", "View budget spending", "Lihat belanja dalam bajet")) }
                     } else { Text(tr("尚未设置这个月的预算", "No budget set for this month", "Tiada bajet ditetapkan bulan ini")) }
                 }
             }
@@ -2238,7 +2238,7 @@ struct LedgerMonthStory: View {
             }
     }
 }
-private struct LedgerStoryEntries: View {
+struct LedgerStoryEntries: View {
     let entries: [Expense]
     var body: some View {
         List {

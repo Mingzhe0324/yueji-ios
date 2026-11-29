@@ -297,6 +297,8 @@ struct Expense: Codable, Identifiable, Equatable {
     var charges: ExpenseCharges? = nil
     var place: ExpensePlace? = nil
     var tripID: String? = nil
+    var excludedFromBudget: Bool? = nil // Missing in older backups: included as before.
+    var countsTowardDailyBudget: Bool { tripID == nil && excludedFromBudget != true }
     /// The schedule occurrence ("rule:index") a real payment renewed; nil when not matched.
     var renewalOf: String? = nil
     var loan: Bool? = nil // Principal lent to one person; tracked by the existing debt/repayment system.
@@ -329,7 +331,7 @@ extension Expense {
         return Expense(merchant: merchant, entryDescription: entryDescription, cents: cents, date: date,
             category: category, fuel: fuel,
             shares: shares.map { Share(name: $0.name, cents: $0.cents) }, foreign: foreign,
-            note: note, paidByFriend: paidByFriend, items: copiedItems, charges: charges, loan: loan)
+            note: note, paidByFriend: paidByFriend, items: copiedItems, charges: charges, excludedFromBudget: excludedFromBudget, loan: loan)
     }
 }
 

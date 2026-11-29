@@ -6,6 +6,60 @@ import SwiftUI
 @testable import YueJi
 
 final class EverydayFlowTests: XCTestCase {
+    func testOutsideBudgetKeepsPaymentAndPersonalSpendingButNotBudgetUsage() throws {
+        let date = Date().addingTimeInterval(-60)
+        let account = BankAccount(name: "Wallet", openingCents: 20000, openingDate: date.addingTimeInterval(-3600))
+        var entry = Expense(bankAccountID: account.id, merchant: "Purchase", cents: 10000, date: date,
+                            shares: [Share(name: "Person", cents: 4000)])
+        var ledger = Ledger(expenses: [entry], budgets: [monthKey(date): 5000])
+        ledger.bankAccounts = [account]
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: date), 6000)
+        XCTAssertNotNil(BudgetAlertCandidate.make(ledger: ledger, now: date))
+        let balance = ledger.bankBalance(account)
+        entry.excludedFromBudget = true
+        ledger.expenses[0] = entry
+        XCTAssertEqual(ledger.bankBalance(account), balance)
+        XCTAssertEqual(ledger.spending(in: date), 6000)
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: date), 0)
+        XCTAssertNil(BudgetAlertCandidate.make(ledger: ledger, now: date))
+        XCTAssertTrue(entry.sameSettlementTerms(as: { var old = entry; old.excludedFromBudget = nil; return old }()))
+        let year = Calendar.current.component(.year, from: date)
+        XCTAssertEqual(ledger.budgetSavings(year: year, now: date).first { $0.id == monthKey(date) }?.spent, 0)
+        ledger = try LocalStore.decode(LocalStore.exportData(ledger))
+        XCTAssertEqual(ledger.expenses[0].excludedFromBudget, true)
+        XCTAssertEqual(ledger.expenses[0].duplicateDraft().excludedFromBudget, true)
+        XCTAssertEqual(ledger.bankBalance(account), balance)
+        ledger.expenses[0].excludedFromBudget = false
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: date), 6000)
+        XCTAssertEqual(ledger.bankBalance(account), balance)
+        // A refund still reduces actual spend and credits the account while excluded.
+        ledger.expenses[0].excludedFromBudget = true
+        ledger.expenses[0].refunds = [RefundRecord(cents: 1000, date: date, personalCents: 1000, shares: [:])]
+        XCTAssertEqual(ledger.spending(in: date), 5000)
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: date), 0)
+        XCTAssertEqual(ledger.bankBalance(account), balance + 1000)
+        ledger.expenses[0].excludedFromBudget = nil
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: date), 5000)
+    }
+
+    func testLegacyBudgetFlagDefaultsToIncludedAndTravelStaysSeparate() throws {
+        var entry = Expense(merchant: "Legacy", cents: 1200)
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(entry)) as? [String: Any])
+        object.removeValue(forKey: "excludedFromBudget")
+        entry = try JSONDecoder().decode(Expense.self, from: JSONSerialization.data(withJSONObject: object))
+        XCTAssertTrue(entry.countsTowardDailyBudget)
+        let trip = TravelBook(name: "Trip")
+        var ledger = Ledger(expenses: [entry])
+        try ledger.saveTrip(trip)
+        ledger.expenses[0].excludedFromBudget = true
+        try ledger.assignTrip(trip.id, expenseIDs: [entry.id])
+        XCTAssertEqual(ledger.tripSpending(trip.id), 1200)
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: entry.date), 0)
+        try ledger.assignTrip(nil, expenseIDs: [entry.id])
+        XCTAssertEqual(ledger.dailyBudgetSpending(in: entry.date), 0)
+        XCTAssertEqual(ledger.spending(in: entry.date), 1200)
+    }
+
     func testIgnoringReviewPreservesMoneyAndSurvivesReloadAndNoticeCleanup() throws {
         let date = Date().addingTimeInterval(-120)
         var ledger = Ledger()

@@ -1563,7 +1563,7 @@ extension Ledger {
         guard expenses.allSatisfy({ $0.tripID == nil || ids.contains($0.tripID!) }) else { throw LedgerError.invalid("Unknown trip") }
     }
     func dailyBudgetSpending(in month: Date) -> Int {
-        expenses.filter { $0.tripID == nil && monthKey($0.date) == monthKey(month) }.reduce(0) { $0 + $1.personalSpending }
+        expenses.filter { $0.countsTowardDailyBudget && monthKey($0.date) == monthKey(month) }.reduce(0) { $0 + $1.personalSpending }
     }
     func tripSpending(_ id: String) -> Int {
         expenses.filter { $0.tripID == id }.reduce(0) { $0 + $1.personalSpending }
