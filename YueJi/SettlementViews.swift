@@ -1,5 +1,239 @@
 import SwiftUI
 
+private func receiptPurposeLabel(_ purpose: String) -> String {
+    switch purpose {
+    case "repayment": return tr("对方还款", "Repayment", "Bayaran hutang")
+    case "reimbursement": return tr("报销到账", "Reimbursement", "Tuntutan")
+    case "income": return tr("其他收入", "Other income", "Pendapatan lain")
+    default: return tr("多收款 · 待退或抵扣", "Credit · return or apply later", "Lebihan · pulang atau guna kemudian")
+    }
+}
+
+private struct ReceiptPartDraft: Identifiable {
+    var id = UUID().uuidString
+    var purpose = "repayment"
+    var amount = ""
+    var person = ""
+    var expenseID = ""
+    func part() throws -> ReceiptPart {
+        ReceiptPart(id: id, purpose: purpose, cents: try toCents(amount), person: person.trimmingCharacters(in: .whitespacesAndNewlines),
+                    expenseID: ["repayment", "reimbursement"].contains(purpose) ? expenseID : nil)
+    }
+}
+
+struct ReceiptAllocationView: View {
+    @EnvironmentObject private var model: LedgerModel
+    let noticeID: String
+    @State private var drafts = [ReceiptPartDraft()]
+    @State private var date = Date()
+    @State private var distinct = false
+    @State private var initialized = false
+    @State private var confirming = false
+    private var notice: TNGNotice? { model.notice(id: noticeID) }
+    private var workKey: String { "notice-" + noticeID }
+    private var total: Int { drafts.reduce(0) { $0 + ((try? toCents($1.amount)) ?? 0) } }
+    var body: some View {
+        Form {
+            if let notice {
+                Section {
+                    LabeledContent(tr("实际到账", "Actual receipt", "Penerimaan sebenar"), value: money(notice.cents ?? 0))
+                    Text(notice.party ?? notice.provider)
+                    if notice.bankAccountID == nil {
+                        Text(tr("请先返回选择到账账户。", "Go back and choose the receiving account first.", "Kembali dan pilih akaun penerimaan dahulu.")).foregroundStyle(.orange)
+                    }
+                }
+                if let parts = notice.receiptParts {
+                    ForEach(parts) { part in
+                        Section(receiptPurposeLabel(part.purpose)) {
+                            LabeledContent(part.person.isEmpty ? receiptPurposeLabel(part.purpose) : part.person, value: money(part.cents))
+                            if let expenseID = part.expenseID, let entry = model.expense(id: expenseID) {
+                                NavigationLink(entry.displayName) { ExpenseDetailView(id: expenseID, embeddedInNavigation: true) }
+                            }
+                            if part.purpose == "credit" {
+                                LabeledContent(tr("可退或抵扣余额", "Available credit", "Baki tersedia"), value: money(notice.creditRemaining(part)))
+                                if notice.creditRemaining(part) > 0 {
+                                    NavigationLink(tr("使用 / 退回余额", "Apply / return credit", "Guna / pulangkan baki")) {
+                                        ReceiptCreditUseView(receiptID: notice.id, partID: part.id)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !(notice.creditUses ?? []).isEmpty {
+                        Section(tr("余额使用记录", "Credit history", "Sejarah baki")) {
+                            ForEach(notice.creditUses ?? []) { use in
+                                VStack(alignment: .leading, spacing: 6) {
+                                    LabeledContent(use.returnNoticeID == nil ? tr("抵扣账款", "Applied to debt", "Ditolak daripada hutang") : tr("已退回", "Returned", "Dipulangkan"), value: money(use.cents))
+                                    Text(dateLabel(use.date)).font(.caption).foregroundStyle(.secondary)
+                                    Button(tr("撤销这次处理", "Undo this action", "Batalkan tindakan ini"), role: .destructive) {
+                                        model.perform(key: workKey, action: { try $0.undoReceiptCreditUse(receiptID: noticeID, useID: use.id) })
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else if notice.status == "pending" {
+                    ForEach($drafts) { $draft in
+                        ReceiptPartFields(draft: $draft, date: date)
+                    }.onDelete { drafts.remove(atOffsets: $0) }
+                    if drafts.count < 20 {
+                        Button(tr("添加用途", "Add purpose", "Tambah tujuan")) { drafts.append(ReceiptPartDraft()) }
+                    }
+                    Section {
+                        LabeledContent(tr("已分配", "Allocated", "Diagihkan"), value: money(total))
+                        LabeledContent(tr("尚未分配", "Unallocated", "Belum diagih"), value: money((notice.cents ?? 0) - total))
+                        DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
+                        if notice.possibleDuplicate {
+                            Toggle(tr("已核对，确实是另一笔收款", "Checked: this is a separate receipt", "Disemak: penerimaan berasingan"), isOn: $distinct)
+                        }
+                    } footer: {
+                        Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
+                    }
+                }
+            }
+        }.yuejiListSurface()
+            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan"))
+            .safeAreaInset(edge: .bottom) {
+                if let notice, notice.status == "pending" {
+                    Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
+                        .buttonStyle(LedgerPrimaryActionStyle()).padding()
+                        .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
+                }
+            }
+            .confirmationDialog(tr("按以上用途分配这笔收款？", "Allocate this receipt as shown?", "Agih penerimaan seperti ditunjukkan?"), isPresented: $confirming, titleVisibility: .visible) {
+                Button(tr("确认分配", "Confirm allocations", "Sahkan agihan")) {
+                    let drafts = drafts, date = date, distinct = distinct
+                    model.perform(key: workKey, action: { ledger in
+                        try ledger.allocateReceipt(id: noticeID, parts: drafts.map { try $0.part() }, date: date, distinct: distinct)
+                    })
+                }
+            }
+            .onAppear { if !initialized, let notice { initialized = true; date = notice.date; drafts[0].amount = String(format: "%.2f", Double(notice.cents ?? 0) / 100) } }
+    }
+}
+
+private struct ReceiptPartFields: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Binding var draft: ReceiptPartDraft
+    let date: Date
+    var body: some View {
+        Section {
+            Picker(tr("用途", "Purpose", "Tujuan"), selection: $draft.purpose) {
+                ForEach(["repayment", "reimbursement", "income", "credit"], id: \.self) { Text(receiptPurposeLabel($0)).tag($0) }
+            }
+            TextField("MYR", text: $draft.amount).keyboardType(.decimalPad)
+            if ["repayment", "credit"].contains(draft.purpose) {
+                TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
+                if !model.friends.isEmpty {
+                    Menu(tr("选择已有对象", "Choose a person", "Pilih individu")) {
+                        ForEach(model.friends) { person in Button(person.name) { draft.person = person.name; draft.expenseID = "" } }
+                    }
+                }
+            }
+            if draft.purpose == "repayment" {
+                Picker(tr("关联账目", "Linked entry", "Rekod berkaitan"), selection: $draft.expenseID) {
+                    Text(tr("请选择", "Select", "Pilih")).tag("")
+                    ForEach(model.ledger.incomingRepaymentItems(friend: draft.person, date: date, includeRefunded: true)) { item in
+                        Text(item.expense.displayName + " · " + money(model.ledger.incomingRepaymentCapacity(item))).tag(item.expense.id)
+                    }
+                }
+            } else if draft.purpose == "reimbursement" {
+                Picker(tr("报销账目", "Claim", "Tuntutan"), selection: $draft.expenseID) {
+                    Text(tr("请选择", "Select", "Pilih")).tag("")
+                    ForEach(model.ledger.expenses.filter { ($0.reimbursement?.outstanding ?? 0) > 0 && $0.date <= date }) { entry in
+                        Text(entry.displayName + " · " + money(entry.reimbursement?.outstanding ?? 0)).tag(entry.id)
+                    }
+                }
+            }
+        }.onChange(of: draft.purpose) { _, _ in draft.expenseID = "" }
+    }
+}
+
+private struct ReceiptCreditUseView: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    let receiptID: String
+    let partID: String
+    @State private var mode = "apply"
+    @State private var amount = ""
+    @State private var date = Date()
+    @State private var expenseID = ""
+    @State private var paymentID = ""
+    @State private var accountID: String?
+    @State private var initialized = false
+    private var notice: TNGNotice? { model.notice(id: receiptID) }
+    private var part: ReceiptPart? { notice?.receiptParts?.first { $0.id == partID } }
+    private var workKey: String { "notice-" + receiptID }
+    var body: some View {
+        Form {
+            if let notice, let part {
+                Section {
+                    LabeledContent(part.person, value: money(notice.creditRemaining(part)))
+                    Picker(tr("处理方式", "Action", "Tindakan"), selection: $mode) {
+                        Text(tr("抵扣账款", "Apply to debt", "Tolak hutang")).tag("apply")
+                        Text(tr("退回余额", "Return credit", "Pulangkan baki")).tag("return")
+                    }
+                    if mode == "apply" {
+                        Picker(tr("关联账目", "Linked entry", "Rekod berkaitan"), selection: $expenseID) {
+                            Text(tr("请选择", "Select", "Pilih")).tag("")
+                            ForEach(model.ledger.incomingRepaymentItems(friend: part.person, date: date, includeRefunded: false).filter { $0.balance > 0 }) { item in
+                                Text(item.expense.displayName + " · " + money(item.balance)).tag(item.expense.id)
+                            }
+                        }
+                    } else {
+                        Picker(tr("实际转出", "Outgoing payment", "Bayaran keluar"), selection: $paymentID) {
+                            Text(tr("手动记录", "Record manually", "Rekod manual")).tag("")
+                            ForEach(model.ledger.tngNotices.filter { ["payment", "transfer"].contains($0.kind) && ["pending", "transfer"].contains($0.status) && $0.expenseID == nil && $0.resolution == nil && $0.settlementID == nil }) { payment in
+                                Text((payment.party ?? payment.provider) + " · " + money(payment.cents ?? 0) + " · " + dateLabel(payment.date)).tag(payment.id)
+                            }
+                        }
+                        if paymentID.isEmpty { BankAccountPicker(selection: $accountID) }
+                    }
+                    TextField("MYR", text: $amount).keyboardType(.decimalPad).disabled(mode == "return" && !paymentID.isEmpty)
+                    DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: notice.date...max(notice.date, Date()))
+                        .disabled(mode == "return" && !paymentID.isEmpty)
+                }
+            }
+        }.yuejiListSurface().navigationTitle(tr("使用余额", "Use credit", "Guna baki"))
+            .safeAreaInset(edge: .bottom) {
+                Button(tr("确认处理", "Confirm", "Sahkan")) {
+                    let mode = mode, amount = amount, date = date, expenseID = expenseID, paymentID = paymentID, accountID = accountID
+                    model.perform(key: workKey, action: { ledger in
+                        if mode == "apply" {
+                            try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, expenseID: expenseID)
+                        } else if !paymentID.isEmpty {
+                            try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, returnNoticeID: paymentID)
+                        } else {
+                            try ledger.returnReceiptCreditManually(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, accountID: accountID ?? "")
+                        }
+                    }, completion: { _ in dismiss() })
+                }.buttonStyle(LedgerPrimaryActionStyle()).padding().disabled(model.isWorking(workKey))
+            }
+            .onChange(of: paymentID) { _, id in
+                if let payment = model.notice(id: id) { amount = String(format: "%.2f", Double(payment.cents ?? 0) / 100); date = payment.date }
+            }
+            .onAppear { if !initialized, let notice, let part { initialized = true; amount = String(format: "%.2f", Double(notice.creditRemaining(part)) / 100) } }
+    }
+}
+
+struct ReceiptCreditList: View {
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        List {
+            ForEach(model.ledger.tngNotices.filter { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }) { notice in
+                NavigationLink { ReceiptAllocationView(noticeID: notice.id) } label: {
+                    VStack(alignment: .leading) {
+                        ForEach((notice.receiptParts ?? []).filter { $0.purpose == "credit" && notice.creditRemaining($0) > 0 }) { part in
+                            LabeledContent(part.person, value: money(notice.creditRemaining(part)))
+                        }
+                        Text(dateLabel(notice.date)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }.yuejiListSurface().navigationTitle(tr("待退 / 可抵扣余额", "Credit to return or apply", "Baki untuk dipulang atau diguna"))
+    }
+}
+
 enum EntryPurpose: String, CaseIterable {
     case expense, loan, repayment, income, allowance, ownTransfer, refund, reimbursement, settlement, friendRefund
     var label: String {
@@ -28,6 +262,7 @@ struct ManualEntryTypeSection: View {
             Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
                 Text(EntryPurpose.expense.label).tag("expense")
                 Text(tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")).tag("friendPaid")
+                Text(tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")).tag("receipt")
                 ForEach(EntryPurpose.allCases.filter { $0 != .expense }, id: \.self) { purpose in
                     Text(purpose.label).tag(purpose.rawValue)
                 }

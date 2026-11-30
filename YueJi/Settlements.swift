@@ -1,5 +1,211 @@
 import Foundation
 
+/// Portions of one real receipt. The receipt remains the only incoming cash movement.
+struct ReceiptPart: Codable, Identifiable, Equatable {
+    var id = UUID().uuidString
+    var purpose: String
+    var cents: Int
+    var person: String = ""
+    var expenseID: String? = nil
+    var repaymentIDs: [String] = []
+}
+
+struct ReceiptCreditUse: Codable, Identifiable, Equatable {
+    var id = UUID().uuidString
+    var partID: String
+    var cents: Int
+    var date: Date
+    var expenseID: String? = nil
+    var repaymentIDs: [String] = []
+    var returnNoticeID: String? = nil
+}
+
+extension TNGNotice {
+    var allocatedIncome: Int { (receiptParts ?? []).filter { $0.purpose == "income" }.reduce(0) { $0 + $1.cents } }
+    func creditRemaining(_ part: ReceiptPart) -> Int {
+        part.cents - (creditUses ?? []).filter { $0.partID == part.id }.reduce(0) { $0 + $1.cents }
+    }
+}
+
+extension Ledger {
+    /// Re-check unresolved imports against current entries and saved account mappings.
+    /// Amount-only matches remain review items; they never delete an entry or move money.
+    mutating func auditAutomaticBookkeeping() throws -> Int {
+        var copy = self
+        for i in copy.tngNotices.indices {
+            let notice = copy.tngNotices[i]
+            guard notice.status == "pending", notice.resolution == nil,
+                  notice.settlementID == nil, notice.expenseID == nil, notice.expectedRefundExpenseID == nil,
+                  !copy.dismissedReviewItems.contains("notice:" + notice.id) else { continue }
+            let receiptMatch = !duplicateNoticeCandidates(notice).isEmpty
+            let expenseMatch = notice.kind == "payment" && !duplicateExpenseCandidates(cents: notice.cents ?? 0, date: notice.date, accountID: notice.bankAccountID).isEmpty
+            if receiptMatch || expenseMatch { copy.tngNotices[i].possibleDuplicate = true }
+        }
+        _ = try copy.reconcileAutomaticAccounts()
+        self = try copy.validated()
+        return BookkeepingReviewItem.items(in: self).count
+    }
+
+    mutating func trackExpectedRefund(noticeID: String, expenseID: String?) throws {
+        guard let i = tngNotices.firstIndex(where: { $0.id == noticeID }), tngNotices[i].kind == "incoming",
+              tngNotices[i].status == "pending", tngNotices[i].resolution == nil else { throw LedgerError.invalid("Notice changed") }
+        if let expenseID {
+            guard let entry = expenses.first(where: { $0.id == expenseID }), entry.date <= tngNotices[i].date,
+                  let cents = tngNotices[i].cents, cents <= entry.cents - entry.refunded else { throw LedgerError.invalid("Check the original purchase and refund amount") }
+        }
+        tngNotices[i].expectedRefundExpenseID = expenseID
+        // Removing a link does not prove that money arrived.
+        tngNotices[i].balanceHeldForReview = true
+    }
+
+    mutating func returnReceiptCreditManually(receiptID: String, partID: String, cents: Int, date: Date, accountID: String) throws {
+        guard bankAccounts.contains(where: { $0.id == accountID }), let receipt = tngNotices.first(where: { $0.id == receiptID }),
+              let part = receipt.receiptParts?.first(where: { $0.id == partID }) else { throw LedgerError.invalid("Choose an account and credit") }
+        guard !tngNotices.contains(where: { $0.accountDirection == .outgoing && $0.bankAccountID == accountID && $0.cents == cents && Calendar.current.isDate($0.date, inSameDayAs: date) && $0.status != "ignored" }) else {
+            throw LedgerError.invalid(tr("当天已有同额转出，请关联原付款，避免重复扣款。", "A same-day outgoing payment has this amount. Link that payment to avoid a second debit.", "Bayaran keluar sama amaun wujud pada hari ini. Pautkan bayaran asal."))
+        }
+        var copy = self
+        var payment = TNGNotice(bankAccountID: accountID, body: "Manual credit return", title: "", date: date, usesReceivedDate: false, kind: "transfer", status: "transfer", cents: cents, party: part.person)
+        payment.sourceBank = "手动"
+        copy.tngNotices.append(payment)
+        try copy.useReceiptCredit(receiptID: receiptID, partID: partID, cents: cents, date: date, returnNoticeID: payment.id)
+        self = copy
+    }
+
+    mutating func allocateReceipt(id: String, parts: [ReceiptPart], date: Date, distinct: Bool = false) throws {
+        guard let i = tngNotices.firstIndex(where: { $0.id == id }), tngNotices[i].kind == "incoming",
+              tngNotices[i].status == "pending", tngNotices[i].resolution == nil, tngNotices[i].settlementID == nil,
+              let account = tngNotices[i].bankAccountID, bankAccounts.contains(where: { $0.id == account }),
+              !tngNotices[i].possibleDuplicate || distinct,
+              date.timeIntervalSince1970.isFinite, date.timeIntervalSince1970 >= 0, date <= Date(),
+              (1...20).contains(parts.count), parts.allSatisfy({ (1...10_000_000_000).contains($0.cents) && $0.repaymentIDs.isEmpty }),
+              parts.reduce(0, { $0 + $1.cents }) == tngNotices[i].cents else {
+            throw LedgerError.invalid(tr("分配合计须等于收款，请核对账户、金额和日期。", "Allocations must equal the receipt. Check account, amounts and date.", "Jumlah agihan mesti sama dengan penerimaan. Semak akaun, amaun dan tarikh."))
+        }
+        try requireUnusedPaymentReference(tngNotices[i])
+        var copy = self
+        var saved = parts
+        for p in saved.indices {
+            let part = saved[p]
+            switch part.purpose {
+            case "repayment":
+                guard let expenseID = part.expenseID else { throw LedgerError.invalid("Select an entry") }
+                let before = Set(copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } })
+                try copy.batchRepay(friend: friendKey(part.person), cents: part.cents, date: date, selectedExpenseIDs: [expenseID])
+                saved[p].repaymentIDs = copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } }.filter { !before.contains($0) }
+            case "reimbursement":
+                guard let entry = copy.expenses.first(where: { $0.id == part.expenseID }) else { throw LedgerError.invalid("Select a claim") }
+                try copy.receiveReimbursement(expense: entry, receipt: ReimbursementReceipt(id: part.id, cents: part.cents, date: date, noticeID: id))
+            case "income", "credit": break
+            default: throw LedgerError.invalid("Invalid receipt purpose")
+            }
+        }
+        copy.tngNotices[i].date = date
+        copy.tngNotices[i].status = "repayment"
+        copy.tngNotices[i].receiptParts = saved
+        copy.tngNotices[i].repaymentIDs = saved.flatMap(\.repaymentIDs)
+        self = try copy.validated()
+    }
+
+    /// Apply existing money to later debt, or link an actual outgoing refund. Never creates another receipt.
+    mutating func useReceiptCredit(receiptID: String, partID: String, cents: Int, date: Date,
+                                   expenseID: String? = nil, returnNoticeID: String? = nil) throws {
+        guard let i = tngNotices.firstIndex(where: { $0.id == receiptID }),
+              let part = tngNotices[i].receiptParts?.first(where: { $0.id == partID && $0.purpose == "credit" }),
+              cents > 0, cents <= tngNotices[i].creditRemaining(part), date >= tngNotices[i].date, date <= Date(),
+              (expenseID != nil) != (returnNoticeID != nil) else { throw LedgerError.invalid("Credit changed. Check amount, date and destination.") }
+        var copy = self
+        var use = ReceiptCreditUse(partID: partID, cents: cents, date: date, expenseID: expenseID, returnNoticeID: returnNoticeID)
+        if let expenseID {
+            guard let item = copy.incomingRepaymentItems(friend: part.person, date: date, includeRefunded: false).first(where: { $0.expense.id == expenseID }),
+                  cents <= item.balance else { throw LedgerError.invalid("Selected outstanding amount changed") }
+            let before = Set(copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } })
+            try copy.batchRepay(friend: friendKey(part.person), cents: cents, date: date, selectedExpenseIDs: [expenseID])
+            use.repaymentIDs = copy.expenses.flatMap { $0.shares.flatMap { $0.repayments.map(\.id) } }.filter { !before.contains($0) }
+        } else if let returnNoticeID {
+            guard let n = copy.tngNotices.firstIndex(where: { $0.id == returnNoticeID }),
+                  ["transfer", "payment"].contains(copy.tngNotices[n].kind),
+                  ["pending", "transfer"].contains(copy.tngNotices[n].status), copy.tngNotices[n].cents == cents,
+                  copy.tngNotices[n].bankAccountID != nil, copy.tngNotices[n].expenseID == nil,
+                  copy.tngNotices[n].resolution == nil, copy.tngNotices[n].settlementID == nil,
+                  !copy.tngNotices[n].possibleDuplicate else { throw LedgerError.invalid("Choose an unprocessed outgoing payment with the same amount and an account") }
+            try copy.requireUnusedPaymentReference(copy.tngNotices[n])
+            copy.tngNotices[n].status = "creditReturn"
+            copy.tngNotices[n].date = date
+        }
+        copy.tngNotices[i].creditUses = (copy.tngNotices[i].creditUses ?? []) + [use]
+        self = try copy.validated()
+    }
+
+    mutating func undoReceiptCreditUse(receiptID: String, useID: String) throws {
+        guard let i = tngNotices.firstIndex(where: { $0.id == receiptID }),
+              let use = tngNotices[i].creditUses?.first(where: { $0.id == useID }) else { throw LedgerError.invalid("Record changed") }
+        var copy = self
+        for e in copy.expenses.indices {
+            for s in copy.expenses[e].shares.indices { copy.expenses[e].shares[s].repayments.removeAll { use.repaymentIDs.contains($0.id) } }
+        }
+        if let n = copy.tngNotices.firstIndex(where: { $0.id == use.returnNoticeID }) { copy.tngNotices[n].status = "transfer" }
+        copy.tngNotices[i].creditUses?.removeAll { $0.id == useID }
+        self = try copy.validated()
+    }
+
+    func validateReceiptParts() throws {
+        let invalid = LedgerError.invalid("Receipt allocation or credit links changed. Undo linked uses before editing.")
+        var returned = Set<String>(), linkedRepayments = Set<String>()
+        for n in tngNotices {
+            guard let parts = n.receiptParts else {
+                guard (n.creditUses ?? []).isEmpty else { throw invalid }; continue
+            }
+            guard n.kind == "incoming", n.status == "repayment", n.resolution == nil, n.settlementID == nil,
+                  n.bankAccountID != nil, n.repaymentRoundingCents == nil, n.incomeKind == nil,
+                  (1...20).contains(parts.count), Set(parts.map(\.id)).count == parts.count,
+                  parts.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 200 && (1...10_000_000_000).contains($0.cents) }),
+                  parts.reduce(0, { $0 + $1.cents }) == n.cents,
+                  Set(n.repaymentIDs ?? []) == Set(parts.flatMap(\.repaymentIDs)),
+                  (n.creditUses ?? []).count <= 1000 else { throw invalid }
+            for part in parts {
+                guard ["income", "repayment", "reimbursement", "credit"].contains(part.purpose), part.person.count <= 200,
+                      !["repayment", "credit"].contains(part.purpose) || !friendKey(part.person).isEmpty else { throw invalid }
+                if part.purpose == "repayment" {
+                    try validateReceiptRepayments(part.repaymentIDs, expenseID: part.expenseID, person: part.person, cents: part.cents, date: n.date, seen: &linkedRepayments)
+                } else { guard part.repaymentIDs.isEmpty else { throw invalid } }
+                if part.purpose == "reimbursement" {
+                    guard let entry = expenses.first(where: { $0.id == part.expenseID }),
+                          let receipt = entry.reimbursement?.receipts.first(where: { $0.id == part.id }),
+                          receipt.noticeID == n.id, receipt.cents == part.cents, receipt.date == n.date else { throw invalid }
+                }
+                if ["income", "credit"].contains(part.purpose) && part.expenseID != nil { throw invalid }
+                if part.purpose == "credit" && n.creditRemaining(part) < 0 { throw invalid }
+            }
+            let uses = n.creditUses ?? []
+            guard Set(uses.map(\.id)).count == uses.count else { throw invalid }
+            for use in uses {
+                guard !use.id.isEmpty, let part = parts.first(where: { $0.id == use.partID && $0.purpose == "credit" }),
+                      (1...10_000_000_000).contains(use.cents), use.date.timeIntervalSince1970.isFinite,
+                      use.date >= n.date, use.date <= Date(), (use.expenseID != nil) != (use.returnNoticeID != nil) else { throw invalid }
+                if let returnID = use.returnNoticeID {
+                    guard use.repaymentIDs.isEmpty, returned.insert(returnID).inserted,
+                          let payment = tngNotices.first(where: { $0.id == returnID }), payment.status == "creditReturn",
+                          ["transfer", "payment"].contains(payment.kind), payment.expenseID == nil,
+                          payment.resolution == nil, payment.settlementID == nil, payment.bankAccountID != nil,
+                          payment.cents == use.cents, payment.date == use.date else { throw invalid }
+                } else {
+                    try validateReceiptRepayments(use.repaymentIDs, expenseID: use.expenseID, person: part.person, cents: use.cents, date: use.date, seen: &linkedRepayments)
+                }
+            }
+        }
+        guard tngNotices.filter({ $0.status == "creditReturn" }).allSatisfy({ returned.contains($0.id) }) else { throw invalid }
+    }
+
+    private func validateReceiptRepayments(_ ids: [String], expenseID: String?, person: String, cents: Int, date: Date, seen: inout Set<String>) throws {
+        guard !ids.isEmpty, ids.count <= 1000, let entry = expenses.first(where: { $0.id == expenseID }),
+              ids.allSatisfy({ seen.insert($0).inserted }) else { throw LedgerError.invalid("Repayment links changed") }
+        let payments = entry.shares.filter { friendKey($0.name) == friendKey(person) }.flatMap(\.repayments).filter { ids.contains($0.id) }
+        guard payments.count == ids.count, payments.reduce(0, { $0 + $1.cents }) == cents,
+              payments.allSatisfy({ $0.date == date }) else { throw LedgerError.invalid("Repayment links changed") }
+    }
+}
+
 func settlementError(_ zh: String, _ en: String, _ ms: String) -> LedgerError {
     LedgerError.invalid(tr(zh, en, ms))
 }
@@ -430,7 +636,7 @@ extension Ledger {
     func requireUnusedPaymentReference(_ notice: TNGNotice) throws {
         guard let identity = paymentIdentity(notice) else { return }
         guard !tngNotices.contains(where: {
-            $0.id != notice.id && (["recorded", "repayment", "reimbursement", "income", "ownTransfer", "settlement"].contains($0.status) || $0.resolution == "ownTransfer")
+            $0.id != notice.id && (["recorded", "repayment", "reimbursement", "income", "ownTransfer", "settlement", "creditReturn"].contains($0.status) || $0.resolution == "ownTransfer")
             && paymentIdentity($0) == identity
         }) else { throw settlementError("该银行交易参考编号已入账或用于还款、收入、转账或其他结算。请先撤销原确认。", "This bank reference is already recorded or used for a repayment, income, transfer or settlement. Undo the original confirmation first.", "Rujukan bank ini telah direkod atau digunakan untuk bayaran hutang, pendapatan, pindahan atau penyelesaian. Batalkan pengesahan asal dahulu.") }
     }

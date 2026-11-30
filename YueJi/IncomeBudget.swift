@@ -321,6 +321,7 @@ extension Ledger {
             total += entry.cents
         }
         for notice in tngNotices where notice.bankAccountID == account.id && notice.date >= account.openingDate && notice.expenseID == nil {
+            if notice.status == "creditReturn" { total -= notice.cents ?? 0; continue }
             if notice.status == "settlement", notice.settlementID != nil, notice.resolution == nil {
                 total += notice.kind == "incoming" ? (notice.cents ?? 0) : -(notice.cents ?? 0)
                 continue
@@ -597,8 +598,9 @@ extension TNGNotice {
     /// An incoming payment the person confirmed as income. Anything still under review, and
     /// repayments, own transfers, top-ups, refunds and settlements, never are.
     var isConfirmedIncome: Bool {
-        kind == "incoming" && status == "income" && settlementID == nil && resolution == nil && (cents ?? 0) > 0
+        kind == "incoming" && (status == "income" || receiptParts != nil) && settlementID == nil && resolution == nil && confirmedIncomeCents > 0
     }
+    var confirmedIncomeCents: Int { receiptParts != nil ? allocatedIncome : (status == "income" ? cents ?? 0 : 0) }
     /// Income confirmed before kinds existed was "other income".
     var confirmedIncomeKind: IncomeKind { incomeKind.flatMap(IncomeKind.init(rawValue:)) ?? .other }
 }
@@ -613,7 +615,8 @@ extension Ledger {
         }
         if key.hasPrefix("notice:") {
             let id = String(key.dropFirst("notice:".count))
-            guard let notice = tngNotices.first(where: { $0.id == id }), notice.isConfirmedIncome, let cents = notice.cents else { return nil }
+            guard let notice = tngNotices.first(where: { $0.id == id }), notice.isConfirmedIncome else { return nil }
+            let cents = notice.confirmedIncomeCents
             let party = notice.party?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             return IncomeSource(id: key, name: party.isEmpty ? sourceLabel(notice.provider) : party, cents: cents, date: notice.date,
                                 kind: notice.confirmedIncomeKind, foreign: nil, provider: notice.provider)
@@ -624,7 +627,7 @@ extension Ledger {
     var incomeSourceAmounts: [String: Int] {
         var amounts: [String: Int] = [:]
         for entry in incomes where entry.cents > 0 { amounts[entry.sourceKey] = entry.cents }
-        for notice in tngNotices where notice.isConfirmedIncome { amounts[IncomeSourceKey.notice(notice.id)] = notice.cents }
+        for notice in tngNotices where notice.isConfirmedIncome { amounts[IncomeSourceKey.notice(notice.id)] = notice.confirmedIncomeCents }
         return amounts
     }
     /// One income's allocations, oldest month first.
@@ -1289,7 +1292,7 @@ extension Ledger {
         tngNotices.filter {
             $0.id != notice.id && $0.cents == notice.cents &&
             ($0.kind == "incoming") == (notice.kind == "incoming") &&
-            ["recorded", "income", "repayment", "reimbursement", "settlement"].contains($0.status) &&
+            ["recorded", "income", "repayment", "reimbursement", "settlement", "creditReturn"].contains($0.status) &&
             (notice.bankAccountID == nil || $0.bankAccountID == nil || $0.bankAccountID == notice.bankAccountID) &&
             abs($0.date.timeIntervalSince(notice.date)) <= 3 * 86400
         }.sorted { $0.date > $1.date }

@@ -1966,7 +1966,7 @@ struct LedgerNavigationIndex {
         pendingNotices = orderedNotices.filter { ($0.status == "pending" || $0.status == "transfer") &&
             !BookkeepingReviewItem(record: .notice($0), reason: .purpose).isDismissed(in: ledger) }
         incomingReviewCount = pendingNotices.filter { $0.kind == "incoming" && $0.status == "pending" }.count
-        confirmedIncome = orderedNotices.filter { $0.kind == "incoming" && $0.status == "income" }.reduce(0) { $0 + ($1.cents ?? 0) }
+        confirmedIncome = orderedNotices.reduce(0) { $0 + $1.confirmedIncomeCents }
         debtsByFriend = groupedDebts
         for notice in orderedNotices {
             noticesByID[notice.id] = notice

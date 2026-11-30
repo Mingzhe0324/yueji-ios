@@ -143,7 +143,7 @@ extension Ledger {
     mutating func undoReimbursementReceipt(expense expected: Expense, receiptID: String) throws {
         if let receipt = expected.reimbursement?.receipts.first(where: { $0.id == receiptID }),
            let noticeID = receipt.noticeID {
-            guard expenses.contains(expected), tngNotices.contains(where: { $0.id == noticeID && $0.status == "reimbursement" }) else {
+            guard expenses.contains(expected), tngNotices.contains(where: { $0.id == noticeID && ($0.status == "reimbursement" || $0.receiptParts != nil) }) else {
                 throw LedgerError.invalid("Receipt changed. Reopen it.")
             }
             try reopenTNGIncoming(id: noticeID)

@@ -1070,6 +1070,11 @@ struct RefundsView: View {
                 Section(e.merchant) {
                     LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: e.cents, direction: .outgoing) }
                     LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(e.refunded))
+                    ForEach(model.ledger.tngNotices.filter { $0.expectedRefundExpenseID == e.id && $0.status == "pending" }) { refund in
+                        NavigationLink { FinancialNoticeReviewView(id: refund.id, initialPurpose: "refund") } label: {
+                            LabeledContent(tr("退款待到账", "Refund awaiting arrival", "Bayaran balik belum diterima"), value: money(refund.cents ?? 0))
+                        }
+                    }
                     LabeledContent(tr("净消费（含朋友）", "Net cost (all shares)", "Kos bersih (semua bahagian)"), value: money(e.cents - e.refunded))
                 }
                 Section {
@@ -2109,6 +2114,8 @@ struct CSVExportView: View {
 }
 
 func tngStatus(_ notice: TNGNotice) -> String {
+    if notice.receiptParts != nil { return tr("已分配收款", "Receipt allocated", "Penerimaan diagihkan") }
+    if notice.status == "creditReturn" { return tr("已退回多收款 · 不计消费", "Excess returned · not spending", "Lebihan dipulangkan · bukan belanja") }
     if notice.settlementID != nil { return tr("已关联朋友结算 · 不计消费或收入", "Friend settlement · no spending or income", "Penyelesaian rakan · bukan belanja atau pendapatan") }
     if notice.resolution == "refund" { return tr("已关联退款", "Refund linked", "Bayaran balik dipautkan") }
     if notice.resolution == "ownTransfer" { return tr("账户转账 / 充值 · 不计收支", "Account transfer / top-up · excluded", "Pindahan akaun / tambah nilai · dikecualikan") }
@@ -2324,15 +2331,6 @@ struct TNGInboxView: View {
                         Text(filter.title).tag(filter)
                     }
                 }.accessibilityIdentifier("review.filter")
-                if reviewFilter == .account {
-                    Button(tr("按已设规则补齐账户", "Match accounts using saved rules", "Padankan akaun mengikut peraturan")) {
-                        model.perform(key: "repair-account-links", action: { (ledger: inout Ledger) throws -> Int in
-                            try ledger.reconcileAutomaticAccounts()
-                        }, completion: { count in
-                            model.showSaved(message: tr("已补齐账户：", "Accounts matched: ", "Akaun dipadankan: ") + String(count))
-                        })
-                    }.disabled(model.isWorking("repair-account-links"))
-                }
                 Section {
                 ForEach(model.readIndex.reviewItems.filter { reviewFilter == .all || $0.reason == reviewFilter }) { item in
                     NavigationLink {
@@ -2382,6 +2380,11 @@ struct TNGInboxView: View {
                     }
                     NavigationLink { IgnoredBookkeepingView() } label: { Label(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan"), systemImage: "eye.slash") }
                     NavigationLink { DuplicateReviewView() } label: { Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc") }
+                    Button(tr("重新检查漏记与重复", "Recheck accounts and duplicates", "Semak semula akaun dan pendua")) {
+                        model.perform(key: "bookkeeping-audit", action: { try $0.auditAutomaticBookkeeping() }, completion: { count in
+                            model.showSaved(message: tr("检查完成 · 待处理 ", "Checked · items to review: ", "Disemak · item untuk semakan: ") + String(count))
+                        })
+                    }.disabled(model.isWorking("bookkeeping-audit"))
                     NavigationLink { TNGSetupView() } label: { Label(tr("设置", "Settings", "Tetapan"), systemImage: "gearshape") }
                     NavigationLink { FilteredNotificationsView() } label: { Label(tr("已过滤", "Filtered", "Ditapis"), systemImage: "line.3.horizontal.decrease.circle") }
                     NavigationLink {
@@ -4327,6 +4330,27 @@ struct TNGIncomingView: View {
                     IncomeBudgetSection(source: IncomeSourceKey.notice(n.id), request: $allocationRequest, removing: $removingAllocation)
                 }
                 NoticeAccountSection(notice: n)
+                if let expected = n.expectedRefundExpenseID, n.status == "pending" {
+                    Section(tr("退款待到账", "Refund awaiting arrival", "Bayaran balik belum diterima")) {
+                        NavigationLink(model.expense(id: expected)?.displayName ?? tr("原账单", "Original purchase", "Pembelian asal")) {
+                            FinancialNoticeReviewView(id: n.id, initialPurpose: "refund")
+                        }
+                        Text(tr("尚未增加账户余额，实际到账后再确认。", "Not credited yet. Confirm when the money arrives.", "Baki belum ditambah. Sahkan selepas wang diterima."))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Button(tr("取消待到账关联", "Remove pending link", "Buang pautan menunggu"), role: .destructive) {
+                            model.perform(key: "notice-" + id, action: { try $0.trackExpectedRefund(noticeID: id, expenseID: nil) })
+                        }
+                    }
+                }
+                if n.kind == "incoming", n.status == "pending" || n.receiptParts != nil {
+                    Section {
+                        NavigationLink {
+                            ReceiptAllocationView(noticeID: n.id)
+                        } label: {
+                            Label(n.receiptParts == nil ? tr("分配多个用途 / 保留多收款", "Split purposes / retain excess", "Agih tujuan / simpan lebihan") : tr("查看收款分配与余额", "Receipt allocations and credit", "Agihan penerimaan dan baki"), systemImage: "arrow.triangle.branch")
+                        }
+                    }
+                }
                 if n.status == "reimbursement" {
                     Section(tr("报销账目", "Reimbursed entries", "Rekod tuntutan")) {
                         ForEach(model.ledger.expenses.filter { $0.reimbursement?.receipts.contains { $0.noticeID == n.id } == true }) { entry in
@@ -5162,6 +5186,12 @@ struct FinancialNoticeReviewView: View {
                     }
                 } else {
                 if purpose == "refund" && issuedGrabRefund {
+                    if !refundArrived {
+                        Button(tr("保存为待到账退款", "Track refund awaiting arrival", "Jejak bayaran balik belum diterima")) {
+                            let selected = relatedID
+                            model.perform(key: "notice-" + id, action: { try $0.trackExpectedRefund(noticeID: id, expenseID: selected) })
+                        }.disabled(relatedID.isEmpty)
+                    }
                     Toggle(tr("已确认退款实际到账", "Refund receipt confirmed", "Penerimaan bayaran balik disahkan"), isOn: $refundArrived)
                     Text(tr("Grab 发起退款不等于银行卡已到账；到账后再确认。", "A refund issued by Grab may not have reached your card yet. Confirm after it arrives.", "Bayaran balik dimulakan oleh Grab mungkin belum sampai ke kad. Sahkan selepas diterima."))
                         .font(.caption).foregroundStyle(.secondary)
@@ -5192,6 +5222,7 @@ struct FinancialNoticeReviewView: View {
                 guard !initialized, let n = notice else { return }; initialized = true
                 party = n.party ?? ""; amount = n.cents.map { Currency.input($0, "MYR") } ?? ""; date = min(n.date, Date())
                 category = model.ledger.merchantCategories[friendKey(party)] ?? guessCategory(party, description: n.body)
+                if let expected = n.expectedRefundExpenseID { relatedID = expected }
                 let text = (n.title + " " + n.body).lowercased()
                 if text.contains("refund") || text.contains("reversed") { purpose = "refund" }
                 else if text.contains("reload") || text.contains("top-up") || text.contains("top up") { purpose = "ownTransfer" }
@@ -5202,7 +5233,7 @@ struct FinancialNoticeReviewView: View {
             }
             .onChange(of: amount) { _, _ in reimbursementRounding = 0 }
             .onChange(of: date) { _, _ in reimbursementRounding = 0 }
-            .onChange(of: purpose) { _, _ in relatedID = "" }
+            .onChange(of: purpose) { _, next in relatedID = next == "refund" ? notice?.expectedRefundExpenseID ?? "" : "" }
             .confirmationDialog(tr("确认按所选用途处理？", "Process with the selected purpose?", "Proses mengikut tujuan yang dipilih?"), isPresented: $confirm, titleVisibility: .visible) {
                 Button(tr("确认", "Confirm", "Sahkan")) {
                     let drafts = itemDrafts

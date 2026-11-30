@@ -489,7 +489,7 @@ struct Ledger: Codable {
 
             guard !n.id.isEmpty, !n.body.isEmpty, n.body.count <= 8000, n.title.count <= 500, (n.note?.count ?? 0) <= 2000,
                   n.date.timeIntervalSince1970 >= 0, n.date.timeIntervalSince1970 < 4_102_444_800,
-                  ["payment", "transfer", "incoming", "unknown"].contains(n.kind), ["recorded", "transfer", "pending", "ignored", "repayment", "reimbursement", "income", "ownTransfer", "settlement"].contains(n.status),
+                  ["payment", "transfer", "incoming", "unknown"].contains(n.kind), ["recorded", "transfer", "pending", "ignored", "repayment", "reimbursement", "income", "ownTransfer", "settlement", "creditReturn"].contains(n.status),
                   n.cents == nil || (n.cents! > 0 && n.cents! <= 10_000_000_000), (n.party?.count ?? 0) <= 200 else { throw LedgerError.invalid("账本格式或版本无效。") }
         }
         guard customCategories.count <= 100,
@@ -657,6 +657,9 @@ struct TNGNotice: Codable, Identifiable, Equatable {
     var settlementID: String? = nil
     /// The `IncomeKind` chosen when this incoming payment was confirmed as income.
     var incomeKind: String? = nil
+    var receiptParts: [ReceiptPart]? = nil
+    var creditUses: [ReceiptCreditUse]? = nil
+    var expectedRefundExpenseID: String? = nil
     /// Local provenance for atomic statement-import undo, separate from user notes.
     var statementImport: StatementImportStamp? = nil
     var provider: String { sourceBank ?? "TNG" }
@@ -786,8 +789,8 @@ extension Ledger {
     func ledgerTNGTransfers(in month: Date, search: String = "") -> [TNGNotice] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return tngNotices.filter { notice in
-            (notice.kind == "incoming" || notice.kind == "transfer" || notice.settlementID != nil || notice.status == "transfer") &&
-            ["income", "repayment", "reimbursement", "settlement", "ownTransfer"].contains(notice.status) && notice.expenseID == nil &&
+            (notice.kind == "incoming" || notice.kind == "transfer" || notice.settlementID != nil || notice.status == "transfer" || notice.status == "creditReturn") &&
+            ["income", "repayment", "reimbursement", "settlement", "ownTransfer", "creditReturn"].contains(notice.status) && notice.expenseID == nil &&
             Calendar.current.isDate(notice.date, equalTo: month, toGranularity: .month) &&
             (query.isEmpty || ((notice.party ?? "") + " " + (notice.recipient ?? "") + " " + notice.provider + " " + tngSignedAmount(notice)).localizedCaseInsensitiveContains(query))
         }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
@@ -1064,6 +1067,9 @@ extension Ledger {
     /// Reopening for review also takes the income out of any budget; the detail screen explains
     /// the budget change before the person confirms.
     mutating func reopenTNGIncoming(id: String) throws {
+        guard (tngNotices.first(where: { $0.id == id })?.creditUses ?? []).isEmpty else {
+            throw LedgerError.invalid(tr("请先撤销这笔收款的余额抵扣或退回记录。", "Undo credit applications or returns first.", "Batalkan penggunaan atau pemulangan baki dahulu."))
+        }
         guard tngNotices.first(where: { $0.id == id })?.settlementID == nil else { throw settlementError("请先在结算详情撤销结算。", "Undo the settlement from its details first.", "Batalkan penyelesaian daripada butirannya dahulu.") }
         if tngNotices.first(where: { $0.id == id })?.resolution != nil {
             try reopenResolvedNotice(id: id); return
@@ -1080,6 +1086,7 @@ extension Ledger {
             }
         }
         copy.tngNotices[i].repaymentIDs = nil; copy.tngNotices[i].resolvedFriend = nil; copy.tngNotices[i].status = "pending"
+        copy.tngNotices[i].receiptParts = nil; copy.tngNotices[i].creditUses = nil
         copy.tngNotices[i].incomeKind = nil
         copy.tngNotices[i].repaymentRoundingCents = nil
         copy.tngNotices[i].reimbursementRoundingCents = nil
@@ -1304,6 +1311,9 @@ extension Ledger {
         }
         var copy = self
         let notices = tngNotices.filter { noticeIDs.contains($0.id) || (expenseID != nil && $0.expenseID == expenseID) }
+        guard notices.allSatisfy({ ($0.creditUses ?? []).isEmpty && $0.status != "creditReturn" }) else {
+            throw LedgerError.invalid(tr("请先在收款分配中撤销余额使用记录。", "Undo credit uses from receipt allocations first.", "Batalkan penggunaan baki dalam agihan penerimaan dahulu."))
+        }
         let repayments = Set(notices.flatMap { $0.repaymentIDs ?? [] })
         let affected = expenses.filter { $0.id == expenseID || ($0.reimbursement?.receipts.contains { noticeIDs.contains($0.noticeID ?? "") } ?? false) || $0.shares.contains { $0.repayments.contains { repayments.contains($0.id) } } }
         copy.expenses.removeAll { $0.id == expenseID }
@@ -1629,6 +1639,14 @@ extension Expense {
 }
 extension Ledger {
     func validateBookkeeping() throws {
+        try validateReceiptParts()
+        for notice in tngNotices {
+            if let id = notice.expectedRefundExpenseID {
+                guard expenses.contains(where: { $0.id == id }), notice.kind == "incoming",
+                      (notice.status == "pending" && notice.balanceHeldForReview == true && notice.resolution == nil)
+                        || (notice.resolution == "refund" && notice.relatedRecordID == id) else { throw LedgerError.invalid("Pending refund link changed") }
+            }
+        }
         for e in expenses {
             try e.validateCharges()
             try e.validateItems(allowedCategories: categoryNames)

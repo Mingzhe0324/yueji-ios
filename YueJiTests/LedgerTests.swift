@@ -6,6 +6,131 @@ import SwiftUI
 @testable import YueJi
 
 final class EverydayFlowTests: XCTestCase {
+    func testBookkeepingAuditAssignsKnownAccountButOnlyFlagsPossibleDuplicates() throws {
+        let date = Date().addingTimeInterval(-3600)
+        let account = BankAccount(name: "TNG", openingCents: 10000, openingDate: date.addingTimeInterval(-3600), institution: "TNG eWallet", automaticSource: "TNG")
+        let entry = Expense(bankAccountID: account.id, merchant: "Meal", cents: 1200, date: date)
+        var ledger = Ledger(expenses: [entry]); ledger.bankAccounts = [account]
+        let duplicate = TNGNotice(body: "Payment", title: "", date: date, usesReceivedDate: false, kind: "payment", status: "pending", cents: 1200, party: "Meal")
+        let unmatched = TNGNotice(body: "Payment", title: "", date: date, usesReceivedDate: false, kind: "payment", status: "pending", cents: 2300, party: "Shop")
+        ledger.tngNotices = [duplicate, unmatched]
+        _ = try ledger.auditAutomaticBookkeeping()
+        XCTAssertTrue(ledger.tngNotices[0].possibleDuplicate)
+        XCTAssertNil(ledger.tngNotices[0].bankAccountID)
+        XCTAssertEqual(ledger.tngNotices[1].bankAccountID, account.id)
+        XCTAssertEqual(ledger.expenses.count, 1)
+        XCTAssertEqual(ledger.bankBalance(account), 8800)
+        try ledger.dismissDuplicateNotice(id: duplicate.id, expenseID: entry.id)
+        XCTAssertEqual(ledger.bankBalance(account), 8800)
+        _ = try ledger.auditAutomaticBookkeeping()
+        XCTAssertEqual(ledger.tngNotices[0].status, "ignored")
+        XCTAssertEqual(ledger.expenses.count, 1)
+    }
+
+    func testMixedReceiptCreditsAccountOnceAndUndoRestoresAllPurposes() throws {
+        let date = Date().addingTimeInterval(-7200)
+        let account = BankAccount(name: "Wallet", openingCents: 30000, openingDate: date.addingTimeInterval(-3600))
+        let debt = Expense(bankAccountID: account.id, merchant: "Meal", cents: 8000, date: date, shares: [Share(name: "Alex", cents: 6000)])
+        var claim = Expense(bankAccountID: account.id, merchant: "Work", cents: 3000, date: date)
+        claim.reimbursement = ReimbursementClaim(recipient: "Company", cents: 3000)
+        var ledger = Ledger(expenses: [debt, claim])
+        ledger.bankAccounts = [account]
+        let before = ledger.bankBalance(account)
+        let id = try ledger.addManualReceipt(id: "mixed", sender: "Alex", cents: 10000, date: date.addingTimeInterval(60), accountID: account.id)
+        let parts = [ReceiptPart(purpose: "repayment", cents: 6000, person: "Alex", expenseID: debt.id),
+                     ReceiptPart(purpose: "reimbursement", cents: 3000, expenseID: claim.id),
+                     ReceiptPart(purpose: "income", cents: 1000)]
+        try ledger.allocateReceipt(id: id, parts: parts, date: date.addingTimeInterval(60))
+        XCTAssertEqual(ledger.bankBalance(account), before + 10000)
+        XCTAssertEqual(ledger.expenses[0].shares[0].repayments.reduce(0) { $0 + $1.cents }, 6000)
+        XCTAssertEqual(ledger.expenses[1].reimbursement?.received, 3000)
+        XCTAssertEqual(ledger.incomeSource(IncomeSourceKey.notice(id))?.cents, 1000)
+        XCTAssertEqual(LedgerNavigationIndex(ledger: ledger).confirmedIncome, 1000)
+        XCTAssertThrowsError(try ledger.allocateReceipt(id: id, parts: parts, date: date.addingTimeInterval(60)))
+        ledger = try LocalStore.decode(LocalStore.exportData(ledger))
+        XCTAssertEqual(ledger.bankBalance(account), before + 10000)
+        try ledger.reopenTNGIncoming(id: id)
+        XCTAssertTrue(ledger.expenses[0].shares[0].repayments.isEmpty)
+        XCTAssertEqual(ledger.expenses[1].reimbursement?.received, 0)
+        XCTAssertNil(ledger.incomeSource(IncomeSourceKey.notice(id)))
+        XCTAssertNil(ledger.tngNotices.first?.receiptParts)
+        XCTAssertEqual(ledger.bankBalance(account), before)
+    }
+
+    func testExcessReceiptCanPayLaterDebtAndReturnFromAnotherAccountWithoutExtraIncome() throws {
+        let date = Date().addingTimeInterval(-7200)
+        let wallet = BankAccount(name: "Wallet", openingCents: 10000, openingDate: date.addingTimeInterval(-3600))
+        let bank = BankAccount(name: "Bank", openingCents: 20000, openingDate: wallet.openingDate)
+        let first = Expense(bankAccountID: wallet.id, merchant: "First", cents: 4200, date: date, shares: [Share(name: "Taylor", cents: 4200)])
+        let later = Expense(bankAccountID: wallet.id, merchant: "Later", cents: 500, date: date.addingTimeInterval(300), shares: [Share(name: "Taylor", cents: 500)])
+        var ledger = Ledger(expenses: [first, later]); ledger.bankAccounts = [wallet, bank]
+        let id = try ledger.addManualReceipt(id: "excess", sender: "Taylor", cents: 5500, date: date.addingTimeInterval(60), accountID: wallet.id)
+        let credit = ReceiptPart(purpose: "credit", cents: 1300, person: "Taylor")
+        try ledger.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "repayment", cents: 4200, person: "Taylor", expenseID: first.id), credit], date: date.addingTimeInterval(60))
+        let receivedBalance = ledger.bankBalance(wallet)
+        try ledger.useReceiptCredit(receiptID: id, partID: credit.id, cents: 500, date: date.addingTimeInterval(600), expenseID: later.id)
+        XCTAssertEqual(ledger.bankBalance(wallet), receivedBalance)
+        XCTAssertEqual(ledger.tngNotices.first?.creditRemaining(credit), 800)
+        XCTAssertEqual(LedgerNavigationIndex(ledger: ledger).confirmedIncome, 0)
+        XCTAssertThrowsError(try ledger.reopenTNGIncoming(id: id))
+        XCTAssertThrowsError(try ledger.deleteAutomaticRecord(ledger.tngNotices[0]))
+        try ledger.returnReceiptCreditManually(receiptID: id, partID: credit.id, cents: 800, date: date.addingTimeInterval(900), accountID: bank.id)
+        XCTAssertEqual(ledger.bankBalance(bank), 19200)
+        XCTAssertEqual(ledger.bankBalance(wallet), receivedBalance)
+        XCTAssertEqual(ledger.tngNotices.first?.creditRemaining(credit), 0)
+        XCTAssertEqual(ledger.ledgerTNGTransfers(in: date).filter { $0.status == "creditReturn" }.count, 1)
+        ledger = try LocalStore.decode(LocalStore.exportData(ledger))
+        let returned = try XCTUnwrap(ledger.tngNotices[0].creditUses?.last)
+        try ledger.undoReceiptCreditUse(receiptID: id, useID: returned.id)
+        XCTAssertEqual(ledger.bankBalance(bank), 20000)
+        let applied = try XCTUnwrap(ledger.tngNotices[0].creditUses?.first)
+        try ledger.undoReceiptCreditUse(receiptID: id, useID: applied.id)
+        XCTAssertTrue(ledger.expenses[1].shares[0].repayments.isEmpty)
+        XCTAssertEqual(ledger.tngNotices.first?.creditRemaining(credit), 1300)
+    }
+
+    func testReceiptAllocationRejectsPartialWritesAndTamperedLinks() throws {
+        let date = Date().addingTimeInterval(-3600)
+        let account = BankAccount(name: "Wallet", openingCents: 10000, openingDate: date.addingTimeInterval(-3600))
+        let entry = Expense(merchant: "Meal", cents: 2000, date: date, shares: [Share(name: "Sam", cents: 2000)])
+        var ledger = Ledger(expenses: [entry]); ledger.bankAccounts = [account]
+        let id = try ledger.addManualReceipt(id: "atomic", sender: "Sam", cents: 3000, date: date, accountID: account.id)
+        let before = try LocalStore.encode(ledger)
+        XCTAssertThrowsError(try ledger.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "repayment", cents: 1000, person: "Sam", expenseID: entry.id), ReceiptPart(purpose: "reimbursement", cents: 2000, expenseID: "missing")], date: date))
+        XCTAssertEqual(try LocalStore.encode(ledger), before)
+        XCTAssertThrowsError(try ledger.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "income", cents: 2999)], date: date))
+        try ledger.allocateReceipt(id: id, parts: [ReceiptPart(purpose: "repayment", cents: 2000, person: "Sam", expenseID: entry.id), ReceiptPart(purpose: "credit", cents: 1000, person: "Sam")], date: date)
+        var tampered = ledger
+        tampered.expenses[0].shares[0].repayments.removeAll()
+        XCTAssertThrowsError(try tampered.validated())
+        tampered = ledger
+        tampered.tngNotices[0].receiptParts?[1].cents = 900
+        XCTAssertThrowsError(try tampered.validated())
+    }
+
+    func testExpectedRefundDoesNotCreditUntilArrivalAndCanBeUnlinked() throws {
+        let date = Date().addingTimeInterval(-3600)
+        let account = BankAccount(name: "Wallet", openingCents: 10000, openingDate: date.addingTimeInterval(-3600))
+        let expense = Expense(bankAccountID: account.id, merchant: "Food", cents: 2500, date: date)
+        var ledger = Ledger(expenses: [expense]); ledger.bankAccounts = [account]
+        let id = try ledger.addManualReceipt(id: "refund-pending", sender: "Grab", cents: 2500, date: date, accountID: account.id)
+        try ledger.trackExpectedRefund(noticeID: id, expenseID: expense.id)
+        ledger = try ledger.validated()
+        XCTAssertEqual(ledger.bankBalance(account), 7500)
+        XCTAssertEqual(ledger.expenses[0].refunded, 0)
+        try ledger.trackExpectedRefund(noticeID: id, expenseID: nil)
+        XCTAssertEqual(ledger.bankBalance(account), 7500)
+        XCTAssertNil(ledger.tngNotices[0].expectedRefundExpenseID)
+        try ledger.trackExpectedRefund(noticeID: id, expenseID: expense.id)
+        try ledger.resolveNotice(id: id, purpose: "refund", party: "Grab", cents: 2500, date: date, relatedID: expense.id)
+        XCTAssertEqual(ledger.bankBalance(account), 10000)
+        XCTAssertEqual(ledger.expenses[0].refunded, 2500)
+        try ledger.reopenResolvedNotice(id: id)
+        XCTAssertEqual(ledger.bankBalance(account), 7500)
+        XCTAssertEqual(ledger.expenses[0].refunded, 0)
+        XCTAssertEqual(ledger.tngNotices[0].expectedRefundExpenseID, expense.id)
+    }
+
     func testOutsideBudgetKeepsPaymentAndPersonalSpendingButNotBudgetUsage() throws {
         let date = Date().addingTimeInterval(-60)
         let account = BankAccount(name: "Wallet", openingCents: 20000, openingDate: date.addingTimeInterval(-3600))
