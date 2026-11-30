@@ -324,6 +324,22 @@ private struct BankAccountDetail: View {
                         }
                     }
                 }
+                if model.ledger.tngNotices.contains(where: { $0.bankAccountID == accountID && $0.status == "creditReturn" }) {
+                    Section(tr("退回多收款", "Excess receipts returned", "Lebihan penerimaan dipulangkan")) {
+                        ForEach(model.ledger.tngNotices.filter { $0.bankAccountID == accountID && $0.status == "creditReturn" }.sorted { $0.date > $1.date }) { payment in
+                            NavigationLink { TNGNoticeView(id: payment.id) } label: {
+                                LabeledContent {
+                                    TransactionAmount(cents: payment.cents ?? 0, direction: .outgoing)
+                                } label: {
+                                    VStack(alignment: .leading) {
+                                        Text(payment.party ?? payment.provider)
+                                        Text(dateLabel(payment.date)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
                 let refunds = model.ledger.expenses.flatMap { entry in
                     (entry.refunds ?? []).filter { entry.refundAccountID($0) == accountID }.map { (entry: entry, refund: $0) }
                 }.sorted { $0.refund.date > $1.refund.date }

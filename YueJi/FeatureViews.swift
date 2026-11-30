@@ -2718,6 +2718,14 @@ struct TNGNoticeView: View {
         Form {
             if let notice {
                 SettlementNoticeSection(notice: notice)
+                if notice.status == "creditReturn",
+                   let receipt = model.ledger.tngNotices.first(where: { ($0.creditUses ?? []).contains { $0.returnNoticeID == notice.id } }) {
+                    Section {
+                        NavigationLink(tr("关联收款与退回记录", "Linked receipt and return", "Penerimaan dan pemulangan berkaitan")) {
+                            ReceiptAllocationView(noticeID: receipt.id)
+                        }
+                    }
+                }
                 NoticeOwnTransferSection(notice: notice) { ownTransferRoute = $0 }
                 NoticeAccountSection(notice: notice)
                 if let expenseID = notice.expenseID, let entry = model.expense(id: expenseID), !entry.isLoan {
