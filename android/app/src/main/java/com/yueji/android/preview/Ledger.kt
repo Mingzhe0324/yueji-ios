@@ -10,6 +10,7 @@ private const val MAX_MONEY = 10_000_000_000L
 data class Account(val id: String = UUID.randomUUID().toString(), val name: String, val opening: Long)
 data class Person(val id: String = UUID.randomUUID().toString(), val name: String)
 data class Claim(val expense: String, val recipient: String, val cents: Long)
+data class PurchaseItem(val id: String = UUID.randomUUID().toString(), val name: String, val cents: Long, val category: String)
 enum class EntryKind { EXPENSE, INCOME, TRANSFER, LEND, BORROW, RECEIVE, REPAY, RETURN, OFFSET, REFUND, REIMBURSEMENT }
 data class Entry(
     val id: String = UUID.randomUUID().toString(), val kind: EntryKind, val name: String,
@@ -18,7 +19,7 @@ data class Entry(
     val category: String = "其他", val shares: Map<String, Long> = emptyMap(),
     val payer: String? = null, val person: String? = null, val related: String? = null,
     val applications: Map<String, Long> = emptyMap(), val notice: String? = null, val rounding: Long = 0,
-    val otherNotices: List<String> = emptyList()
+    val otherNotices: List<String> = emptyList(), val items: List<PurchaseItem> = emptyList(), val place: String = ""
 )
 data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
     val people: List<Person> = emptyList(), val claims: List<Claim> = emptyList(),
@@ -35,6 +36,8 @@ data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<E
         }
         val ids = accounts.map { it.id }.toSet()
         entries.forEach {
+            require(it.place.length <= 1000 && it.items.size <= 100 && it.items.map { item -> item.id }.distinct().size == it.items.size) { "物品或地点内容无效" }
+            require(it.items.isEmpty() || (it.kind == EntryKind.EXPENSE && it.items.all { item -> item.id.isNotBlank() && item.name.isNotBlank() && item.name.length <= 200 && item.category.isNotBlank() && item.category.length <= 80 && item.cents in 1..MAX_MONEY } && it.items.sumOf { item -> item.cents } == it.cents)) { "物品金额之和必须等于账目总额" }
             require(it.id.isNotBlank() && it.name.isNotBlank() && it.name.length <= 200) { "请填写账目名称" }
             require(it.cents in (if (it.kind == EntryKind.OFFSET) 0 else 1)..MAX_MONEY && it.date in 0..Instant.now().toEpochMilli()) { "请检查金额和日期" }
             require(it.account in ids || ((it.kind == EntryKind.EXPENSE || it.kind == EntryKind.REFUND) && it.payer != null && it.account.isEmpty()) || (it.kind == EntryKind.OFFSET && it.account.isEmpty())) { "请选择资金账户" }

@@ -1,0 +1,36 @@
+# Android migration acceptance list
+
+The requested target is the existing iOS app's behavior, not just a demo. This list must remain explicit until parity is verified. A checked implementation still needs the device checks below; a successful APK build alone does not establish parity.
+
+## Implemented in the current branch
+
+- Accounts, opening balances, manual income/expense, editing and guarded deletion.
+- Account transfers with both balance legs; a second notification can link without posting twice.
+- Categories, search, weekday dates, budget-excluded expenses, monthly base budget, itemized purchases, manual place labels, monthly category reports and CSV export.
+- Multiple split objects, exact equal/custom shares, one other payer, lending/borrowing.
+- Full/partial repayment, opposing-debt offsets, net cash settlements, explicit excess-receipt credit.
+- Merchant refund linked to original purchase, proportional/custom refund allocation, return of overpaid money to a split object. Original receipts are preserved.
+- Separate reimbursement claims for self-paid or other-paid expenses, partial receipts and explicit positive rounding difference.
+- Unified manual/notification transaction forms and visible fixed save action.
+- Local opt-in notification listener with selected application/account mappings, conservative completed-payment rules, pending review, ignore, replay prevention and cross-source duplicate review.
+- Android JSON backup export/validated restore; backward read of 0.1 preview format. Restore retains a local pre-restore copy.
+- Simple share-sheet statements and light/dark theme.
+
+## Still to implement or validate before calling this a complete port
+
+- iOS ledger v6 import/export with full settlement audit semantics and lossless fixtures; existing production cloud compatibility, sign-in, offline retries and conflicts.
+- Mixed-purpose receipts, credit application to new purchases, short-payment write-offs; arbitrary third-party-paid group purchases (the current other-payer form supports me and that payer).
+- Income-to-budget allocations, per-month/category budgets, recurring schedules, savings goals, currency rates, charges, receipt scan, full reports/year review.
+- PDF statement extraction/reconciliation for all supported banks and TNG, duplicate import prevention.
+- Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
+- Investment tracking/research/education and backend authentication parity.
+- Complete Chinese/English/Malay localization, accessible icons, feedback sounds/haptics, refined animations and reduced-motion checks.
+- Automated external backup scheduling, encrypted credential storage and recovery UI for corrupt local files.
+- Additional provider-specific notification fixtures, real bank/TNG/Grab notification delivery, multiple cards per app and notification edits/reposts.
+- Stable CI-managed preview and release signing without committing credentials, privacy/deletion controls and store release review.
+
+## Verification
+
+Run unit tests, lint, APK build and emulator flow tests in `build-android.yml`. Regression tests cover both cash directions, refund before/after repayment, exact sen allocation across varied amounts, claims independent of payer debt, rounding, failed/stale operations, backup round trips, advertising/authorization holds and duplicate notices. Run 46611672240 passed compilation, lint, 17 JVM tests and both Android 15 emulator flows (first entry/account persistence and returning a refunded share with a visible Save button). Later edits require a new run.
+
+Physical testing still required: install/update, process kill and recovery, exported backup on another phone, screen rotation during edits/writes, small screens and large text, notification permission revoke/regrant, actual financial notification formats. Do not describe these as passed based on compilation or unit tests.

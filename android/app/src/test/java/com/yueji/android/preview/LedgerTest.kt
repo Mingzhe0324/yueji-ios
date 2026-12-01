@@ -5,6 +5,14 @@ import org.junit.Test
 import java.time.YearMonth
 
 class LedgerTest {
+    @Test fun itemReportsSumToPersonalSpendingWithoutCountingParentTwice() {
+        val e = Entry(kind = EntryKind.EXPENSE, name = "Groceries", cents = 1000, account = "bank", shares = mapOf("p" to 333),
+            items = listOf(PurchaseItem(name = "Food", cents = 600, category = "餐饮"), PurchaseItem(name = "Other", cents = 400, category = "购物")))
+        val book = base.copy(people = listOf(Person("p", "Person"))).save(e)
+        assertEquals(667L, book.categories(YearMonth.now()).values.sum())
+        assertEquals(667L, book.monthly(EntryKind.EXPENSE, YearMonth.now()))
+        assertThrows(IllegalArgumentException::class.java) { book.save(e.copy(items = e.items.take(1))) }
+    }
     private val base = Ledger(listOf(Account("bank", "Bank", 10000), Account("tng", "TNG", 500)))
     @Test fun transferUpdatesBothAccountsAndPreservesTotal() {
         val entry = Entry(kind = EntryKind.TRANSFER, name = "充值", cents = 1999, account = "bank", destination = "tng")

@@ -35,6 +35,7 @@ import kotlin.math.abs
     var deleting by remember { mutableStateOf<Entry?>(null) }
     var search by rememberSaveable { mutableStateOf("") }
     var limit by remember { mutableIntStateOf(100) }
+    var reportMonth by remember { mutableStateOf(YearMonth.now()) }
     LaunchedEffect(Unit) {
         LedgerStore.changes.collect {
             try { data = withContext(Dispatchers.IO) { store.read() } }
@@ -65,6 +66,9 @@ import kotlin.math.abs
             catch (e: Exception) { message = "无法恢复：${e.message}" }
         }
     }
+    val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(("\uFEFF" + store.read().csv()).toByteArray(Charsets.UTF_8)) } ?: error("无法写入") }; message = "CSV 已导出" } catch (e: Exception) { message = "导出失败：${e.message}" } }
+    }
     Scaffold(bottomBar = {
         NavigationBar { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
             NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = { Text(listOf("◉", "≡", "▣", "⇄", "⚙")[index]) }, label = { Text(title) })
@@ -87,6 +91,7 @@ import kotlin.math.abs
                         if (ledger.budget > 0) Text("预算剩余  ${money(ledger.budget - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
                     } }
                     Button(enabled = !busy, onClick = { if (ledger.accounts.isEmpty()) { currentAccount = null; page = "account" } else create() }) { Text(if (ledger.accounts.isEmpty()) "添加第一个账户" else "记一笔") }
+                    OutlinedButton(onClick = { page = "reports" }) { Text("查看收支统计") }
                     val pending = ledger.notices.count { !it.ignored && it.entry == null }
                     if (pending > 0) OutlinedButton(onClick = { page = "inbox" }) { Text("待处理 · $pending") }
                     ledger.entries.sortedByDescending { it.date }.take(5).forEach { e -> EntryCard(ledger, e) { currentEntry = e; page = "detail" } }
@@ -146,6 +151,9 @@ import kotlin.math.abs
             EditPage("账目详情", busy, { page = "" }) {
                 Text(e.name, style = MaterialTheme.typography.headlineMedium); Text(money(e.cents), style = MaterialTheme.typography.headlineLarge)
                 Text("${e.kind.label()} · ${displayDate(e.date)}")
+                if (e.place.isNotBlank()) Text("地点：${e.place}")
+                e.items.forEach { item -> Text("${item.name} · ${item.category} · ${money(item.cents)}") }
+                if (e.rounding > 0) Text("其中尾差 ${money(e.rounding)}")
                 Text(ledger.accounts.find { it.id == e.account }?.name ?: "由 ${ledger.people.find { it.id == e.payer }?.name ?: "双方抵扣"} 处理")
                 e.related?.let { id -> Text("关联：${ledger.entries.first { it.id == id }.name}") }
                 if (e.kind == EntryKind.EXPENSE) {
@@ -195,6 +203,23 @@ import kotlin.math.abs
         } }
         "claim" -> currentEntry?.let { e -> ClaimEditor(ledger, e, busy, { page = "" }, { c -> change { it.save(c) } }, { change { it.copy(claims = it.claims.filterNot { c -> c.expense == e.id }).checked() } }, { create(EntryKind.REIMBURSEMENT, e.id) }) }
         "budget" -> BudgetEditor(ledger.budget, busy, { page = "" }) { value -> change { it.copy(budget = value).checked() } }
+        "reports" -> EditPage("收支统计", busy, { page = "" }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                TextButton(onClick = { reportMonth = reportMonth.minusMonths(1) }) { Text("上月") }
+                Text(reportMonth.toString(), modifier = Modifier.padding(top = 12.dp))
+                TextButton(enabled = reportMonth < YearMonth.now(), onClick = { reportMonth = reportMonth.plusMonths(1) }) { Text("下月") }
+            }
+            val spent = ledger.monthly(EntryKind.EXPENSE, reportMonth)
+            Text("个人净消费 ${money(spent)}", style = MaterialTheme.typography.headlineMedium)
+            Text("收入 ${money(ledger.monthly(EntryKind.INCOME, reportMonth))}")
+            Text("预算内消费 ${money(ledger.monthly(EntryKind.EXPENSE, reportMonth, true))}")
+            ledger.categories(reportMonth).forEach { (category, cents) ->
+                Text("$category · ${money(cents)}")
+                LinearProgressIndicator(progress = { if (spent > 0) (cents.toDouble() / spent).toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
+            }
+            Text("退款与报销调整原消费月份；还款、借款和账户互转不计收入或消费。", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { exportCsv.launch("YueJi-ledger-${java.time.LocalDate.now()}.csv") }) { Text("导出全部账目 CSV") }
+        }
         "notifications" -> NotificationSettings(ledger, { page = "" })
     }
     deleting?.let { e -> ConfirmDelete({ deleting = null }, { deleting = null; change { it.deleteEntry(e.id) } }) }

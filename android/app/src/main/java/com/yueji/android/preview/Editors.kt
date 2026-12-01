@@ -70,6 +70,10 @@ import java.time.*
     var rounding by remember { mutableStateOf(false) }
     var customRefund by remember { mutableStateOf(false) }
     var refundShares by remember { mutableStateOf(emptyMap<String, String>()) }
+    var items by remember { mutableStateOf(original?.items ?: emptyList()) }
+    var itemAmounts by remember { mutableStateOf(original?.items?.associate { it.id to amount(it.cents) } ?: emptyMap()) }
+    var itemSection by remember { mutableStateOf(original?.items?.isNotEmpty() == true) }
+    var place by remember { mutableStateOf(original?.place.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
     EditPage(if (original != null) "编辑账目" else "记一笔", busy, close, {
         try {
@@ -84,7 +88,8 @@ import java.time.*
                     destination = if (kind == EntryKind.TRANSFER) destination else null, date = timestamp, outsideBudget = kind == EntryKind.EXPENSE && outside,
                     category = category, shares = if (kind == EntryKind.EXPENSE) shares.mapValues { parseMoney(it.value) } else emptyMap(),
                     payer = payer.takeIf { kind == EntryKind.EXPENSE && it.isNotEmpty() }, person = person.takeIf { kind in setOf(EntryKind.LEND, EntryKind.BORROW) }, related = related.takeIf { kind == EntryKind.REIMBURSEMENT },
-                    rounding = if (kind == EntryKind.REIMBURSEMENT && rounding) maxOf(0, cents - data.claimRemaining(data.claims.first { it.expense == related })) else 0)
+                    rounding = if (kind == EntryKind.REIMBURSEMENT && rounding) maxOf(0, cents - data.claimRemaining(data.claims.first { it.expense == related })) else 0,
+                    items = if (kind == EntryKind.EXPENSE) items.map { it.copy(cents = parseMoney(itemAmounts[it.id] ?: "")) } else emptyList(), place = if (kind == EntryKind.EXPENSE) place.trim() else "")
             }
             save(entry)
         } catch (e: Exception) { error = e.message ?: "请检查填写内容" }
@@ -113,6 +118,18 @@ import java.time.*
                 catch (e: Exception) { error = e.message }
             }) { Text("我与所选对象平均分") }
             Text("剩余金额是我承担的份额。", style = MaterialTheme.typography.bodySmall)
+            TextButton(onClick = { itemSection = !itemSection }) { Text(if (itemSection) "收起物品和地点" else "物品和地点（可选）") }
+            if (itemSection) {
+                Field("消费地点", place) { place = it }
+                items.forEach { item -> key(item.id) {
+                    Field("物品名称", item.name) { text -> items = items.map { if (it.id == item.id) it.copy(name = text) else it } }
+                    Field("物品金额（RM）", itemAmounts[item.id].orEmpty()) { text -> itemAmounts = itemAmounts + (item.id to text) }
+                    Choice("物品分类", item.category, listOf("餐饮", "交通", "购物", "账单", "娱乐", "医疗", "其他").map { it to it }) { selectedCategory -> items = items.map { if (it.id == item.id) it.copy(category = selectedCategory) else it } }
+                    TextButton(onClick = { items = items.filterNot { it.id == item.id }; itemAmounts = itemAmounts - item.id }) { Text("移除此物品") }
+                } }
+                if (items.size < 100) OutlinedButton(onClick = { val item = PurchaseItem(name = "", cents = 0, category = category); items = items + item; itemAmounts = itemAmounts + (item.id to "") }) { Text("添加物品") }
+                if (items.isNotEmpty()) Text("物品合计须等于总金额，分类统计按我的净消费分配。", style = MaterialTheme.typography.bodySmall)
+            }
         }
         if (kind in settlementKinds + setOf(EntryKind.LEND, EntryKind.BORROW)) {
             Choice("对象", person, data.people.map { it.id to it.name }) { person = it }

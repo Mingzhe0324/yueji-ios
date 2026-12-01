@@ -59,6 +59,8 @@ class LedgerStore(context: Context) {
                 put("applications", JSONObject(it.applications)); put("notice", it.notice ?: JSONObject.NULL)
                 put("rounding", it.rounding)
                 put("otherNotices", JSONArray(it.otherNotices))
+                put("place", it.place)
+                put("items", JSONArray().apply { it.items.forEach { item -> put(JSONObject().put("id", item.id).put("name", item.name).put("cents", item.cents).put("category", item.category)) } })
             }) } })
         }.toString(2)
         fun decode(text: String): Ledger {
@@ -73,7 +75,8 @@ class LedgerStore(context: Context) {
                     e.getString("id"), EntryKind.valueOf(e.getString("kind")), e.getString("name"), e.exactLong("cents"),
                     e.getString("account"), e.nullString("destination"), e.exactLong("date"), e.getBoolean("outsideBudget"),
                     e.optString("category", "其他"), e.longMap("shares"), e.nullString("payer"), e.nullString("person"), e.nullString("related"), e.longMap("applications"), e.nullString("notice"), if (e.has("rounding")) e.exactLong("rounding") else 0,
-                    e.optJSONArray("otherNotices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
+                    e.optJSONArray("otherNotices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                    e.objects("items").map { item -> PurchaseItem(item.getString("id"), item.getString("name"), item.exactLong("cents"), item.getString("category")) }, e.optString("place", "")
                 ) } },
                 json.objects("people").map { Person(it.getString("id"), it.getString("name")) },
                 json.objects("claims").map { Claim(it.getString("expense"), it.getString("recipient"), it.exactLong("cents")) },
