@@ -71,7 +71,7 @@ import java.time.*
     var customRefund by remember { mutableStateOf(false) }
     var refundShares by remember { mutableStateOf(emptyMap<String, String>()) }
     var items by remember { mutableStateOf(original?.items ?: emptyList()) }
-    var itemAmounts by remember { mutableStateOf(original?.items?.associate { it.id to amount(it.cents) } ?: emptyMap()) }
+    var itemAmounts by remember { mutableStateOf<Map<String, String>>(original?.items?.associate { it.id to amount(it.cents) } ?: emptyMap()) }
     var itemSection by remember { mutableStateOf(original?.items?.isNotEmpty() == true) }
     var place by remember { mutableStateOf(original?.place.orEmpty()) }
     var error by remember { mutableStateOf<String?>(null) }
