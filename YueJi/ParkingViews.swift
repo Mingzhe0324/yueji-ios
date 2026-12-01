@@ -3,6 +3,203 @@ import PhotosUI
 import MapKit
 import UserNotifications
 import CryptoKit
+import CoreMotion
+
+/// Conservative detector: location alone never proves that the car moved.
+struct ParkingDetection {
+    enum Motion { case driving, walking, stationary, unknown }
+    enum Event { case parked(CLLocation), departed(Date) }
+    var parkedAt: CLLocation?
+    private var last: Date?
+    private var driveStart: Date?
+    private var lastDrive: Date?
+    private var stop: CLLocation?
+    private var returnedAt: Date?
+    private var departure: Date?
+
+    mutating func sample(_ location: CLLocation, motion: Motion, now: Date) -> Event? {
+        let time = location.timestamp
+        guard ExpensePlace.usableAutomaticFix(accuracy: location.horizontalAccuracy, capturedAt: time, now: now),
+              location.speed >= 0, CLLocationCoordinate2DIsValid(location.coordinate) else {
+            departure = nil; driveStart = nil; lastDrive = nil; stop = nil; returnedAt = nil; return nil
+        }
+        if let last, time <= last { return nil }
+        if let last, time.timeIntervalSince(last) > 90 {
+            driveStart = nil; lastDrive = nil; stop = nil; returnedAt = nil; departure = nil
+        }
+        last = time
+        if let parkedAt {
+            let distance = location.distance(from: parkedAt)
+            if distance <= 80 { returnedAt = time }
+            guard let returnedAt, time.timeIntervalSince(returnedAt) <= 300,
+                  motion == .driving, location.speed >= 4.5 else { departure = nil; return nil }
+            if departure == nil { departure = time }
+            if let departure, time.timeIntervalSince(departure) >= 30, distance >= 150 {
+                self = ParkingDetection()
+                return .departed(departure)
+            }
+            return nil
+        }
+        if motion == .driving && location.speed >= 4.5 {
+            if driveStart == nil { driveStart = time }
+            if time.timeIntervalSince(driveStart!) >= 60 { lastDrive = time }
+            stop = nil
+            return nil
+        }
+        guard let lastDrive, time.timeIntervalSince(lastDrive) <= 600 else {
+            driveStart = nil; stop = nil; return nil
+        }
+        if location.speed <= 1.5 && stop == nil { stop = location }
+        guard let stop else { return nil }
+        if location.distance(from: stop) > 150 { self.stop = nil; return nil }
+        if motion == .walking && time.timeIntervalSince(stop.timestamp) >= 60 {
+            parkedAt = stop; returnedAt = nil; departure = nil
+            return .parked(stop)
+        }
+        return nil
+    }
+}
+
+@MainActor
+final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
+    static let shared = AutomaticParking()
+    @Published private(set) var enabled = false
+    @Published private(set) var message = ""
+    private let location = CLLocationManager()
+    private let activity = CMMotionActivityManager()
+    private var motion = ParkingDetection.Motion.unknown
+    private var detector = ParkingDetection()
+    private var store: ParkingStore?
+    private var sessionID: String?
+    private var running = false
+    private var key: String { "parking.auto." + (store?.scope ?? "") }
+
+    override init() {
+        super.init()
+        location.delegate = self
+        location.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        location.distanceFilter = 5
+        location.activityType = .otherNavigation
+        location.pausesLocationUpdatesAutomatically = false
+        location.showsBackgroundLocationIndicator = true
+    }
+    func configure(scope: String?) {
+        guard scope != store?.scope else { return }
+        stopMonitoring()
+        store = scope.map { ParkingStore.shared(scope: $0) }
+        do { try store?.load() } catch { message = error.localizedDescription; enabled = false; return }
+        enabled = store != nil && UserDefaults.standard.bool(forKey: key)
+        resume()
+    }
+    func setEnabled(_ value: Bool) {
+        guard store != nil else { return }
+        enabled = value; UserDefaults.standard.set(value, forKey: key)
+        if !value { stopMonitoring(); message = ""; return }
+        if location.authorizationStatus == .notDetermined { location.requestWhenInUseAuthorization() }
+        resume()
+    }
+    func requestBackgroundPermission() { location.requestAlwaysAuthorization() }
+    func resume() {
+        guard enabled, store != nil else { return }
+        guard CMMotionActivityManager.isActivityAvailable() else {
+            message = tr("此设备不支持运动识别，请手动计时。", "Motion detection unavailable. Use manual timing.", "Pengesanan gerakan tiada. Guna pemasa manual."); return
+        }
+        guard [.authorizedWhenInUse, .authorizedAlways].contains(location.authorizationStatus),
+              location.accuracyAuthorization == .fullAccuracy,
+              ![.denied, .restricted].contains(CMMotionActivityManager.authorizationStatus()) else {
+            stopMonitoring()
+            message = tr("请在系统设置允许精确定位与运动健身。", "Allow precise location and Motion & Fitness in Settings.", "Benarkan lokasi tepat dan Gerakan & Kecergasan dalam Tetapan."); return
+        }
+        message = tr("自动识别已开启 · 不确定时请手动确认", "Detection on · confirm manually when uncertain", "Pengesanan aktif · sahkan manual jika tidak pasti")
+        guard !running else { return }
+        running = true
+        activity.startActivityUpdates(to: .main) { [weak self] event in
+            let value: ParkingDetection.Motion
+            if let event, event.confidence != .low {
+                value = event.automotive && !event.walking ? .driving : event.walking && !event.automotive ? .walking : event.stationary ? .stationary : .unknown
+            } else { value = .unknown }
+            Task { @MainActor [weak self] in self?.motion = value }
+        }
+        location.allowsBackgroundLocationUpdates = true
+        location.startUpdatingLocation()
+    }
+    private func stopMonitoring() {
+        location.stopUpdatingLocation(); activity.stopActivityUpdates()
+        location.allowsBackgroundLocationUpdates = false
+        running = false; motion = .unknown; detector = ParkingDetection(); sessionID = nil
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { resume() }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        detector = ParkingDetection(); sessionID = nil
+        message = tr("定位暂不可用，停车计时保留，请手动确认离开。", "Location unavailable. Timer retained; confirm departure manually.", "Lokasi tiada. Pemasa disimpan; sahkan keluar secara manual.")
+    }
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard enabled, let store, store.scope == CloudAccount.shared.researchHistoryScope,
+              let fix = locations.last else { return }
+        let active = store.sessions.first { $0.endedAt == nil }
+        if active?.id != sessionID {
+            detector = ParkingDetection(); sessionID = active?.id
+            if let place = active?.place, let lat = place.latitude, let lon = place.longitude,
+               place.valid, (place.accuracyMeters ?? 1000) <= 50 {
+                detector.parkedAt = CLLocation(latitude: lat, longitude: lon)
+            }
+        }
+        // An existing session without a reliable pin must be finished manually.
+        if active != nil && detector.parkedAt == nil { return }
+        let previous = detector
+        guard let event = detector.sample(fix, motion: motion, now: Date()) else { return }
+        do {
+            switch event {
+            case .parked(let pin):
+                guard active == nil else { return }
+                var session = ParkingSession()
+                session.startedAt = pin.timestamp
+                session.automaticallyDetected = true
+                session.name = tr("自动记录的停车点", "Detected parking spot", "Tempat parkir dikesan")
+                session.place = ExpensePlace(name: session.name, latitude: pin.coordinate.latitude, longitude: pin.coordinate.longitude,
+                                             accuracyMeters: pin.horizontalAccuracy, capturedAt: pin.timestamp)
+                // Multiple vehicles cannot be inferred from the phone's location.
+                if store.rememberedPlates.count == 1 { session.plate = store.rememberedPlates[0]; session.vehicle = store.vehicle(for: session.plate) }
+                try store.save(session); sessionID = session.id
+            case .departed(let time):
+                guard var session = active, time >= session.startedAt else { return }
+                session.endedAt = time; session.automaticDeparture = true
+                // Inferred duration is not proof of payment. Never debit an account here.
+                session.awaitingPaymentReview = session.ledgerIDs.isEmpty
+                try store.save(session); store.cancelReminder(session); sessionID = nil
+            }
+        } catch { detector = previous; message = error.localizedDescription }
+    }
+}
+
+struct AutomaticParkingLifecycle: ViewModifier {
+    @ObservedObject private var account = CloudAccount.shared
+    @Environment(\.scenePhase) private var phase
+    func body(content: Content) -> some View {
+        content.onChange(of: account.researchHistoryScope, initial: true) { _, scope in AutomaticParking.shared.configure(scope: scope) }
+            .onChange(of: phase) { _, next in if next == .active { AutomaticParking.shared.resume() } }
+    }
+}
+
+private struct AutomaticParkingSettings: View {
+    @ObservedObject private var automation = AutomaticParking.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Toggle(tr("自动记录停车时长", "Automatic parking timer", "Pemasa parkir automatik"), isOn: Binding(get: { automation.enabled }, set: { automation.setEnabled($0) }))
+            if automation.enabled {
+                Text(automation.message).font(.caption).foregroundStyle(.secondary)
+                DisclosureGroup(tr("定位与识别设置", "Detection settings", "Tetapan pengesanan")) {
+                    Text(tr("定位结合运动状态判断，步行离开继续计时。后台定位会增加耗电；地下停车场或系统暂停可能漏记。只记录时长，不自动扣款。", "Uses location and motion; walking away keeps the timer running. Background location uses more battery; garages or system suspension can cause missed events. Records duration, never debits money.", "Menggunakan lokasi dan gerakan; berjalan pergi tidak menamatkan pemasa. Lokasi latar menggunakan bateri; garaj atau sistem boleh menyebabkan rekod terlepas. Tempoh sahaja, tiada debit."))
+                        .font(.caption).foregroundStyle(.secondary)
+                    Button(tr("允许后台定位", "Allow background location", "Benarkan lokasi latar")) { automation.requestBackgroundPermission() }
+                    Button(tr("打开系统权限设置", "Open permission settings", "Buka tetapan kebenaran")) {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                }
+            }
+        }.padding(20).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
+    }
+}
 
 private let parkingAccent = Color(red: 0.12, green: 0.65, blue: 0.39)
 
@@ -231,6 +428,8 @@ struct ParkingSession: Codable, Identifiable {
     var zone: String?
     var awaitingPaymentReview: Bool?
     var automaticStreetFee: Bool?
+    var automaticallyDetected: Bool?
+    var automaticDeparture: Bool?
     var expensePlace: ExpensePlace? {
         guard let place, place.valid, place.belongsToRecordingTime(startedAt),
               place.capturedAt == nil || (place.accuracyMeters.map { $0 <= 50 } ?? false) else { return nil }
@@ -298,6 +497,11 @@ struct ParkingSession: Codable, Identifiable {
 
 @MainActor
 final class ParkingStore: ObservableObject {
+    private static var stores: [String: ParkingStore] = [:]
+    static func shared(scope: String) -> ParkingStore {
+        if let store = stores[scope] { return store }
+        let store = ParkingStore(scope: scope); stores[scope] = store; return store
+    }
     @Published private(set) var sessions: [ParkingSession] = []
     @Published private(set) var rememberedPlates: [String] = []
     @Published private(set) var vehicles: [String: ParkingVehicle] = [:]
@@ -337,6 +541,13 @@ final class ParkingStore: ObservableObject {
         }
     }
     func save(_ session: ParkingSession) throws {
+        if let current = sessions.first(where: { $0.id == session.id }),
+           current.automaticDeparture == true, session.endedAt != current.endedAt {
+            throw LedgerError.invalid(tr("停车状态已更新，请重新打开记录。", "Parking status changed. Reopen the record.", "Status parkir berubah. Buka semula rekod."))
+        }
+        if session.endedAt == nil && sessions.contains(where: { $0.id != session.id && $0.endedAt == nil }) {
+            throw LedgerError.invalid(tr("已有正在计时的停车记录。", "Another parking timer is active.", "Pemasa parkir lain masih aktif."))
+        }
         var updated = sessions.filter { $0.id != session.id }
         updated.insert(session, at: 0)
         try persist(updated)
@@ -352,9 +563,17 @@ final class ParkingStore: ObservableObject {
         try persist(sessions.filter { $0.id != session.id })
         cancelReminder(session)
     }
+    func undoAutomaticDeparture(id: String) throws {
+        guard let index = sessions.firstIndex(where: { $0.id == id }), sessions[index].automaticDeparture == true,
+              !sessions.contains(where: { $0.endedAt == nil }) else { throw LedgerError.invalid("Parking status changed") }
+        var updated = sessions
+        updated[index].endedAt = nil; updated[index].automaticDeparture = nil
+        try persist(updated)
+    }
     private func persist(_ updated: [ParkingSession]) throws {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(updated).write(to: url, options: [.atomic, .completeFileProtection])
+        // Opt-in background detection must be able to save while the screen is locked.
+        try JSONEncoder().encode(updated).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         sessions = updated
     }
     func cancelReminder(_ session: ParkingSession) {
@@ -453,7 +672,7 @@ private struct ParkingHome: View {
         store.sessions.filter { $0.endedAt != nil && (search.isEmpty ||
             ($0.name + " " + $0.plate + " " + $0.bay).localizedCaseInsensitiveContains(search)) }
     }
-    init(scope: String) { _store = StateObject(wrappedValue: ParkingStore(scope: scope)) }
+    init(scope: String) { _store = StateObject(wrappedValue: ParkingStore.shared(scope: scope)) }
     private func launchTNG() {
         guard var session = active else { return }
         session.awaitingPaymentReview = true
@@ -491,6 +710,7 @@ private struct ParkingHome: View {
     private var homeContent: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
+                AutomaticParkingSettings()
                 HStack {
                     VStack(alignment: .leading, spacing: 5) {
                         Text(active == nil ? tr("轻松停好，安心出发", "Park easy. Go freely.", "Parkir mudah. Teruskan perjalanan.") : tr("你的车，就在这里", "Your car is right here", "Kereta anda di sini"))
@@ -1018,6 +1238,18 @@ private struct ParkingDetail: View {
             }.listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             Section {
                 ParkingTimerDial(session: session)
+                if session.automaticallyDetected == true || session.automaticDeparture == true {
+                    Label(tr("定位与运动识别 · 时间为估算", "Location and motion · estimated times", "Lokasi dan gerakan · anggaran masa"), systemImage: "location.circle")
+                        .font(.caption).foregroundStyle(.secondary)
+                    if session.automaticDeparture == true {
+                        Button(tr("还没离开，继续计时", "Still parked — resume timer", "Masih parkir — sambung pemasa")) {
+                            do {
+                                try store.undoAutomaticDeparture(id: session.id)
+                                if let updated = store.sessions.first(where: { $0.id == session.id }) { session = updated }
+                            } catch { message = error.localizedDescription }
+                        }
+                    }
+                }
                 if session.endedAt == nil {
                     Toggle(tr("路边停车 · 结束时自动入账", "Street parking · Record on finish", "Parkir tepi jalan · Rekod apabila tamat"), isOn: Binding(get: { session.automaticStreetFee == true }, set: { session.automaticStreetFee = $0; save() }))
                     if session.automaticStreetFee == true {
@@ -1133,6 +1365,11 @@ private struct ParkingDetail: View {
         }))
         .onChange(of: store.sessions.first(where: { $0.id == session.id })?.awaitingPaymentReview) { _, value in
             session.awaitingPaymentReview = value
+        }
+        .onReceive(store.$sessions) { sessions in
+            if let updated = sessions.first(where: { $0.id == session.id }), updated.automaticDeparture == true, session.endedAt != updated.endedAt {
+                session = updated
+            }
         }
         .onAppear {
             guard !initialized else { return }; initialized = true

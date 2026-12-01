@@ -3,9 +3,89 @@ import UserNotifications
 import UIKit
 import AVFoundation
 import SwiftUI
+import CoreLocation
 @testable import YueJi
 
 final class EverydayFlowTests: XCTestCase {
+    private func parkingFix(_ seconds: Double, metres: Double = 0, speed: Double = 0, accuracy: Double = 10) -> CLLocation {
+        CLLocation(coordinate: CLLocationCoordinate2D(latitude: 3 + metres / 111_000, longitude: 101), altitude: 0,
+                   horizontalAccuracy: accuracy, verticalAccuracy: 10, course: 0, speed: speed,
+                   timestamp: Date(timeIntervalSince1970: 1_700_000_000 + seconds))
+    }
+    func testAutomaticParkingRequiresDrivingThenWalkingAndReturnsBeforeDeparture() {
+        var detector = ParkingDetection()
+        func feed(_ seconds: Double, _ motion: ParkingDetection.Motion, metres: Double = 0, speed: Double = 0) -> ParkingDetection.Event? {
+            let fix = parkingFix(seconds, metres: metres, speed: speed)
+            return detector.sample(fix, motion: motion, now: fix.timestamp)
+        }
+        XCTAssertNil(feed(0, .driving, metres: -600, speed: 10))
+        XCTAssertNil(feed(30, .driving, metres: -300, speed: 10))
+        XCTAssertNil(feed(60, .driving, metres: -50, speed: 6))
+        XCTAssertNil(feed(90, .stationary))
+        guard case .parked(let pin) = feed(150, .walking, metres: 10, speed: 1) else { return XCTFail("Expected parking after driving, stopping and walking") }
+        XCTAssertEqual(pin.timestamp, parkingFix(90).timestamp)
+        XCTAssertNil(feed(210, .walking, metres: 500, speed: 1))
+        XCTAssertNil(feed(240, .walking, metres: 900, speed: 1))
+        XCTAssertNil(feed(270, .walking, metres: 10, speed: 1))
+        XCTAssertNil(feed(300, .driving, metres: 30, speed: 6))
+        guard case .departed(let departure) = feed(330, .driving, metres: 250, speed: 8) else { return XCTFail("Expected sustained departure") }
+        XCTAssertEqual(departure, parkingFix(300).timestamp)
+        XCTAssertNil(feed(360, .driving, metres: 500, speed: 8), "No duplicate departure")
+    }
+    func testTrafficStopsWalkingOnlyAndDistantRidesDoNotCreateParkingEvents() {
+        var detector = ParkingDetection()
+        for second in stride(from: 0, through: 180, by: 30) {
+            let fix = parkingFix(Double(second), speed: 1)
+            XCTAssertNil(detector.sample(fix, motion: .walking, now: fix.timestamp))
+        }
+        detector = ParkingDetection()
+        for second in stride(from: 0, through: 60, by: 30) {
+            let fix = parkingFix(Double(second), speed: 8)
+            XCTAssertNil(detector.sample(fix, motion: .driving, now: fix.timestamp))
+        }
+        for second in stride(from: 90, through: 210, by: 30) {
+            let fix = parkingFix(Double(second))
+            XCTAssertNil(detector.sample(fix, motion: .stationary, now: fix.timestamp))
+        }
+        detector = ParkingDetection(); detector.parkedAt = parkingFix(0)
+        for second in stride(from: 240, through: 360, by: 30) {
+            let fix = parkingFix(Double(second), metres: 900, speed: 10)
+            XCTAssertNil(detector.sample(fix, motion: .driving, now: fix.timestamp), "Riding elsewhere must not end parking")
+        }
+    }
+    func testParkingRejectsStalePoorAccuracyAndInterruptedDeparture() {
+        var detector = ParkingDetection(); detector.parkedAt = parkingFix(0)
+        let near = parkingFix(10, speed: 6)
+        XCTAssertNil(detector.sample(near, motion: .driving, now: near.timestamp))
+        let poor = parkingFix(40, metres: 300, speed: 8, accuracy: 200)
+        XCTAssertNil(detector.sample(poor, motion: .driving, now: poor.timestamp))
+        let far = parkingFix(70, metres: 500, speed: 8)
+        XCTAssertNil(detector.sample(far, motion: .driving, now: far.timestamp))
+        let stale = parkingFix(80, speed: 8)
+        XCTAssertNil(detector.sample(stale, motion: .driving, now: stale.timestamp.addingTimeInterval(60)))
+        let returned = parkingFix(100, speed: 6)
+        XCTAssertNil(detector.sample(returned, motion: .driving, now: returned.timestamp))
+        let gap = parkingFix(400, metres: 500, speed: 8)
+        XCTAssertNil(detector.sample(gap, motion: .driving, now: gap.timestamp))
+        XCTAssertNotNil(detector.parkedAt, "Uncertainty keeps the existing parking timer")
+    }
+    @MainActor func testAutomaticParkingPersistenceAndUndoCannotOverwriteAnotherTimer() throws {
+        let store = ParkingStore(scope: "test-parking-" + UUID().uuidString)
+        var session = ParkingSession(); session.automaticallyDetected = true
+        try store.save(session)
+        let stale = session
+        session.endedAt = Date(); session.automaticDeparture = true
+        try store.save(session)
+        XCTAssertThrowsError(try store.save(stale))
+        let restored = ParkingStore(scope: store.scope); try restored.load()
+        XCTAssertEqual(restored.sessions.first?.endedAt, session.endedAt)
+        XCTAssertTrue(restored.sessions.first?.ledgerIDs.isEmpty == true)
+        try store.undoAutomaticDeparture(id: session.id)
+        XCTAssertNil(store.sessions.first?.endedAt)
+        XCTAssertThrowsError(try store.save(ParkingSession()))
+        try store.delete(store.sessions[0])
+    }
+
     func testBookkeepingAuditAssignsKnownAccountButOnlyFlagsPossibleDuplicates() throws {
         let date = Date().addingTimeInterval(-3600)
         let account = BankAccount(name: "TNG", openingCents: 10000, openingDate: date.addingTimeInterval(-3600), institution: "TNG eWallet", automaticSource: "TNG")

@@ -2,6 +2,12 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <key>NSMotionUsageDescription</key>
+    <string>启用自动停车后，使用运动状态区分开车与步行，辅助记录停车时长。</string>
+    <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+    <string>启用自动停车后，在后台结合位置与运动状态识别停车及驶离，记录停车点和时长；可随时关闭。</string>
+    <key>UIBackgroundModes</key>
+    <array><string>location</string></array>
     <key>CFBundleURLTypes</key>
     <array><dict>
         <key>CFBundleURLName</key><string>com.yueji.auth</string>
