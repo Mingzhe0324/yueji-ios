@@ -23,6 +23,7 @@ import kotlin.math.abs
     var data by remember { mutableStateOf<Ledger?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var loadFailed by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by remember { mutableStateOf("") }
     var currentEntry by remember { mutableStateOf<Entry?>(null) }
@@ -38,8 +39,8 @@ import kotlin.math.abs
     var reportMonth by remember { mutableStateOf(YearMonth.now()) }
     LaunchedEffect(Unit) {
         LedgerStore.changes.collect {
-            try { data = withContext(Dispatchers.IO) { store.read() } }
-            catch (e: Exception) { message = "读取失败，原账本已保留：${e.message}" }
+            try { data = withContext(Dispatchers.IO) { store.read() }; loadFailed = false }
+            catch (e: Exception) { loadFailed = true; message = "读取失败，原账本已保留：${e.message}" }
         }
     }
     fun change(transform: (Ledger) -> Ledger) {
@@ -79,8 +80,9 @@ import kotlin.math.abs
             Text(listOf("月记", "账本", "账户", "分账", "设置")[tab], style = MaterialTheme.typography.headlineLarge)
             val ledger = data
             if (ledger == null) {
-                Text("正在打开账本…")
+                Text(if (loadFailed) "账本未能打开。可以重试或从已导出的备份恢复，原文件会另存保留。" else "正在打开账本…")
                 OutlinedButton(onClick = { LedgerStore.changes.value += 1 }) { Text("重新读取") }
+                if (loadFailed) OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("从备份恢复") }
             } else when (tab) {
                 0 -> {
                     Text("${when (java.time.LocalTime.now().hour) { in 5..11 -> "早上好"; in 12..17 -> "下午好"; else -> "晚上好" }}，记下今天的生活。")

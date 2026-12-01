@@ -9,12 +9,12 @@ import java.io.File
 /** Preview-only schema. Never imports into, or overwrites, an iOS cloud ledger. */
 class LedgerStore(context: Context) {
     private val file = AtomicFile(File(context.filesDir, "android-preview-ledger.json"))
-    @Synchronized fun read(): Ledger {
-        val data = try { file.openRead().use { readBounded(it) } } catch (e: java.io.FileNotFoundException) { if (file.baseFile.exists()) throw e else return Ledger() }
+    fun read(): Ledger = synchronized(lock) {
+        val data = try { file.openRead().use { readBounded(it) } } catch (e: java.io.FileNotFoundException) { if (file.baseFile.exists()) throw e else return@synchronized Ledger() }
         require(data.size <= 20_000_000) { "账本文件过大" }
-        return decode(data.toString(Charsets.UTF_8))
+        decode(data.toString(Charsets.UTF_8))
     }
-    @Synchronized fun write(ledger: Ledger) {
+    private fun write(ledger: Ledger) = synchronized(lock) {
         val bytes = encode(ledger.checked()).toByteArray(Charsets.UTF_8)
         val stream = file.startWrite()
         try { stream.write(bytes); file.finishWrite(stream); changes.value += 1 } catch (e: Exception) { file.failWrite(stream); throw e }
@@ -22,11 +22,11 @@ class LedgerStore(context: Context) {
     fun change(transform: (Ledger) -> Ledger): Ledger = synchronized(lock) { val next = transform(read()).checked(); write(next); next }
     fun replace(ledger: Ledger): Ledger = synchronized(lock) {
         ledger.checked()
-        // Keep the previous valid ledger beside the live file before a confirmed restore.
-        val old = read()
+        // Preserve even a damaged original before a confirmed restore.
+        val oldBytes = if (file.baseFile.exists()) file.openRead().use { readBounded(it) } else encode(Ledger()).toByteArray(Charsets.UTF_8)
         val recovery = AtomicFile(File(file.baseFile.parentFile, "before-restore.json"))
         val out = recovery.startWrite()
-        try { out.write(encode(old).toByteArray(Charsets.UTF_8)); recovery.finishWrite(out) } catch (e: Exception) { recovery.failWrite(out); throw e }
+        try { out.write(oldBytes); recovery.finishWrite(out) } catch (e: Exception) { recovery.failWrite(out); throw e }
         write(ledger); ledger
     }
     companion object {

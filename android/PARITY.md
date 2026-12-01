@@ -25,7 +25,7 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 - Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
 - Investment tracking/research/education and backend authentication parity.
 - Complete Chinese/English/Malay localization, accessible icons, feedback sounds/haptics, refined animations and reduced-motion checks.
-- Automated external backup scheduling, encrypted credential storage and recovery UI for corrupt local files.
+- Automated external backup scheduling and encrypted credential storage. A corrupt-file restore entry point is implemented and preserves the original, with device tests added.
 - Additional provider-specific notification fixtures, real bank/TNG/Grab notification delivery, multiple cards per app and notification edits/reposts.
 - Stable CI-managed preview and release signing without committing credentials, privacy/deletion controls and store release review.
 

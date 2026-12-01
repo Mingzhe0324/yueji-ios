@@ -12,6 +12,31 @@ class BookkeepingUiTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     @Before fun reset() { LedgerStore(context).replace(Ledger()); compose.waitForIdle() }
 
+    @Test fun notificationAndUiWritersUseOneAtomicLedger() {
+        LedgerStore(context).replace(Ledger(accounts = listOf(Account("tng", "TNG", 0))))
+        val pool = java.util.concurrent.Executors.newFixedThreadPool(4)
+        try {
+            val tasks = (1..20).map { index -> pool.submit {
+                val store = LedgerStore(context)
+                store.change { it.save(Entry(kind = EntryKind.INCOME, name = "Receipt $index", cents = 100, account = "tng")) }
+                store.read().checked()
+            } }
+            tasks.forEach { it.get(20, java.util.concurrent.TimeUnit.SECONDS) }
+            val result = LedgerStore(context).read()
+            org.junit.Assert.assertEquals(20, result.entries.size)
+            org.junit.Assert.assertEquals(2000L, result.balance("tng"))
+        } finally { pool.shutdownNow() }
+    }
+
+    @Test fun restoringValidBackupPreservesDamagedOriginal() {
+        val file = java.io.File(context.filesDir, "android-preview-ledger.json")
+        file.writeText("damaged-original")
+        org.junit.Assert.assertThrows(Exception::class.java) { LedgerStore(context).read() }
+        LedgerStore(context).replace(Ledger(accounts = listOf(Account("bank", "Bank", 500))))
+        org.junit.Assert.assertEquals("damaged-original", java.io.File(context.filesDir, "before-restore.json").readText())
+        org.junit.Assert.assertEquals(500L, LedgerStore(context).read().balance("bank"))
+    }
+
     @Test fun accountEntrySaveAndReopenUsesPersistentData() {
         compose.onNodeWithText("添加第一个账户").performClick()
         compose.onNodeWithText("账户名称").performTextInput("TNG")
