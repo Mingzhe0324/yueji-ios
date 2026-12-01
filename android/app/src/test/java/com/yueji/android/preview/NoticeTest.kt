@@ -33,6 +33,7 @@ class NoticeTest {
         val notice = Notice("1", "Grab", "Grab", "Your Visa 5785 has been charged MYR 41.88 for booking X.", System.currentTimeMillis() - 1000, account = "bank")
         val first = book.ingest(notice, true)
         assertEquals(5812L, first.balance("bank"))
+        assertThrows(IllegalArgumentException::class.java) { first.copy(notices = first.notices.map { it.copy(cents = 100) }).checked() }
         assertEquals(first, first.ingest(notice, true))
         val duplicate = first.ingest(notice.copy(id = "2", source = "Bank"), true)
         assertEquals(1, duplicate.entries.size)

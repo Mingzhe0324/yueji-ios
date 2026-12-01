@@ -93,7 +93,7 @@ fun Ledger.validateRelations() {
     notices.forEach { n ->
         require(n.id.isNotBlank() && n.id.length <= 200 && n.source.length <= 300 && n.title.length <= 500 && n.body.length <= 10000 && n.date in 0..System.currentTimeMillis()) { "通知内容无效" }
         require(n.cents == null || n.cents in 1..10_000_000_000L) { "通知金额无效" }
-        require(n.entry == null || entries.any { it.id == n.entry && (it.notice == n.id || n.id in it.otherNotices) }) { "通知关联账目不存在" }
+        require(n.entry == null || entries.any { it.id == n.entry && it.cents == n.cents && (it.notice == n.id || n.id in it.otherNotices) }) { "通知关联账目不存在或金额不一致" }
     }
 }
 

@@ -17,6 +17,7 @@ class LedgerStore(context: Context) {
     }
     private fun write(ledger: Ledger) = synchronized(lock) {
         val bytes = encode(ledger.checked()).toByteArray(Charsets.UTF_8)
+        require(bytes.size <= 20_000_000) { "账本超过本地文件容量，未覆盖原账本" }
         val stream = file.startWrite()
         try { stream.write(bytes); file.finishWrite(stream) } catch (e: Exception) { file.failWrite(stream); throw e }
         changes.value += 1
@@ -81,7 +82,7 @@ class LedgerStore(context: Context) {
                     e.getString("id"), EntryKind.valueOf(e.getString("kind")), e.getString("name"), e.exactLong("cents"),
                     e.getString("account"), e.nullString("destination"), e.exactLong("date"), e.getBoolean("outsideBudget"),
                     e.optString("category", "其他"), e.longMap("shares"), e.nullString("payer"), e.nullString("person"), e.nullString("related"), e.longMap("applications"), e.nullString("notice"), if (e.has("rounding")) e.exactLong("rounding") else 0,
-                    e.optJSONArray("otherNotices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+                    if (e.has("otherNotices")) e.getJSONArray("otherNotices").let { a -> (0 until a.length()).map { a.getString(it) } } else emptyList(),
                     e.objects("items").map { item -> PurchaseItem(item.getString("id"), item.getString("name"), item.exactLong("cents"), item.getString("category")) }, e.optString("place", ""),
                     if (e.has("budgetAllocation")) e.exactLong("budgetAllocation") else 0, e.nullString("occurrence")
                 ) } },
@@ -96,7 +97,7 @@ class LedgerStore(context: Context) {
         }
         private fun JSONObject.exactLong(key: String): Long { val value = get(key); require(value is Number && value.toString().matches(Regex("-?[0-9]+"))) { "金额或日期必须是整数" }; return value.toString().toLong() }
         private fun JSONObject.nullString(key: String): String? = if (!has(key) || isNull(key)) null else getString(key)
-        private fun JSONObject.longMap(key: String): Map<String, Long> { val obj = optJSONObject(key) ?: return emptyMap(); return obj.keys().asSequence().associateWith { obj.exactLong(it) } }
-        private fun JSONObject.objects(key: String): List<JSONObject> { val array = optJSONArray(key) ?: return emptyList(); return (0 until array.length()).map { array.getJSONObject(it) } }
+        private fun JSONObject.longMap(key: String): Map<String, Long> { if (!has(key)) return emptyMap(); val obj = getJSONObject(key); return obj.keys().asSequence().associateWith { obj.exactLong(it) } }
+        private fun JSONObject.objects(key: String): List<JSONObject> { if (!has(key)) return emptyList(); val array = getJSONArray(key); return (0 until array.length()).map { array.getJSONObject(it) } }
     }
 }
