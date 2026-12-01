@@ -8,6 +8,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.AccountBox
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
@@ -83,7 +89,7 @@ import kotlin.math.abs
     }
     Scaffold(bottomBar = {
         NavigationBar { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
-            NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = { Text(listOf("◉", "≡", "▣", "⇄", "⚙")[index]) }, label = { Text(title) })
+            NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.List, Icons.Default.AccountBox, Icons.Default.Person, Icons.Default.Settings)[index], contentDescription = null) }, label = { Text(title) })
         } }
     }) { padding ->
         Column(Modifier.padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
