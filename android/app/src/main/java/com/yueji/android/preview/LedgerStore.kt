@@ -42,8 +42,10 @@ class LedgerStore(context: Context) {
             return out.toByteArray()
         }
         fun encode(ledger: Ledger): String = JSONObject().apply {
-            put("format", "yueji-android-preview-3")
+            put("format", "yueji-android-preview-4")
             put("budget", ledger.budget)
+            put("monthBudgets", JSONObject(ledger.monthBudgets))
+            put("categoryBudgets", JSONObject().apply { ledger.categoryBudgets.forEach { (month, limits) -> put(month, JSONObject(limits)) } })
             put("recurring", JSONArray().apply { ledger.recurring.forEach { r -> put(JSONObject().put("id", r.id).put("name", r.name).put("cents", r.cents).put("account", r.account).put("kind", r.kind.name).put("start", r.start).put("every", r.every.name).put("enabled", r.enabled)) } })
             put("goals", JSONArray().apply { ledger.goals.forEach { g -> put(JSONObject().put("id", g.id).put("name", g.name).put("target", g.target).put("account", g.account)) } })
             put("people", JSONArray().apply { ledger.people.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
@@ -73,7 +75,7 @@ class LedgerStore(context: Context) {
         fun decode(text: String): Ledger {
             val json = JSONObject(text)
             require(text.length <= 20_000_000)
-            require(json.getString("format") in listOf("yueji-android-preview-1", "yueji-android-preview-2", "yueji-android-preview-3")) { "此文件不是支持的 Android 备份；iPhone 备份不能直接覆盖" }
+            require(json.getString("format") in listOf("yueji-android-preview-1", "yueji-android-preview-2", "yueji-android-preview-3", "yueji-android-preview-4")) { "此文件不是支持的 Android 备份；iPhone 备份不能直接覆盖" }
             val accounts = json.getJSONArray("accounts")
             val entries = json.getJSONArray("entries")
             return Ledger(
@@ -92,7 +94,9 @@ class LedgerStore(context: Context) {
                 json.objects("notices").map { n -> Notice(n.getString("id"), n.getString("source"), n.getString("title"), n.getString("body"), n.exactLong("date"),
                     if (n.isNull("cents")) null else n.exactLong("cents"), n.nullString("kind")?.let { EntryKind.valueOf(it) }, n.nullString("account"), n.nullString("entry"), n.getBoolean("ignored"), n.getBoolean("duplicate")) },
                 json.objects("recurring").map { r -> Recurring(r.getString("id"), r.getString("name"), r.exactLong("cents"), r.getString("account"), EntryKind.valueOf(r.getString("kind")), r.getString("start"), RepeatEvery.valueOf(r.getString("every")), r.getBoolean("enabled")) },
-                json.objects("goals").map { g -> SavingGoal(g.getString("id"), g.getString("name"), g.exactLong("target"), g.getString("account")) }
+                json.objects("goals").map { g -> SavingGoal(g.getString("id"), g.getString("name"), g.exactLong("target"), g.getString("account")) },
+                json.longMap("monthBudgets"),
+                if (json.has("categoryBudgets")) json.getJSONObject("categoryBudgets").let { obj -> obj.keys().asSequence().associateWith { obj.longMap(it) } } else emptyMap()
             ).checked()
         }
         private fun JSONObject.exactLong(key: String): Long { val value = get(key); require(value is Number && value.toString().matches(Regex("-?[0-9]+"))) { "金额或日期必须是整数" }; return value.toString().toLong() }

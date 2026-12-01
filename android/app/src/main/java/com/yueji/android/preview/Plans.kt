@@ -21,7 +21,7 @@ fun Ledger.validatePlans() {
     val keys = entries.mapNotNull { it.occurrence }
     require(keys.distinct().size == keys.size && keys.all { it.length <= 150 }) { "同一期账单不能重复记账" }
 }
-fun Ledger.effectiveBudget(month: YearMonth): Long = budget + entries.filter { it.kind == EntryKind.INCOME && YearMonth.from(Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault())) == month }.sumOf { it.budgetAllocation }
+fun Ledger.effectiveBudget(month: YearMonth): Long = (monthBudgets[month.toString()] ?: budget) + entries.filter { it.kind == EntryKind.INCOME && YearMonth.from(Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault())) == month }.sumOf { it.budgetAllocation }
 
 fun Ledger.due(today: LocalDate = LocalDate.now()): List<Due> {
     val posted = entries.mapNotNull { it.occurrence }.toSet()

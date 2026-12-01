@@ -225,7 +225,7 @@ import kotlin.math.abs
             TextButton(onClick = { page = "person-edit" }) { Text("修改对象名称") }
         } }
         "claim" -> currentEntry?.let { e -> ClaimEditor(ledger, e, busy, { page = "" }, { c -> change { it.save(c) } }, { change { it.copy(claims = it.claims.filterNot { c -> c.expense == e.id }).checked() } }, { create(EntryKind.REIMBURSEMENT, e.id) }) }
-        "budget" -> BudgetEditor(ledger.budget, busy, { page = "" }) { value -> change { it.copy(budget = value).checked() } }
+        "budget" -> BudgetEditor(ledger, busy, { page = "" }) { month, default, override, limits -> change { it.saveBudgets(month, default, override, limits) } }
         "auto-backup" -> EditPage("自动备份", busy, { page = "" }) {
             Text("选择你自己的文件夹。账目修改后会保存新的备份文件，快速连续修改会合并成最新一份。")
             Text("文件含账目和通知原文，未加密。请选择可信位置；网络文件夹需由手机的文件服务完成上传。", style = MaterialTheme.typography.bodySmall)
@@ -251,6 +251,12 @@ import kotlin.math.abs
             Text("收入 ${money(ledger.monthly(EntryKind.INCOME, reportMonth))}")
             Text("预算内消费 ${money(ledger.monthly(EntryKind.EXPENSE, reportMonth, true))}")
             Text("当月预算 ${money(ledger.effectiveBudget(reportMonth))}")
+            val budgetCategories = ledger.categories(reportMonth, true)
+            ledger.categoryBudgets[reportMonth.toString()].orEmpty().forEach { (category, limit) ->
+                val used = budgetCategories[category] ?: 0L
+                Text("$category 预算 · ${money(used)} / ${money(limit)}${if (used > limit) " · 已超额" else ""}")
+                LinearProgressIndicator(progress = { (used.toDouble() / limit).toFloat().coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
+            }
             ledger.categories(reportMonth).forEach { (category, cents) ->
                 Text("$category · ${money(cents)}")
                 LinearProgressIndicator(progress = { if (spent > 0) (cents.toDouble() / spent).toFloat() else 0f }, modifier = Modifier.fillMaxWidth())
@@ -280,13 +286,6 @@ import kotlin.math.abs
 @Composable private fun PersonEditor(original: Person?, busy: Boolean, close: () -> Unit, save: (Person) -> Unit) {
     var name by remember { mutableStateOf(original?.name ?: "") }
     EditPage("分账对象", busy, close, { save(Person(original?.id ?: java.util.UUID.randomUUID().toString(), name.trim())) }) { Field("姓名／对象名称", name) { name = it } }
-}
-@Composable private fun BudgetEditor(original: Long, busy: Boolean, close: () -> Unit, save: (Long) -> Unit) {
-    var value by remember { mutableStateOf(amount(original)) }; var error by remember { mutableStateOf<String?>(null) }
-    EditPage("每月预算", busy, close, { try { save(parseMoney(value, true)) } catch (e: Exception) { error = e.message } }) {
-        Field("预算（RM，0 表示不设置）", value) { value = it }; Text("按个人净消费计算，扣除商家退款和报销申请；账户互转、借还款不计消费。")
-        error?.let { Text(it) }
-    }
 }
 @Composable private fun ClaimEditor(data: Ledger, entry: Entry, busy: Boolean, close: () -> Unit, save: (Claim) -> Unit, remove: () -> Unit, receive: () -> Unit) {
     val old = data.claims.find { it.expense == entry.id }

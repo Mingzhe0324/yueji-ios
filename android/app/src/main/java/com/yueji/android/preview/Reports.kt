@@ -2,9 +2,9 @@ package com.yueji.android.preview
 
 import java.time.*
 
-fun Ledger.categories(month: YearMonth): Map<String, Long> {
+fun Ledger.categories(month: YearMonth, budgetOnly: Boolean = false): Map<String, Long> {
     val totals = mutableMapOf<String, Long>()
-    entries.filter { it.kind == EntryKind.EXPENSE && YearMonth.from(Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault())) == month }.forEach { e ->
+    entries.filter { it.kind == EntryKind.EXPENSE && (!budgetOnly || !it.outsideBudget) && YearMonth.from(Instant.ofEpochMilli(it.date).atZone(ZoneId.systemDefault())) == month }.forEach { e ->
         val spending = personalSpending(e)
         val categories = if (e.items.isEmpty()) mapOf(e.category to spending) else prorate(spending, e.items.groupBy { it.category }.mapValues { (_, items) -> items.sumOf { it.cents } })
         categories.forEach { (category, cents) -> totals[category] = (totals[category] ?: 0) + cents }

@@ -15,13 +15,14 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 - Local opt-in notification listener with selected application/account mappings, conservative completed-payment rules, pending review, ignore, replay prevention and cross-source duplicate review.
 - Android JSON backup export/validated restore; backward read of 0.1 preview format. Restore retains a local pre-restore copy.
 - Simple share-sheet statements and light/dark theme.
-- Income allocations raise that income's month budget; exact repeating weekly/monthly/yearly templates with explicit posting and linking to already-recorded payments; savings goals track an existing account balance without inventing cash movements (added after run 46611672240, verification pending).
+- Income allocations raise that income's month budget; exact repeating weekly/monthly/yearly templates with explicit posting and linking to already-recorded payments; savings goals track an existing account balance without inventing cash movements. These passed run 46660739848.
+- Monthly base-budget overrides and monthly category limits, excluding outside-budget expenses from limit usage while retaining all spending in reports. Backup format 4 preserves these settings and reads formats 1–3; new regression verification pending.
 
 ## Still to implement or validate before calling this a complete port
 
 - iOS ledger v6 import/export with full settlement audit semantics and lossless fixtures; existing production cloud compatibility, sign-in, offline retries and conflicts.
 - Mixed-purpose receipts, credit application to new purchases and short-payment write-offs. Other-paid purchases currently support me and that payer, consistent with the existing iOS validation rule.
-- Per-month/category budgets, background recurring reminders/automation, currency rates, charges, receipt scan, full reports/year review. Basic recurring templates, savings and income allocation are now implemented, with verification pending.
+- Background recurring reminders/automation, currency rates, charges, receipt scan, full reports/year review. Monthly/category budgets are implemented, with verification pending.
 - PDF statement extraction/reconciliation for all supported banks and TNG, duplicate import prevention.
 - Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
 - Investment tracking/research/education and backend authentication parity.
@@ -35,3 +36,5 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 Run unit tests, lint, APK build and emulator flow tests in `build-android.yml`. Regression tests cover both cash directions, refund before/after repayment, exact sen allocation across varied amounts, claims independent of payer debt, rounding, failed/stale operations, backup round trips, advertising/authorization holds and duplicate notices. Run 46611672240 passed compilation, lint, 17 JVM tests and both Android 15 emulator flows (first entry/account persistence and returning a refunded share with a visible Save button). Later edits require a new run.
 
 Physical testing still required: install/update, process kill and recovery, exported backup on another phone, screen rotation during edits/writes, small screens and large text, notification permission revoke/regrant, actual financial notification formats. Do not describe these as passed based on compilation or unit tests.
+
+Run 46661755875 passed the external-backup and stricter backup/notification validation changes. Run 46662079423 failed during dependency resolution (Maven Central HTTP 429), before tests; visual changes from that revision remain unverified. No percentage-complete claim is made until the missing modules and physical tests above are completed.

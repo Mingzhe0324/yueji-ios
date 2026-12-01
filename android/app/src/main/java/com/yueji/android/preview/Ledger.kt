@@ -25,13 +25,15 @@ data class Entry(
 data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
     val people: List<Person> = emptyList(), val claims: List<Claim> = emptyList(),
     val budget: Long = 0, val notices: List<Notice> = emptyList(),
-    val recurring: List<Recurring> = emptyList(), val goals: List<SavingGoal> = emptyList()) {
+    val recurring: List<Recurring> = emptyList(), val goals: List<SavingGoal> = emptyList(),
+    val monthBudgets: Map<String, Long> = emptyMap(), val categoryBudgets: Map<String, Map<String, Long>> = emptyMap()) {
     fun checked(): Ledger {
         require(accounts.size <= 100 && entries.size <= 50_000) { "记录数量超过限制" }
         require(accounts.map { it.id }.toSet().size == accounts.size) { "账户编号重复" }
         require(entries.map { it.id }.toSet().size == entries.size) { "账目编号重复" }
         require(people.size <= 500 && people.map { it.id }.toSet().size == people.size && people.all { it.id.isNotBlank() && it.name.isNotBlank() && it.name.length <= 80 }) { "分账对象无效" }
         require(budget in 0..MAX_MONEY) { "预算无效" }
+        validateBudgets()
         accounts.forEach {
             require(it.id.isNotBlank() && it.name.isNotBlank() && it.name.length <= 80) { "请填写账户名称" }
             require(it.opening in -MAX_MONEY..MAX_MONEY) { "期初余额超出范围" }
