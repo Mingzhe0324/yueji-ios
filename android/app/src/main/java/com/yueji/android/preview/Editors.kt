@@ -74,6 +74,7 @@ import java.time.*
     var itemAmounts by remember { mutableStateOf<Map<String, String>>(original?.items?.associate { it.id to amount(it.cents) } ?: emptyMap()) }
     var itemSection by remember { mutableStateOf(original?.items?.isNotEmpty() == true) }
     var place by remember { mutableStateOf(original?.place.orEmpty()) }
+    var allocation by remember { mutableStateOf(amount(original?.budgetAllocation ?: 0)) }
     var error by remember { mutableStateOf<String?>(null) }
     EditPage(if (original != null) "编辑账目" else "记一笔", busy, close, {
         try {
@@ -89,7 +90,8 @@ import java.time.*
                     category = category, shares = if (kind == EntryKind.EXPENSE) shares.mapValues { parseMoney(it.value) } else emptyMap(),
                     payer = payer.takeIf { kind == EntryKind.EXPENSE && it.isNotEmpty() }, person = person.takeIf { kind in setOf(EntryKind.LEND, EntryKind.BORROW) }, related = related.takeIf { kind == EntryKind.REIMBURSEMENT },
                     rounding = if (kind == EntryKind.REIMBURSEMENT && rounding) maxOf(0, cents - data.claimRemaining(data.claims.first { it.expense == related })) else 0,
-                    items = if (kind == EntryKind.EXPENSE) items.map { it.copy(cents = parseMoney(itemAmounts[it.id] ?: "")) } else emptyList(), place = if (kind == EntryKind.EXPENSE) place.trim() else "")
+                    items = if (kind == EntryKind.EXPENSE) items.map { it.copy(cents = parseMoney(itemAmounts[it.id] ?: "")) } else emptyList(), place = if (kind == EntryKind.EXPENSE) place.trim() else "",
+                    budgetAllocation = if (kind == EntryKind.INCOME) parseMoney(allocation, true) else 0, occurrence = original?.occurrence)
             }
             save(entry)
         } catch (e: Exception) { error = e.message ?: "请检查填写内容" }
@@ -99,6 +101,10 @@ import java.time.*
         if (notice != null) Text("来自 ${notice.source} · ${money(notice.cents ?: 0)}${if (notice.duplicate) " · 可能重复，请先核对账本" else ""}")
         if (kind !in settlementKinds && kind != EntryKind.REFUND) Field("名称", name) { name = it }
         if (kind != EntryKind.OFFSET) Field("实际金额（RM）", value) { value = it }
+        if (kind == EntryKind.INCOME) {
+            Field("加入当月预算（RM，可填 0）", allocation) { allocation = it }
+            TextButton(onClick = { allocation = value }) { Text("全部加入预算") }
+        }
         if (kind == EntryKind.EXPENSE) {
             Choice("分类", category, listOf("餐饮", "交通", "购物", "账单", "娱乐", "医疗", "其他").map { it to it }) { category = it }
             Choice("谁付款", payer, listOf("" to "我") + data.people.map { it.id to it.name }) { payer = it; shares = emptyMap() }

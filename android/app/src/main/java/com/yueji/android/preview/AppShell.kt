@@ -90,12 +90,14 @@ import kotlin.math.abs
                         Text("总余额"); Text(money(ledger.accounts.sumOf { ledger.balance(it.id) }), style = MaterialTheme.typography.headlineLarge)
                         Text("本月收入  ${money(ledger.monthly(EntryKind.INCOME, YearMonth.now()))}")
                         Text("本月个人支出  ${money(ledger.monthly(EntryKind.EXPENSE, YearMonth.now()))}")
-                        if (ledger.budget > 0) Text("预算剩余  ${money(ledger.budget - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
+                        if (ledger.effectiveBudget(YearMonth.now()) > 0) Text("预算剩余  ${money(ledger.effectiveBudget(YearMonth.now()) - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
                     } }
                     Button(enabled = !busy, onClick = { if (ledger.accounts.isEmpty()) { currentAccount = null; page = "account" } else create() }) { Text(if (ledger.accounts.isEmpty()) "添加第一个账户" else "记一笔") }
                     OutlinedButton(onClick = { page = "reports" }) { Text("查看收支统计") }
                     val pending = ledger.notices.count { !it.ignored && it.entry == null }
                     if (pending > 0) OutlinedButton(onClick = { page = "inbox" }) { Text("待处理 · $pending") }
+                    val dueCount = ledger.due().size
+                    if (dueCount > 0) OutlinedButton(onClick = { page = "plans" }) { Text("到期计划 · $dueCount") }
                     ledger.entries.sortedByDescending { it.date }.take(5).forEach { e -> EntryCard(ledger, e) { currentEntry = e; page = "detail" } }
                 }
                 1 -> {
@@ -128,12 +130,13 @@ import kotlin.math.abs
                 }
                 4 -> {
                     OutlinedButton(onClick = { page = "budget" }) { Text("每月预算") }
+                    OutlinedButton(onClick = { page = "plans" }) { Text("周期账单与储蓄目标") }
                     OutlinedButton(onClick = { page = "notifications" }) { Text("自动记账设置") }
                     OutlinedButton(onClick = { page = "inbox" }) { Text("待处理通知") }
                     OutlinedButton(onClick = { export.launch("YueJi-Android-${java.time.LocalDate.now()}.json") }) { Text("导出备份") }
                     OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("从备份恢复") }
                     Text("备份包含账目与已接收的通知原文，请保存在自己的文件夹。", style = MaterialTheme.typography.bodySmall)
-                    Text("Android 测试版 0.2 · 本地账本\n尚未开放 iPhone 云同步、PDF 核对、自动停车与投资研究。", style = MaterialTheme.typography.bodySmall)
+                    Text("Android 测试版 0.3 · 本地账本\n尚未开放 iPhone 云同步、PDF 核对、自动停车与投资研究。", style = MaterialTheme.typography.bodySmall)
                 }
             }
             Spacer(Modifier.height(20.dp))
@@ -205,6 +208,7 @@ import kotlin.math.abs
         } }
         "claim" -> currentEntry?.let { e -> ClaimEditor(ledger, e, busy, { page = "" }, { c -> change { it.save(c) } }, { change { it.copy(claims = it.claims.filterNot { c -> c.expense == e.id }).checked() } }, { create(EntryKind.REIMBURSEMENT, e.id) }) }
         "budget" -> BudgetEditor(ledger.budget, busy, { page = "" }) { value -> change { it.copy(budget = value).checked() } }
+        "plans" -> PlanPage(ledger, busy, { page = "" }, { transform -> change(transform) })
         "reports" -> EditPage("收支统计", busy, { page = "" }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 TextButton(onClick = { reportMonth = reportMonth.minusMonths(1) }) { Text("上月") }
@@ -215,6 +219,7 @@ import kotlin.math.abs
             Text("个人净消费 ${money(spent)}", style = MaterialTheme.typography.headlineMedium)
             Text("收入 ${money(ledger.monthly(EntryKind.INCOME, reportMonth))}")
             Text("预算内消费 ${money(ledger.monthly(EntryKind.EXPENSE, reportMonth, true))}")
+            Text("当月预算 ${money(ledger.effectiveBudget(reportMonth))}")
             ledger.categories(reportMonth).forEach { (category, cents) ->
                 Text("$category · ${money(cents)}")
                 LinearProgressIndicator(progress = { if (spent > 0) (cents.toDouble() / spent).toFloat() else 0f }, modifier = Modifier.fillMaxWidth())

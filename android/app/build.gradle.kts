@@ -11,7 +11,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = (findProperty("previewVersionCode") as String?)?.toInt() ?: 2
-        versionName = "0.2.0-preview"
+        versionName = "0.3.0-preview"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
     buildFeatures { compose = true }

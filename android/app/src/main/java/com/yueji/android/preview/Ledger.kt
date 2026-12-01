@@ -19,11 +19,13 @@ data class Entry(
     val category: String = "其他", val shares: Map<String, Long> = emptyMap(),
     val payer: String? = null, val person: String? = null, val related: String? = null,
     val applications: Map<String, Long> = emptyMap(), val notice: String? = null, val rounding: Long = 0,
-    val otherNotices: List<String> = emptyList(), val items: List<PurchaseItem> = emptyList(), val place: String = ""
+    val otherNotices: List<String> = emptyList(), val items: List<PurchaseItem> = emptyList(), val place: String = "",
+    val budgetAllocation: Long = 0, val occurrence: String? = null
 )
 data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
     val people: List<Person> = emptyList(), val claims: List<Claim> = emptyList(),
-    val budget: Long = 0, val notices: List<Notice> = emptyList()) {
+    val budget: Long = 0, val notices: List<Notice> = emptyList(),
+    val recurring: List<Recurring> = emptyList(), val goals: List<SavingGoal> = emptyList()) {
     fun checked(): Ledger {
         require(accounts.size <= 100 && entries.size <= 50_000) { "记录数量超过限制" }
         require(accounts.map { it.id }.toSet().size == accounts.size) { "账户编号重复" }
@@ -36,6 +38,7 @@ data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<E
         }
         val ids = accounts.map { it.id }.toSet()
         entries.forEach {
+            require(if (it.kind == EntryKind.INCOME) it.budgetAllocation in 0..it.cents else it.budgetAllocation == 0L) { "只能把已记录的收入分配到预算，且不能超过收入金额" }
             require(it.place.length <= 1000 && it.items.size <= 100 && it.items.map { item -> item.id }.distinct().size == it.items.size) { "物品或地点内容无效" }
             require(it.items.isEmpty() || (it.kind == EntryKind.EXPENSE && it.items.all { item -> item.id.isNotBlank() && item.name.isNotBlank() && item.name.length <= 200 && item.category.isNotBlank() && item.category.length <= 80 && item.cents in 1..MAX_MONEY } && it.items.sumOf { item -> item.cents } == it.cents)) { "物品金额之和必须等于账目总额" }
             require(it.id.isNotBlank() && it.name.isNotBlank() && it.name.length <= 200) { "请填写账目名称" }
@@ -46,6 +49,7 @@ data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<E
             } else require(it.destination == null && (it.kind == EntryKind.EXPENSE || !it.outsideBudget)) { "账目类型无效" }
         }
         validateRelations()
+        validatePlans()
         return this
     }
     fun save(entry: Entry): Ledger {
@@ -60,6 +64,7 @@ data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<E
     }
     fun deleteAccount(id: String): Ledger {
         require(entries.none { it.account == id || it.destination == id }) { "账户仍有关联账目，请先调整账目" }
+        require(recurring.none { it.account == id } && goals.none { it.account == id }) { "请先移除此账户关联的周期账单和储蓄目标" }
         return copy(accounts = accounts.filterNot { it.id == id }).checked()
     }
     fun balance(id: String): Long = accounts.first { it.id == id }.opening + entries.sumOf {

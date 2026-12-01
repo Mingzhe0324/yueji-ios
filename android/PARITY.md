@@ -15,12 +15,13 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 - Local opt-in notification listener with selected application/account mappings, conservative completed-payment rules, pending review, ignore, replay prevention and cross-source duplicate review.
 - Android JSON backup export/validated restore; backward read of 0.1 preview format. Restore retains a local pre-restore copy.
 - Simple share-sheet statements and light/dark theme.
+- Income allocations raise that income's month budget; exact repeating weekly/monthly/yearly templates with explicit posting and linking to already-recorded payments; savings goals track an existing account balance without inventing cash movements (added after run 46611672240, verification pending).
 
 ## Still to implement or validate before calling this a complete port
 
 - iOS ledger v6 import/export with full settlement audit semantics and lossless fixtures; existing production cloud compatibility, sign-in, offline retries and conflicts.
 - Mixed-purpose receipts, credit application to new purchases, short-payment write-offs; arbitrary third-party-paid group purchases (the current other-payer form supports me and that payer).
-- Income-to-budget allocations, per-month/category budgets, recurring schedules, savings goals, currency rates, charges, receipt scan, full reports/year review.
+- Per-month/category budgets, background recurring reminders/automation, currency rates, charges, receipt scan, full reports/year review. Basic recurring templates, savings and income allocation are now implemented, with verification pending.
 - PDF statement extraction/reconciliation for all supported banks and TNG, duplicate import prevention.
 - Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
 - Investment tracking/research/education and backend authentication parity.

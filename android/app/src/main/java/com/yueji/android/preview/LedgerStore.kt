@@ -38,8 +38,10 @@ class LedgerStore(context: Context) {
             return out.toByteArray()
         }
         fun encode(ledger: Ledger): String = JSONObject().apply {
-            put("format", "yueji-android-preview-2")
+            put("format", "yueji-android-preview-3")
             put("budget", ledger.budget)
+            put("recurring", JSONArray().apply { ledger.recurring.forEach { r -> put(JSONObject().put("id", r.id).put("name", r.name).put("cents", r.cents).put("account", r.account).put("kind", r.kind.name).put("start", r.start).put("every", r.every.name).put("enabled", r.enabled)) } })
+            put("goals", JSONArray().apply { ledger.goals.forEach { g -> put(JSONObject().put("id", g.id).put("name", g.name).put("target", g.target).put("account", g.account)) } })
             put("people", JSONArray().apply { ledger.people.forEach { put(JSONObject().put("id", it.id).put("name", it.name)) } })
             put("claims", JSONArray().apply { ledger.claims.forEach { put(JSONObject().put("expense", it.expense).put("recipient", it.recipient).put("cents", it.cents)) } })
             put("notices", JSONArray().apply { ledger.notices.forEach { n -> put(JSONObject().apply {
@@ -60,13 +62,14 @@ class LedgerStore(context: Context) {
                 put("rounding", it.rounding)
                 put("otherNotices", JSONArray(it.otherNotices))
                 put("place", it.place)
+                put("budgetAllocation", it.budgetAllocation); put("occurrence", it.occurrence ?: JSONObject.NULL)
                 put("items", JSONArray().apply { it.items.forEach { item -> put(JSONObject().put("id", item.id).put("name", item.name).put("cents", item.cents).put("category", item.category)) } })
             }) } })
         }.toString(2)
         fun decode(text: String): Ledger {
             val json = JSONObject(text)
             require(text.length <= 20_000_000)
-            require(json.getString("format") in listOf("yueji-android-preview-1", "yueji-android-preview-2")) { "此文件不是支持的 Android 备份；iPhone 备份不能直接覆盖" }
+            require(json.getString("format") in listOf("yueji-android-preview-1", "yueji-android-preview-2", "yueji-android-preview-3")) { "此文件不是支持的 Android 备份；iPhone 备份不能直接覆盖" }
             val accounts = json.getJSONArray("accounts")
             val entries = json.getJSONArray("entries")
             return Ledger(
@@ -76,13 +79,16 @@ class LedgerStore(context: Context) {
                     e.getString("account"), e.nullString("destination"), e.exactLong("date"), e.getBoolean("outsideBudget"),
                     e.optString("category", "其他"), e.longMap("shares"), e.nullString("payer"), e.nullString("person"), e.nullString("related"), e.longMap("applications"), e.nullString("notice"), if (e.has("rounding")) e.exactLong("rounding") else 0,
                     e.optJSONArray("otherNotices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
-                    e.objects("items").map { item -> PurchaseItem(item.getString("id"), item.getString("name"), item.exactLong("cents"), item.getString("category")) }, e.optString("place", "")
+                    e.objects("items").map { item -> PurchaseItem(item.getString("id"), item.getString("name"), item.exactLong("cents"), item.getString("category")) }, e.optString("place", ""),
+                    if (e.has("budgetAllocation")) e.exactLong("budgetAllocation") else 0, e.nullString("occurrence")
                 ) } },
                 json.objects("people").map { Person(it.getString("id"), it.getString("name")) },
                 json.objects("claims").map { Claim(it.getString("expense"), it.getString("recipient"), it.exactLong("cents")) },
                 if (json.has("budget")) json.exactLong("budget") else 0,
                 json.objects("notices").map { n -> Notice(n.getString("id"), n.getString("source"), n.getString("title"), n.getString("body"), n.exactLong("date"),
-                    if (n.isNull("cents")) null else n.exactLong("cents"), n.nullString("kind")?.let { EntryKind.valueOf(it) }, n.nullString("account"), n.nullString("entry"), n.getBoolean("ignored"), n.getBoolean("duplicate")) }
+                    if (n.isNull("cents")) null else n.exactLong("cents"), n.nullString("kind")?.let { EntryKind.valueOf(it) }, n.nullString("account"), n.nullString("entry"), n.getBoolean("ignored"), n.getBoolean("duplicate")) },
+                json.objects("recurring").map { r -> Recurring(r.getString("id"), r.getString("name"), r.exactLong("cents"), r.getString("account"), EntryKind.valueOf(r.getString("kind")), r.getString("start"), RepeatEvery.valueOf(r.getString("every")), r.getBoolean("enabled")) },
+                json.objects("goals").map { g -> SavingGoal(g.getString("id"), g.getString("name"), g.exactLong("target"), g.getString("account")) }
             ).checked()
         }
         private fun JSONObject.exactLong(key: String): Long { val value = get(key); require(value is Number && value.toString().matches(Regex("-?[0-9]+"))) { "金额或日期必须是整数" }; return value.toString().toLong() }
