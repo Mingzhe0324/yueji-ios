@@ -8,6 +8,7 @@ import java.io.File
 
 /** Preview-only schema. Never imports into, or overwrites, an iOS cloud ledger. */
 class LedgerStore(context: Context) {
+    private val appContext = context.applicationContext
     private val file = AtomicFile(File(context.filesDir, "android-preview-ledger.json"))
     fun read(): Ledger = synchronized(lock) {
         val data = try { file.openRead().use { readBounded(it) } } catch (e: java.io.FileNotFoundException) { if (file.baseFile.exists()) throw e else return@synchronized Ledger() }
@@ -17,7 +18,9 @@ class LedgerStore(context: Context) {
     private fun write(ledger: Ledger) = synchronized(lock) {
         val bytes = encode(ledger.checked()).toByteArray(Charsets.UTF_8)
         val stream = file.startWrite()
-        try { stream.write(bytes); file.finishWrite(stream); changes.value += 1 } catch (e: Exception) { file.failWrite(stream); throw e }
+        try { stream.write(bytes); file.finishWrite(stream) } catch (e: Exception) { file.failWrite(stream); throw e }
+        changes.value += 1
+        AutoBackup.queue(appContext, bytes)
     }
     fun change(transform: (Ledger) -> Ledger): Ledger = synchronized(lock) { val next = transform(read()).checked(); write(next); next }
     fun replace(ledger: Ledger): Ledger = synchronized(lock) {

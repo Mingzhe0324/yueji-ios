@@ -37,6 +37,8 @@ import kotlin.math.abs
     var search by rememberSaveable { mutableStateOf("") }
     var limit by remember { mutableIntStateOf(100) }
     var reportMonth by remember { mutableStateOf(YearMonth.now()) }
+    var backupRevision by remember { mutableIntStateOf(0) }
+    val backupPrefs = remember { context.getSharedPreferences("automatic-backup", 0) }
     LaunchedEffect(Unit) {
         LedgerStore.changes.collect {
             try { data = withContext(Dispatchers.IO) { store.read() }; loadFailed = false }
@@ -69,6 +71,15 @@ import kotlin.math.abs
     }
     val exportCsv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch { try { withContext(Dispatchers.IO) { context.contentResolver.openOutputStream(uri, "wt")?.use { it.write(("\uFEFF" + store.read().csv()).toByteArray(Charsets.UTF_8)) } ?: error("无法写入") }; message = "CSV 已导出" } catch (e: Exception) { message = "导出失败：${e.message}" } }
+    }
+    val chooseBackupFolder = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+        if (uri != null) {
+            try {
+                context.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                backupPrefs.edit().putString("folder", uri.toString()).putBoolean("enabled", true).apply(); backupRevision++
+                scope.launch { try { val bytes = withContext(Dispatchers.IO) { LedgerStore.encode(store.read()).toByteArray(Charsets.UTF_8) }; AutoBackup.queue(context, bytes) } catch (e: Exception) { message = e.message } }
+            } catch (e: Exception) { message = "无法保留文件夹访问权限：${e.message}" }
+        }
     }
     Scaffold(bottomBar = {
         NavigationBar { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
@@ -134,6 +145,7 @@ import kotlin.math.abs
                     OutlinedButton(onClick = { page = "notifications" }) { Text("自动记账设置") }
                     OutlinedButton(onClick = { page = "inbox" }) { Text("待处理通知") }
                     OutlinedButton(onClick = { export.launch("YueJi-Android-${java.time.LocalDate.now()}.json") }) { Text("导出备份") }
+                    OutlinedButton(onClick = { page = "auto-backup"; backupRevision++ }) { Text("自动备份文件夹") }
                     OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("从备份恢复") }
                     Text("备份包含账目与已接收的通知原文，请保存在自己的文件夹。", style = MaterialTheme.typography.bodySmall)
                     Text("Android 测试版 0.3 · 本地账本\n尚未开放 iPhone 云同步、PDF 核对、自动停车与投资研究。", style = MaterialTheme.typography.bodySmall)
@@ -208,6 +220,19 @@ import kotlin.math.abs
         } }
         "claim" -> currentEntry?.let { e -> ClaimEditor(ledger, e, busy, { page = "" }, { c -> change { it.save(c) } }, { change { it.copy(claims = it.claims.filterNot { c -> c.expense == e.id }).checked() } }, { create(EntryKind.REIMBURSEMENT, e.id) }) }
         "budget" -> BudgetEditor(ledger.budget, busy, { page = "" }) { value -> change { it.copy(budget = value).checked() } }
+        "auto-backup" -> EditPage("自动备份", busy, { page = "" }) {
+            Text("选择你自己的文件夹。账目修改后会保存新的备份文件，快速连续修改会合并成最新一份。")
+            Text("文件含账目和通知原文，未加密。请选择可信位置；网络文件夹需由手机的文件服务完成上传。", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(onClick = { chooseBackupFolder.launch(null) }) { Text("选择备份文件夹并启用") }
+            key(backupRevision) {
+                if (backupPrefs.getString("folder", null) != null) Toggle("自动备份", backupPrefs.getBoolean("enabled", false)) { backupPrefs.edit().putBoolean("enabled", it).apply(); backupRevision++ }
+                val last = backupPrefs.getLong("last-success", 0)
+                Text(if (last == 0L) "还没有成功的自动备份" else "最近成功：${displayDate(last)}")
+                backupPrefs.getString("error", null)?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            TextButton(onClick = { backupRevision++ }) { Text("刷新状态") }
+            Text("强制关闭 App 前请检查备份成功状态。此功能不是 iPhone 云同步。", style = MaterialTheme.typography.bodySmall)
+        }
         "plans" -> PlanPage(ledger, busy, { page = "" }, { transform -> change(transform) })
         "reports" -> EditPage("收支统计", busy, { page = "" }) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {

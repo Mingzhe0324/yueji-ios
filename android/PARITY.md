@@ -20,13 +20,13 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 ## Still to implement or validate before calling this a complete port
 
 - iOS ledger v6 import/export with full settlement audit semantics and lossless fixtures; existing production cloud compatibility, sign-in, offline retries and conflicts.
-- Mixed-purpose receipts, credit application to new purchases, short-payment write-offs; arbitrary third-party-paid group purchases (the current other-payer form supports me and that payer).
+- Mixed-purpose receipts, credit application to new purchases and short-payment write-offs. Other-paid purchases currently support me and that payer, consistent with the existing iOS validation rule.
 - Per-month/category budgets, background recurring reminders/automation, currency rates, charges, receipt scan, full reports/year review. Basic recurring templates, savings and income allocation are now implemented, with verification pending.
 - PDF statement extraction/reconciliation for all supported banks and TNG, duplicate import prevention.
 - Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
 - Investment tracking/research/education and backend authentication parity.
 - Complete Chinese/English/Malay localization, accessible icons, feedback sounds/haptics, refined animations and reduced-motion checks.
-- Automated external backup scheduling and encrypted credential storage. A corrupt-file restore entry point is implemented and preserves the original, with device tests added.
+- Process-independent external backup retry/scheduling and encrypted credential storage. User-selected-folder backup after writes and a corrupt-file restore entry point are implemented; original damaged files are preserved. External document-provider behavior still needs device checks.
 - Additional provider-specific notification fixtures, real bank/TNG/Grab notification delivery, multiple cards per app and notification edits/reposts.
 - Stable CI-managed preview and release signing without committing credentials, privacy/deletion controls and store release review.
 
