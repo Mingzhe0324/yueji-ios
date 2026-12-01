@@ -1,6 +1,10 @@
 name: Build Android preview
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
 permissions:
   contents: read
 jobs:
