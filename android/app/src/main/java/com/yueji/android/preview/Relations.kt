@@ -7,7 +7,7 @@ data class Debt(val bill: String, val person: String, val cents: Long)
 fun Ledger.refunds(expense: String) = entries.filter { it.kind == EntryKind.REFUND && it.related == expense }
 fun Ledger.personalNet(e: Entry): Long = e.cents - e.shares.values.sum() - refunds(e.id).sumOf { it.cents - it.shares.values.sum() }
 fun Ledger.personalSpending(e: Entry): Long = personalNet(e) - (claims.find { it.expense == e.id }?.cents ?: 0)
-fun Ledger.claimRemaining(c: Claim) = c.cents - entries.filter { it.kind == EntryKind.REIMBURSEMENT && it.related == c.expense }.sumOf { it.cents }
+fun Ledger.claimRemaining(c: Claim) = c.cents - entries.filter { it.kind == EntryKind.REIMBURSEMENT && it.related == c.expense }.sumOf { it.cents - it.rounding }
 fun Ledger.debts(): List<Debt> {
     val balances = linkedMapOf<Pair<String, String>, Long>()
     fun add(bill: String, person: String, amount: Long) { val key = bill to person; balances[key] = (balances[key] ?: 0) + amount }
@@ -35,6 +35,8 @@ fun Ledger.validateRelations() {
     val prior = mutableListOf<Entry>()
     entries.forEach { e ->
         require(e.category.isNotBlank() && e.category.length <= 80) { "分类无效" }
+        require(e.applications.values.all { it in -10_000_000_000L..10_000_000_000L }) { "结算金额超出范围" }
+        require(if (e.kind == EntryKind.REIMBURSEMENT) e.rounding in 0 until e.cents else e.rounding == 0L) { "尾差金额无效" }
         require(e.shares.all { (p, c) -> p in peopleIDs && c > 0 && c <= e.cents } && e.shares.values.sum() <= e.cents) { "分账金额不能超过总额" }
         require(e.payer == null || e.payer in peopleIDs) { "付款对象不存在" }
         require(e.person == null || e.person in peopleIDs) { "分账对象不存在" }
@@ -82,12 +84,16 @@ fun Ledger.validateRelations() {
         require(claimRemaining(c) >= 0) { "报销到账超过申请金额" }
     }
     require(notices.size <= 5000 && notices.map { it.id }.distinct().size == notices.size) { "通知数量或编号无效" }
-    require(entries.mapNotNull { it.notice }.distinct().size == entries.count { it.notice != null }) { "同一通知不能重复记账" }
-    entries.filter { it.notice != null }.forEach { e -> require(notices.any { it.id == e.notice && it.entry == e.id && !it.ignored }) { "通知与账目关联不一致" } }
+    val linkedNotices = entries.flatMap { listOfNotNull(it.notice) + it.otherNotices }
+    require(linkedNotices.distinct().size == linkedNotices.size) { "同一通知不能重复记账" }
+    entries.forEach { e ->
+        require(e.otherNotices.isEmpty() || (e.kind == EntryKind.TRANSFER && e.otherNotices.size <= 1 && e.notice != null)) { "通知关联数量无效" }
+        (listOfNotNull(e.notice) + e.otherNotices).forEach { id -> require(notices.any { it.id == id && it.entry == e.id && !it.ignored }) { "通知与账目关联不一致" } }
+    }
     notices.forEach { n ->
         require(n.id.isNotBlank() && n.id.length <= 200 && n.source.length <= 300 && n.title.length <= 500 && n.body.length <= 10000 && n.date in 0..System.currentTimeMillis()) { "通知内容无效" }
         require(n.cents == null || n.cents in 1..10_000_000_000L) { "通知金额无效" }
-        require(n.entry == null || entries.any { it.id == n.entry && it.notice == n.id }) { "通知关联账目不存在" }
+        require(n.entry == null || entries.any { it.id == n.entry && (it.notice == n.id || n.id in it.otherNotices) }) { "通知关联账目不存在" }
     }
 }
 
@@ -119,7 +125,7 @@ fun Ledger.refundDraft(parent: Entry, cents: Long, account: String, date: Long, 
 fun Ledger.settlementDraft(person: String, selected: Set<String>, kind: EntryKind, cents: Long, account: String, date: Long, allowCredit: Boolean = false): Entry {
     require(kind in settlementKinds)
     val items = debts().filter { it.person == person && it.bill in selected }
-    require(items.isNotEmpty() && items.size == selected.size) { "请选择未结清账目" }
+    require((items.isNotEmpty() || (kind == EntryKind.RECEIVE && allowCredit)) && items.size == selected.size) { "请选择未结清账目" }
     val positive = items.filter { it.cents > 0 }; val negative = items.filter { it.cents < 0 }
     val offset = minOf(positive.sumOf { it.cents }, negative.sumOf { -it.cents })
     val incoming = kind == EntryKind.RECEIVE

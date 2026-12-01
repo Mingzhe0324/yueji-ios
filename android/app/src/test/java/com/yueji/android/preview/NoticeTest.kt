@@ -4,6 +4,22 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class NoticeTest {
+    @Test fun secondTransferNoticeLinksWithoutAnotherAccountMovement() {
+        val timestamp = System.currentTimeMillis() - 1000
+        var book = Ledger(accounts = listOf(Account("bank", "Bank", 20000), Account("tng", "TNG", 0)))
+        val first = Notice("out", "Bank", "Bank", "Transferred RM100.00", timestamp, account = "bank")
+        book = book.ingest(first, false)
+        val transfer = Entry(kind = EntryKind.TRANSFER, name = "充值", cents = 10000, account = "bank", destination = "tng", date = timestamp)
+        book = book.confirmNotice("out", transfer)
+        book = book.ingest(Notice("in", "TNG", "TNG", "You received RM100.00", timestamp, account = "tng"), true)
+        book = book.linkTransferNotice("in", transfer.id)
+        assertEquals(10000L, book.balance("bank")); assertEquals(10000L, book.balance("tng"))
+        assertEquals(1, book.entries.size)
+        assertEquals(book, LedgerStore.decode(LedgerStore.encode(book)))
+        val undone = book.deleteEntry(transfer.id)
+        assertEquals(20000L, undone.balance("bank"))
+        assertTrue(undone.notices.all { it.entry == null })
+    }
     @Test fun campaignsHoldsAndFailuresNeverPost() {
         listOf("Anda telah menerima RM10 dalam bentuk baucar.", "RM41.88 is currently on hold", "Win RM100 now", "You paid RM50 but payment failed", "Payment of RM10 is not successful", "RM10 voucher", "OTP 123456 for RM30").forEach { assertNull(it, parseNotice("TNG", it)) }
     }

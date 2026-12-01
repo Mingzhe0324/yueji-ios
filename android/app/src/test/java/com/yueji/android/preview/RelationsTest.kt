@@ -5,6 +5,16 @@ import org.junit.Test
 import java.util.UUID
 
 class RelationsTest {
+    @Test fun reimbursementRoundingPreservesActualCashAndExactClaim() {
+        val bill = expense(39900)
+        val original = base().save(bill).save(Claim(bill.id, "Company", 39900))
+        val receipt = Entry(kind = EntryKind.REIMBURSEMENT, name = "Company", cents = 40000, account = "tng", related = bill.id, rounding = 100, date = now)
+        val book = original.save(receipt)
+        assertEquals(50000L, book.balance("tng"))
+        assertEquals(0L, book.claimRemaining(book.claims.single()))
+        assertThrows(IllegalArgumentException::class.java) { original.save(receipt.copy(rounding = 0)) }
+        assertEquals(book, LedgerStore.decode(LedgerStore.encode(book)))
+    }
     private val now = System.currentTimeMillis() - 10000
     private fun base() = Ledger(accounts = listOf(Account("bank", "Bank", 100000), Account("tng", "TNG", 10000)), people = listOf(Person("a", "A"), Person("b", "B")))
     private fun expense(total: Long, shares: Map<String, Long> = emptyMap(), payer: String? = null) = Entry(kind = EntryKind.EXPENSE, name = "Meal", cents = total, account = if (payer == null) "bank" else "", date = now, shares = shares, payer = payer)

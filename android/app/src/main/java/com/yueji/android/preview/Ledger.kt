@@ -17,7 +17,8 @@ data class Entry(
     val date: Long = Instant.now().toEpochMilli(), val outsideBudget: Boolean = false,
     val category: String = "其他", val shares: Map<String, Long> = emptyMap(),
     val payer: String? = null, val person: String? = null, val related: String? = null,
-    val applications: Map<String, Long> = emptyMap(), val notice: String? = null
+    val applications: Map<String, Long> = emptyMap(), val notice: String? = null, val rounding: Long = 0,
+    val otherNotices: List<String> = emptyList()
 )
 data class Ledger(val accounts: List<Account> = emptyList(), val entries: List<Entry> = emptyList(),
     val people: List<Person> = emptyList(), val claims: List<Claim> = emptyList(),

@@ -67,6 +67,9 @@ import java.time.*
     var selected by remember(person) { mutableStateOf(data.debts().filter { it.person == person }.map { it.bill }.toSet()) }
     var credit by remember { mutableStateOf(false) }
     var toPayer by remember { mutableStateOf(false) }
+    var rounding by remember { mutableStateOf(false) }
+    var customRefund by remember { mutableStateOf(false) }
+    var refundShares by remember { mutableStateOf(emptyMap<String, String>()) }
     var error by remember { mutableStateOf<String?>(null) }
     EditPage(if (original != null) "编辑账目" else "记一笔", busy, close, {
         try {
@@ -75,12 +78,13 @@ import java.time.*
             val cents = if (kind == EntryKind.OFFSET) 0 else parseMoney(value)
             val entry = when {
                 kind in settlementKinds -> data.settlementDraft(person, selected, kind, cents, account, timestamp, credit)
-                kind == EntryKind.REFUND -> data.refundDraft(data.entries.firstOrNull { it.id == related } ?: error("请选择原账目"), cents, account, timestamp, toPayer)
+                kind == EntryKind.REFUND -> data.refundDraft(data.entries.firstOrNull { it.id == related } ?: error("请选择原账目"), cents, account, timestamp, toPayer).let { if (customRefund) it.copy(shares = refundShares.mapValues { parseMoney(it.value, true) }.filterValues { it > 0 }) else it }
                 else -> Entry(id = original?.id ?: java.util.UUID.randomUUID().toString(), kind = kind, name = name.trim().ifEmpty { kind.label() }, cents = cents,
                     account = if (kind == EntryKind.EXPENSE && payer.isNotEmpty()) "" else account,
                     destination = if (kind == EntryKind.TRANSFER) destination else null, date = timestamp, outsideBudget = kind == EntryKind.EXPENSE && outside,
                     category = category, shares = if (kind == EntryKind.EXPENSE) shares.mapValues { parseMoney(it.value) } else emptyMap(),
-                    payer = payer.takeIf { kind == EntryKind.EXPENSE && it.isNotEmpty() }, person = person.takeIf { kind in setOf(EntryKind.LEND, EntryKind.BORROW) }, related = related.takeIf { kind == EntryKind.REIMBURSEMENT })
+                    payer = payer.takeIf { kind == EntryKind.EXPENSE && it.isNotEmpty() }, person = person.takeIf { kind in setOf(EntryKind.LEND, EntryKind.BORROW) }, related = related.takeIf { kind == EntryKind.REIMBURSEMENT },
+                    rounding = if (kind == EntryKind.REIMBURSEMENT && rounding) maxOf(0, cents - data.claimRemaining(data.claims.first { it.expense == related })) else 0)
             }
             save(entry)
         } catch (e: Exception) { error = e.message ?: "请检查填写内容" }
@@ -128,8 +132,12 @@ import java.time.*
             if (kind == EntryKind.REFUND) {
                 val parent = data.entries.find { it.id == related }
                 if (parent?.payer != null) Toggle("退款由原代付人收到", toPayer) { toPayer = it }
+                if (parent != null && parent.shares.isNotEmpty()) {
+                    Toggle("自定义每个人退款份额", customRefund) { customRefund = it; refundShares = emptyMap() }
+                    if (customRefund) parent.shares.keys.forEach { id -> Field("${data.people.first { it.id == id }.name} 退款（RM）", refundShares[id] ?: "0.00") { refundShares = refundShares + (id to it) } }
+                }
                 Text("退款按尚未退款的份额分配；已付清的对象会产生待退金额。", style = MaterialTheme.typography.bodySmall)
-            } else data.claims.find { it.expense == related }?.let { Text("${it.recipient} · 待收 ${money(data.claimRemaining(it))}") }
+            } else data.claims.find { it.expense == related }?.let { Text("${it.recipient} · 待收 ${money(data.claimRemaining(it))}"); Toggle("多收到的金额记作尾差", rounding) { rounding = it } }
         }
         Field("日期（yyyy-MM-dd）", date) { date = it }
         error?.let { Text(it, color = MaterialTheme.colorScheme.error) }

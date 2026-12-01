@@ -12,7 +12,7 @@ fun parseNotice(title: String, body: String): ParsedNotice? {
     if (text.length > 10000) return null
     fun has(pattern: String) = Regex(pattern, RegexOption.IGNORE_CASE).containsMatchIn(text)
     if (has("\\b(voucher|baucar|promo(?:tion)?|discount|win|lucky|reward points|cashback offer|up to|dalam bentuk|on hold|pending|declined|failed|unsuccessful|will be charged|verification|OTP|not charged|not successful|not paid)\\b|优惠|广告|抽奖|验证码|预授权|处理中|未成功")) return null
-    val amounts = Regex("(?:MYR|RM)\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)(?![0-9.])", RegexOption.IGNORE_CASE).findAll(text).mapNotNull { runCatching { parseMoney(it.groupValues[1].replace(",", "")) }.getOrNull() }.distinct().toList()
+    val amounts = Regex("(?:MYR|RM)\\s*([0-9]+(?:,[0-9]{3})*(?:\\.[0-9]{1,2})?)(?![0-9]|\\.[0-9])", RegexOption.IGNORE_CASE).findAll(text).mapNotNull { runCatching { parseMoney(it.groupValues[1].replace(",", "")) }.getOrNull() }.distinct().toList()
     if (amounts.size != 1) return null
     val cents = amounts.single()
     if (has("\\b(?:issued you a refund|successfully refunded|refund (?:of|successful|received)|successful refund)\\b|退款成功|退款到账")) return ParsedNotice(cents, EntryKind.REFUND, false)
@@ -45,4 +45,15 @@ fun Ledger.confirmNotice(id: String, entry: Entry): Ledger {
 fun Ledger.ignoreNotice(id: String): Ledger {
     require(notices.none { it.id == id && it.entry != null }) { "已记账通知请先撤销账目" }
     return copy(notices = notices.map { if (it.id == id) it.copy(ignored = true) else it }).checked()
+}
+
+fun Ledger.linkTransferNotice(noticeID: String, transferID: String): Ledger {
+    val notice = notices.first { it.id == noticeID }
+    val transfer = entries.first { it.id == transferID }
+    require(notice.entry == null && !notice.ignored && transfer.kind == EntryKind.TRANSFER && transfer.otherNotices.isEmpty()) { "通知已经处理或转账已有双方通知" }
+    require(notice.cents == transfer.cents && notice.account in listOf(transfer.account, transfer.destination)) { "账户或金额不匹配" }
+    require(kotlin.math.abs(dayStart(notice.date) - dayStart(transfer.date)) <= 86_400_000) { "通知日期不匹配" }
+    if (notice.kind == EntryKind.RECEIVE) require(notice.account == transfer.destination) { "收款通知应关联转入账户" }
+    val linked = if (transfer.notice == null) transfer.copy(notice = notice.id) else transfer.copy(otherNotices = listOf(notice.id))
+    return copy(entries = entries.map { if (it.id == linked.id) linked else it }, notices = notices.map { if (it.id == notice.id) it.copy(entry = linked.id) else it }).checked()
 }

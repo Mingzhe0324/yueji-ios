@@ -57,6 +57,8 @@ class LedgerStore(context: Context) {
                 put("category", it.category); put("shares", JSONObject(it.shares)); put("payer", it.payer ?: JSONObject.NULL)
                 put("person", it.person ?: JSONObject.NULL); put("related", it.related ?: JSONObject.NULL)
                 put("applications", JSONObject(it.applications)); put("notice", it.notice ?: JSONObject.NULL)
+                put("rounding", it.rounding)
+                put("otherNotices", JSONArray(it.otherNotices))
             }) } })
         }.toString(2)
         fun decode(text: String): Ledger {
@@ -70,7 +72,8 @@ class LedgerStore(context: Context) {
                 (0 until entries.length()).map { entries.getJSONObject(it).let { e -> Entry(
                     e.getString("id"), EntryKind.valueOf(e.getString("kind")), e.getString("name"), e.exactLong("cents"),
                     e.getString("account"), e.nullString("destination"), e.exactLong("date"), e.getBoolean("outsideBudget"),
-                    e.optString("category", "其他"), e.longMap("shares"), e.nullString("payer"), e.nullString("person"), e.nullString("related"), e.longMap("applications"), e.nullString("notice")
+                    e.optString("category", "其他"), e.longMap("shares"), e.nullString("payer"), e.nullString("person"), e.nullString("related"), e.longMap("applications"), e.nullString("notice"), if (e.has("rounding")) e.exactLong("rounding") else 0,
+                    e.optJSONArray("otherNotices")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
                 ) } },
                 json.objects("people").map { Person(it.getString("id"), it.getString("name")) },
                 json.objects("claims").map { Claim(it.getString("expense"), it.getString("recipient"), it.exactLong("cents")) },

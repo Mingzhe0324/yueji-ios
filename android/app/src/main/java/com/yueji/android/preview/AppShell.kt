@@ -168,8 +168,15 @@ import kotlin.math.abs
                 Text(n.title); Text(money(n.cents ?: 0)); Text(displayDate(n.date)); Text(n.body, style = MaterialTheme.typography.bodySmall)
                 if (n.duplicate) Text("可能与已有记录重复，请核对后再处理。", color = MaterialTheme.colorScheme.error)
                 Row { TextButton(onClick = { create(n.kind ?: EntryKind.EXPENSE, n = n) }) { Text("确认用途") }; TextButton(enabled = !busy, onClick = { change { it.ignoreNotice(n.id) } }) { Text("忽略") } }
+                if (ledger.entries.any { it.kind == EntryKind.TRANSFER && it.cents == n.cents }) TextButton(onClick = { notice = n; page = "link-transfer" }) { Text("关联已记的账户互转") }
             } } }
         }
+        "link-transfer" -> notice?.let { n -> EditPage("关联已有转账", busy, { page = "inbox" }) {
+            Text("关联后不再重复增减账户余额。")
+            ledger.entries.filter { it.kind == EntryKind.TRANSFER && it.cents == n.cents && n.account in listOf(it.account, it.destination) && abs(dayStart(n.date) - dayStart(it.date)) <= 86_400_000 }.forEach { transfer ->
+                OutlinedButton(enabled = !busy, onClick = { change { it.linkTransferNotice(n.id, transfer.id) } }) { Text("${transfer.name} · ${money(transfer.cents)} · ${displayDate(transfer.date)}") }
+            }
+        } }
         "person-edit" -> PersonEditor(currentPerson, busy, { page = "" }) { p -> change { it.save(p) } }
         "person" -> currentPerson?.let { p -> EditPage(p.name, busy, { page = "" }) {
             val debts = ledger.debts().filter { it.person == p.id }
