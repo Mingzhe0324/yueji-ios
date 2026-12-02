@@ -43,16 +43,18 @@ private fun SharedPreferences.appearance() = Appearance(getString("mode", "syste
             }
         }
     }
-    val colors = if (dark) darkColorScheme(primary = Color(0xFF0A84FF), onPrimary = Color.White,
-        background = Color.Black, onBackground = Color.White, surface = Color(0xFF1C1C1E), onSurface = Color.White,
-        surfaceVariant = Color(0xFF2C2C2E), onSurfaceVariant = Color(0xFFAEAEB2), secondaryContainer = Color(0xFF333336),
-        onSecondaryContainer = Color.White, error = Color(0xFFFF453A),
-        surfaceContainer = Color(0xFF1C1C1E), surfaceContainerHighest = Color(0xFF1C1C1E), surfaceContainerLow = Color(0xFF1C1C1E))
-    else lightColorScheme(primary = Color(0xFF0088FF), onPrimary = Color.White,
-        background = Color(0xFFF2F2F7), onBackground = Color.Black, surface = Color.White, onSurface = Color.Black,
-        surfaceVariant = Color(0xFFE5E5EA), onSurfaceVariant = Color(0xFF636366), secondaryContainer = Color(0xFFE5E5EA),
-        onSecondaryContainer = Color.Black, error = Color(0xFFFF3B30),
-        surfaceContainer = Color.White, surfaceContainerHighest = Color.White, surfaceContainerLow = Color.White)
+    val colors = if (dark) darkColorScheme(primary = Color(0xFFA8C7FA), onPrimary = Color(0xFF062E6F),
+        primaryContainer = Color(0xFF23477C), onPrimaryContainer = Color(0xFFD6E3FF),
+        background = Color(0xFF10141C), onBackground = Color(0xFFE1E2EB), surface = Color(0xFF10141C), onSurface = Color(0xFFE1E2EB),
+        surfaceVariant = Color(0xFF424753), onSurfaceVariant = Color(0xFFC2C6D3), secondaryContainer = Color(0xFF3B475F),
+        onSecondaryContainer = Color(0xFFD8E3FF), error = Color(0xFFFFB4AB),
+        surfaceContainer = Color(0xFF1C2029), surfaceContainerHighest = Color(0xFF31353F), surfaceContainerLow = Color(0xFF181C24))
+    else lightColorScheme(primary = Color(0xFF245EA6), onPrimary = Color.White,
+        primaryContainer = Color(0xFFD6E3FF), onPrimaryContainer = Color(0xFF0B2B55),
+        background = Color(0xFFF8F9FF), onBackground = Color(0xFF191C24), surface = Color(0xFFF8F9FF), onSurface = Color(0xFF191C24),
+        surfaceVariant = Color(0xFFE0E5F1), onSurfaceVariant = Color(0xFF434752), secondaryContainer = Color(0xFFDCE6FA),
+        onSecondaryContainer = Color(0xFF172C48), error = Color(0xFFBA1A1A),
+        surfaceContainer = Color(0xFFECF0FA), surfaceContainerHighest = Color(0xFFE1E6F0), surfaceContainerLow = Color(0xFFF0F3FC))
     val typography = Typography().let { it.copy(headlineLarge = it.headlineLarge.copy(fontWeight = FontWeight.Bold),
         headlineMedium = it.headlineMedium.copy(fontWeight = FontWeight.Bold), titleLarge = it.titleLarge.copy(fontWeight = FontWeight.SemiBold)) }
     CompositionLocalProvider(LocalAppearance provides appearance) {
@@ -73,14 +75,14 @@ fun daylightColor(hour: Double, tab: Int, layer: Int): Color {
 
 @Composable fun AmbientBackground(tab: Int) {
     val enabled = LocalAppearance.current.daylight
-    val dark = MaterialTheme.colorScheme.background == Color.Black
+    val dark = MaterialTheme.colorScheme.background.red < .2f
     // No perpetual animation or background timer. Re-evaluate when the visible tab changes.
     val time = remember(tab, enabled) { LocalTime.now() }
     val hour = time.hour + time.minute / 60.0
     Canvas(Modifier.fillMaxSize()) {
         if (enabled) {
             val centers = listOf(Offset(size.width * .92f, size.height * .06f), Offset(size.width * .02f, size.height * .34f), Offset(size.width, size.height * .7f))
-            val strengths = if (dark) listOf(.42f,.26f,.24f) else listOf(.16f,.12f,.14f)
+            val strengths = if (dark) listOf(.12f,.08f,.06f) else listOf(.06f,.04f,.03f)
             centers.forEachIndexed { index, center ->
                 val radius = size.width * (if (index == 0) .5f else .45f)
                 drawCircle(Brush.radialGradient(listOf(daylightColor(hour,tab,index).copy(alpha = strengths[index]), Color.Transparent), center, radius), radius, center)

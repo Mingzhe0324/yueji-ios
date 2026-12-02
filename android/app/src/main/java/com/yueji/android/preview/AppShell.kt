@@ -33,6 +33,7 @@ import kotlin.math.abs
     val view = LocalView.current
     val appearance = LocalAppearance.current
     val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
     var data by remember { mutableStateOf<Ledger?>(null) }
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
@@ -67,6 +68,7 @@ import kotlin.math.abs
                 val previous = data
                 val next = withContext(Dispatchers.IO) { store.change(transform) }
                 data = next; page = ""
+                scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar("✓ 已保存", duration = SnackbarDuration.Short) }
                 val added = next.entries.filter { e -> previous?.entries?.none { it.id == e.id } == true }
                 if (added.size == 1) LedgerFeedback.play(context, added.single().feedbackDirection())
                 if (appearance.haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
@@ -102,16 +104,20 @@ import kotlin.math.abs
             } catch (e: Exception) { message = "无法保留文件夹访问权限：${e.message}" }
         }
     }
-    Scaffold(bottomBar = {
-        Surface(modifier = Modifier.navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp), shape = RoundedCornerShape(40.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), shadowElevation = 3.dp) {
-            NavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0,0,0,0)) { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
+    Scaffold(snackbarHost = { SnackbarHost(snackbar) }, floatingActionButton = {
+        if (data != null && tab in 0..1) ExtendedFloatingActionButton(onClick = {
+            if (!busy) {
+                if (data!!.accounts.isEmpty()) { currentAccount = null; page = "account" } else create()
+            }
+        }) { Text(if (data!!.accounts.isEmpty()) "添加第一个账户" else "记一笔") }
+    }, bottomBar = {
+            NavigationBar(containerColor = MaterialTheme.colorScheme.surfaceContainer) { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
                 NavigationBarItem(selected = tab == index, onClick = {
                     if (tab != index && appearance.haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
                     tab = index
                 }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.List, Icons.Default.AccountBox, Icons.Default.Person, Icons.Default.Settings)[index], contentDescription = null) }, label = { Text(title) },
-                    colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.onSurface))
+                    colors = NavigationBarItemDefaults.colors())
             } }
-        }
     }) { padding ->
         Box(Modifier.fillMaxSize()) {
         AmbientBackground(tab)
@@ -128,28 +134,13 @@ import kotlin.math.abs
             } else when (displayedTab) {
                 0 -> {
                     Text("${when (java.time.LocalTime.now().hour) { in 5..11 -> "早上好"; in 12..17 -> "下午好"; else -> "晚上好" }}，记下今天的生活。")
-                    Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fun shown(cents: Long) = if (appearance.hiddenAmounts) "••••" else money(cents)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("总余额")
-                            TextButton(onClick = { appearancePreferences(context).edit().putBoolean("hiddenAmounts", !appearance.hiddenAmounts).apply() }) { Text(if (appearance.hiddenAmounts) "显示金额" else "隐藏金额") }
-                        }
-                        Text(shown(ledger.accounts.sumOf { ledger.balance(it.id) }), style = MaterialTheme.typography.headlineLarge)
-                        Text("本月收入  ${shown(ledger.monthly(EntryKind.INCOME, YearMonth.now()))}")
-                        Text("本月个人支出  ${shown(ledger.monthly(EntryKind.EXPENSE, YearMonth.now()))}")
-                        if (ledger.effectiveBudget(YearMonth.now()) > 0) Text("预算剩余  ${shown(ledger.effectiveBudget(YearMonth.now()) - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
-                    } }
-                    Button(enabled = !busy, onClick = { if (ledger.accounts.isEmpty()) { currentAccount = null; page = "account" } else create() }) { Text(if (ledger.accounts.isEmpty()) "添加第一个账户" else "记一笔") }
-                    OutlinedButton(onClick = { page = "reports" }) { Text("查看收支统计") }
-                    val pending = ledger.notices.count { !it.ignored && it.entry == null }
-                    if (pending > 0) OutlinedButton(onClick = { page = "inbox" }) { Text("待处理 · $pending") }
-                    val dueCount = ledger.due().size
-                    if (dueCount > 0) OutlinedButton(onClick = { page = "plans" }) { Text("到期计划 · $dueCount") }
+                    NativeDashboard(ledger, { page = "reports" }, { page = "inbox" }, { page = "plans" }) {
+                        appearancePreferences(context).edit().putBoolean("hiddenAmounts", !appearance.hiddenAmounts).apply()
+                    }
                     Text("最近交易", style = MaterialTheme.typography.titleLarge)
                     ledger.entries.sortedByDescending { it.date }.take(5).forEach { e -> EntryCard(ledger, e, appearance.hiddenAmounts) { currentEntry = e; page = "detail" } }
                 }
                 1 -> {
-                    Button(enabled = !busy, onClick = { create() }) { Text("记一笔") }
                     Field("搜索账目、分类", search) { search = it; limit = 100 }
                     val rows = ledger.entries.filter { search.isBlank() || it.name.contains(search, true) || it.category.contains(search, true) }.sortedByDescending { it.date }
                     rows.take(limit).groupBy { displayDate(it.date) }.forEach { (date, group) ->
@@ -189,7 +180,7 @@ import kotlin.math.abs
                     Text("Android 测试版 0.3 · 本地账本\n尚未开放 iPhone 云同步、PDF 核对、自动停车与投资研究。", style = MaterialTheme.typography.bodySmall)
                 }
             }
-            Spacer(Modifier.height(20.dp))
+            Spacer(Modifier.height(if (displayedTab in 0..1) 96.dp else 24.dp))
         }
         } } }
     }

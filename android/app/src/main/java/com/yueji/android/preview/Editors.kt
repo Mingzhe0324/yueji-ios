@@ -10,6 +10,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import java.time.*
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.core.tween
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 
 @Composable fun Choice(label: String, value: String, options: List<Pair<String, String>>, select: (String) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
@@ -18,16 +24,19 @@ import java.time.*
         DropdownMenu(expanded, { expanded = false }) { options.forEach { (id, title) -> DropdownMenuItem(text = { Text(title) }, onClick = { select(id); expanded = false }) } }
     }
 }
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable fun EditPage(title: String, busy: Boolean, close: () -> Unit, save: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    var entered by remember { mutableStateOf(false) }
+    val duration = motionMillis(220)
+    LaunchedEffect(Unit) { entered = true }
     Dialog(onDismissRequest = { if (!busy) close() }, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            AnimatedVisibility(entered || duration == 0, enter = fadeIn(tween(duration)) + slideInVertically(tween(duration)) { it / 12 }) {
             Column(Modifier.safeDrawingPadding().imePadding()) {
-                Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(enabled = !busy, onClick = close) { Text("返回") }
-                    Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 12.dp))
-                }
+                TopAppBar(title = { Text(title) }, navigationIcon = { IconButton(enabled = !busy, onClick = close) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回") } }, windowInsets = WindowInsets(0,0,0,0))
                 Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp), content = content)
                 if (save != null) Button(enabled = !busy, onClick = save, modifier = Modifier.fillMaxWidth().padding(20.dp)) { Text(if (busy) "正在保存…" else "确认保存") }
+            }
             }
         }
     }

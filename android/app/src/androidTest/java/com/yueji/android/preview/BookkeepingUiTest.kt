@@ -23,6 +23,19 @@ class BookkeepingUiTest {
         org.junit.Assert.assertEquals(ledger, LedgerStore(context).read())
     }
 
+    @Test fun nativeRecordingActionStaysUniqueAndWorksWithoutAnimations() {
+        appearancePreferences(context).edit().putBoolean("animations", false).commit()
+        LedgerStore(context).replace(Ledger(accounts = listOf(Account("bank", "Bank", 10000))))
+        compose.waitUntil(10000) { compose.onAllNodesWithText("记一笔").fetchSemanticsNodes().size == 1 }
+        compose.onNodeWithText("账本").performClick()
+        compose.onAllNodesWithText("记一笔").assertCountEquals(1)
+        compose.onNodeWithText("记一笔").performClick()
+        compose.onNodeWithText("确认保存").assertIsDisplayed()
+        compose.onNodeWithContentDescription("返回").performClick()
+        compose.onNodeWithText("记一笔").assertIsDisplayed()
+        org.junit.Assert.assertTrue(LedgerStore(context).read().entries.isEmpty())
+    }
+
     @Test fun resultNotificationUsesCashChannelAndDoesNotExposeBankMessage() {
         if (android.os.Build.VERSION.SDK_INT >= 33) {
             InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").use {
