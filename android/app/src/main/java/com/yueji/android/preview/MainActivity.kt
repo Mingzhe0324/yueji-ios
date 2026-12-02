@@ -14,11 +14,14 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    companion object { val inboxRequest = kotlinx.coroutines.flow.MutableStateFlow(0L) }
+    override fun onNewIntent(intent: android.content.Intent) { super.onNewIntent(intent); setIntent(intent); if (intent.getBooleanExtra("openInbox", false)) inboxRequest.value += 1 }
     override fun onStart() { super.onStart(); LedgerFeedback.foreground = true }
     override fun onStop() { LedgerFeedback.foreground = false; LedgerFeedback.stop(); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
+        if (intent.getBooleanExtra("openInbox", false)) inboxRequest.value += 1
         setContent {
             YueJiTheme { AppShell(LedgerStore(applicationContext)) }
         }

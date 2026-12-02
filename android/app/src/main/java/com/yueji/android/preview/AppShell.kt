@@ -39,6 +39,7 @@ import kotlin.math.abs
     var loadFailed by remember { mutableStateOf(false) }
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var page by remember { mutableStateOf("") }
+    LaunchedEffect(Unit) { MainActivity.inboxRequest.collect { if (it > 0) { page = "inbox"; MainActivity.inboxRequest.value = 0 } } }
     var currentEntry by remember { mutableStateOf<Entry?>(null) }
     var currentAccount by remember { mutableStateOf<Account?>(null) }
     var currentPerson by remember { mutableStateOf<Person?>(null) }
@@ -339,9 +340,16 @@ import kotlin.math.abs
         value = withContext(Dispatchers.IO) { context.packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0).map { it.activityInfo.packageName to it.loadLabel(context.packageManager).toString() }.distinctBy { it.first }.sortedBy { it.second } }
     }
     var app by remember { mutableStateOf("") }; var account by remember { mutableStateOf(data.accounts.firstOrNull()?.id.orEmpty()) }
+    val notificationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { revision++ }
     EditPage("自动记账", false, close) {
         Text("仅处理你选定 App 的新通知，通知原文留在本机。不会读取历史银行流水。")
         OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }) { Text("打开系统通知访问授权") }
+        OutlinedButton(onClick = {
+            ResultNotifications.prepare(context)
+            if (android.os.Build.VERSION.SDK_INT >= 33 && context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                notificationPermission.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            else context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName))
+        }) { Text("记账结果通知与声音") }
         Choice("通知 App", app, apps) { app = it }; Choice("对应资金账户", account, data.accounts.map { it.id to it.name }) { account = it }
         Button(enabled = app.isNotEmpty() && data.accounts.any { it.id == account }, onClick = { prefs.edit().putString(app, account).apply(); revision++ }) { Text("添加／更新来源") }
         key(revision) {
@@ -350,6 +358,7 @@ import kotlin.math.abs
                 TextButton(onClick = { prefs.edit().remove(pkg).apply(); revision++ }) { Text("移除") }
             } }
             Toggle("明确的付款通知自动记账", prefs.getBoolean("auto-expenses", false)) { prefs.edit().putBoolean("auto-expenses", it).apply(); revision++ }
+            Toggle("显示记账结果与待处理提醒", prefs.getBoolean("result-notifications", true)) { prefs.edit().putBoolean("result-notifications", it).apply(); revision++ }
         }
         Text("广告、优惠券与预授权会过滤；收款、退款、未知格式及疑似重复记录进入待处理。Grab 绑卡消费应对应实际银行卡账户。", style = MaterialTheme.typography.bodySmall)
         if (prefs.getBoolean("capture-error", false)) Text("有通知未能保存，请检查账本后重新核对银行记录。", color = MaterialTheme.colorScheme.error)

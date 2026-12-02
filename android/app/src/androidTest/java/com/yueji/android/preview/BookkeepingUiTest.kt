@@ -23,6 +23,28 @@ class BookkeepingUiTest {
         org.junit.Assert.assertEquals(ledger, LedgerStore(context).read())
     }
 
+    @Test fun resultNotificationUsesCashChannelAndDoesNotExposeBankMessage() {
+        if (android.os.Build.VERSION.SDK_INT >= 33) {
+            InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("pm grant ${context.packageName} android.permission.POST_NOTIFICATIONS").use {
+                android.os.ParcelFileDescriptor.AutoCloseInputStream(it).readBytes()
+            }
+        }
+        val manager = context.getSystemService(android.app.NotificationManager::class.java)
+        manager.cancelAll()
+        val notice = Notice("result-test", "bank", "Private merchant", "Private bank body", System.currentTimeMillis(), cents = 100)
+        val entry = Entry(kind = EntryKind.EXPENSE, name = "Private merchant", cents = 100, account = "bank")
+        try {
+            ResultNotifications.post(context, notice, entry)
+            ResultNotifications.post(context, notice, entry)
+            compose.waitUntil(10000) { manager.activeNotifications.size == 1 }
+            val saved = manager.activeNotifications.single().notification
+            org.junit.Assert.assertEquals("yueji.outgoing.v1", saved.channelId)
+            org.junit.Assert.assertEquals("已自动记账", saved.extras.getString(android.app.Notification.EXTRA_TITLE))
+            org.junit.Assert.assertFalse(saved.extras.toString().contains("Private"))
+            org.junit.Assert.assertEquals("android.resource://${context.packageName}/raw/yueji_outgoing", manager.getNotificationChannel(saved.channelId).sound.toString())
+        } finally { manager.cancelAll() }
+    }
+
     @Test fun notificationAndUiWritersUseOneAtomicLedger() {
         LedgerStore(context).replace(Ledger(accounts = listOf(Account("tng", "TNG", 0))))
         val pool = java.util.concurrent.Executors.newFixedThreadPool(4)

@@ -23,7 +23,13 @@ class LedgerStore(context: Context) {
         changes.value += 1
         AutoBackup.queue(appContext, bytes)
     }
-    fun change(transform: (Ledger) -> Ledger): Ledger = synchronized(lock) { val next = transform(read()).checked(); write(next); next }
+    fun change(transform: (Ledger) -> Ledger): Ledger = synchronized(lock) {
+        val previous = read()
+        val next = transform(previous).checked()
+        // Filtered advertising and replayed notices must not trigger writes, UI updates or backups.
+        if (next != previous) write(next)
+        next
+    }
     fun replace(ledger: Ledger): Ledger = synchronized(lock) {
         ledger.checked()
         // Preserve even a damaged original before a confirmed restore.
