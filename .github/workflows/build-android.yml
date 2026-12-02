@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Check iOS view migration inventory
+        run: node scripts/audit_android_parity.mjs
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

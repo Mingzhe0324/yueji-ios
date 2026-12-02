@@ -1,0 +1,1790 @@
+{
+  "schema": 1,
+  "scope": "All detected SwiftUI View structs, including reusable components; this is not a functional-completion percentage.",
+  "views": [
+    {
+      "id": "AutoBackup.swift:AutoBackupSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AutoBackup.swift:BackupRecoverySection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AutoBackup.swift:BackupWelcomeView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:CloudEntryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:AccountLedgerContent",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:CloudWelcomeView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:CloudRegistrationView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:CloudPasswordForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:MoonWelcomeArtwork",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:OverviewGreeting",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:OverviewProfileGreeting",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:AccountSettingsCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:AccountSettingsSummary",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:ProfileAvatar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:ProfileMonogram",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:AccountProfileHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:AccountSecurityView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "CloudAccount.swift:CloudAccountView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:GlassIconButton",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Appearance.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:QuickActionButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ElegantPressBody",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:LedgerWorkflowHeading",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:IslandIconTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:IslandRowLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:IslandAvatar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:DashboardSectionHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:CategoryShareChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:IslandEmptyState",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:YueJiLoadingView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:SpendingTrendChart",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:SpendingDonutChart",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:MerchantDonutChart",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:CommonsMerchantPhotoCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:ExpensePlaceField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:ExpensePlaceDetails",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:GooglePlaceImportSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:ExpensePlaceMapSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:AppleMerchantCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:ExpenseChargeFields",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ExpenseChargeViews.swift:ExpenseChargeDetails",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TravelBooksView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TravelBookDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TravelBookEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TravelEntrySelection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TravelSpendingMap",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RatesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RecurringView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/PlanViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RecurringScheduleRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SubscriptionSuggestionRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:HiddenSubscriptionsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ReminderPermissionNotice",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RecurringEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/PlanViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RecurringDetailView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NextPaymentSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:DuplicateReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RefundsView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RefundAllocationPreview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FriendSummaryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FuelCalculatorView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:UpcomingView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AutomationStatusView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FriendSpendingView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:MerchantRulesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FriendStatementView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RestorePreviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NotificationSettingsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoryBadge",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoriesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoryEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SpendingComparisonView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ComparisonRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AnimatedMoney",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerFilterEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:RefundAllocationFields",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CSVExportView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerReviewQueue",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerCategoryBatch",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerMonthStory",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerStoryEntries",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FilteredNotificationsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FilteredNotificationDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TNGInboxView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:BookkeepingReviewDestination",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:IgnoredBookkeepingView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NoticeAccountSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NoticeSourceSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SavedTransactionItemsSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ExpenseItemsEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TNGNoticeView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TNGSetupView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TransactionScreenshotBatchView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TransactionScreenshotView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ReceiptScanView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TNGIncomingView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SavingsGoalsView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/PlanViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SavingsGoalEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/PlanViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:SavingsGoalDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ReceiptComparisonView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:TNGStatusFeedback",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NoticeResolutionSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:NoticeExpenseEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:FinancialNoticeReviewView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AIFeaturesSettingsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AIClassificationRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AIProviderPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AICategorySettings",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ExpenseItemsFields",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ItemOwnershipPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ItemSplitSummary",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ExpenseItemsBreakdown",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:ExpenseBookkeepingDetails",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:PendingBookkeepingCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:BookkeepingReviewRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankWalletCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankBreathingBackground",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankAccountPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankAccountsView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankAccountDetail",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankTransfersView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:LedgerAccountTransferRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:NoticeOwnTransferSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankTransferEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:TransferBalancePreview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BankAccountEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeBudgetPromptCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeSummaryRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeAllocationSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeBudgetSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeDetailView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:MonthlyBudgetBreakdown",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/BudgetViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:BudgetSavingsView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/BudgetViews.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:IncomeAutoAllocationSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "IncomeBudgetViews.swift:StatementImportView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:YearReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:HeatMiniMonth",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:HeatLegend",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:YearMonthsChart",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:UnusualSpendingSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InsightViews.swift:AlertRowLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockCompanyLogo",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:InvestmentWatchView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockChartView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:InvestmentDisclosure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:ResearchReportCards",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:ResearchComparisonCards",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:ResearchCompanyCards",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockAssistantMark",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockImportForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:LocalMarketScanView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:InvestmentCoverageView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:BeginnerInvestmentView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockChatView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockResearchView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:ResearchHistoryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:ResearchHistoryDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "InvestmentViews.swift:StockComparisonPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Language.swift:AppLanguageSettings",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Language.swift:LanguagePackPreparation",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "OpeningAnimation.swift:OpeningAnimationView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "OpeningAnimation.swift:WaxingMoonIndicator",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:AutomaticParkingSettings",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingMapCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingTimerDial",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingStatus",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingHome",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:VehicleChoiceList",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingVehicleEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ParkingViews.swift:ParkingDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementMatchFields",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementMatchPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementStatusBadge",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementDraftFields",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementEntryPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementDetailView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReimbursementViews.swift:ReimbursementEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptAllocationView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptPartFields",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptCreditUseView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ReceiptCreditList",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ManualEntryTypeSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ManualReceiptEntryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:LendingEntryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:ManualSettlementEntryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementPaymentRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:FriendDetailView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:FriendDebtRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SplitHistoryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementSelectionView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:RefundFriendPaymentView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementDetailView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementPaymentLinkView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:NoticeSettlementFriendView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:NoticeNetSettlementView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementNoticeSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:IslandBackdrop",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Appearance.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:AmbientGlowBackdrop",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Appearance.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:EditorSaveLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:PageIntroduction",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:MainView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:MonthPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:DashboardView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:SpendingCategoryBreakdown",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:CategoryPaymentsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:OverviewToolsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:DashboardLinkLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ReceiptDetailsDisclosure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ReceiptPaper",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:SpendingMeter",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:TransactionAmount",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:LedgerFilterChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:LedgerActiveFilters",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:LedgerDayHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpensesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:TNGTimelineDetail",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:TNGTimelineRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseDescriptionDetails",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseDetailView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseDetailHero",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseDetailTitle",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ExpenseEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FriendsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FriendBalanceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:RepaymentView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:SaveActionLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:SettingsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ShortcutHelpView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:ShortcutSetupGuide",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:SimpleSettingsRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:AutomationSetupView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:UsageGuideView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:GuideTouchIndicator",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:GuideScreenFrame",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:GuideDemoScene",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:NotificationBannerCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:NotificationDestinationView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:MonthBudgetDial",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:LedgerCategoryTabs",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:DrawnCheckmark",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:SettlementConfirmationMark",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:CategoryChoiceLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:TimeOfDaySpendingIcon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:TodaySpendingRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    }
+  ]
+}

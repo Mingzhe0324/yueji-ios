@@ -2,6 +2,8 @@
 
 The requested target is the existing iOS app's behavior, not just a demo. This list must remain explicit until parity is verified. A checked implementation still needs the device checks below; a successful APK build alone does not establish parity.
 
+The requested target also includes the existing iOS layout and design. `ios-view-parity.json` inventories 248 detected SwiftUI views and reusable components, with separate behavior/design statuses and Android implementation mappings. This number is NOT a count of user features. `node scripts/audit_android_parity.mjs` detects unmapped source additions; `--require-complete` rejects any claim of completed parity while reviews remain. Verified entries require evidence. Core ledger, background services, permissions and data compatibility still need the independent checks below; view inventory alone cannot establish parity.
+
 ## Implemented in the current branch
 
 - Accounts, opening balances, manual income/expense, editing and guarded deletion.

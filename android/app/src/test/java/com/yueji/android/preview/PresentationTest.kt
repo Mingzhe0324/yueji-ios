@@ -18,12 +18,11 @@ class PresentationTest {
     }
     @Test fun daylightMatchesIosAnchorsAndWrapsWithoutMidnightJump() {
         val midnight = daylightColor(0.0,0,0)
-        assertEquals(.34f, midnight.red, .001f)
-        assertEquals(.30f, midnight.green, .001f)
-        assertEquals(.72f, midnight.blue, .001f)
+        // Compose packs sRGB into 8-bit channels; compare the same represented colors.
+        assertEquals(androidx.compose.ui.graphics.Color(.34f,.30f,.72f), midnight)
         assertEquals(midnight, daylightColor(24.0,0,0))
         assertEquals(daylightColor(23.0,0,0), daylightColor(-1.0,0,0))
-        assertEquals(.96f, daylightColor(6.0,0,0).red, .001f)
-        assertEquals(.46f, daylightColor(12.0,4,0).red, .001f)
+        assertEquals(androidx.compose.ui.graphics.Color(.96f,.59f,.43f), daylightColor(6.0,0,0))
+        assertEquals(androidx.compose.ui.graphics.Color(.46f,.72f,.78f), daylightColor(12.0,4,0))
     }
 }
