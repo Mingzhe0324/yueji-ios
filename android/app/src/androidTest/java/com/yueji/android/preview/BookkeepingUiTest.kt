@@ -10,7 +10,18 @@ import org.junit.Test
 class BookkeepingUiTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
-    @Before fun reset() { LedgerStore(context).replace(Ledger()); compose.waitForIdle() }
+    @Before fun reset() { appearancePreferences(context).edit().clear().commit(); LedgerStore(context).replace(Ledger()); compose.waitForIdle() }
+
+    @Test fun hidingOverviewAmountsRemovesThemFromAccessibilityWithoutChangingLedger() {
+        val ledger = Ledger(accounts = listOf(Account("bank", "Bank", 54321)))
+        LedgerStore(context).replace(ledger)
+        compose.waitUntil(10000) { compose.onAllNodesWithText("RM 543.21").fetchSemanticsNodes().isNotEmpty() }
+        compose.onNodeWithText("隐藏金额").performClick()
+        compose.onNodeWithText("RM 543.21").assertDoesNotExist()
+        compose.onNodeWithText("显示金额").performClick()
+        compose.onNodeWithText("RM 543.21").assertIsDisplayed()
+        org.junit.Assert.assertEquals(ledger, LedgerStore(context).read())
+    }
 
     @Test fun notificationAndUiWritersUseOneAtomicLedger() {
         LedgerStore(context).replace(Ledger(accounts = listOf(Account("tng", "TNG", 0))))

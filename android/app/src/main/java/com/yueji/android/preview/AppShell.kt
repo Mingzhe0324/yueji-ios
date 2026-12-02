@@ -19,12 +19,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalView
 import kotlinx.coroutines.*
 import java.time.YearMonth
 import kotlin.math.abs
 
 @Composable fun AppShell(store: LedgerStore) {
     val context = LocalContext.current
+    val view = LocalView.current
+    val appearance = LocalAppearance.current
     val scope = rememberCoroutineScope()
     var data by remember { mutableStateOf<Ledger?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -55,7 +62,14 @@ import kotlin.math.abs
         if (busy || data == null) return
         busy = true
         scope.launch {
-            try { data = withContext(Dispatchers.IO) { store.change(transform) }; page = "" }
+            try {
+                val previous = data
+                val next = withContext(Dispatchers.IO) { store.change(transform) }
+                data = next; page = ""
+                val added = next.entries.filter { e -> previous?.entries?.none { it.id == e.id } == true }
+                if (added.size == 1) LedgerFeedback.play(context, added.single().feedbackDirection())
+                if (appearance.haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM)
+            }
             catch (e: Exception) { message = e.message ?: "保存失败" }
             finally { busy = false }
         }
@@ -88,26 +102,41 @@ import kotlin.math.abs
         }
     }
     Scaffold(bottomBar = {
-        NavigationBar { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
-            NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.List, Icons.Default.AccountBox, Icons.Default.Person, Icons.Default.Settings)[index], contentDescription = null) }, label = { Text(title) })
-        } }
+        Surface(modifier = Modifier.navigationBarsPadding().padding(horizontal = 18.dp, vertical = 8.dp), shape = RoundedCornerShape(40.dp), color = MaterialTheme.colorScheme.surface.copy(alpha = .96f), shadowElevation = 3.dp) {
+            NavigationBar(containerColor = Color.Transparent, windowInsets = WindowInsets(0,0,0,0)) { listOf("概览", "账本", "账户", "分账", "设置").forEachIndexed { index, title ->
+                NavigationBarItem(selected = tab == index, onClick = {
+                    if (tab != index && appearance.haptics) view.performHapticFeedback(android.view.HapticFeedbackConstants.CLOCK_TICK)
+                    tab = index
+                }, icon = { Icon(listOf(Icons.Default.Home, Icons.Default.List, Icons.Default.AccountBox, Icons.Default.Person, Icons.Default.Settings)[index], contentDescription = null) }, label = { Text(title) },
+                    colors = NavigationBarItemDefaults.colors(selectedIconColor = MaterialTheme.colorScheme.onSurface, selectedTextColor = MaterialTheme.colorScheme.onSurface))
+            } }
+        }
     }) { padding ->
+        Box(Modifier.fillMaxSize()) {
+        AmbientBackground(tab)
+        Crossfade(targetState = tab, animationSpec = tween(if (appearance.animations && android.animation.ValueAnimator.areAnimatorsEnabled()) 180 else 0), label = "tab") { displayedTab ->
+        key(displayedTab) {
         Column(Modifier.padding(padding).padding(horizontal = 20.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Spacer(Modifier.height(8.dp))
-            Text(listOf("月记", "账本", "账户", "分账", "设置")[tab], style = MaterialTheme.typography.headlineLarge)
+            Text(listOf("月记", "账本", "账户", "分账", "设置")[displayedTab], style = MaterialTheme.typography.headlineLarge)
             val ledger = data
             if (ledger == null) {
                 Text(if (loadFailed) "账本未能打开。可以重试或从已导出的备份恢复，原文件会另存保留。" else "正在打开账本…")
                 OutlinedButton(onClick = { LedgerStore.changes.value += 1 }) { Text("重新读取") }
                 if (loadFailed) OutlinedButton(onClick = { restore.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) }) { Text("从备份恢复") }
-            } else when (tab) {
+            } else when (displayedTab) {
                 0 -> {
                     Text("${when (java.time.LocalTime.now().hour) { in 5..11 -> "早上好"; in 12..17 -> "下午好"; else -> "晚上好" }}，记下今天的生活。")
                     Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("总余额"); Text(money(ledger.accounts.sumOf { ledger.balance(it.id) }), style = MaterialTheme.typography.headlineLarge)
-                        Text("本月收入  ${money(ledger.monthly(EntryKind.INCOME, YearMonth.now()))}")
-                        Text("本月个人支出  ${money(ledger.monthly(EntryKind.EXPENSE, YearMonth.now()))}")
-                        if (ledger.effectiveBudget(YearMonth.now()) > 0) Text("预算剩余  ${money(ledger.effectiveBudget(YearMonth.now()) - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
+                        fun shown(cents: Long) = if (appearance.hiddenAmounts) "••••" else money(cents)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("总余额")
+                            TextButton(onClick = { appearancePreferences(context).edit().putBoolean("hiddenAmounts", !appearance.hiddenAmounts).apply() }) { Text(if (appearance.hiddenAmounts) "显示金额" else "隐藏金额") }
+                        }
+                        Text(shown(ledger.accounts.sumOf { ledger.balance(it.id) }), style = MaterialTheme.typography.headlineLarge)
+                        Text("本月收入  ${shown(ledger.monthly(EntryKind.INCOME, YearMonth.now()))}")
+                        Text("本月个人支出  ${shown(ledger.monthly(EntryKind.EXPENSE, YearMonth.now()))}")
+                        if (ledger.effectiveBudget(YearMonth.now()) > 0) Text("预算剩余  ${shown(ledger.effectiveBudget(YearMonth.now()) - ledger.monthly(EntryKind.EXPENSE, YearMonth.now(), true))}")
                     } }
                     Button(enabled = !busy, onClick = { if (ledger.accounts.isEmpty()) { currentAccount = null; page = "account" } else create() }) { Text(if (ledger.accounts.isEmpty()) "添加第一个账户" else "记一笔") }
                     OutlinedButton(onClick = { page = "reports" }) { Text("查看收支统计") }
@@ -115,7 +144,8 @@ import kotlin.math.abs
                     if (pending > 0) OutlinedButton(onClick = { page = "inbox" }) { Text("待处理 · $pending") }
                     val dueCount = ledger.due().size
                     if (dueCount > 0) OutlinedButton(onClick = { page = "plans" }) { Text("到期计划 · $dueCount") }
-                    ledger.entries.sortedByDescending { it.date }.take(5).forEach { e -> EntryCard(ledger, e) { currentEntry = e; page = "detail" } }
+                    Text("最近交易", style = MaterialTheme.typography.titleLarge)
+                    ledger.entries.sortedByDescending { it.date }.take(5).forEach { e -> EntryCard(ledger, e, appearance.hiddenAmounts) { currentEntry = e; page = "detail" } }
                 }
                 1 -> {
                     Button(enabled = !busy, onClick = { create() }) { Text("记一笔") }
@@ -146,6 +176,7 @@ import kotlin.math.abs
                     }
                 }
                 4 -> {
+                    OutlinedButton(onClick = { page = "appearance" }) { Text("外观与反馈") }
                     OutlinedButton(onClick = { page = "budget" }) { Text("每月预算") }
                     OutlinedButton(onClick = { page = "plans" }) { Text("周期账单与储蓄目标") }
                     OutlinedButton(onClick = { page = "notifications" }) { Text("自动记账设置") }
@@ -159,9 +190,11 @@ import kotlin.math.abs
             }
             Spacer(Modifier.height(20.dp))
         }
+        } } }
     }
     val ledger = data
     if (ledger != null) when (page) {
+        "appearance" -> AppearancePage { page = "" }
         "account" -> AccountEditor(currentAccount, busy, { page = "" }, { account -> change { it.save(account) } }, { account -> change { it.deleteAccount(account.id) } })
         "entry" -> TransactionEditor(ledger, currentEntry, notice, initialKind, initialRelated, currentPerson?.id, busy, { page = "" }) { entry ->
             val noticeID = notice?.id; val old = currentEntry
@@ -274,11 +307,11 @@ import kotlin.math.abs
     message?.let { text -> AlertDialog(onDismissRequest = { message = null }, title = { Text("月记") }, text = { Text(text) }, confirmButton = { TextButton(onClick = { message = null }) { Text("知道了") } }) }
 }
 
-@Composable private fun EntryCard(ledger: Ledger, entry: Entry, open: () -> Unit) {
+@Composable private fun EntryCard(ledger: Ledger, entry: Entry, hidden: Boolean = false, open: () -> Unit) {
     Card(onClick = open, modifier = Modifier.fillMaxWidth()) { Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(entry.name, style = MaterialTheme.typography.titleMedium)
-        Text("${entry.kind.label()} · ${money(entry.cents)}")
-        if (entry.kind == EntryKind.EXPENSE) Text("我的消费 ${money(ledger.personalSpending(entry))}${if (entry.outsideBudget) " · 不计预算" else ""}")
+        Text("${entry.kind.label()} · ${if (hidden) "••••" else money(entry.cents)}")
+        if (entry.kind == EntryKind.EXPENSE) Text("我的消费 ${if (hidden) "••••" else money(ledger.personalSpending(entry))}${if (entry.outsideBudget) " · 不计预算" else ""}")
         if (entry.kind == EntryKind.TRANSFER) Text("${ledger.accounts.first { it.id == entry.account }.name} → ${ledger.accounts.first { it.id == entry.destination }.name}")
     } }
 }

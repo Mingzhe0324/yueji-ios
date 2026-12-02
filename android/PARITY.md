@@ -16,7 +16,8 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 - Android JSON backup export/validated restore; backward read of 0.1 preview format. Restore retains a local pre-restore copy.
 - Simple share-sheet statements and light/dark theme.
 - Income allocations raise that income's month budget; exact repeating weekly/monthly/yearly templates with explicit posting and linking to already-recorded payments; savings goals track an existing account balance without inventing cash movements. These passed run 46660739848.
-- Monthly base-budget overrides and monthly category limits, excluding outside-budget expenses from limit usage while retaining all spending in reports. Backup format 4 preserves these settings and reads formats 1–3; new regression verification pending.
+- Monthly base-budget overrides and monthly category limits, excluding outside-budget expenses from limit usage while retaining all spending in reports. Backup format 4 preserves these settings and reads formats 1–3. Run 46663686364 passed.
+- Shared presentation now follows iOS IslandTheme system-blue/grouped panels, 26dp card corners, capsule navigation and DaylightPalette color anchors. Appearance controls, overview amount hiding, animation preference/system reduced-motion behavior and foreground cash-direction sounds use the original iOS WAV files. Visual/device and new regression verification pending; this is not full screen-by-screen parity.
 
 ## Still to implement or validate before calling this a complete port
 
@@ -26,7 +27,7 @@ The requested target is the existing iOS app's behavior, not just a demo. This l
 - PDF statement extraction/reconciliation for all supported banks and TNG, duplicate import prevention.
 - Places search and coordinates, vehicles, parking session recovery and automatic parking detection on Android; physical permission/background/battery tests.
 - Investment tracking/research/education and backend authentication parity.
-- Complete Chinese/English/Malay localization, accessible icons, feedback sounds/haptics, refined animations and reduced-motion checks.
+- Complete Chinese/English/Malay localization, screen-by-screen layout and interaction parity, opening animation, background notification channels/sounds, refined animations and reduced-motion checks. Foreground sound/haptic/appearance controls are implemented; not all iOS feedback cues are ported.
 - Process-independent external backup retry/scheduling and encrypted credential storage. User-selected-folder backup after writes and a corrupt-file restore entry point are implemented; original damaged files are preserved. External document-provider behavior still needs device checks.
 - Additional provider-specific notification fixtures, real bank/TNG/Grab notification delivery, multiple cards per app and notification edits/reposts.
 - Stable CI-managed preview and release signing without committing credentials, privacy/deletion controls and store release review.

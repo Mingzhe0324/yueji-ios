@@ -14,13 +14,13 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+    override fun onStart() { super.onStart(); LedgerFeedback.foreground = true }
+    override fun onStop() { LedgerFeedback.foreground = false; LedgerFeedback.stop(); super.onStop() }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         setContent {
-            val colors = if (isSystemInDarkTheme()) darkColorScheme(primary = Color(0xFF89D5BD), background = Color(0xFF101916), surface = Color(0xFF18231F), secondaryContainer = Color(0xFF264D40))
-                else lightColorScheme(primary = Color(0xFF136653), background = Color(0xFFF7FAF8), surface = Color(0xFFF7FAF8), surfaceVariant = Color(0xFFE3ECE6), secondaryContainer = Color(0xFFD2EBE2))
-            MaterialTheme(colorScheme = colors) { AppShell(LedgerStore(applicationContext)) }
+            YueJiTheme { AppShell(LedgerStore(applicationContext)) }
         }
     }
 }
