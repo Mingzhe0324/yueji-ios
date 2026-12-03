@@ -340,6 +340,16 @@ private struct ForecastChart: View {
 
 // MARK: - Tax relief
 
+/// One colour per group, so the reliefs read as four clear groups on every screen.
+private func taxReliefThemeColor(_ theme: TaxRelief.Theme) -> Color {
+    switch theme {
+    case .health: return IslandPalette.coral
+    case .education: return IslandPalette.lavender
+    case .lifestyle: return IslandPalette.leaf
+    case .savings: return IslandPalette.sky
+    }
+}
+
 private func taxReliefColor(_ line: TaxReliefLine) -> Color {
     guard let limit = line.limit, limit > 0 else { return IslandPalette.pebble }
     return line.recorded >= limit ? IslandPalette.mint : IslandTheme.accent
@@ -357,16 +367,24 @@ struct TaxReliefView: View {
         let _ = uiLocale.identifier
         let summary = model.ledger.taxReliefSummary(year: year)
         let suggestions = model.ledger.taxReliefSuggestions(year: year, dismissed: dismissed)
+        let used = summary.filter { $0.recorded > 0 }.count
         List {
             Section {
                 Picker(tr("课税年度", "Year of assessment", "Tahun taksiran"), selection: $year) {
                     ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
                 }
-                VStack(alignment: .leading, spacing: 4) {
+                .pickerStyle(.segmented)
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets())
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
                     Text(tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini")).font(.subheadline).foregroundStyle(.secondary)
                     Text(money(summary.reduce(0) { $0 + $1.claimable })).font(.largeTitle.bold()).monospacedDigit()
+                    Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 4)
+                .padding(.vertical, 6)
             } footer: {
                 Text(tr("上限按已公布的 YA2025／YA2026 指南预设，并非 LHDN 官方表格；报税前请到 hasil.gov.my 核对。点进项目可修改上限。", "Limits follow published YA2025 and YA2026 guides, not an official LHDN table. Check hasil.gov.my before filing. Open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan, bukan jadual rasmi LHDN. Semak hasil.gov.my sebelum memfail. Buka item untuk menukar had."))
             }
@@ -382,12 +400,17 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报", "Might qualify", "Mungkin layak"))
                 } footer: {
-                    Text(tr("根据商户名称猜测，请自行确认是否符合条件。", "Guessed from merchant names. Check that each one qualifies.", "Diteka daripada nama peniaga. Semak setiap satu layak."))
+                    Text(tr("根据商户类型和名称判断，餐饮和地址不算在内。请自行确认是否符合条件；左滑可标记不适用。", "Based on the kind of shop and its name; food and street names are ignored. Check each one qualifies, or swipe left to mark it not eligible.", "Berdasarkan jenis kedai dan namanya; makanan dan nama jalan diabaikan. Semak setiap satu layak, atau leret ke kiri untuk tanda tidak layak."))
                 }
             }
-            Section(tr("扣税项目", "Reliefs", "Pelepasan")) {
-                ForEach(summary) { line in
-                    NavigationLink { TaxReliefCategoryView(categoryID: line.category.id, year: year) } label: { TaxReliefLineRow(line: line) }
+            ForEach(TaxRelief.Theme.allCases) { theme in
+                let lines = summary.filter { $0.category.theme == theme }
+                if !lines.isEmpty {
+                    Section(theme.label) {
+                        ForEach(lines) { line in
+                            NavigationLink { TaxReliefCategoryView(categoryID: line.category.id, year: year) } label: { TaxReliefLineRow(line: line) }
+                        }
+                    }
                 }
             }
             Section {
@@ -413,20 +436,29 @@ struct TaxReliefView: View {
 private struct TaxReliefLineRow: View {
     let line: TaxReliefLine
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                IslandRowLabel(title: line.category.name, symbol: line.category.symbol, color: taxReliefColor(line))
-                Spacer()
-                if line.limit.map({ line.recorded >= $0 }) == true {
-                    Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint)
-                        .accessibilityLabel(tr("已达上限", "Limit reached", "Had dicapai"))
+        HStack(alignment: .top, spacing: 12) {
+            IslandIconTile(symbol: line.category.symbol, color: taxReliefThemeColor(line.category.theme), size: 30, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(line.category.name).foregroundStyle(.primary)
+                    Spacer(minLength: 8)
+                    if line.limit.map({ line.recorded >= $0 }) == true {
+                        Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint)
+                            .accessibilityLabel(tr("已达上限", "Limit reached", "Had dicapai"))
+                    }
                 }
-            }
-            if line.recorded > 0 {
-                Text(money(line.claimable) + (line.limit.map { " / " + money($0) } ?? "")).font(.subheadline).monospacedDigit()
-                SpendingMeter(value: line.claimable, total: max(1, line.limit ?? 1), color: taxReliefColor(line))
-            } else if let limit = line.limit {
-                Text(tr("上限", "Limit", "Had") + " " + money(limit)).font(.caption).foregroundStyle(.secondary)
+                HStack {
+                    Text(money(line.claimable)).foregroundStyle(line.recorded > 0 ? Color.primary : Color.secondary)
+                    Spacer()
+                    if let limit = line.limit {
+                        Text(tr("上限", "Limit", "Had") + " " + money(limit)).foregroundStyle(.secondary)
+                    }
+                }
+                .font(.subheadline.monospacedDigit())
+                if let limit = line.limit, limit > 0 {
+                    SpendingMeter(value: line.claimable, total: limit, color: taxReliefColor(line))
+                }
             }
         }
         .padding(.vertical, 4)
@@ -439,9 +471,14 @@ private struct TaxReliefSuggestionRow: View {
     let dismiss: () -> Void
     var body: some View {
         HStack(spacing: 12) {
+            IslandIconTile(symbol: TaxRelief.category(suggestion.category)?.symbol ?? "doc.text",
+                           color: taxReliefThemeColor(TaxRelief.theme(of: TaxRelief.category(suggestion.category)?.parent ?? suggestion.category)),
+                           size: 30, filled: true)
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.expense.displayName).lineLimit(1)
-                Text(suggestion.expense.date.formatted(date: .abbreviated, time: .omitted) + " · " + TaxRelief.name(suggestion.category))
+                Text(TaxRelief.name(suggestion.category)).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(1)
+                Text(suggestion.expense.date.formatted(date: .abbreviated, time: .omitted) + " · " + tr("依据", "Matched", "Padanan") + " “" + suggestion.keyword + "”")
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -549,6 +586,62 @@ private struct TaxReliefCategoryView: View {
     }
 }
 
+/// Every relief of the year in its group, sub-limits indented under their main relief, with the limit on the right.
+private struct TaxReliefCategoryPicker: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    let year: Int
+    @Binding var selection: String
+    var body: some View {
+        let _ = uiLocale.identifier
+        List {
+            ForEach(TaxRelief.Theme.allCases) { theme in
+                let mains = TaxRelief.topLevel.filter { $0.theme == theme && model.ledger.taxReliefLimit($0.id, year: year) != nil }
+                if !mains.isEmpty {
+                    Section(theme.label) {
+                        ForEach(mains) { main in
+                            row(main, color: taxReliefThemeColor(theme), isPart: false)
+                            ForEach(TaxRelief.children(of: main.id).filter { model.ledger.taxReliefLimit($0.id, year: year) != nil }) { part in
+                                row(part, color: taxReliefThemeColor(theme), isPart: true)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("选择扣税项目", "Choose relief", "Pilih pelepasan"))
+        .navigationBarTitleDisplayMode(.inline)
+    }
+    private func row(_ item: TaxRelief.Category, color: Color, isPart: Bool) -> some View {
+        Button {
+            selection = item.id
+            dismiss()
+        } label: {
+            HStack(spacing: 12) {
+                IslandIconTile(symbol: item.symbol, color: color, size: isPart ? 24 : 30, filled: !isPart)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name).foregroundStyle(.primary)
+                    if isPart, let parent = item.parent {
+                        Text(tr("包含在「\(TaxRelief.name(parent))」上限内", LocalizedPhrase("Part of the \(TaxRelief.name(parent)) limit"), "Sebahagian had \(TaxRelief.name(parent))"))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer(minLength: 8)
+                if let limit = model.ledger.taxReliefLimit(item.id, year: year) {
+                    Text(money(limit)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(IslandTheme.accent)
+                    .opacity(selection == item.id ? 1 : 0)
+            }
+            .padding(.leading, isPart ? 20 : 0)
+        }
+        .accessibilityAddTraits(selection == item.id ? .isSelected : [])
+    }
+}
+
 /// The starting values of the claim editor.
 struct TaxReliefClaimDraft: Identifiable {
     let id = UUID()
@@ -596,9 +689,13 @@ private struct TaxReliefClaimEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker(tr("扣税项目", "Relief", "Pelepasan"), selection: $category) {
-                        ForEach(TaxRelief.categories.filter { model.ledger.taxReliefLimit($0.id, year: year) != nil }) { item in
-                            Text((item.parent == nil ? "" : "   ") + item.name).tag(item.id)
+                    NavigationLink {
+                        TaxReliefCategoryPicker(year: year, selection: $category)
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(tr("扣税项目", "Relief", "Pelepasan"))
+                            Spacer(minLength: 8)
+                            Text(TaxRelief.name(category)).foregroundStyle(.secondary).lineLimit(1)
                         }
                     }
                     TextField(tr("项目，例如健身房会员", "What it was, for example gym membership", "Apa itu, contohnya keahlian gim"), text: $title)
@@ -763,6 +860,11 @@ private struct WarrantyEditor: View {
     @State private var confirmingDelete = false
     @State private var error: String?
     private static let lengths = [3, 6, 12, 18, 24, 36, 60]
+    private static func lengthLabel(_ months: Int) -> String {
+        guard months % 12 == 0 else { return tr("\(months) 个月", LocalizedPhrase("\(months) months"), "\(months) bulan") }
+        let years = months / 12
+        return years == 1 ? tr("1 年", "1 year", "1 tahun") : tr("\(years) 年", LocalizedPhrase("\(years) years"), "\(years) tahun")
+    }
     private var linked: Expense? { expenseID.flatMap { id in model.ledger.expenses.first { $0.id == id } } }
     private var end: Date { months > 0 ? (Calendar.current.date(byAdding: .month, value: months, to: purchasedAt) ?? purchasedAt) : expiresAt }
     var body: some View {
@@ -774,10 +876,12 @@ private struct WarrantyEditor: View {
                     TextField(tr("商家（可选）", "Seller (optional)", "Penjual (pilihan)"), text: $merchant)
                     DatePicker(tr("购买日期", "Purchase date", "Tarikh beli"), selection: $purchasedAt, displayedComponents: .date)
                     Picker(tr("保修期", "Warranty length", "Tempoh waranti"), selection: $months) {
-                        ForEach(Self.lengths, id: \.self) { value in
-                            Text(value % 12 == 0 ? tr("\(value / 12) 年", LocalizedPhrase("\(value / 12) yr"), "\(value / 12) thn") : tr("\(value) 个月", LocalizedPhrase("\(value) mo"), "\(value) bln")).tag(value)
+                        Section {
+                            ForEach(Self.lengths, id: \.self) { value in Text(Self.lengthLabel(value)).tag(value) }
                         }
-                        Text(tr("指定日期", "Specific date", "Tarikh tertentu")).tag(0)
+                        Section {
+                            Text(tr("自己选择到期日", "Choose an end date", "Pilih tarikh tamat")).tag(0)
+                        }
                     }
                     if months == 0 {
                         DatePicker(tr("到期日", "Ends on", "Tamat pada"), selection: $expiresAt, in: purchasedAt..., displayedComponents: .date)
@@ -792,8 +896,8 @@ private struct WarrantyEditor: View {
                 Section {
                     Toggle(tr("到期前提醒", "Remind me before it ends", "Ingatkan sebelum tamat"), isOn: $reminds)
                     if reminds {
-                        Picker(tr("提前", "How early", "Berapa awal"), selection: $leadDays) {
-                            ForEach([7, 14, 30, 60, 90], id: \.self) { Text(tr("\($0) 天", LocalizedPhrase("\($0) days"), "\($0) hari")).tag($0) }
+                        Picker(tr("提醒时间", "When", "Bila"), selection: $leadDays) {
+                            ForEach([7, 14, 30, 60, 90], id: \.self) { Text(tr("到期前 \($0) 天", LocalizedPhrase("\($0) days before"), "\($0) hari sebelum")).tag($0) }
                         }
                     }
                 }

@@ -190,15 +190,8 @@ struct AutomaticParkingLifecycle: ViewModifier {
 
 private struct AutomaticParkingSettings: View {
     @ObservedObject private var automation = AutomaticParking.shared
-    @AppStorage(ParkingLiveActivity.enabledKey) private var liveActivity = true
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Toggle(tr("在锁定屏幕和灵动岛显示计时", "Show timer on Lock Screen", "Tunjuk pemasa pada Skrin Kunci"), isOn: $liveActivity)
-                .onChange(of: liveActivity) { _, _ in ParkingLiveActivity.refresh() }
-                .accessibilityIdentifier("parking.liveActivity")
-            Text(tr("计时开始后显示剩余付费时间或已停时长；结束后保留 15 分钟。", "Shows paid time left or time parked while the timer runs, and stays 15 minutes after it ends.", "Menunjukkan baki masa dibayar atau tempoh parkir semasa pemasa berjalan, dan kekal 15 minit selepas tamat."))
-                .font(.caption).foregroundStyle(.secondary)
-            Divider()
             Toggle(tr("自动记录停车时长", "Automatic parking timer", "Pemasa parkir automatik"), isOn: Binding(get: { automation.enabled }, set: { automation.setEnabled($0) }))
             if automation.enabled {
                 Text(automation.message).font(.caption).foregroundStyle(.secondary)

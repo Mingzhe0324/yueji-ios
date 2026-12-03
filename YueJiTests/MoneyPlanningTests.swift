@@ -81,6 +81,49 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertFalse(after.contains(books.id))
     }
 
+    func testSuggestionsJudgeTheShopNotTheStreetName() {
+        // Street and area names never decide the relief; the shop does.
+        XCTAssertNil(TaxRelief.match(merchant: "KFC-Jalan Universiti DT"), "A KFC drive-thru is a meal, not education")
+        XCTAssertNil(TaxRelief.match(merchant: "7-Eleven Jalan Universiti"))
+        XCTAssertNil(TaxRelief.match(merchant: "Restoran Nasi Kandar Universiti"), "Food never qualifies")
+        XCTAssertNil(TaxRelief.match(merchant: "Starbucks Universiti Malaya"))
+        XCTAssertNil(TaxRelief.match(merchant: "Gym Corner", kinds: ["餐饮"]), "The category the person kept counts")
+        XCTAssertEqual(TaxRelief.match(merchant: "Decathlon Jalan Universiti")?.category, "sports")
+        XCTAssertEqual(TaxRelief.match(merchant: "Taman Negara Kuala Tahan")?.category, "tourism", "An opening place word is the name itself")
+
+        // A university name alone is not a fee; with a fee word it is.
+        XCTAssertNil(TaxRelief.match(merchant: "Universiti Malaya Bookshop Cafe"))
+        XCTAssertNil(TaxRelief.match(merchant: "UM"))
+        XCTAssertEqual(TaxRelief.match(merchant: "Universiti Malaya", description: "Yuran semester 2")?.category, "educationSelf")
+        XCTAssertEqual(TaxRelief.match(merchant: "UM", note: "学费")?.category, "educationSelf")
+
+        // Transport only counts as EV charging; car insurance is not personal insurance.
+        XCTAssertNil(TaxRelief.match(merchant: "Petronas Jalan Universiti"))
+        XCTAssertNil(TaxRelief.match(merchant: "Grab", description: "Ride to Universiti Malaya for semester registration"))
+        XCTAssertEqual(TaxRelief.match(merchant: "Shell Recharge")?.category, "greenHome")
+        XCTAssertNil(TaxRelief.match(merchant: "Etiqa", description: "Motor insurance renewal"))
+        XCTAssertEqual(TaxRelief.match(merchant: "Etiqa", description: "Medical card premium")?.category, "educationMedicalInsurance")
+        XCTAssertEqual(TaxRelief.match(merchant: "Smile Clinic", note: "洗牙")?.category, "medical.dental")
+
+        var ledger = Ledger()
+        let kfc = Expense(merchant: "KFC-Jalan Universiti DT", cents: 1_890, date: day(2026, 3, 1))
+        let fee = Expense(merchant: "Universiti Malaya", entryDescription: "Yuran pengajian sem 2", cents: 150_000, date: day(2026, 3, 2))
+        ledger.expenses = [kfc, fee]
+        let found = ledger.taxReliefSuggestions(year: 2026)
+        XCTAssertEqual(found.map(\.expense.id), [fee.id])
+        XCTAssertEqual(found.first?.keyword, "yuran pengajian")
+    }
+
+    func testReliefThemesCoverEveryReliefAndPartsFollowTheirParent() {
+        for category in TaxRelief.categories {
+            if let parent = category.parent { XCTAssertEqual(category.theme, TaxRelief.theme(of: parent)) }
+        }
+        XCTAssertEqual(TaxRelief.category("medical.dental")?.theme, .health)
+        XCTAssertEqual(TaxRelief.category("educationSelf")?.theme, .education)
+        XCTAssertEqual(TaxRelief.category("sports")?.theme, .lifestyle)
+        XCTAssertEqual(TaxRelief.category("epf")?.theme, .savings)
+    }
+
     func testReportListsClaimableAmountsAndRecords() throws {
         var ledger = Ledger()
         try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "sports", cents: 120_000, date: day(2026, 1, 9), title: "Gym"), replacing: nil)

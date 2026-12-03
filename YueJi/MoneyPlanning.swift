@@ -36,9 +36,19 @@ enum TaxRelief {
         let symbol: String
         /// Ringgit cents by year of assessment; a year missing here means the relief did not exist.
         let limits: [Int: Int]
-        /// Lowercased words matched against merchant, description and note to suggest ledger entries.
+        /// Words that are enough on their own to suggest a ledger entry. Latin words match whole words;
+        /// Chinese words match anywhere.
         let keywords: [String]
+        /// Words too broad on their own, such as "universiti", which is also a street and area name.
+        /// They count only together with one of `needs`.
+        var weakKeywords: [String] = []
+        var needs: [String] = []
+        /// Words that rule the category out, such as "motor" for an insurance payment.
+        var excludes: [String] = []
+        /// Whether a transport payment (petrol, toll, Grab) can belong here. Only EV charging can.
+        var allowsTransport = false
         var name: String { TaxRelief.name(id) }
+        var theme: Theme { TaxRelief.theme(of: parent ?? id) }
         var detail: String { TaxRelief.detail(id) }
     }
     /// The years whose limits come from published YA2025/YA2026 relief lists. Later years reuse YA2026
@@ -48,36 +58,65 @@ enum TaxRelief {
         func both(_ ringgit: Int) -> [Int: Int] { [2025: ringgit * 100, 2026: ringgit * 100] }
         return [
             Category(id: "lifestyle", parent: nil, symbol: "book.fill", limits: both(2_500),
-                     keywords: ["popular bookstore", "mph", "kinokuniya", "bookxcess", "big bad wolf", "unifi", "time internet", "maxis fibre", "celcomdigi fibre", "yes 5g", "apple store", "machines"]),
+                     keywords: ["popular bookstore", "mph", "kinokuniya", "bookxcess", "big bad wolf", "unifi", "time internet", "maxis fibre", "celcomdigi fibre", "yes 5g", "apple store", "machines", "书店", "买书", "电脑", "宽频"]),
             Category(id: "sports", parent: nil, symbol: "figure.run", limits: both(1_000),
-                     keywords: ["decathlon", "gym", "fitness", "anytime fitness", "fitness first", "celebrity fitness", "jetts", "badminton", "futsal", "swimming", "court booking", "yoga", "marathon"]),
+                     keywords: ["decathlon", "gym", "fitness", "anytime fitness", "fitness first", "celebrity fitness", "jetts", "badminton", "futsal", "swimming", "court booking", "yoga", "marathon", "健身", "羽毛球", "游泳", "球场"]),
             Category(id: "medical", parent: nil, symbol: "cross.case.fill", limits: both(10_000), keywords: []),
-            Category(id: "medical.vaccination", parent: "medical", symbol: "syringe.fill", limits: both(1_000), keywords: ["vaccine", "vaccination", "vaksin", "suntikan"]),
-            Category(id: "medical.dental", parent: "medical", symbol: "mouth.fill", limits: both(1_000), keywords: ["dental", "dentist", "pergigian", "orthodontic"]),
+            Category(id: "medical.vaccination", parent: "medical", symbol: "syringe.fill", limits: both(1_000), keywords: ["vaccine", "vaccination", "vaksin", "suntikan", "疫苗"]),
+            Category(id: "medical.dental", parent: "medical", symbol: "mouth.fill", limits: both(1_000), keywords: ["dental", "dentist", "pergigian", "orthodontic", "牙医", "牙科", "洗牙", "牙套"]),
             Category(id: "medical.checkup", parent: "medical", symbol: "stethoscope", limits: both(1_000),
-                     keywords: ["health screening", "medical check", "bp healthcare", "pathlab", "lablink", "mental health", "counselling"]),
+                     keywords: ["health screening", "medical check", "bp healthcare", "pathlab", "lablink", "mental health", "counselling", "体检", "验血"]),
             Category(id: "medical.learning", parent: "medical", symbol: "brain.head.profile", limits: [2025: 600_000, 2026: 1_000_000], keywords: ["early intervention", "therapy centre"]),
             Category(id: "parentsMedical", parent: nil, symbol: "figure.2.and.child.holdinghands", limits: both(8_000), keywords: ["nursing home", "caregiver"]),
             Category(id: "parentsMedical.checkup", parent: "parentsMedical", symbol: "heart.text.square.fill", limits: both(1_000), keywords: []),
-            Category(id: "educationSelf", parent: nil, symbol: "graduationcap.fill", limits: both(7_000), keywords: ["universiti", "university", "yuran pengajian", "tuition fee"]),
-            Category(id: "educationSelf.upskilling", parent: "educationSelf", symbol: "hammer.fill", limits: both(2_000), keywords: ["hrd corp", "upskilling"]),
-            Category(id: "childcare", parent: nil, symbol: "figure.and.child.holdinghands", limits: both(3_000), keywords: ["taska", "tadika", "kindergarten", "childcare", "daycare", "transit centre"]),
+            Category(id: "educationSelf", parent: nil, symbol: "graduationcap.fill", limits: both(7_000), keywords: ["yuran pengajian", "yuran semester", "tuition fee", "course fee", "semester fee", "bendahari", "bursary", "学费"],
+                     weakKeywords: ["universiti", "university", "kolej", "college", "politeknik", "institut", "institute", "um", "ukm", "upm", "usm", "utm", "uitm", "大学"],
+                     needs: ["fee", "fees", "yuran", "bayaran", "semester", "registration", "pendaftaran", "tuition", "exam", "peperiksaan", "course", "kursus", "学费", "注册"]),
+            Category(id: "educationSelf.upskilling", parent: "educationSelf", symbol: "hammer.fill", limits: both(2_000), keywords: ["hrd corp", "upskilling", "进修"]),
+            Category(id: "childcare", parent: nil, symbol: "figure.and.child.holdinghands", limits: both(3_000), keywords: ["taska", "tadika", "kindergarten", "childcare", "daycare", "transit centre", "托儿所", "幼儿园"]),
             Category(id: "breastfeeding", parent: nil, symbol: "drop.fill", limits: both(1_000), keywords: ["breast pump", "breastfeeding"]),
             Category(id: "sspn", parent: nil, symbol: "building.columns.fill", limits: both(8_000), keywords: ["sspn", "ptptn"]),
-            Category(id: "epf", parent: nil, symbol: "lock.shield.fill", limits: both(4_000), keywords: ["kwsp", "epf"]),
-            Category(id: "lifeInsurance", parent: nil, symbol: "shield.lefthalf.filled", limits: both(3_000), keywords: ["life insurance", "family takaful"]),
+            Category(id: "epf", parent: nil, symbol: "lock.shield.fill", limits: both(4_000), keywords: ["kwsp", "epf", "公积金"]),
+            Category(id: "lifeInsurance", parent: nil, symbol: "shield.lefthalf.filled", limits: both(3_000), keywords: ["life insurance", "family takaful", "人寿保险"],
+                     excludes: TaxRelief.nonPersonalInsurance),
             Category(id: "educationMedicalInsurance", parent: nil, symbol: "cross.vial.fill", limits: both(4_000),
-                     keywords: ["prudential", "great eastern", "aia", "allianz", "etiqa", "takaful", "zurich", "tokio marine", "manulife", "medical card"]),
-            Category(id: "prs", parent: nil, symbol: "chart.line.uptrend.xyaxis", limits: both(3_000), keywords: ["private retirement", "prs"]),
+                     keywords: ["prudential", "great eastern", "aia", "allianz", "etiqa", "takaful", "zurich", "tokio marine", "manulife", "medical card", "医药卡", "医疗保险"],
+                     excludes: TaxRelief.nonPersonalInsurance),
+            Category(id: "prs", parent: nil, symbol: "chart.line.uptrend.xyaxis", limits: both(3_000), keywords: ["private retirement", "prs", "私人退休"]),
             Category(id: "socso", parent: nil, symbol: "person.badge.shield.checkmark.fill", limits: both(350), keywords: ["perkeso", "socso"]),
             Category(id: "greenHome", parent: nil, symbol: "bolt.car.fill", limits: both(2_500),
-                     keywords: ["chargev", "gentari", "jomcharge", "dc handal", "shell recharge", "tnb electron", "ev charging", "composter", "food waste"]),
+                     keywords: ["chargev", "gentari", "jomcharge", "dc handal", "shell recharge", "tnb electron", "ev charging", "composter", "充电桩"], allowsTransport: true),
             Category(id: "tourism", parent: nil, symbol: "ticket.fill", limits: [2026: 100_000],
-                     keywords: ["zoo negara", "aquaria", "museum", "muzium", "sunway lagoon", "legoland", "skyworlds", "taman negara", "national park", "theme park", "geopark"]),
+                     keywords: ["zoo negara", "aquaria", "museum", "muzium", "sunway lagoon", "legoland", "skyworlds", "taman negara", "national park", "theme park", "geopark", "动物园", "博物馆", "主题公园"]),
             Category(id: "disabilityEquipment", parent: nil, symbol: "figure.roll", limits: both(6_000), keywords: ["wheelchair", "hearing aid"]),
             Category(id: "firstHomeLoan", parent: nil, symbol: "house.fill", limits: both(7_000), keywords: []),
         ]
     }()
+    /// Car, travel and home cover are not personal life or medical insurance.
+    static let nonPersonalInsurance = ["motor", "car", "kereta", "kenderaan", "vehicle", "travel", "perjalanan", "home", "rumah", "fire", "kebakaran", "车险", "旅游保险"]
+
+    /// Groups the reliefs on screen and in the relief picker.
+    enum Theme: Int, CaseIterable, Identifiable {
+        case health, education, lifestyle, savings
+        var id: Int { rawValue }
+        var label: String {
+            switch self {
+            case .health: return tr("医疗与健康", "Health", "Kesihatan")
+            case .education: return tr("教育与子女", "Education & children", "Pendidikan & anak")
+            case .lifestyle: return tr("生活与运动", "Lifestyle & sports", "Gaya hidup & sukan")
+            case .savings: return tr("保险、储蓄与房屋", "Insurance, savings & home", "Insurans, simpanan & rumah")
+            }
+        }
+    }
+    static func theme(of id: String) -> Theme {
+        switch id {
+        case "medical", "parentsMedical", "disabilityEquipment", "breastfeeding": return .health
+        case "educationSelf", "childcare", "sspn": return .education
+        case "lifestyle", "sports", "tourism", "greenHome": return .lifestyle
+        default: return .savings
+        }
+    }
+
     static func category(_ id: String) -> Category? { categories.first { $0.id == id } }
     static var topLevel: [Category] { categories.filter { $0.parent == nil } }
     static func children(of id: String) -> [Category] { categories.filter { $0.parent == id } }
@@ -148,7 +187,51 @@ struct TaxReliefLine: Identifiable, Equatable {
 struct TaxReliefSuggestion: Identifiable, Equatable {
     let expense: Expense
     let category: String
+    /// The word that matched, shown so the person can see why it was suggested.
+    let keyword: String
     var id: String { expense.id }
+}
+
+extension TaxRelief {
+    /// Words that start a street or area in Malaysian payment names, for example "KFC-Jalan Universiti DT".
+    /// The name is cut at the first one after the opening word, so the shop name decides and the street doesn't.
+    static let addressWords: Set<String> = ["jalan", "jln", "lorong", "lrg", "persiaran", "psn", "lebuh", "lebuhraya", "taman", "tmn",
+                                            "bandar", "bdr", "seksyen", "kampung", "kg", "batu", "km"]
+
+    static func words(_ value: String) -> [String] {
+        value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+    static func withoutAddress(_ words: [String]) -> [String] {
+        guard let cut = words.indices.dropFirst().first(where: { addressWords.contains(words[$0]) }) else { return words }
+        return Array(words[..<cut])
+    }
+    private static func mentions(_ keyword: String, in text: String) -> Bool {
+        let isCJK = keyword.unicodeScalars.contains { $0.value >= 0x4E00 && $0.value <= 0x9FFF }
+        return isCJK ? text.contains(keyword) : text.contains(" " + words(keyword).joined(separator: " ") + " ")
+    }
+
+    /// Which relief a payment looks like, or nil. Food and drink never qualify, whatever the name says, and
+    /// transport only qualifies as EV charging. `kinds` are the ledger categories the person kept for it.
+    static func match(merchant: String, description: String = "", note: String = "", itemNames: [String] = [],
+                      kinds: [String] = [], available: (Category) -> Bool = { _ in true }) -> (category: String, keyword: String)? {
+        let place = withoutAddress(words(merchant)) + withoutAddress(words(description))
+        let text = " " + (place + words(note + " " + itemNames.joined(separator: " "))).joined(separator: " ") + " "
+        let guessed = guessCategory(place.joined(separator: " "))
+        let kept = Set(kinds)
+        if guessed == "餐饮" || kept == ["餐饮"] { return nil }
+        let isTransport = guessed == "交通" || kept == ["交通"]
+        for category in categories where available(category) {
+            if isTransport && !category.allowsTransport { continue }
+            if category.excludes.contains(where: { mentions($0, in: text) }) { continue }
+            if let word = category.keywords.first(where: { mentions($0, in: text) }) { return (category.id, word) }
+            if let word = category.weakKeywords.first(where: { mentions($0, in: text) }),
+               category.needs.contains(where: { mentions($0, in: text) }) {
+                return (category.id, word)
+            }
+        }
+        return nil
+    }
 }
 
 extension Ledger {
@@ -178,17 +261,15 @@ extension Ledger {
     func taxReliefSuggestions(year: Int, dismissed: Set<String> = []) -> [TaxReliefSuggestion] {
         let claimed = Set(taxReliefClaims.compactMap(\.expenseID))
         let calendar = Calendar.current
-        func normalized(_ value: String) -> String {
-            " " + value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
-                .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }.joined(separator: " ") + " "
-        }
-        let candidates = TaxRelief.categories.filter { !$0.keywords.isEmpty && taxReliefLimit($0.id, year: year) != nil }
         var result: [TaxReliefSuggestion] = []
         for entry in expenses where calendar.component(.year, from: entry.date) == year && !claimed.contains(entry.id)
             && !dismissed.contains(entry.id) && !entry.isLoan && entry.personalSpending > 0 {
-            let text = normalized([entry.merchant, entry.entryDescription ?? "", entry.note ?? "", (entry.items ?? []).map(\.name).joined(separator: " ")].joined(separator: " "))
-            if let match = candidates.first(where: { category in category.keywords.contains { text.contains(normalized($0)) } }) {
-                result.append(TaxReliefSuggestion(expense: entry, category: match.id))
+            let items = entry.items ?? []
+            let kinds = items.isEmpty ? [entry.category] : items.map(\.category)
+            if let match = TaxRelief.match(merchant: entry.merchant, description: entry.entryDescription ?? "", note: entry.note ?? "",
+                                           itemNames: items.map(\.name), kinds: kinds,
+                                           available: { taxReliefLimit($0.id, year: year) != nil }) {
+                result.append(TaxReliefSuggestion(expense: entry, category: match.category, keyword: match.keyword))
             }
         }
         return result.sorted { $0.expense.date > $1.expense.date }

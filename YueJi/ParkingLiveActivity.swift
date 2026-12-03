@@ -7,9 +7,6 @@ import Foundation
 /// Nothing here writes parking or ledger data.
 @MainActor
 enum ParkingLiveActivity {
-    nonisolated static let enabledKey = "parking.liveActivity"
-    /// On unless the person turned it off in the parking assistant.
-    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: enabledKey) as? Bool ?? true }
     /// How long a finished timer stays on the Lock Screen, so the total time can still be read.
     static let endedVisibleFor: TimeInterval = 15 * 60
 
@@ -34,7 +31,7 @@ enum ParkingLiveActivity {
         return ActivityContent(state: value, staleDate: session.endedAt == nil ? value.paidUntil : nil)
     }
 
-    /// Re-reads the signed-in person's parking sessions, for example after the setting changes.
+    /// Re-reads the signed-in person's parking sessions, for example when the app returns to the foreground.
     static func refresh() {
         guard let scope = CloudAccount.shared.researchHistoryScope else { endAll(); return }
         let store = ParkingStore.shared(scope: scope)
@@ -46,7 +43,8 @@ enum ParkingLiveActivity {
     static func sync(_ sessions: [ParkingSession], scope: String) {
         // Sessions belong to one account. Another account's timer must never appear on the Lock Screen.
         guard scope == CloudAccount.shared.researchHistoryScope else { return }
-        let active = enabled ? sessions.first { $0.endedAt == nil } : nil
+        // The person can still switch Live Activities off for YueJi in iOS Settings; the request below checks that.
+        let active = sessions.first { $0.endedAt == nil }
         var showing = false
         for activity in Activity<ParkingActivityAttributes>.activities where [.active, .stale].contains(activity.activityState) {
             let session = sessions.first { $0.id == activity.attributes.sessionID }
@@ -56,11 +54,11 @@ enum ParkingLiveActivity {
                 if activity.content.state != next.state || activity.content.staleDate != next.staleDate {
                     Task { await activity.update(next) }
                 }
-            } else if enabled, let session, session.endedAt != nil {
+            } else if let session, session.endedAt != nil {
                 let summary = content(for: session)
                 Task { await activity.end(summary, dismissalPolicy: .after(Date().addingTimeInterval(endedVisibleFor))) }
             } else {
-                // Deleted, turned off, edited (attributes are fixed once started) or a duplicate.
+                // Deleted, edited (attributes are fixed once started) or a duplicate.
                 Task { await activity.end(nil, dismissalPolicy: .immediate) }
             }
         }
