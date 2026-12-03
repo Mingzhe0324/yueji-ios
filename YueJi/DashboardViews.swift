@@ -1,0 +1,1036 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+private let ink = IslandTheme.accent
+
+/// Pages the Overview's quick actions and section links open.
+private enum OverviewRoute: Hashable { case receipt, automation, savings, travel, comparison(Date), year(Date) }
+
+struct DashboardView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.ambientActive) private var isActive
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var guideFocus: String? = nil
+    /// Shows Ledger on the given month; "View all" on the recent entries calls it.
+    var openLedger: (Date) -> Void = { _ in }
+    @Namespace private var navigationMotion
+    @EnvironmentObject var model: LedgerModel
+    @SceneStorage("overviewMonth") private var monthTimestamp = Date().timeIntervalSince1970
+    /// Hides the spending summary's amounts and the trend values.
+    @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 44
+    @State private var path = NavigationPath()
+    @State private var showingRecurring = false
+    @State private var adding = false
+    @State private var editingExpense: Expense?
+    @State private var deletingExpense: Expense?
+    @State private var budgetText = ""
+    @State private var budgeting = false
+    @State private var recordingIncome = false
+    @State private var focusedSave: UUID?
+    private var savedFocusTarget: String? {
+        guard isActive, !adding, editingExpense == nil, path.isEmpty,
+              loadedSummary == model.overviewQuery(month: month),
+              let feedback = model.restoredFeedback, feedback.id != focusedSave,
+              feedback.date.timeIntervalSinceNow > -15, let id = feedback.savedExpenseID,
+              recentEntries.contains(where: { $0.id == id }) else { return nil }
+        return "expense:" + id
+    }
+    private var month: Date { model.isPreview ? Date() : Date(timeIntervalSince1970: monthTimestamp) }
+    private var monthBinding: Binding<Date> { Binding(get: { month }, set: { monthTimestamp = $0.timeIntervalSince1970 }) }
+    @State private var summary = OverviewSnapshot()
+    @State private var loadedSummary: LedgerTimelineQuery?
+    @State private var trend: [SpendingTrendPoint] = []
+    @State private var loadedTrend: LedgerTimelineQuery?
+    /// What is unusual about the month's spending, and the month it was found for.
+    @State private var alerts: [SpendingAlert] = []
+    @State private var alertsMonth: String?
+    /// The total while it counts up as the app opens; nil the rest of the time.
+    /// Bumped when this month's budget passes 80%, is reached or is exceeded, so the status
+    /// symbol wiggles once. Not on a month change or the first load.
+    @State private var budgetAlertBeat = 0
+    private var entries: [Expense] { summary.entries }
+    private var personal: Int { summary.personal }
+    private var budgetSpent: Int { entries.filter { $0.countsTowardDailyBudget }.reduce(0) { $0 + $1.personalSpending } }
+    private var outsideBudget: Int { entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }.reduce(0) { $0 + $1.personalSpending } }
+    private var travelSpent: Int { entries.filter { $0.tripID != nil }.reduce(0) { $0 + $1.personalSpending } }
+    private var monthBudget: MonthlyBudget { model.ledger.monthlyBudget(monthKey(month)) }
+    /// Base monthly budget plus the income the person added to this month.
+    private var budget: Int { monthBudget.total }
+    private var budgetTint: Color {
+        guard budget > 0 else { return ink }
+        if budgetSpent > budget { return .red }
+        return Double(budgetSpent) / Double(budget) >= 0.8 ? .orange : ink
+    }
+    private var budgetStatus: String {
+        if budgetSpent > budget { return tr("超出预算", "Over budget", "Melebihi bajet") }
+        if budgetSpent == budget { return tr("已达预算", "Budget reached", "Bajet dicapai") }
+        if Double(budgetSpent) / Double(max(budget, 1)) >= 0.8 { return tr("接近预算", "Approaching limit", "Menghampiri had") }
+        return tr("预算充足", "On track", "Dalam bajet")
+    }
+    private var budgetSymbol: String {
+        budgetSpent >= budget ? "exclamationmark.circle.fill" : (Double(budgetSpent) / Double(max(budget, 1)) >= 0.8 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+    }
+    private var budgetUsedPercent: Int { budget > 0 ? budgetSpent * 100 / budget : 0 }
+    private struct BudgetStage: Equatable {
+        let month: String
+        let loaded: Bool
+        /// 0 below 80%, 1 from 80%, 2 reached, 3 over.
+        let level: Int
+    }
+    private var budgetStage: BudgetStage {
+        var level = 0
+        if budget > 0 {
+            if budgetSpent > budget { level = 3 }
+            else if budgetSpent == budget { level = 2 }
+            else if budgetSpent * 5 >= budget * 4 { level = 1 }
+        }
+        let key = monthKey(month)
+        return BudgetStage(month: key, loaded: loadedSummary?.month == key, level: level)
+    }
+    /// How far through the month: "77% of the month gone", or that spending is ahead of it.
+    private func paceText(_ pace: BudgetPace) -> String {
+        let gone = Int((pace.elapsed * 100).rounded())
+        if !pace.ongoing {
+            return pace.daysPassed >= pace.days ? tr("本月已结束", "Month ended", "Bulan telah berakhir")
+                : tr("本月尚未开始", "Month not started", "Bulan belum bermula")
+        }
+        if pace.ahead {
+            return tr("花得比时间快 · 本月已过 \(gone)%", LocalizedPhrase("Ahead of the month · \(gone)% gone"), "Mendahului bulan · \(gone)% berlalu")
+        }
+        return tr("本月已过 \(gone)%", LocalizedPhrase("\(gone)% of the month gone"), "\(gone)% bulan berlalu")
+    }
+    /// The dial beside its figures; stacked at accessibility text sizes.
+    private var dialLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 18))
+    }
+    private var owed: Int { summary.owed }
+    /// The trend shows the latest six months while the selected month is among them, so
+    /// tapping a bar keeps the bars in place; older months show the six ending there.
+    private var trendEnd: Date {
+        let calendar = Calendar.current
+        let now = Date()
+        guard let selected = calendar.dateInterval(of: .month, for: month)?.start,
+              let current = calendar.dateInterval(of: .month, for: now)?.start,
+              let gap = calendar.dateComponents([.month], from: selected, to: current).month else { return month }
+        return (0..<6).contains(gap) ? now : month
+    }
+    static let maskedAmount = "RM ••••"
+    private var hiddenAmountLabel: String { tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") }
+    @ViewBuilder private func amount(_ cents: Int) -> some View {
+        if hideAmounts {
+            Text(Self.maskedAmount).accessibilityLabel(hiddenAmountLabel)
+        } else {
+            AnimatedMoney(cents: cents)
+        }
+    }
+    private func amountText(_ cents: Int) -> String { hideAmounts ? Self.maskedAmount : money(cents) }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let requestedMonth = month
+        let summaryQuery = model.overviewQuery(month: requestedMonth)
+        let trendMonth = trendEnd
+        let trendQuery = model.overviewQuery(month: trendMonth)
+        NavigationStack(path: $path) {
+            ScrollViewReader { guideScroll in
+            List {
+                // The header sits on the page itself, like a banking app's balance: month,
+                // amount and quick actions, then the cards.
+                Section {
+                    OverviewGreeting()
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                    MonthPicker(month: monthBinding)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                    overviewHero
+                        .modifier(MonthSummaryMotion(month: loadedSummary?.month))
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
+                    quickActions
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 6, trailing: 8))
+                }
+                PendingBookkeepingCard()
+                budgetSection
+                // Only when something stands out; otherwise the card is absent.
+                UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts)
+                recentCard
+                Section {
+                    Button { showingRecurring = true } label: {
+                        SimpleSettingsRow(title: tr("固定消费", "Recurring bills", "Bil berulang"), subtitle: tr("管理周期账单", "Manage recurring bills", "Urus bil berulang"), symbol: "arrow.triangle.2.circlepath", color: IslandPalette.sky)
+                    }
+                    .accessibilityIdentifier("overview.recurring")
+                    .sheet(isPresented: $showingRecurring) {
+                        RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
+                    }
+                }
+                travelSection
+                Section {
+                    NavigationLink {
+                        List {
+                            categoriesCard
+                            trendSection
+                            savingsSection
+                            balancesCard
+                            Section {
+                                NavigationLink { BudgetSavingsView(initialMonth: month, hidden: hideAmounts) } label: {
+                                    Label(tr("每月与全年预算结余", "Monthly & annual budget savings", "Baki bajet bulanan & tahunan"), systemImage: "chart.bar.xaxis")
+                                }.accessibilityIdentifier("overview.budgetSavings")
+                            }
+                        }.yuejiDashboardSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
+                    } label: {
+                        SimpleSettingsRow(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), subtitle: tr("分类、趋势与储蓄", "Categories, trends and savings", "Kategori, trend dan simpanan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
+                    }.accessibilityIdentifier("overview.insights")
+                }
+            }.yuejiDashboardSurface()
+            .navigationDestination(for: LedgerExpenseDestination.self) { destination in
+                ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
+                    .yuejiZoom(id: "expense:" + destination.id, namespace: navigationMotion)
+            }
+            .task(id: savedFocusTarget) {
+                guard let target = savedFocusTarget else { return }
+                await Task.yield()
+                guard !Task.isCancelled, savedFocusTarget == target else { return }
+                withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
+                    guideScroll.scrollTo(target, anchor: .center)
+                }
+                focusedSave = model.restoredFeedback?.id
+            }
+            .navigationDestination(for: OverviewRoute.self) { route in
+                switch route {
+                case .receipt: ReceiptScanView()
+                case .automation: AutomationSetupView()
+                case .savings: SavingsGoalsView()
+                case .travel: TravelBooksView()
+                case .comparison(let month): SpendingComparisonView(month: month)
+                case .year(let month): YearReviewView(month: month)
+                }
+            }
+            .task(id: summaryQuery) {
+                guard loadedSummary != summaryQuery else { return }
+                do {
+                    let fresh = try await model.preparedOverview(month: requestedMonth, query: summaryQuery)
+                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
+                    // Animate the completed snapshot, never a stale/intermediate month.
+                    let changingMonth = loadedSummary.map { $0.month != summaryQuery.month } ?? false
+                    let changingEmptyState = loadedSummary != nil && (summary.entries.isEmpty != fresh.entries.isEmpty)
+                    let removingRows = loadedSummary?.month == summaryQuery.month &&
+                        !Set(summary.entries.map(\.id)).subtracting(Set(fresh.entries.map(\.id))).isEmpty
+                    let returningRows = model.restoredFeedback.map {
+                        $0.date.timeIntervalSinceNow > -3 && !$0.expenseIDs.intersection(Set(fresh.entries.map(\.id))).subtracting(Set(summary.entries.map(\.id))).isEmpty
+                    } ?? false
+                    withAnimation(!reduceMotion && ElegantMotion.enabled && (changingMonth || changingEmptyState || returningRows || removingRows) ? YueJiMotion.rows : nil) {
+                        summary = fresh; loadedSummary = summaryQuery
+                    }
+                } catch is CancellationError { return }
+                catch { model.error = error.localizedDescription }
+            }
+            .task(id: summaryQuery) {
+                do {
+                    let found = try await model.preparedSpendingAlerts(month: requestedMonth)
+                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
+                    withAnimation(reduceMotion || alertsMonth != summaryQuery.month ? nil : YueJiMotion.rows) {
+                        alerts = found; alertsMonth = summaryQuery.month
+                    }
+                } catch {
+                    // Supplementary, like the trend: the monthly summary reports ledger errors.
+                    return
+                }
+            }
+            .task(id: trendQuery) {
+                guard loadedTrend != trendQuery else { return }
+                do {
+                    let points = try await model.preparedSpendingTrend(endingAt: trendMonth)
+                    guard !Task.isCancelled, model.overviewQuery(month: trendEnd) == trendQuery else { return }
+                    withAnimation(reduceMotion || loadedTrend == nil ? nil : YueJiMotion.content) {
+                        trend = points; loadedTrend = trendQuery
+                    }
+                } catch {
+                    // Supplementary: a cancelled or stale request waits for the next one, and the
+                    // monthly summary above already reports ledger errors.
+                    return
+                }
+            }
+            .task(id: guideFocus) {
+                guard model.isPreview, let guideFocus else { return }
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                withAnimation(.easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
+            }
+            .onChange(of: budgetStage) { old, new in
+                // Only a change within the month already shown: new spending, not navigation.
+                if old.month == new.month, old.loaded, new.loaded, new.level > old.level { budgetAlertBeat += 1 }
+            }
+            .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
+            .yuejiSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NavigationLink {
+                        OverviewToolsView(month: month).yuejiZoom(id: "overview-tools", namespace: navigationMotion)
+                    } label: {
+                        Image(systemName: "ellipsis").yuejiZoomSource(id: "overview-tools", namespace: navigationMotion)
+                    }
+                        .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { guard !adding else { return }; adding = true } label: {
+                        Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+                    .accessibilityIdentifier("overview.manualEntry")
+                    .guideTarget("dashboard.add")
+                }
+            }
+            .toolbar(.hidden, for: .bottomBar)
+            .sheet(isPresented: $adding) {
+                ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
+            }
+            .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
+            .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
+            .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
+                TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
+                Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
+                Button(tr("移除预算", "Remove budget", "Buang bajet"), role: .destructive) { let key = monthKey(month); model.change { $0.budgets.removeValue(forKey: key) } }
+                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+            } message: {
+                if monthBudget.income > 0 {
+                    Text(tr("这是基本预算。本月加入的收入 " + money(monthBudget.income) + " 另外计算，不受影响。", "This is the base budget. Income added this month (" + money(monthBudget.income) + ") stays on top of it.", "Ini bajet asas. Pendapatan yang ditambah bulan ini (" + money(monthBudget.income) + ") kekal di atasnya."))
+                }
+            }
+            .sheet(isPresented: $recordingIncome) { IncomeEditor() }
+            }
+        }
+    }
+    private var recentEntries: [Expense] { summary.recent }
+    private var recentCard: some View {
+        Section {
+            if recentEntries.isEmpty {
+                Text(tr("这个月还没有账目，记下第一笔吧。", "No entries this month. Add your first expense.", "Tiada rekod bulan ini. Tambah belanja pertama anda."))
+                    .foregroundStyle(.secondary)
+                    .transition(.opacity)
+            }
+            ForEach(recentEntries) { entry in
+                NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
+                    ExpenseRow(entry: entry).foregroundStyle(.primary)
+                        .yuejiZoomSource(id: "expense:" + entry.id, namespace: navigationMotion)
+                }
+                .id("expense:" + entry.id)
+                .modifier(ExpenseContextActions(entry: entry,
+                    edit: { guard !adding, editingExpense == nil else { return }; editingExpense = entry },
+                    delete: { deletingExpense = entry }))
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("最近账目", "Recent entries", "Rekod terkini"),
+                                   actionTitle: recentEntries.isEmpty ? nil : viewAllTitle) {
+                openLedger(month)
+            }
+        } footer: {
+            Text(tr("所选月份", "Selected month", "Bulan dipilih"))
+        }
+    }
+    private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
+    /// Shortcuts as round glass buttons, like the quick actions of the kit's Mobile Banking
+    /// app, over the hairline that ends its header.
+    private var quickActions: some View {
+        HStack(alignment: .top, spacing: 4) {
+            QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
+                path.append(OverviewRoute.receipt)
+            }.guideTarget("dashboard.receipt")
+            QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
+                path.append(OverviewRoute.automation)
+            }
+            QuickActionButton(title: monthBudget.base > 0 ? tr("调整预算", "Edit budget", "Ubah bajet") : tr("设置预算", "Set budget", "Tetapkan bajet"),
+                              symbol: "gauge.with.dots.needle.67percent", tint: IslandPalette.pumpkin) {
+                editBudget()
+            }
+            QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
+                path.append(OverviewRoute.savings)
+            }
+        }
+        .padding(.bottom, 16)
+        .overlay(alignment: .bottom) { Divider().padding(.horizontal, 12).accessibilityHidden(true) }
+    }
+    private func editBudget() {
+        // Only the base is edited here; income added to the month stays as allocated.
+        let base = monthBudget.base
+        budgetText = base > 0 ? Currency.input(base, "MYR") : ""
+        budgeting = true
+    }
+    /// The month's personal spending as a banking app shows a balance (the kit's Mobile
+    /// Banking): a caption, the amount in large type with the eye that hides it where the
+    /// kit keeps the account photo, and what the amount already leaves out.
+    private var overviewHero: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .center, spacing: 12) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("本月个人消费", "Personal spending", "Belanja peribadi"))
+                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                        .textCase(.uppercase)
+                    heroAmount
+                        .font(.system(size: heroSize, weight: .bold))
+                        .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
+                }
+                Spacer(minLength: 8)
+                GlassIconButton(symbol: hideAmounts ? "eye.slash" : "eye") {
+                    withAnimation(reduceMotion ? nil : YueJiMotion.content) { hideAmounts.toggle() }
+                    FeedbackHaptics.selection()
+                }
+                .modifier(AttentionBounce(trigger: hideAmounts))
+                .accessibilityLabel(hideAmounts ? tr("显示金额", "Show amounts", "Tunjuk amaun") : tr("隐藏金额", "Hide amounts", "Sembunyi amaun"))
+            }
+            Text(summary.reimbursementClaimed > 0
+                 ? tr("已扣除朋友份额、个人退款与报销金额", "After friends’ shares, your refunds and claims", "Selepas bahagian rakan, pulangan dan tuntutan anda")
+                 : tr("已扣除朋友份额与个人退款", "After friends’ shares and your refunds", "Selepas bahagian rakan dan pulangan anda"))
+                .font(.footnote).foregroundStyle(.secondary)
+            Text(String(entries.count) + tr(" 笔消费", " expenses", " belanja"))
+                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+            if Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) {
+                TodaySpendingRow().padding(.top, 12)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    /// Show the actual total immediately, including on first launch.
+    private var heroAmount: some View { amount(personal) }
+    /// The month's budget as the month dial: the budget used inside, the month's days around
+    /// it, so it shows at a glance whether the money is going faster than the month. Travel
+    /// is kept apart and claims still to come back are listed.
+    private var budgetSection: some View {
+        Section {
+            if budget > 0 {
+                VStack(alignment: .leading, spacing: 12) {
+                    let pace = BudgetPace(spent: budgetSpent, budget: budget, month: month)
+                    dialLayout {
+                        MonthBudgetDial(pace: pace, tint: budgetTint) {
+                            VStack(spacing: 0) {
+                                Text(String(budgetUsedPercent) + "%")
+                                    .font(.title3.weight(.bold)).monospacedDigit()
+                                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(budgetUsedPercent)))
+                                Text(tr("已用", "used", "digunakan"))
+                                    .font(.caption2).foregroundStyle(.secondary)
+                            }
+                            .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(budgetSpent > budget ? tr("超出预算", "Over budget", "Melebihi bajet") : tr("预算剩余", "Remaining", "Baki bajet"))
+                                .font(.subheadline).foregroundStyle(.secondary)
+                            amount(abs(budget - budgetSpent))
+                                .font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                            Label(budgetStatus, systemImage: budgetSymbol)
+                                .font(.footnote.weight(.medium))
+                                .foregroundStyle(budgetTint)
+                                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                                .modifier(AttentionWiggle(trigger: budgetAlertBeat))
+                            Text(paceText(pace))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .accessibilityElement(children: .combine)
+                    if monthBudget.income > 0 {
+                        // Base + income added − eligible spending = remaining.
+                        MonthlyBudgetBreakdown(budget: monthBudget, spent: budgetSpent, amount: amountText)
+                            .transition(.opacity)
+                    }
+                }
+                .padding(.vertical, 6)
+                .animation(reduceMotion ? nil : YueJiMotion.tone, value: budgetTint)
+                .animation(reduceMotion ? nil : YueJiMotion.content, value: monthBudget)
+            } else {
+                Button(action: editBudget) {
+                    Label(tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), systemImage: "gauge.with.dots.needle.33percent")
+                }
+            }
+            Button { recordingIncome = true } label: {
+                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "plus.circle.fill")
+            }
+            .foregroundStyle(IncomeStyle.tint)
+            .accessibilityIdentifier("overview.recordIncome")
+            if outsideBudget > 0 {
+                NavigationLink { LedgerStoryEntries(entries: entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }) } label: {
+                    LabeledContent(tr("预算外支出", "Outside budget", "Belanja luar bajet"), value: amountText(outsideBudget))
+                }
+            }
+            if travelSpent > 0 {
+                LabeledContent(tr("旅行消费 · 独立预算", "Travel · separate budget", "Perjalanan · bajet berasingan"), value: amountText(travelSpent))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            if summary.reimbursementClaimed > 0 {
+                NavigationLink { ReimbursementsView() } label: {
+                    LabeledContent(tr("本月账目待报销", "Outstanding claims on this month's entries", "Tuntutan rekod bulan ini belum diterima"), value: amountText(summary.reimbursementOutstanding))
+                        .font(.subheadline)
+                }
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("预算", "Budget", "Bajet"),
+                                   actionTitle: budget > 0 ? tr("调整", "Edit", "Ubah") : nil) {
+                editBudget()
+            }
+        }
+    }
+    /// Trips keep their own budgets, so they sit beside the monthly budget: the trip under
+    /// way (else the next one, else the latest) as a card row against its budget, with every
+    /// travel book under "View all".
+    private var travelSection: some View {
+        Section {
+            if let trip = featuredTrip {
+                let spent = model.ledger.tripSpending(trip.id)
+                NavigationLink { TravelBookDetail(id: trip.id) } label: {
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            IslandIconTile(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, size: 40)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(trip.name).font(.body.weight(.semibold)).lineLimit(1)
+                                Text((trip.destination.isEmpty ? "" : trip.destination + " · ") + dateLabel(trip.start) + " – " + dateLabel(trip.end))
+                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                            }
+                            Spacer(minLength: 8)
+                            Text(amountText(spent) + (trip.budget > 0 ? " / " + amountText(trip.budget) : ""))
+                                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                        }
+                        if trip.budget > 0 {
+                            SpendingMeter(value: spent, total: trip.budget, color: spent > trip.budget ? .orange : IslandPalette.sky)
+                        }
+                    }.padding(.vertical, 6)
+                }
+            } else {
+                NavigationLink { TravelBooksView() } label: {
+                    HStack(spacing: 12) {
+                        IslandIconTile(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, size: 40)
+                            .accessibilityHidden(true)
+                        Text(tr("给旅行单独的预算，不占日常月预算。", "Give a trip its own budget, apart from the monthly one.", "Beri perjalanan bajet sendiri, berasingan daripada bajet bulanan."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 6)
+                }
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("旅行账本", "Travel books", "Buku perjalanan"),
+                                   actionTitle: model.ledger.trips.isEmpty ? nil : viewAllTitle) {
+                path.append(OverviewRoute.travel)
+            }
+        }
+    }
+    /// The trip under way today, else the next one to start, else the one that ended last.
+    private var featuredTrip: TravelBook? {
+        let calendar = Calendar.current
+        let today = calendar.startOfDay(for: Date())
+        let trips = model.ledger.trips
+        if let current = trips.first(where: { calendar.startOfDay(for: $0.start) <= today && today <= calendar.startOfDay(for: $0.end) }) {
+            return current
+        }
+        if let next = trips.filter({ calendar.startOfDay(for: $0.start) > today }).min(by: { $0.start < $1.start }) {
+            return next
+        }
+        return trips.max(by: { $0.end < $1.end })
+    }
+    /// The goal still being saved for (else the first) as a card row, with every goal under
+    /// "View all".
+    private var savingsSection: some View {
+        Section {
+            NavigationLink { SavingsGoalsView() } label: {
+                HStack(spacing: 12) {
+                    IslandIconTile(symbol: "target", color: IslandPalette.berry, size: 40)
+                        .accessibilityHidden(true)
+                    if let goal = model.ledger.savingsGoals.first(where: { $0.balance < $0.target }) ?? model.ledger.savingsGoals.first {
+                        VStack(alignment: .leading, spacing: 8) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(goal.name).font(.body.weight(.semibold)).lineLimit(1)
+                                Spacer(minLength: 8)
+                                Text(money(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                            }
+                            SpendingMeter(value: goal.balance, total: max(1, goal.target),
+                                          color: goal.balance >= goal.target ? .green : ink)
+                            Text(tr("目标 ", "Target ", "Sasaran ") + money(goal.target))
+                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        }
+                    } else {
+                        Text(tr("为想做的事，存下第一笔。", "Set aside your first contribution.", "Asingkan simpanan pertama anda.")).font(.subheadline).foregroundStyle(.secondary)
+                    }
+                }.padding(.vertical, 6)
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"),
+                                   actionTitle: model.ledger.savingsGoals.count > 1 ? viewAllTitle : nil) {
+                path.append(OverviewRoute.savings)
+            }
+        }
+    }
+    private var trendSection: some View {
+        Section {
+            if trend.isEmpty {
+                Color.clear.frame(height: 180).accessibilityHidden(true)
+            } else {
+                SpendingTrendChart(points: trend, selected: month, hidden: hideAmounts) { chosen in
+                    // Same as the month picker: amounts and bars animate locally, layout stays put.
+                    withTransaction(Transaction(animation: nil)) { monthTimestamp = chosen.timeIntervalSince1970 }
+                }
+                .padding(.vertical, 8)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(tr("消费趋势", "Spending trend", "Trend perbelanjaan"))
+                .accessibilityValue(trendAccessibilityValue)
+            }
+            Button { path.append(OverviewRoute.year(month)) } label: {
+                Label(yearReviewTitle, systemImage: "calendar")
+            }
+            .accessibilityIdentifier("overview.yearReview")
+        } header: {
+            DashboardSectionHeader(title: tr("消费趋势", "Spending trend", "Trend perbelanjaan"),
+                                   actionTitle: tr("对比", "Compare", "Banding")) {
+                path.append(OverviewRoute.comparison(month))
+            }
+        } footer: {
+            Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))
+        }
+    }
+    /// "See the whole year · 2026", for the selected month's year.
+    private var yearReviewTitle: String {
+        let year = String(InsightCalendar.make().component(.year, from: month))
+        return tr("看看整年 · ", "See the whole year · ", "Lihat setahun · ") + year
+    }
+    private var trendAccessibilityValue: String {
+        guard !hideAmounts else { return hiddenAmountLabel }
+        let locale = Locale(identifier: AppLanguage.localeID)
+        let parts: [String] = trend.map { point in
+            point.month.formatted(.dateTime.month(.wide).locale(locale)) + " " + money(point.cents)
+        }
+        return parts.joined(separator: ", ")
+    }
+    private var balancesCard: some View {
+        Section {
+            LabeledContent(tr("我付的本月消费款", "Purchases paid by me", "Belanja dibayar oleh saya"), value: money(summary.paid))
+            if summary.refunded > 0 {
+                LabeledContent(tr("这些付款已退金额", "Refunded on these payments", "Bayaran ini dipulangkan"), value: money(summary.refunded))
+            }
+            let incoming = summary.incoming
+            if incoming > 0 {
+                NavigationLink { TNGInboxView() } label: {
+                    LabeledContent(tr("银行 / TNG 本月收到", "Bank / TNG received this month", "Bank / TNG diterima bulan ini"), value: "+" + money(incoming))
+                        .foregroundStyle(IncomeStyle.tint)
+                }
+            }
+            NavigationLink { FriendSummaryView() } label: {
+                HStack {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label(tr("对方待还", "Friends owe", "Hutang rakan"), systemImage: "person.2.fill")
+                        Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    Text(money(owed)).monospacedDigit().fontWeight(.semibold)
+                }.foregroundStyle(.primary)
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("收支明细", "Payment details", "Butiran bayaran"))
+        }
+    }
+    private var categoriesCard: some View {
+        SpendingCategoryBreakdown(totals: summary.categoryTotals, total: personal, month: month, hidden: hideAmounts)
+    }
+}
+
+private struct SpendingCategoryBreakdown: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let totals: [String: Int]
+    let total: Int
+    let month: Date
+    /// The Overview's eye: masks the card's amount like the header's.
+    var hidden = false
+    /// The category picked in the donut or its chips.
+    @State private var selectedCategory: String?
+    /// The pick, while that category still has spending this month.
+    private var activeSelection: String? {
+        guard let selectedCategory, slices.contains(where: { $0.category == selectedCategory }) else { return nil }
+        return selectedCategory
+    }
+    private func pick(_ category: String?) {
+        withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedCategory = category }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        Section {
+            if total == 0 {
+                Label(tr("暂无个人消费", "No personal spending yet", "Belum ada belanja peribadi"), systemImage: "leaf")
+                    .foregroundStyle(.secondary)
+                Text(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            } else {
+                // The expenses card of the kit's Mobile Banking app: the month's spending
+                // and its dates beside the donut, then each category's share as a chip.
+                VStack(alignment: .leading, spacing: 16) {
+                    summaryLayout {
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(tr("消费", "Spending", "Belanja")).font(.headline)
+                            Text(monthRange).font(.footnote).foregroundStyle(.secondary)
+                            Group {
+                                if hidden {
+                                    Text(DashboardView.maskedAmount)
+                                        .accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+                                } else {
+                                    AnimatedMoney(cents: total)
+                                }
+                            }
+                            .font(.title.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                            .padding(.top, 10)
+                        }
+                        .accessibilityElement(children: .combine)
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                        SpendingDonutChart(slices: slices, selection: activeSelection) { next in pick(next) }
+                    }
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 8) {
+                            ForEach(slices.sorted { $0.cents > $1.cents }) { slice in
+                                Button {
+                                    FeedbackHaptics.selection()
+                                    pick(activeSelection == slice.category ? nil : slice.category)
+                                } label: {
+                                    CategoryShareChip(text: share(slice.cents) + " " + categoryLabel(slice.category), color: slice.color,
+                                                      selected: activeSelection == slice.category)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                    .scrollIndicators(.hidden)
+                    // The rows below read the same shares.
+                    .accessibilityHidden(true)
+                }
+                .padding(.vertical, 8)
+                // Another month starts with nothing picked.
+                .onChange(of: monthKey(month)) { _, _ in selectedCategory = nil }
+            }
+            if let selected = activeSelection {
+                NavigationLink { CategoryPaymentsView(category: selected, month: month) } label: {
+                    Label(categoryLabel(selected) + " · " + tr("查看账目", "View entries", "Lihat rekod"), systemImage: "list.bullet")
+                }.transition(.opacity)
+            }
+            // One row per category, as Messages lists conversations: the category's tinted
+            // icon, its name and share of the month, and the amount.
+            ForEach(model.ledger.categoryNames, id: \.self) { category in
+                let value = totals[category] ?? 0
+                if value > 0 {
+                    NavigationLink {
+                        CategoryPaymentsView(category: category, month: month)
+                    } label: {
+                        HStack(spacing: 12) {
+                            IslandIconTile(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), size: 36)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(categoryLabel(category)).font(.body.weight(.semibold))
+                                Text(share(value)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            AnimatedMoney(cents: value).font(.body.weight(.semibold))
+                        }.foregroundStyle(.primary).frame(minHeight: 44).contentShape(Rectangle())
+                    }.buttonStyle(.borderless)
+                        .accessibilityIdentifier("overview.category.select." + category)
+                        .transition(reduceMotion ? .identity : .opacity)
+                }
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("钱花在哪里", "Where it went", "Ke mana belanja"))
+        }
+    }
+    /// The amount beside the donut; stacked above it at accessibility text sizes.
+    private var summaryLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+    }
+    /// The month's dates, as the kit's card shows its period: the current month runs to today.
+    private var monthRange: String {
+        let calendar = Calendar.current
+        guard let interval = calendar.dateInterval(of: .month, for: month) else { return "" }
+        let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.start
+        let end = min(last, max(interval.start, Date()))
+        let style = Date.FormatStyle().day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))
+        return interval.start.formatted(style) + " – " + end.formatted(style.year())
+    }
+    private var slices: [CategorySlice] {
+        model.ledger.categoryNames.compactMap { category in
+            let value = totals[category] ?? 0
+            return value > 0 ? CategorySlice(category: category, cents: value, color: model.ledger.categoryTint(category)) : nil
+        }
+    }
+    private func share(_ value: Int) -> String {
+        String(format: "%.0f%%", Double(value) / Double(max(total, 1)) * 100)
+    }
+}
+
+struct CategoryPaymentsView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject var model: LedgerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let category: String
+    let month: Date
+    private var tint: Color { model.ledger.categoryTint(category) }
+    @State private var summary = OverviewSnapshot()
+    @State private var entries: [Expense] = []
+    /// The category's month by merchant, for the donut and its rows.
+    @State private var merchants: [MerchantSlice] = []
+    /// The merchant tapped in the donut or its rows; the payments narrow to it.
+    @State private var selectedMerchant: String?
+    @State private var loadedQuery: LedgerTimelineQuery?
+    private var selectedSlice: MerchantSlice? { merchants.first { $0.id == selectedMerchant } }
+    /// All the category's payments, or with a merchant selected exactly the ones behind its
+    /// sector, so the list matches the row's payment count.
+    private var shownEntries: [Expense] {
+        guard let selectedSlice else { return entries }
+        return entries.filter {
+            selectedSlice.merchants.contains(MerchantSlice.key(for: $0)) && $0.personalAmount(category: category) > 0
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let query = model.overviewQuery(month: month)
+        List {
+            Section {
+                // The category's own expenses card: its total beside the donut of where it
+                // went, merchant by merchant.
+                headerLayout {
+                    VStack(alignment: .leading, spacing: 12) {
+                        CategoryBadge(name: category).font(.headline)
+                        Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                        AnimatedMoney(cents: summary.categoryTotals[category] ?? 0)
+                            .font(.largeTitle.bold()).foregroundStyle(tint)
+                            .lineLimit(1).minimumScaleFactor(0.5)
+                        if loadedQuery == query {
+                            Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
+                                .font(.headline).monospacedDigit().foregroundStyle(tint)
+                                .accessibilityIdentifier("category.spending.percent")
+                        }
+                        Text(tr("我的分类消费", "My category spending", "Belanja kategori saya"))
+                            .font(.caption).foregroundStyle(.secondary)
+                        Text(String(entries.count) + tr(" 笔付款", " payments", " bayaran")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    if !merchants.isEmpty {
+                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                        MerchantDonutChart(slices: merchants, selection: $selectedMerchant)
+                    }
+                }.padding(.vertical, 8)
+            } footer: {
+                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
+            }
+            if !merchants.isEmpty {
+                // The donut's legend and its figures: one row per merchant, largest first.
+                Section(tr("按商户", "By merchant", "Mengikut peniaga")) {
+                    ForEach(merchants) { slice in merchantRow(slice) }
+                }
+            }
+            Section {
+                if shownEntries.isEmpty && loadedQuery == query {
+                    IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod")).listRowBackground(Color.clear)
+                }
+                ForEach(shownEntries) { entry in
+                    NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ExpenseRow(entry: entry)
+                            LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
+                                TransactionAmount(cents: entry.personalAmount(category: category), direction: .outgoing)
+                            }.font(.caption)
+                        }
+                    }.foregroundStyle(.primary)
+                }
+            } header: {
+                Text(selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
+            }
+        }.yuejiListSurface()
+            .tint(tint)
+            .navigationTitle(categoryLabel(category)).navigationBarTitleDisplayMode(.inline)
+            .refreshable { await model.refresh(postRecurring: false) }
+            .yuejiUpdating(loadedQuery != query)
+            .task(id: query) {
+                guard loadedQuery != query else { return }
+                do {
+                    let fresh = try await model.preparedOverview(month: month, query: query)
+                    guard !Task.isCancelled, model.overviewQuery(month: month) == query else { return }
+                    summary = fresh; entries = fresh.entries.filter { $0.hasCategory(category) }
+                    merchants = MerchantSlice.split(entries, category: category)
+                    // A merchant whose payments were all deleted or moved leaves the selection.
+                    if let selected = selectedMerchant, !merchants.contains(where: { $0.id == selected }) { selectedMerchant = nil }
+                    loadedQuery = query
+                } catch is CancellationError { return }
+                catch { model.error = error.localizedDescription }
+            }
+    }
+    /// The total beside the donut; stacked above it at accessibility text sizes.
+    private var headerLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
+    }
+    private func share(_ cents: Int) -> String {
+        String(format: "%.0f%%", Double(cents) / Double(max(merchants.reduce(0) { $0 + $1.cents }, 1)) * 100)
+    }
+    /// A merchant's row, the donut's legend: its colour, name and payments, its share and
+    /// amount. Tapping it selects it in the donut and narrows the payments to it; tapping it
+    /// again shows them all.
+    private func merchantRow(_ slice: MerchantSlice) -> some View {
+        let selected = slice.id == selectedMerchant
+        let payments = slice.payments == 1
+            ? tr("1 笔付款", "1 payment", "1 bayaran")
+            : String(slice.payments) + tr(" 笔付款", " payments", " bayaran")
+        return Button {
+            FeedbackHaptics.selection()
+            withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedMerchant = selected ? nil : slice.id }
+        } label: {
+            HStack(spacing: 12) {
+                Circle().fill(slice.color).frame(width: 12, height: 12)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(slice.name).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(payments + " · " + share(slice.cents))
+                        .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(money(slice.cents)).font(.body.weight(.semibold)).monospacedDigit()
+                if selected {
+                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(tint)
+                        .accessibilityHidden(true)
+                }
+            }
+            .foregroundStyle(.primary).frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityHint(selected
+            ? tr("显示这个分类的全部付款", "Shows all of this category's payments", "Tunjukkan semua bayaran kategori ini")
+            : tr("只显示这家商户的付款", "Shows only this merchant's payments", "Tunjukkan bayaran peniaga ini sahaja"))
+    }
+}
+
+struct OverviewToolsView: View {
+    @Environment(\.locale) private var uiLocale
+    var month: Date = Date()
+    var body: some View {
+        let _ = uiLocale.identifier
+        List {
+            Section(tr("日常工具", "Everyday tools", "Alat harian")) {
+                NavigationLink { TransactionScreenshotBatchView() } label: { IslandRowLabel(title: tr("导入交易截图", "Import transaction screenshot", "Import tangkapan skrin transaksi"), symbol: "photo.badge.plus", color: IslandPalette.lagoon) }
+                NavigationLink { ReimbursementsView() } label: { IslandRowLabel(title: tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"), symbol: "doc.text.fill", color: IslandPalette.lavender) }
+                NavigationLink { ReceiptScanView() } label: { IslandRowLabel(title: tr("拍收据分账", "Snap receipt & split", "Imbas resit & bahagi"), symbol: "doc.viewfinder", color: IslandPalette.lagoon) }
+                    .guideTarget("dashboard.receipt")
+            }
+            Section(tr("核对与计划", "Review & plan", "Semakan & rancangan")) {
+                NavigationLink { UpcomingView(initialMonth: month) } label: { IslandRowLabel(title: tr("固定消费预览", "Upcoming bills", "Bil akan datang"), symbol: "calendar", color: IslandPalette.pumpkin) }
+                NavigationLink { DuplicateReviewView() } label: { IslandRowLabel(title: tr("检查重复账目", "Review duplicates", "Semak pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry) }
+            }
+            Section(tr("理财规划", "Money planning", "Perancangan kewangan")) {
+                NavigationLink { CashForecastView() } label: { IslandRowLabel(title: tr("月底现金预测", "Month-end forecast", "Ramalan hujung bulan"), symbol: "chart.line.downtrend.xyaxis", color: IslandPalette.sky) }
+                    .accessibilityIdentifier("tools.forecast")
+                NavigationLink { NetWorthView() } label: { IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf) }
+                    .accessibilityIdentifier("tools.netWorth")
+                NavigationLink { TaxReliefView() } label: { IslandRowLabel(title: tr("扣税整理", "Tax relief", "Pelepasan cukai"), symbol: "percent", color: IslandPalette.mint) }
+                    .accessibilityIdentifier("tools.taxRelief")
+                NavigationLink { WarrantiesView() } label: { IslandRowLabel(title: tr("保修追踪", "Warranties", "Waranti"), symbol: "checkmark.shield.fill", color: IslandPalette.lavender) }
+                    .accessibilityIdentifier("tools.warranties")
+            }
+        }.yuejiListSurface().navigationTitle(tr("更多工具", "More tools", "Alat lain")).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+struct DashboardLinkLabel: View {
+    @Environment(\.locale) private var uiLocale
+    let title: String
+    let symbol: String
+    var body: some View {
+        let _ = uiLocale.identifier
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: symbol, color: IslandPalette.leaf, size: 28, filled: true).accessibilityHidden(true)
+            Text(title).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
+            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+        }.font(.subheadline).padding(.vertical, 5).contentShape(Rectangle())
+    }
+}
+
+struct ReceiptDetailsDisclosure: View {
+    @Environment(\.locale) private var locale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let summary: String
+    @State private var expanded = false
+    var body: some View {
+        let _ = locale.identifier
+        DisclosureGroup(isExpanded: $expanded.animation(reduceMotion ? nil : YueJiMotion.month)) {
+            if expanded { ReceiptPaper(summary: summary) }
+        } label: {
+            Text(tr("查看明细", "View details", "Lihat butiran"))
+        }.accessibilityIdentifier("transaction.receipt.expand")
+    }
+}
+
+private struct ReceiptPaper: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let summary: String
+    @State private var revealed = false
+    // Bound the number of text views while preserving every character of
+    // long legacy summaries in the final block. No receipt data is reparsed.
+    private var blocks: [String] {
+        let lines = summary.components(separatedBy: "\n")
+        guard lines.count > 40 else { return lines }
+        return Array(lines.prefix(40)) + [lines.dropFirst(40).joined(separator: "\n")]
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            ForEach(Array(blocks.enumerated()), id: \.offset) { _, line in
+                Text(line.isEmpty ? " " : line).font(.subheadline).monospacedDigit()
+                    .textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.padding(.vertical, 12)
+            .opacity(reduceMotion || revealed ? 1 : 0)
+            .offset(y: reduceMotion || revealed ? 0 : 6)
+            .animation(reduceMotion ? nil : YueJiMotion.standard, value: revealed)
+            .task {
+                guard !reduceMotion else { revealed = true; return }
+                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                revealed = true
+            }
+    }
+}
+
+/// The system progress bar, tinted per category or goal.
+struct SpendingMeter: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let value: Int
+    let total: Int
+    let color: Color
+    @State private var displayedFraction = 0.0
+    private var fraction: Double { min(max(Double(value) / Double(max(total, 1)), 0), 1) }
+    var body: some View {
+        let _ = uiLocale.identifier
+        ProgressView(value: reduceMotion ? fraction : displayedFraction)
+            .progressViewStyle(.linear)
+            .tint(color)
+            .animation(reduceMotion ? nil : YueJiMotion.tone, value: color)
+            .task(id: fraction) {
+                guard !reduceMotion else { displayedFraction = fraction; return }
+                // Give a new lazy row one frame at zero before revealing its
+                // share. Later updates animate from the current rendered value.
+                if displayedFraction == 0 {
+                    do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
+                }
+                guard !Task.isCancelled else { return }
+                // A calm fill with almost no overshoot.
+                withAnimation(YueJiMotion.meter) { displayedFraction = fraction }
+            }
+            .onChange(of: reduceMotion) { _, _ in
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) { displayedFraction = fraction }
+            }
+            .accessibilityHidden(true)
+    }
+}

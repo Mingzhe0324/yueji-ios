@@ -1,0 +1,398 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+struct ExpenseDescriptionDetails: View {
+    let entry: Expense
+    var identifier = "transaction.description.detail"
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
+            let description = (entry.entryDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            Text(description.isEmpty ? tr("未填写", "Not entered", "Belum diisi") : description)
+                .foregroundStyle(description.isEmpty ? Color.secondary : Color.primary)
+                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            if let note = entry.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Text(tr("备注", "Note", "Nota")).font(.caption).foregroundStyle(.secondary)
+                Text(note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
+        }.frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier(identifier)
+    }
+}
+
+struct ExpenseDetailView: View {
+    @Environment(\.locale) private var uiLocale
+    let id: String
+    var embeddedInNavigation = false
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Namespace private var detailTransition
+    @State private var editing: TransactionEditorRoute?
+    @State private var editorPresented = false
+    @State private var returnedAfterDeletion = false
+    @State private var deleting: Expense?
+    @State private var compactTitle = false
+    @State private var copiedDraft: Expense?
+    @State private var mapDestination: ExpensePlaceDestination?
+    /// A possible subscription being confirmed for Recurring.
+    @State private var addingSubscription: SubscriptionCandidate?
+    /// The suggestion just hidden here, offered back for a few seconds.
+    @State private var hiddenSuggestion: SubscriptionCandidate?
+    // Hold the last real content until the native dismissal has finished.
+    @State private var lastVisibleDetail: ExpenseDetailSnapshot?
+
+    var body: some View {
+        let _ = uiLocale.identifier
+        Group {
+            if embeddedInNavigation { detailContent }
+            else { NavigationStack { detailContent }.yuejiSheetSurface() }
+        }
+    }
+    private var detailContent: some View {
+        let liveDetail = model.expenseDetail(id: id)
+        let detail = liveDetail ?? lastVisibleDetail
+        return List {
+                if let detail {
+                    let entry = detail.entry
+                    Section {
+                        ExpenseDetailHero(entry: entry, compact: $compactTitle)
+                    }
+                    // Where a payment's notification about a subscription leads: the schedule it
+                    // renewed, or the possible subscription it may be part of.
+                    if let key = entry.renewalOf, let schedule = model.ledger.recurring.first(where: { $0.owns(key) }) {
+                        Section {
+                            NavigationLink { RecurringDetailView(ruleID: schedule.id) } label: {
+                                Label(tr("\(schedule.name) 的续费", LocalizedPhrase("Renewal of \(schedule.name)"), "Pembaharuan \(schedule.name)"), systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+                    } else if let candidate = model.ledger.subscriptionCandidate(forExpense: entry.id) {
+                        Section(candidate.kind.label) {
+                            SubscriptionSuggestionRow(candidate: candidate) {
+                                addingSubscription = candidate
+                            } dismiss: {
+                                model.change { [id = candidate.id] in $0.dismissedSubscriptions.insert(id) }
+                                hiddenSuggestion = candidate
+                            }
+                        }
+                    } else if let hidden = hiddenSuggestion {
+                        Section {
+                            HStack {
+                                Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
+                                    .font(.subheadline).foregroundStyle(.secondary)
+                                Spacer()
+                                Button(tr("撤销", "Undo", "Buat asal")) {
+                                    model.change { [id = hidden.id] in $0.dismissedSubscriptions.remove(id) }
+                                    hiddenSuggestion = nil
+                                }.buttonStyle(.borderless).fontWeight(.semibold)
+                            }
+                        }
+                    }
+                    Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
+                        ExpenseDescriptionDetails(entry: entry)
+                    }
+                    SavedTransactionItemsSection(entry: entry, presentationAllowed: !editorPresented && deleting == nil) { selectedID in
+                        guard !editorPresented, editing == nil, deleting == nil else { return }
+                        editorPresented = true
+                        editing = .items(entry, selectedID: selectedID)
+                    }
+                    ExpenseChargeDetails(entry: entry)
+                    if let trip = model.ledger.trips.first(where: { $0.id == entry.tripID }) {
+                        Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
+                            NavigationLink(trip.name) { TravelBookDetail(id: trip.id) }
+                        }
+                    }
+                    if let place = entry.place {
+                        ExpensePlaceDetails(place: place) {
+                            mapDestination = ExpensePlaceDestination(place: place, merchant: entry.merchant, transactionDate: entry.date,
+                                receiptAddress: entry.receiptMerchantAddress ?? "", receiptPhone: entry.receiptMerchantPhone ?? "")
+                        }
+                    }
+                    Section(tr("付款详情", "Payment details", "Butiran bayaran")) {
+                        if entry.personalSpending != entry.purchaseDisplayCents || !entry.shares.isEmpty {
+                            LabeledContent(tr("我的实际消费", "My spending", "Belanja saya")) { TransactionAmount(cents: entry.personalSpending, direction: .outgoing) }
+                        }
+                        if entry.paidByFriend != nil {
+                            LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: entry.cents, direction: .outgoing) }
+                            LabeledContent(tr("我尚欠付款朋友", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
+                            if let payer = entry.paidByFriend {
+                                NavigationLink(tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)")) { FriendDetailView(key: friendKey(payer)) }
+                            }
+                        }
+                        if entry.refunded > 0 {
+                            LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(entry.refunded))
+                        }
+                        NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: id) }
+                        DisclosureGroup(tr("更多付款信息", "More payment information", "Maklumat bayaran lanjut")) {
+                        LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(entry.source))
+                        LabeledContent(tr("付款人", "Paid by", "Dibayar oleh"), value: entry.payerLabel)
+                        LabeledContent {
+                            TransactionAmount(cents: entry.paidFromMyAccount, direction: entry.accountDirection)
+                        } label: { Text(tr("我账户的原付款", "Original payment from my account", "Bayaran asal daripada akaun saya")) }
+                        if entry.timeSource == "received" {
+                            Text(tr("此时间是月记收到自动化的时刻，可能稍晚于付款。若需精确到银行交易时间，可在编辑中调整。", "This is when YueJi received the automation and may be later than payment. Edit it to match the bank transaction time if needed.", "Masa ini ialah ketika YueJi menerima automasi dan mungkin lewat sedikit. Edit mengikut masa transaksi bank jika perlu.")).font(.footnote).foregroundStyle(.secondary)
+                        }
+                        if let fx = entry.foreign {
+                            LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.display(fx.minor, fx.currency))
+                            LabeledContent(tr("汇率", "Exchange rate", "Kadar pertukaran"), value: "1 \(fx.currency) = \(fx.quote.text) MYR")
+                        }
+                        ForEach(detail.sourceNotices) { notice in
+                            DisclosureGroup(tr("通知原文", "Original notification", "Notifikasi asal")) {
+                                if !notice.title.isEmpty { Text(notice.title).textSelection(.enabled) }
+                                Text(notice.body).textSelection(.enabled)
+                            }
+                        }
+                        }
+                    }
+                    Section(tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
+                        NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
+                            Label(entry.reimbursement?.status ?? tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
+                        }.accessibilityIdentifier("transaction.reimbursement.open")
+                        if let claim = entry.reimbursement {
+                            LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
+                            LabeledContent(tr("待到账", "Outstanding", "Belum diterima"), value: money(claim.outstanding))
+                        }
+                    }
+                    if !entry.shares.isEmpty && entry.paidByFriend == nil {
+                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) {
+                            ForEach(entry.shares) { share in
+                                VStack(alignment: .leading, spacing: 8) {
+                                    LabeledContent(share.name, value: money(share.cents)).font(.headline)
+                                    LabeledContent(tr("已还", "Repaid", "Telah dibayar"), value: money(share.repaid))
+                                    if entry.paidByFriend == nil {
+                                        let balance = detail.shareBalances[share.id] ?? 0
+                                        LabeledContent(balance < 0 ? tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan") : tr("待还", "Outstanding", "Belum dibayar"), value: money(abs(balance)))
+                                    }
+                                }.font(.subheadline).padding(.vertical, 6)
+                            }
+                        }
+                    }
+                    if !detail.settlements.isEmpty {
+                    Section(tr("关联结算", "Linked settlements", "Penyelesaian dipautkan")) {
+                        ForEach(detail.settlements) { record in
+                            NavigationLink(dateLabel(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))) { SettlementDetailView(id: record.id) }
+                        }
+                    }
+                    }
+                    if let receipt = entry.receiptSummary {
+                        Section(tr("收据明细", "Receipt details", "Butiran resit")) {
+                            ReceiptDetailsDisclosure(summary: receipt)
+                            ShareLink(item: receipt) { Label(tr("分享明细", "Share details", "Kongsi butiran"), systemImage: "square.and.arrow.up") }
+                        }
+                    }
+                } else {
+                    IslandEmptyState(title: tr("账目已删除", "Entry deleted", "Rekod dipadam"), mood: .sad)
+                        .listRowBackground(Color.clear)
+                }
+            }
+            .yuejiListSurface().navigationTitle(tr("账目详情", "Entry details", "Butiran rekod"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .principal) {
+                    ExpenseDetailTitle(entry: detail?.entry, compact: compactTitle)
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    if let entry = liveDetail?.entry {
+                        Button { copiedDraft = entry.duplicateDraft() } label: {
+                            Label(tr("复制账目", "Duplicate entry", "Salin rekod"), systemImage: "doc.on.doc")
+                        }.disabled(editorPresented || model.deletionInFlight)
+                            .accessibilityIdentifier("transaction.duplicate")
+                    }
+                }
+                if !embeddedInNavigation {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
+                }
+                }
+            }
+            // Retain tab navigation; reserve a separate row above it for transaction actions.
+            .toolbar(.visible, for: .tabBar)
+            .toolbar(.hidden, for: .bottomBar)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                if let entry = detail?.entry {
+                    let layout = typeSize.isAccessibilitySize
+                        ? AnyLayout(VStackLayout(spacing: 12))
+                        : AnyLayout(HStackLayout(spacing: 16))
+                    layout {
+                        Button {
+                            guard !editorPresented, editing == nil else { return }
+                            editorPresented = true
+                            editing = .expense(entry)
+                        } label: {
+                            Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }.yuejiPrimaryButton().buttonBorderShape(.capsule).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                            .accessibilityIdentifier("transaction.edit")
+                            .yuejiZoomSource(id: "expense-edit-" + id, namespace: detailTransition)
+                        Button(role: .destructive) { deleting = entry } label: {
+                            Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }.yuejiSecondaryButton().buttonBorderShape(.capsule).tint(.red).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                            .accessibilityIdentifier("transaction.delete")
+                    }
+                    .padding(.horizontal, 20).padding(.vertical, 12)
+                    .frame(maxWidth: .infinity)
+                    .modifier(YueJiActionBarSurface())
+                }
+            }
+            .sheet(item: $editing, onDismiss: {
+                editorPresented = false
+                dismissDeletedDetailIfReady()
+            }) { route in
+                switch route {
+                case .expense(let entry):
+                    ExpenseEditor(original: entry)
+                        .yuejiZoom(id: "expense-edit-" + id, namespace: detailTransition)
+                case .items(let entry, let selectedID):
+                    ExpenseItemsEditor(original: entry, selectedID: selectedID, onClose: { editing = nil })
+                }
+            }
+            .onChange(of: editing?.id) { _, value in if value != nil { editorPresented = true } }
+            .sheet(item: $copiedDraft) { entry in ExpenseEditor(original: nil, initialDraft: entry) }
+            .sheet(item: $addingSubscription) { candidate in RecurringEditor(original: nil, candidate: candidate).ledgerFeedback(modal: true) }
+            .task(id: hiddenSuggestion?.id) {
+                guard hiddenSuggestion != nil else { return }
+                do { try await Task.sleep(for: .seconds(8)) } catch { return }
+                hiddenSuggestion = nil
+            }
+            .sheet(item: $mapDestination) { destination in
+                ExpensePlaceMapSheet(initial: destination.place, merchantHint: destination.merchant, transactionDate: destination.transactionDate,
+                    receiptAddress: destination.receiptAddress, receiptPhone: destination.receiptPhone, onSave: nil)
+            }
+            .modifier(ExpenseDeletionConfirmation(expense: $deleting))
+            .onAppear { if let liveDetail, lastVisibleDetail?.entry.id != liveDetail.entry.id { lastVisibleDetail = liveDetail } }
+            .onChange(of: model.ledgerRevision) { _, _ in
+                if let current = model.expenseDetail(id: id) { lastVisibleDetail = current }
+                else { dismissDeletedDetailIfReady() }
+            }
+            .transaction { transaction in
+                if liveDetail == nil { transaction.animation = nil }
+            }
+    }
+    private func dismissDeletedDetailIfReady() {
+        guard !returnedAfterDeletion, !editorPresented, editing == nil, model.expense(id: id) == nil else { return }
+        returnedAfterDeletion = true
+        dismiss()
+    }
+
+}
+
+/// The entry's summary, Apple Card style: category icon, amount, name, category, date.
+private struct ExpenseDetailHero: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject private var model: LedgerModel
+    let entry: Expense
+    @Binding var compact: Bool
+    private var symbol: String {
+        if entry.fuel { return "fuelpump.fill" }
+        if entry.recurringKey != nil { return "repeat" }
+        return model.ledger.categorySymbol(entry.category)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let motion = !reduceMotion
+        VStack(spacing: 12) {
+            // Large, in the contact photo's place in the kit's Messages details.
+            IslandIconTile(symbol: symbol, color: model.ledger.categoryTint(entry.category), size: 72)
+                .accessibilityHidden(true)
+            Text(entry.paidByFriend == nil ? tr("实付总额", "Payment total", "Jumlah bayaran") : tr("我的份额", "My share", "Bahagian saya"))
+                .font(.caption).foregroundStyle(.secondary)
+            TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+                .font(.largeTitle.bold()).minimumScaleFactor(0.6).lineLimit(1)
+            if entry.paidByFriend != nil {
+                Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+            if entry.tripID == nil && entry.excludedFromBudget == true {
+                Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(.secondary)
+        }.frame(maxWidth: .infinity).padding(.vertical, 20)
+            // Visual-only interpolation cannot change the List row's height or
+            // trigger financial projections on every scroll frame.
+            .visualEffect { content, geometry in
+                let travel = max(0, -geometry.frame(in: .scrollView(axis: .vertical)).minY)
+                let progress = motion ? min(1, travel / max(1, geometry.size.height)) : 0
+                return content.scaleEffect(1 - progress * 0.08, anchor: .top)
+                    .opacity(Double(1 - progress * 0.65))
+            }
+            .onGeometryChange(for: Bool.self) { geometry in
+                geometry.frame(in: .scrollView(axis: .vertical)).maxY < 52
+            } action: { compact = $0 }
+            .accessibilityIdentifier("transaction.detail.header")
+    }
+}
+
+private struct ExpenseDetailTitle: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let entry: Expense?
+    let compact: Bool
+    var body: some View {
+        let _ = uiLocale.identifier
+        ZStack {
+            Text(tr("账目详情", "Entry details", "Butiran rekod")).font(.headline)
+                .opacity(compact && entry != nil ? 0 : 1)
+                .accessibilityHidden(compact && entry != nil)
+            if let entry {
+                VStack(spacing: 2) {
+                    Text(entry.displayName).font(.subheadline.weight(.semibold)).lineLimit(1)
+                    if !typeSize.isAccessibilitySize {
+                        TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+                            .font(.caption.weight(.medium)).lineLimit(1)
+                    }
+                }.opacity(compact ? 1 : 0)
+                    .offset(y: reduceMotion || compact ? 0 : 6)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(entry.displayName + ", " + entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
+                    .accessibilityHidden(!compact)
+            }
+        }.frame(maxWidth: 240).frame(height: 44)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .animation(reduceMotion ? nil : YueJiMotion.standard, value: compact)
+            .allowsHitTesting(false)
+            .accessibilityIdentifier("transaction.detail.compactTitle")
+    }
+}
+
+/// A captured presenting value survives the dialog resetting its binding.
+struct ExpenseDeletionConfirmation: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @Binding var expense: Expense?
+    var onDeleted: () -> Void = {}
+    @State private var failure: String?
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            tr("删除这笔账目？", "Delete this entry?", "Padam rekod ini?"),
+            isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
+            titleVisibility: .visible, presenting: expense
+        ) { entry in
+            Button(tr("删除", "Delete", "Padam"), role: .destructive) {
+                guard !model.isPreview else { return }
+                Task {
+                    do { try await model.deleteExpense(entry); onDeleted() }
+                    catch { failure = error.localizedDescription }
+                }
+            }
+            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+        } message: { entry in
+            Text(entry.displayName + " · " + money(entry.cents) + "\n" + tr(
+                "关联的分账、还款和退款也会删除，统计会同步更新。",
+                "Linked splits, repayments and refunds will also be deleted. Totals will update.",
+                "Pembahagian, bayaran rakan dan bayaran balik berkaitan turut dipadam. Jumlah akan dikemas kini."))
+        }
+        .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"),
+               isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
+            Button("OK", role: .cancel) { failure = nil }
+        } message: { Text(failure ?? "") }
+    }
+}

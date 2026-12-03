@@ -1,0 +1,612 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+extension AccountDirection {
+    var amountColor: Color { self == .incoming ? IncomeStyle.tint : (self == .outgoing ? .red : .primary) }
+}
+
+/// Use the same signs and colors for manual entries, bank notices and settlements.
+struct TransactionAmount: View {
+    @Environment(\.locale) private var uiLocale
+    let cents: Int
+    let direction: AccountDirection
+    var body: some View {
+        let _ = uiLocale.identifier
+        Text(direction.formattedAmount(cents)).foregroundStyle(direction.amountColor).monospacedDigit()
+            .ledgerAmountMotion(direction == .outgoing ? -cents : cents)
+    }
+}
+
+/// Source symbols describe how a record arrived, independently of its category.
+private func ledgerSourceSymbol(_ source: String) -> String {
+    if source == "手动" { return "square.and.pencil" }
+    if source == "Apple Pay" || source == "Grab Card" { return "creditcard.fill" }
+    if source == "固定消费" { return "repeat" }
+    if source == "交易截图" { return "doc.viewfinder" }
+    if ["TNG", "GrabPay", "ShopeePay"].contains(financialProvider(source) ?? source) { return "wallet.pass.fill" }
+    if financialProvider(source) != nil { return "building.columns.fill" }
+    return "doc.text"
+}
+
+struct ExpenseRow: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    let entry: Expense
+    var timeOnly = false
+    private var symbol: String {
+        if entry.fuel { return "fuelpump.fill" }
+        if entry.recurringKey != nil { return "repeat" }
+        return model.ledger.categorySymbol(entry.category)
+    }
+    private var categoryColor: Color {
+        model.ledger.categoryTint(entry.category)
+    }
+    private var rowLayout: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12)) }
+    private var headingLayout: AnyLayout { typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12)) }
+    private var purchaseAmount: some View {
+        TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+            .accessibilityLabel((entry.paidByFriend == nil ? tr("购买总额 ", "Purchase total ", "Jumlah pembelian ") : tr("我的消费 ", "My spending ", "Belanja saya ")) + entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
+            .font(.body.weight(.semibold)).monospacedDigit().fixedSize(horizontal: true, vertical: false)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        rowLayout {
+            IslandIconTile(symbol: symbol, color: categoryColor, size: 44)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 5) {
+                headingLayout {
+                    Text(entry.displayName).font(.body.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
+                    purchaseAmount
+                }
+                if !entry.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                   let description = entry.entryDescription, !description.isEmpty {
+                    Text(description).font(.footnote).foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                }
+                if let preview = entry.itemPreview {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(alignment: .firstTextBaseline, spacing: 6) {
+                            Text(preview.names).lineLimit(1)
+                            if preview.remaining > 0 { Text(preview.moreLabel).fixedSize() }
+                        }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(preview.names).lineLimit(2)
+                            if preview.remaining > 0 { Text(preview.moreLabel) }
+                        }
+                    }.font(.footnote).foregroundStyle(.secondary)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityIdentifier("transaction.items.preview")
+                }
+                Text(entry.categorySummary + " · " + (timeOnly ? entry.date.formatted(.dateTime.hour().minute().locale(Locale(identifier: AppLanguage.localeID))) : dateLabel(entry.date))).font(.caption).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                if entry.tripID == nil && entry.excludedFromBudget == true {
+                    Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if let accountID = entry.bankAccountID,
+                   let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
+                    Label(account.name, systemImage: MalaysianBanks.walletsAndPayments.contains(account.institution ?? "") && account.institution != "TNG Card" ? "wallet.pass.fill" : "creditcard")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+                }
+                if let payer = entry.paidByFriend { Text(tr("朋友付款：", "Paid by friend: ", "Dibayar oleh rakan: ") + payer).font(.footnote).foregroundStyle(.secondary) }
+                if let detail = model.readIndex.detail(id: entry.id), detail.settlements.contains(where: { $0.active }) {
+                    let remains = detail.payableToPayer + detail.shareBalances.values.reduce(0) { $0 + abs($1) }
+                    Label(remains == 0 ? tr("分账已结清", "Split settled", "Bahagian selesai") : tr("结算后尚欠：", "Outstanding after settlement: ", "Baki selepas penyelesaian: ") + money(remains), systemImage: remains == 0 ? "checkmark.circle" : "clock")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                if entry.refunded > 0 { Text(tr("购买退款：", "Purchase refunded: ", "Pembelian dipulangkan: ") + money(entry.refunded)).font(.footnote).foregroundStyle(.secondary) }
+                if !entry.shares.isEmpty && !entry.isLoan {
+                    HStack {
+                        Text(tr("我的份额：", "My share: ", "Bahagian saya: "))
+                        TransactionAmount(cents: entry.personal, direction: .outgoing)
+                    }.font(.footnote)
+                }
+                if let claim = entry.reimbursement {
+                    ReimbursementStatusBadge(claim: claim)
+                        .accessibilityIdentifier("transaction.reimbursement.status")
+                }
+            }.frame(maxWidth: .infinity, alignment: .leading)
+        }.padding(.vertical, 10)
+            .modifier(RestoredRecordHighlight(recordID: entry.id))
+    }
+}
+
+private struct RestoredRecordHighlight: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let recordID: String
+    var notice = false
+    @State private var highlighted = false
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(highlighted ? 0.14 : 0))
+                .allowsHitTesting(false).accessibilityHidden(true)
+        }
+        .task(id: model.restoredFeedback?.id) {
+            highlighted = false
+            guard let feedback = model.restoredFeedback,
+                  feedback.date.timeIntervalSinceNow > (feedback.savedExpenseID == nil ? -3 : -15),
+                  (notice ? feedback.noticeIDs : feedback.expenseIDs).contains(recordID) else { return }
+            withAnimation(!reduceMotion && ElegantMotion.enabled ? .easeOut(duration: 0.18) : nil) { highlighted = true }
+            do { try await Task.sleep(for: .milliseconds(1000)) }
+            catch { highlighted = false; return }
+            withAnimation(!reduceMotion && ElegantMotion.enabled ? .easeOut(duration: 0.28) : nil) { highlighted = false }
+        }
+    }
+}
+
+struct ExpenseContextActions: ViewModifier {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    let entry: Expense
+    let edit: () -> Void
+    let delete: () -> Void
+    func body(content: Content) -> some View {
+        let _ = uiLocale.identifier
+        content
+            .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .contextMenu {
+                Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil", action: edit)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+            } preview: {
+                ExpenseRow(entry: entry)
+                    // Context previews are hosted separately from the navigation row.
+                    // Supply the model used by category styling and restore feedback.
+                    .environmentObject(model)
+                    .padding(20).frame(idealWidth: 320, maxWidth: 360)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 20))
+                    .accessibilityElement(children: .combine)
+            }
+    }
+}
+
+private struct LedgerFilterChip: View {
+    @Environment(\.locale) private var uiLocale
+    let title: String
+    let remove: () -> Void
+    var body: some View {
+        let _ = uiLocale.identifier
+        Button(action: remove) {
+            HStack(spacing: 6) {
+                Text(title)
+                Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
+            }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 9)
+                .background(Color.accentColor.opacity(0.10), in: Capsule())
+                .frame(minHeight: 44)
+        }.buttonStyle(.borderless)
+            .accessibilityLabel(tr("移除筛选：", "Remove filter: ", "Buang penapis: ") + title)
+    }
+}
+
+/// The filters in use, as chips under the ledger summary; each chip removes its filter.
+/// Filters are chosen from the toolbar's filter menu.
+private struct LedgerActiveFilters: View {
+    @Environment(\.locale) private var uiLocale
+    @Binding var filter: LedgerFilter
+    @Binding var provider: String
+    var body: some View {
+        let _ = uiLocale.identifier
+        if filter.active || provider != "all" {
+            ScrollView(.horizontal) {
+                HStack(spacing: 8) {
+                    if !filter.category.isEmpty {
+                        LedgerFilterChip(title: categoryLabel(filter.category)) { filter.category = "" }
+                    }
+                    if provider != "all" {
+                        LedgerFilterChip(title: sourceLabel(provider)) { provider = "all" }
+                    }
+                    if !filter.source.isEmpty {
+                        LedgerFilterChip(title: tr("账目来源：", "Entry source: ", "Sumber rekod: ") + sourceLabel(filter.source)) { filter.source = "" }
+                    }
+                    if !filter.minimum.isEmpty {
+                        LedgerFilterChip(title: "≥ RM " + filter.minimum) { filter.minimum = "" }
+                    }
+                    if !filter.maximum.isEmpty {
+                        LedgerFilterChip(title: "≤ RM " + filter.maximum) { filter.maximum = "" }
+                    }
+                }
+            }.scrollIndicators(.hidden).accessibilityIdentifier("ledger.filters.chips")
+                .transition(.opacity)
+        }
+    }
+}
+
+private enum LedgerSheetRoute: Identifiable {
+    case new(Date), filter, edit(Expense), income, categories([Expense])
+    var id: String {
+        switch self {
+        case .new: return "manual-entry"
+        case .filter: return "filters"
+        case .edit(let entry): return "edit-" + entry.id
+        case .income: return "manual-income"
+        case .categories: return "quick-categories"
+        }
+    }
+}
+
+struct LedgerExpenseDestination: Hashable { let id: String }
+
+/// A day of the Ledger: its date and what it cost me. The same personal spending the
+/// month's total adds up, so the days of a month add up to it.
+private struct LedgerDayHeader: View {
+    let day: LedgerDayGroup
+    var body: some View {
+        let spent = day.spending
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(dateLabel(day.date))
+            Spacer(minLength: 8)
+            if spent > 0 {
+                TransactionAmount(cents: spent, direction: .outgoing)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// Scroll bookkeeping is not presentation state. Updating it must not invalidate
+// the entire ledger list while rows move through the viewport.
+private final class LedgerScrollAnchors {
+    var values: [LedgerTimelineQuery: String] = [:]
+}
+
+struct ExpensesView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @EnvironmentObject var model: LedgerModel
+    var isActive: Bool = true
+    /// A month to show, from the Overview's "View all"; cleared once shown.
+    var monthRequest: Binding<LedgerMonthRequest?> = .constant(nil)
+    @State private var filter = LedgerFilter()
+    @State private var providerFilter = "all"
+    @State private var deletingNotice: TNGNotice?
+    @State private var deletingIncome: IncomeEntry?
+    @Namespace private var expenseTransition
+    @State private var sheet: LedgerSheetRoute?
+    @State private var path = NavigationPath()
+    @SceneStorage("ledgerMonth") private var monthTimestamp = Date().timeIntervalSince1970
+    private var month: Date {
+        get { model.isPreview ? Date() : Date(timeIntervalSince1970: monthTimestamp) }
+        nonmutating set { monthTimestamp = newValue.timeIntervalSince1970 }
+    }
+    private var monthBinding: Binding<Date> { Binding(get: { month }, set: { month = $0 }) }
+    @State private var search = ""
+    @State private var deleting: Expense?
+    @State private var timeline = LedgerTimelineSnapshot()
+    @State private var loadedQuery: LedgerTimelineQuery?
+    @State private var scrollAnchors = LedgerScrollAnchors()
+    @State private var focusedSave: UUID?
+    // Never clear a filter or switch months just to play feedback.
+    private var savedFocusTarget: String? {
+        guard isActive, sheet == nil, path.isEmpty, loadedQuery == query,
+              let feedback = model.restoredFeedback, feedback.id != focusedSave,
+              feedback.date.timeIntervalSinceNow > -15, let id = feedback.savedExpenseID,
+              timeline.expenses.contains(where: { $0.id == id }) else { return nil }
+        return "expense:" + id
+    }
+    private var query: LedgerTimelineQuery {
+        LedgerTimelineQuery(revision: model.ledgerRevision, month: month, search: search, filter: filter, provider: providerFilter)
+    }
+    private var filtering: Bool { filter.active || providerFilter != "all" }
+    private func clearFilters() {
+        withAnimation(reduceMotion ? nil : YueJiMotion.rows) { filter = LedgerFilter(); providerFilter = "all" }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let requestedMonth = month
+        let query = self.query
+        let days = timeline.days
+        let scrollKey = LedgerTimelineQuery(revision: 0, month: month, search: search, filter: filter, provider: providerFilter)
+        NavigationStack(path: $path) {
+            ScrollViewReader { listReader in
+            List {
+                // The month and its total head the list like a balance; the payments follow
+                // as plain rows, as Messages lists conversations.
+                Section {
+                    MonthPicker(month: monthBinding)
+                        .listRowSeparator(.hidden)
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(filtering || !search.isEmpty ? tr("筛选结果 · 我的消费", "Filtered · my spending", "Ditapis · belanja saya") : tr("本月 · 我的消费", "This month · my spending", "Bulan ini · belanja saya"))
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                        AnimatedMoney(cents: timeline.personal)
+                            .font(.largeTitle.bold()).foregroundStyle(.primary)
+                            .minimumScaleFactor(0.6).lineLimit(1)
+                        if timeline.reimbursementOutstanding > 0 {
+                            Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Text(String(timeline.count) + tr(" 笔记录", " entries", " rekod")).font(.footnote).foregroundStyle(.secondary)
+                    }.padding(.vertical, 6)
+                    .modifier(MonthSummaryMotion(month: loadedQuery?.month))
+                    .listRowSeparator(.hidden)
+                    LedgerActiveFilters(filter: $filter, provider: $providerFilter)
+                    LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
+                        .listRowSeparator(.hidden)
+                        .id("ledger-top")
+                        .animation(reduceMotion ? nil : YueJiMotion.rows, value: filter)
+                        .animation(reduceMotion ? nil : YueJiMotion.rows, value: providerFilter)
+                        .listRowSeparator(.hidden)
+                }
+                .listRowBackground(Color.clear)
+                if loadedQuery == nil {
+                    ProgressView(tr("正在加载账本…", "Loading ledger…", "Memuatkan lejar…"))
+                        .accessibilityIdentifier("ledger.loading")
+                }
+                if timeline.count == 0 && loadedQuery != nil {
+                    let filtered = filter.active || !search.isEmpty || providerFilter != "all"
+                    IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"),
+                        message: filtered
+                             ? tr("试试其他关键词，或清除筛选。", "Try another search or clear your filters.", "Cuba carian lain atau kosongkan penapis.")
+                             : tr("为这个月记一笔，日期会保留在所选月份。", "Add an expense for the selected month.", "Tambah belanja untuk bulan dipilih."),
+                        mood: filtered ? .worried : .sleepy) {
+                        if filter.active || !search.isEmpty || providerFilter != "all" {
+                            Button(tr("清除筛选与搜索", "Clear filters and search", "Kosongkan penapis dan carian")) { filter = LedgerFilter(); search = ""; providerFilter = "all" }
+                        } else {
+                            Button(tr("记一笔", "Add entry", "Tambah rekod")) { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }.yuejiPrimaryButton()
+                        }
+                    }.listRowBackground(Color.clear).listRowSeparator(.hidden).transition(.opacity)
+                }
+                ForEach(days) { day in
+                    Section {
+                        ForEach(day.entries) { item in
+                            Group {
+                            switch item {
+                            case .accountTransfer(let transfer):
+                                LedgerAccountTransferRow(transfer: transfer)
+                            case .settlement(let record):
+                                NavigationLink { SettlementDetailView(id: record.id).yuejiZoom(id: item.id, namespace: expenseTransition) } label: {
+                                    SettlementPaymentRow(record: record)
+                                        .yuejiZoomSource(id: item.id, namespace: expenseTransition)
+                                }
+                            case .transfer(let notice):
+                                NavigationLink { TNGTimelineDetail(notice: notice).yuejiZoom(id: item.id, namespace: expenseTransition) } label: {
+                                    TNGTimelineRow(notice: notice, repaymentPreview: timeline.repaymentPreviews[notice.id])
+                                        .modifier(RestoredRecordHighlight(recordID: notice.id, notice: true))
+                                        .yuejiZoomSource(id: item.id, namespace: expenseTransition)
+                                }
+                                .modifier(AutomaticRecordDeleteActions { deletingNotice = notice })
+                            case .income(let entry):
+                                NavigationLink { IncomeDetailView(id: entry.id).yuejiZoom(id: "income:" + entry.id, namespace: expenseTransition) } label: {
+                                    IncomeRow(entry: entry)
+                                        .yuejiZoomSource(id: "income:" + entry.id, namespace: expenseTransition)
+                                }
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button { deletingIncome = entry } label: {
+                                        Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
+                                    }.tint(.red)
+                                }
+                            case .expense(let entry):
+                            NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
+                                ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
+                                    .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
+                            }
+                                .guideTarget(entry.id == "guide-lunch" ? "ledger.expense" : "ledger.other")
+                                .swipeActions(edge: .leading, allowsFullSwipe: false) {
+                                    Button { sheet = .categories([entry]) } label: {
+                                        Label(tr("改分类", "Category", "Kategori"), systemImage: "tag")
+                                    }.tint(.teal).disabled(!model.ledger.canQuickCategorise(entry))
+                                }
+                                // Two round actions, as in the kit's Messages swipe actions.
+                                .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                                    Button { deleting = entry } label: {
+                                        Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
+                                    }.tint(.red)
+                                    Button { if sheet == nil { sheet = .edit(entry) } } label: {
+                                        Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
+                                    }.tint(.indigo)
+                                }
+                                .modifier(ExpenseContextActions(entry: entry,
+                                    edit: { if sheet == nil { sheet = .edit(entry) } },
+                                    delete: { deleting = entry }))
+                            }
+                            }
+                            .id(item.id)
+                            .onGeometryChange(for: Bool.self) { geometry in
+                                let frame = geometry.frame(in: .named("ledger-list"))
+                                return frame.minY >= 0 && frame.minY < 100
+                            } action: { atTop in
+                                guard isActive, atTop, path.isEmpty, loadedQuery == query else { return }
+                                if scrollAnchors.values.count > 24 { scrollAnchors.values.removeAll() }
+                                scrollAnchors.values[scrollKey] = item.id
+                            }
+                        }
+                    } header: { LedgerDayHeader(day: day) }
+                    .listRowBackground(Color.clear)
+                }
+            }
+                .coordinateSpace(name: "ledger-list")
+                .task(id: savedFocusTarget) {
+                    guard let target = savedFocusTarget else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, savedFocusTarget == target else { return }
+                    withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
+                        listReader.scrollTo(target, anchor: .center)
+                    }
+                    focusedSave = model.restoredFeedback?.id
+                }
+                .navigationDestination(for: LedgerExpenseDestination.self) { destination in
+                    ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
+                        .yuejiZoom(id: "expense:" + destination.id, namespace: expenseTransition)
+                }
+                .task(id: isActive ? query : nil) {
+                    guard isActive, loadedQuery != query else { return }
+                    do {
+                        let fresh = try await model.timeline(month: requestedMonth, query: query)
+                        guard !Task.isCancelled, isActive, self.query == query else { return }
+                        // Commit only the latest completed result. Animate structural
+                        // changes, not every search keystroke or background refresh.
+                        let changingSelection = loadedQuery.map {
+                            $0.month != query.month || $0.filter != query.filter || $0.provider != query.provider
+                        } ?? false
+                        let changingEmptyState = loadedQuery != nil && (timeline.count == 0) != (fresh.count == 0)
+                        let removingRows = loadedQuery?.month == query.month && !changingSelection && loadedQuery?.search == query.search && (
+                            !Set(timeline.expenses.map(\.id)).subtracting(Set(fresh.expenses.map(\.id))).isEmpty ||
+                            !Set(timeline.transfers.map(\.id)).subtracting(Set(fresh.transfers.map(\.id))).isEmpty ||
+                            timeline.count > fresh.count)
+                        let returningRows = model.restoredFeedback.map { feedback in
+                            let expenses = feedback.expenseIDs.intersection(Set(fresh.expenses.map(\.id))).subtracting(Set(timeline.expenses.map(\.id)))
+                            let notices = feedback.noticeIDs.intersection(Set(fresh.transfers.map(\.id))).subtracting(Set(timeline.transfers.map(\.id)))
+                            return feedback.date.timeIntervalSinceNow > -3 && (!expenses.isEmpty || !notices.isEmpty)
+                        } ?? false
+                        let savedAnchor = scrollAnchors.values[scrollKey]
+                        withAnimation(!reduceMotion && (changingSelection || changingEmptyState || returningRows || removingRows) ? YueJiMotion.rows : nil) {
+                            timeline = fresh
+                            loadedQuery = query
+                        }
+                        if changingSelection {
+                            await Task.yield()
+                            guard !Task.isCancelled, self.query == query else { return }
+                            let available = Set(fresh.days.flatMap { $0.entries.map(\.id) })
+                            let target = savedAnchor.flatMap { available.contains($0) ? $0 : nil } ?? "ledger-top"
+                            var transaction = Transaction(); transaction.disablesAnimations = true
+                            withTransaction(transaction) { listReader.scrollTo(target, anchor: .top) }
+                        }
+                    } catch is CancellationError { return }
+                    catch {
+                        guard !Task.isCancelled, isActive, self.query == query else { return }
+                        timeline = LedgerTimelineSnapshot(); loadedQuery = query
+                        model.error = error.localizedDescription
+                    }
+                }
+                .refreshable { await model.refresh(postRecurring: false) }
+                .sheet(item: $sheet) { route in
+                    switch route {
+                    case .filter:
+                        LedgerFilterEditor(value: filter) { value in
+                            filter = value
+                        }
+                            .presentationDetents([.medium, .large])
+                            .ledgerFeedback(modal: true)
+                    case .new(let date): ExpenseEditor(original: nil, initialDate: date)
+                    case .edit(let expense): ExpenseEditor(original: expense)
+                    case .income: IncomeEditor()
+                    case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
+                    }
+                }
+                .yuejiPlainListSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .yuejiSubtitle(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
+                .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
+                .toolbar {
+                    // A glass menu with checkmarks, like the filter menu of the kit's Messages.
+                    ToolbarItem(placement: .topBarLeading) {
+                        Menu {
+                            Picker(selection: $filter.category) {
+                                Text(tr("全部分类", "All categories", "Semua kategori")).tag("")
+                                ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                            } label: {
+                                Label(tr("分类", "Category", "Kategori"), systemImage: "square.grid.2x2")
+                            }.pickerStyle(.menu)
+                            Picker(selection: $providerFilter) {
+                                Text(tr("全部来源", "All sources", "Semua sumber")).tag("all")
+                                ForEach(timeline.sources, id: \.self) { Label(sourceLabel($0), systemImage: ledgerSourceSymbol($0)).tag($0) }
+                            } label: {
+                                Label(tr("来源", "Source", "Sumber"), systemImage: "tray.full")
+                            }.pickerStyle(.menu)
+                            Divider()
+                            Button { if sheet == nil { sheet = .filter } } label: {
+                                Label(tr("金额与更多条件", "Amount & more filters", "Amaun dan penapis lain"), systemImage: "slider.horizontal.3")
+                            }
+                            if filtering {
+                                Button(role: .destructive) { clearFilters() } label: {
+                                    Label(tr("清除筛选", "Clear filters", "Kosongkan penapis"), systemImage: "xmark.circle")
+                                }
+                            }
+                        } label: {
+                            Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                        }
+                        .accessibilityLabel(filtering ? tr("筛选已启用", "Filters active", "Penapis aktif") : tr("筛选", "Filter", "Tapis"))
+                        .accessibilityIdentifier("ledger.filters.toggle")
+                        .guideTarget("ledger.filter")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Menu {
+                            Button { if sheet == nil { sheet = .income } } label: {
+                                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "plus.circle.fill")
+                            }
+                            NavigationLink(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua")) { DuplicateReviewView() }
+                        } label: { Image(systemName: "ellipsis.circle") }
+                            .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } } label: { Image(systemName: "plus") }
+                            .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+                            .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
+                    }
+                }
+                .modifier(ExpenseDeletionConfirmation(expense: $deleting))
+                .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
+                .modifier(IncomeDeletionConfirmation(entry: $deletingIncome))
+                .onChange(of: monthRequest.wrappedValue, initial: true) { _, request in
+                    guard let request else { return }
+                    path = NavigationPath()
+                    month = request.month
+                    monthRequest.wrappedValue = nil
+                }
+            }
+        }
+    }
+}
+
+private struct TNGTimelineDetail: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    let notice: TNGNotice
+    var body: some View {
+        let _ = uiLocale.identifier
+        Group {
+            if let id = model.notice(id: notice.id)?.expenseID, model.expense(id: id) != nil {
+                ExpenseDetailView(id: id, embeddedInNavigation: true)
+            } else if notice.kind == "incoming" { TNGIncomingView(id: notice.id) }
+            else { TNGNoticeView(id: notice.id) }
+        }
+    }
+}
+
+struct TNGTimelineRow: View {
+    @Environment(\.locale) private var uiLocale
+    let notice: TNGNotice
+    var repaymentPreview: RepaymentPurchasePreview? = nil
+    @Environment(\.dynamicTypeSize) private var textSize
+    private var movementLabel: String {
+        if notice.status == "reimbursement" { return tr("报销到账", "Reimbursement received", "Tuntutan diterima") }
+        if notice.status == "repayment" { return tr("对方还款", "Friend repayment", "Bayaran balik rakan") }
+        if notice.status == "settlement" { return tr("还款／结算", "Repayment / settlement", "Bayaran balik / penyelesaian") }
+        switch notice.accountDirection {
+        case .incoming: return tr("转入", "Incoming", "Masuk")
+        case .outgoing: return tr("转出", "Outgoing", "Keluar")
+        case .neutral: return tr("方向待确认", "Direction unconfirmed", "Arah belum disahkan")
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
+        layout {
+            VStack(alignment: .leading, spacing: 6) {
+                Label(sourceLabel(notice.provider) + (notice.accountSuffix.map { " · ••••" + $0 } ?? "") + " · " + movementLabel, systemImage: ledgerSourceSymbol(notice.provider))
+                    .font(.headline).fixedSize(horizontal: false, vertical: true)
+                if let party = notice.party, !party.isEmpty {
+                    Text((notice.accountDirection == .incoming ? tr("来自：", "From: ", "Daripada: ") : (notice.accountDirection == .outgoing ? tr("给：", "To: ", "Kepada: ") : tr("交易对象：", "Party: ", "Pihak: "))) + party)
+                        .font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                }
+                if let repaymentPreview {
+                    Text(tr("用于：", "For: ", "Untuk: ") + repaymentPreview.label)
+                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
+                        .accessibilityIdentifier("ledger.repayment.purchases")
+                }
+                Text(dateLabel(notice.date, time: true) + (notice.usesReceivedDate ? tr(" · 接收时间", " · received time", " · masa diterima") : ""))
+                    .font(.caption).foregroundStyle(.secondary)
+                Label(tngStatus(notice), systemImage: notice.status == "pending" ? "clock" : "checkmark.circle.fill")
+                    .font(.caption2.weight(.medium)).foregroundStyle(notice.status == "pending" ? Color.orange : Color.secondary)
+                    .padding(.horizontal, 7).padding(.vertical, 3).background(.quaternary, in: Capsule())
+            }
+            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
+            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection).font(.headline).layoutPriority(1)
+        }.padding(.vertical, 8)
+    }
+}

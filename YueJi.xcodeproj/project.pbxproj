@@ -5,6 +5,105 @@
 	};
 	"objectVersion" = 56;
 	"objects" = {
+		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
+		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
+		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
+		"D3C000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D3C000000000000000000001"; };
+		"D3C000000000000000000003" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningViews.swift"; "sourceTree" = "<group>"; };
+		"D3C000000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "D3C000000000000000000003"; };
+		"D2B000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ParkingActivity.swift"; "sourceTree" = "<group>"; };
+		"D2B000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D2B000000000000000000001"; };
+		"D2B000000000000000000003" = { "isa" = "PBXBuildFile"; "fileRef" = "D2B000000000000000000001"; };
+		"D2B000000000000000000004" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ParkingLiveActivity.swift"; "sourceTree" = "<group>"; };
+		"D2B000000000000000000005" = { "isa" = "PBXBuildFile"; "fileRef" = "D2B000000000000000000004"; };
+		"D2B000000000000000000006" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "YueJiWidgets.swift"; "sourceTree" = "<group>"; };
+		"D2B000000000000000000007" = { "isa" = "PBXBuildFile"; "fileRef" = "D2B000000000000000000006"; };
+		"D2B000000000000000000008" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.plist.xml"; "path" = "Info.plist"; "sourceTree" = "<group>"; };
+		"D2B000000000000000000009" = { "isa" = "PBXFileReference"; "explicitFileType" = "wrapper.app-extension"; "includeInIndex" = 0; "path" = "YueJiWidgets.appex"; "sourceTree" = "BUILT_PRODUCTS_DIR"; };
+		"D2B00000000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "D2B000000000000000000009"; "settings" = { "ATTRIBUTES" = ("RemoveHeadersOnCopy",); }; };
+		"D2B00000000000000000000B" = { "isa" = "PBXGroup"; "children" = ("D2B000000000000000000006", "D2B000000000000000000008",); "path" = "YueJiWidgets"; "sourceTree" = "<group>"; };
+		"D2B00000000000000000000C" = { "isa" = "PBXSourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = ("D2B000000000000000000003", "D2B000000000000000000007",); "runOnlyForDeploymentPostprocessing" = 0; };
+		"D2B00000000000000000000D" = { "isa" = "PBXFrameworksBuildPhase"; "buildActionMask" = 2147483647; "files" = (); "runOnlyForDeploymentPostprocessing" = 0; };
+		"D2B00000000000000000000E" = { "isa" = "PBXResourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = (); "runOnlyForDeploymentPostprocessing" = 0; };
+		"D2B00000000000000000000F" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Debug";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.yueji.personal.ledger.widgets";
+				"INFOPLIST_FILE" = "YueJiWidgets/Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"CODE_SIGN_STYLE" = "Automatic";
+			};
+		};
+		"D2B000000000000000000010" = {
+			"isa" = "XCBuildConfiguration";
+			"name" = "Release";
+			"buildSettings" = {
+				"PRODUCT_NAME" = "$(TARGET_NAME)";
+				"PRODUCT_BUNDLE_IDENTIFIER" = "com.yueji.personal.ledger.widgets";
+				"INFOPLIST_FILE" = "YueJiWidgets/Info.plist";
+				"GENERATE_INFOPLIST_FILE" = "NO";
+				"TARGETED_DEVICE_FAMILY" = "1";
+				"SUPPORTED_PLATFORMS" = "iphoneos iphonesimulator";
+				"SUPPORTS_MACCATALYST" = "NO";
+				"SKIP_INSTALL" = "YES";
+				"APPLICATION_EXTENSION_API_ONLY" = "YES";
+				"SWIFT_EMIT_LOC_STRINGS" = "YES";
+				"LD_RUNPATH_SEARCH_PATHS" = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"CODE_SIGN_STYLE" = "Automatic";
+			};
+		};
+		"D2B000000000000000000011" = { "isa" = "XCConfigurationList"; "buildConfigurations" = ("D2B00000000000000000000F", "D2B000000000000000000010",); "defaultConfigurationIsVisible" = 0; "defaultConfigurationName" = "Release"; };
+		"D2B000000000000000000012" = { "isa" = "PBXNativeTarget"; "name" = "YueJiWidgets"; "productName" = "YueJiWidgets"; "productType" = "com.apple.product-type.app-extension"; "productReference" = "D2B000000000000000000009"; "buildConfigurationList" = "D2B000000000000000000011"; "buildPhases" = ("D2B00000000000000000000C", "D2B00000000000000000000D", "D2B00000000000000000000E",); "buildRules" = (); "dependencies" = (); };
+		"D2B000000000000000000013" = { "isa" = "PBXContainerItemProxy"; "containerPortal" = "244210E48437B6556980A702"; "proxyType" = 1; "remoteGlobalIDString" = "D2B000000000000000000012"; "remoteInfo" = "YueJiWidgets"; };
+		"D2B000000000000000000014" = { "isa" = "PBXTargetDependency"; "target" = "D2B000000000000000000012"; "targetProxy" = "D2B000000000000000000013"; };
+		"D2B000000000000000000015" = { "isa" = "PBXCopyFilesBuildPhase"; "buildActionMask" = 2147483647; "dstPath" = ""; "dstSubfolderSpec" = 13; "files" = ("D2B00000000000000000000A",); "name" = "Embed Foundation Extensions"; "runOnlyForDeploymentPostprocessing" = 0; };
+		"D1A000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "DashboardViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000001"; };
+		"D1A000000000000000000003" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000003"; };
+		"D1A000000000000000000005" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ExpenseDetailViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000006" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000005"; };
+		"D1A000000000000000000007" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ExpenseEditorViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000008" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000007"; };
+		"D1A000000000000000000009" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "FriendsViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000009"; };
+		"D1A00000000000000000000B" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "SettingsViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000000C" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A00000000000000000000B"; };
+		"D1A00000000000000000000D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "GuideViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000000E" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A00000000000000000000D"; };
+		"D1A00000000000000000000F" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TravelViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000010" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A00000000000000000000F"; };
+		"D1A000000000000000000011" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "RecurringViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000012" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000011"; };
+		"D1A000000000000000000013" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TNGViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000014" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000013"; };
+		"D1A000000000000000000015" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ReceiptScanViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000016" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000015"; };
+		"D1A000000000000000000017" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ScreenshotImportViews.swift"; "sourceTree" = "<group>"; };
+		"D1A000000000000000000018" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000017"; };
+		"D1A000000000000000000019" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "SavingsViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000001A" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A000000000000000000019"; };
+		"D1A00000000000000000001B" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "AISettingsViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000001C" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A00000000000000000001B"; };
+		"D1A00000000000000000001D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ExpenseItemViews.swift"; "sourceTree" = "<group>"; };
+		"D1A00000000000000000001E" = { "isa" = "PBXBuildFile"; "fileRef" = "D1A00000000000000000001D"; };
         "CF3100000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TNGStatement.swift"; "sourceTree" = "<group>"; };
         "CF3100000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "CF3100000000000000000001"; };
         "CD7200000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ParkingViews.swift"; "sourceTree" = "<group>"; };
@@ -214,6 +313,25 @@
 				"BE8B31ACB8791B7E16438F01",
 				"06271BAF49532C879AA3C58B",
 				"8BF729FFE074CAEE622C0292",
+				"D1A000000000000000000001",
+				"D1A000000000000000000003",
+				"D1A000000000000000000005",
+				"D1A000000000000000000007",
+				"D1A000000000000000000009",
+				"D1A00000000000000000000B",
+				"D1A00000000000000000000D",
+				"D1A00000000000000000000F",
+				"D1A000000000000000000011",
+				"D1A000000000000000000013",
+				"D1A000000000000000000015",
+				"D1A000000000000000000017",
+				"D1A000000000000000000019",
+				"D1A00000000000000000001B",
+				"D1A00000000000000000001D",
+				"D2B000000000000000000001",
+				"D2B000000000000000000004",
+				"D3C000000000000000000001",
+				"D3C000000000000000000003",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -226,6 +344,7 @@
 				"CF4000000000000000000009",
                 "CF6000000000000000000005",
 				"CF5000000000000000000003",
+				"D4D000000000000000000001",
 			);
 			"path" = "YueJiTests";
 			"sourceTree" = "<group>";
@@ -236,6 +355,7 @@
 				"A172CEDCAE47474B615C54D5",
 				"1EF00B791BBDE7E67F408150",
 				"CE9300000000000000000003",
+				"D2B000000000000000000009",
 			);
 			"name" = "Products";
 			"sourceTree" = "<group>";
@@ -247,6 +367,7 @@
 				"781CAA6738A604344AE86EE3",
 				"CE9300000000000000000004",
 				"0A3E27B8CA818264D75C8D81",
+				"D2B00000000000000000000B",
 			);
 			"sourceTree" = "<group>";
 		};
@@ -282,6 +403,25 @@
 				"115391515550ECE83AE55C48",
 				"F639DA34943C722BDE29E7A6",
 				"6D316053F04D3AA23FBA2E64",
+				"D1A000000000000000000002",
+				"D1A000000000000000000004",
+				"D1A000000000000000000006",
+				"D1A000000000000000000008",
+				"D1A00000000000000000000A",
+				"D1A00000000000000000000C",
+				"D1A00000000000000000000E",
+				"D1A000000000000000000010",
+				"D1A000000000000000000012",
+				"D1A000000000000000000014",
+				"D1A000000000000000000016",
+				"D1A000000000000000000018",
+				"D1A00000000000000000001A",
+				"D1A00000000000000000001C",
+				"D1A00000000000000000001E",
+				"D2B000000000000000000002",
+				"D2B000000000000000000005",
+				"D3C000000000000000000002",
+				"D3C000000000000000000004",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
@@ -320,6 +460,7 @@
 				"CF4000000000000000000010",
                 "CF6000000000000000000006",
 				"CF5000000000000000000004",
+				"D4D000000000000000000002",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
@@ -493,10 +634,12 @@
 				"1B8719AC469F23FC39DD428E",
 				"9B869A347E68275EF7340B21",
 				"BA7A8F91A0ED00EC4E024B67",
+				"D2B000000000000000000015",
 			);
 			"buildRules" = (
 			);
 			"dependencies" = (
+				"D2B000000000000000000014",
 			);
 		};
 		"E5B4A42C1A9B11F842B19C64" = {
@@ -542,6 +685,7 @@
 				"LastUpgradeCheck" = "2600";
 				"BuildIndependentTargetsInParallel" = "YES";
 				"TargetAttributes" = {
+					"D2B000000000000000000012" = { "CreatedOnToolsVersion" = "26.0"; };
 					"CE930000000000000000000B" = { "CreatedOnToolsVersion" = "26.0"; "TestTargetID" = "E7A3CDEFEB9193C848ACCD43"; };
 					"E7A3CDEFEB9193C848ACCD43" = {
 						"CreatedOnToolsVersion" = "26.0";
@@ -570,6 +714,7 @@
 				"E7A3CDEFEB9193C848ACCD43",
 				"E5B4A42C1A9B11F842B19C64",
 				"CE930000000000000000000B",
+				"D2B000000000000000000012",
 			);
 		};
 	};

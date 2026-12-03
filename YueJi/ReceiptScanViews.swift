@@ -1,0 +1,1114 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import MapKit
+import UserNotifications
+import UIKit
+import Vision
+import VisionKit
+#if canImport(FoundationModels)
+import FoundationModels
+#endif
+import CoreImage
+import PhotosUI
+import CryptoKit
+
+struct ScannedReceipt {
+    var merchantAddress = ""
+    var merchantPhone = ""
+    struct Item: Identifiable {
+        var id = UUID()
+        var name: String
+        var amount: String
+        var people: Set<UUID> = []
+        var quantity = ""
+        var unitPrice = ""
+        var category = "其他"
+    }
+    var merchant = ""
+    var date: Date?
+    var subtotal = ""
+    var tax = ""
+    var service = ""
+    var discount = ""
+    var rounding = ""
+    var total = ""
+    var items: [Item] = []
+    var scanNotice = ""
+
+    static func receiptDate(_ text: String) -> Date? {
+        let formats = [(#"\b\d{4}-\d{1,2}-\d{1,2}\b"#, "yyyy-M-d"),
+                       (#"\b\d{1,2}/\d{1,2}/\d{4}\b"#, "d/M/yyyy"),
+                       (#"\b\d{1,2}-\d{1,2}-\d{4}\b"#, "d-M-yyyy"),
+                       (#"\b\d{1,2}/\d{1,2}/\d{2}\b"#, "d/M/yy"),
+                       (#"\b\d{1,2}[ -][A-Za-z]{3}[ -]\d{2,4}\b"#, "d MMM yy")]
+        for (pattern, format) in formats {
+            guard let range = text.range(of: pattern, options: .regularExpression) else { continue }
+            let value = String(text[range]).replacingOccurrences(of: "-", with: format.contains("MMM") ? " " : "-")
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: "en_US_POSIX")
+            formatter.calendar = Calendar(identifier: .gregorian)
+            formatter.isLenient = false
+            formatter.dateFormat = format
+            formatter.twoDigitStartDate = Calendar(identifier: .gregorian).date(from: DateComponents(year: 2000, month: 1, day: 1))
+            if let date = formatter.date(from: value) { return date }
+        }
+        return nil
+    }
+
+    static func parse(_ text: String) -> ScannedReceipt {
+        var result = ScannedReceipt()
+        let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        result.merchant = lines.first(where: { $0.rangeOfCharacter(from: .letters) != nil }) ?? ""
+        let dated = lines.filter { $0.lowercased().contains("date") && !$0.lowercased().contains("printed") }
+        result.date = (dated + lines).compactMap { receiptDate($0) }.first
+        let regex = try! NSRegularExpression(pattern: #"(?<![\d.,])([+-]?(?:\d[\d,.]*)?[.,]\d{2})(?!\d)"#)
+        var inItems = false
+        var finishedItems = false
+        var pendingName = ""
+        var pendingField = ""
+        var totalPriority = 0
+        func field(_ line: String) -> String {
+            let l = line.lowercased().replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            if l.contains("rounding") || l.contains("round off") { return "rounding" }
+            if l.contains("sub total") || l.contains("subtotal") { return "subtotal" }
+            if l.contains("net total") || l.contains("grand total") || l.contains("amt due") || l.contains("amount due") { return "final" }
+            if l.contains("service") || l.contains("srv chg") || l.contains("svc chg") { return "service" }
+            if l.range(of: #"\b(sst|gst|tax)\b"#, options: .regularExpression) != nil { return "tax" }
+            if l.contains("discount") { return "discount" }
+            if l.contains("bill amount") { return "subtotal" }
+            if l.contains("total") && !l.contains("qty") && !l.contains("quantity") { return "total" }
+            return ""
+        }
+        for (lineIndex, line) in lines.enumerated() {
+            let lower = line.lowercased()
+            if receiptDate(line) != nil || lower.contains("printed") { continue }
+            if lower.contains("description") || lower.contains("item name") || lower == "qty" || lower.contains("unit price") {
+                inItems = true; pendingName = ""; continue
+            }
+            if lower == "amount (rm)" || lower == "amount" || lower == "price" { continue }
+            // Registration numbers, contact details and table numbers are not purchases.
+            if lower.contains("sst#") || lower.contains("gst id") || lower.contains("tel") || lower.contains("table") || lower.contains("check:") || lower.contains("cover:") || lower.contains("www.") || lower.contains("@gmail") { continue }
+            let kind = field(line)
+            let matches = regex.matches(in: line, range: NSRange(line.startIndex..., in: line))
+            guard let last = matches.last, let range = Range(last.range(at: 1), in: line) else {
+                if !kind.isEmpty { pendingField = kind; finishedItems = true; pendingName = ""; continue }
+                if !finishedItems && inItems && line.rangeOfCharacter(from: .letters) != nil && !lower.contains("amount") {
+                    let next = lineIndex + 1 < lines.count ? lines[lineIndex + 1] : ""
+                    let nextHasAmount = regex.firstMatch(in: next, range: NSRange(next.startIndex..., in: next)) != nil
+                    let nextIsNumbers = next.replacingOccurrences(of: "RM", with: "", options: .caseInsensitive).rangeOfCharacter(from: .letters) == nil
+                    if nextHasAmount && nextIsNumbers {
+                        pendingName = pendingName.isEmpty ? line : pendingName + " " + line
+                    } else if pendingName.isEmpty, let i = result.items.indices.last {
+                        result.items[i].name += " " + line
+                    } else { pendingName = pendingName.isEmpty ? line : pendingName + " " + line }
+                }
+                continue
+            }
+            let token = String(line[range])
+            guard let decimal = token.lastIndex(where: { $0 == "." || $0 == "," }) else { continue }
+            let integer = token[..<decimal].filter(\.isNumber)
+            let value = (token.hasPrefix("-") ? "-" : "") + (integer.isEmpty ? "0" : String(integer)) + "." + token[token.index(after: decimal)...]
+            let effective = kind.isEmpty ? pendingField : kind
+            pendingField = ""
+            if !effective.isEmpty {
+                finishedItems = true; pendingName = ""
+                switch effective {
+                case "subtotal": result.subtotal = value
+                case "tax": result.tax = value
+                case "service": result.service = value
+                case "discount": result.discount = value
+                case "rounding": result.rounding = value
+                case "final": result.total = value; totalPriority = 2
+                case "total": if totalPriority < 2 { result.total = value; totalPriority = 1 }
+                default: break
+                }
+                continue
+            }
+            guard !finishedItems else { continue }
+            let firstRange = Range(matches[0].range(at: 1), in: line)!
+            var label = String(line[..<firstRange.lowerBound]).replacingOccurrences(of: #"\bRM\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+            label = label.replacingOccurrences(of: #"^\s*\d+\s+"#, with: "", options: .regularExpression)
+            label = label.replacingOccurrences(of: #"\s+\d+(?:[.,]\d+)?\s*@?\s*$|\s*@\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
+            let name = [pendingName, label].filter { !$0.isEmpty }.joined(separator: " ")
+            guard name.rangeOfCharacter(from: .letters) != nil else { continue }
+            inItems = true; pendingName = ""
+            result.items.append(Item(name: name, amount: value))
+        }
+        return result
+    }
+}
+
+struct ReceiptPerson: Identifiable {
+    var id = UUID()
+    var name: String
+}
+
+// Largest-remainder allocation conserves every cent, including shared items and charges.
+enum ReceiptSplit {
+    /// Persist final line totals, with charges/discounts allocated once. Printed
+    /// amounts remain in receiptSummary. Preview and saving use the same cents.
+    static func classifiedItems(_ items: [ScannedReceipt.Item], total: Int, people: [ReceiptPerson], myID: UUID, byItem: Bool) throws -> [ExpenseItem] {
+        guard !items.isEmpty, items.count <= 100 else {
+            throw reviewError("分类明细支持 1–100 件物品。", "Categorized receipts support 1–100 items.", "Resit berkategori menyokong 1–100 item.")
+        }
+        let weights = try items.map { try toCents($0.amount) }
+        let amounts = try allocate(total, weights: weights)
+        return try zip(items, amounts).map { item, amount in
+            guard amount > 0, !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw reviewError("请合并零金额项目，并填写物品名称。", "Merge zero-value lines and enter item names.", "Gabungkan baris bernilai sifar dan isi nama item.")
+            }
+            let owners = byItem ? people.filter { item.people.contains($0.id) } : people
+            let ownership = ItemOwnership(includesMe: owners.contains { $0.id == myID }, friends: owners.filter { $0.id != myID }.map { $0.name.trimmingCharacters(in: .whitespacesAndNewlines) })
+            try ownership.validate()
+            return ExpenseItem(id: item.id.uuidString, name: item.name, cents: amount, category: item.category, ownership: ownership)
+        }
+    }
+    static func allocate(_ total: Int, weights: [Int]) throws -> [Int] {
+        guard !weights.isEmpty, weights.allSatisfy({ $0 >= 0 && $0 <= 10_000_000_000 }),
+              total >= 0, total <= 10_000_000_000, weights.reduce(0, +) > 0 else { throw LedgerError.invalid("Invalid receipt amount") }
+        let sum = weights.reduce(0, +)
+        let exact = weights.map { Decimal(total) * Decimal($0) / Decimal(sum) }
+        var parts = exact.map { value -> Int in
+            var v = value; var rounded = Decimal(); NSDecimalRound(&rounded, &v, 0, .down)
+            return NSDecimalNumber(decimal: rounded).intValue
+        }
+        let order = weights.indices.sorted {
+            let a = exact[$0] - Decimal(parts[$0]), b = exact[$1] - Decimal(parts[$1])
+            return a == b ? $0 < $1 : a > b
+        }
+        for i in order.prefix(total - parts.reduce(0, +)) { parts[i] += 1 }
+        return parts
+    }
+    static func food(items: [ScannedReceipt.Item], people: [UUID], subtotal: Int) throws -> [Int] {
+        guard !items.isEmpty, !people.isEmpty, Set(people).count == people.count else {
+            throw reviewError("请添加商品和参与者。", "Add items and people.", "Tambah item dan peserta.")
+        }
+        var result = Array(repeating: 0, count: people.count)
+        var sum = 0
+        for item in items {
+            let cents = try optionalMoney(item.amount) ?? 0
+            guard !item.amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !item.name.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw reviewError("请填写商品名称和金额。", "Enter each item name and amount.", "Isi nama dan amaun setiap item.")
+            }
+            let owners = people.indices.filter { item.people.contains(people[$0]) }
+            guard cents == 0 || (!owners.isEmpty && item.people.isSubset(of: Set(people))) else {
+                throw reviewError("请为每个项目选择由谁付款。", "Choose who pays for each item.", "Pilih pembayar setiap item.")
+            }
+            sum += cents
+            if cents > 0 {
+                let parts = try allocate(cents, weights: Array(repeating: 1, count: owners.count))
+                for (offset, index) in owners.enumerated() { result[index] += parts[offset] }
+            }
+        }
+        guard sum == subtotal else {
+            throw reviewError("商品合计与小计不一致，请补上漏识别的商品或修正金额。", "Items do not match the subtotal. Add missing items or correct amounts.", "Jumlah item berbeza daripada subjumlah. Tambah item tertinggal atau betulkan amaun.")
+        }
+        return result
+    }
+}
+
+// Preserve column identity until Description and Amount are mapped.
+struct ReceiptGrid {
+    struct Cell {
+        let text: String
+        let columns: ClosedRange<Int>
+    }
+    struct Result {
+        var items: [ScannedReceipt.Item] = []
+        var summaries: [String] = []
+        var foundColumns = false
+    }
+    static func normalized(_ text: String) -> String {
+        text.lowercased().replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+    static func summaryLabel(_ text: String) -> Bool {
+        normalized(text).range(of: #"^(?:sub\s*total|bill amount|net total|grand total|total|amount due|amt due|sst|gst|tax|service|srv chg|svc chg|discount|rounding|round off|\d+\s*%\s*(?:srv|svc|service|tax|gst|sst))\b"#, options: .regularExpression) != nil
+    }
+    // One monetary value per Amount cell. Never substitute Unit Price or Quantity.
+    static func amount(_ text: String) -> String? {
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: #"^(?:RM|MYR)\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
+            .replacingOccurrences(of: #"\s+[A-Za-z]$"#, with: "", options: .regularExpression)
+        guard clean.range(of: #"^[+-]?(?:\d{1,3}(?:,\d{3})+|\d*)[.,]\d{2}$"#, options: .regularExpression) != nil,
+              let separator = clean.lastIndex(where: { $0 == "." || $0 == "," }) else { return nil }
+        let integer = clean[..<separator].filter(\.isNumber)
+        return (clean.hasPrefix("-") ? "-" : "") + (integer.isEmpty ? "0" : String(integer)) + "." + clean[clean.index(after: separator)...]
+    }
+    static func parse(_ rows: [[Cell]]) -> Result {
+        var result = Result()
+        var descriptionColumn: Int?
+        var amountColumn: Int?
+        var unitPriceColumn: Int?
+        var quantityColumn: Int?
+        var reachedSummary = false
+        var pendingName = ""
+        var previousZeroWithUnitPrice = false
+        for row in rows {
+            let ordered = row.sorted { $0.columns.lowerBound < $1.columns.lowerBound }
+            if let first = ordered.first(where: { !$0.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }), summaryLabel(first.text) {
+                result.summaries.append(ordered.map(\.text).joined(separator: " "))
+                reachedSummary = true; pendingName = ""; previousZeroWithUnitPrice = false
+                continue
+            }
+            var header = false
+            for cell in ordered {
+                let label = normalized(cell.text)
+                if ["description", "desc", "desc.", "item description", "item", "item name", "items", "product", "particulars", "butiran", "keterangan", "商品", "品名", "名称"].contains(label) {
+                    // A merged description+price cell cannot establish a trustworthy column.
+                    if cell.columns.count == 1 { descriptionColumn = cell.columns.lowerBound }
+                    header = true
+                }
+                if ["amount", "amt", "amt.", "amount (rm)", "amount(rm)", "amt (rm)", "line total", "total (rm)", "jumlah", "jumlah (rm)", "金额", "总价"].contains(label) {
+                    amountColumn = cell.columns.upperBound
+                    header = true
+                }
+                if ["qty", "quantity", "数量", "kuantiti"].contains(label) { quantityColumn = cell.columns.lowerBound; header = true }
+                if ["price", "harga", "unit price", "unit cost", "harga seunit", "单价"].contains(label) {
+                    unitPriceColumn = cell.columns.lowerBound
+                    header = true
+                }
+            }
+            // On two-column receipts Price is the paid line amount. On receipts
+            // with Quantity or Unit Price it cannot be used as the Amount column.
+            if header && amountColumn == nil, let d = descriptionColumn, let p = unitPriceColumn,
+               d != p && Set(ordered.flatMap { Array($0.columns) }).count == 2 {
+                amountColumn = p
+                unitPriceColumn = nil
+            }
+            if header { reachedSummary = false; pendingName = ""; previousZeroWithUnitPrice = false; continue }
+            guard !reachedSummary, let d = descriptionColumn, let a = amountColumn, d != a else { continue }
+            result.foundColumns = true
+            let description = ordered.first { $0.columns.contains(d) && !$0.columns.contains(a) }?.text
+                .replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let amountText = ordered.first { $0.columns.lowerBound == a && $0.columns.upperBound == a }?.text ?? ""
+            if description.isEmpty && amountText.isEmpty { continue }
+            let value = amount(amountText) ?? ""
+            let hasUnitPrice = unitPriceColumn.map { column in
+                ordered.contains { $0.columns.contains(column) && !$0.columns.contains(a) && amount($0.text) != nil }
+            } ?? false
+            if value.isEmpty && amountText.isEmpty && !description.isEmpty {
+                // Wrapped descriptions often occupy their own table row. An already
+                // priced item owns the following description-only continuation.
+                if !result.items.isEmpty && pendingName.isEmpty && !result.items[result.items.count - 1].amount.isEmpty {
+                    result.items[result.items.count - 1].name += " " + description
+                } else {
+                    pendingName = [pendingName, description].filter { !$0.isEmpty }.joined(separator: " ")
+                }
+                continue
+            }
+            if value == "0.00" && previousZeroWithUnitPrice && !hasUnitPrice && !description.isEmpty && pendingName.isEmpty && !result.items.isEmpty {
+                result.items[result.items.count - 1].name += " " + description
+                previousZeroWithUnitPrice = false
+                continue
+            }
+            if !pendingName.isEmpty && !description.isEmpty {
+                result.items.append(ScannedReceipt.Item(name: pendingName, amount: ""))
+                pendingName = ""
+            }
+            let name = [pendingName, description].filter { !$0.isEmpty }.joined(separator: " ")
+            pendingName = ""
+            // Retain ambiguous incomplete rows for explicit review.
+            var item = ScannedReceipt.Item(name: name, amount: value)
+            if let q = quantityColumn, let raw = ordered.first(where: { $0.columns == (q...q) })?.text,
+               raw.range(of: #"^\d+(?:[.]\d+)?$"#, options: .regularExpression) != nil { item.quantity = raw }
+            if let u = unitPriceColumn, u != a, let raw = ordered.first(where: { $0.columns == (u...u) })?.text { item.unitPrice = amount(raw) ?? "" }
+            result.items.append(item)
+            previousZeroWithUnitPrice = value == "0.00" && hasUnitPrice
+        }
+        if !pendingName.isEmpty { result.items.append(ScannedReceipt.Item(name: pendingName, amount: "")) }
+        return result
+    }
+}
+
+struct ReceiptOCR {
+    // Use the plain-text pass only to restore a missing label when every row
+    // already lines up with the table's Amount column in the same order.
+    static func recoverNames(_ table: [ScannedReceipt.Item], from text: [ScannedReceipt.Item]) -> [ScannedReceipt.Item] {
+        guard table.count == text.count, !table.isEmpty else { return table }
+        for index in table.indices {
+            guard table[index].amount == text[index].amount,
+                  !text[index].name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return table }
+            if !table[index].name.isEmpty && ReceiptGrid.normalized(table[index].name) != ReceiptGrid.normalized(text[index].name) {
+                return table
+            }
+        }
+        return table.indices.map { index in
+            var item = table[index]
+            if item.name.isEmpty { item.name = text[index].name }
+            return item
+        }
+    }
+    // Compare complete passes; never stitch purchases from different passes together.
+    static func quality(_ receipt: ScannedReceipt) -> Int {
+        guard !receipt.items.isEmpty else { return 0 }
+        let values = receipt.items.compactMap { item -> Int? in
+            guard !item.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  !item.amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            return try? optionalMoney(item.amount)
+        }
+        guard values.count == receipt.items.count else { return 1 }
+        guard let base = try? toCents(receipt.subtotal), values.reduce(0, +) == base else { return 2 }
+        do {
+            let tax = try optionalMoney(receipt.tax) ?? 0, service = try optionalMoney(receipt.service) ?? 0
+            let discount = try optionalMoney(receipt.discount) ?? 0
+            let raw = receipt.rounding.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rounding = (try optionalMoney(raw.hasPrefix("-") ? String(raw.dropFirst()) : raw) ?? 0) * (raw.hasPrefix("-") ? -1 : 1)
+            let calculated = try ReceiptCalculation.total(subtotal: base, tax: tax, service: service, discount: discount) + rounding
+            return calculated == (try toCents(receipt.total)) ? 4 : 3
+        } catch { return 3 }
+    }
+    private static func enhanced(_ data: Data) -> Data? {
+        guard let image = CIImage(data: data, options: [.applyOrientationProperty: true]),
+              image.extent.width * image.extent.height <= 60_000_000 else { return nil }
+        let adjusted = image.applyingFilter("CIColorControls", parameters: [kCIInputSaturationKey: 0, kCIInputContrastKey: 1.15])
+            .applyingFilter("CISharpenLuminance", parameters: [kCIInputSharpnessKey: 0.3])
+        return CIContext().jpegRepresentation(of: adjusted, colorSpace: CGColorSpaceCreateDeviceRGB(), options: [:])
+    }
+    static func scan(_ data: Data) async throws -> ScannedReceipt {
+        var best: ScannedReceipt?
+        if #available(iOS 26.0, *) {
+            do { best = try await structured(data) }
+            catch is CancellationError { throw CancellationError() }
+            catch { }
+            // Faded printing may respond differently to contrast enhancement.
+            if best == nil || quality(best!) < 4 {
+                try Task.checkCancellation()
+                if let image = await Task.detached(priority: .userInitiated, operation: { enhanced(data) }).value {
+                    do {
+                        let retry = try await structured(image)
+                        if best == nil || quality(retry) > quality(best!) { best = retry }
+                    } catch is CancellationError { throw CancellationError() }
+                    catch { }
+                }
+            }
+        }
+        if best == nil || quality(best!) < 4 {
+            do {
+                let transcript = try await read(data)
+                var text = ScannedReceipt.parse(transcript)
+                if quality(text) == 4 {
+                    text.scanNotice = tr("商品与总额已核对，请对照照片确认名称和日期。", "Items and totals balance. Check names and date against the photo.", "Item dan jumlah sepadan. Semak nama dan tarikh dengan foto.")
+                    best = text
+                } else if best == nil || quality(text) > quality(best!) {
+                    // Show uncertain items for correction, never treat a partial
+                    // text pass as an automatically verified receipt.
+                    text.scanNotice = tr("识别不完整，请对照照片修正漏项和金额。", "Reading is incomplete. Check missing items and amounts against the photo.", "Bacaan tidak lengkap. Semak item dan amaun pada foto.")
+                    best = text
+                }
+            } catch is CancellationError { throw CancellationError() }
+            catch { if best == nil { throw error } }
+        }
+        guard var receipt = best else { throw LedgerError.invalid("No receipt found") }
+        if quality(receipt) < 4 && receipt.scanNotice.isEmpty {
+            receipt.scanNotice = tr("识别金额尚未对齐，请对照照片核对漏项、税费和总额。", "Amounts do not reconcile yet. Check missing items, charges and total against the photo.", "Amaun belum sepadan. Semak item, caj dan jumlah pada foto.")
+        }
+        return receipt
+    }
+    @available(iOS 26.0, *)
+    private static func structured(_ data: Data) async throws -> ScannedReceipt {
+        let observations = try await RecognizeDocumentsRequest().perform(on: data)
+        guard let document = observations.first?.document else { throw LedgerError.invalid("No receipt found") }
+        let text = document.text.transcript
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw LedgerError.invalid("No receipt found") }
+        var receipt = ScannedReceipt.parse(text)
+        let textItems = receipt.items
+        receipt.items = []
+        var candidates: [ReceiptGrid.Result] = []
+        var summaries: [String] = []
+        for table in document.tables {
+            let rows = table.rows.enumerated().map { index, row in
+                row.filter { $0.rowRange.lowerBound == index }.map {
+                    ReceiptGrid.Cell(text: $0.content.text.transcript, columns: $0.columnRange)
+                }
+            }
+            let candidate = ReceiptGrid.parse(rows)
+            summaries += candidate.summaries
+            if candidate.foundColumns { candidates.append(candidate) }
+        }
+        let totals = ScannedReceipt.parse(summaries.joined(separator: "\n"))
+        if !totals.subtotal.isEmpty { receipt.subtotal = totals.subtotal }
+        if !totals.tax.isEmpty { receipt.tax = totals.tax }
+        if !totals.service.isEmpty { receipt.service = totals.service }
+        if !totals.discount.isEmpty { receipt.discount = totals.discount }
+        if !totals.rounding.isEmpty { receipt.rounding = totals.rounding }
+        if !totals.total.isEmpty { receipt.total = totals.total }
+        // A second table may contain payment details. Select an item table only
+        // when it is the sole candidate or uniquely balances the receipt.
+        if candidates.count == 1 {
+            receipt.items = recoverNames(candidates[0].items, from: textItems)
+        } else if candidates.count > 1 {
+            let matches = candidates.map { recoverNames($0.items, from: textItems) }
+                .filter { rows in
+                    guard let subtotal = try? toCents(receipt.subtotal), !rows.isEmpty else { return false }
+                    let cents = rows.compactMap { row -> Int? in
+                        guard !row.name.isEmpty, !row.amount.isEmpty else { return nil }
+                        return try? toCents(row.amount)
+                    }
+                    return cents.count == rows.count && cents.reduce(0, +) == subtotal
+                }
+            if matches.count == 1 { receipt.items = matches[0] }
+        }
+        if receipt.items.isEmpty {
+            receipt.scanNotice = tr("没有可靠配对 Description 与 Amount，请重拍或补充商品。", "Description and Amount could not be matched reliably. Retake or add items.", "Description dan Amount tidak dapat dipadankan dengan pasti. Ambil semula atau tambah item.")
+        } else if receipt.items.contains(where: { $0.name.isEmpty || $0.amount.isEmpty }) {
+            receipt.scanNotice = tr("部分商品的名称或金额不清楚，已留空，请对照照片补上。", "Some names or amounts are unclear and left blank. Fill them from the photo.", "Sesetengah nama atau amaun tidak jelas dan dibiarkan kosong. Isi berdasarkan foto.")
+        }
+        return receipt
+    }
+
+    static func read(_ data: Data) async throws -> String {
+        try await Task.detached(priority: .userInitiated) {
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            try VNImageRequestHandler(data: data).perform([request])
+            let observations = request.results ?? []
+            let heights = observations.map { $0.boundingBox.height }.sorted()
+            let tolerance: CGFloat = heights.isEmpty ? 0.005 : max(0.002, heights[heights.count / 2] * 0.55)
+            // Correct the overall tilt before matching names to their amount column.
+            let slopes: [CGFloat] = observations.compactMap { observation in
+                guard let candidate = observation.topCandidates(1).first,
+                      let box = try? candidate.boundingBox(for: candidate.string.startIndex..<candidate.string.endIndex),
+                      box.topRight.x - box.topLeft.x > 0.08 else { return nil }
+                return (box.topRight.y - box.topLeft.y) / (box.topRight.x - box.topLeft.x)
+            }.sorted()
+            let slope: CGFloat = slopes.isEmpty ? 0 : slopes[slopes.count / 2]
+            let blocks = observations.compactMap { observation -> (CGFloat, CGFloat, String)? in
+                guard let text = observation.topCandidates(1).first?.string else { return nil }
+                let box = observation.boundingBox
+                return (box.midY - slope * box.midX, box.minX, text)
+            }.sorted { $0.0 == $1.0 ? $0.1 < $1.1 : $0.0 > $1.0 }
+            var rows: [[(CGFloat, CGFloat, String)]] = []
+            for block in blocks {
+                if let last = rows.indices.last, abs(rows[last][0].0 - block.0) < tolerance { rows[last].append(block) }
+                else { rows.append([block]) }
+            }
+            return rows.map { $0.sorted { $0.1 < $1.1 }.map { $0.2 }.joined(separator: "  ") }.joined(separator: "\n")
+        }.value
+    }
+}
+
+struct ReceiptCamera: UIViewControllerRepresentable {
+    let receive: (Result<Data?, Error>) -> Void
+    func makeCoordinator() -> Coordinator { Coordinator(receive: receive) }
+    func makeUIViewController(context: Context) -> VNDocumentCameraViewController {
+        let controller = VNDocumentCameraViewController()
+        controller.delegate = context.coordinator
+        return controller
+    }
+    func updateUIViewController(_ uiViewController: VNDocumentCameraViewController, context: Context) {}
+    final class Coordinator: NSObject, VNDocumentCameraViewControllerDelegate {
+        let receive: (Result<Data?, Error>) -> Void
+        init(receive: @escaping (Result<Data?, Error>) -> Void) { self.receive = receive }
+        func documentCameraViewControllerDidCancel(_ controller: VNDocumentCameraViewController) { receive(.success(nil)) }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFailWithError error: Error) { receive(.failure(error)) }
+        func documentCameraViewController(_ controller: VNDocumentCameraViewController, didFinishWith scan: VNDocumentCameraScan) {
+            guard scan.pageCount == 1 else {
+                receive(.failure(reviewError("一次请扫描一张收据，避免把不同付款合在一起。", "Scan one receipt at a time so separate payments are not combined.", "Imbas satu resit pada satu masa supaya bayaran tidak bercampur.")))
+                return
+            }
+            let image = scan.imageOfPage(at: 0)
+            guard let data = image.jpegData(compressionQuality: 0.96) else {
+                receive(.failure(LedgerError.invalid("Unable to read receipt image"))); return
+            }
+            receive(.success(data))
+        }
+    }
+}
+
+/// Strictly typed cloud draft. Never saves or posts an expense.
+struct GeminiReceiptDraft: Decodable {
+    var merchantAddress: String? = nil
+    var merchantPhone: String? = nil
+    struct Line: Decodable { let name: String; let amount: String }
+    let merchant: String
+    let date: String
+    let currency: String
+    let subtotal: String
+    let tax: String
+    let service: String
+    let discount: String
+    let rounding: String
+    let total: String
+    let items: [Line]
+
+    func reviewedDraft() throws -> ScannedReceipt {
+        guard (merchantAddress?.count ?? 0) <= 1000, (merchantPhone?.count ?? 0) <= 80 else { throw CloudFailure.invalidResponse }
+        guard currency == "MYR", merchant.count <= 200, items.count <= 200 else { throw CloudFailure.invalidResponse }
+        for amount in [subtotal, tax, service, discount, total] + items.map(\.amount) {
+            guard amount.isEmpty || (amount.range(of: #"\A[0-9]{1,8}\.[0-9]{2}\z"#, options: .regularExpression) != nil && (try? toCents(amount)) != nil) else { throw CloudFailure.invalidResponse }
+        }
+        guard rounding.isEmpty || rounding.range(of: #"\A-?[0-9]{1,8}\.[0-9]{2}\z"#, options: .regularExpression) != nil,
+              items.allSatisfy({ !$0.name.isEmpty && $0.name.count <= 200 }),
+              date.isEmpty || date.range(of: #"\A[0-9]{4}-[0-9]{2}-[0-9]{2}\z"#, options: .regularExpression) != nil else { throw CloudFailure.invalidResponse }
+        var value = ScannedReceipt()
+        value.merchantAddress = merchantAddress ?? ""; value.merchantPhone = merchantPhone ?? ""
+        value.merchant = merchant; value.date = date.isEmpty ? nil : ScannedReceipt.receiptDate(date)
+        value.subtotal = subtotal; value.tax = tax; value.service = service
+        value.discount = discount; value.rounding = rounding; value.total = total
+        value.items = items.map { ScannedReceipt.Item(name: $0.name, amount: $0.amount) }
+        value.scanNotice = tr("Gemini 识别结果：请对照原图核对商品、日期与总额，确认后才会保存。", "Gemini draft: check items, date and total against the photo before saving.", "Draf Gemini: semak item, tarikh dan jumlah dengan foto sebelum menyimpan.")
+        return value
+    }
+}
+
+struct ReceiptScanView: View {
+    @State private var merchantAddress = ""
+    @State private var merchantPhone = ""
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.accessibilityReduceMotion) private var guideReduceMotion
+    var guideSection: Int? = nil
+    @EnvironmentObject var model: LedgerModel
+    @State private var photo: PhotosPickerItem?
+    @State private var processedPhoto: PhotosPickerItem?
+    @State private var camera = false
+    @State private var busy = false
+    @State private var scanRequest = UUID()
+    @State private var cameraRecognition: Task<Void, Never>?
+    @State private var merchant = ""
+    @State private var subtotal = ""
+    @State private var tax = ""
+    @State private var service = ""
+    @State private var discount = ""
+    @State private var rounding = ""
+    @State private var printedTotal = ""
+    @State private var items: [ScannedReceipt.Item] = []
+    @State private var friends: [ReceiptPerson] = []
+    @State private var myID = UUID()
+    @State private var includeMe = true
+    @State private var byItem = true
+    @State private var date = Date()
+    @State private var dateMissing = false
+    @State private var existingID = ""
+    @State private var separateReceiptPayment = false
+    @State private var error: String?
+    @State private var reviewed = false
+    @State private var scanNotice = ""
+    @State private var hasReceipt = false
+    @State private var receiptImage: UIImage?
+    @State private var comparingItem: ScannedReceipt.Item?
+    @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
+    @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
+    private var useGemini: Bool { aiProvider == "gemini" && receiptAI }
+    @State private var category = "其他"
+
+    @State private var itemizeCategories = false
+    @State private var manualItemCategories = Set<UUID>()
+    private var savesCategories: Bool { itemizeCategories && existingID.isEmpty }
+    private func classifiedItems() throws -> [ExpenseItem] {
+        let costs = try costs()
+        guard try items.reduce(0, { try $0 + toCents($1.amount) }) == costs.base else {
+            throw reviewError("商品合计必须等于收据小计。", "Item totals must match the receipt subtotal.", "Jumlah item mesti sama dengan subjumlah resit.")
+        }
+        return try ReceiptSplit.classifiedItems(items, total: costs.total, people: people, myID: myID, byItem: byItem)
+    }
+
+    private var people: [ReceiptPerson] {
+        (includeMe ? [ReceiptPerson(id: myID, name: tr("我", "Me", "Saya"))] : []) + friends
+    }
+    private func costs() throws -> (base: Int, total: Int) {
+        let base = try toCents(subtotal)
+        let t = try optionalMoney(tax) ?? 0, fee = try optionalMoney(service) ?? 0
+        let off = try optionalMoney(discount) ?? 0
+        let text = rounding.trimmingCharacters(in: .whitespaces)
+        let adjustment = (try optionalMoney(text.hasPrefix("-") ? String(text.dropFirst()) : text) ?? 0) * (text.hasPrefix("-") ? -1 : 1)
+        let total = try ReceiptCalculation.total(subtotal: base, tax: t, service: fee, discount: off) + adjustment
+        guard total > 0, total <= 10_000_000_000 else { throw LedgerError.invalid("Invalid receipt total") }
+        return (base, total)
+    }
+    private func breakdown() throws -> (food: [Int], totals: [Int]) {
+        let amounts = try costs()
+        guard try toCents(printedTotal) == amounts.total else {
+            throw reviewError("小计加税费、减折扣及加舍入后，与实付总额不一致，请核对。", "Subtotal, charges, discount and rounding do not match the paid total.", "Subjumlah, caj, diskaun dan pembundaran tidak sepadan dengan jumlah akhir.")
+        }
+        guard !people.isEmpty, friends.count <= 20,
+              friends.allSatisfy({ !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+              Set(friends.map { friendKey($0.name) }).count == friends.count else {
+            throw reviewError("请填写朋友姓名，姓名不能重复。", "Enter a unique name for each friend.", "Isi nama unik untuk setiap rakan.")
+        }
+        let food: [Int]
+        if byItem { food = try ReceiptSplit.food(items: items, people: people.map(\.id), subtotal: amounts.base) }
+        else { food = try ReceiptSplit.allocate(amounts.base, weights: Array(repeating: 1, count: people.count)) }
+        let weights = byItem ? food : Array(repeating: 1, count: people.count)
+        if savesCategories {
+            let classified = try classifiedItems()
+            let totals = people.map { person in classified.reduce(0) { $0 + (person.id == myID ? $1.personalGross : $1.friendGross(person.name)) } }
+            return (food, totals)
+        }
+        return (food, try ReceiptSplit.allocate(amounts.total, weights: weights))
+    }
+    private var matching: [Expense] {
+        guard let total = try? toCents(printedTotal) else { return [] }
+        return model.ledger.expenses.filter {
+            $0.cents == total && $0.foreign == nil && $0.shares.isEmpty && $0.refunded == 0 &&
+            $0.paidByFriend == nil && !model.ledger.hasActiveSettlement(expenseID: $0.id) &&
+            Calendar.current.isDate($0.date, inSameDayAs: date)
+        }.sorted { $0.date > $1.date }
+    }
+    private func amountRow(_ title: String, _ value: Binding<String>, signed: Bool = false) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text("RM").foregroundStyle(.secondary)
+            TextField("0.00", text: value).keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
+                .multilineTextAlignment(.trailing).frame(minWidth: 75, maxWidth: 130)
+                .accessibilityLabel(title)
+        }
+    }
+    private var captureSection: some View {
+        Section {
+            AIProviderPicker(feature: .receipt).disabled(busy)
+            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+            if useGemini {
+                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat.")).font(.caption).foregroundStyle(.secondary)
+            }
+            Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                .disabled(!VNDocumentCameraViewController.isSupported || busy)
+            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
+            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja.")).font(.caption).foregroundStyle(.secondary)
+            if busy { ProgressView(tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…")) }
+            if let receiptImage {
+                DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
+                    Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
+                }
+            }
+        }
+    }
+    private var reviewSection: some View {
+        Section(tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
+            LabeledContent(tr("商家", "Merchant", "Peniaga")) {
+                TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing).guideTarget("receipt.merchant")
+            }
+            TextField(tr("店铺地址（核对分店）", "Store address (verify branch)", "Alamat kedai (semak cawangan)"), text: $merchantAddress, axis: .vertical)
+            TextField(tr("店铺电话", "Store phone", "Telefon kedai"), text: $merchantPhone)
+            DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date).guideTarget("receipt.date")
+            if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(.orange) }
+            amountRow(tr("商品小计", "Items subtotal", "Subjumlah item"), $subtotal)
+            amountRow(tr("税费（SST / GST）", "Tax (SST / GST)", "Cukai (SST / GST)"), $tax)
+            amountRow(tr("服务费", "Service charge", "Caj perkhidmatan"), $service)
+            DisclosureGroup(tr("折扣与舍入", "Discount & rounding", "Diskaun & pembundaran")) {
+                amountRow(tr("折扣", "Discount", "Diskaun"), $discount)
+                amountRow(tr("舍入调整（可为负数）", "Rounding (+ / −)", "Pembundaran (+ / −)"), $rounding, signed: true)
+            }
+            amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal).guideTarget("receipt.total")
+            Text(tr("金额均为 RM；请对照照片核对。", "All amounts are in RM. Check against your photo.", "Semua amaun dalam RM. Semak dengan foto.")).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+    private var peopleSection: some View {
+        Section(tr("2. 谁参与分账？", "2. Who is sharing?", "2. Siapa berkongsi?")) {
+            Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
+                .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
+            ForEach($friends) { $friend in
+                HStack {
+                    TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $friend.name)
+                    Button(role: .destructive) {
+                        for i in items.indices { items[i].people.remove(friend.id) }
+                        friends.removeAll { $0.id == friend.id }
+                    } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                        .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                }
+            }
+            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20).guideTarget("receipt.people")
+            Picker(tr("怎样分账", "Split method", "Cara bahagi"), selection: $byItem) {
+                Text(tr("按项目分账", "By items", "Ikut item")).tag(true)
+                Text(tr("全部均分", "Split equally", "Sama rata")).tag(false)
+            }.pickerStyle(.segmented)
+        }
+    }
+    private func itemRow(_ item: Binding<ScannedReceipt.Item>) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 10) {
+                TextField(tr("项目名称", "Item name", "Nama item"), text: item.name, axis: .vertical)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityLabel(tr("商品名称", "Item name", "Nama item"))
+                Text("RM").foregroundStyle(.secondary)
+                TextField("0.00", text: item.amount).keyboardType(.decimalPad)
+                    .multilineTextAlignment(.trailing).frame(width: 72)
+                    .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
+                Button(role: .destructive) { items.removeAll { $0.id == item.wrappedValue.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                    .accessibilityLabel(tr("删除商品", "Remove item", "Buang item"))
+            }
+            DisclosureGroup(tr("数量与单价（可选）", "Quantity & unit price (optional)", "Kuantiti & harga seunit (pilihan)")) {
+                HStack {
+                    TextField(tr("数量", "Quantity", "Kuantiti"), text: item.quantity).keyboardType(.decimalPad)
+                    Text("× RM").foregroundStyle(.secondary)
+                    TextField(tr("单价", "Unit price", "Harga seunit"), text: item.unitPrice).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                }
+                Text(tr("分账按这项金额计算；有折扣时请以收据金额为准。", "Splits use the line total, including any item discount.", "Pembahagian menggunakan jumlah item termasuk diskaun.")).font(.caption).foregroundStyle(.secondary)
+            }
+            if receiptImage != nil {
+                Button { comparingItem = item.wrappedValue } label: {
+                    Label(tr("对照原收据", "Compare with receipt", "Banding dengan resit"), systemImage: "viewfinder")
+                }.font(.caption).buttonStyle(.borderless)
+            }
+            if item.wrappedValue.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.wrappedValue.amount.isEmpty {
+                Text(tr("请对照照片补上名称或金额", "Check the photo for the missing name or amount", "Semak foto untuk nama atau amaun yang tiada"))
+                    .font(.caption).foregroundStyle(.orange)
+            }
+            if let index = items.firstIndex(where: { $0.id == item.wrappedValue.id }), index > 0,
+               (item.wrappedValue.amount.isEmpty || ((try? toCents(item.wrappedValue.amount)) == 0 && (try? toCents(items[index - 1].amount)) == 0)) {
+                Button(tr("与上一项合并名称", "Join name with previous item", "Gabung nama dengan item sebelumnya")) {
+                    let continuation = items[index].name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !continuation.isEmpty {
+                        items[index - 1].name = [items[index - 1].name, continuation].filter { !$0.isEmpty }.joined(separator: " ")
+                        items.remove(at: index)
+                    }
+                }.font(.caption).buttonStyle(.borderless)
+            }
+            if byItem {
+                Menu {
+                    ForEach(people) { person in
+                        Button {
+                            if item.wrappedValue.people.contains(person.id) { item.wrappedValue.people.remove(person.id) }
+                            else { item.wrappedValue.people.insert(person.id) }
+                        } label: {
+                            Label(person.name.isEmpty ? tr("请先填写姓名", "Enter name first", "Isi nama dahulu") : person.name,
+                                  systemImage: item.wrappedValue.people.contains(person.id) ? "checkmark.circle.fill" : "circle")
+                        }.disabled(person.name.isEmpty)
+                    }
+                    Button(tr("大家共享", "Everyone shares", "Semua berkongsi")) { item.wrappedValue.people = Set(people.map(\.id)) }
+                } label: {
+                    let selected = people.filter { item.wrappedValue.people.contains($0.id) }.map(\.name).joined(separator: "、")
+                    Label(selected.isEmpty ? tr("这项费用由谁承担？", "Who pays for this?", "Siapa membayar item ini?") : selected, systemImage: "person.2")
+                }
+            }
+        }.padding(.vertical, 4)
+    }
+    private var itemsSection: some View {
+        Section(tr("3. 项目明细", "3. Items", "3. Butiran item")) {
+            if existingID.isEmpty {
+                Toggle(tr("按物品保存分类", "Save categories by item", "Simpan kategori mengikut item"), isOn: $itemizeCategories)
+                if savesCategories {
+                    AICategorySettings()
+                    Text(tr("支持最多 100 项；税费、折扣及舍入分摊到各项，按物品归属统计个人消费。原价保留在收据明细。", "Up to 100 items. Charges, discounts and rounding are allocated to lines; personal spending follows ownership. Printed prices remain in receipt details.", "Sehingga 100 item. Caj, diskaun dan pembundaran diagihkan kepada item; belanja peribadi mengikut pemilikan. Harga asal kekal dalam butiran resit."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            if !scanNotice.isEmpty { Text(scanNotice).font(.caption).foregroundStyle(.orange) }
+            if let receiptImage {
+                DisclosureGroup(tr("对照收据照片", "Compare receipt photo", "Banding foto resit")) {
+                    Image(uiImage: receiptImage).resizable().scaledToFit()
+                }
+            }
+            ForEach($items) { item in
+                itemRow(item).guideTarget("receipt.item\(items.firstIndex(where: { $0.id == item.wrappedValue.id }) ?? 0)")
+                if savesCategories {
+                    AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
+                    Picker(tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
+                        manualItemCategories.insert(item.wrappedValue.id); item.wrappedValue.category = $0
+                    })) {
+                        ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                    }
+                }
+            }
+            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }.guideTarget("receipt.items")
+            if !items.isEmpty {
+                let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
+                LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: money(sum))
+                if let base = try? toCents(subtotal), base != sum {
+                    Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + money(base - sum)).foregroundStyle(.orange).font(.caption)
+                }
+            }
+            if byItem { Text(tr("共享项目可选择多人；所选的人均分这项费用。", "Select several people for a shared item; they split its cost equally.", "Pilih beberapa orang untuk berkongsi kos item sama rata.")).font(.caption).foregroundStyle(.secondary) }
+        }
+    }
+    private var resultSection: some View {
+        Section(tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
+            if let result = try? breakdown() {
+                ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack { Text(person.name).font(.headline); Spacer(); AnimatedMoney(cents: result.totals[index]).font(.title3.bold()) }
+                        if byItem {
+                            ForEach(items.filter { $0.people.contains(person.id) }) { item in
+                                HStack(alignment: .top) {
+                                    Text(item.name).fixedSize(horizontal: false, vertical: true)
+                                    Spacer()
+                                    Text(money(itemShare(item, person: person.id))).monospacedDigit()
+                                }.font(.subheadline)
+                            }
+                        } else { Text(tr("全部商品均分", "All items split equally", "Semua item dibahagi sama rata")).font(.subheadline) }
+                        Divider()
+                        LabeledContent(tr("项目金额", "Items amount", "Amaun item"), value: money(result.food[index]))
+                        LabeledContent(tr("税费、折扣及舍入", "Charges, discount & rounding", "Caj, diskaun & pembundaran"), value: money(result.totals[index] - result.food[index]))
+                            .foregroundStyle(.secondary)
+                    }.padding(14).background(IslandTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+                }
+                ShareLink(item: splitSummary(result)) {
+                    Label(tr("分享分账明细", "Share split details", "Kongsi butiran pembahagian"), systemImage: "square.and.arrow.up")
+                }.disabled(!reviewed)
+
+                Text(tr("税费、服务费、折扣和舍入按各自的项目金额比例分摊；全部均分时平均分摊，尾数自动补齐。", "Charges, discounts and rounding follow each person's item amount, or are shared equally when splitting equally; cents are balanced automatically.", "Caj, diskaun dan pembundaran mengikut amaun item setiap orang, atau dibahagi sama rata jika dipilih; baki sen diseimbangkan.")).font(.caption).foregroundStyle(.secondary)
+            } else {
+                Text(validationMessage).font(.caption).foregroundStyle(.orange)
+            }
+            if !matching.isEmpty || !existingID.isEmpty {
+                if existingID.isEmpty, matching.count == 1, let match = matching.first {
+                    Button(tr("补充到已有付款", "Attach to existing payment", "Lampir pada bayaran sedia ada")) { existingID = match.id }
+                    Text(match.displayName + " · " + money(match.cents)).font(.caption).foregroundStyle(.secondary)
+                }
+                Picker(tr("保存到", "Save to", "Simpan ke"), selection: $existingID) {
+                    Text(tr("新增账目", "New expense", "Belanja baharu")).tag("")
+                    ForEach(matching) { entry in Text(entry.displayName + " · " + dateLabel(entry.date)).tag(entry.id) }
+                }
+                Text(tr("这笔付款已入账？选原账目，避免重复。", "Already recorded? Choose the original payment to avoid duplicates.", "Sudah direkod? Pilih bayaran asal supaya tidak berganda.")).font(.caption)
+                if existingID.isEmpty {
+                    Toggle(tr("这是另一笔付款", "This is a separate payment", "Ini bayaran berasingan"), isOn: $separateReceiptPayment)
+                }
+            }
+            if existingID.isEmpty && !savesCategories {
+                Picker(tr("分类", "Category", "Kategori"), selection: $category) {
+                    ForEach(model.ledger.categoryNames, id: \.self) { item in
+                        model.ledger.categoryChoice(item).tag(item)
+                    }
+                }.accessibilityIdentifier("receipt.category")
+            }
+            Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
+            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!reviewed || busy || (try? breakdown()) == nil || (existingID.isEmpty && !matching.isEmpty && !separateReceiptPayment))
+        }
+    }
+    private func itemShare(_ item: ScannedReceipt.Item, person: UUID) -> Int {
+        let owners = people.filter { item.people.contains($0.id) }
+        guard let index = owners.firstIndex(where: { $0.id == person }),
+              let cents = try? optionalMoney(item.amount), cents > 0,
+              let parts = try? ReceiptSplit.allocate(cents, weights: Array(repeating: 1, count: owners.count)) else { return 0 }
+        return parts[index]
+    }
+    private func splitSummary(_ result: (food: [Int], totals: [Int])) -> String {
+        var lines = [merchant, dateLabel(date), tr("实付总额：", "Paid total: ", "Jumlah akhir: ") + printedTotal + " MYR"]
+        for (index, person) in people.enumerated() {
+            lines.append("\n" + person.name + " · " + money(result.totals[index]))
+            if byItem {
+                for item in items where item.people.contains(person.id) {
+                    lines.append(item.name + " · " + money(itemShare(item, person: person.id)))
+                }
+            } else { lines.append(tr("全部商品均分", "All items split equally", "Semua item dibahagi sama rata")) }
+            lines.append(tr("项目金额：", "Items amount: ", "Amaun item: ") + money(result.food[index]))
+            lines.append(tr("税费、折扣及舍入：", "Charges, discount & rounding: ", "Caj, diskaun & pembundaran: ") + money(result.totals[index] - result.food[index]))
+        }
+        return lines.joined(separator: "\n")
+    }
+    private var validationMessage: String {
+        do { _ = try breakdown(); return "" } catch { return error.localizedDescription }
+    }
+    private var reviewKey: String {
+        let fields = [merchant, category, subtotal, tax, service, discount, rounding, printedTotal, existingID, String(date.timeIntervalSince1970), String(includeMe), String(byItem), String(savesCategories)]
+        let rows = items.map { $0.id.uuidString + $0.name + $0.amount + $0.quantity + $0.unitPrice + $0.category + $0.people.map(\.uuidString).sorted().joined(separator: ",") }
+        return (fields + rows + friends.map { $0.id.uuidString + $0.name }).joined(separator: "|")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        ScrollViewReader { proxy in
+        Form {
+            Section { PageIntroduction(title: tr("一张收据，分得清楚", "One receipt. Clear shares.", "Satu resit, bahagian jelas."), subtitle: tr("聚餐、购物或其他消费，核对后按项目或人数分账。", "Meals, shopping or other expenses: review, then split by items or equally.", "Makanan, beli-belah atau belanja lain: semak, kemudian bahagi mengikut item atau sama rata.")) }
+                .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+            captureSection.id(0)
+            if hasReceipt {
+                reviewSection.id(1)
+                peopleSection.id(2)
+                itemsSection.id(3)
+                resultSection.id(4)
+            }
+        }.yuejiListSurface().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
+            .sheet(item: $comparingItem) { item in
+                if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item).ledgerFeedback(modal: true) }
+            }
+            .onChange(of: reviewKey) { _, _ in reviewed = false; separateReceiptPayment = false }
+            .disabled(model.isWorking("receipt-save"))
+            .overlay { if model.isWorking("receipt-save") { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
+            .sheet(isPresented: $camera) {
+                ReceiptCamera { result in
+                    camera = false
+                    switch result {
+                    case .success(let data): if let data {
+                        photo = nil; processedPhoto = nil
+                        cameraRecognition?.cancel()
+                        cameraRecognition = Task { _ = await recognize(data) }
+                    }
+                    case .failure(let failure): error = failure.localizedDescription
+                    }
+                }.ledgerFeedback(modal: true)
+            }
+            .task(id: photo) {
+                guard !model.isPreview, let item = photo, processedPhoto != item else { return }
+                do {
+                    if let data = try await item.loadTransferable(type: Data.self) {
+                        try Task.checkCancellation()
+                        if await recognize(data), !Task.isCancelled, photo == item { processedPhoto = item }
+                    }
+                } catch is CancellationError { return }
+                catch { if !Task.isCancelled { self.error = error.localizedDescription } }
+            }
+            .onDisappear {
+                cameraRecognition?.cancel()
+                scanRequest = UUID(); busy = false
+            }
+            .alert(tr("收据", "Receipt", "Resit"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+            .task(id: guideSection) {
+                guard model.isPreview, let section = guideSection else { return }
+                if section > 0 {
+                    let amy = ReceiptPerson(name: "Amy")
+                    merchant = "Lunch Cafe"; subtotal = "40.00"; tax = "2.64"; service = "4.00"
+                    discount = "0.00"; rounding = "0.00"; printedTotal = "46.64"
+                    friends = [amy]
+                    items = [ScannedReceipt.Item(name: "Chicken rice", amount: "25.00", people: [myID]),
+                             ScannedReceipt.Item(name: "Noodles", amount: "15.00", people: [amy.id])]
+                    hasReceipt = true
+                }
+                do { try await Task.sleep(for: .milliseconds(section == 2 ? 400 : 200)) } catch { return }
+                withAnimation(guideReduceMotion ? nil : .easeInOut(duration: 0.8)) {
+                    proxy.scrollTo(section, anchor: .top)
+                }
+            }
+        }
+
+    }
+    @discardableResult @MainActor private func recognize(_ data: Data) async -> Bool {
+        let request = UUID(); scanRequest = request
+        let selectedProvider = aiProvider, selectedAI = receiptAI
+        let store = LocalStore.shared
+        busy = true; reviewed = false
+        defer { if scanRequest == request { busy = false } }
+        do {
+            guard data.count < 25_000_000 else { throw LedgerError.invalid("Image too large") }
+            let receipt: ScannedReceipt
+            if selectedProvider == "gemini" && selectedAI {
+                guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
+                let scale = min(1, 2000 / max(image.size.width, image.size.height))
+                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+                let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+                let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                    UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
+                    image.draw(in: CGRect(origin: .zero, size: size))
+                }
+                guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
+                let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
+                receipt = try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
+            } else {
+                var local = try await ReceiptOCR.scan(data)
+                if selectedAI {
+                    do {
+                        let text = try await ReceiptOCR.read(data)
+                        local = try await YueJiAI.receipt(text: text)
+                    } catch is CancellationError { throw CancellationError() }
+                    catch {
+                        local.scanNotice = tr("Apple 本机 AI 未完成整理，已保留本机 OCR 结果。没有上传照片，请逐项核对。", "Apple on-device AI could not finish. Local OCR results are kept; no photo was uploaded. Review every field.", "AI Apple tidak selesai. Hasil OCR setempat dikekalkan; foto tidak dimuat naik. Semak semua medan.") + "\n" + local.scanNotice
+                    }
+                }
+                receipt = local
+            }
+            guard !Task.isCancelled, scanRequest == request,
+                  store.isActive, aiProvider == selectedProvider, receiptAI == selectedAI else { return false }
+            scanNotice = receipt.scanNotice
+            merchantAddress = receipt.merchantAddress; merchantPhone = receipt.merchantPhone
+            merchant = receipt.merchant; category = "其他"; subtotal = receipt.subtotal; tax = receipt.tax
+            service = receipt.service; discount = receipt.discount; rounding = receipt.rounding
+            printedTotal = receipt.total; items = receipt.items; date = receipt.date ?? Date()
+            dateMissing = receipt.date == nil; existingID = ""; separateReceiptPayment = false; hasReceipt = true; receiptImage = UIImage(data: data)
+            return true
+        } catch is CancellationError { return false }
+        catch { if !Task.isCancelled, scanRequest == request { self.error = error.localizedDescription }; return false }
+    }
+    private func save() {
+        do {
+            let result = try breakdown(), total = try toCents(printedTotal)
+            guard !existingID.isEmpty || matching.isEmpty || separateReceiptPayment else { throw LedgerError.invalid("Review the matching payment first") }
+            guard !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw LedgerError.invalid("Enter merchant") }
+            let shares = people.enumerated().compactMap { index, person -> Share? in
+                guard person.id != myID, result.totals[index] > 0 else { return nil }
+                return Share(name: person.name.trimmingCharacters(in: .whitespacesAndNewlines), cents: result.totals[index])
+            }
+            var details = items.map { item -> String in
+                let owners = byItem ? people.filter { item.people.contains($0.id) } : people
+                return item.name + " · RM " + item.amount + " → " + owners.map(\.name).joined(separator: ", ")
+            }
+            details.append("Subtotal RM \(subtotal); tax RM \(tax.isEmpty ? "0.00" : tax); service RM \(service.isEmpty ? "0.00" : service); discount RM \(discount.isEmpty ? "0.00" : discount); rounding RM \(rounding.isEmpty ? "0.00" : rounding)")
+            for (i, person) in people.enumerated() { details.append(person.name + ": " + money(result.totals[i])) }
+            let summary = details.joined(separator: "\n") + "\n\n" + splitSummary(result)
+            guard summary.count <= 20_000 else { throw reviewError("收据明细过长，请缩短商品或朋友名称。", "Receipt details are too long. Shorten item or friend names.", "Butiran resit terlalu panjang. Pendekkan nama item atau rakan.") }
+            let previous: Expense?
+            if !existingID.isEmpty {
+                guard let original = matching.first(where: { $0.id == existingID }) else { throw LedgerError.invalid("Re-select the original payment") }
+                previous = original
+            } else { previous = nil }
+            let recordedDate = date
+            var newExpense = Expense(merchant: merchant, cents: total, date: recordedDate, category: category, source: "Receipt", shares: shares, receiptSummary: summary)
+            newExpense.receiptMerchantAddress = merchantAddress.isEmpty ? nil : merchantAddress
+            newExpense.receiptMerchantPhone = merchantPhone.isEmpty ? nil : merchantPhone
+            if !merchantAddress.isEmpty { newExpense.place = ExpensePlace(name: merchant, address: merchantAddress) }
+            if savesCategories {
+                newExpense.items = try classifiedItems()
+                newExpense = try newExpense.applyingItemOwnership()
+                try newExpense.validateItems(allowedCategories: model.ledger.categoryNames)
+            }
+            let savedExpense = newExpense
+            model.perform(key: "receipt-save", action: { ledger in
+                if let previous {
+                    guard let i = ledger.expenses.firstIndex(where: { $0.id == previous.id }), ledger.expenses[i] == previous else { throw LedgerError.invalid("Record changed. Reopen it.") }
+                    ledger.expenses[i].shares = shares; ledger.expenses[i].receiptSummary = summary; ledger.expenses[i].date = recordedDate
+                    ledger.expenses[i].receiptMerchantAddress = savedExpense.receiptMerchantAddress
+                    ledger.expenses[i].receiptMerchantPhone = savedExpense.receiptMerchantPhone
+                    if ledger.expenses[i].place == nil { ledger.expenses[i].place = savedExpense.place }
+                } else { ledger.expenses.append(savedExpense) }
+            }, completion: { _ in
+                model.showSaved(); hasReceipt = false; photo = nil; receiptImage = nil; items = []; existingID = ""; reviewed = false
+            }, failure: { self.error = $0.localizedDescription })
+        } catch { self.error = error.localizedDescription }
+    }
+}
+
+private struct ReceiptComparisonView: View {
+    @Environment(\.locale) private var uiLocale
+    let image: UIImage
+    let item: ScannedReceipt.Item
+    @Environment(\.dismiss) private var dismiss
+    @State private var region: UIImage?
+    @State private var searching = true
+    @State private var zoom: CGFloat = 1
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            ScrollView([.horizontal, .vertical]) {
+                VStack(alignment: .leading, spacing: 18) {
+                    Text(item.name.isEmpty ? tr("待核对商品", "Item to review", "Item untuk disemak") : item.name).font(.headline)
+                    Text(tr("这项金额：RM ", "Line total: RM ", "Jumlah item: RM ") + item.amount)
+                    if searching { ProgressView() }
+                    if let region {
+                        Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.caption)
+                        Image(uiImage: region).resizable().scaledToFit()
+                    } else if !searching {
+                        Text(tr("未能可靠定位，请对照下方完整收据。", "Could not locate a unique match. Check the full receipt below.", "Tiada padanan unik. Semak resit penuh di bawah.")).font(.caption).foregroundStyle(.secondary)
+                    }
+                    Slider(value: $zoom, in: 1...3) { Text(tr("放大照片", "Zoom photo", "Zum foto")) }
+                    Image(uiImage: image).resizable().scaledToFit().frame(width: 320 * zoom)
+                }.frame(width: 320 * zoom, alignment: .leading).padding(20)
+            }
+            .yuejiPageSurface().yuejiSheetSurface()
+            .navigationTitle(tr("对照收据", "Compare receipt", "Banding resit")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() } } }
+            .task {
+                let renderer = UIGraphicsImageRenderer(size: image.size)
+                let normalized = renderer.image { _ in image.draw(in: CGRect(origin: .zero, size: image.size)) }
+                guard let cg = normalized.cgImage else { searching = false; return }
+                let name = item.name
+                let crop = await Task.detached(priority: .userInitiated) { () -> CGImage? in
+                    let request = VNRecognizeTextRequest()
+                    request.recognitionLevel = .accurate
+                    guard !name.isEmpty, (try? VNImageRequestHandler(cgImage: cg).perform([request])) != nil else { return nil }
+                    let key = ReceiptGrid.normalized(name)
+                    let matches = (request.results ?? []).filter {
+                        guard let text = $0.topCandidates(1).first?.string else { return false }
+                        let value = ReceiptGrid.normalized(text)
+                        return key.count >= 4 && (value.contains(key) || (value.count >= 6 && key.hasPrefix(value)))
+                    }
+                    guard matches.count == 1, let box = matches.first?.boundingBox else { return nil }
+                    let top = max(0, 1 - box.maxY - box.height)
+                    let bottom = min(1, 1 - box.minY + box.height * 2)
+                    return cg.cropping(to: CGRect(x: 0, y: top * Double(cg.height), width: Double(cg.width), height: (bottom - top) * Double(cg.height)).integral)
+                }.value
+                guard !Task.isCancelled else { return }
+                region = crop.map { UIImage(cgImage: $0) }; searching = false
+            }
+        }
+    }
+}

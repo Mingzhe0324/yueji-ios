@@ -31,8 +31,9 @@ jobs:
           from pathlib import Path
           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
-          assert (version,build)==('1.68.0','98'), 'Wrong source version; expected 1.68.0 build 98'
-          source=Path('YueJi/FeatureViews.swift').read_text()
+          assert (version,build)==('1.69.0','99'), 'Wrong source version; expected 1.69.0 build 99'
+          # Views live in several files; the check only needs them somewhere in the app.
+          source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
               assert 'struct '+name in source, 'Missing feature: '+name
           with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('label='+version+'-build'+build+'\n')
@@ -156,6 +157,7 @@ jobs:
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiOutgoing.wav
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@2x.png
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@3x.png
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/PlugIns/YueJiWidgets.appex/Info.plist
           mkdir -p package/Payload
           cp -R build-device/Build/Products/Release-iphoneos/YueJi.app package/Payload/
           cd package

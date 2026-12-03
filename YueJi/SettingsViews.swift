@@ -1,0 +1,265 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+struct LedgerDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.json] }
+    var data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct SettingsView: View {
+    @Environment(\.locale) private var uiLocale
+    @State private var showingUsageGuide = false
+    var guideDestination: String? = nil
+    @EnvironmentObject var model: LedgerModel
+    @AppStorage("appLanguage") private var language = "system"
+    @AppStorage("appAppearance") private var appearance = "system"
+    @AppStorage("playfulAnimations") private var playful = true
+    @AppStorage("daylightBackgrounds") private var daylight = true
+    @AppStorage("animationSounds") private var sounds = true
+    @AppStorage("feedbackHaptics") private var haptics = true
+    @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
+    @AppStorage(AutoBackupKeys.lastError) private var autoBackupError = ""
+    @State private var exporting = false
+    @State private var document: LedgerDocument?
+    @State private var restorePreview: RestorePreview?
+    @State private var backups: [URL] = []
+    @State private var backupBusy = false
+    @State private var backupTask: Task<Void, Never>?
+    @State private var backupRequest = UUID()
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            if guideDestination == "appearance" { appearancePage }
+            else if guideDestination == "categories" { categoriesPage }
+            else if guideDestination == "backup" { backupPage }
+            else if guideDestination == "about" { aboutPage }
+            else {
+            List {
+                Section {
+                    AccountSettingsCard()
+                    NavigationLink { AccountSecurityView() } label: {
+                        Label(tr("账号安全", "Account security", "Keselamatan akaun"), systemImage: "lock.shield")
+                    }.accessibilityIdentifier("settings.accountSecurity")
+                }
+                Section {
+                    NavigationLink { AIFeaturesSettingsView() } label: {
+                        Label(tr("AI 功能", "AI features", "Ciri AI"), systemImage: "sparkles")
+                    }
+                }
+
+                Section {
+                    NavigationLink { appearancePage } label: {
+                        SimpleSettingsRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), subtitle: tr("让月记更适合你", "Make YueJi feel like yours", "Sesuaikan YueJi untuk anda"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender)
+                    }.guideTarget("settings.appearance")
+                    NavigationLink { NotificationSettingsView() } label: {
+                        SimpleSettingsRow(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), subtitle: tr("记账结果、每日提醒和预算", "Saved entries, daily reminders and budget", "Rekod, peringatan harian dan bajet"), symbol: "bell.fill", color: IslandPalette.pumpkin)
+                    }
+                } header: { Text(tr("使用习惯", "Your preferences", "Pilihan anda")) }
+                Section {
+                    NavigationLink { AutomationSetupView() } label: {
+                        SimpleSettingsRow(title: tr("自动记账", "Automatic recording", "Rekod automatik"), subtitle: "Apple Pay · TNG · Bank", symbol: "bolt.fill", color: IslandPalette.lagoon)
+                    }
+
+                    NavigationLink { categoriesPage } label: {
+                        SimpleSettingsRow(title: tr("消费分类", "Spending categories", "Kategori belanja"), subtitle: tr("整理每一笔消费", "Keep spending organized", "Susun setiap belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky)
+                    }
+                    NavigationLink { RatesView() } label: {
+                        SimpleSettingsRow(title: tr("外币记账", "Foreign currency", "Mata wang asing"), subtitle: tr("把外币消费换算成马币", "Convert spending to ringgit", "Tukar belanja kepada ringgit"), symbol: "globe", color: IslandPalette.mint)
+                    }
+                } header: { Text(tr("记账设置", "Recording", "Rekod")) }
+                Section {
+                    NavigationLink { backupPage } label: {
+                        SimpleSettingsRow(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), subtitle: backupSubtitle, symbol: "externaldrive.fill", color: IslandPalette.lavender)
+                    }.guideTarget("settings.backup")
+                    NavigationLink { aboutPage } label: {
+                        SimpleSettingsRow(title: tr("关于月记", "About YueJi", "Tentang YueJi"), subtitle: installedVersionLabel, symbol: "info.circle.fill", color: IslandPalette.pebble)
+                    }
+                    Button { showingUsageGuide = true } label: {
+                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint)
+                    }
+                } header: { Text(tr("备份与帮助", "Backups & help", "Sandaran & bantuan")) }
+            }.yuejiDashboardSurface().navigationTitle(tr("设置", "Settings", "Tetapan")).navigationBarTitleDisplayMode(.large)
+                .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "YueJi-\(monthKey(Date()))") { if case .failure(let e) = $0 { model.error = e.localizedDescription } }
+                .sheet(isPresented: $showingUsageGuide) { UsageGuideView().yuejiSheetSurface().ledgerFeedback(modal: true) }
+                .sheet(item: $restorePreview) { preview in
+                    RestorePreviewView(preview: preview) { loadBackups() }.ledgerFeedback(modal: true)
+                }
+            }
+        }
+    }
+    /// Whether a copy of the ledger is kept outside the app.
+    private var backupSubtitle: String {
+        if autoBackupFolder.isEmpty { return tr("自动备份未开启", "Automatic backup is off", "Sandaran automatik dimatikan") }
+        if !autoBackupError.isEmpty { return tr("自动备份需要处理", "Automatic backup needs attention", "Sandaran automatik perlu perhatian") }
+        return tr("自动备份到「\(autoBackupFolder)」", LocalizedPhrase("Backing up to \(autoBackupFolder)"), "Sandaran ke \(autoBackupFolder)")
+    }
+    private var appearancePage: some View {
+        Form {
+            Section {
+                    NavigationLink { AppLanguageSettings() } label: {
+                        LabeledContent(tr("语言", "Language", "Bahasa"), value: AppLanguage.options.first(where: { $0.id == AppLanguage.code })?.name ?? "English")
+                    }
+                    Picker(tr("外观", "Appearance", "Paparan"), selection: $appearance) {
+                        Text(tr("跟随系统", "System default", "Ikut sistem")).tag("system")
+                        Text(tr("浅色模式", "Light mode", "Mod cerah")).tag("light")
+                        Text(tr("深色模式", "Dark mode", "Mod gelap")).tag("dark")
+                    }
+
+            }
+            Section {
+                Toggle(tr("动画", "Animations", "Animasi"), isOn: $playful)
+                Toggle(tr("背景随时间变化", "Time-of-day backgrounds", "Latar mengikut waktu"), isOn: $daylight)
+                Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
+                Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
+            } header: {
+                Text(tr("动画与反馈", "Motion & feedback", "Gerakan & maklum balas"))
+            } footer: {
+                Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah."))
+            }
+        }.yuejiListSurface().navigationTitle(tr("外观与语言", "Appearance & language", "Paparan & bahasa"))
+    }
+    private var categoriesPage: some View {
+        List {
+            NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
+            NavigationLink(tr("记住商户分类", "Remember merchant categories", "Ingat kategori peniaga")) { MerchantRulesView() }
+        }.yuejiListSurface().navigationTitle(tr("消费分类", "Spending categories", "Kategori belanja"))
+    }
+    private var backupPage: some View {
+        Form {
+                BackupRecoverySection { loadBackups() }
+                AutoBackupSection()
+                Section(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat")) {
+                    Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang.")).font(.footnote)
+                    NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
+                    Button(tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap")) { exportBackup() }
+                    if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
+                        Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
+                            previewBackup(LocalStore.shared.recoveryFile)
+                        }
+                    }
+                    DisclosureGroup(tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu")) {
+                    ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
+                        Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
+                    } }
+                    }
+                }
+
+        }.yuejiListSurface().disabled(backupBusy)
+            .overlay { if backupBusy { ProgressView().accessibilityLabel(tr("正在处理备份", "Processing backup", "Memproses sandaran")).allowsHitTesting(false) } }
+            .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
+            .onDisappear { backupTask?.cancel(); backupRequest = UUID(); backupBusy = false }
+    }
+    private var aboutPage: some View {
+        List {
+            Text(installedVersionLabel)
+            Text(tr("如果通过 AltStore 安装，请按时刷新月记，以免无法打开或中断自动记账。", "If installed with AltStore, refresh YueJi on time to keep the app and automatic recording available.", "Jika dipasang melalui AltStore, segarkan YueJi tepat pada masanya supaya aplikasi dan rekod automatik terus tersedia."))
+        }.yuejiListSurface().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi"))
+    }
+    private func loadBackups() {
+        guard !model.isPreview else { return }
+        Task {
+            do { backups = try await LedgerRefreshWorker.shared.backups() }
+            catch { model.error = error.localizedDescription }
+        }
+    }
+    private func previewBackup(_ url: URL) {
+        guard !backupBusy, restorePreview == nil else { return }
+        let request = UUID(); backupRequest = request; backupBusy = true
+        backupTask = Task {
+            defer { if backupRequest == request { backupBusy = false } }
+            do {
+                let preview = try await LedgerRefreshWorker.shared.preview(url: url)
+                guard !Task.isCancelled, backupRequest == request else { return }
+                restorePreview = preview
+            } catch is CancellationError { return }
+            catch { if !Task.isCancelled, backupRequest == request { model.error = error.localizedDescription } }
+        }
+    }
+    private func exportBackup() {
+        guard !backupBusy else { return }
+        let request = UUID(); backupRequest = request; backupBusy = true
+        backupTask = Task {
+            defer { if backupRequest == request { backupBusy = false } }
+            do {
+                let data = try await LedgerRefreshWorker.shared.exportBackup()
+                guard !Task.isCancelled, backupRequest == request else { return }
+                document = LedgerDocument(data: data); exporting = true
+            } catch is CancellationError { return }
+            catch { if !Task.isCancelled, backupRequest == request { model.error = error.localizedDescription } }
+        }
+    }
+    private func backupTitle(_ url: URL) -> String { guard let s = url.lastPathComponent.split(separator: "-").first, let ms = Double(s) else { return url.lastPathComponent }; return dateLabel(Date(timeIntervalSince1970: ms / 1000), time: true) }
+}
+
+struct ShortcutHelpView: View {
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        ShortcutSetupGuide(provider: .applePay)
+    }
+}
+
+private var installedVersionLabel: String {
+    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
+    return "YueJi · \(version ?? "-") (\(build ?? "-"))"
+}
+
+struct CSVDocument: FileDocument {
+    static var readableContentTypes: [UTType] { [.commaSeparatedText] }
+    var data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
+}
+
+struct SimpleSettingsRow: View {
+    @Environment(\.locale) private var uiLocale
+    let title: String
+    let subtitle: String
+    let symbol: String
+    let color: Color
+    var body: some View {
+        let _ = uiLocale.identifier
+        HStack(spacing: 14) {
+            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }.padding(.vertical, 6)
+    }
+}
+
+struct AutomationSetupView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        let _ = uiLocale.identifier
+        List {
+            Section(tr("日常自动处理", "Everyday automation", "Automasi harian")) {
+                NavigationLink { LedgerReviewQueue() } label: {
+                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
+                }
+                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsView() }
+            }
+            IncomeAutoAllocationSection()
+            Section {
+                NavigationLink { ShortcutHelpView() } label: {
+                    SimpleSettingsRow(title: "Apple Pay", subtitle: tr("付款后记录消费", "Record after payment", "Rekod selepas bayaran"), symbol: "creditcard.fill", color: IslandPalette.sky)
+                }.guideTarget("automation.apple")
+                NavigationLink { TNGInboxView() } label: {
+                    SimpleSettingsRow(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), subtitle: tr("设置付款记录，确认收到的交易", "Set up recording and review transactions", "Sediakan rekod dan semak transaksi"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
+                }.guideTarget("automation.tng")
+            } footer: { Text(tr("跟着说明在「快捷指令」设置一次。之后收到的付款资料会交给月记处理。", "Follow the steps in Shortcuts once. Payment details it receives can then be sent to YueJi.", "Ikut langkah dalam Pintasan sekali. Butiran bayaran yang diterima kemudian boleh dihantar ke YueJi.")) }
+            Section {
+                NavigationLink(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")) { AutomationStatusView() }
+            }
+        }.yuejiListSurface().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
+    }
+}

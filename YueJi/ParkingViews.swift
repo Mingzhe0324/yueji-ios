@@ -86,6 +86,8 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
     func configure(scope: String?) {
         guard scope != store?.scope else { return }
         stopMonitoring()
+        // Signed out: no account's timer may stay on the Lock Screen. A new account's load() syncs its own.
+        if scope == nil { ParkingLiveActivity.endAll() }
         store = scope.map { ParkingStore.shared(scope: $0) }
         do { try store?.load() } catch { message = error.localizedDescription; enabled = false; return }
         enabled = store != nil && UserDefaults.standard.bool(forKey: key)
@@ -177,14 +179,26 @@ struct AutomaticParkingLifecycle: ViewModifier {
     @Environment(\.scenePhase) private var phase
     func body(content: Content) -> some View {
         content.onChange(of: account.researchHistoryScope, initial: true) { _, scope in AutomaticParking.shared.configure(scope: scope) }
-            .onChange(of: phase) { _, next in if next == .active { AutomaticParking.shared.resume() } }
+            .onChange(of: phase) { _, next in
+                guard next == .active else { return }
+                AutomaticParking.shared.resume()
+                // A timer detected in the background can only get its Live Activity in the foreground.
+                ParkingLiveActivity.refresh()
+            }
     }
 }
 
 private struct AutomaticParkingSettings: View {
     @ObservedObject private var automation = AutomaticParking.shared
+    @AppStorage(ParkingLiveActivity.enabledKey) private var liveActivity = true
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Toggle(tr("在锁定屏幕和灵动岛显示计时", "Show timer on Lock Screen", "Tunjuk pemasa pada Skrin Kunci"), isOn: $liveActivity)
+                .onChange(of: liveActivity) { _, _ in ParkingLiveActivity.refresh() }
+                .accessibilityIdentifier("parking.liveActivity")
+            Text(tr("计时开始后显示剩余付费时间或已停时长；结束后保留 15 分钟。", "Shows paid time left or time parked while the timer runs, and stays 15 minutes after it ends.", "Menunjukkan baki masa dibayar atau tempoh parkir semasa pemasa berjalan, dan kekal 15 minit selepas tamat."))
+                .font(.caption).foregroundStyle(.secondary)
+            Divider()
             Toggle(tr("自动记录停车时长", "Automatic parking timer", "Pemasa parkir automatik"), isOn: Binding(get: { automation.enabled }, set: { automation.setEnabled($0) }))
             if automation.enabled {
                 Text(automation.message).font(.caption).foregroundStyle(.secondary)
@@ -529,7 +543,10 @@ final class ParkingStore: ObservableObject {
         url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Parking").appendingPathComponent(hash + ".json")
     }
+    /// False until load() has read the session file once.
+    private(set) var loaded = false
     func load() throws {
+        defer { loaded = true; ParkingLiveActivity.sync(sessions, scope: scope) }
         rememberedPlates = UserDefaults.standard.stringArray(forKey: platesKey) ?? []
         if FileManager.default.fileExists(atPath: vehiclesURL.path) {
             vehicles = try JSONDecoder().decode([String: ParkingVehicle].self, from: Data(contentsOf: vehiclesURL))
@@ -575,6 +592,7 @@ final class ParkingStore: ObservableObject {
         // Opt-in background detection must be able to save while the screen is locked.
         try JSONEncoder().encode(updated).write(to: url, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         sessions = updated
+        ParkingLiveActivity.sync(updated, scope: scope)
     }
     func cancelReminder(_ session: ParkingSession) {
         let center = UNUserNotificationCenter.current()

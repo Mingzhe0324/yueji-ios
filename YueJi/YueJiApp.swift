@@ -295,6 +295,7 @@ struct RestoredLedgerFeedback {
         Task { await SubscriptionChangeNotifier.shared.check() }
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
+        Task { await WarrantyReminders.sync(fresh) }
     }
     func dismissNewTNG() {
         newTNGToken = UUID()

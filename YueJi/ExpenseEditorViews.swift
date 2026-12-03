@@ -1,0 +1,866 @@
+import SwiftUI
+import UniformTypeIdentifiers
+import UIKit
+
+struct ExpenseEditorSnapshot: Codable, Equatable {
+    var excludedFromBudget: Bool? = nil
+    var text: [String]
+    var flags: [Bool]
+    var date: Date
+    var items: [ExpenseItemDraft]
+    var people: [FriendDraft]
+    var place: ExpensePlace? = nil
+    var tripID: String? = nil
+    var bankAccountID: String? = nil
+}
+
+struct SavedExpenseDraft: Codable {
+    var version = 1
+    var base: Expense?
+    var seed: Expense?
+    var fields: ExpenseEditorSnapshot
+    var rateDate: Date
+    var rateSource: String
+    var updated = Date()
+    var supported: Bool { version == 1 && fields.text.count == 16 && fields.flags.count == 8 && fields.items.count <= 100 && fields.people.count <= 100 }
+}
+
+enum ExpenseDraftStorage {
+    static func key(_ id: String?) -> String { "expense-draft-v1." + (id ?? "new") }
+    static func read(_ id: String?, defaults: UserDefaults = .standard) -> SavedExpenseDraft? {
+        guard let data = defaults.data(forKey: key(id)), let draft = try? JSONDecoder().decode(SavedExpenseDraft.self, from: data), draft.supported else { return nil }
+        return draft
+    }
+    static func write(_ draft: SavedExpenseDraft, id: String?, defaults: UserDefaults = .standard) {
+        guard draft.supported, let data = try? JSONEncoder().encode(draft) else { return }
+        defaults.set(data, forKey: key(id))
+    }
+    static func remove(_ id: String?, defaults: UserDefaults = .standard) { defaults.removeObject(forKey: key(id)) }
+}
+
+extension View {
+    func editorDismissal(hasChanges: Bool, saving: Bool, confirming: Binding<Bool>, discard: @escaping () -> Void) -> some View {
+        self.background {
+                EditorDismissObserver(blocked: hasChanges || saving, allowsConfirmation: hasChanges && !saving, confirming: confirming.wrappedValue) {
+                    if hasChanges && !saving && !confirming.wrappedValue { confirming.wrappedValue = true }
+                }.frame(width: 0, height: 0)
+            }
+            // A confirmationDialog can become a popover that omits its cancel
+            // button. An alert keeps both choices visible in every size class.
+            .alert(tr("放弃未保存的修改？", "Discard changes?", "Buang perubahan?"), isPresented: confirming) {
+                Button(tr("放弃修改", "Discard changes", "Buang perubahan"), role: .destructive, action: discard)
+                Button(tr("继续编辑", "Keep editing", "Terus edit"), role: .cancel) {}
+            } message: {
+                Text(tr("修改尚未保存。继续编辑可保留当前填写的内容。", "Your changes have not been saved. Keep editing to retain your input.", "Perubahan belum disimpan. Teruskan mengedit untuk mengekalkan input."))
+            }
+    }
+}
+
+/// Observe the system sheet's rejected swipe instead of adding a competing drag
+/// gesture to the Form. Forward dismissal callbacks so SwiftUI retains ownership
+/// of presentation bindings, and restore its delegate when the observer leaves.
+private struct EditorDismissObserver: UIViewControllerRepresentable {
+    var blocked: Bool
+    var allowsConfirmation: Bool
+    var confirming: Bool
+    var attempted: () -> Void
+    func makeUIViewController(context: Context) -> Controller { Controller() }
+    func updateUIViewController(_ controller: Controller, context: Context) {
+        controller.blocked = blocked
+        controller.allowsConfirmation = allowsConfirmation
+        controller.updateConfirmation(confirming)
+        controller.attempted = attempted
+        controller.install()
+        DispatchQueue.main.async { [weak controller] in controller?.install() }
+    }
+    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.uninstall() }
+
+    final class Controller: UIViewController, UIAdaptivePresentationControllerDelegate {
+        // Navigation destinations live inside the same presented sheet. Their
+        // observers must not replace the root editor's dirty-state callback.
+        // A separately presented child sheet has its own presentation controller.
+        private static let owners = NSMapTable<UIPresentationController, Controller>(
+            keyOptions: .weakMemory, valueOptions: .weakMemory)
+        var blocked = false
+        var allowsConfirmation = false
+        var attempted: (() -> Void)?
+        private weak var observed: UIPresentationController?
+        private weak var previous: (any UIAdaptivePresentationControllerDelegate)?
+        private var previousModalInPresentation = false
+        private var removed = false
+        private var attemptPending = false
+        private var confirmationVisible = false
+        func updateConfirmation(_ visible: Bool) {
+            // Keep one rejected drag latched until its confirmation is closed.
+            // UIKit can report multiple attempts during the same long gesture.
+            if confirmationVisible && !visible { attemptPending = false }
+            confirmationVisible = visible
+        }
+        override func loadView() { view = UIView(); view.isUserInteractionEnabled = false }
+        override func viewDidAppear(_ animated: Bool) { super.viewDidAppear(animated); install() }
+        override func didMove(toParent parent: UIViewController?) { super.didMove(toParent: parent); if parent != nil { install() } }
+        override func viewDidLayoutSubviews() { super.viewDidLayoutSubviews(); install() }
+        func install() {
+            guard !removed else { return }
+            var ancestor: UIViewController? = self
+            while let candidate = ancestor {
+                // Contained navigation controllers can report their ancestor's
+                // presenter. Install only on the actual presented controller.
+                if let presenter = candidate.presentingViewController,
+                   presenter.presentedViewController === candidate,
+                   let presentation = candidate.presentationController,
+                   presentation.presentedViewController === candidate {
+                    if let owner = Self.owners.object(forKey: presentation), owner !== self {
+                        return
+                    }
+                    if observed !== presentation {
+                        restore()
+                        observed = presentation
+                        Self.owners.setObject(self, forKey: presentation)
+                        previous = presentation.delegate
+                        previousModalInPresentation = candidate.isModalInPresentation
+                        #if DEBUG
+                        print("Editor dismissal observer attached to presented sheet")
+                        #endif
+                    } else if presentation.delegate !== self {
+                        previous = presentation.delegate
+                    }
+                    // This observer owns both the dismissal restriction and its
+                    // attempted-dismiss callback. A simultaneous SwiftUI
+                    // interactiveDismissDisabled modifier can replace the delegate.
+                    candidate.isModalInPresentation = blocked
+                    presentation.delegate = self
+                    return
+                }
+                ancestor = candidate.parent
+            }
+        }
+        func uninstall() {
+            removed = true
+            restore()
+            attempted = nil
+        }
+        private func restore() {
+            if let observed, Self.owners.object(forKey: observed) === self {
+                Self.owners.removeObject(forKey: observed)
+            }
+            if let observed, observed.delegate === self {
+                observed.delegate = previous
+                observed.presentedViewController.isModalInPresentation = previousModalInPresentation
+            }
+            observed = nil
+            previous = nil
+        }
+        func presentationControllerShouldDismiss(_ presentationController: UIPresentationController) -> Bool { !blocked }
+        func presentationControllerDidAttemptToDismiss(_ presentationController: UIPresentationController) {
+            guard !removed, allowsConfirmation, !attemptPending, !confirmationVisible else { return }
+            attemptPending = true
+            #if DEBUG
+            print("Editor dismissal observer received attempted dismissal")
+            #endif
+            let show: () -> Void = { [weak self] in
+                guard let self, !self.removed, self.attemptPending, !self.confirmationVisible else { return }
+                guard self.allowsConfirmation else { self.attemptPending = false; return }
+                self.attempted?()
+            }
+            // Present after the cancelled sheet transition settles, so the
+            // alert's cancel action is not competing with the sheet rollback.
+            if let transition = presentationController.presentedViewController.transitionCoordinator,
+               transition.animate(alongsideTransition: nil, completion: { _ in
+                   DispatchQueue.main.async(execute: show)
+               }) { return }
+            DispatchQueue.main.async(execute: show)
+        }
+        func presentationControllerWillDismiss(_ presentationController: UIPresentationController) {
+            previous?.presentationControllerWillDismiss?(presentationController)
+        }
+        func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
+            previous?.presentationControllerDidDismiss?(presentationController)
+        }
+    }
+}
+
+struct FriendDraft: Codable, Identifiable, Equatable {
+    var id: String; var name: String; var amount: String; var repayments: [Repayment]
+    init(_ s: Share = Share(name: "", cents: 0)) { id = s.id; name = s.name; amount = Currency.input(s.cents, "MYR"); repayments = s.repayments }
+}
+
+struct ExpenseEditor: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    let original: Expense?
+    var initialDate: Date = Date()
+    var initialDraft: Expense? = nil
+    var startsReimbursement = false
+    var pendingNotice: TNGNotice? = nil
+    var reviewDuplicates = false
+    @State private var screenshotAcknowledged = Set<String>()
+    private var screenshotImport: Bool { original == nil && (initialDraft?.source == "交易截图" || reviewDuplicates) }
+    private var draftStorageID: String? { pendingNotice.map { "notice-" + $0.id } ?? original?.id ?? (screenshotImport ? initialDraft?.id : nil) }
+    private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
+    var startWithSplit = false
+    var onSaved: (() -> Void)? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var foreignExpanded = false
+    @State private var moreDetails = false
+    @FocusState private var focusedField: ExpenseInputField?
+    @State private var draftSaveTask: Task<Void, Never>?
+    @State private var deleting: Expense?
+    @State private var name = ""
+    @State private var entryDescription = ""
+    @State private var excludedFromBudget = false
+    @State private var manualCategory = false
+    @State private var place: ExpensePlace?
+    @State private var bankAccountID: String?
+    @State private var tripID: String?
+    @StateObject private var placeLocator = ExpensePlaceLocator()
+    @State private var editingPlace = false
+    @State private var startedLocation = false
+    @State private var placeNotice: String?
+    @State private var reimbursementEnabled = false
+    @State private var reimbursementRecipient = ""
+    @State private var reimbursementAmount = ""
+    @State private var amount = ""
+    @State private var chargesEnabled = false
+    @State private var chargeSubtotal = ""
+    @State private var sstPercent = ""
+    @State private var servicePercent = ""
+    @State private var chargeRounding = ""
+    @State private var currency = "MYR"
+    @State private var rate = ""
+    @State private var rateDate = Date()
+    @State private var rateSource = "Manual"
+    @State private var date = Date()
+    @State private var category = "其他"
+    @State private var rememberCategory = true
+    @State private var itemDrafts: [ExpenseItemDraft] = []
+    @State private var splitting = false
+    @State private var entryType = "expense"
+    @State private var friendPays = false
+    @State private var payerName = ""
+    @State private var friendPaidMode = "equal"
+    @State private var friendShareText = ""
+    @State private var fuel = false
+    @State private var equal = true
+    @State private var includeMe = true
+    @State private var people = [FriendDraft()]
+    @State private var error: String?
+    @State private var initialized = false
+    @State private var saving = false
+    @State private var rateLoading = false
+    @State private var rateRequest = UUID()
+    @State private var rateNote = ""
+    @State private var initialSnapshot: ExpenseEditorSnapshot?
+    @State private var confirmingDiscard = false
+    @Environment(\.scenePhase) private var phase
+    @State private var recoverable: SavedExpenseDraft?
+    @State private var draftSeed: Expense?
+    @State private var resumedDraft = false
+    @State private var draftFinished = false
+    private var snapshot: ExpenseEditorSnapshot {
+        ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
+                              flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
+                              date: date, items: itemDrafts, people: people, place: place, tripID: tripID, bankAccountID: bankAccountID)
+    }
+    private var hasChanges: Bool { initialSnapshot.map { $0 != snapshot } ?? false }
+    private func requestClose() {
+        guard !saving else { return }
+        finishKeyboard()
+        if hasChanges { confirmingDiscard = true } else { dismiss() }
+    }
+    private func foreign() throws -> ForeignAmount? {
+        if currency == "MYR" { return nil }
+        let value = try parseRate(rate)
+        return ForeignAmount(currency: currency, minor: try Currency.parse(amount, code: currency), quote: RateQuote(value: value, date: rateDate, source: rateSource))
+    }
+    private func total() throws -> Int { if let fx = try foreign() { return try fx.myrCents() }; return try toCents(amount) }
+    private var chargesDraft: ExpenseCharges? {
+        guard chargesEnabled else { return nil }
+        return try? ExpenseCharges.draft(currency: currency, subtotal: chargeSubtotal, sst: sstPercent, service: servicePercent, rounding: chargeRounding)
+    }
+    private var suggestedTrips: [TravelBook] {
+        let calendar = Calendar.current
+        let day = calendar.startOfDay(for: date)
+        return model.ledger.trips.filter { trip in
+            day >= calendar.startOfDay(for: trip.start) && day <= calendar.startOfDay(for: trip.end)
+        }
+    }
+    @ViewBuilder private var suggestedTripSection: some View {
+                if original == nil && tripID == nil {
+                    let suggestions = suggestedTrips
+                    if !suggestions.isEmpty {
+                        Section(tr("可能属于这次旅行", "Possible travel book", "Mungkin buku perjalanan ini")) {
+                            ForEach(suggestions) { trip in
+                                Button(trip.name) { tripID = trip.id; moreDetails = true }
+                            }
+                        }
+                    }
+                }
+    }
+    private var itemBase: Int { chargesDraft.flatMap { try? $0.myrSubtotal(foreign: try? foreign()) } ?? ((try? total()) ?? 0) }
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            if original?.isLoan == true || initialDraft?.isLoan == true || (original == nil && initialDraft == nil && entryType == "loan") {
+                LendingEntryView(entryType: $entryType, initialDate: initialDate, original: original, seed: initialDraft, showsTypePicker: original == nil && initialDraft == nil,
+                                 onSaved: { finishDraft(); onSaved?() })
+            } else if original == nil && initialDraft == nil && entryType == "settlement" {
+                ManualSettlementEntryView(entryType: $entryType, initialDate: initialDate)
+            } else if original == nil && initialDraft == nil && entryType == "friendRefund" {
+                RefundFriendPaymentView(entryType: $entryType)
+            } else if original == nil && initialDraft == nil && entryType == "ownTransfer" {
+                Form {
+                    ManualEntryTypeSection(selection: $entryType)
+                    NavigationLink(EntryPurpose.ownTransfer.label) { BankTransferEditor() }
+                }.yuejiListSurface()
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+            } else if original == nil && initialDraft == nil && EntryPurpose.receiptTypes.contains(entryType) {
+                ManualReceiptEntryView(entryType: $entryType, initialDate: initialDate)
+            } else {
+            Form {
+                if let saved = recoverable {
+                    Section(tr("未保存的草稿", "Unsaved draft", "Draf belum disimpan")) {
+                        Text(dateLabel(saved.updated, time: true)).font(.caption).foregroundStyle(.secondary)
+                        if saved.base == original {
+                            Button(tr("继续填写", "Resume draft", "Sambung draf")) { restoreDraft(saved) }
+                                .accessibilityIdentifier("transaction.draft.resume")
+                        } else {
+                            Text(tr("原账目已更新，旧草稿不能覆盖新记录。", "This entry has changed; the old draft cannot overwrite it.", "Rekod telah berubah; draf lama tidak boleh menimpanya."))
+                        }
+                        Button(tr("放弃旧草稿", "Discard old draft", "Buang draf lama"), role: .destructive) {
+                            ExpenseDraftStorage.remove(draftStorageID); recoverable = nil
+                        }
+                    }
+                }
+                if original == nil && initialDraft == nil { ManualEntryTypeSection(selection: $entryType) }
+                paymentSection
+                merchantSection
+                Section {
+                    DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
+                        .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
+                }
+                suggestedTripSection
+                if tripID == nil {
+                    Section {
+                        Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
+                            .accessibilityIdentifier("transaction.excludeBudget")
+                    } footer: {
+                        if excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                    }
+                }
+                if screenshotImport {
+                    Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
+                        ForEach(model.ledger.expenses.filter { screenshotMatches.contains("expense:" + $0.id) }) { entry in
+                            NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
+                                Text(entry.displayName + " · " + money(entry.cents))
+                            }
+                        }
+                        ForEach(model.ledger.tngNotices.filter { screenshotMatches.contains("notice:" + $0.id) }) { notice in
+                            NavigationLink { TNGNoticeView(id: notice.id) } label: {
+                                Text((notice.party ?? notice.provider) + " · " + money(notice.cents ?? 0))
+                            }
+                        }
+                        if !screenshotMatches.isEmpty {
+                            Toggle(tr("已核对：这是另一笔付款，仍要新增", "Checked: this is a separate payment to add", "Disemak: ini bayaran berasingan untuk ditambah"), isOn: Binding(get: {
+                                screenshotMatches.isSubset(of: screenshotAcknowledged)
+                            }, set: { screenshotAcknowledged = $0 ? screenshotMatches : [] }))
+                        }
+                        Text(tr("已有记录请返回查看，不要再次保存；同日同金额只提示可能重复。", "For an existing payment, go back without saving. Same-day amounts indicate possible duplicates only.", "Untuk bayaran sedia ada, kembali tanpa menyimpan. Amaun hari sama hanya menunjukkan kemungkinan pendua.")).font(.caption)
+                    }
+                }
+                Section {
+                    Button {
+                        finishKeyboard()
+                        moreDetails.toggle()
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(tr("更多账目选项", "More entry options", "Pilihan rekod lanjut")).font(.headline)
+                                Text(tr("物品、分账、税费、地点与外币", "Items, splits, charges, location and currency", "Item, bahagian, caj, lokasi dan mata wang"))
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Image(systemName: moreDetails ? "chevron.up" : "chevron.down")
+                        }.padding(.vertical, 4)
+                    }.accessibilityIdentifier("transaction.moreOptions")
+                        .accessibilityValue(moreDetails ? tr("已展开", "Expanded", "Dikembangkan") : tr("已收起", "Collapsed", "Diringkaskan"))
+                }
+                if moreDetails {
+                chargeSection
+                payerSection
+                if !model.ledger.trips.isEmpty {
+                    Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
+                        Picker(tr("预算归属", "Budget", "Bajet"), selection: $tripID) {
+                            Text(tr("日常月预算", "Daily monthly budget", "Bajet bulanan harian")).tag(String?.none)
+                            ForEach(model.ledger.trips) { trip in Text(trip.name).tag(Optional(trip.id)) }
+                        }
+                        Text(tr("旅行只扣独立预算，个人总支出仍会保留。", "Travel uses its own budget and remains in total spending.", "Perjalanan menggunakan bajet sendiri dan kekal dalam jumlah belanja."))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                ExpensePlaceField(place: $place, locator: placeLocator, notice: placeNotice) {
+                    finishKeyboard(); editingPlace = true
+                }
+                ExpenseItemsFields(aiDisabled: saving || draftFinished || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false), items: $itemDrafts, totalCents: itemBase, defaultCategory: category, savedTransaction: original != nil, sharedFocus: $focusedField, friendNames: people.map(\.name), payer: friendPays ? payerName : nil, charges: chargesDraft, foreign: try? foreign())
+                currencySection.disabled(screenshotImport)
+                friendSplitSection
+                reimbursementSection
+                if let original {
+                    if model.ledger.hasActiveSettlement(expenseID: original.id) {
+                        Section {
+                            Text(tr("此账目已参与结算。修改原消费前需先撤销相关结算；新增退款可直接在退款记录中处理。", "This expense is settled. Undo its settlements before editing the original purchase; add new refunds directly in Refunds.", "Belanja ini telah diselesaikan. Batalkan penyelesaian sebelum mengedit pembelian asal; tambah bayaran balik baharu terus dalam Bayaran balik."))
+                            ForEach(model.ledger.settlements.filter { $0.active && $0.lines.contains { $0.expense.id == original.id && $0.applied != 0 } }) { record in
+                                NavigationLink(tr("查看结算", "View settlement", "Lihat penyelesaian")) { SettlementDetailView(id: record.id) }
+                            }
+                        }
+                    }
+                    Section { NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: original.id) } }
+                    if original.refunded > 0 { Text(tr("已有退款，金额、日期和分账已锁定。需修改时先撤销相关退款。", "Refunds exist. Amount, date and splits are locked. Undo refunds before changing these.", "Bayaran balik wujud. Amaun, tarikh dan pembahagian dikunci. Batalkan bayaran balik sebelum mengubahnya.")).font(.footnote).foregroundStyle(.secondary) }
+                }
+                if let summary = (original ?? initialDraft)?.receiptSummary {
+                    Section(tr("收据税费", "Receipt charges", "Caj resit")) {
+                        ReceiptDetailsDisclosure(summary: summary)
+                        ShareLink(item: summary) { Label(tr("分享明细", "Share details", "Kongsi butiran"), systemImage: "square.and.arrow.up") }
+                    }
+                }
+                }
+                if let original {
+                    Section {
+                        Button(role: .destructive) { deleting = original } label: {
+                            Label(tr("删除这笔账目", "Delete this entry", "Padam rekod ini"), systemImage: "trash")
+                                .frame(maxWidth: .infinity, alignment: .center)
+                        }
+                    }
+                }
+            }.yuejiListSurface().scrollDismissesKeyboard(.interactively)
+                .disabled(saving)
+                .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
+                .navigationTitle(original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
+                    EditorSaveLabel(saving: saving)
+                }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil) } }
+                .toolbar {
+                    ToolbarItemGroup(placement: .keyboard) {
+                        Spacer()
+                        Button(tr("完成", "Done", "Selesai")) { finishKeyboard() }
+                    }
+                }
+                .onAppear {
+                    let firstLoad = !initialized
+                    load()
+                    if firstLoad {
+                        moreDetails = startWithSplit || friendPays || splitting || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
+                    }
+                }
+                .onChange(of: snapshot) { _, _ in
+                    screenshotAcknowledged.removeAll()
+                    draftSaveTask?.cancel()
+                    draftSaveTask = Task { @MainActor in
+                        do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                        persistDraft()
+                    }
+                }
+                .onChange(of: phase) { _, value in
+                    if value != .active { draftSaveTask?.cancel(); persistDraft() }
+                }
+                .task(id: currency) {
+                    guard !model.isPreview else { return }
+                    let request = UUID(), code = currency, submittedRate = rate
+                    rateRequest = request
+                    guard original == nil, !resumedDraft, code != "MYR" else { rateLoading = false; return }
+                    rateLoading = true; defer { if rateRequest == request { rateLoading = false } }
+                    do {
+                        if let q = try await AutomaticRates.shared.refresh(code) {
+                            try Task.checkCancellation()
+                            guard !resumedDraft, currency == code, rateRequest == request else { return }
+                            if rate == submittedRate { rate = q.text; rateDate = q.date; rateSource = q.source }
+                            rateNote = q.source + " · " + dateLabel(q.date)
+                        }
+                    } catch {
+                        if !Task.isCancelled { rateNote = tr("更新失败，已保留现有汇率，请核对日期。", "Refresh failed. Review the existing rate and date.", "Kemas kini gagal. Semak kadar dan tarikh sedia ada.") }
+                    }
+                }
+                .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button(tr("重试", "Retry", "Cuba lagi")) { beginSave() }; Button(tr("继续编辑", "Keep editing", "Terus edit"), role: .cancel) {} } message: { Text(error ?? "") }
+            }
+        }.ledgerFeedback(modal: true)
+            .onChange(of: entryType) { _, type in
+                guard original == nil, initialDraft == nil else { return }
+                if type == "friendPaid" { friendPays = true; friendPaidMode = "mine"; moreDetails = true }
+                else if type == "expense" { friendPays = false }
+            }
+            .task(id: initialized && recoverable == nil) {
+                guard initialized, recoverable == nil, !startedLocation, original == nil,
+                      !resumedDraft, !model.isPreview else { return }
+                guard abs(date.timeIntervalSinceNow) < 300 else {
+                    placeNotice = tr("补记账目不会使用当前位置，请按需选择消费地点。", "Past entries do not use your current location. Choose a place if needed.", "Rekod lama tidak menggunakan lokasi semasa. Pilih tempat jika perlu.")
+                    return
+                }
+                startedLocation = true
+                if place == nil { placeLocator.start(automatic: true) }
+            }
+            .onDisappear { draftSaveTask?.cancel(); persistDraft(); placeLocator.cancel() }
+            .onChange(of: place) { _, value in
+                if value != placeLocator.result { placeLocator.cancel() }
+            }
+            .onChange(of: placeLocator.result) { _, value in
+                guard let value, !editingPlace, !saving, !draftFinished else { return }
+                guard original != nil || value.belongsToRecordingTime(date) else { return }
+                placeNotice = nil
+                // Automatic metadata alone must not make an untouched form dirty.
+                if value.capturedAt != nil { initialSnapshot?.place = value }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { place = value }
+            }
+            .onChange(of: date) { _, value in
+                guard initialized, original == nil else { return }
+                if abs(value.timeIntervalSinceNow) > 300 { placeLocator.cancel() }
+                if let place, !place.belongsToRecordingTime(value) {
+                    self.place = nil; initialSnapshot?.place = nil
+                    placeNotice = tr("日期已改变，已移除当前自动定位，避免记错消费地点。可手动选择地点。", "Date changed. The automatic location was removed; you can select the purchase location.", "Tarikh berubah. Lokasi automatik dibuang; anda boleh memilih lokasi belanja.")
+                }
+            }
+            .sheet(isPresented: $editingPlace) {
+                ExpensePlaceMapSheet(initial: place, merchantHint: name, transactionDate: date,
+                    receiptAddress: original?.receiptMerchantAddress ?? "", receiptPhone: original?.receiptMerchantPhone ?? "") { value in
+                    placeNotice = nil
+                    var chosen = value
+                    chosen.capturedAt = nil // An explicit map choice is not an automatic recording-time guess.
+                    chosen.userConfirmed = chosen.userConfirmed == true || chosen.applePlaceID != nil
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { place = chosen }
+                }
+            }
+            .editorDismissal(hasChanges: hasChanges, saving: saving, confirming: $confirmingDiscard, discard: {
+                finishDraft(); dismiss()
+            })
+    }
+    private func persistDraft() {
+        guard initialized, !model.isPreview, !draftFinished, recoverable == nil else { return }
+        guard hasChanges else { ExpenseDraftStorage.remove(draftStorageID); return }
+        ExpenseDraftStorage.write(SavedExpenseDraft(base: original, seed: draftSeed,
+            fields: snapshot, rateDate: rateDate, rateSource: rateSource), id: draftStorageID)
+    }
+    private func finishDraft() {
+        draftSaveTask?.cancel()
+        draftFinished = true
+        if !model.isPreview { ExpenseDraftStorage.remove(draftStorageID) }
+    }
+    private func restoreDraft(_ draft: SavedExpenseDraft) {
+        place = draft.fields.place
+        tripID = draft.fields.tripID
+        bankAccountID = draft.fields.bankAccountID
+        guard draft.supported, draft.base == original else { return }
+        let t = draft.fields.text, f = draft.fields.flags
+        excludedFromBudget = draft.fields.excludedFromBudget == true
+        name = t[0]; entryDescription = t[1]; amount = t[2]; currency = t[3]; rate = t[4]
+        category = t[5]; entryType = t[6]; payerName = t[7]; friendPaidMode = t[8]; friendShareText = t[9]
+        reimbursementRecipient = t[10]; reimbursementAmount = t[11]; chargeSubtotal = t[12]
+        sstPercent = t[13]; servicePercent = t[14]; chargeRounding = t[15]
+        rememberCategory = f[0]; splitting = f[1]; friendPays = f[2]; fuel = f[3]; equal = f[4]
+        includeMe = f[5]; reimbursementEnabled = f[6]; chargesEnabled = f[7]
+        date = draft.fields.date; itemDrafts = draft.fields.items; people = draft.fields.people
+        rateDate = draft.rateDate; rateSource = draft.rateSource; foreignExpanded = currency != "MYR"
+        draftSeed = draft.seed; resumedDraft = true; recoverable = nil
+    }
+    private var paymentSection: some View {
+        Section(tr("实际付款", "Payment", "Bayaran")) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(currency).font(.headline).foregroundStyle(.secondary)
+                TextField("0.00", text: $amount)
+                    .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
+                    .accessibilityIdentifier("transaction.amount")
+                    .font(.system(.largeTitle, weight: .semibold))
+                    .monospacedDigit().padding(.vertical, 12)
+                    .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
+            }
+            if !friendPays { BankAccountPicker(selection: $bankAccountID) }
+            if currency != "MYR", let converted = try? total() {
+                LabeledContent(tr("折合 MYR", "Equivalent in MYR", "Nilai dalam MYR"), value: money(converted))
+                    .font(.subheadline)
+            }
+        }.disabled((original?.refunded ?? 0) > 0)
+    }
+    private var reimbursementSection: some View {
+        ReimbursementDraftFields(enabled: $reimbursementEnabled, recipient: $reimbursementRecipient,
+                                 amount: $reimbursementAmount,
+                                 canRemove: (original?.reimbursement?.receipts.isEmpty ?? true), friendPaid: friendPays,
+                                 sharedFocus: $focusedField)
+    }
+    private var chargeSection: some View {
+        ExpenseChargeFields(enabled: $chargesEnabled, subtotal: $chargeSubtotal, sst: $sstPercent, service: $servicePercent, rounding: $chargeRounding,
+                            currency: currency, actualMinor: try? Currency.parse(amount, code: currency), applyTotal: { minor in
+                                amount = Currency.input(minor, currency)
+                                focusedField = nil
+                            }, sharedFocus: $focusedField)
+            .disabled((original?.chargeEditsLocked ?? false) || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
+            .onChange(of: chargesEnabled) { _, enabled in
+                if enabled, original == nil, initialDraft == nil, chargeSubtotal.isEmpty { chargeSubtotal = amount }
+            }
+    }
+    private var payerSection: some View {
+        Section {
+            Picker(tr("付款人", "Payer", "Pembayar"), selection: $friendPays) {
+                Text(tr("我付款", "Paid by me", "Dibayar oleh saya")).tag(false)
+                Text(tr("朋友付款", "Paid by a friend", "Dibayar oleh rakan")).tag(true)
+            }.disabled(pendingNotice != nil || screenshotImport)
+            if friendPays {
+                TextField(tr("付款朋友姓名", "Paying friend's name", "Nama rakan pembayar"), text: $payerName)
+                if !model.friends.isEmpty {
+                    Menu(tr("选择已有朋友", "Choose existing friend", "Pilih rakan sedia ada")) {
+                        ForEach(model.friends) { friend in Button(friend.name) { payerName = friend.name } }
+                    }
+                }
+            }
+        } header: {
+            Text(tr("谁付款", "Who paid", "Siapa membayar"))
+        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. A friend's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran rakan tidak dikira sebagai wang keluar daripada akaun anda.")) }
+            .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
+    }
+    private var merchantSection: some View {
+        Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("商户 · 选填", "Merchant · optional", "Peniaga · pilihan")).font(.caption).foregroundStyle(.secondary)
+                TextField(tr("商户（选填）", "Merchant (optional)", "Peniaga (pilihan)"), text: $name)
+                    .autocorrectionDisabled()
+                    .accessibilityIdentifier("transaction.merchant")
+                    .focused($focusedField, equals: .merchant).submitLabel(.done)
+                    .onSubmit { finishKeyboard() }
+            }.padding(.vertical, 4)
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("账目名称／描述 · 选填", "Name / description · optional", "Nama / penerangan · pilihan")).font(.caption).foregroundStyle(.secondary)
+                TextField(tr("账目名称／描述（选填）", "Name / description (optional)", "Nama / penerangan (pilihan)"), text: $entryDescription, axis: .vertical)
+                    .lineLimit(1...4)
+                    .focused($focusedField, equals: .entryDescription)
+                    .accessibilityIdentifier("transaction.description")
+            }.padding(.vertical, 4)
+            // Keep this navigation row mounted when the first item is inserted.
+            // Removing it in the same Form update can invalidate native navigation.
+            if itemDrafts.isEmpty && (original == nil || moreDetails) {
+                AIClassificationRow(text: entryDescription, merchant: name, rememberedCategory: model.ledger.merchantCategories[friendKey(name)], categories: model.ledger.categoryNames, category: $category, manuallySelected: manualCategory || fuel || saving || draftFinished || resumedDraft || recoverable != nil || (original != nil && name == original?.merchant && entryDescription == (original?.entryDescription ?? "")) || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
+            }
+            Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { manualCategory = true; category = $0 })) {
+                ForEach(model.ledger.categoryNames, id: \.self) { item in
+                    model.ledger.categoryChoice(item).tag(item)
+                }
+            }.pickerStyle(.navigationLink).disabled(!itemDrafts.isEmpty)
+                .accessibilityIdentifier("transaction.category")
+            Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $rememberCategory)
+                .disabled(!itemDrafts.isEmpty || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            if !itemDrafts.isEmpty { Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+        }.disabled((original?.refunded ?? 0) > 0)
+    }
+    private var currencySection: some View {
+        Section {
+            AICategorySettings()
+            DisclosureGroup(isExpanded: $foreignExpanded.animation(reduceMotion ? nil : YueJiMotion.standard)) {
+                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { code in
+                    currency = code
+                    if let q = model.ledger.rates[code] { rate = q.text; rateDate = q.date; rateSource = q.source }
+                    else { rate = ""; rateSource = "Manual"; rateDate = Date() }
+                })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
+                if currency != "MYR" {
+                    if rateLoading { ProgressView() }
+                    if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(.secondary) }
+                    Text("1 \(currency) = ? MYR").font(.footnote).foregroundStyle(.secondary)
+                    TextField(tr("汇率", "Exchange rate", "Kadar pertukaran"), text: $rate).keyboardType(.decimalPad).focused($focusedField, equals: .rate).disabled(rateLoading)
+                    Text(tr("可填写银行实际汇率。保存后不会随参考汇率变化。", "You may enter your bank's actual rate. Saved entries will not change with market rates.", "Anda boleh isi kadar sebenar bank. Rekod disimpan tidak berubah mengikut kadar pasaran.")).font(.footnote).foregroundStyle(.secondary)
+                    if let n = try? total() { LabeledContent(tr("换算为", "Converted to", "Ditukar kepada"), value: money(n)) }
+                }
+            } label: {
+                LabeledContent(tr("外币与汇率", "Currency and rate", "Mata wang dan kadar"), value: currency)
+            }
+        }.disabled((original?.refunded ?? 0) > 0)
+    }
+    private var friendSplitSection: some View {
+        Section {
+            if !itemDrafts.contains(where: { $0.ownership != nil }) {
+            if friendPays {
+                Picker(tr("归属与分摊", "Ownership and split", "Pemilikan dan pembahagian"), selection: $friendPaidMode) {
+                    Text(tr("各半", "Equal halves", "Separuh sama rata")).tag("equal")
+                    Text(tr("自定金额", "Custom amounts", "Amaun tersuai")).tag("custom")
+                    Text(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")).tag("mine")
+                    Text(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")).tag("friend")
+                }
+                if friendPaidMode == "custom" { TextField(tr("朋友自己的份额 · MYR", "Friend's own share · MYR", "Bahagian rakan sendiri · MYR"), text: $friendShareText).keyboardType(.decimalPad) }
+                if let total = try? total(), let theirs = try? friendPaidShare(total) {
+                    LabeledContent(tr("我的原始份额", "My original share", "Bahagian asal saya"), value: money(total - theirs))
+                    LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
+                }
+            } else {
+            Button(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")) { splitting = false }
+            Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
+            Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
+            if splitting {
+                if original == nil, people.allSatisfy({ $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
+                   let last = model.ledger.expenses.filter({ !$0.shares.isEmpty && $0.paidByFriend == nil }).max(by: { $0.date < $1.date }) {
+                    Button(tr("沿用上次分账的朋友", "Use friends from the last split", "Guna rakan pembahagian terakhir")) {
+                        people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
+                    }
+                }
+                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
+                Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
+                if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
+                ForEach($people) { $p in
+                    HStack {
+                        TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $p.name)
+                        if !equal { TextField("MYR", text: $p.amount).keyboardType(.decimalPad) }
+                        Button(role: .destructive) { people.removeAll { $0.id == p.id } } label: { Image(systemName: "minus.circle") }.disabled(!p.repayments.isEmpty || people.count == 1)
+                    }
+                }
+                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
+                if equal, let n = try? total() {
+                    let values = equalShares(total: n, count: people.count, includeMe: includeMe)
+                    ForEach(Array(values.enumerated()), id: \.offset) { i, v in Text("\(people[i].name): \(money(v))") }
+                    Text(tr("我的份额：", "My share: ", "Bahagian saya: ") + money(n - values.reduce(0, +)))
+                }
+            }
+            }
+            }
+        } footer: { if splitting && !itemDrafts.contains(where: { $0.ownership != nil }) { Text(tr("分账和还款金额使用 MYR。已有付款请编辑分账，避免重复新增。", "Shares and repayments use MYR. Edit an existing payment to split it without duplicating it.", "Bahagian dan bayaran balik menggunakan MYR. Edit bayaran sedia ada untuk mengelakkan pendua.")) } }
+            .disabled((original?.refunded ?? 0) > 0)
+            .animation(reduceMotion ? nil : YueJiMotion.standard, value: splitting)
+            .animation(reduceMotion ? nil : YueJiMotion.standard, value: people.count)
+    }
+    private func load() {
+        guard !initialized else { return }; initialized = true
+        defer { initialSnapshot = snapshot }
+        draftSeed = initialDraft
+        if !model.isPreview { recoverable = ExpenseDraftStorage.read(draftStorageID) }
+        if original == nil {
+            date = initialDate; splitting = startWithSplit
+            reimbursementEnabled = startsReimbursement
+        }
+        if let e = original ?? initialDraft {
+            name = e.merchant; date = e.date; category = e.category; fuel = e.fuel
+            entryDescription = e.entryDescription ?? ""
+            excludedFromBudget = e.excludedFromBudget == true
+            place = e.place
+            tripID = e.tripID
+            bankAccountID = e.bankAccountID
+            if let claim = e.reimbursement {
+                reimbursementEnabled = true
+                reimbursementRecipient = claim.recipient
+                reimbursementAmount = Currency.input(claim.cents, "MYR")
+            }
+            friendPays = e.paidByFriend != nil; payerName = e.paidByFriend ?? ""
+            if friendPays { friendPaidMode = "custom"; friendShareText = Currency.input(e.shares.first?.cents ?? 0, "MYR") }
+            itemDrafts = (e.items ?? []).map(ExpenseItemDraft.init)
+            splitting = !e.shares.isEmpty; equal = e.shares.isEmpty
+            if splitting { people = e.shares.map(FriendDraft.init) }
+            currency = e.foreign?.currency ?? "MYR"; amount = Currency.input(e.foreign?.minor ?? e.cents, currency)
+            if let charges = e.charges {
+                chargesEnabled = true
+                chargeSubtotal = Currency.input(charges.subtotal, charges.currency)
+                sstPercent = ExpenseCharges.percentText(charges.sstBasisPoints)
+                servicePercent = ExpenseCharges.percentText(charges.serviceBasisPoints)
+                chargeRounding = Currency.input(charges.roundingMinor ?? 0, charges.currency)
+            }
+            foreignExpanded = currency != "MYR"
+            if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
+        }
+    }
+    private func friendPaidShare(_ total: Int) throws -> Int {
+        switch friendPaidMode {
+        case "mine": return 0
+        case "friend": return total
+        case "equal": return equalShares(total: total, count: 1, includeMe: true)[0]
+        default:
+            let amount = try nonnegativeCents(friendShareText)
+            guard amount <= total else { throw settlementError("份额不能超过总额。", "Share cannot exceed the total.", "Bahagian tidak boleh melebihi jumlah.") }
+            return amount
+        }
+    }
+    private func finishKeyboard() {
+        if focusedField != nil {
+            // The item fields and transaction fields have one SwiftUI focus owner.
+            // Do not also force UIKit resignation while SwiftUI reconciles its focus.
+            focusedField = nil
+        } else {
+            // Friend/payer fields do not participate in the explicit focus chain.
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
+    }
+    private func beginSave() {
+        guard !saving else { return }
+        finishKeyboard()
+        saving = true
+        Task { @MainActor in
+            await Task.yield()
+            await commit()
+            saving = false
+        }
+    }
+    private func commit() async {
+        do {
+            let n = try total(); var entry = original ?? draftSeed ?? Expense(merchant: "", cents: n)
+            if entry.cents != n || currency != "MYR" { entry.receiptSummary = nil }
+            if let original, original.date != date { entry.timeSource = "edited" }
+            entry.merchant = name.trimmingCharacters(in: .whitespacesAndNewlines); entry.cents = n; entry.date = date; entry.category = category; entry.fuel = fuel
+            let description = entryDescription.trimmingCharacters(in: .whitespacesAndNewlines)
+            entry.entryDescription = description.isEmpty ? nil : description
+            entry.place = place
+            entry.tripID = tripID
+            entry.excludedFromBudget = excludedFromBudget ? true : nil
+            entry.bankAccountID = friendPays ? nil : bankAccountID
+            var fx = try foreign()
+            if let old = original?.foreign, old.currency == currency, old.quote.text == rate { fx?.quote = old.quote }
+            else if let saved = model.ledger.rates[currency], saved.text == rate { fx?.quote = saved }
+            else if fx != nil { fx?.quote.source = "Manual"; fx?.quote.date = Date() }
+            entry.foreign = fx
+            let previousCharges = entry.charges
+            entry.charges = chargesEnabled ? try ExpenseCharges.draft(currency: currency, subtotal: chargeSubtotal, sst: sstPercent, service: servicePercent, rounding: chargeRounding) : nil
+            if entry.charges != previousCharges { entry.receiptSummary = nil }
+            try entry.validateCharges()
+            entry.paidByFriend = friendPays ? payerName.trimmingCharacters(in: .whitespacesAndNewlines) : nil
+            let savedItems = try itemDrafts.map { try $0.savedItem() }
+            let byItem = savedItems.contains { $0.ownership != nil }
+            if let original, original.refunded > 0 {
+                guard entry.cents == original.cents, entry.date == original.date, entry.foreign == original.foreign, entry.paidByFriend == original.paidByFriend else { throw reviewError("已有退款，请先撤销退款再修改金额或日期。", "Undo refunds before changing amount or date.", "Batalkan bayaran balik sebelum mengubah amaun atau tarikh.") }
+            }
+            if !byItem {
+            if !splitting && (original?.shares.contains { !$0.repayments.isEmpty } ?? false) { throw LedgerError.invalid(tr("请先撤销已有还款。", "Undo repayments before removing the split.", "Batalkan bayaran balik sebelum membuang pembahagian.")) }
+            if friendPays {
+                guard !(original?.shares.contains { !$0.repayments.isEmpty || !($0.returns ?? []).isEmpty } ?? false) else { throw settlementError("请先撤销已有还款再更改付款人。", "Undo existing repayments before changing payer.", "Batalkan bayaran sedia ada sebelum menukar pembayar.") }
+                entry.shares = [Share(id: people.first?.id ?? UUID().uuidString, name: payerName.trimmingCharacters(in: .whitespacesAndNewlines), cents: try friendPaidShare(n))]
+            } else if splitting {
+                let values: [Int]
+                if equal { values = equalShares(total: n, count: people.count, includeMe: includeMe) }
+                else { values = try people.map { p in if p.amount == "0" || p.amount == "0.00" { return 0 }; return try toCents(p.amount) } }
+                entry.shares = zip(people, values).map { p, v in Share(id: p.id, name: p.name.trimmingCharacters(in: .whitespacesAndNewlines), cents: v, repayments: p.repayments) }
+                guard !entry.shares.contains(where: { $0.repayments.contains { $0.date < Calendar.current.startOfDay(for: date) } }) else { throw LedgerError.invalid(tr("付款日期不能晚于还款。", "Payment date cannot be after repayment.", "Tarikh bayaran tidak boleh selepas bayaran balik.")) }
+            } else { entry.shares = [] }
+            }
+            entry = try entry.replacingItems(savedItems, allowedCategories: model.ledger.categoryNames)
+            if let original, original.refunded > 0 {
+                guard entry.shares.map(\.id) == original.shares.map(\.id), zip(entry.shares, original.shares).allSatisfy({ pair in pair.0.cents == pair.1.cents && pair.0.name == pair.1.name }) else { throw reviewError("已有退款，请先撤销退款再修改分账。", "Undo refunds before changing splits.", "Batalkan bayaran balik sebelum mengubah pembahagian.") }
+                entry.shares = original.shares
+            }
+            if draftSeed != nil && splitting {
+                let names = entry.shares.map { friendKey($0.name) }
+                guard !names.contains(""), Set(names).count == names.count else {
+                    throw reviewError("请填写每位朋友的姓名，且姓名不能重复。", "Enter a distinct name for each friend.", "Isi nama berbeza bagi setiap rakan.")
+                }
+            }
+            if reimbursementEnabled {
+                entry.reimbursement = ReimbursementClaim(recipient: reimbursementRecipient.trimmingCharacters(in: .whitespacesAndNewlines),
+                    cents: try toCents(reimbursementAmount),
+                    receipts: entry.reimbursement?.receipts ?? [])
+            } else {
+                guard entry.reimbursement?.receipts.isEmpty ?? true else {
+                    throw reviewError("请先撤销到账记录，再取消报销。", "Undo receipts before removing reimbursement.", "Batalkan penerimaan sebelum membuang tuntutan.")
+                }
+                entry.reimbursement = nil
+            }
+            try entry.validateReimbursement()
+            try await LedgerRefreshWorker.shared.saveExpense(entry, replacing: original, rememberCategory: rememberCategory && itemDrafts.isEmpty, notice: pendingNotice, screenshotAcknowledged: screenshotAcknowledged, reviewDuplicates: reviewDuplicates)
+            // The durable write succeeded. Dismiss before refreshing projections so
+            // a busy startup refresh cannot leave a saved form waiting on screen.
+            finishDraft()
+            dismiss(); onSaved?()
+            await model.refresh(postRecurring: false)
+            model.highlightSavedExpense(entry.id)
+            model.showSaved(firstEntry: original == nil)
+        } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+    }
+}

@@ -416,11 +416,18 @@ struct Ledger: Codable {
     var incomes: [IncomeEntry] = []
     /// Income the person chose to add to a month's budget, each tied to its income and month.
     var budgetAllocations: [BudgetAllocation] = []
+    /// Spending tracked toward Malaysian personal tax reliefs (MoneyPlanning.swift). Missing in older backups.
+    var taxReliefClaims: [TaxReliefClaim] = []
+    /// Limits the person changed, keyed "year|category"; others use the published defaults.
+    var taxReliefLimits: [String: Int] = [:]
+    var warranties: [WarrantyRecord] = []
+    /// Hand-maintained balances outside YueJi accounts, for net worth.
+    var netWorthItems: [NetWorthItem] = []
     init(version: Int = 6, expenses: [Expense] = [], budgets: [String: Int] = [:], seenEvents: Set<String> = [], rates: [String: RateQuote] = [:], recurring: [RecurringExpense] = [], postedRecurring: Set<String> = []) {
         self.version = version; self.expenses = expenses; self.budgets = budgets; self.seenEvents = seenEvents
         self.rates = rates; self.recurring = recurring; self.postedRecurring = postedRecurring
     }
-    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers }
+    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bankAccounts = try c.decodeIfPresent([BankAccount].self, forKey: .bankAccounts) ?? []
@@ -450,6 +457,10 @@ struct Ledger: Codable {
         settlements = try c.decodeIfPresent([FriendSettlement].self, forKey: .settlements) ?? []
         incomes = try c.decodeIfPresent([IncomeEntry].self, forKey: .incomes) ?? []
         budgetAllocations = try c.decodeIfPresent([BudgetAllocation].self, forKey: .budgetAllocations) ?? []
+        taxReliefClaims = try c.decodeIfPresent([TaxReliefClaim].self, forKey: .taxReliefClaims) ?? []
+        taxReliefLimits = try c.decodeIfPresent([String: Int].self, forKey: .taxReliefLimits) ?? [:]
+        warranties = try c.decodeIfPresent([WarrantyRecord].self, forKey: .warranties) ?? []
+        netWorthItems = try c.decodeIfPresent([NetWorthItem].self, forKey: .netWorthItems) ?? []
         // A restored or merged backup can never make the same income count twice.
         self = reconcilingBudgetAllocations()
     }
@@ -540,6 +551,7 @@ struct Ledger: Codable {
         }
         try validateSettlements()
         try validateIncomeBudget()
+        try validateMoneyPlanning()
         return try migratingLegacyCategorySplits()
     }
     mutating func restoreDeletedExpenses(_ entries: [Expense]) throws {

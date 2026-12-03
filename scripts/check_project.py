@@ -167,3 +167,23 @@ for stem in ('YueJiIncoming', 'YueJiOutgoing'):
         direction_audio.append(raw)
 assert direction_audio[0] != direction_audio[1]
 print('PASS: two distinct incoming/outgoing PCM system sounds are in the app resource phase.')
+
+# The parking Live Activity lives in an app extension that must be built, embedded and versioned with the app.
+widget = next(o for o in objects.values() if o['isa'] == 'PBXNativeTarget' and o['name'] == 'YueJiWidgets')
+assert widget['productType'] == 'com.apple.product-type.app-extension'
+widget_sources = next(objects[i] for i in widget['buildPhases'] if objects[i]['isa'] == 'PBXSourcesBuildPhase')
+widget_compiled = {objects[objects[i]['fileRef']]['path'] for i in widget_sources['files']}
+assert widget_compiled == {'ParkingActivity.swift'} | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
+assert 'ParkingActivity.swift' in compiled, 'The app must compile the shared Live Activity attributes too'
+embed = [p for p in phases if p['isa'] == 'PBXCopyFilesBuildPhase' and p['dstSubfolderSpec'] == 13]
+assert len(embed) == 1 and [objects[objects[i]['fileRef']]['path'] for i in embed[0]['files']] == ['YueJiWidgets.appex'], 'Widget extension must be embedded'
+assert any(objects[objects[d]['targetProxy']]['remoteGlobalIDString'] == next(k for k, v in objects.items() if v is widget) for d in app['dependencies'])
+widget_info = plistlib.loads((root / 'YueJiWidgets/Info.plist').read_bytes())
+assert widget_info['NSExtension']['NSExtensionPointIdentifier'] == 'com.apple.widgetkit-extension'
+for key in ('CFBundleShortVersionString', 'CFBundleVersion'):
+    assert widget_info[key] == info[key], f'Widget extension {key} must match the app'
+assert info.get('NSSupportsLiveActivities') is True
+for config in (objects[c] for c in objects[widget['buildConfigurationList']]['buildConfigurations']):
+    assert config['buildSettings']['PRODUCT_BUNDLE_IDENTIFIER'].startswith('com.yueji.personal.ledger.')
+    assert config['buildSettings']['APPLICATION_EXTENSION_API_ONLY'] == 'YES'
+print('PASS: parking Live Activity extension is built, embedded, versioned with the app and shares its attributes.')
