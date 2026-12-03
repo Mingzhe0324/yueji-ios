@@ -96,7 +96,7 @@ final class MoneyPlanningTests: XCTestCase {
         try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "epf", cents: 400_000, date: day(2026, 12, 1), title: "Payroll EPF"), replacing: nil)
         try ledger.setTaxReliefLimit("epf", year: 2026, cents: 450_000)
         try ledger.saveWarranty(WarrantyRecord(item: "Laptop", purchasedAt: day(2026, 1, 1), expiresAt: day(2028, 1, 1)), replacing: nil)
-        try ledger.saveNetWorthItem(NetWorthItem(name: "ASB", group: .investment, cents: 1_000_000), replacing: nil)
+        try ledger.saveNetWorthItem(NetWorthItem(name: "ASB", group: .investment, cents: 1_000_000, updatedAt: day(2026, 12, 1)), replacing: nil)
         let data = try LocalStore.encode(ledger)
         let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
         let restored = try decoder.decode(Ledger.self, from: data).validated()
