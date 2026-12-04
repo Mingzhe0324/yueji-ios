@@ -164,6 +164,8 @@ struct DashboardView: View {
                 budgetSection
                 // Only when something stands out; otherwise the card is absent.
                 UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts)
+                // Last month's review in the first week, and charges worth a check; absent otherwise.
+                MoneyWatchSection()
                 recentCard
                 Section {
                     Button { showingRecurring = true } label: {
@@ -927,6 +929,10 @@ struct OverviewToolsView: View {
             Section(tr("核对与计划", "Review & plan", "Semakan & rancangan")) {
                 NavigationLink { UpcomingView(initialMonth: month) } label: { IslandRowLabel(title: tr("固定消费预览", "Upcoming bills", "Bil akan datang"), symbol: "calendar", color: IslandPalette.pumpkin) }
                 NavigationLink { DuplicateReviewView() } label: { IslandRowLabel(title: tr("检查重复账目", "Review duplicates", "Semak pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry) }
+                NavigationLink { MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()) } label: { IslandRowLabel(title: tr("月度回顾", "Monthly review", "Ulasan bulanan"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky) }
+                    .accessibilityIdentifier("tools.monthlyReview")
+                NavigationLink { ChargeWatchView() } label: { IslandRowLabel(title: tr("扣款检查", "Charge watch", "Pemantauan caj"), symbol: "exclamationmark.shield.fill", color: IslandPalette.coral) }
+                    .accessibilityIdentifier("tools.chargeWatch")
             }
             Section(tr("理财规划", "Money planning", "Perancangan kewangan")) {
                 NavigationLink { CashForecastView() } label: { IslandRowLabel(title: tr("月底现金预测", "Month-end forecast", "Ramalan hujung bulan"), symbol: "chart.line.downtrend.xyaxis", color: IslandPalette.sky) }

@@ -1228,6 +1228,34 @@
       "evidence": []
     },
     {
+      "id": "MoneyReview.swift:MoneyWatchSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyReview.swift:ChargeWatchView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyReview.swift:ChargeFindingRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyReview.swift:MonthlyReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "OpeningAnimation.swift:OpeningAnimationView",
       "android": [],
       "behavior": "unreviewed",

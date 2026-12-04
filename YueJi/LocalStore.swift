@@ -396,14 +396,19 @@ final class LocalStore {
             }
         }
         var committed = false
+        var saved: Ledger?
         defer {
             // After file coordination releases its lock; isolated test/preview stores do
             // not trigger external writes. A cloud failure never rolls back local money.
             if committed, managed {
+                let current = isActive ? saved : nil
                 Task { @MainActor in
                     AutoBackup.ledgerDidChange()
                     CloudAccount.shared.ledgerDidChange()
+                    // Background recording (Shortcuts, notifications) updates the widgets too.
+                    if let current { WidgetBridge.publish(current) }
                 }
+                if current != nil { Task { await ChargeWatchNotifier.shared.check() } }
             }
         }
         var output: Result<T, Error> = .failure(LedgerError.invalid("账本正忙，请重试。"))
@@ -421,6 +426,7 @@ final class LocalStore {
                     try Self.exportData(try Self.decode(previous)).write(to: self.backupFolder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                     try next.write(to: self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
                     committed = true
+                    saved = ledger
                     let backups = try self.backups()
                     for old in backups.dropFirst(30) { try? FileManager.default.removeItem(at: old) }
                 }

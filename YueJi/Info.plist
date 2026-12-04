@@ -14,7 +14,12 @@
     <array><dict>
         <key>CFBundleURLName</key><string>com.yueji.auth</string>
         <key>CFBundleURLSchemes</key><array><string>yueji-auth</string></array>
+    </dict><dict>
+        <key>CFBundleURLName</key><string>com.yueji.open</string>
+        <key>CFBundleURLSchemes</key><array><string>yueji</string></array>
     </dict></array>
+    <key>ALTAppGroups</key>
+    <array><string>group.com.yueji.personal.ledger</string></array>
     <key>YueJiSupabaseURL</key>
     <string></string>
     <key>YueJiSupabasePublicKey</key>
@@ -38,9 +43,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.70.0</string>
+	<string>1.71.0</string>
 	<key>CFBundleVersion</key>
-	<string>100</string>
+	<string>101</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

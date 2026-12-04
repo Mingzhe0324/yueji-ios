@@ -298,6 +298,10 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
+        // Opening the app on a new day or month moves the widget's figures even without a change.
+        WidgetBridge.publish(fresh)
+        Task { await ChargeWatchNotifier.shared.check() }
+        Task { await MonthlyReviewReminder.sync() }
     }
     func dismissNewTNG() {
         newTNGToken = UUID()

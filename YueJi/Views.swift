@@ -559,6 +559,12 @@ struct MainView: View {
             .onReceive(NotificationCenter.default.publisher(for: .init("YueJiNotificationDestination"))) { _ in
                 Task { await model.refresh(postRecurring: false); openPendingNotification() }
             }
+            .onOpenURL { url in
+                // yueji://add from the budget widget or the Control Center button; it waits for launch like a notification.
+                guard url.scheme == "yueji", url.host == "add" else { return }
+                UserDefaults.standard.set(["recordID": "new", "kind": "add", "action": "view"], forKey: "pendingNotificationDestination")
+                openPendingNotification()
+            }
             .sheet(item: $notificationDestination, onDismiss: { openPendingNotification(); openPendingInbox() }) { target in
                 NotificationDestinationView(target: target).environmentObject(model)
             }
@@ -1072,6 +1078,14 @@ struct NotificationDestinationView: View {
                         }
                     }.navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+                }
+            } else if target.kind == "add" {
+                // The budget widget and the Control Center button open a new expense.
+                ExpenseEditor(original: nil)
+            } else if target.kind == "review" {
+                NavigationStack {
+                    MonthlyReviewView(month: MonthlyReviewReminder.previousMonth())
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
                 }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.

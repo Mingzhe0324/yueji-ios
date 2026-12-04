@@ -264,6 +264,71 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertTrue(ledger.warrantySuggestions(now: now, dismissed: [receipt.id]).isEmpty, "A linked or hidden purchase is not suggested again")
     }
 
+    // MARK: Widget, charge watch and monthly review
+
+    func testWidgetSnapshotSpreadsWhatIsLeftOverTheRemainingDays() {
+        let now = day(2026, 6, 21, hour: 10)
+        var snapshot = BudgetSnapshot(month: BudgetSnapshot.monthKey(now), day: Calendar.current.startOfDay(for: now), budget: 300_000, spent: 202_000,
+                                      todaySpent: 2_000, language: "en", hidden: false, updatedAt: now)
+        XCTAssertEqual(BudgetSnapshot.daysLeft(at: now), 10, "June 21 to 30")
+        XCTAssertEqual(snapshot.todayLeft(at: now), 8_000, "RM1,000 left this morning over 10 days is RM100, less RM20 spent today")
+        XCTAssertEqual(snapshot.monthLeft(at: now), 98_000)
+        let tomorrow = day(2026, 6, 22, hour: 8)
+        XCTAssertEqual(snapshot.spentToday(at: tomorrow), 0)
+        XCTAssertEqual(snapshot.todayLeft(at: tomorrow), 98_000 / 9, "A new day starts from what is left, over the 9 days to come")
+        XCTAssertNil(snapshot.todayLeft(at: day(2026, 7, 1)), "A new month needs the app's figures")
+        snapshot.budget = 0
+        XCTAssertNil(snapshot.todayLeft(at: now))
+        XCTAssertEqual(snapshot.spentToday(at: now), 2_000)
+    }
+
+    func testChargeWatchFindsDoubleChargesFeesAndForeignMarkups() {
+        var ledger = Ledger()
+        let now = day(2026, 9, 20, hour: 18)
+        var first = Expense(merchant: "Uniqlo KLCC", cents: 12_900, date: day(2026, 9, 20, hour: 15))
+        first.source = "TNG"
+        var second = Expense(merchant: "Uniqlo KLCC", cents: 12_900, date: day(2026, 9, 20, hour: 15).addingTimeInterval(240))
+        second.source = "TNG"
+        let fee = Expense(merchant: "Maybank", entryDescription: "Annual fee credit card", cents: 25_000, date: day(2026, 9, 18))
+        let tuition = Expense(merchant: "Universiti Malaya", entryDescription: "Yuran pengajian", cents: 150_000, date: day(2026, 9, 17))
+        let service = Expense(merchant: "Restoran Nasi Kandar", entryDescription: "service charge", cents: 3_000, date: day(2026, 9, 16))
+        var online = Expense(merchant: "Amazon", cents: 47_000, date: day(2026, 9, 15))
+        online.foreign = ForeignAmount(currency: "USD", minor: 10_000, quote: RateQuote(value: 4.7, date: day(2026, 9, 15), source: "Manual"))
+        ledger.rates["USD"] = RateQuote(value: 4.5, date: day(2026, 9, 14), source: "Frankfurter")
+        ledger.expenses = [first, second, fee, tuition, service, online]
+        let found = ChargeWatch.findings(ledger, now: now, includePriceRises: false)
+        XCTAssertEqual(Set(found.map(\.kind)), [.duplicate, .fee, .foreignMarkup])
+        XCTAssertEqual(found.filter { $0.kind == .fee }.map(\.expenseID), [fee.id], "University fees and a restaurant's service charge are not bank fees")
+        XCTAssertEqual(ChargeWatch.markup(online, rates: ledger.rates) ?? 0, 4.7 / 4.5 - 1, accuracy: 0.0001)
+        XCTAssertTrue(ChargeWatch.findings(ledger, now: now, dismissed: Set(found.map(\.id)), includePriceRises: false).isEmpty, "Marked fine stays hidden")
+        XCTAssertTrue(ChargeWatch.findings(ledger, now: day(2026, 12, 20), includePriceRises: false).isEmpty, "The list looks back 60 days")
+    }
+
+    func testMonthlyReviewComparesTheMonthAndCountsQuietDays() {
+        var ledger = Ledger()
+        var breakfast = Expense(merchant: "Nasi Lemak Wanjo", cents: 3_000, date: day(2026, 10, 3)); breakfast.category = "餐饮"
+        var dinner = Expense(merchant: "Nasi Lemak Wanjo", cents: 2_000, date: day(2026, 10, 3, hour: 19)); dinner.category = "餐饮"
+        var petrol = Expense(merchant: "Petronas", cents: 10_000, date: day(2026, 10, 10)); petrol.category = "交通"
+        var before = Expense(merchant: "Petronas", cents: 8_000, date: day(2026, 9, 12)); before.category = "交通"
+        ledger.expenses = [breakfast, dinner, petrol, before]
+        ledger.incomes = [IncomeEntry(source: "Salary", cents: 400_000, date: day(2026, 10, 25))]
+        let review = ledger.monthlyReview(day(2026, 10, 15), now: day(2026, 11, 2))
+        XCTAssertEqual(review.spent, 15_000)
+        XCTAssertEqual(review.previous, 8_000)
+        XCTAssertEqual(review.usual, 8_000, "Only months with spending count toward usual")
+        XCTAssertEqual(review.income, 400_000)
+        XCTAssertEqual(review.days, 31)
+        XCTAssertEqual(review.quietDays, 29, "Spending only on the 3rd and the 10th")
+        XCTAssertEqual(review.categories.first?.id, "交通")
+        XCTAssertEqual(review.biggestRise?.id, "餐饮", "RM50 of food against none the month before beats RM20 more petrol")
+        XCTAssertEqual(review.merchants.first { $0.name == "Nasi Lemak Wanjo" }?.count, 2)
+        XCTAssertEqual(review.largest.first?.id, petrol.id)
+        XCTAssertTrue(review.facts.contains("Days without spending: 29 of 31"))
+        let previous = MonthlyReviewReminder.previousMonth(now: day(2026, 1, 15))
+        XCTAssertEqual(Calendar.current.component(.year, from: previous), 2025)
+        XCTAssertEqual(Calendar.current.component(.month, from: previous), 12)
+    }
+
     func testFilingRemindersComeWhenEFilingOpensAndBeforeItCloses() {
         let plan = TaxFilingReminders.plan(now: day(2027, 4, 10))
         XCTAssertEqual(plan.map(\.identifier), ["yueji.taxfiling.2026.due", "yueji.taxfiling.2027.open", "yueji.taxfiling.2027.due"])

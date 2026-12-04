@@ -50,7 +50,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         // Renewal reminders open their schedule ("recurring").
         guard response.actionIdentifier != UNNotificationDismissActionIdentifier,
               let recordID = info["recordID"] as? String, let kind = info["recordKind"] as? String,
-              ["expense", "notice", "recurring", "summary"].contains(kind), !recordID.isEmpty else { completionHandler(); return }
+              ["expense", "notice", "recurring", "summary", "review"].contains(kind), !recordID.isEmpty else { completionHandler(); return }
         let target = ["recordID": recordID, "kind": kind, "action": response.actionIdentifier]
         UserDefaults.standard.set(target, forKey: "pendingNotificationDestination")
         DispatchQueue.main.async { NotificationCenter.default.post(name: .init("YueJiNotificationDestination"), object: nil) }

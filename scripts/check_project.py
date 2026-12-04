@@ -173,8 +173,9 @@ widget = next(o for o in objects.values() if o['isa'] == 'PBXNativeTarget' and o
 assert widget['productType'] == 'com.apple.product-type.app-extension'
 widget_sources = next(objects[i] for i in widget['buildPhases'] if objects[i]['isa'] == 'PBXSourcesBuildPhase')
 widget_compiled = {objects[objects[i]['fileRef']]['path'] for i in widget_sources['files']}
-assert widget_compiled == {'ParkingActivity.swift'} | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
-assert 'ParkingActivity.swift' in compiled, 'The app must compile the shared Live Activity attributes too'
+shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift'}
+assert widget_compiled == shared_with_widget | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
+assert shared_with_widget <= compiled, 'The app must compile the files it shares with the widget extension too'
 embed = [p for p in phases if p['isa'] == 'PBXCopyFilesBuildPhase' and p['dstSubfolderSpec'] == 13]
 assert len(embed) == 1 and [objects[objects[i]['fileRef']]['path'] for i in embed[0]['files']] == ['YueJiWidgets.appex'], 'Widget extension must be embedded'
 assert any(objects[objects[d]['targetProxy']]['remoteGlobalIDString'] == next(k for k, v in objects.items() if v is widget) for d in app['dependencies'])
@@ -187,3 +188,14 @@ for config in (objects[c] for c in objects[widget['buildConfigurationList']]['bu
     assert config['buildSettings']['PRODUCT_BUNDLE_IDENTIFIER'].startswith('com.yueji.personal.ledger.')
     assert config['buildSettings']['APPLICATION_EXTENSION_API_ONLY'] == 'YES'
 print('PASS: parking Live Activity extension is built, embedded, versioned with the app and shares its attributes.')
+# The budget widget reads the app's totals from an App Group. CI ad-hoc signs both bundles with it for AltStore, and
+# both Info.plists name it under ALTAppGroups, which AltStore rewrites with the signer's team ID.
+group = 'group.com.yueji.personal.ledger'
+for name in ('YueJi', 'YueJiWidgets'):
+    entitlements = plistlib.loads((root / 'Signing' / (name + '.entitlements')).read_bytes())
+    assert entitlements['com.apple.security.application-groups'] == [group], name
+assert info.get('ALTAppGroups') == [group] and widget_info.get('ALTAppGroups') == [group], 'Both Info.plists must list the App Group'
+assert any('yueji' in t.get('CFBundleURLSchemes', []) for t in info['CFBundleURLTypes']), 'The widget opens yueji://add'
+workflow = (root / '.github/workflows/build-ios.yml').read_text(encoding='utf-8')
+assert 'Signing/YueJi.entitlements' in workflow and 'Signing/YueJiWidgets.entitlements' in workflow, 'CI must sign the App Group in'
+print('PASS: budget widget shares an App Group with the app (entitlements, ALTAppGroups, CI signing, yueji:// link).')

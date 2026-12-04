@@ -15,9 +15,13 @@
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.70.0</string>
+	<string>1.71.0</string>
 	<key>CFBundleVersion</key>
-	<string>100</string>
+	<string>101</string>
+	<key>ALTAppGroups</key>
+	<array>
+		<string>group.com.yueji.personal.ledger</string>
+	</array>
 	<key>NSExtension</key>
 	<dict>
 		<key>NSExtensionPointIdentifier</key>

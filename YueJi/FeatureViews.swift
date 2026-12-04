@@ -624,6 +624,8 @@ struct NotificationSettingsView: View {
     @AppStorage("budgetAlertPercent") private var budgetPercent = 100
     @AppStorage("hideNotificationDetails") private var hideDetails = false
     @AppStorage(UnusualSpendingNotifier.enabledKey) private var unusualAlerts = true
+    @AppStorage(MonthlyReviewReminder.enabledKey) private var monthlyReview = true
+    @AppStorage(ChargeWatchNotifier.enabledKey) private var chargeWatch = true
     @State private var time = Self.savedReminderTime()
     @State private var busy = false
     @State private var message: String?
@@ -673,6 +675,16 @@ struct NotificationSettingsView: View {
                         "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari. Perlu perhatian di Ringkasan sentiasa menunjukkannya."))
             }
             Section {
+                Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
+                Toggle(tr("发现值得检查的扣款时提醒", "Alert me to charges worth checking", "Maklum caj yang perlu disemak"), isOn: $chargeWatch)
+            } header: {
+                Text(tr("回顾与扣款检查", "Review & charge watch", "Ulasan & pemantauan caj"))
+            } footer: {
+                Text(tr("扣款检查留意重复扣款、银行手续费与利息，以及比市场汇率高出不少的外币刷卡。订阅涨价另有提醒。",
+                        "Charge watch looks for double charges, bank fees and interest, and foreign card payments well above the market rate. Subscription price rises have their own alert.",
+                        "Pemantauan caj mencari caj berganda, yuran dan faedah bank, dan bayaran kad asing yang jauh melebihi kadar pasaran. Kenaikan harga langganan ada makluman sendiri."))
+            }
+            Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)
                 if !notificationHint.isEmpty { Text(notificationHint).font(.footnote).foregroundStyle(.secondary) }
                 Button(tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone")) {
@@ -696,6 +708,10 @@ struct NotificationSettingsView: View {
             }
             .onChange(of: unusualAlerts) { _, enabled in
                 if enabled { Task { await UnusualSpendingNotifier.shared.check() } }
+            }
+            .onChange(of: monthlyReview) { _, _ in Task { await MonthlyReviewReminder.sync() } }
+            .onChange(of: chargeWatch) { _, enabled in
+                if enabled { Task { await ChargeWatchNotifier.shared.check() } }
             }
             .onChange(of: scenePhase) { _, phase in if phase == .active { Task { await refreshPermission() } } }
             .onChange(of: noticeMode) { _, _ in
