@@ -5,6 +5,24 @@
 	};
 	"objectVersion" = 56;
 	"objects" = {
+		"D5E000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "Recurring.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000001"; };
+		"D5E000000000000000000003" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "FriendsRefunds.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000004" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000003"; };
+		"D5E000000000000000000005" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerNotifications.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000006" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000005"; };
+		"D5E000000000000000000007" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerProjections.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000008" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000007"; };
+		"D5E000000000000000000009" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "NotificationParsing.swift"; "sourceTree" = "<group>"; };
+		"D5E00000000000000000000A" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000009"; };
+		"D5E00000000000000000000B" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "NoticeProcessing.swift"; "sourceTree" = "<group>"; };
+		"D5E00000000000000000000C" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E00000000000000000000B"; };
+		"D5E00000000000000000000D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ExpenseItems.swift"; "sourceTree" = "<group>"; };
+		"D5E00000000000000000000E" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E00000000000000000000D"; };
+		"D5E00000000000000000000F" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "BankAccountViews.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000010" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E00000000000000000000F"; };
+		"D5E000000000000000000011" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "StatementImportViews.swift"; "sourceTree" = "<group>"; };
+		"D5E000000000000000000012" = { "isa" = "PBXBuildFile"; "fileRef" = "D5E000000000000000000011"; };
 		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
 		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
 		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
@@ -332,6 +350,15 @@
 				"D2B000000000000000000004",
 				"D3C000000000000000000001",
 				"D3C000000000000000000003",
+				"D5E000000000000000000001",
+				"D5E000000000000000000003",
+				"D5E000000000000000000005",
+				"D5E000000000000000000007",
+				"D5E000000000000000000009",
+				"D5E00000000000000000000B",
+				"D5E00000000000000000000D",
+				"D5E00000000000000000000F",
+				"D5E000000000000000000011",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -422,6 +449,15 @@
 				"D2B000000000000000000005",
 				"D3C000000000000000000002",
 				"D3C000000000000000000004",
+				"D5E000000000000000000002",
+				"D5E000000000000000000004",
+				"D5E000000000000000000006",
+				"D5E000000000000000000008",
+				"D5E00000000000000000000A",
+				"D5E00000000000000000000C",
+				"D5E00000000000000000000E",
+				"D5E000000000000000000010",
+				"D5E000000000000000000012",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};

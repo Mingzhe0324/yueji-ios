@@ -15,14 +15,14 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Check iOS view migration inventory
         run: node scripts/audit_android_parity.mjs
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: false
@@ -33,7 +33,7 @@ jobs:
       - name: Test, lint and build preview APK
         run: gradle --no-daemon -p android -PpreviewVersionCode=$((100 + ${{ github.run_number }})) testDebugUnitTest lintDebug assembleDebug
       - name: Upload installable preview
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YueJi-Android-preview-${{ github.run_number }}
           path: android/app/build/outputs/apk/debug/*.apk
@@ -57,7 +57,7 @@ jobs:
             adb exec-out screencap -p > android/app/build/reports/android-overview.png
       - name: Upload test and lint reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: Android-checks-${{ github.run_number }}
           path: android/app/build/reports/

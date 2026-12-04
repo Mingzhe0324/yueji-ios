@@ -52,6 +52,91 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:BankWalletCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankBreathingBackground",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankAccountPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankAccountsView",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankAccountDetail",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankTransfersView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:LedgerAccountTransferRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:NoticeOwnTransferSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankTransferEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:TransferBalancePreview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:BankAccountEditor",
+      "android": [
+        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
+      ],
+      "behavior": "partial",
+      "design": "partial",
+      "evidence": []
+    },
+    {
       "id": "CloudAccount.swift:CloudEntryView",
       "android": [],
       "behavior": "unreviewed",
@@ -701,91 +786,6 @@
       "evidence": []
     },
     {
-      "id": "IncomeBudgetViews.swift:BankWalletCard",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankBreathingBackground",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankAccountPicker",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankAccountsView",
-      "android": [
-        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
-      ],
-      "behavior": "partial",
-      "design": "partial",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankAccountDetail",
-      "android": [
-        "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
-      ],
-      "behavior": "partial",
-      "design": "partial",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankTransfersView",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:LedgerAccountTransferRow",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:NoticeOwnTransferSection",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankTransferEditor",
-      "android": [
-        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
-      ],
-      "behavior": "partial",
-      "design": "partial",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:TransferBalancePreview",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:BankAccountEditor",
-      "android": [
-        "android/app/src/main/java/com/yueji/android/preview/Editors.kt"
-      ],
-      "behavior": "partial",
-      "design": "partial",
-      "evidence": []
-    },
-    {
       "id": "IncomeBudgetViews.swift:IncomeBudgetPromptCard",
       "android": [],
       "behavior": "unreviewed",
@@ -858,13 +858,6 @@
     },
     {
       "id": "IncomeBudgetViews.swift:IncomeAutoAllocationSection",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "IncomeBudgetViews.swift:StatementImportView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1636,6 +1629,13 @@
     },
     {
       "id": "SettlementViews.swift:SettlementNoticeSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StatementImportViews.swift:StatementImportView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

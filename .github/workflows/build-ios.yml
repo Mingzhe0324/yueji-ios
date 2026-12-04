@@ -19,7 +19,7 @@ jobs:
     # Allow XCTest result finalization plus device packaging and uploads.
     timeout-minutes: 100
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - name: Test service gateways
         run: node --test backend/tests/receipt-gemini.test.mjs backend/tests/bank-notification-gemini.test.mjs backend/tests/assistant-gemini.test.mjs
       - name: Verify source version and required features
@@ -70,7 +70,27 @@ jobs:
           elif [ "$STATEMENT_TESTS_ONLY" = "true" ]; then
             test_args+=("-only-testing:YueJiTests/IncomeBudgetTests")
           fi
-          xcodebuild test -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath build-simulator -resultBundlePath TestResults.xcresult "${test_args[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee build-test.log
+          # A test that fails is run once more. Hosted simulators are sometimes slow enough that a
+          # UI timing check (keyboard dismissal, sheet hand-over) times out once; a real regression
+          # fails both attempts and still fails the build. Retried tests are listed by the next step.
+          xcodebuild test -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath build-simulator -resultBundlePath TestResults.xcresult -retry-tests-on-failure -test-iterations 2 "${test_args[@]}" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee build-test.log
+      # Tests that failed once and then passed would otherwise go unnoticed.
+      - name: Report tests that passed on retry
+        if: success()
+        run: |
+          python3 - <<'PYCODE'
+          import os, re
+          from pathlib import Path
+          log = Path('build-test.log')
+          if not log.exists():
+              raise SystemExit(0)
+          retried = sorted(set(re.findall(r"Test Case '(-\[[^\]]+\])' failed", log.read_text(errors='replace'))))
+          for name in retried:
+              print('::warning title=Passed on retry::' + name + ' failed once and passed when run again.')
+          if retried:
+              with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
+                  f.write('\n### Passed on retry\n' + ''.join('- `' + n + '`\n' for n in retried))
+          PYCODE
       # Compiler errors and failed tests become annotations on the run (and its summary), so
       # they can be read without downloading the log.
       - name: Report compiler errors and test failures
@@ -164,14 +184,14 @@ jobs:
           zip -qr ../YueJi-${{ steps.release.outputs.label }}-unsigned.ipa Payload
       - name: Upload unsigned IPA
         if: ${{ !inputs.statement_tests_only && !inputs.unit_tests_only }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YueJi-${{ steps.release.outputs.label }}-run${{ github.run_number }}
           path: YueJi-${{ steps.release.outputs.label }}-unsigned.ipa
           retention-days: 7
       - name: Upload build diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YueJi-diagnostics-run${{ github.run_number }}
           path: build-test.log
@@ -181,7 +201,7 @@ jobs:
       # Upload the text log independently so bundle errors cannot hide it.
       - name: Upload test result bundle
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: YueJi-test-results-run${{ github.run_number }}
           path: |

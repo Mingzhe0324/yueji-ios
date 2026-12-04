@@ -115,7 +115,7 @@ for scale in (2, 3):
     name = f'YueJiIcon@{scale}x.png'
     assert name in resources, f'Missing icon fallback resource: {name}'
     assert png_header(root / 'YueJi' / name) == ((60 * scale, 60 * scale), 2), f'Icon fallback must be opaque {60 * scale}px: {name}'
-notifications = (root / 'YueJi/Features.swift').read_text()
+notifications = (root / 'YueJi/LedgerNotifications.swift').read_text()
 for source in (root / 'YueJi').rglob('*.swift'):
     text = source.read_text(encoding='utf-8')
     assert 'UNNotificationAttachment' not in text, f'Unexpected notification attachment in {source.name}'
