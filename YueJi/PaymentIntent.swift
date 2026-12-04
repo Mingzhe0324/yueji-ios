@@ -218,8 +218,7 @@ enum YueJiAI {
         guard !payments.isEmpty, payments.count <= 10, payments.allSatisfy({ $0.count <= 400 }), !reliefs.isEmpty else { throw CloudFailure.invalidResponse }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
-            let input = payments.enumerated().map { String($0.offset + 1) + ". " + $0.element }.joined(separator: "
-")
+            let input = payments.enumerated().map { String($0.offset + 1) + ". " + $0.element }.joined(separator: "\n")
             let value: AppleTaxReliefOutput = try await AppleAIEngine.shared.generate(instructions: TaxRelief.aiInstructions(reliefs), input: input)
             var result = Array(repeating: "", count: payments.count)
             for answer in value.answers where answer.number >= 1 && answer.number <= payments.count && reliefs.contains(answer.relief) {
