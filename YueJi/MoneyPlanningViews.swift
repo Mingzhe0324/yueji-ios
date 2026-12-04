@@ -1,5 +1,8 @@
 import SwiftUI
+import UIKit
 import Charts
+import PhotosUI
+import VisionKit
 
 // MARK: - Shared pieces
 
@@ -361,13 +364,24 @@ struct TaxReliefView: View {
     @AppStorage("taxRelief.dismissedSuggestions") private var dismissedText = ""
     @State private var year = Calendar.current.component(.year, from: Date())
     @State private var adding: TaxReliefClaimDraft?
+    @State private var addingAll: TaxReliefAddAllRequest?
+    @State private var lastAdded: [String] = []
+    @State private var toggledGroups: Set<String> = []
+    @State private var error: String?
+    @State private var exported: ExportedFile?
+    @ObservedObject private var scan = TaxReliefScan.shared
+    @AppStorage(TaxFilingReminders.enabledKey) private var filingReminders = false
     private var years: [Int] { Array((2025...max(2026, Calendar.current.component(.year, from: Date()))).reversed()) }
     private var dismissed: Set<String> { Set(dismissedText.split(separator: ",").map(String.init)) }
     var body: some View {
         let _ = uiLocale.identifier
         let summary = model.ledger.taxReliefSummary(year: year)
-        let suggestions = model.ledger.taxReliefSuggestions(year: year, dismissed: dismissed)
+        let suggestions = model.ledger.taxReliefSuggestions(year: year, dismissed: dismissed, ai: scan.verdicts)
+        let groups = TaxReliefSuggestionGroup.make(suggestions)
         let used = summary.filter { $0.recorded > 0 }.count
+        let payments = model.ledger.taxReliefPaymentCount(year: year)
+        let waiting = model.ledger.taxReliefAICandidates(year: year, dismissed: dismissed, answered: Set(scan.verdicts.keys)).count
+        let estimate = TaxEstimateStore.load(year: year).map { model.ledger.taxEstimate(year: year, inputs: $0) }
         List {
             Section {
                 Picker(tr("课税年度", "Year of assessment", "Tahun taksiran"), selection: $year) {
@@ -385,22 +399,83 @@ struct TaxReliefView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .padding(.vertical, 6)
+                NavigationLink { TaxEstimateView(year: year) } label: {
+                    HStack(spacing: 12) {
+                        Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")
+                        Spacer(minLength: 8)
+                        if let estimate, estimate.income > 0 {
+                            Text((estimate.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs(estimate.balance)))
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(estimate.balance > 0 ? Color.orange : IslandPalette.mint)
+                        }
+                    }
+                }
             } footer: {
                 Text(tr("上限按已公布的 YA2025／YA2026 指南预设，并非 LHDN 官方表格；报税前请到 hasil.gov.my 核对。点进项目可修改上限。", "Limits follow published YA2025 and YA2026 guides, not an official LHDN table. Check hasil.gov.my before filing. Open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan, bukan jadual rasmi LHDN. Semak hasil.gov.my sebelum memfail. Buka item untuk menukar had."))
             }
+            if !lastAdded.isEmpty {
+                Section {
+                    Button { undoAdded() } label: {
+                        Label(tr("撤销刚才添加的 \(lastAdded.count) 项", LocalizedPhrase("Undo adding \(lastAdded.count) items"), "Buat asal \(lastAdded.count) item yang ditambah"),
+                              systemImage: "arrow.uturn.backward")
+                    }
+                }
+            }
+            Section {
+                if scan.running {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ProgressView(value: Double(scan.checked), total: Double(max(scan.total, 1)))
+                        HStack {
+                            Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+                        }
+                    }
+                } else if waiting == 0 {
+                    Label(tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"), systemImage: "checkmark.seal.fill")
+                        .foregroundStyle(IslandPalette.mint)
+                } else if YueJiAI.appleModelReady {
+                    Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
+                        Label(tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"), systemImage: "sparkles")
+                    }
+                } else {
+                    Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+                if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+            } header: {
+                Text(tr("检查全部账目", "Check every payment", "Semak setiap bayaran"))
+            } footer: {
+                Text(tr("今年每笔账目都会先按商户、物品和备注规则检查；规则判断不了的，再由 iPhone 上的 Apple AI 阅读。金额和账户不会交给 AI，也不会上传。", "Every payment this year is checked against the shop, item and note rules first. Apple's on-device AI then reads the ones the rules can't place. Amounts and accounts are never given to it, and nothing is uploaded.", "Setiap bayaran tahun ini disemak dahulu dengan peraturan kedai, item dan nota. AI Apple pada peranti kemudian membaca yang tidak dapat ditentukan. Amaun dan akaun tidak diberikan kepadanya dan tiada yang dimuat naik."))
+            }
             if !suggestions.isEmpty {
                 Section {
-                    ForEach(suggestions.prefix(8)) { suggestion in
-                        TaxReliefSuggestionRow(suggestion: suggestion) {
-                            adding = TaxReliefClaimDraft(category: suggestion.category, expense: suggestion.expense)
-                        } dismiss: {
-                            dismissedText = (dismissed.union([suggestion.expense.id])).sorted().joined(separator: ",")
+                    Button { addingAll = request(for: nil, suggestions) } label: {
+                        HStack(spacing: 12) {
+                            Label(tr("全部添加", "Add all", "Tambah semua"), systemImage: "checkmark.circle.fill").font(.body.weight(.semibold))
+                            Spacer(minLength: 8)
+                            Text(money(suggestions.reduce(0) { $0 + $1.cents })).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    ForEach(groups) { group in
+                        DisclosureGroup(isExpanded: expansion(group)) {
+                            ForEach(group.suggestions) { suggestion in
+                                TaxReliefSuggestionRow(suggestion: suggestion) {
+                                    adding = TaxReliefClaimDraft(suggestion: suggestion)
+                                } dismiss: {
+                                    dismissedText = dismissed.union([suggestion.id]).sorted().joined(separator: ",")
+                                }
+                            }
+                        } label: {
+                            TaxReliefSuggestionGroupRow(group: group, room: model.ledger.taxReliefRoom(group.category, year: year)) {
+                                addingAll = request(for: group.category, group.suggestions)
+                            }
                         }
                     }
                 } header: {
-                    Text(tr("可能可以申报", "Might qualify", "Mungkin layak"))
+                    Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户类型和名称判断，餐饮和地址不算在内。请自行确认是否符合条件；左滑可标记不适用。", "Based on the kind of shop and its name; food and street names are ignored. Check each one qualifies, or swipe left to mark it not eligible.", "Berdasarkan jenis kedai dan namanya; makanan dan nama jalan diabaikan. Semak setiap satu layak, atau leret ke kiri untuk tanda tidak layak."))
+                    Text(tr("根据商户、物品名称、备注和你以前的申报逐项判断；餐饮、地址和运动服鞋不算在内。全部添加会一次记下所有建议，可以撤销；报税前请核对收据。左滑可标记不适用。", "Judged item by item from the shop, item names, notes and what you claimed before. Food, street names and sports clothing are left out. Add all records every suggestion at once and can be undone; check your receipts before filing. Swipe left to mark one not eligible.", "Dinilai item demi item daripada kedai, nama item, nota dan tuntutan anda sebelum ini. Makanan, nama jalan dan pakaian sukan diabaikan. Tambah semua merekod setiap cadangan sekaligus dan boleh dibuat asal; semak resit sebelum memfail. Leret ke kiri untuk tanda tidak layak."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in
@@ -414,6 +489,11 @@ struct TaxReliefView: View {
                 }
             }
             Section {
+                Toggle(tr("提醒我报税", "Remind me to file", "Ingatkan saya memfail"), isOn: $filingReminders)
+            } footer: {
+                Text(tr("3 月 1 日 e-Filing 开放时，以及 5 月 1 日（BE 表格 e-Filing 5 月 15 日截止前）提醒。有生意收入的 B 表格截止日较晚。", "On 1 March when e-Filing opens, and on 1 May before Form BE e-Filing closes on 15 May. Form B, for business income, is due later.", "Pada 1 Mac apabila e-Filing dibuka, dan 1 Mei sebelum e-Filing Borang BE tutup pada 15 Mei. Borang B untuk pendapatan perniagaan perlu kemudian."))
+            }
+            Section {
                 EmptyView()
             } footer: {
                 Text(tr("个人、配偶、子女及残障等身份类减免在报税表中直接填写，这里不记录。", "Status reliefs for yourself, your spouse, children and disability go straight on the tax form and aren't tracked here.", "Pelepasan status untuk diri, pasangan, anak dan OKU diisi terus dalam borang cukai dan tidak dijejak di sini."))
@@ -423,13 +503,377 @@ struct TaxReliefView: View {
         .navigationTitle(tr("扣税整理", "Tax relief", "Pelepasan cukai"))
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
-                ShareLink(item: model.ledger.taxReliefReport(year: year)) { Image(systemName: "square.and.arrow.up") }
-                    .accessibilityLabel(tr("分享摘要", "Share summary", "Kongsi ringkasan"))
+                Menu {
+                    ShareLink(item: model.ledger.taxReliefReport(year: year)) {
+                        Label(tr("分享文字摘要", "Share text summary", "Kongsi ringkasan teks"), systemImage: "text.alignleft")
+                    }
+                    Button { exportPDF(estimate: estimate) } label: {
+                        Label(tr("导出 PDF（含收据）", "Export PDF with receipts", "Eksport PDF dengan resit"), systemImage: "doc.richtext")
+                    }
+                } label: { Image(systemName: "square.and.arrow.up") }
+                    .accessibilityLabel(tr("分享或导出", "Share or export", "Kongsi atau eksport"))
                 Button { adding = TaxReliefClaimDraft(category: "lifestyle", year: year) } label: { Image(systemName: "plus") }
                     .accessibilityLabel(tr("添加项目", "Add item", "Tambah item"))
             }
         }
         .sheet(item: $adding) { draft in TaxReliefClaimEditor(original: nil, draft: draft).ledgerFeedback(modal: true) }
+        .confirmationDialog(tr("添加这些扣税项目？", "Add these relief items?", "Tambah item pelepasan ini?"),
+                            isPresented: Binding(get: { addingAll != nil }, set: { if !$0 { addingAll = nil } }),
+                            titleVisibility: .visible, presenting: addingAll) { request in
+            Button(tr("添加 \(request.count) 项", LocalizedPhrase("Add \(request.count) items"), "Tambah \(request.count) item")) { addAll(request.category) }
+        } message: { request in
+            Text(request.message)
+        }
+        .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
+        .onChange(of: year) { _, _ in lastAdded = []; toggledGroups = [] }
+        .onChange(of: filingReminders) { _, on in
+            Task {
+                if on { await RenewalReminders.requestPermissionIfNeeded() }
+                await TaxFilingReminders.sync(enabled: on)
+            }
+        }
+        .sheet(item: $exported) { file in ActivityShareSheet(items: [file.url]) }
+        .task(id: year) {
+            // Checking every payment needs no tap when the on-device model is ready; answers are kept, so this is quick next time.
+            if YueJiAI.appleModelReady { scan.start(ledger: model.ledger, year: year, dismissed: dismissed, quiet: true) }
+            await TaxFilingReminders.sync(enabled: filingReminders)
+        }
+    }
+    private func exportPDF(estimate: TaxEstimate?) {
+        do { exported = ExportedFile(url: try TaxReliefPDF.make(ledger: model.ledger, year: year, estimate: estimate)) }
+        catch { self.error = error.localizedDescription }
+    }
+    /// Small groups start open and large ones closed; a tap flips it.
+    private func expansion(_ group: TaxReliefSuggestionGroup) -> Binding<Bool> {
+        let opensByDefault = group.suggestions.count <= 5
+        return Binding(get: { opensByDefault != toggledGroups.contains(group.id) }, set: { open in
+            var next = toggledGroups
+            if open == opensByDefault { next.remove(group.id) } else { next.insert(group.id) }
+            toggledGroups = next
+        })
+    }
+    private func request(for category: String?, _ list: [TaxReliefSuggestion]) -> TaxReliefAddAllRequest {
+        TaxReliefAddAllRequest(category: category, count: list.count, cents: list.reduce(0) { $0 + $1.cents },
+                               gain: model.ledger.taxReliefGain(list, year: year))
+    }
+    private func addAll(_ category: String?) {
+        let selectedYear = self.year, hidden = self.dismissed, answers = scan.verdicts
+        model.perform(key: "tax-claim-all", postRecurring: false, action: { ledger in
+            try ledger.addTaxReliefSuggestions(year: selectedYear, dismissed: hidden, category: category, ai: answers)
+        }, completion: { ids in
+            lastAdded = ids
+            model.showSaved(message: tr("已添加 \(ids.count) 项", LocalizedPhrase("Added \(ids.count) items"), "\(ids.count) item ditambah"))
+        }, failure: { error = $0.localizedDescription })
+    }
+    private func undoAdded() {
+        let ids = Set(lastAdded)
+        model.perform(key: "tax-claim-all", postRecurring: false, action: { ledger in
+            ledger.removeTaxReliefClaims(ids: ids)
+        }, completion: { _ in lastAdded = [] }, failure: { error = $0.localizedDescription })
+    }
+}
+
+/// Reads every payment the rules can't place with Apple's on-device model, a few at a time. Answers are kept per wording
+/// on this iPhone, so each payment is only asked about once; nothing is uploaded.
+@MainActor final class TaxReliefScan: ObservableObject {
+    static let shared = TaxReliefScan()
+    private static let key = "taxRelief.aiVerdicts.v1"
+    /// `TaxRelief.fingerprint` → relief id, or "" for none.
+    @Published private(set) var verdicts: [String: String] = UserDefaults.standard.dictionary(forKey: TaxReliefScan.key) as? [String: String] ?? [:]
+    @Published private(set) var running = false
+    @Published private(set) var checked = 0
+    @Published private(set) var total = 0
+    @Published private(set) var message: String?
+    private var task: Task<Void, Never>?
+
+    func start(ledger: Ledger, year: Int, dismissed: Set<String>, quiet: Bool = false) {
+        guard !running else { return }
+        let candidates = ledger.taxReliefAICandidates(year: year, dismissed: dismissed, answered: Set(verdicts.keys))
+        guard !candidates.isEmpty else { return }
+        let reliefs = TaxRelief.categories.map(\.id).filter { TaxRelief.aiGuide[$0] != nil && ledger.taxReliefLimit($0, year: year) != nil }
+        running = true; checked = 0; total = candidates.count; message = nil
+        task = Task { [weak self] in
+            var index = 0
+            while index < candidates.count, !Task.isCancelled {
+                let batch = Array(candidates[index..<min(index + 8, candidates.count)])
+                do {
+                    let answers = try await YueJiAI.taxReliefs(batch.map(\.prompt), reliefs: reliefs)
+                    guard let self, !Task.isCancelled else { return }
+                    if self.verdicts.count > 5000 { self.verdicts.removeAll() }
+                    for (candidate, answer) in zip(batch, answers) { self.verdicts[candidate.fingerprint] = answer }
+                    UserDefaults.standard.set(self.verdicts, forKey: TaxReliefScan.key)
+                } catch {
+                    if !quiet { self?.message = error.localizedDescription }
+                    break
+                }
+                index += batch.count
+                self?.checked = index
+            }
+            self?.running = false
+            self?.task = nil
+        }
+    }
+    func cancel() {
+        task?.cancel(); task = nil
+        running = false
+    }
+}
+
+/// The estimate's inputs, kept on this iPhone per account and year.
+@MainActor enum TaxEstimateStore {
+    private static func key(_ year: Int) -> String {
+        "taxEstimate.v1." + (CloudAccount.shared.researchHistoryScope ?? "local") + "." + String(year)
+    }
+    static func load(year: Int) -> TaxEstimateInputs? {
+        guard let data = UserDefaults.standard.data(forKey: key(year)) else { return nil }
+        return try? JSONDecoder().decode(TaxEstimateInputs.self, from: data)
+    }
+    static func save(_ inputs: TaxEstimateInputs, year: Int) {
+        if let data = try? JSONEncoder().encode(inputs) { UserDefaults.standard.set(data, forKey: key(year)) }
+    }
+}
+
+private struct TaxEstimateView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    let year: Int
+    @State private var income = ""
+    @State private var pcb = ""
+    @State private var epf = ""
+    @State private var socso = ""
+    @State private var spouse = false
+    @State private var children = 0
+    @State private var studying = 0
+    @State private var other = ""
+    @State private var loaded = false
+    private var inputs: TaxEstimateInputs {
+        var value = TaxEstimateInputs()
+        value.income = amount(income); value.pcb = amount(pcb); value.epf = amount(epf); value.socso = amount(socso)
+        value.spouse = spouse; value.children = children; value.studyingChildren = studying; value.other = amount(other)
+        return value
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let estimate = model.ledger.taxEstimate(year: year, inputs: inputs)
+        let recorded = model.ledger.recordedTaxableIncome(year: year)
+        Form {
+            Section {
+                amountField(tr("全年总收入（扣公积金前）", "Gross income for the year (before EPF)", "Pendapatan kasar setahun (sebelum KWSP)"), text: $income)
+                if recorded > 0 {
+                    Button(tr("用已记录的收入填写（到手 \(money(recorded))）", LocalizedPhrase("Fill from recorded income (\(money(recorded)) take-home)"), "Isi daripada pendapatan direkod (\(money(recorded)) bersih)")) {
+                        // Take-home pay is what is left after EPF, SOCSO and PCB, so they are added back.
+                        income = Currency.input(recorded + amount(epf) + amount(socso) + amount(pcb), "MYR")
+                    }
+                }
+                amountField(tr("已扣月税（PCB）", "Tax already deducted (PCB)", "Cukai sudah dipotong (PCB)"), text: $pcb)
+                amountField(tr("工资扣的公积金（EPF）", "EPF from salary", "KWSP daripada gaji"), text: $epf)
+                if amount(income) > 0 && epf.isEmpty {
+                    Button(tr("按 11% 估算公积金", "Estimate EPF at 11%", "Anggar KWSP pada 11%")) { epf = Currency.input(amount(income) * 11 / 100, "MYR") }
+                }
+                amountField(tr("工资扣的 SOCSO 与 EIS", "SOCSO and EIS from salary", "PERKESO dan SIP daripada gaji"), text: $socso)
+            } header: {
+                Text(tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)"))
+            } footer: {
+                Text(tr("月记里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in YueJi is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam YueJi ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji."))
+            }
+            Section(tr("家庭", "Family", "Keluarga")) {
+                Toggle(tr("配偶没有收入（RM4,000）", "Spouse with no income (RM4,000)", "Pasangan tanpa pendapatan (RM4,000)"), isOn: $spouse)
+                Stepper(tr("18 岁以下子女：\(children)", LocalizedPhrase("Children under 18: \(children)"), "Anak bawah 18: \(children)"), value: $children, in: 0...20)
+                Stepper(tr("18 岁以上读大专或大学的子女：\(studying)", LocalizedPhrase("Children 18+ in a diploma or degree: \(studying)"), "Anak 18+ di diploma atau ijazah: \(studying)"), value: $studying, in: 0...20)
+                amountField(tr("其他减免，例如残障", "Other reliefs, for example disability", "Pelepasan lain, contohnya OKU"), text: $other)
+            }
+            Section {
+                row(tr("收入", "Income", "Pendapatan"), estimate.income)
+                row(tr("减免合计", "Total reliefs", "Jumlah pelepasan"), -estimate.reliefs)
+                row(tr("应课税收入", "Chargeable income", "Pendapatan bercukai"), estimate.chargeable)
+                row(tr("税额", "Tax", "Cukai"), estimate.tax)
+                if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
+                row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
+                HStack {
+                    Text(estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")).font(.headline)
+                    Spacer()
+                    Text(money(abs(estimate.balance))).font(.title2.bold()).monospacedDigit()
+                        .foregroundStyle(estimate.balance > 0 ? Color.orange : IslandPalette.mint)
+                }
+            } header: {
+                Text(tr("估算", "Estimate", "Anggaran"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if estimate.savedByTracked > 0 {
+                        Text(tr("月记里记录的扣税项目为你少缴 \(money(estimate.savedByTracked))。", LocalizedPhrase("The reliefs recorded in YueJi cut your tax by \(money(estimate.savedByTracked))."), "Pelepasan yang direkod dalam YueJi mengurangkan cukai sebanyak \(money(estimate.savedByTracked))."))
+                    }
+                    if estimate.marginalRate > 0 {
+                        Text(tr("现在每多申报 RM100，约少缴 RM\(estimate.marginalRate)。", LocalizedPhrase("Each extra RM100 of relief now saves about RM\(estimate.marginalRate)."), "Setiap RM100 pelepasan tambahan kini menjimatkan kira-kira RM\(estimate.marginalRate)."))
+                    }
+                    Text(tr("按 YA2023 起的居民税率估算，已含 RM9,000 个人减免；并非 LHDN 的正式计算，以 e-Filing 为准。", "Estimated with resident rates from YA2023, including the RM9,000 individual relief. Not LHDN's calculation; e-Filing has the final figure.", "Dianggar dengan kadar pemastautin dari TT2023, termasuk pelepasan individu RM9,000. Bukan pengiraan LHDN; e-Filing memberi angka akhir."))
+                }
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("税务估算", "Tax estimate", "Anggaran cukai"))
+        .onAppear { load() }
+        .onChange(of: inputs) { _, value in if loaded { TaxEstimateStore.save(value, year: year) } }
+    }
+    private func amount(_ text: String) -> Int { (try? toCents(text)) ?? 0 }
+    private func amountField(_ title: String, text: Binding<String>) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            TextField("0.00", text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 130)
+        }
+    }
+    private func row(_ title: String, _ cents: Int) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            Text(cents < 0 ? "− " + money(-cents) : money(cents)).monospacedDigit().foregroundStyle(.secondary)
+        }
+    }
+    private func load() {
+        guard !loaded else { return }
+        if let saved = TaxEstimateStore.load(year: year) {
+            func text(_ cents: Int) -> String { cents > 0 ? Currency.input(cents, "MYR") : "" }
+            income = text(saved.income); pcb = text(saved.pcb); epf = text(saved.epf); socso = text(saved.socso)
+            spouse = saved.spouse; children = saved.children; studying = saved.studyingChildren; other = text(saved.other)
+        }
+        loaded = true
+    }
+}
+
+/// Receipt photos for relief claims, one per claim, kept in the app's own storage on this iPhone.
+enum TaxReceiptStore {
+    private static var folder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("TaxReceipts", isDirectory: true)
+    }
+    private static func url(for claimID: String) -> URL {
+        folder.appendingPathComponent(String(claimID.filter { $0.isLetter || $0.isNumber || $0 == "-" }.prefix(100)) + ".jpg")
+    }
+    static func has(_ claimID: String) -> Bool { FileManager.default.fileExists(atPath: url(for: claimID).path) }
+    static func image(for claimID: String) -> UIImage? { UIImage(contentsOfFile: url(for: claimID).path) }
+    static func save(_ image: UIImage, for claimID: String) throws {
+        // Long side at most 1,800 pixels keeps the text readable and the yearly PDF small.
+        let longest = max(image.size.width, image.size.height, 1)
+        let scale = min(1, 1800 / longest)
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = resized.jpegData(compressionQuality: 0.72) else { throw LedgerError.invalid("Unable to save receipt image") }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try data.write(to: url(for: claimID), options: [.atomic, .completeFileProtection])
+    }
+    static func remove(_ claimID: String) { try? FileManager.default.removeItem(at: url(for: claimID)) }
+}
+
+/// The year's reliefs as a PDF to keep or hand to an agent: the summary, every claim, the estimate, then one page per receipt.
+enum TaxReliefPDF {
+    static func make(ledger: Ledger, year: Int, estimate: TaxEstimate?) throws -> URL {
+        let page = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
+        let margin: CGFloat = 48
+        let width = page.width - margin * 2
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Tax-Relief-YA" + String(year) + ".pdf")
+        let summary = ledger.taxReliefSummary(year: year)
+        let claims = ledger.taxReliefClaims(year: year)
+        try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { context in
+            var y = margin
+            func write(_ text: String, size: CGFloat = 11, weight: UIFont.Weight = .regular, color: UIColor = .black, indent: CGFloat = 0, after: CGFloat = 4) {
+                let string = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
+                let box = CGSize(width: width - indent, height: .greatestFiniteMagnitude)
+                let height = ceil(string.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
+                if y + height > page.height - margin { context.beginPage(); y = margin }
+                string.draw(with: CGRect(x: margin + indent, y: y, width: width - indent, height: height), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
+                y += height + after
+            }
+            context.beginPage()
+            write(tr("月记 · YA \(year) 扣税整理", LocalizedPhrase("YueJi · Tax relief for YA \(year)"), "YueJi · Pelepasan cukai TT \(year)"), size: 20, weight: .bold, after: 6)
+            write(tr("生成于 ", "Made on ", "Dibuat pada ") + Date().formatted(date: .long, time: .shortened), size: 10, color: .darkGray, after: 14)
+            for line in summary where line.recorded > 0 {
+                write(line.category.name + "   " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""), size: 13, weight: .semibold, after: 3)
+                for claim in claims where claim.category == line.category.id || TaxRelief.category(claim.category)?.parent == line.category.id {
+                    let part = claim.category == line.category.id ? "" : TaxRelief.name(claim.category) + ": "
+                    let receipt = TaxReceiptStore.has(claim.id) ? tr(" · 有收据", " · receipt attached", " · resit dilampirkan") : ""
+                    write(claim.date.formatted(date: .numeric, time: .omitted) + "   " + part + claim.title + "   " + money(claim.cents) + receipt,
+                          size: 10, color: .darkGray, indent: 12, after: 2)
+                }
+                y += 8
+            }
+            write(tr("可申报合计", "Claimable total", "Jumlah boleh dituntut") + ": " + money(ledger.taxReliefTotal(year: year)), size: 14, weight: .bold, after: 12)
+            if let estimate, estimate.income > 0 {
+                write(tr("税务估算", "Tax estimate", "Anggaran cukai"), size: 13, weight: .semibold, after: 3)
+                for (label, cents) in [(tr("收入", "Income", "Pendapatan"), estimate.income), (tr("减免合计", "Total reliefs", "Jumlah pelepasan"), estimate.reliefs),
+                                       (tr("应课税收入", "Chargeable income", "Pendapatan bercukai"), estimate.chargeable), (tr("应缴税", "Tax payable", "Cukai perlu dibayar"), estimate.payable),
+                                       (tr("已扣 PCB", "PCB paid", "PCB dibayar"), estimate.pcb)] {
+                    write(label + ": " + money(cents), size: 10, indent: 12, after: 2)
+                }
+                write((estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")) + ": " + money(abs(estimate.balance)),
+                      size: 11, weight: .semibold, indent: 12, after: 12)
+            }
+            write(tr("仅供整理参考，请以 LHDN 公布为准并保留收据七年。", "For your own records. Check LHDN's rules and keep receipts for seven years.", "Untuk rekod sendiri. Semak peraturan LHDN dan simpan resit selama tujuh tahun."), size: 9, color: .darkGray)
+            for claim in claims {
+                guard let image = TaxReceiptStore.image(for: claim.id) else { continue }
+                context.beginPage(); y = margin
+                write(claim.title + " · " + money(claim.cents) + " · " + claim.date.formatted(date: .abbreviated, time: .omitted), size: 12, weight: .semibold, after: 8)
+                let area = CGSize(width: width, height: page.height - margin - y)
+                let scale = min(area.width / max(image.size.width, 1), area.height / max(image.size.height, 1), 1)
+                image.draw(in: CGRect(x: margin, y: y, width: image.size.width * scale, height: image.size.height * scale))
+            }
+        }
+        return url
+    }
+}
+
+private struct ExportedFile: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct ActivityShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+    func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
+    func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}
+}
+
+private struct TaxReliefAddAllRequest: Identifiable {
+    let id = UUID()
+    let category: String?
+    let count: Int
+    let cents: Int
+    /// How much the claimable total rises; less than `cents` when a limit is reached.
+    let gain: Int
+    var message: String {
+        if gain >= cents {
+            return tr("共 \(money(cents))，可申报金额增加 \(money(gain))。请保留收据。", LocalizedPhrase("\(money(cents)) in total; your claimable relief rises by \(money(gain)). Keep the receipts."), "Jumlah \(money(cents)); pelepasan boleh dituntut naik \(money(gain)). Simpan resit.")
+        }
+        return tr("共 \(money(cents))，但因上限只增加 \(money(gain))。超出上限的部分也会记下，不会多减税。请保留收据。", LocalizedPhrase("\(money(cents)) in total, but limits mean your claimable relief rises by only \(money(gain)). The rest is still recorded. Keep the receipts."), "Jumlah \(money(cents)), tetapi had menyebabkan pelepasan hanya naik \(money(gain)). Bakinya tetap direkod. Simpan resit.")
+    }
+}
+
+private struct TaxReliefSuggestionGroupRow: View {
+    let group: TaxReliefSuggestionGroup
+    let room: Int?
+    let addAll: () -> Void
+    var body: some View {
+        let category = TaxRelief.category(group.category)
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: category?.symbol ?? "doc.text",
+                           color: taxReliefThemeColor(TaxRelief.theme(of: category?.parent ?? group.category)), size: 30, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(TaxRelief.name(group.category)).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary).lineLimit(1)
+            }
+            Spacer(minLength: 8)
+            Text(money(group.cents)).monospacedDigit()
+            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3) }
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
+        }
+    }
+    private var detail: String {
+        let count = group.suggestions.count
+        let payments = count == 1 ? tr("1 笔", "1 payment", "1 bayaran") : tr("\(count) 笔", LocalizedPhrase("\(count) payments"), "\(count) bayaran")
+        guard let room else { return payments }
+        if room == 0 { return payments + " · " + tr("已达上限", "Limit reached", "Had dicapai") }
+        return payments + " · " + tr("还可申报 \(money(room))", LocalizedPhrase("\(money(room)) left"), "Baki \(money(room))")
     }
 }
 
@@ -471,25 +915,28 @@ private struct TaxReliefSuggestionRow: View {
     let dismiss: () -> Void
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: TaxRelief.category(suggestion.category)?.symbol ?? "doc.text",
-                           color: taxReliefThemeColor(TaxRelief.theme(of: TaxRelief.category(suggestion.category)?.parent ?? suggestion.category)),
-                           size: 30, filled: true)
-                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.expense.displayName).lineLimit(1)
-                Text(TaxRelief.name(suggestion.category)).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(1)
-                Text(suggestion.expense.date.formatted(date: .abbreviated, time: .omitted) + " · " + tr("依据", "Matched", "Padanan") + " “" + suggestion.keyword + "”")
+                if !suggestion.items.isEmpty {
+                    Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
+                }
+                Text(suggestion.expense.date.formatted(date: .abbreviated, time: .omitted) + " · " + reason)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
-            Text(money(suggestion.expense.personalSpending)).monospacedDigit()
-            Button(action: add) { Image(systemName: "plus.circle.fill").font(.title3) }
+            Text(money(suggestion.cents)).monospacedDigit()
+            Button(action: add) { Image(systemName: "plus.circle").font(.title3) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"))
         }
         .swipeActions {
             Button(tr("不适用", "Not eligible", "Tidak layak"), action: dismiss).tint(.gray)
         }
+    }
+    private var reason: String {
+        if suggestion.learned { return tr("之前在这家申报过", "Claimed here before", "Pernah dituntut di sini") }
+        if suggestion.byAI { return tr("本机 AI 判断", "Judged by on-device AI", "Dinilai AI pada peranti") }
+        return tr("依据", "Matched", "Padanan") + " “" + suggestion.keyword + "”"
     }
 }
 
@@ -562,6 +1009,7 @@ private struct TaxReliefCategoryView: View {
                             Text(claim.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
                         if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary) }
                         Text(money(claim.cents)).monospacedDigit().foregroundStyle(.primary)
                     }
@@ -657,9 +1105,9 @@ struct TaxReliefClaimDraft: Identifiable {
         // Adding to a past year starts on its last day rather than today.
         if calendar.component(.year, from: Date()) != year, let last = calendar.date(from: DateComponents(year: year, month: 12, day: 31)) { date = last }
     }
-    init(category: String, expense: Expense) {
-        self.category = category
-        title = expense.displayName; cents = expense.personalSpending; date = expense.date; expenseID = expense.id
+    init(suggestion: TaxReliefSuggestion) {
+        category = suggestion.category
+        title = suggestion.title; cents = suggestion.cents; date = suggestion.expense.date; expenseID = suggestion.expense.id
     }
     init(claim: TaxReliefClaim) {
         category = claim.category; title = claim.title; cents = claim.cents; date = claim.date
@@ -682,6 +1130,10 @@ private struct TaxReliefClaimEditor: View {
     @State private var initialized = false
     @State private var confirmingDelete = false
     @State private var error: String?
+    @State private var receipt: UIImage?
+    @State private var receiptChanged = false
+    @State private var photoItem: PhotosPickerItem?
+    @State private var scanning = false
     private var year: Int { Calendar.current.component(.year, from: date) }
     private var linked: Expense? { expenseID.flatMap { id in model.ledger.expenses.first { $0.id == id } } }
     var body: some View {
@@ -730,6 +1182,23 @@ private struct TaxReliefClaimEditor: View {
                 } footer: {
                     Text(tr("请保留收据；LHDN 可在之后七年内要求查看。", "Keep the receipt: LHDN can ask for it for seven years.", "Simpan resit: LHDN boleh memintanya selama tujuh tahun."))
                 }
+                Section {
+                    if let receipt {
+                        Image(uiImage: receipt).resizable().scaledToFit().frame(maxHeight: 220)
+                            .clipShape(RoundedRectangle(cornerRadius: 12)).frame(maxWidth: .infinity)
+                        Button(tr("移除收据", "Remove receipt", "Buang resit"), role: .destructive) { self.receipt = nil; receiptChanged = true }
+                    }
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        Label(receipt == nil ? tr("添加收据照片", "Add receipt photo", "Tambah foto resit") : tr("更换照片", "Replace photo", "Tukar foto"), systemImage: "photo")
+                    }
+                    if VNDocumentCameraViewController.isSupported {
+                        Button { scanning = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                    }
+                } header: {
+                    Text(tr("收据", "Receipt", "Resit"))
+                } footer: {
+                    Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan."))
+                }
                 Section(tr("备注", "Note", "Nota")) {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
                 }
@@ -750,9 +1219,24 @@ private struct TaxReliefClaimEditor: View {
                 category = draft.category; title = draft.title; date = draft.date
                 amount = draft.cents.map { Currency.input($0, "MYR") } ?? ""
                 expenseID = draft.expenseID; note = draft.note
+                if let original { receipt = TaxReceiptStore.image(for: original.id) }
             }
             .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { receipt = image; receiptChanged = true }
+                    photoItem = nil
+                }
+            }
+            .fullScreenCover(isPresented: $scanning) {
+                ReceiptCamera { result in
+                    scanning = false
+                    if case .success(let data?) = result, let image = UIImage(data: data) { receipt = image; receiptChanged = true }
+                }
+                .ignoresSafeArea()
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }
@@ -765,16 +1249,25 @@ private struct TaxReliefClaimEditor: View {
             claim.expenseID = expenseID; claim.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
             try claim.validate()
             let saved = claim
+            // The photo is written first, so a failed write never leaves a claim saying it has a receipt.
+            if receiptChanged, let receipt { try TaxReceiptStore.save(receipt, for: saved.id) }
+            let removesReceipt = receiptChanged && receipt == nil
             model.perform(key: "tax-claim", postRecurring: false, action: { [original] ledger in
                 try ledger.saveTaxReliefClaim(saved, replacing: original)
-            }, completion: { _ in model.showSaved(); dismiss() }, failure: { self.error = $0.localizedDescription })
+            }, completion: { _ in
+                if removesReceipt { TaxReceiptStore.remove(saved.id) }
+                model.showSaved(); dismiss()
+            }, failure: { self.error = $0.localizedDescription })
         } catch { self.error = error.localizedDescription }
     }
     private func delete() {
         guard let original else { return }
         model.perform(key: "tax-claim", postRecurring: false, action: { ledger in
             try ledger.deleteTaxReliefClaim(original)
-        }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
+        }, completion: { _ in
+            TaxReceiptStore.remove(original.id)
+            dismiss()
+        }, failure: { self.error = $0.localizedDescription })
     }
 }
 
@@ -783,10 +1276,13 @@ private struct TaxReliefClaimEditor: View {
 struct WarrantiesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
+    @AppStorage("warranty.dismissedSuggestions") private var dismissedText = ""
     @State private var adding = false
     @State private var editing: WarrantyRecord?
+    @State private var suggesting: WarrantySuggestion?
     var body: some View {
         let _ = uiLocale.identifier
+        let suggestions = model.ledger.warrantySuggestions(dismissed: Set(dismissedText.split(separator: ",").map(String.init)))
         let today = Calendar.current.startOfDay(for: Date())
         let active = model.ledger.warranties.filter { $0.expiresAt >= today }.sorted { $0.expiresAt < $1.expiresAt }
         let expired = model.ledger.warranties.filter { $0.expiresAt < today }.sorted { $0.expiresAt > $1.expiresAt }
@@ -798,6 +1294,20 @@ struct WarrantiesView: View {
                     Button(tr("添加保修", "Add warranty", "Tambah waranti")) { adding = true }.yuejiPrimaryButton()
                 }
                 .listRowBackground(Color.clear)
+            }
+            if !suggestions.isEmpty {
+                Section {
+                    ForEach(suggestions.prefix(10)) { suggestion in
+                        Button { suggesting = suggestion } label: { WarrantySuggestionRow(suggestion: suggestion) }
+                            .swipeActions {
+                                Button(tr("不需要", "Not needed", "Tidak perlu")) { hide(suggestion) }.tint(.gray)
+                            }
+                    }
+                } header: {
+                    Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
+                } footer: {
+                    Text(tr("点一下按这笔账目添加保修；左滑可隐藏。", "Tap to add a warranty from the purchase, or swipe left to hide it.", "Ketik untuk tambah waranti daripada pembelian, atau leret ke kiri untuk sembunyi."))
+                }
             }
             if !active.isEmpty {
                 Section(tr("保修中", "Covered", "Dilindungi")) {
@@ -817,6 +1327,28 @@ struct WarrantiesView: View {
         }
         .sheet(isPresented: $adding) { WarrantyEditor(original: nil).ledgerFeedback(modal: true) }
         .sheet(item: $editing) { record in WarrantyEditor(original: record).ledgerFeedback(modal: true) }
+        .sheet(item: $suggesting) { suggestion in WarrantyEditor(original: nil, prefill: suggestion).ledgerFeedback(modal: true) }
+    }
+    private func hide(_ suggestion: WarrantySuggestion) {
+        let hidden = Set(dismissedText.split(separator: ",").map(String.init)).union([suggestion.id])
+        dismissedText = hidden.sorted().joined(separator: ",")
+    }
+}
+
+private struct WarrantySuggestionRow: View {
+    let suggestion: WarrantySuggestion
+    var body: some View {
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: "shield.lefthalf.filled", color: IslandTheme.accent, size: 30, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(suggestion.item).foregroundStyle(.primary).lineLimit(1)
+                Text([suggestion.expense.merchant, suggestion.expense.date.formatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+            Spacer()
+            Image(systemName: "plus.circle").foregroundStyle(IslandTheme.accent)
+        }
     }
 }
 
@@ -845,6 +1377,8 @@ private struct WarrantyEditor: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let original: WarrantyRecord?
+    /// A recent purchase to start from.
+    var prefill: WarrantySuggestion? = nil
     @State private var item = ""
     @State private var merchant = ""
     @State private var purchasedAt = Date()
@@ -934,7 +1468,13 @@ private struct WarrantyEditor: View {
             .onAppear {
                 guard !initialized else { return }
                 initialized = true
-                guard let original else { return }
+                guard let original else {
+                    if let prefill {
+                        item = prefill.item; merchant = prefill.expense.merchant
+                        purchasedAt = prefill.expense.date; expenseID = prefill.expense.id
+                    }
+                    return
+                }
                 item = original.item; merchant = original.merchant; purchasedAt = original.purchasedAt
                 expiresAt = original.expiresAt; months = 0
                 expenseID = original.expenseID; serial = original.serialNumber; note = original.note

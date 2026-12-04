@@ -1,6 +1,6 @@
 # 月记 YueJi
 
-**版本 / Version：1.69.0 · Build 99**
+**版本 / Version：1.70.0 · Build 100**
 
 **Account recovery (email setup and verification pending):** Email-code sign-in now supports automatically restoring the same account's cloud ledger after reinstalling, uploading local changes, offline retry, and explicit conflict resolution. Settings includes **Account & sync** and a connection check. The supplied public configuration is saved in `CloudConfig.json` for device builds. After the user installed the database SQL, a read-only recheck on 2026-10-25 confirmed both Auth and schema health are reachable. Email configuration, native/device tests and end-to-end account sync remain pending. See [账号同步配置与验证 / Cloud setup](CloudSetup.md).
 

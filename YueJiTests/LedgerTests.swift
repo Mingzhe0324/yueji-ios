@@ -69,6 +69,20 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertNil(detector.sample(gap, motion: .driving, now: gap.timestamp))
         XCTAssertNotNil(detector.parkedAt, "Uncertainty keeps the existing parking timer")
     }
+    func testComingBackToTheCarWithGPSOffStillCatchesTheDeparture() {
+        var detector = ParkingDetection(); detector.parkedAt = parkingFix(0)
+        let away = parkingFix(10, metres: 2_000, speed: 1)
+        XCTAssertNil(detector.sample(away, motion: .walking, now: away.timestamp))
+        // GPS was off for an hour; the area around the car reports the phone coming back.
+        detector.cameBack(at: parkingFix(3_600).timestamp)
+        let first = parkingFix(3_700, metres: 120, speed: 6)
+        XCTAssertNil(detector.sample(first, motion: .driving, now: first.timestamp), "The hour without fixes does not erase the return")
+        let next = parkingFix(3_740, metres: 400, speed: 9)
+        guard case .departed(let time) = detector.sample(next, motion: .driving, now: next.timestamp) else {
+            return XCTFail("Expected departure after returning to the car")
+        }
+        XCTAssertEqual(time, first.timestamp)
+    }
     @MainActor func testAutomaticParkingPersistenceAndUndoCannotOverwriteAnotherTimer() throws {
         let store = ParkingStore(scope: "test-parking-" + UUID().uuidString)
         var session = ParkingSession(); session.automaticallyDetected = true

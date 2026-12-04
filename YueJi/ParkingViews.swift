@@ -4,6 +4,7 @@ import MapKit
 import UserNotifications
 import CryptoKit
 import CoreMotion
+import Combine
 
 /// Conservative detector: location alone never proves that the car moved.
 struct ParkingDetection {
@@ -17,6 +18,11 @@ struct ParkingDetection {
     private var returnedAt: Date?
     private var departure: Date?
 
+    /// The phone came back into the area around the parked car while GPS was off. The fixes that follow decide the rest.
+    mutating func cameBack(at time: Date) {
+        guard parkedAt != nil else { return }
+        last = nil; returnedAt = time; departure = nil
+    }
     mutating func sample(_ location: CLLocation, motion: Motion, now: Date) -> Event? {
         let time = location.timestamp
         guard ExpensePlace.usableAutomaticFix(accuracy: location.horizontalAccuracy, capturedAt: time, now: now),
@@ -60,6 +66,8 @@ struct ParkingDetection {
     }
 }
 
+/// Low-power detection. GPS is off most of the time: a significant move (cell and Wi-Fi changes) or walking back into
+/// the area around a parked car wakes the app, and GPS then runs only for a window while driving or returning to the car.
 @MainActor
 final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = AutomaticParking()
@@ -72,6 +80,15 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
     private var store: ParkingStore?
     private var sessionID: String?
     private var running = false
+    /// Whether GPS is on, and until when. A drive or a return to the car moves the end later.
+    private var tracking = false
+    private var trackUntil = Date.distantPast
+    private var watchdog: Task<Void, Never>?
+    private var sessionsWatch: AnyCancellable?
+    private static let lastScopeKey = "parking.auto.lastScope"
+    private static let carRegion = "parking.auto.car"
+    /// Ten minutes matches the detector, which only accepts a stop within ten minutes of driving.
+    private static let window: TimeInterval = 600
     private var key: String { "parking.auto." + (store?.scope ?? "") }
 
     override init() {
@@ -81,17 +98,25 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         location.distanceFilter = 5
         location.activityType = .otherNavigation
         location.pausesLocationUpdatesAutomatically = false
-        location.showsBackgroundLocationIndicator = true
+        // The blue Dynamic Island / status bar pill looked like a navigation app running.
+        location.showsBackgroundLocationIndicator = false
     }
     func configure(scope: String?) {
         guard scope != store?.scope else { return }
         stopMonitoring()
         // Signed out: no account's timer may stay on the Lock Screen. A new account's load() syncs its own.
-        if scope == nil { ParkingLiveActivity.endAll() }
+        if scope == nil { ParkingLiveActivity.endAll(); UserDefaults.standard.removeObject(forKey: Self.lastScopeKey) }
         store = scope.map { ParkingStore.shared(scope: $0) }
         do { try store?.load() } catch { message = error.localizedDescription; enabled = false; return }
         enabled = store != nil && UserDefaults.standard.bool(forKey: key)
+        if let scope { UserDefaults.standard.set(scope, forKey: Self.lastScopeKey) }
         resume()
+    }
+    /// iOS relaunches the app in the background for a significant move or the parked car's area, before any screen or
+    /// account has loaded. The last signed-in account's detection carries on; signing out forgets it.
+    func restoreAfterLaunch() {
+        guard store == nil, let scope = UserDefaults.standard.string(forKey: Self.lastScopeKey) else { return }
+        configure(scope: scope)
     }
     func setEnabled(_ value: Bool) {
         guard store != nil else { return }
@@ -112,33 +137,106 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
             stopMonitoring()
             message = tr("请在系统设置允许精确定位与运动健身。", "Allow precise location and Motion & Fitness in Settings.", "Benarkan lokasi tepat dan Gerakan & Kecergasan dalam Tetapan."); return
         }
-        message = tr("自动识别已开启 · 不确定时请手动确认", "Detection on · confirm manually when uncertain", "Pengesanan aktif · sahkan manual jika tidak pasti")
+        // iOS forces the location pill for background updates under When In Use, whatever
+        // showsBackgroundLocationIndicator says. Only Always permission tracks in the background.
+        let background = location.authorizationStatus == .authorizedAlways
+        location.allowsBackgroundLocationUpdates = background
+        message = background
+            ? tr("自动识别已开启 · 省电模式：只在开车或回到车旁时使用 GPS", "Detection on · low power: GPS only while driving or walking back to the car", "Pengesanan aktif · jimat kuasa: GPS hanya semasa memandu atau kembali ke kereta")
+            : tr("目前只在打开月记时识别。要在后台识别，请把定位权限改为“始终”。", "Detection only runs while YueJi is open. Set location access to Always to detect in the background.", "Pengesanan hanya berjalan semasa YueJi dibuka. Tetapkan akses lokasi kepada Sentiasa untuk mengesan di latar.")
+        if background {
+            // Coming from While Using, GPS may still be on with no end; Always switches to low-power watching.
+            if trackUntil == .distantFuture { stopTracking() }
+            location.startMonitoringSignificantLocationChanges()
+        } else {
+            // While Using: the app is open, so GPS can simply run until it goes to the background.
+            startTracking(until: .distantFuture)
+        }
+        if sessionsWatch == nil {
+            sessionsWatch = store?.$sessions.map { $0.first(where: { $0.endedAt == nil })?.id }.removeDuplicates()
+                .sink { [weak self] _ in Task { @MainActor [weak self] in self?.watchCar() } }
+        }
+        watchCar()
         guard !running else { return }
         running = true
         activity.startActivityUpdates(to: .main) { [weak self] event in
-            let value: ParkingDetection.Motion
-            if let event, event.confidence != .low {
-                value = event.automotive && !event.walking ? .driving : event.walking && !event.automotive ? .walking : event.stationary ? .stationary : .unknown
-            } else { value = .unknown }
-            Task { @MainActor [weak self] in self?.motion = value }
+            let value = AutomaticParking.motion(of: event)
+            Task { @MainActor [weak self] in self?.observe(value) }
         }
-        location.allowsBackgroundLocationUpdates = true
+    }
+    nonisolated private static func motion(of event: CMMotionActivity?) -> ParkingDetection.Motion {
+        guard let event, event.confidence != .low else { return .unknown }
+        if event.automotive && !event.walking { return .driving }
+        if event.walking && !event.automotive { return .walking }
+        return event.stationary ? .stationary : .unknown
+    }
+    private func observe(_ value: ParkingDetection.Motion) {
+        motion = value
+        if value == .driving { startTracking(until: Date().addingTimeInterval(Self.window)) }
+    }
+    private func startTracking(until end: Date) {
+        trackUntil = max(trackUntil, end)
+        guard !tracking else { return }
+        tracking = true
         location.startUpdatingLocation()
+        watchdog?.cancel()
+        watchdog = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard let self, !Task.isCancelled else { return }
+                if Date() >= self.trackUntil { self.stopTracking(); return }
+            }
+        }
+    }
+    private func stopTracking() {
+        watchdog?.cancel(); watchdog = nil
+        trackUntil = .distantPast
+        guard tracking else { return }
+        tracking = false
+        location.stopUpdatingLocation()
+    }
+    /// A significant move woke the app with GPS off: it starts only if the phone was in a car in the last five minutes.
+    private func checkRecentDrive() {
+        let now = Date()
+        activity.queryActivityStarting(from: now.addingTimeInterval(-300), to: now, to: .main) { [weak self] events, _ in
+            let latest = (events ?? []).last { $0.confidence != .low }
+            let drove = (events ?? []).contains { $0.automotive && $0.confidence != .low }
+            let value = AutomaticParking.motion(of: latest)
+            Task { @MainActor [weak self] in
+                guard let self, drove else { return }
+                self.motion = value
+                self.startTracking(until: Date().addingTimeInterval(Self.window))
+            }
+        }
+    }
+    /// Watches a circle around the parked car, so walking back to it turns GPS on in time to see the car leave.
+    private func watchCar() {
+        for region in location.monitoredRegions where region.identifier == Self.carRegion { location.stopMonitoring(for: region) }
+        guard enabled, location.authorizationStatus == .authorizedAlways, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
+              let place = store?.sessions.first(where: { $0.endedAt == nil })?.place,
+              let lat = place.latitude, let lon = place.longitude, place.valid, (place.accuracyMeters ?? 1000) <= 50 else { return }
+        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), radius: 150, identifier: Self.carRegion)
+        region.notifyOnEntry = true
+        region.notifyOnExit = true
+        location.startMonitoring(for: region)
     }
     private func stopMonitoring() {
-        location.stopUpdatingLocation(); activity.stopActivityUpdates()
+        stopTracking()
+        location.stopMonitoringSignificantLocationChanges()
+        for region in location.monitoredRegions where region.identifier == Self.carRegion { location.stopMonitoring(for: region) }
+        activity.stopActivityUpdates()
         location.allowsBackgroundLocationUpdates = false
+        sessionsWatch = nil
         running = false; motion = .unknown; detector = ParkingDetection(); sessionID = nil
     }
-    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { resume() }
-    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
-        detector = ParkingDetection(); sessionID = nil
-        message = tr("定位暂不可用，停车计时保留，请手动确认离开。", "Location unavailable. Timer retained; confirm departure manually.", "Lokasi tiada. Pemasa disimpan; sahkan keluar secara manual.")
+    /// Before the account has loaded (a background relaunch) the remembered account stands in; after, they must agree.
+    private func accountMatches(_ store: ParkingStore) -> Bool {
+        CloudAccount.shared.loaded ? store.scope == CloudAccount.shared.researchHistoryScope
+            : store.scope == UserDefaults.standard.string(forKey: Self.lastScopeKey)
     }
-    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard enabled, let store, store.scope == CloudAccount.shared.researchHistoryScope,
-              let fix = locations.last else { return }
-        let active = store.sessions.first { $0.endedAt == nil }
+    /// Keeps the detector on the current timer and returns that timer, if any.
+    @discardableResult private func syncDetector() -> ParkingSession? {
+        let active = store?.sessions.first { $0.endedAt == nil }
         if active?.id != sessionID {
             detector = ParkingDetection(); sessionID = active?.id
             if let place = active?.place, let lat = place.latitude, let lon = place.longitude,
@@ -146,6 +244,28 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
                 detector.parkedAt = CLLocation(latitude: lat, longitude: lon)
             }
         }
+        return active
+    }
+    func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) { resume() }
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        detector = ParkingDetection(); sessionID = nil
+        message = tr("定位暂不可用，停车计时保留，请手动确认离开。", "Location unavailable. Timer retained; confirm departure manually.", "Lokasi tiada. Pemasa disimpan; sahkan keluar secara manual.")
+    }
+    func locationManager(_ manager: CLLocationManager, didEnterRegion region: CLRegion) {
+        guard region.identifier == Self.carRegion, enabled, let store, accountMatches(store), syncDetector() != nil else { return }
+        detector.cameBack(at: Date())
+        startTracking(until: Date().addingTimeInterval(Self.window))
+    }
+    func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
+        guard region.identifier == Self.carRegion, enabled, !tracking else { return }
+        checkRecentDrive()
+    }
+    func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {}
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        guard enabled, let store, accountMatches(store), let fix = locations.last else { return }
+        // With GPS off this is a significant-change wake.
+        guard tracking else { checkRecentDrive(); return }
+        let active = syncDetector()
         // An existing session without a reliable pin must be finished manually.
         if active != nil && detector.parkedAt == nil { return }
         let previous = detector
@@ -163,6 +283,8 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
                 // Multiple vehicles cannot be inferred from the phone's location.
                 if store.rememberedPlates.count == 1 { session.plate = store.rememberedPlates[0]; session.vehicle = store.vehicle(for: session.plate) }
                 try store.save(session); sessionID = session.id
+                // Parked: GPS goes off until the phone comes back near the car.
+                if location.authorizationStatus == .authorizedAlways { stopTracking() }
             case .departed(let time):
                 guard var session = active, time >= session.startedAt else { return }
                 session.endedAt = time; session.automaticDeparture = true
@@ -196,7 +318,7 @@ private struct AutomaticParkingSettings: View {
             if automation.enabled {
                 Text(automation.message).font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(tr("定位与识别设置", "Detection settings", "Tetapan pengesanan")) {
-                    Text(tr("定位结合运动状态判断，步行离开继续计时。后台定位会增加耗电；地下停车场或系统暂停可能漏记。只记录时长，不自动扣款。", "Uses location and motion; walking away keeps the timer running. Background location uses more battery; garages or system suspension can cause missed events. Records duration, never debits money.", "Menggunakan lokasi dan gerakan; berjalan pergi tidak menamatkan pemasa. Lokasi latar menggunakan bateri; garaj atau sistem boleh menyebabkan rekod terlepas. Tempoh sahaja, tiada debit."))
+                    Text(tr("定位结合运动状态判断，步行离开继续计时。平时不开 GPS，只在开车或回到车旁时短暂开启，较省电；很短的车程、地下停车场或系统暂停可能漏记。只记录时长，不自动扣款。", "Uses location and motion; walking away keeps the timer running. GPS stays off except briefly while driving or walking back to the car, which saves battery. Very short drives, garages or system suspension can cause missed events. Records duration, never debits money.", "Menggunakan lokasi dan gerakan; berjalan pergi tidak menamatkan pemasa. GPS dimatikan kecuali seketika semasa memandu atau kembali ke kereta, jadi jimat bateri. Perjalanan sangat singkat, garaj atau sistem boleh menyebabkan rekod terlepas. Tempoh sahaja, tiada debit."))
                         .font(.caption).foregroundStyle(.secondary)
                     Button(tr("允许后台定位", "Allow background location", "Benarkan lokasi latar")) { automation.requestBackgroundPermission() }
                     Button(tr("打开系统权限设置", "Open permission settings", "Buka tetapan kebenaran")) {

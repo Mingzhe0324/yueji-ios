@@ -1151,6 +1151,20 @@
       "evidence": []
     },
     {
+      "id": "MoneyPlanningViews.swift:TaxEstimateView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:TaxReliefSuggestionGroupRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoneyPlanningViews.swift:TaxReliefLineRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1187,6 +1201,13 @@
     },
     {
       "id": "MoneyPlanningViews.swift:WarrantiesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:WarrantySuggestionRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -204,6 +204,32 @@ enum YueJiAI {
         #endif
         return unavailable.localizedDescription
     }
+    static var appleModelReady: Bool {
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            if case .available = SystemLanguageModel.default.availability { return true }
+        }
+        #endif
+        return false
+    }
+    /// Judges up to ten payments against Malaysian tax reliefs on the device. Returns one relief id, or "" for none, per payment.
+    /// Only shop names, descriptions, notes and item names are given to the model; it runs locally and nothing is uploaded.
+    static func taxReliefs(_ payments: [String], reliefs: [String]) async throws -> [String] {
+        guard !payments.isEmpty, payments.count <= 10, payments.allSatisfy({ $0.count <= 400 }), !reliefs.isEmpty else { throw CloudFailure.invalidResponse }
+        #if canImport(FoundationModels)
+        if #available(iOS 26.0, *) {
+            let input = payments.enumerated().map { String($0.offset + 1) + ". " + $0.element }.joined(separator: "
+")
+            let value: AppleTaxReliefOutput = try await AppleAIEngine.shared.generate(instructions: TaxRelief.aiInstructions(reliefs), input: input)
+            var result = Array(repeating: "", count: payments.count)
+            for answer in value.answers where answer.number >= 1 && answer.number <= payments.count && reliefs.contains(answer.relief) {
+                result[answer.number - 1] = answer.relief
+            }
+            return result
+        }
+        #endif
+        throw unavailable
+    }
     static func validatedCategory(_ category: String, categories: [String]) throws -> Data {
         guard category.isEmpty || categories.contains(category) else { throw CloudFailure.invalidResponse }
         return try JSONSerialization.data(withJSONObject: ["category": category])
@@ -280,6 +306,8 @@ enum YueJiAI {
     var kind: String; var amount: String; var currency: String; var party: String
     var accountSuffix: String; var transferPeer: String; var evidence: String; var completed: Bool
 }
+@available(iOS 26.0, *) @Generable private struct AppleTaxReliefAnswer: Codable, Sendable { var number: Int; var relief: String }
+@available(iOS 26.0, *) @Generable private struct AppleTaxReliefOutput: Codable, Sendable { var answers: [AppleTaxReliefAnswer] }
 @available(iOS 26.0, *) @Generable private struct AppleReceiptItem: Codable, Sendable { var name: String; var amount: String }
 @available(iOS 26.0, *) @Generable private struct AppleReceiptOutput: Codable, Sendable {
     var merchant: String; var merchantAddress: String; var merchantPhone: String

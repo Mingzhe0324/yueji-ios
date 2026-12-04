@@ -124,6 +124,153 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(TaxRelief.category("epf")?.theme, .savings)
     }
 
+    func testSuggestionsCoverEveryKindOfReliefButStaySensible() {
+        XCTAssertEqual(TaxRelief.match(merchant: "Unifi")?.category, "lifestyle", "Your own internet bill")
+        XCTAssertEqual(TaxRelief.match(merchant: "Apple Store", note: "iPhone 17")?.category, "lifestyle")
+        XCTAssertNil(TaxRelief.match(merchant: "Apple Store", note: "AirPods"), "Accessories are not the device")
+        XCTAssertEqual(TaxRelief.match(merchant: "KPJ Damansara Specialist Hospital")?.category, "medical")
+        XCTAssertEqual(TaxRelief.match(merchant: "Watsons", note: "Blood pressure monitor")?.category, "medical.checkup")
+        XCTAssertEqual(TaxRelief.match(merchant: "Tadika Ceria")?.category, "childcare")
+        XCTAssertEqual(TaxRelief.match(merchant: "Gentari", kinds: ["交通"])?.category, "greenHome")
+        XCTAssertEqual(TaxRelief.match(merchant: "ABC Sdn Bhd", kinds: ["Gym"])?.category, "sports", "A category the person made counts")
+
+        // A parent's medical costs go to the parents' relief.
+        XCTAssertEqual(TaxRelief.match(merchant: "Pathlab", note: "Blood test for mum")?.category, "parentsMedical.checkup")
+        XCTAssertEqual(TaxRelief.match(merchant: "KPJ Ipoh", note: "爸爸手术")?.category, "parentsMedical")
+        XCTAssertEqual(TaxRelief.match(merchant: "Klinik Pergigian Smile", note: "Scaling for mum")?.category, "parentsMedical")
+
+        // Insurers sell both covers: medical unless the payment says life.
+        XCTAssertEqual(TaxRelief.match(merchant: "Great Eastern")?.category, "educationMedicalInsurance")
+        XCTAssertEqual(TaxRelief.match(merchant: "Great Eastern", description: "Life policy premium")?.category, "lifeInsurance")
+
+        // Look-alikes that don't qualify.
+        XCTAssertEqual(TaxRelief.match(merchant: "PTPTN", description: "SSPN simpanan")?.category, "sspn")
+        XCTAssertNil(TaxRelief.match(merchant: "PTPTN", description: "Bayaran balik pinjaman"), "A study loan repayment is not SSPN savings")
+        XCTAssertNil(TaxRelief.match(merchant: "ABC Tuition Centre", description: "Tuition fee March"), "A child's tuition centre is not your own education")
+        XCTAssertNil(TaxRelief.match(merchant: "Sports Toto"), "A lottery is not a sport")
+        XCTAssertNil(TaxRelief.match(merchant: "Decathlon", note: "running shoes"), "Sports shoes don't qualify")
+    }
+
+    func testReceiptsAreJudgedItemByItemAndLearnFromThePerson() throws {
+        var ledger = Ledger()
+        var receipt = Expense(merchant: "Decathlon Bukit Jalil", cents: 30_000, date: day(2026, 6, 1))
+        receipt.items = [ExpenseItem(name: "Badminton racket", cents: 20_000, category: "购物"),
+                         ExpenseItem(name: "Running shoes", cents: 10_000, category: "购物")]
+        let gym = Expense(merchant: "ABC Wellness Sdn Bhd", cents: 15_000, date: day(2026, 6, 2))
+        ledger.expenses = [receipt, gym]
+        let first = ledger.taxReliefSuggestions(year: 2026)
+        XCTAssertEqual(first.map(\.category), ["sports"], "No word marks the gym yet")
+        XCTAssertEqual(first.first?.cents, 20_000, "The shoes are left out")
+        XCTAssertEqual(first.first?.items, ["Badminton racket"])
+        XCTAssertEqual(first.first?.title, "Decathlon Bukit Jalil · Badminton racket")
+
+        // A shop the person claimed is suggested for that relief again, with no matching word.
+        try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "sports", cents: 15_000, date: gym.date, title: "Gym", expenseID: gym.id), replacing: nil)
+        let nextMonth = Expense(merchant: "ABC Wellness Sdn Bhd", cents: 15_000, date: day(2026, 7, 2))
+        ledger.expenses.append(nextMonth)
+        let learned = ledger.taxReliefSuggestions(year: 2026).first { $0.expense.id == nextMonth.id }
+        XCTAssertEqual(learned?.category, "sports")
+        XCTAssertEqual(learned?.learned, true)
+
+        // Add all records every suggestion in one save; removing the returned ids undoes it.
+        let before = ledger.taxReliefTotal(year: 2026)
+        let ids = try ledger.addTaxReliefSuggestions(year: 2026, dismissed: [])
+        XCTAssertEqual(ids.count, 2)
+        XCTAssertTrue(ledger.taxReliefSuggestions(year: 2026).isEmpty, "Claimed parts are not suggested again")
+        XCTAssertEqual(ledger.taxReliefTotal(year: 2026), 50_000)
+        ledger.removeTaxReliefClaims(ids: Set(ids))
+        XCTAssertEqual(ledger.taxReliefTotal(year: 2026), before)
+    }
+
+    func testTwoDismissalsAtOneShopStopItsSuggestions() {
+        var ledger = Ledger()
+        let a = Expense(merchant: "Popular Bookstore", cents: 2_000, date: day(2026, 1, 5))
+        let b = Expense(merchant: "Popular Bookstore", cents: 3_000, date: day(2026, 2, 5))
+        let c = Expense(merchant: "Popular Bookstore", cents: 4_000, date: day(2026, 3, 5))
+        ledger.expenses = [a, b, c]
+        XCTAssertEqual(ledger.taxReliefSuggestions(year: 2026, dismissed: [a.id + "|lifestyle"]).map(\.expense.id), [c.id, b.id])
+        XCTAssertTrue(ledger.taxReliefSuggestions(year: 2026, dismissed: [a.id, b.id + "|lifestyle"]).isEmpty)
+    }
+
+    func testAddAllGainAndRoomRespectLimits() throws {
+        var ledger = Ledger()
+        let phone = Expense(merchant: "Apple Store", entryDescription: "iPhone", cents: 400_000, date: day(2026, 4, 1))
+        let books = Expense(merchant: "Kinokuniya", cents: 10_000, date: day(2026, 4, 2))
+        ledger.expenses = [phone, books]
+        let suggestions = ledger.taxReliefSuggestions(year: 2026)
+        XCTAssertEqual(suggestions.reduce(0) { $0 + $1.cents }, 410_000)
+        XCTAssertEqual(ledger.taxReliefGain(suggestions, year: 2026), 250_000, "Lifestyle stops at RM2,500")
+        XCTAssertEqual(ledger.taxReliefRoom("lifestyle", year: 2026), 250_000)
+        _ = try ledger.addTaxReliefSuggestions(year: 2026, dismissed: [], category: "lifestyle")
+        XCTAssertEqual(ledger.taxReliefRoom("lifestyle", year: 2026), 0)
+        XCTAssertEqual(ledger.taxReliefRoom("medical.dental", year: 2026), 100_000, "A sub-limit also counts its parent's room")
+    }
+
+    func testAIAnswersFillGapsButTheFixedRulesStillApply() {
+        var ledger = Ledger()
+        let course = Expense(merchant: "Jom Belajar Academy", cents: 30_000, date: day(2026, 8, 1))
+        let lunch = Expense(merchant: "Restoran Jom Makan", cents: 2_000, date: day(2026, 8, 2))
+        var shoes = Expense(merchant: "Sole Studio", cents: 25_000, date: day(2026, 8, 3))
+        shoes.note = "running shoes"
+        let books = Expense(merchant: "Kinokuniya", cents: 5_000, date: day(2026, 8, 4))
+        ledger.expenses = [course, lunch, shoes, books]
+        // Only payments no rule covers are sent, never food, and never an amount.
+        let candidates = ledger.taxReliefAICandidates(year: 2026, dismissed: [], answered: [])
+        XCTAssertEqual(Set(candidates.map(\.fingerprint)), [TaxRelief.fingerprint(course), TaxRelief.fingerprint(shoes)])
+        XCTAssertFalse(candidates.contains { $0.prompt.contains("300") || $0.prompt.contains("250") })
+        let answers = [TaxRelief.fingerprint(course): "lifestyle", TaxRelief.fingerprint(shoes): "sports"]
+        let found = ledger.taxReliefSuggestions(year: 2026, ai: answers)
+        XCTAssertEqual(found.first { $0.expense.id == course.id }?.byAI, true)
+        XCTAssertNil(found.first { $0.expense.id == shoes.id }, "Sports shoes stay out whatever the AI says")
+        XCTAssertEqual(found.first { $0.expense.id == books.id }?.byAI, false, "Rules come first")
+        XCTAssertTrue(ledger.taxReliefAICandidates(year: 2026, dismissed: [], answered: Set(answers.keys)).isEmpty, "Each wording is asked once")
+        XCTAssertEqual(ledger.taxReliefPaymentCount(year: 2026), 4)
+    }
+
+    func testTaxEstimateUsesResidentRatesRebateAndSharedLimits() throws {
+        XCTAssertEqual(MalaysianTax.tax(chargeable: 5_000_000), 150_000, "RM1,500 on RM50,000")
+        XCTAssertEqual(MalaysianTax.tax(chargeable: 10_000_000), 940_000, "RM9,400 on RM100,000")
+        XCTAssertEqual(MalaysianTax.payable(chargeable: 3_500_000).payable, 20_000, "RM600 less the RM400 rebate")
+        XCTAssertEqual(MalaysianTax.payable(chargeable: 3_500_100).rebate, 0)
+        var ledger = Ledger()
+        try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "lifestyle", cents: 250_000, date: day(2026, 3, 1), title: "Laptop"), replacing: nil)
+        try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "epf", cents: 100_000, date: day(2026, 3, 1), title: "i-Saraan"), replacing: nil)
+        var inputs = TaxEstimateInputs()
+        inputs.income = 7_200_000; inputs.epf = 792_000; inputs.pcb = 200_000
+        let estimate = ledger.taxEstimate(year: 2026, inputs: inputs)
+        // RM9,000 individual + RM2,500 lifestyle + EPF capped at RM4,000 (RM7,920 from salary + RM1,000 voluntary).
+        XCTAssertEqual(estimate.reliefs, 1_550_000)
+        XCTAssertEqual(estimate.chargeable, 5_650_000)
+        XCTAssertEqual(estimate.payable, 221_500, "RM1,500 + 11% of RM6,500")
+        XCTAssertEqual(estimate.balance, 21_500)
+        XCTAssertEqual(estimate.marginalRate, 11)
+        XCTAssertEqual(estimate.savedByTracked, 27_500, "The RM2,500 lifestyle relief at 11%; voluntary EPF adds nothing over the cap")
+    }
+
+    func testRecentDevicePurchasesSuggestAWarrantyOnce() throws {
+        var ledger = Ledger()
+        let now = day(2026, 12, 1)
+        let phone = Expense(merchant: "Machines", entryDescription: "iPhone 17", cents: 459_900, date: day(2026, 11, 20))
+        let bill = Expense(merchant: "Maxis", entryDescription: "Postpaid phone bill", cents: 15_000, date: day(2026, 11, 21))
+        let cable = Expense(merchant: "Machines", entryDescription: "USB-C cable", cents: 12_900, date: day(2026, 11, 22))
+        let old = Expense(merchant: "Senheng", entryDescription: "Fridge", cents: 199_900, date: day(2025, 6, 1))
+        var receipt = Expense(merchant: "AEON", cents: 120_000, date: day(2026, 10, 5))
+        receipt.items = [ExpenseItem(name: "Air fryer", cents: 39_900, category: "购物"), ExpenseItem(name: "Groceries", cents: 80_100, category: "购物")]
+        ledger.expenses = [phone, bill, cable, old, receipt]
+        let found = ledger.warrantySuggestions(now: now)
+        XCTAssertEqual(found.map(\.expense.id), [phone.id, receipt.id], "Bills, accessories and old purchases are left out")
+        XCTAssertEqual(found.map(\.item), ["iPhone 17", "Air fryer"])
+        try ledger.saveWarranty(WarrantyRecord(item: "iPhone 17", purchasedAt: phone.date, expiresAt: day(2027, 11, 20), expenseID: phone.id), replacing: nil)
+        XCTAssertTrue(ledger.warrantySuggestions(now: now, dismissed: [receipt.id]).isEmpty, "A linked or hidden purchase is not suggested again")
+    }
+
+    func testFilingRemindersComeWhenEFilingOpensAndBeforeItCloses() {
+        let plan = TaxFilingReminders.plan(now: day(2027, 4, 10))
+        XCTAssertEqual(plan.map(\.identifier), ["yueji.taxfiling.2026.due", "yueji.taxfiling.2027.open", "yueji.taxfiling.2027.due"])
+        XCTAssertEqual(plan.first?.components.month, 5)
+        XCTAssertEqual(plan.first?.components.year, 2027)
+    }
+
     func testReportListsClaimableAmountsAndRecords() throws {
         var ledger = Ledger()
         try ledger.saveTaxReliefClaim(TaxReliefClaim(year: 2026, category: "sports", cents: 120_000, date: day(2026, 1, 9), title: "Gym"), replacing: nil)

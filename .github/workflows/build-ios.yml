@@ -10,6 +10,16 @@ on:
         description: 'Run all native model tests (diagnostics, no UI tests or IPA)'
         type: boolean
         default: false
+  # Every push builds and tests the app, except pushes that only touch Android or documentation.
+  push:
+    paths-ignore:
+      - 'android/**'
+      - '.github/workflows/build-android.yml'
+      - '**/*.md'
+# A newer push to the same branch replaces a build still running for an older one.
+concurrency:
+  group: build-ios-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -31,7 +41,7 @@ jobs:
           from pathlib import Path
           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
-          assert (version,build)==('1.69.0','99'), 'Wrong source version; expected 1.69.0 build 99'
+          assert (version,build)==('1.70.0','100'), 'Wrong source version; expected 1.70.0 build 100'
           # Views live in several files; the check only needs them somewhere in the app.
           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
