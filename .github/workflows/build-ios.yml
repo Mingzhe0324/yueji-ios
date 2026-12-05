@@ -217,6 +217,43 @@ jobs:
           path: build-test.log
           if-no-files-found: ignore
           retention-days: 7
+      # The screen tour's screenshots, named by screen, as a small download for checking the layout by eye.
+      - name: Export screen tour screenshots
+        if: always()
+        run: |
+          mkdir -p screenshots
+          if [ -d TestResults.xcresult ]; then
+            xcrun xcresulttool export attachments --path TestResults.xcresult --output-path screenshots || echo "No attachments exported"
+          fi
+          python3 - <<'PYCODE'
+          import json, os, re
+          folder = 'screenshots'
+          manifest = os.path.join(folder, 'manifest.json')
+          if os.path.exists(manifest):
+              try:
+                  entries = json.load(open(manifest))
+              except Exception:
+                  entries = []
+              for test in entries if isinstance(entries, list) else []:
+                  for item in test.get('attachments', []):
+                      source = os.path.join(folder, item.get('exportedFileName', ''))
+                      name = item.get('suggestedHumanReadableName') or item.get('exportedFileName', '')
+                      if not os.path.isfile(source) or not name:
+                          continue
+                      clean = re.sub(r'[^A-Za-z0-9 ._&,-]', '_', name)
+                      if not clean.lower().endswith(('.png', '.jpg', '.jpeg', '.heic', '.txt')):
+                          clean += os.path.splitext(source)[1]
+                      os.replace(source, os.path.join(folder, clean))
+          for shot in sorted(os.listdir(folder))[:60]: print(shot)
+          PYCODE
+      - name: Upload screen tour screenshots
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: YueJi-screenshots-run${{ github.run_number }}
+          path: screenshots
+          if-no-files-found: ignore
+          retention-days: 7
       # Staging holds live simulator logs that can disappear after a timeout.
       # Upload the text log independently so bundle errors cannot hide it.
       - name: Upload test result bundle

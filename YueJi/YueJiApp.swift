@@ -6,7 +6,7 @@ import AVFoundation
 
 @main
 struct YueJiApp: App {
-    @StateObject private var model = LedgerModel()
+    @StateObject private var model = YueJiApp.startingModel()
     @AppStorage("appLanguage") private var language = "system"
     @AppStorage("languagePackRevision") private var languagePackRevision = 0
     @AppStorage("appAppearance") private var appearance = "system"
@@ -17,6 +17,13 @@ struct YueJiApp: App {
     init() { UserDefaults.standard.register(defaults: ["automationNotifications": true]); UNUserNotificationCenter.current().delegate = LedgerNotifications.shared; LedgerNotifications.registerActions(); YueJiShortcuts.updateAppShortcutParameters()
         // A background relaunch for parking has no screen yet, so detection is restored here rather than by a view.
         Task { @MainActor in AutomaticParking.shared.restoreAfterLaunch() } }
+    /// The ledger the app opens with; UI tests can ask for sample data to photograph each screen (debug builds only).
+    private static func startingModel() -> LedgerModel {
+        #if DEBUG
+        if ScreenshotSample.enabled { return LedgerModel(previewLedger: ScreenshotSample.ledger()) }
+        #endif
+        return LedgerModel()
+    }
     // Typography is the system's SF Pro throughout: clean and elegant, with no overrides.
     var body: some Scene { WindowGroup { CloudEntryView().id(language + ":" + String(languagePackRevision)).font(.body).tint(IslandTheme.accent).environment(\.defaultMinListRowHeight, 50).environmentObject(model).environment(\.locale, selectedLocale).environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight).preferredColorScheme(colorScheme).modifier(AutomaticParkingLifecycle()) } }
 }

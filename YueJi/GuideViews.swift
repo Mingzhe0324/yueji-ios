@@ -136,6 +136,53 @@ enum GuideSample {
     }
 }
 
+#if DEBUG
+/// Realistic data for the screen tour in UI tests (launch argument -screenshotSample YES), so each screen can be
+/// checked by eye. Never saved: the model treats it as a preview. Not part of release builds.
+enum ScreenshotSample {
+    static var enabled: Bool { UserDefaults.standard.bool(forKey: "screenshotSample") }
+    private static func grocery(_ id: String, _ shop: String, _ date: Date, _ lines: [(String, Int)]) -> Expense {
+        var items: [ExpenseItem] = []
+        var total: Int = 0
+        for (index, line) in lines.enumerated() {
+            items.append(ExpenseItem(id: id + "-" + String(index), name: line.0, cents: line.1, category: "购物"))
+            total += line.1
+        }
+        var entry = Expense(id: id, merchant: shop, cents: total, date: date, category: "购物")
+        entry.items = items
+        return entry
+    }
+    static func ledger() -> Ledger {
+        let calendar = Calendar.current
+        let today: Date = calendar.startOfDay(for: Date())
+        func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        var expenses: [Expense] = []
+        expenses.append(grocery("tour-s1", "Lotus's Kepong", day(40), [("Gardenia Bread 400g", 420), ("Eggs 10s", 1290), ("Milo 1kg", 2190), ("Beras Jasmine 5kg", 2690)]))
+        expenses.append(grocery("tour-s2", "AEON Big Mid Valley", day(25), [("Gardenia Bread 400g", 450), ("Eggs 10s", 1250), ("Dettol Soap 3s", 990)]))
+        expenses.append(grocery("tour-s3", "Mydin Subang", day(10), [("Gardenia Bread 400g", 440), ("Milo 1kg", 2290), ("Beras Jasmine 5kg", 2590), ("Eggs 10s", 1350)]))
+        expenses.append(grocery("tour-s4", "Lotus's Kepong", day(2), [("Gardenia Bread 400g", 460), ("Dettol Soap 3s", 1050)]))
+        expenses.append(Expense(id: "tour-e1", merchant: "Restoran Ali Maju", cents: 1250, date: day(0), category: "餐饮"))
+        expenses.append(Expense(id: "tour-e2", merchant: "Petronas", cents: 6000, date: day(3), category: "交通"))
+        expenses.append(Expense(id: "tour-e3", merchant: "Grab", cents: 1800, date: day(5), category: "交通"))
+        expenses.append(Expense(id: "tour-e4", merchant: "Starbucks Mid Valley", cents: 1690, date: day(6), category: "餐饮"))
+        expenses.append(Expense(id: "tour-e5", merchant: "Tenaga Nasional", cents: 13240, date: day(12), category: "账单"))
+        expenses.append(Expense(id: "tour-e6", merchant: "Shopee", cents: 8990, date: day(18), category: "购物"))
+        expenses.append(Expense(id: "tour-e7", merchant: "GSC Mid Valley", cents: 3600, date: day(33), category: "娱乐"))
+        expenses.append(Expense(id: "tour-e8", merchant: "Sushi King", cents: 9600, date: day(8), category: "餐饮",
+                                shares: [Share(id: "tour-amy", name: "Amy", cents: 3200), Share(id: "tour-ben", name: "Ben", cents: 3200)]))
+        var ledger = Ledger(expenses: expenses)
+        ledger.budgets[monthKey(today)] = 150_000
+        ledger.recurring = [RecurringExpense(id: "tour-r1", name: "Unifi", minor: 12_900, start: day(50)),
+                            RecurringExpense(id: "tour-r2", name: "Netflix", minor: 5_500, start: day(70))]
+        ledger.savingsGoals = [SavingsGoal(name: "Japan trip", target: 600_000, entries: [SavingsEntry(cents: 180_000)])]
+        try? ledger.addShoppingItem("Eggs")
+        try? ledger.addShoppingItem("Milo")
+        try? ledger.addShoppingItem("Sabun")
+        return ledger
+    }
+}
+#endif
+
 struct UsageGuideView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss

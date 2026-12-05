@@ -685,4 +685,83 @@ final class TransactionFormTests: XCTestCase {
         if toolbar && snapshot.elementType == .button && (snapshot.label == "Done" || snapshot.identifier == "Done") { return true }
         return snapshot.children.contains { containsKeyboardControl($0, inToolbar: toolbar) }
     }
+
+    /// Walks the main screens with sample data and keeps a screenshot of each, so the layout can be checked by eye.
+    /// It never fails the build: a screen it can't reach is skipped.
+    func testScreenTour() {
+        let app = XCUIApplication()
+        runningApp = app
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
+                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-screenshotSample", "YES"]
+        app.launch()
+        let tabs = app.tabBars
+        guard tabs.buttons["Overview"].waitForExistence(timeout: 25) else { return }
+        sleep(2)
+        snap(app, "01 Overview")
+        app.swipeUp()
+        snap(app, "02 Overview, lower")
+        if tap(tabs.buttons["Ledger"]) { snap(app, "03 Ledger") }
+        if tap(tabs.buttons["Accounts"]) { snap(app, "04 Accounts") }
+        if tap(tabs.buttons["Friends"]) { snap(app, "05 Friends") }
+        guard tap(tabs.buttons["Tools"]) else { return }
+        snap(app, "06 Tools")
+        app.swipeUp()
+        snap(app, "07 Tools, lower")
+        visit(app, tool: "tools.priceTracker", name: "08 Price tracker") {
+            if self.tap(app.buttons["prices.shoppingList"]) {
+                self.snap(app, "09 Shopping list")
+                self.back(app)
+            }
+        }
+        visit(app, tool: "tools.recurring", name: "10 Bills & subscriptions")
+        visit(app, tool: "tools.chargeWatch", name: "11 Charge watch")
+        visit(app, tool: "tools.savings", name: "12 Savings goals")
+        visit(app, tool: "tools.monthlyReview", name: "13 Monthly review")
+        visit(app, tool: "tools.yearReview", name: "14 Year in review")
+        visit(app, tool: "tools.receipt", name: "15 Receipt split")
+        visit(app, tool: "tools.carCosts", name: "16 Car costs")
+        visit(app, tool: "tools.moneyHealth", name: "17 Money health")
+        visit(app, tool: "tools.netWorth", name: "18 Net worth")
+    }
+
+    @discardableResult private func tap(_ element: XCUIElement) -> Bool {
+        guard element.waitForExistence(timeout: 5), element.isHittable else { return false }
+        element.tap()
+        sleep(2)
+        return true
+    }
+    private func snap(_ app: XCUIApplication, _ name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
+    }
+    /// Back one screen, or down from a sheet.
+    private func back(_ app: XCUIApplication) {
+        let first = app.navigationBars.buttons.element(boundBy: 0)
+        if first.exists && first.isHittable { first.tap() } else { app.swipeDown(velocity: .fast) }
+        sleep(1)
+    }
+    /// Scrolls the Tools list until the tile shows.
+    private func reveal(_ element: XCUIElement, in app: XCUIApplication) -> Bool {
+        if element.waitForExistence(timeout: 3) && element.isHittable { return true }
+        for _ in 0..<3 {
+            app.swipeUp()
+            if element.exists && element.isHittable { return true }
+        }
+        for _ in 0..<6 {
+            app.swipeDown()
+            if element.exists && element.isHittable { return true }
+        }
+        return false
+    }
+    private func visit(_ app: XCUIApplication, tool: String, name: String, then more: (() -> Void)? = nil) {
+        let tile = app.buttons[tool].firstMatch
+        guard reveal(tile, in: app), tap(tile) else { return }
+        snap(app, name)
+        more?()
+        back(app)
+    }
 }
