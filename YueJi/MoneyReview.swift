@@ -9,8 +9,10 @@ import UserNotifications
 @MainActor enum WidgetBridge {
     static func publish(_ ledger: Ledger, now: Date = Date()) {
         let calendar = Calendar.current
-        let todaySpent = ledger.expenses.filter { $0.countsTowardDailyBudget && calendar.isDate($0.date, inSameDayAs: now) }
-            .reduce(0) { $0 + $1.personalSpending }
+        var todaySpent = 0
+        for entry in ledger.expenses where entry.countsTowardDailyBudget && calendar.isDate(entry.date, inSameDayAs: now) {
+            todaySpent += entry.personalSpending
+        }
         let snapshot = BudgetSnapshot(month: BudgetSnapshot.monthKey(now, calendar: calendar), day: calendar.startOfDay(for: now),
                                       budget: ledger.monthlyBudget(monthKey(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                                       todaySpent: todaySpent, language: AppLanguage.code,
@@ -102,16 +104,17 @@ enum ChargeWatch {
             let amount = second.foreign.map { Currency.display($0.minor, $0.currency) } ?? money(second.cents)
             result.append(ChargeFinding(id: "duplicate|" + pair.id, kind: .duplicate, expenseID: second.id, date: second.date,
                                         title: tr("可能重复扣款", "Possible double charge", "Kemungkinan caj berganda"),
-                                        detail: second.displayName + " · " + amount + tr("，半小时内扣了两次。", ", charged twice within half an hour.", ", dicaj dua kali dalam setengah jam.")))
+                                        detail: "\(second.displayName) · \(amount)" + tr("，半小时内扣了两次。", ", charged twice within half an hour.", ", dicaj dua kali dalam setengah jam.")))
         }
         for entry in ledger.expenses where recent(entry.date) && !entry.isLoan && entry.cents > 0 {
             if isFee(entry) {
                 result.append(ChargeFinding(id: "fee|" + entry.id, kind: .fee, expenseID: entry.id, date: entry.date,
                                             title: tr("银行手续费或利息", "Bank fee or interest", "Yuran atau faedah bank"),
-                                            detail: entry.displayName + " · " + money(entry.cents) + tr("。可以问银行能否豁免。", ". Ask the bank whether it can be waived.", ". Tanya bank sama ada boleh dikecualikan.")))
+                                            detail: "\(entry.displayName) · \(money(entry.cents))" + tr("。可以问银行能否豁免。", ". Ask the bank whether it can be waived.", ". Tanya bank sama ada boleh dikecualikan.")))
             }
             if let markup = markup(entry, rates: ledger.rates), markup >= markupThreshold {
-                let extra = entry.cents - Int((Double(entry.cents) / (1 + markup)).rounded())
+                let fair: Double = Double(entry.cents) / (1 + markup)
+                let extra: Int = entry.cents - Int(fair.rounded())
                 let percent = String(format: "%.1f", markup * 100)
                 result.append(ChargeFinding(id: "fx|" + entry.id, kind: .foreignMarkup, expenseID: entry.id, date: entry.date,
                                             title: tr("外币汇率偏高", "Foreign rate above market", "Kadar asing melebihi pasaran"),
@@ -123,10 +126,14 @@ enum ChargeWatch {
                 guard let previous = alert.previous, let entry = ledger.expenses.first(where: { $0.id == alert.expenseID }), recent(entry.date) else { continue }
                 result.append(ChargeFinding(id: "rise|" + alert.id, kind: .priceRise, expenseID: alert.expenseID, date: entry.date,
                                             title: tr("订阅涨价", "Subscription price rise", "Kenaikan harga langganan"),
-                                            detail: alert.name + ": " + Currency.display(previous, alert.currency) + " → " + Currency.display(alert.amount, alert.currency)))
+                                            detail: "\(alert.name): \(Currency.display(previous, alert.currency)) → \(Currency.display(alert.amount, alert.currency))"))
             }
         }
-        return result.filter { !dismissed.contains($0.id) }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
+        let kept: [ChargeFinding] = result.filter { !dismissed.contains($0.id) }
+        return kept.sorted { (a: ChargeFinding, b: ChargeFinding) -> Bool in
+            if a.date != b.date { return a.date > b.date }
+            return a.id < b.id
+        }
     }
 }
 
@@ -205,6 +212,9 @@ struct MonthlyReview: Equatable {
         let cents: Int
         var previous = 0
         var count = 0
+        var growth: Int { cents - previous }
+        /// Larger amounts first; equal amounts in a stable order.
+        static func larger(_ a: Part, _ b: Part) -> Bool { a.cents != b.cents ? a.cents > b.cents : a.id < b.id }
     }
     /// The first moment of the month.
     let month: Date
@@ -225,24 +235,32 @@ struct MonthlyReview: Equatable {
     let findings: Int
     /// The category that grew most against the month before, from RM10.
     var biggestRise: Part? {
-        categories.filter { $0.cents - $0.previous >= 1_000 }.max { $0.cents - $0.previous < $1.cents - $1.previous }
+        var best: Part?
+        for part in categories where part.growth >= 1_000 && part.growth > (best?.growth ?? 0) { best = part }
+        return best
     }
     /// Plain facts for the on-device model; its summary may use only these.
     var facts: String {
-        var lines = ["Month: " + month.formatted(.dateTime.year().month(.wide))]
-        lines.append("Spent: " + money(spent) + "; month before: " + money(previous) + "; usual month: " + money(usual))
-        if budget > 0 { lines.append("Budget: " + money(budget) + "; spending counted toward it: " + money(budgetSpent)) }
-        if income > 0 { lines.append("Income recorded: " + money(income)) }
+        let monthName: String = month.formatted(.dateTime.year().month(.wide))
+        var lines: [String] = ["Month: \(monthName)"]
+        lines.append("Spent: \(money(spent)); month before: \(money(previous)); usual month: \(money(usual))")
+        if budget > 0 { lines.append("Budget: \(money(budget)); spending counted toward it: \(money(budgetSpent))") }
+        if income > 0 { lines.append("Income recorded: \(money(income))") }
         if !categories.isEmpty {
-            lines.append("Top categories: " + categories.map { $0.name + " " + money($0.cents) + " (month before " + money($0.previous) + ")" }.joined(separator: "; "))
+            let parts: [String] = categories.map { (part: Part) -> String in "\(part.name) \(money(part.cents)) (month before \(money(part.previous)))" }
+            lines.append("Top categories: \(parts.joined(separator: "; "))")
         }
-        if let rise = biggestRise { lines.append("Biggest rise: " + rise.name + " up " + money(rise.cents - rise.previous)) }
+        if let rise = biggestRise { lines.append("Biggest rise: \(rise.name) up \(money(rise.growth))") }
         if !merchants.isEmpty {
-            lines.append("Top shops: " + merchants.map { $0.name + " " + money($0.cents) + " in " + String($0.count) + " payments" }.joined(separator: "; "))
+            let parts: [String] = merchants.map { (part: Part) -> String in "\(part.name) \(money(part.cents)) in \(part.count) payments" }
+            lines.append("Top shops: \(parts.joined(separator: "; "))")
         }
-        if !largest.isEmpty { lines.append("Largest purchases: " + largest.map { $0.displayName + " " + money($0.personalSpending) }.joined(separator: "; ")) }
-        lines.append("Days without spending: " + String(quietDays) + " of " + String(days))
-        if findings > 0 { lines.append("Charges worth checking: " + String(findings)) }
+        if !largest.isEmpty {
+            let parts: [String] = largest.map { (entry: Expense) -> String in "\(entry.displayName) \(money(entry.personalSpending))" }
+            lines.append("Largest purchases: \(parts.joined(separator: "; "))")
+        }
+        lines.append("Days without spending: \(quietDays) of \(days)")
+        if findings > 0 { lines.append("Charges worth checking: \(findings)") }
         return lines.joined(separator: "\n")
     }
 }
@@ -265,32 +283,48 @@ extension Ledger {
         }
         let current = payments(from: start, to: end)
         let before = payments(from: monthStart(-1), to: start)
-        let earlier = (1...3).map { total(payments(from: monthStart(-$0), to: monthStart(1 - $0))) }.filter { $0 > 0 }
-        let last = byCategory(before)
-        let categories = byCategory(current).map { MonthlyReview.Part(id: $0.key, name: categoryLabel($0.key), cents: $0.value, previous: last[$0.key] ?? 0) }
-            .sorted { $0.cents == $1.cents ? $0.id < $1.id : $0.cents > $1.cents }
+        var earlier: [Int] = []
+        for offset in 1...3 {
+            let spent = total(payments(from: monthStart(-offset), to: monthStart(1 - offset)))
+            if spent > 0 { earlier.append(spent) }
+        }
+        let last: [String: Int] = byCategory(before)
+        var categories: [MonthlyReview.Part] = []
+        for (key, cents) in byCategory(current) {
+            let previous: Int = last[key] ?? 0
+            categories.append(MonthlyReview.Part(id: key, name: categoryLabel(key), cents: cents, previous: previous))
+        }
+        categories.sort(by: MonthlyReview.Part.larger)
         var shops: [String: MonthlyReview.Part] = [:]
         for entry in current.sorted(by: { $0.date < $1.date }) {
             let key = friendKey(entry.merchant)
             guard !key.isEmpty else { continue }
-            let old = shops[key]
-            shops[key] = MonthlyReview.Part(id: key, name: entry.displayName, cents: (old?.cents ?? 0) + entry.personalSpending, count: (old?.count ?? 0) + 1)
+            let oldCents: Int = shops[key]?.cents ?? 0
+            let oldCount: Int = shops[key]?.count ?? 0
+            shops[key] = MonthlyReview.Part(id: key, name: entry.displayName, cents: oldCents + entry.personalSpending, count: oldCount + 1)
         }
-        let merchants = shops.values.sorted { $0.cents == $1.cents ? $0.id < $1.id : $0.cents > $1.cents }
-        let largest = current.sorted { $0.personalSpending == $1.personalSpending ? $0.id < $1.id : $0.personalSpending > $1.personalSpending }
+        let merchants: [MonthlyReview.Part] = shops.values.sorted(by: MonthlyReview.Part.larger)
+        let largest: [Expense] = current.sorted { (a: Expense, b: Expense) -> Bool in
+            if a.personalSpending != b.personalSpending { return a.personalSpending > b.personalSpending }
+            return a.id < b.id
+        }
         let counted: Int
         if now >= end { counted = calendar.range(of: .day, in: .month, for: start)?.count ?? 30 }
         else if now < start { counted = 0 }
         else { counted = (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: now)).day ?? 0) + 1 }
-        let spendingDays = Set(current.filter { $0.date <= now }.map { calendar.startOfDay(for: $0.date) }).count
-        let income = incomes.filter { $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.cents }
-            + tngNotices.filter { $0.isConfirmedIncome && $0.date >= start && $0.date < end }.reduce(0) { $0 + $1.confirmedIncomeCents }
-        let findings = ChargeWatch.findings(self, now: min(now, end), dismissed: dismissed).filter { $0.date >= start && $0.date < end }.count
+        var spendingDays = Set<Date>()
+        for entry in current where entry.date <= now { spendingDays.insert(calendar.startOfDay(for: entry.date)) }
+        var income = 0
+        for entry in incomes where entry.date >= start && entry.date < end { income += entry.cents }
+        for notice in tngNotices where notice.isConfirmedIncome && notice.date >= start && notice.date < end { income += notice.confirmedIncomeCents }
+        var findings = 0
+        for finding in ChargeWatch.findings(self, now: min(now, end), dismissed: dismissed) where finding.date >= start && finding.date < end { findings += 1 }
+        let usual: Int = earlier.isEmpty ? 0 : earlier.reduce(0, +) / earlier.count
         return MonthlyReview(month: start, spent: total(current), previous: total(before),
-                             usual: earlier.isEmpty ? 0 : earlier.reduce(0, +) / earlier.count,
+                             usual: usual,
                              budget: monthlyBudget(monthKey(start)).total, budgetSpent: dailyBudgetSpending(in: start), income: income,
                              categories: Array(categories.prefix(5)), merchants: Array(merchants.prefix(3)), largest: Array(largest.prefix(3)),
-                             quietDays: max(0, counted - spendingDays), days: counted, entries: current.count, findings: findings)
+                             quietDays: max(0, counted - spendingDays.count), days: counted, entries: current.count, findings: findings)
     }
 }
 
@@ -483,18 +517,15 @@ struct MonthlyReviewView: View {
                 }
                 Section(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) {
                     if review.budget > 0 {
-                        LabeledContent(tr("预算", "Budget", "Bajet"), value: money(review.budgetSpent) + " / " + money(review.budget))
-                        Text(review.budgetSpent <= review.budget
-                             ? tr("比预算少花 ", "Under budget by ", "Bawah bajet sebanyak ") + money(review.budget - review.budgetSpent)
-                             : tr("超出预算 ", "Over budget by ", "Melebihi bajet sebanyak ") + money(review.budgetSpent - review.budget))
+                        LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
+                        Text(budgetResult(review))
                             .foregroundStyle(review.budgetSpent <= review.budget ? IslandPalette.mint : Color.orange)
                     }
                     if review.income > 0 {
                         LabeledContent(tr("收入", "Income", "Pendapatan"), value: money(review.income))
-                        LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"),
-                                       value: (review.income >= review.spent ? "+" : "−") + money(abs(review.income - review.spent)))
+                        LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"), value: signed(review.income - review.spent))
                     }
-                    LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: String(review.quietDays) + " / " + String(review.days))
+                    LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)")
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
                     ForEach(review.categories) { part in
@@ -514,7 +545,7 @@ struct MonthlyReviewView: View {
                             HStack {
                                 Text(part.name).lineLimit(1)
                                 Spacer()
-                                Text(money(part.cents) + " · " + String(part.count) + "×").monospacedDigit().foregroundStyle(.secondary)
+                                Text("\(money(part.cents)) · \(part.count)×").monospacedDigit().foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -550,7 +581,8 @@ struct MonthlyReviewView: View {
     private func comparison(_ review: MonthlyReview) -> String {
         var parts: [String] = []
         if review.previous > 0 {
-            let change = Int((Double(review.spent - review.previous) / Double(review.previous) * 100).rounded())
+            let ratio: Double = Double(review.spent - review.previous) / Double(review.previous)
+            let change: Int = Int((ratio * 100).rounded())
             let less = -change
             parts.append(change >= 0
                          ? tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya")
@@ -561,8 +593,17 @@ struct MonthlyReviewView: View {
     }
     private func change(_ part: MonthlyReview.Part) -> String {
         if part.previous == 0 { return tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }
-        let difference = part.cents - part.previous
-        return (difference >= 0 ? "+" : "−") + money(abs(difference))
+        return signed(part.growth)
+    }
+    private func signed(_ cents: Int) -> String {
+        let sign: String = cents >= 0 ? "+" : "−"
+        return sign + money(abs(cents))
+    }
+    private func budgetResult(_ review: MonthlyReview) -> String {
+        if review.budgetSpent <= review.budget {
+            return tr("比预算少花 ", "Under budget by ", "Bawah bajet sebanyak ") + money(review.budget - review.budgetSpent)
+        }
+        return tr("超出预算 ", "Over budget by ", "Melebihi bajet sebanyak ") + money(review.budgetSpent - review.budget)
     }
     private func write(_ review: MonthlyReview) async {
         summary = nil

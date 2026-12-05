@@ -20,8 +20,10 @@ private func ringgit(_ cents: Int) -> String {
     formatter.numberStyle = .decimal
     formatter.minimumFractionDigits = 2
     formatter.maximumFractionDigits = 2
-    let value = formatter.string(from: NSNumber(value: Double(abs(cents)) / 100)) ?? String(abs(cents) / 100)
-    return (cents < 0 ? "−" : "") + "RM " + value
+    let units: Double = Double(abs(cents)) / 100
+    let value: String = formatter.string(from: NSNumber(value: units)) ?? String(abs(cents) / 100)
+    let sign: String = cents < 0 ? "−" : ""
+    return "\(sign)RM \(value)"
 }
 
 extension BudgetSnapshot {
@@ -86,8 +88,10 @@ struct BudgetWidgetView: View {
     private var stale: String { label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language) }
     private var monthLine: String? {
         guard let month else { return nil }
-        let days = BudgetSnapshot.daysLeft(at: entry.date)
-        return label("本月剩 ", "Month left ", "Baki bulan ", language) + amount(month) + " · " + label("\(days) 天", "\(days) days", "\(days) hari", language)
+        let days: Int = BudgetSnapshot.daysLeft(at: entry.date)
+        let prefix: String = label("本月剩 ", "Month left ", "Baki bulan ", language)
+        let remaining: String = label("\(days) 天", "\(days) days", "\(days) hari", language)
+        return "\(prefix)\(amount(month)) · \(remaining)"
     }
 
     private var small: some View {
@@ -156,7 +160,7 @@ struct BudgetWidgetView: View {
                 Gauge(value: min(snapshot.used, 1)) {
                     Image(systemName: "creditcard")
                 } currentValueLabel: {
-                    Text(String(Int((snapshot.used * 100).rounded())) + "%").monospacedDigit()
+                    Text("\(Int((snapshot.used * 100).rounded()))%").monospacedDigit()
                 }
                 .gaugeStyle(.accessoryCircularCapacity)
             } else {
