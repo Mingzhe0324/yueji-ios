@@ -49,15 +49,32 @@ final class GeminiReceiptDraftTests: XCTestCase {
         XCTAssertEqual(receipt.items.first?.amount, "10.00")
         XCTAssertFalse(receipt.scanNotice.isEmpty)
     }
-    func testRejectsNonMYRAndMalformedTotals() throws {
-        XCTAssertThrowsError(try draft(currency: "USD").reviewedDraft())
+    func testRejectsUnsupportedCurrenciesAndMalformedTotals() throws {
+        XCTAssertThrowsError(try draft(currency: "XYZ").reviewedDraft())
+        XCTAssertEqual(try draft(currency: "SGD").reviewedDraft().currency, "SGD", "A foreign receipt keeps its currency to be converted")
         XCTAssertThrowsError(try draft(total: "-10.00").reviewedDraft())
         XCTAssertThrowsError(try draft(total: "10.001").reviewedDraft())
     }
     func testReceiptWithNoCurrencyPrintedIsReadAsRinggit() throws {
         let receipt = try draft(currency: "").reviewedDraft()
         XCTAssertEqual(receipt.total, "10.00", "Bare amounts with no RM are ringgit")
+        XCTAssertEqual(receipt.currency, "MYR")
         XCTAssertEqual(receipt.items.first?.amount, "10.00")
+    }
+}
+
+final class ReceiptCurrencyTests: XCTestCase {
+    func testTheCurrencyPrintedOnAReceiptIsFound() {
+        XCTAssertEqual(ReceiptCurrency.detect("LOTUS'S\nMILO 1KG RM21.90\nTOTAL RM21.90"), "MYR")
+        XCTAssertEqual(ReceiptCurrency.detect("FAIRPRICE\nBREAD S$2.50\nTOTAL S$2.50"), "SGD")
+        XCTAssertEqual(ReceiptCurrency.detect("Starbucks US$5.20"), "USD", "US$ is not Singapore dollars")
+        XCTAssertEqual(ReceiptCurrency.detect("INDOMARET\nAqua Rp 4.000\nTotal Rp4.000"), "IDR")
+        XCTAssertEqual(ReceiptCurrency.detect("Lidl \u{20AC}2.99"), "EUR")
+        XCTAssertEqual(ReceiptCurrency.detect("\u{30ED}\u{30FC}\u{30BD}\u{30F3} \u{00A5}150"), "JPY", "Yen beside Japanese")
+        XCTAssertEqual(ReceiptCurrency.detect("\u{00A5}12.00"), "CNY")
+        XCTAssertNil(ReceiptCurrency.detect("FORM NO 12\nTERM 3\nBREAD 4.20"), "RM inside a word is not ringgit")
+        XCTAssertEqual(ScannedReceipt.parse("CAFE\nRice S$10.00\nTotal S$10.00").currency, "SGD")
+        XCTAssertEqual(ScannedReceipt.parse("CAFE\nRice 10.00\nTotal 10.00").currency, "MYR", "No currency printed is ringgit")
     }
 }
 
@@ -146,6 +163,8 @@ final class AppleOnDeviceAITests: XCTestCase {
         XCTAssertEqual(try YueJiAI.groundedReceipt(draft(), text: transcript.replacingOccurrences(of: "MYR", with: "RM10.00")).total, "11.60")
         let bare: String = transcript.replacingOccurrences(of: "MYR\n", with: "")
         XCTAssertEqual(try YueJiAI.groundedReceipt(draft(["currency": ""]), text: bare).total, "11.60", "No RM printed is still a ringgit receipt")
+        let singapore: String = transcript.replacingOccurrences(of: "MYR", with: "SGD")
+        XCTAssertEqual(try YueJiAI.groundedReceipt(draft(["currency": "SGD"]), text: singapore).currency, "SGD")
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["total": "12.00"]), text: transcript))
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["total": "20.00"]), text: transcript), "Cash tendered is not the balanced total")
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["merchant": "Invented Shop"]), text: transcript))

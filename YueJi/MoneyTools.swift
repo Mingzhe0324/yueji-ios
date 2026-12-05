@@ -361,6 +361,53 @@ enum MealsOut {
     }
 }
 
+/// Shops and items taken out of the price tracker by hand, for anything the meals-out rules miss.
+/// Kept on this iPhone; the payments themselves stay as they are.
+enum PriceHidden {
+    static let shopsKey = "prices.hiddenShops.v1"
+    static let itemsKey = "prices.hiddenItems.v1"
+    struct Lists: Equatable {
+        /// Shop keys (`friendKey`) and item keys.
+        var shops: Set<String> = []
+        var items: Set<String> = []
+        static let none = Lists()
+        func hidesShop(_ name: String) -> Bool { !shops.isEmpty && shops.contains(friendKey(name)) }
+        func hidesItem(_ key: String) -> Bool { items.contains(key) }
+    }
+    /// One name per line, as shown in the tracker.
+    static func names(_ stored: String) -> [String] {
+        var result: [String] = []
+        for line in stored.components(separatedBy: "\n") {
+            let name: String = line.trimmingCharacters(in: .whitespaces)
+            if !name.isEmpty { result.append(name) }
+        }
+        return result
+    }
+    static func adding(_ name: String, to stored: String) -> String {
+        let clean: String = name.replacingOccurrences(of: "\n", with: " ").trimmingCharacters(in: .whitespaces)
+        var list: [String] = names(stored)
+        guard !clean.isEmpty, !list.contains(clean) else { return stored }
+        list.append(clean)
+        if list.count > 500 { list.removeFirst(list.count - 500) }
+        return list.joined(separator: "\n")
+    }
+    static func removing(_ name: String, from stored: String) -> String {
+        var list: [String] = []
+        for item in names(stored) where item != name { list.append(item) }
+        return list.joined(separator: "\n")
+    }
+    static func itemKey(_ name: String) -> String { TaxRelief.words(name).joined(separator: " ") }
+    static func lists(shops: String, items: String) -> Lists {
+        var result = Lists()
+        for name in names(shops) { result.shops.insert(friendKey(name)) }
+        for name in names(items) { result.items.insert(itemKey(name)) }
+        return result
+    }
+    static func stored(_ defaults: UserDefaults = .standard) -> Lists {
+        lists(shops: defaults.string(forKey: shopsKey) ?? "", items: defaults.string(forKey: itemsKey) ?? "")
+    }
+}
+
 enum PriceTracker {
     /// Rises from 5% are called out.
     static let riseThreshold = 0.05
@@ -409,23 +456,25 @@ enum PriceTracker {
     }
     /// Items from receipt lines. By default only those seen on two or more days, which have a price change to show.
     /// Meals out (restaurants, cafés, stalls and food delivery) are left out: only things bought are followed.
-    static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .current) -> [TrackedItem] {
+    /// Shops and items hidden by hand are left out too; `hidden` defaults to the lists saved on this iPhone.
+    static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .current, hidden: PriceHidden.Lists? = nil) -> [TrackedItem] {
+        let skip: PriceHidden.Lists = hidden ?? PriceHidden.stored()
         var groups: [String: [PricePoint]] = [:]
         for entry in ledger.expenses where !entry.isLoan {
             guard let items = entry.items, !items.isEmpty else { continue }
-            if MealsOut.isMeal(entry) { continue }
+            if MealsOut.isMeal(entry) || skip.hidesShop(entry.displayName) { continue }
             for item in items where item.cents > 0 {
                 let key: String = TaxRelief.words(item.name).joined(separator: " ")
-                guard !key.isEmpty else { continue }
+                guard !key.isEmpty, !skip.hidesItem(key) else { continue }
                 let point = PricePoint(expenseID: entry.id, itemID: item.id, name: item.name, date: entry.date, shop: entry.displayName, unitCents: item.unitCents)
                 groups[key, default: []].append(point)
             }
         }
         for check in ledger.priceChecks {
-            if MealsOut.isMeal(check) { continue }
+            if MealsOut.isMeal(check) || skip.hidesShop(check.shop) { continue }
             for item in check.items {
                 let key: String = TaxRelief.words(item.name).joined(separator: " ")
-                guard !key.isEmpty else { continue }
+                guard !key.isEmpty, !skip.hidesItem(key) else { continue }
                 let point = PricePoint(expenseID: check.id, itemID: item.id, name: item.name, date: check.date, shop: check.shop, unitCents: item.unitCents, priceOnly: true)
                 groups[key, default: []].append(point)
             }
@@ -589,6 +638,23 @@ struct PriceDraft: Identifiable, Equatable {
             if unit <= 0, let total = try? toCents(item.amount), total > 0 { unit = Int((Double(total) / Double(count)).rounded()) }
             guard unit > 0 else { continue }
             result.append(PriceDraft(name: name, price: Currency.input(unit, "MYR"), quantity: count))
+        }
+        return result
+    }
+    /// Prices read in another currency, as ringgit at `rate` (ringgit for one unit). Prices are typed in
+    /// hundredths, so "4.20" Singapore dollars at 3.30 is RM13.86, and "150.00" yen at 0.03 is RM4.50.
+    static func inRinggit(_ drafts: [PriceDraft], rate: Decimal) -> [PriceDraft] {
+        var result: [PriceDraft] = []
+        for draft in drafts {
+            var copy = draft
+            if let cents = try? toCents(draft.price) {
+                var raw: Decimal = Decimal(cents) * rate
+                var rounded = Decimal()
+                NSDecimalRound(&rounded, &raw, 0, .plain)
+                let sen: Int = NSDecimalNumber(decimal: rounded).intValue
+                copy.price = sen > 0 ? Currency.input(sen, "MYR") : ""
+            }
+            result.append(copy)
         }
         return result
     }

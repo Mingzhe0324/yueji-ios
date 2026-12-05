@@ -34,6 +34,8 @@ struct ScannedReceipt {
     var total = ""
     var items: [Item] = []
     var scanNotice = ""
+    /// The currency printed on the receipt; amounts above are in it. Ringgit when none shows.
+    var currency = "MYR"
 
     static func receiptDate(_ text: String) -> Date? {
         let formats = [(#"\b\d{4}-\d{1,2}-\d{1,2}\b"#, "yyyy-M-d"),
@@ -57,11 +59,21 @@ struct ScannedReceipt {
 
     static func parse(_ text: String) -> ScannedReceipt {
         var result = ScannedReceipt()
+        result.currency = ReceiptCurrency.detect(text) ?? "MYR"
         let lines = text.components(separatedBy: .newlines).map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         result.merchant = lines.first(where: { $0.rangeOfCharacter(from: .letters) != nil }) ?? ""
         let dated = lines.filter { $0.lowercased().contains("date") && !$0.lowercased().contains("printed") }
         result.date = (dated + lines).compactMap { receiptDate($0) }.first
         let regex = try! NSRegularExpression(pattern: #"(?<![\d.,])([+-]?(?:\d[\d,.]*)?[.,]\d{2})(?!\d)"#)
+        // "2 x 4.20", "3 @ RM1.50", "0.856 x 12.90": how many and the price of one.
+        let quantityRegex = try! NSRegularExpression(pattern: #"(?i)(?<![\d.,])(\d{1,4}(?:\.\d{1,3})?)\s*(?:pcs?|ea|units?)?\s*[x×@*]\s*(?:rm\s*)?(\d{1,8}[.,]\d{2})(?!\d)"#)
+        /// A line of amounts only, once quantities, RM and a trailing tax code ("S", "SR", "Z") are set aside.
+        func amountsOnly(_ text: String) -> Bool {
+            var stripped: String = quantityRegex.stringByReplacingMatches(in: text, range: NSRange(text.startIndex..., in: text), withTemplate: " ")
+            stripped = stripped.replacingOccurrences(of: "RM", with: "", options: .caseInsensitive)
+            stripped = stripped.replacingOccurrences(of: #"\s[A-Za-z]{1,2}\s*$"#, with: "", options: .regularExpression)
+            return stripped.rangeOfCharacter(from: .letters) == nil
+        }
         var inItems = false
         var finishedItems = false
         var pendingName = ""
@@ -74,10 +86,20 @@ struct ScannedReceipt {
             if l.contains("net total") || l.contains("grand total") || l.contains("amt due") || l.contains("amount due") { return "final" }
             if l.contains("service") || l.contains("srv chg") || l.contains("svc chg") { return "service" }
             if l.range(of: #"\b(sst|gst|tax)\b"#, options: .regularExpression) != nil { return "tax" }
-            if l.contains("discount") { return "discount" }
+            if l.contains("discount") || l.range(of: #"\bdisc\b"#, options: .regularExpression) != nil { return "discount" }
             if l.contains("bill amount") { return "subtotal" }
             if l.contains("total") && !l.contains("qty") && !l.contains("quantity") { return "total" }
             return ""
+        }
+        /// Whether a subtotal or total is still to come: a discount before it belongs to an item.
+        func totalFollows(_ index: Int) -> Bool {
+            var next: Int = index + 1
+            while next < lines.count {
+                let kind: String = field(lines[next])
+                if kind == "subtotal" || kind == "total" || kind == "final" { return true }
+                next += 1
+            }
+            return false
         }
         for (lineIndex, line) in lines.enumerated() {
             let lower = line.lowercased()
@@ -86,18 +108,30 @@ struct ScannedReceipt {
                 inItems = true; pendingName = ""; continue
             }
             if lower == "amount (rm)" || lower == "amount" || lower == "price" { continue }
-            // Registration numbers, contact details and table numbers are not purchases.
-            if lower.contains("sst#") || lower.contains("gst id") || lower.contains("tel") || lower.contains("table") || lower.contains("check:") || lower.contains("cover:") || lower.contains("www.") || lower.contains("@gmail") { continue }
+            // Registration numbers, contact details and table numbers are not purchases. Whole words only,
+            // so "VEGETABLE OIL" and "NUTELLA" are kept. "TAX INVOICE" and "SST REG NO" headings are not the tax line.
+            if lower.contains("sst#") || lower.contains("gst id") || lower.contains("check:") || lower.contains("cover:") || lower.contains("www.") || lower.contains("@gmail") { continue }
+            if lower.range(of: #"\btel\b|\btable\b"#, options: .regularExpression) != nil { continue }
+            if lower.range(of: #"\b(?:tax|sst|gst)\s*(?:invoice|inv|reg|registration|no|id|number)\b"#, options: .regularExpression) != nil { continue }
             let kind = field(line)
             let matches = regex.matches(in: line, range: NSRange(line.startIndex..., in: line))
             guard let last = matches.last, let range = Range(last.range(at: 1), in: line) else {
-                if !kind.isEmpty { pendingField = kind; finishedItems = true; pendingName = ""; continue }
-                if !finishedItems && inItems && line.rangeOfCharacter(from: .letters) != nil && !lower.contains("amount") {
+                if !kind.isEmpty {
+                    pendingField = kind; pendingName = ""
+                    // A promotion printed under an item, before the subtotal, doesn't end the items.
+                    let inlineDiscount: Bool = kind == "discount" && !result.items.isEmpty && totalFollows(lineIndex)
+                    if !inlineDiscount { finishedItems = true }
+                    continue
+                }
+                if !finishedItems && line.rangeOfCharacter(from: .letters) != nil && !lower.contains("amount") {
                     let next = lineIndex + 1 < lines.count ? lines[lineIndex + 1] : ""
                     let nextHasAmount = regex.firstMatch(in: next, range: NSRange(next.startIndex..., in: next)) != nil
-                    let nextIsNumbers = next.replacingOccurrences(of: "RM", with: "", options: .caseInsensitive).rangeOfCharacter(from: .letters) == nil
+                    let nextIsNumbers = amountsOnly(next)
                     if nextHasAmount && nextIsNumbers {
+                        // A name over its "2 x 4.20  8.40" line, even on receipts without column headings.
                         pendingName = pendingName.isEmpty ? line : pendingName + " " + line
+                    } else if !inItems {
+                        // Shop details above the items.
                     } else if pendingName.isEmpty, let i = result.items.indices.last {
                         result.items[i].name += " " + line
                     } else { pendingName = pendingName.isEmpty ? line : pendingName + " " + line }
@@ -110,6 +144,14 @@ struct ScannedReceipt {
             let value = (token.hasPrefix("-") ? "-" : "") + (integer.isEmpty ? "0" : String(integer)) + "." + token[token.index(after: decimal)...]
             let effective = kind.isEmpty ? pendingField : kind
             pendingField = ""
+            if effective == "discount", !finishedItems, let last = result.items.indices.last, totalFollows(lineIndex) {
+                // A promotion under an item lowers that item; the items after it still count.
+                let unsigned: String = value.hasPrefix("-") ? String(value.dropFirst()) : value
+                if let off = try? toCents(unsigned), let before = try? toCents(result.items[last].amount), off > 0, off < before {
+                    result.items[last].amount = Currency.input(before - off, "MYR")
+                    continue
+                }
+            }
             if !effective.isEmpty {
                 finishedItems = true; pendingName = ""
                 switch effective {
@@ -126,13 +168,27 @@ struct ScannedReceipt {
             }
             guard !finishedItems else { continue }
             let firstRange = Range(matches[0].range(at: 1), in: line)!
-            var label = String(line[..<firstRange.lowerBound]).replacingOccurrences(of: #"\bRM\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+            var labelEnd: String.Index = firstRange.lowerBound
+            var quantity = ""
+            var unitPrice = ""
+            if let found = quantityRegex.firstMatch(in: line, range: NSRange(line.startIndex..., in: line)),
+               let whole = Range(found.range, in: line), let count = Range(found.range(at: 1), in: line),
+               let price = Range(found.range(at: 2), in: line) {
+                // The name ends where "2 x 4.20" begins; the line total is the last amount.
+                if whole.lowerBound < labelEnd { labelEnd = whole.lowerBound }
+                quantity = String(line[count])
+                unitPrice = String(line[price]).replacingOccurrences(of: ",", with: ".")
+            }
+            var label = String(line[..<labelEnd]).replacingOccurrences(of: #"\bRM\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
             label = label.replacingOccurrences(of: #"^\s*\d+\s+"#, with: "", options: .regularExpression)
             label = label.replacingOccurrences(of: #"\s+\d+(?:[.,]\d+)?\s*@?\s*$|\s*@\s*$"#, with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces)
             let name = [pendingName, label].filter { !$0.isEmpty }.joined(separator: " ")
             guard name.rangeOfCharacter(from: .letters) != nil else { continue }
             inItems = true; pendingName = ""
-            result.items.append(Item(name: name, amount: value))
+            var item = Item(name: name, amount: value)
+            item.quantity = quantity
+            item.unitPrice = unitPrice
+            result.items.append(item)
         }
         return result
     }
@@ -204,6 +260,67 @@ enum ReceiptSplit {
             throw reviewError("商品合计与小计不一致，请补上漏识别的商品或修正金额。", "Items do not match the subtotal. Add missing items or correct amounts.", "Jumlah item berbeza daripada subjumlah. Tambah item tertinggal atau betulkan amaun.")
         }
         return result
+    }
+}
+
+/// Which currency a receipt is printed in, from codes and symbols in its text: "S$ 4.20" is SGD,
+/// "Rp 15.000" is IDR, "¥" beside Japanese is yen. Only currencies the ledger supports are named.
+enum ReceiptCurrency {
+    /// Spellings of each code, matched as whole words.
+    private static let words: [(String, String)] = [
+        ("MYR", "MYR"), ("RM", "MYR"), ("SGD", "SGD"), ("USD", "USD"), ("CNY", "CNY"), ("RMB", "CNY"), ("THB", "THB"),
+        ("BAHT", "THB"), ("IDR", "IDR"), ("JPY", "JPY"), ("KRW", "KRW"), ("EUR", "EUR"), ("GBP", "GBP"), ("AUD", "AUD"),
+        ("HKD", "HKD"), ("TWD", "TWD"), ("NTD", "TWD"), ("EURO", "EUR")
+    ]
+    /// Symbols that name one currency, as patterns: "US$" is not "S$".
+    private static let symbols: [(String, String)] = [
+        (#"(?<![A-Za-z])S\$"#, "SGD"), (#"US\$"#, "USD"), (#"(?<![A-Za-z])A\$|AU\$"#, "AUD"), (#"HK\$"#, "HKD"), (#"NT\$"#, "TWD"),
+        ("฿", "THB"), ("บาท", "THB"), ("€", "EUR"), ("£", "GBP"), ("₩", "KRW"), ("원", "KRW"), ("円", "JPY"), ("人民币", "CNY"),
+        (#"(?<![A-Za-z])Rp\.?\s?\d"#, "IDR")
+    ]
+    private static func count(_ pattern: String, in text: String) -> Int {
+        guard let regex = try? NSRegularExpression(pattern: pattern) else { return 0 }
+        return regex.numberOfMatches(in: text, range: NSRange(text.startIndex..., in: text))
+    }
+    /// Every supported currency the text names, most mentioned first.
+    static func mentioned(_ text: String) -> [String] {
+        let found: [String: Int] = scores(text)
+        var codes: [String] = []
+        for code in Currency.codes where (found[code] ?? 0) > 0 { codes.append(code) }
+        return codes.sorted { (a: String, b: String) -> Bool in (found[a] ?? 0) > (found[b] ?? 0) }
+    }
+    static func detect(_ text: String) -> String? {
+        let found: [String: Int] = scores(text)
+        var best: String?
+        var top: Int = 0
+        for code in Currency.codes {
+            let score: Int = found[code] ?? 0
+            // Ringgit is listed first, so a tie keeps ringgit.
+            if score > top { best = code; top = score }
+        }
+        return best
+    }
+    private static func scores(_ text: String) -> [String: Int] {
+        let upper: String = text.uppercased()
+        var scores: [String: Int] = [:]
+        for (word, code) in words {
+            let found: Int = count("(?<![A-Z])" + word + "(?![A-Z])", in: upper)
+            if found > 0 { scores[code, default: 0] += found * 3 }
+        }
+        for (pattern, code) in symbols {
+            let found: Int = count(pattern, in: text)
+            if found > 0 { scores[code, default: 0] += found * 3 }
+        }
+        // A plain "$" is most often US dollars; the person can change it.
+        let dollars: Int = count(#"(?<![A-Za-z])\$"#, in: text)
+        if dollars > 0 { scores["USD", default: 0] += dollars }
+        // "¥" is yen beside Japanese kana, otherwise yuan.
+        let yen: Int = count("[¥￥]", in: text)
+        if yen > 0 {
+            let kana: Bool = text.range(of: "[\u{3040}-\u{30FF}]", options: .regularExpression) != nil
+            scores[kana ? "JPY" : "CNY", default: 0] += yen * 2
+        }
+        return scores
     }
 }
 
@@ -448,6 +565,9 @@ struct ReceiptOCR {
                     return cents.count == rows.count && cents.reduce(0, +) == subtotal
                 }
             if matches.count == 1 { receipt.items = matches[0] }
+        } else {
+            // Supermarket receipts often have no table: keep the lines read from the same page.
+            receipt.items = textItems
         }
         if receipt.items.isEmpty {
             receipt.scanNotice = tr("没有可靠配对 Description 与 Amount，请重拍或补充商品。", "Description and Amount could not be matched reliably. Retake or add items.", "Description dan Amount tidak dapat dipadankan dengan pasti. Ambil semula atau tambah item.")
@@ -582,8 +702,8 @@ struct GeminiReceiptDraft: Decodable {
 
     func reviewedDraft() throws -> ScannedReceipt {
         guard (merchantAddress?.count ?? 0) <= 1000, (merchantPhone?.count ?? 0) <= 80 else { throw CloudFailure.invalidResponse }
-        // Many receipts print bare amounts with no RM; no currency at all means ringgit.
-        guard currency == "MYR" || currency.isEmpty, merchant.count <= 200, items.count <= 200 else { throw CloudFailure.invalidResponse }
+        // Any currency the ledger supports; many receipts print bare amounts, and no currency at all means ringgit.
+        guard currency.isEmpty || Currency.codes.contains(currency), merchant.count <= 200, items.count <= 200 else { throw CloudFailure.invalidResponse }
         for amount in [subtotal, tax, service, discount, total] + items.map(\.amount) {
             guard amount.isEmpty || (amount.range(of: #"\A[0-9]{1,8}\.[0-9]{2}\z"#, options: .regularExpression) != nil && (try? toCents(amount)) != nil) else { throw CloudFailure.invalidResponse }
         }
@@ -595,6 +715,7 @@ struct GeminiReceiptDraft: Decodable {
         value.merchant = merchant; value.date = date.isEmpty ? nil : ScannedReceipt.receiptDate(date)
         value.subtotal = subtotal; value.tax = tax; value.service = service
         value.discount = discount; value.rounding = rounding; value.total = total
+        value.currency = currency.isEmpty ? "MYR" : currency
         value.items = items.map { ScannedReceipt.Item(name: $0.name, amount: $0.amount) }
         value.scanNotice = tr("Gemini 识别结果：请对照原图核对商品、日期与总额，确认后才会保存。", "Gemini draft: check items, date and total against the photo before saving.", "Draf Gemini: semak item, tarikh dan jumlah dengan foto sebelum menyimpan.")
         return value
@@ -633,6 +754,12 @@ struct ReceiptScanView: View {
     @State private var error: String?
     @State private var reviewed = false
     @State private var scanNotice = ""
+    /// The receipt's own currency. Amounts are typed as printed and saved in ringgit at the rate.
+    @State private var currency = "MYR"
+    @State private var rateText = ""
+    @State private var quote: RateQuote?
+    @State private var rateBusy = false
+    @State private var rateNote: String?
     @State private var hasReceipt = false
     @State private var receiptImage: UIImage?
     /// The photo being read, shown with a scan line while the reader works.
@@ -690,17 +817,116 @@ struct ReceiptScanView: View {
     }
     private var matching: [Expense] {
         guard let total = try? toCents(printedTotal) else { return [] }
-        return model.ledger.expenses.filter {
-            $0.cents == total && $0.foreign == nil && $0.shares.isEmpty && $0.refunded == 0 &&
-            $0.paidByFriend == nil && !model.ledger.hasActiveSettlement(expenseID: $0.id) &&
-            Calendar.current.isDate($0.date, inSameDayAs: date)
-        }.sorted { $0.date > $1.date }
+        // A foreign receipt matches a payment saved in the same currency and amount.
+        let minor: Int? = currency == "MYR" ? nil : (try? foreignMinor(total))
+        if currency != "MYR" && minor == nil { return [] }
+        let found: [Expense] = model.ledger.expenses.filter { (entry: Expense) -> Bool in
+            guard entry.shares.isEmpty, entry.refunded == 0, entry.paidByFriend == nil else { return false }
+            guard !model.ledger.hasActiveSettlement(expenseID: entry.id), Calendar.current.isDate(entry.date, inSameDayAs: date) else { return false }
+            if let minor {
+                guard let foreign = entry.foreign else { return false }
+                return foreign.currency == currency && foreign.minor == minor
+            }
+            return entry.cents == total && entry.foreign == nil
+        }
+        return found.sorted { (a: Expense, b: Expense) -> Bool in a.date > b.date }
+    }
+
+    // MARK: Foreign receipts
+
+    /// "RM", or the receipt's currency code, beside each amount.
+    private var unitLabel: String { currency == "MYR" ? "RM" : currency }
+    /// An amount as typed on the receipt, in its own currency.
+    private func receiptMoney(_ cents: Int) -> String {
+        if currency == "MYR" { return money(cents) }
+        if Currency.scale(currency) == 1 { return currency + " " + groupedDigits(cents / 100) }
+        return currency + " " + decimalAmount(cents)
+    }
+    /// Ringgit for one unit of the receipt's currency, fetched or typed.
+    private var rate: RateQuote? {
+        guard currency != "MYR" else { return nil }
+        let text: String = rateText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let value = Decimal(string: text, locale: Locale(identifier: "en_US_POSIX")), value > 0, value <= 100_000 else { return nil }
+        if let quote, quote.value == value { return quote }
+        return RateQuote(value: value, date: date, source: "Manual")
+    }
+    /// Amounts are typed in hundredths; yen and won have no smaller unit.
+    private func foreignMinor(_ cents: Int) throws -> Int {
+        guard Currency.scale(currency) == 1 else { return cents }
+        guard cents % 100 == 0 else {
+            throw reviewError("这种货币只接受整数金额。", "This currency only takes whole amounts.", "Mata wang ini hanya menerima amaun bulat.")
+        }
+        return cents / 100
+    }
+    /// The paid total as a foreign amount, or nil for a ringgit receipt.
+    private func foreignTotal() throws -> ForeignAmount? {
+        guard currency != "MYR" else { return nil }
+        guard let rate else {
+            throw reviewError("请填写汇率。", "Enter the exchange rate.", "Isi kadar pertukaran.")
+        }
+        let minor: Int = try foreignMinor(try toCents(printedTotal))
+        return ForeignAmount(currency: currency, minor: minor, quote: rate)
+    }
+    /// What the receipt comes to in ringgit.
+    private func ringgitTotal() throws -> Int {
+        guard let fx = try foreignTotal() else { return try toCents(printedTotal) }
+        return try fx.myrCents()
+    }
+    /// Amounts in the receipt's currency as ringgit adding up to `total`, sen balanced.
+    private func inRinggit(_ amounts: [Int], total: Int) throws -> [Int] {
+        var sum: Int = 0
+        for amount in amounts { sum += amount }
+        guard sum > 0 else {
+            var zeros: [Int] = []
+            for _ in amounts { zeros.append(0) }
+            return zeros
+        }
+        return try ReceiptSplit.allocate(total, weights: amounts)
+    }
+    /// Each person's share in ringgit.
+    private func ringgitShares(_ result: (food: [Int], totals: [Int])) throws -> [Int] {
+        if currency == "MYR" { return result.totals }
+        return try inRinggit(result.totals, total: try ringgitTotal())
+    }
+    private var amountsNote: String {
+        if currency == "MYR" {
+            return tr("金额均为 RM；请对照照片核对。", "All amounts are in RM. Check against your photo.", "Semua amaun dalam RM. Semak dengan foto.")
+        }
+        let code: String = currency
+        return tr("金额按收据上的 \(code) 填写，保存时按上面的汇率换算成马币。", LocalizedPhrase("Amounts are in \(code) as printed, and are saved in ringgit at the rate above."), "Amaun dalam \(code) seperti dicetak, dan disimpan dalam ringgit pada kadar di atas.")
+    }
+    /// Today's rate for the receipt's currency; the person can change it to their card's rate.
+    @MainActor private func loadRate() async {
+        let code: String = currency
+        quote = nil
+        rateText = ""
+        rateNote = nil
+        guard code != "MYR" else { return }
+        rateBusy = true
+        defer { rateBusy = false }
+        do {
+            let fetched: RateQuote = try await FXService.fetch(code)
+            guard code == currency else { return }
+            quote = fetched
+            rateText = fetched.text
+        } catch is CancellationError {
+            return
+        } catch {
+            guard code == currency else { return }
+            rateNote = tr("暂时拿不到汇率，请填写银行或兑换处的汇率。", "Couldn't get today's rate. Enter your bank's or money changer's rate.", "Tidak dapat kadar hari ini. Isi kadar bank atau pengurup wang anda.")
+        }
+    }
+    private var canSave: Bool {
+        guard reviewed, !busy, (try? breakdown()) != nil else { return false }
+        if currency != "MYR" && rate == nil { return false }
+        if existingID.isEmpty && !matching.isEmpty && !separateReceiptPayment { return false }
+        return true
     }
     private func amountRow(_ title: String, _ value: Binding<String>, signed: Bool = false) -> some View {
         HStack {
             Text(title)
             Spacer()
-            Text("RM").foregroundStyle(.secondary)
+            Text(unitLabel).foregroundStyle(.secondary)
             TextField("0.00", text: value).keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
                 .multilineTextAlignment(.trailing).frame(minWidth: 75, maxWidth: 130)
                 .accessibilityLabel(title)
@@ -740,6 +966,26 @@ struct ReceiptScanView: View {
             TextField(tr("店铺电话", "Store phone", "Telefon kedai"), text: $merchantPhone)
             DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date).guideTarget("receipt.date")
             if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(.orange) }
+            Picker(tr("收据货币", "Receipt currency", "Mata wang resit"), selection: $currency) {
+                ForEach(Currency.codes, id: \.self) { code in Text(code).tag(code) }
+            }
+            .accessibilityIdentifier("receipt.currency")
+            if currency != "MYR" {
+                HStack {
+                    Text(tr("汇率", "Exchange rate", "Kadar pertukaran"))
+                    Spacer()
+                    Text("1 \(currency) = RM").foregroundStyle(.secondary)
+                    TextField("0.0000", text: $rateText).keyboardType(.decimalPad)
+                        .multilineTextAlignment(.trailing).frame(minWidth: 64, maxWidth: 110)
+                        .accessibilityLabel(tr("汇率", "Exchange rate", "Kadar pertukaran"))
+                    if rateBusy { ProgressView().controlSize(.small) }
+                }
+                if let rateNote {
+                    Text(rateNote).font(.caption).foregroundStyle(.orange)
+                } else {
+                    Text(tr("今天的参考汇率，可改成银行卡或兑换处的实际汇率。", "Today's reference rate. Change it to your card's or money changer's actual rate.", "Kadar rujukan hari ini. Tukar kepada kadar sebenar kad atau pengurup wang anda.")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
             amountRow(tr("商品小计", "Items subtotal", "Subjumlah item"), $subtotal)
             amountRow(tr("税费（SST / GST）", "Tax (SST / GST)", "Cukai (SST / GST)"), $tax)
             amountRow(tr("服务费", "Service charge", "Caj perkhidmatan"), $service)
@@ -748,7 +994,12 @@ struct ReceiptScanView: View {
                 amountRow(tr("舍入调整（可为负数）", "Rounding (+ / −)", "Pembundaran (+ / −)"), $rounding, signed: true)
             }
             amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal).guideTarget("receipt.total")
-            Text(tr("金额均为 RM；请对照照片核对。", "All amounts are in RM. Check against your photo.", "Semua amaun dalam RM. Semak dengan foto.")).font(.caption).foregroundStyle(.secondary)
+            if currency != "MYR", let ringgit = try? ringgitTotal() {
+                LabeledContent(tr("折合马币", "In ringgit", "Dalam ringgit")) {
+                    Text(money(ringgit)).monospacedDigit().fontWeight(.semibold)
+                }
+            }
+            Text(amountsNote).font(.caption).foregroundStyle(.secondary)
         }
     }
     private var peopleSection: some View {
@@ -778,7 +1029,7 @@ struct ReceiptScanView: View {
                 TextField(tr("项目名称", "Item name", "Nama item"), text: item.name, axis: .vertical)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(tr("商品名称", "Item name", "Nama item"))
-                Text("RM").foregroundStyle(.secondary)
+                Text(unitLabel).foregroundStyle(.secondary)
                 TextField("0.00", text: item.amount).keyboardType(.decimalPad)
                     .multilineTextAlignment(.trailing).frame(width: 72)
                     .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
@@ -788,7 +1039,7 @@ struct ReceiptScanView: View {
             DisclosureGroup(tr("数量与单价（可选）", "Quantity & unit price (optional)", "Kuantiti & harga seunit (pilihan)")) {
                 HStack {
                     TextField(tr("数量", "Quantity", "Kuantiti"), text: item.quantity).keyboardType(.decimalPad)
-                    Text("× RM").foregroundStyle(.secondary)
+                    Text("× " + unitLabel).foregroundStyle(.secondary)
                     TextField(tr("单价", "Unit price", "Harga seunit"), text: item.unitPrice).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
                 Text(tr("分账按这项金额计算；有折扣时请以收据金额为准。", "Splits use the line total, including any item discount.", "Pembahagian menggunakan jumlah item termasuk diskaun.")).font(.caption).foregroundStyle(.secondary)
@@ -861,9 +1112,9 @@ struct ReceiptScanView: View {
             Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }.guideTarget("receipt.items")
             if !items.isEmpty {
                 let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
-                LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: money(sum))
+                LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: receiptMoney(sum))
                 if let base = try? toCents(subtotal), base != sum {
-                    Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + money(base - sum)).foregroundStyle(.orange).font(.caption)
+                    Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + receiptMoney(base - sum)).foregroundStyle(.orange).font(.caption)
                 }
             }
             if byItem { Text(tr("共享项目可选择多人；所选的人均分这项费用。", "Select several people for a shared item; they split its cost equally.", "Pilih beberapa orang untuk berkongsi kos item sama rata.")).font(.caption).foregroundStyle(.secondary) }
@@ -872,21 +1123,33 @@ struct ReceiptScanView: View {
     private var resultSection: some View {
         Section(tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
             if let result = try? breakdown() {
+                let ringgit: [Int]? = try? ringgitShares(result)
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack { Text(person.name).font(.headline); Spacer(); AnimatedMoney(cents: result.totals[index]).font(.title3.bold()) }
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(person.name).font(.headline)
+                            Spacer()
+                            VStack(alignment: .trailing, spacing: 2) {
+                                if let ringgit, index < ringgit.count {
+                                    AnimatedMoney(cents: ringgit[index]).font(.title3.bold())
+                                }
+                                if currency != "MYR" {
+                                    Text(receiptMoney(result.totals[index])).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                                }
+                            }
+                        }
                         if byItem {
                             ForEach(items.filter { $0.people.contains(person.id) }) { item in
                                 HStack(alignment: .top) {
                                     Text(item.name).fixedSize(horizontal: false, vertical: true)
                                     Spacer()
-                                    Text(money(itemShare(item, person: person.id))).monospacedDigit()
+                                    Text(receiptMoney(itemShare(item, person: person.id))).monospacedDigit()
                                 }.font(.subheadline)
                             }
                         } else { Text(tr("全部商品均分", "All items split equally", "Semua item dibahagi sama rata")).font(.subheadline) }
                         Divider()
-                        LabeledContent(tr("项目金额", "Items amount", "Amaun item"), value: money(result.food[index]))
-                        LabeledContent(tr("税费、折扣及舍入", "Charges, discount & rounding", "Caj, diskaun & pembundaran"), value: money(result.totals[index] - result.food[index]))
+                        LabeledContent(tr("项目金额", "Items amount", "Amaun item"), value: receiptMoney(result.food[index]))
+                        LabeledContent(tr("税费、折扣及舍入", "Charges, discount & rounding", "Caj, diskaun & pembundaran"), value: receiptMoney(result.totals[index] - result.food[index]))
                             .foregroundStyle(.secondary)
                     }.padding(14).background(IslandTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
                 }
@@ -920,7 +1183,7 @@ struct ReceiptScanView: View {
                 }.accessibilityIdentifier("receipt.category")
             }
             Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
-            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!reviewed || busy || (try? breakdown()) == nil || (existingID.isEmpty && !matching.isEmpty && !separateReceiptPayment))
+            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave)
         }
     }
     private func itemShare(_ item: ScannedReceipt.Item, person: UUID) -> Int {
@@ -931,16 +1194,22 @@ struct ReceiptScanView: View {
         return parts[index]
     }
     private func splitSummary(_ result: (food: [Int], totals: [Int])) -> String {
-        var lines = [merchant, dateLabel(date), tr("实付总额：", "Paid total: ", "Jumlah akhir: ") + printedTotal + " MYR"]
+        var lines: [String] = [merchant, dateLabel(date), tr("实付总额：", "Paid total: ", "Jumlah akhir: ") + printedTotal + " " + currency]
+        let ringgit: [Int]? = try? ringgitShares(result)
+        if currency != "MYR", let rate, let total = try? ringgitTotal() {
+            lines.append(tr("折合马币：", "In ringgit: ", "Dalam ringgit: ") + money(total) + " (1 \(currency) = RM \(rate.text))")
+        }
         for (index, person) in people.enumerated() {
-            lines.append("\n" + person.name + " · " + money(result.totals[index]))
+            var owed: String = receiptMoney(result.totals[index])
+            if currency != "MYR", let ringgit, index < ringgit.count { owed = money(ringgit[index]) + " (" + owed + ")" }
+            lines.append("\n" + person.name + " · " + owed)
             if byItem {
                 for item in items where item.people.contains(person.id) {
-                    lines.append(item.name + " · " + money(itemShare(item, person: person.id)))
+                    lines.append(item.name + " · " + receiptMoney(itemShare(item, person: person.id)))
                 }
             } else { lines.append(tr("全部商品均分", "All items split equally", "Semua item dibahagi sama rata")) }
-            lines.append(tr("项目金额：", "Items amount: ", "Amaun item: ") + money(result.food[index]))
-            lines.append(tr("税费、折扣及舍入：", "Charges, discount & rounding: ", "Caj, diskaun & pembundaran: ") + money(result.totals[index] - result.food[index]))
+            lines.append(tr("项目金额：", "Items amount: ", "Amaun item: ") + receiptMoney(result.food[index]))
+            lines.append(tr("税费、折扣及舍入：", "Charges, discount & rounding: ", "Caj, diskaun & pembundaran: ") + receiptMoney(result.totals[index] - result.food[index]))
         }
         return lines.joined(separator: "\n")
     }
@@ -948,7 +1217,7 @@ struct ReceiptScanView: View {
         do { _ = try breakdown(); return "" } catch { return error.localizedDescription }
     }
     private var reviewKey: String {
-        let fields = [merchant, category, subtotal, tax, service, discount, rounding, printedTotal, existingID, String(date.timeIntervalSince1970), String(includeMe), String(byItem), String(savesCategories)]
+        let fields: [String] = [merchant, category, subtotal, tax, service, discount, rounding, printedTotal, existingID, String(date.timeIntervalSince1970), String(includeMe), String(byItem), String(savesCategories), currency, rateText]
         let rows = items.map { $0.id.uuidString + $0.name + $0.amount + $0.quantity + $0.unitPrice + $0.category + $0.people.map(\.uuidString).sorted().joined(separator: ",") }
         return (fields + rows + friends.map { $0.id.uuidString + $0.name }).joined(separator: "|")
     }
@@ -970,6 +1239,8 @@ struct ReceiptScanView: View {
                 if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item).ledgerFeedback(modal: true) }
             }
             .onChange(of: reviewKey) { _, _ in reviewed = false; separateReceiptPayment = false }
+            // A new currency fetches today's rate; the person can still type their own.
+            .task(id: currency) { await loadRate() }
             .disabled(model.isWorking("receipt-save"))
             .overlay { if model.isWorking("receipt-save") { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
             .sheet(isPresented: $camera) {
@@ -1035,6 +1306,7 @@ struct ReceiptScanView: View {
             merchant = receipt.merchant; category = "其他"; subtotal = receipt.subtotal; tax = receipt.tax
             service = receipt.service; discount = receipt.discount; rounding = receipt.rounding
             printedTotal = receipt.total; items = receipt.items; date = receipt.date ?? Date()
+            currency = Currency.codes.contains(receipt.currency) ? receipt.currency : "MYR"
             dateMissing = receipt.date == nil; existingID = ""; separateReceiptPayment = false; hasReceipt = true; receiptImage = UIImage(data: data)
             return true
         } catch is CancellationError { return false }
@@ -1042,33 +1314,51 @@ struct ReceiptScanView: View {
     }
     private func save() {
         do {
-            let result = try breakdown(), total = try toCents(printedTotal)
+            let result = try breakdown()
             guard !existingID.isEmpty || matching.isEmpty || separateReceiptPayment else { throw LedgerError.invalid("Review the matching payment first") }
             guard !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw LedgerError.invalid("Enter merchant") }
-            let shares = people.enumerated().compactMap { index, person -> Share? in
-                guard person.id != myID, result.totals[index] > 0 else { return nil }
-                return Share(name: person.name.trimmingCharacters(in: .whitespacesAndNewlines), cents: result.totals[index])
-            }
-            var details = items.map { item -> String in
-                let owners = byItem ? people.filter { item.people.contains($0.id) } : people
-                return item.name + " · RM " + item.amount + " → " + owners.map(\.name).joined(separator: ", ")
-            }
-            details.append("Subtotal RM \(subtotal); tax RM \(tax.isEmpty ? "0.00" : tax); service RM \(service.isEmpty ? "0.00" : service); discount RM \(discount.isEmpty ? "0.00" : discount); rounding RM \(rounding.isEmpty ? "0.00" : rounding)")
-            for (i, person) in people.enumerated() { details.append(person.name + ": " + money(result.totals[i])) }
-            let summary = details.joined(separator: "\n") + "\n\n" + splitSummary(result)
-            guard summary.count <= 20_000 else { throw reviewError("收据明细过长，请缩短商品或朋友名称。", "Receipt details are too long. Shorten item or friend names.", "Butiran resit terlalu panjang. Pendekkan nama item atau rakan.") }
             let previous: Expense?
             if !existingID.isEmpty {
                 guard let original = matching.first(where: { $0.id == existingID }) else { throw LedgerError.invalid("Re-select the original payment") }
                 previous = original
             } else { previous = nil }
+            // A foreign receipt is saved in ringgit at the rate, keeping the amount as printed. A payment
+            // already recorded keeps its own ringgit amount, and the shares follow it.
+            let fx: ForeignAmount? = try foreignTotal()
+            let total: Int
+            if let previous { total = previous.cents } else if let fx { total = try fx.myrCents() } else { total = try toCents(printedTotal) }
+            let owed: [Int] = currency == "MYR" ? result.totals : try inRinggit(result.totals, total: total)
+            let shares = people.enumerated().compactMap { index, person -> Share? in
+                guard person.id != myID, owed[index] > 0 else { return nil }
+                return Share(name: person.name.trimmingCharacters(in: .whitespacesAndNewlines), cents: owed[index])
+            }
+            let unit: String = unitLabel
+            var details = items.map { item -> String in
+                let owners = byItem ? people.filter { item.people.contains($0.id) } : people
+                let names: String = owners.map(\.name).joined(separator: ", ")
+                return "\(item.name) · \(unit) \(item.amount) → \(names)"
+            }
+            details.append("Subtotal \(unit) \(subtotal); tax \(unit) \(tax.isEmpty ? "0.00" : tax); service \(unit) \(service.isEmpty ? "0.00" : service); discount \(unit) \(discount.isEmpty ? "0.00" : discount); rounding \(unit) \(rounding.isEmpty ? "0.00" : rounding)")
+            if let fx { details.append("Rate: 1 \(fx.currency) = RM \(fx.quote.text) · \(money(total))") }
+            for (i, person) in people.enumerated() { details.append(person.name + ": " + money(owed[i])) }
+            let summary = details.joined(separator: "\n") + "\n\n" + splitSummary(result)
+            guard summary.count <= 20_000 else { throw reviewError("收据明细过长，请缩短商品或朋友名称。", "Receipt details are too long. Shorten item or friend names.", "Butiran resit terlalu panjang. Pendekkan nama item atau rakan.") }
             let recordedDate = date
             var newExpense = Expense(merchant: merchant, cents: total, date: recordedDate, category: category, source: "Receipt", shares: shares, receiptSummary: summary)
+            newExpense.foreign = fx
             newExpense.receiptMerchantAddress = merchantAddress.isEmpty ? nil : merchantAddress
             newExpense.receiptMerchantPhone = merchantPhone.isEmpty ? nil : merchantPhone
             if !merchantAddress.isEmpty { newExpense.place = ExpensePlace(name: merchant, address: merchantAddress) }
             if savesCategories {
-                newExpense.items = try classifiedItems()
+                var classified: [ExpenseItem] = try classifiedItems()
+                if currency != "MYR" {
+                    // Items are kept in ringgit, adding up to the payment.
+                    var weights: [Int] = []
+                    for item in classified { weights.append(item.cents) }
+                    let converted: [Int] = try inRinggit(weights, total: total)
+                    for index in classified.indices { classified[index].cents = converted[index] }
+                }
+                newExpense.items = classified
                 newExpense = try newExpense.applyingItemOwnership()
                 try newExpense.validateItems(allowedCategories: model.ledger.categoryNames)
             }
@@ -1082,7 +1372,7 @@ struct ReceiptScanView: View {
                     if ledger.expenses[i].place == nil { ledger.expenses[i].place = savedExpense.place }
                 } else { ledger.expenses.append(savedExpense) }
             }, completion: { _ in
-                model.showSaved(); hasReceipt = false; photo = nil; receiptImage = nil; items = []; existingID = ""; reviewed = false
+                model.showSaved(); hasReceipt = false; photo = nil; receiptImage = nil; items = []; existingID = ""; reviewed = false; currency = "MYR"
             }, failure: { self.error = $0.localizedDescription })
         } catch { self.error = error.localizedDescription }
     }

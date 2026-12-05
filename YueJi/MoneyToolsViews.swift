@@ -531,6 +531,8 @@ struct PriceTrackerView: View {
     @State private var shop: String?
     @AppStorage(PriceAlerts.seenKey) private var seenAlerts = ""
     @AppStorage(MarketPrices.stateKey) private var marketState = ""
+    @AppStorage(PriceHidden.shopsKey) private var hiddenShops = ""
+    @AppStorage(PriceHidden.itemsKey) private var hiddenItems = ""
     @State private var market: [Int: Int] = [:]
     /// Every item seen on a receipt, once or more; worked out once per ledger change.
     private var everything: [TrackedItem] { PriceItemsCache.all(model) }
@@ -623,11 +625,24 @@ struct PriceTrackerView: View {
                         .listRowBackground(Color.clear)
                 }
                 Section {
+                    if let shop {
+                        Button { stopTracking(shop) } label: {
+                            Label(tr("不再追踪 \(shop)", LocalizedPhrase("Stop tracking \(shop)"), "Berhenti menjejak \(shop)"), systemImage: "eye.slash")
+                        }
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("prices.hideShop")
+                    }
                     if shown.isEmpty {
                         Text(tr("没有符合的商品", "No items match", "Tiada item sepadan")).foregroundStyle(.secondary)
                     }
                     ForEach(shown) { item in
                         NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
+                            .swipeActions {
+                                Button { hideItem(item.name) } label: {
+                                    Label(tr("隐藏", "Hide", "Sembunyi"), systemImage: "eye.slash")
+                                }
+                                .tint(.gray)
+                            }
                     }
                 } header: {
                     Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
@@ -655,6 +670,17 @@ struct PriceTrackerView: View {
                     Text(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
                 }
             }
+            let hiddenCount: Int = PriceHidden.names(hiddenShops).count + PriceHidden.names(hiddenItems).count
+            if hiddenCount > 0 && !searching {
+                Section {
+                    NavigationLink { PriceHiddenView() } label: {
+                        Label(tr("已隐藏（\(hiddenCount)）", LocalizedPhrase("Hidden (\(hiddenCount))"), "Disembunyikan (\(hiddenCount))"), systemImage: "eye.slash")
+                    }
+                    .accessibilityIdentifier("prices.hidden")
+                } footer: {
+                    Text(tr("你从追踪中拿掉的商店和商品。付款记录都还在。", "Shops and items you took out of the tracker. Their payments are kept.", "Kedai dan item yang anda keluarkan daripada penjejak. Bayarannya disimpan."))
+                }
+            }
         }
         .searchable(text: $search, prompt: tr("搜索商品或商店", "Search items or shops", "Cari item atau kedai"))
         .yuejiListSurface()
@@ -674,6 +700,19 @@ struct PriceTrackerView: View {
         }
         .sheet(isPresented: $scanning) { PriceScanView() }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
+    }
+    /// Takes an item out of the tracker; its payments stay.
+    private func hideItem(_ name: String) {
+        FeedbackHaptics.selection()
+        withAnimation { hiddenItems = PriceHidden.adding(name, to: hiddenItems) }
+    }
+    /// Takes every receipt from a shop out of the tracker, for a restaurant the rules missed.
+    private func stopTracking(_ name: String) {
+        FeedbackHaptics.selection()
+        withAnimation {
+            hiddenShops = PriceHidden.adding(name, to: hiddenShops)
+            shop = nil
+        }
     }
     /// Meals out are left out, so prices compare the things bought.
     static var mealsNote: String {
@@ -1109,6 +1148,15 @@ struct PriceScanView: View {
                 } footer: {
                     Text(tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan."))
                 }
+                // The same reader as receipt scanning: Apple on-device (free, offline) or Gemini.
+                Section {
+                    AIProviderPicker(feature: .receipt).disabled(busy)
+                    Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+                } header: {
+                    Text(tr("读取方式", "How it's read", "Cara dibaca"))
+                } footer: {
+                    Text(tr("Apple 本机免费、离线，照片不离开 iPhone；需要支持 Apple 智能的 iPhone。关掉 AI 也能用本机文字识别。", "Apple on-device is free and offline, and the photo stays on your iPhone; it needs an iPhone with Apple Intelligence. With AI off, on-device text reading still works.", "Apple setempat percuma dan luar talian, dan foto kekal pada iPhone; ia memerlukan iPhone dengan Apple Intelligence. Dengan AI dimatikan, bacaan teks setempat masih berfungsi."))
+                }
                 if scanned {
                     Section(tr("收据", "Receipt", "Resit")) {
                         TextField(tr("商店名称", "Shop name", "Nama kedai"), text: $shop)
@@ -1192,8 +1240,26 @@ struct PriceScanView: View {
             guard !Task.isCancelled else { return }
             shop = receipt.merchant
             date = min(receipt.date ?? Date(), Date())
-            let found: [PriceDraft] = PriceDraft.from(receipt.items)
+            var found: [PriceDraft] = PriceDraft.from(receipt.items)
             notice = found.isEmpty ? tr("没有读到商品，请手动添加。", "No items were found. Add them by hand.", "Tiada item dijumpai. Tambah secara manual.") : receipt.scanNotice
+            let code: String = receipt.currency
+            if code != "MYR" && Currency.codes.contains(code) && !found.isEmpty {
+                // Prices are followed in ringgit: a foreign receipt is converted at today's rate.
+                do {
+                    let quote: RateQuote = try await FXService.fetch(code)
+                    guard !Task.isCancelled else { return }
+                    found = PriceDraft.inRinggit(found, rate: quote.value)
+                    let rateText: String = quote.text
+                    notice = tr("已按 1 \(code) = RM \(rateText) 换算成马币。", LocalizedPhrase("Converted to ringgit at 1 \(code) = RM \(rateText)."), "Ditukar kepada ringgit pada 1 \(code) = RM \(rateText).")
+                } catch {
+                    guard !Task.isCancelled else { return }
+                    // Never keep foreign prices as if they were ringgit.
+                    var blank: [PriceDraft] = []
+                    for draft in found { blank.append(PriceDraft(name: draft.name, price: "", quantity: draft.quantity)) }
+                    found = blank
+                    notice = tr("拿不到 \(code) 汇率，请用马币填写价格。", LocalizedPhrase("Couldn't get the \(code) rate. Enter the prices in ringgit."), "Tidak dapat kadar \(code). Isi harga dalam ringgit.")
+                }
+            }
             receiptImage = UIImage(data: data)
             drafts = []
             withAnimation(.snappy) { scanned = true }
@@ -1288,10 +1354,84 @@ private struct PriceItemRow: View {
     }
 }
 
+/// The shops and items taken out of the price tracker, to bring back.
+struct PriceHiddenView: View {
+    @AppStorage(PriceHidden.shopsKey) private var hiddenShops = ""
+    @AppStorage(PriceHidden.itemsKey) private var hiddenItems = ""
+    var body: some View {
+        let shops: [String] = PriceHidden.names(hiddenShops)
+        let items: [String] = PriceHidden.names(hiddenItems)
+        List {
+            if shops.isEmpty && items.isEmpty {
+                Text(tr("没有隐藏的商店或商品", "Nothing is hidden", "Tiada yang disembunyikan")).foregroundStyle(.secondary)
+            }
+            if !shops.isEmpty {
+                Section {
+                    ForEach(shops, id: \.self) { name in
+                        PriceHiddenRow(name: name, symbol: "storefront") {
+                            withAnimation { hiddenShops = PriceHidden.removing(name, from: hiddenShops) }
+                        }
+                    }
+                } header: {
+                    Text(tr("商店", "Shops", "Kedai"))
+                }
+            }
+            if !items.isEmpty {
+                Section {
+                    ForEach(items, id: \.self) { name in
+                        PriceHiddenRow(name: name, symbol: "tag") {
+                            withAnimation { hiddenItems = PriceHidden.removing(name, from: hiddenItems) }
+                        }
+                    }
+                } header: {
+                    Text(tr("商品", "Items", "Item"))
+                }
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("已隐藏", "Hidden", "Disembunyikan"))
+    }
+}
+
+private struct PriceHiddenRow: View {
+    let name: String
+    let symbol: String
+    let restore: () -> Void
+    var body: some View {
+        HStack(spacing: 12) {
+            Label(name, systemImage: symbol).lineLimit(2)
+            Spacer(minLength: 8)
+            Button(tr("恢复", "Show again", "Tunjuk semula"), action: restore)
+                .buttonStyle(.borderless)
+                .font(.subheadline)
+        }
+        .swipeActions {
+            Button(action: restore) { Label(tr("恢复", "Show again", "Tunjuk semula"), systemImage: "eye") }
+                .tint(IslandPalette.mint)
+        }
+    }
+}
+
 struct PriceItemView: View {
     let item: TrackedItem
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(PriceHidden.shopsKey) private var hiddenShops = ""
+    @AppStorage(PriceHidden.itemsKey) private var hiddenItems = ""
     @State private var marketCode: Int?
     @State private var linking = false
+    /// The shops this item was bought at, latest first, up to three.
+    private var shopNames: [String] {
+        var seen = Set<String>()
+        var result: [String] = []
+        for point in item.points.reversed() where !point.shop.isEmpty {
+            let key: String = friendKey(point.shop)
+            if seen.contains(key) { continue }
+            seen.insert(key)
+            result.append(point.shop)
+            if result.count == 3 { break }
+        }
+        return result
+    }
     /// Whether the price went up or down since the first purchase, in words.
     private var verdict: String {
         let percent: Int = abs(Int((item.change * 100).rounded()))
@@ -1384,6 +1524,27 @@ struct PriceItemView: View {
                         NavigationLink { ExpenseDetailView(id: point.expenseID, embeddedInNavigation: true) } label: { PricePurchaseRow(point: point) }
                     }
                 }
+            }
+            Section {
+                Button {
+                    hiddenItems = PriceHidden.adding(item.name, to: hiddenItems)
+                    dismiss()
+                } label: {
+                    Label(tr("从追踪中隐藏这样东西", "Hide this item from the tracker", "Sembunyikan item ini daripada penjejak"), systemImage: "eye.slash")
+                }
+                .accessibilityIdentifier("prices.item.hide")
+                ForEach(shopNames, id: \.self) { name in
+                    Button {
+                        hiddenShops = PriceHidden.adding(name, to: hiddenShops)
+                        dismiss()
+                    } label: {
+                        Label(tr("不再追踪 \(name)", LocalizedPhrase("Stop tracking \(name)"), "Berhenti menjejak \(name)"), systemImage: "storefront")
+                    }
+                }
+            } header: {
+                Text(tr("不是你买的东西？", "Not something you buy?", "Bukan barang yang anda beli?"))
+            } footer: {
+                Text(tr("例如餐厅的菜。付款记录会保留，随时可以在“已隐藏”里恢复。", "For things like restaurant dishes. The payments are kept, and you can bring it back under Hidden.", "Untuk perkara seperti hidangan restoran. Bayaran disimpan, dan anda boleh memulihkannya di Disembunyikan."))
             }
         }
         .yuejiListSurface()

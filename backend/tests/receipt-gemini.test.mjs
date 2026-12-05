@@ -82,8 +82,13 @@ test('a receipt with bare amounts and no RM printed is read as ringgit', async (
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), draft);
 });
-test('rejects non MYR, invalid amounts and oversized item lists', async () => {
-  for (const result of [{ ...draft, currency: 'USD' }, { ...draft, total: '-10.00' }, { ...draft, total: '10.001' }, { ...draft, items: Array(201).fill(draft.items[0]) }]) {
+test('a foreign receipt keeps its currency for the app to convert', async () => {
+  const response = await handleReceipt(request(), harness({ result: { ...draft, currency: 'SGD' } }));
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).currency, 'SGD');
+});
+test('rejects unsupported currencies, invalid amounts and oversized item lists', async () => {
+  for (const result of [{ ...draft, currency: 'XYZ' }, { ...draft, total: '-10.00' }, { ...draft, total: '10.001' }, { ...draft, items: Array(201).fill(draft.items[0]) }]) {
     assert.equal(validDraft(result), false);
     assert.equal((await handleReceipt(request(), harness({ result }))).status, 422);
   }

@@ -5383,6 +5383,31 @@ final class ReceiptParsingTests: XCTestCase {
         XCTAssertEqual(receipt.tax, "4442.20")
         XCTAssertEqual(receipt.total, "78478.80")
     }
+
+    func testSupermarketReceiptWithoutHeadingsKeepsEveryItem() {
+        let receipt = ScannedReceipt.parse("""
+        LOTUS'S KEPONG
+        TAX INVOICE
+        SST REG NO W10-1234-56789012
+        Date 05/12/2026
+        GARDENIA BREAD 400G
+        2 x 4.20        8.40
+        VEGETABLE OIL 2KG   16.50 S
+        NUTELLA 350G   15.90
+        PROMO DISC   -1.00
+        MILO 1KG   21.90
+        Sub Total   61.70
+        Total   61.70
+        """)
+        XCTAssertEqual(receipt.items.map(\.name), ["GARDENIA BREAD 400G", "VEGETABLE OIL 2KG", "NUTELLA 350G", "MILO 1KG"],
+                       "The tax invoice heading isn't the tax line, and vegetable or Nutella aren't table or phone numbers")
+        XCTAssertEqual(receipt.items.map(\.amount), ["8.40", "16.50", "14.90", "21.90"], "The promotion lowers the Nutella; Milo after it still counts")
+        XCTAssertEqual(receipt.items.first?.quantity, "2")
+        XCTAssertEqual(receipt.items.first?.unitPrice, "4.20")
+        XCTAssertEqual(receipt.subtotal, "61.70")
+        XCTAssertEqual(receipt.total, "61.70")
+        XCTAssertEqual(PriceDraft.from(receipt.items).first?.price, "4.20", "The price of one loaf")
+    }
 }
 
 final class ReceiptItemSplitTests: XCTestCase {

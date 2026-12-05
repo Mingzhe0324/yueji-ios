@@ -1063,6 +1063,31 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertNotEqual(PriceScanView.savedMessage([], meal: true), PriceScanView.savedMessage([]), "Saving a meal says it isn't tracked")
     }
 
+    func testHiddenShopsAndItemsLeaveTheTrackerButKeepThePayments() throws {
+        var ledger = Ledger()
+        ledger.expenses = [
+            paidItem("Kedai Ah Hock", "Beras 5kg", 2_600, day(2026, 9, 1)), paidItem("Kedai Ah Hock", "Beras 5kg", 2_800, day(2026, 10, 1)),
+            paidItem("Village Park", "Fried Chicken", 1_500, day(2026, 9, 2)), paidItem("Village Park", "Fried Chicken", 1_600, day(2026, 10, 2)),
+            paidItem("Mart A", "Kangkung", 300, day(2026, 9, 3)), paidItem("Mart A", "Kangkung", 350, day(2026, 10, 3)),
+        ]
+        XCTAssertEqual(PriceTracker.items(ledger, hidden: PriceHidden.Lists.none).count, 3)
+        var shops: String = PriceHidden.adding("Village Park", to: "")
+        shops = PriceHidden.adding("Village Park", to: shops)
+        XCTAssertEqual(PriceHidden.names(shops), ["Village Park"], "Hidden once")
+        let items: String = PriceHidden.adding("kangkung", to: "")
+        let names: [String] = PriceTracker.items(ledger, hidden: PriceHidden.lists(shops: shops, items: items)).map(\.name)
+        XCTAssertEqual(names, ["Beras 5kg"], "A restaurant the rules missed and a hidden item are gone")
+        XCTAssertEqual(ledger.expenses.count, 6, "The payments themselves stay")
+        XCTAssertEqual(PriceHidden.removing("Village Park", from: shops), "")
+    }
+
+    func testForeignPricesAreFollowedInRinggit() {
+        let drafts: [PriceDraft] = [PriceDraft(name: "Bread", price: "4.20"), PriceDraft(name: "Onigiri", price: "150.00"), PriceDraft(name: "Blank", price: "")]
+        XCTAssertEqual(PriceDraft.inRinggit(Array(drafts.prefix(1)), rate: Decimal(string: "3.30")!).first?.price, "13.86", "S$4.20 at 3.30")
+        XCTAssertEqual(PriceDraft.inRinggit([drafts[1]], rate: Decimal(string: "0.03")!).first?.price, "4.50", "¥150 at 0.03")
+        XCTAssertEqual(PriceDraft.inRinggit([drafts[2]], rate: 3).first?.price, "")
+    }
+
     func testScannedReceiptSaysWhichItemsAreDearer() throws {
         var ledger = Ledger()
         try ledger.savePriceCheck(PriceCheck(shop: "AEON", date: day(2026, 11, 1), items: [PriceCheck.Item(name: "Milk 1L", unitCents: 700), PriceCheck.Item(name: "Bread", unitCents: 400)]))

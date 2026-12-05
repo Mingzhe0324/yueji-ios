@@ -5,8 +5,12 @@ import SwiftUI
 /// Every item seen on a receipt, once or more; worked out once per ledger change and shared by the price screens.
 @MainActor enum PriceItemsCache {
     static func all(_ model: LedgerModel) -> [TrackedItem] {
-        DerivedCache.shared.value("prices.all|" + (model.isPreview ? "preview" : ""), revision: model.ledgerRevision) {
-            PriceTracker.items(model.ledger, minimumDays: 1)
+        let shops: String = UserDefaults.standard.string(forKey: PriceHidden.shopsKey) ?? ""
+        let items: String = UserDefaults.standard.string(forKey: PriceHidden.itemsKey) ?? ""
+        let preview: String = model.isPreview ? "preview" : ""
+        // Hiding a shop or item changes the key, so the list is worked out again.
+        return DerivedCache.shared.value("prices.all|\(preview)|\(shops)|\(items)", revision: model.ledgerRevision) {
+            PriceTracker.items(model.ledger, minimumDays: 1, hidden: PriceHidden.lists(shops: shops, items: items))
         }
     }
 }
