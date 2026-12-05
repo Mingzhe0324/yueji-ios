@@ -212,7 +212,8 @@ struct PageIntroduction: View {
             .padding(.horizontal, 20)
     }
 }
-private struct YueJiBarAppearance: ViewModifier {
+/// Navigation and tab bar look shared by every tab and by sheets opened from them.
+struct YueJiBarAppearance: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {

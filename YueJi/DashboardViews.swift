@@ -58,6 +58,13 @@ struct DashboardView: View {
     private var outsideBudget: Int { entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }.reduce(0) { $0 + $1.personalSpending } }
     private var travelSpent: Int { entries.filter { $0.tripID != nil }.reduce(0) { $0 + $1.personalSpending } }
     private var monthBudget: MonthlyBudget { model.ledger.monthlyBudget(monthKey(month)) }
+    /// Settings opens from the gear on the Overview, kept out of the body so its long modifier chain stays quick to check.
+    private var settingsSheet: some View {
+        SettingsView(onClose: { showingSettings = false })
+            .environmentObject(model)
+            .modifier(YueJiBarAppearance())
+            .ledgerFeedback(modal: true)
+    }
     /// Base monthly budget plus the income the person added to this month.
     private var budget: Int { monthBudget.total }
     private var budgetTint: Color {
@@ -291,12 +298,7 @@ struct DashboardView: View {
             .sheet(isPresented: $adding) {
                 ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
             }
-            .sheet(isPresented: $showingSettings) {
-                SettingsView(onClose: { showingSettings = false })
-                    .environmentObject(model)
-                    .modifier(YueJiBarAppearance())
-                    .ledgerFeedback(modal: true)
-            }
+            .sheet(isPresented: $showingSettings) { settingsSheet }
             .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
             .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {

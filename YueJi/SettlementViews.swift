@@ -508,6 +508,11 @@ struct FriendDetailView: View {
         if theirs > mine { return tr("通常是 \(name)（\(theirs)/\(total) 次）", LocalizedPhrase("Usually \(name) (\(theirs) of \(total))"), "Biasanya \(name) (\(theirs) daripada \(total))") }
         return tr("差不多一样", "About even", "Lebih kurang sama")
     }
+    /// What this friend owes once both sides are offset, for the QR screen.
+    private var netOwed: Int? {
+        for friend in model.friends where friend.id == key { return friend.owed - friend.payable }
+        return nil
+    }
     private func repayLabel(_ days: Int) -> String {
         if days == 0 { return tr("当天", "Same day", "Hari yang sama") }
         return tr("\(days) 天", LocalizedPhrase("\(days) days"), "\(days) hari")
@@ -631,9 +636,7 @@ struct FriendDetailView: View {
                 }
             }
             .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
-            .sheet(isPresented: $showingQR) {
-                PaymentQRView(amount: model.friends.first(where: { $0.id == key }).map { $0.owed - $0.payable })
-            }
+            .sheet(isPresented: $showingQR) { PaymentQRView(amount: netOwed) }
             .task(id: key) {
                 guard !model.isPreview else { return }
                 followUp = await FriendFollowUp.pending(key)
