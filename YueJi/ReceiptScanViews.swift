@@ -619,6 +619,8 @@ struct ReceiptScanView: View {
     @State private var scanNotice = ""
     @State private var hasReceipt = false
     @State private var receiptImage: UIImage?
+    /// The photo being read, shown with a scan line while the reader works.
+    @State private var scanningImage: UIImage?
     @State private var comparingItem: ScannedReceipt.Item?
     @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
     @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
@@ -699,7 +701,13 @@ struct ReceiptScanView: View {
                 .disabled(!VNDocumentCameraViewController.isSupported || busy)
             PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
             Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja.")).font(.caption).foregroundStyle(.secondary)
-            if busy { ProgressView(tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…")) }
+            if busy {
+                if let scanningImage {
+                    ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
+                } else {
+                    ProgressView(tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
+                }
+            }
             if let receiptImage {
                 DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
                     Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
@@ -1000,7 +1008,8 @@ struct ReceiptScanView: View {
         let selectedProvider = aiProvider, selectedAI = receiptAI
         let store = LocalStore.shared
         busy = true; reviewed = false
-        defer { if scanRequest == request { busy = false } }
+        scanningImage = UIImage(data: data)
+        defer { if scanRequest == request { busy = false; scanningImage = nil } }
         do {
             let receipt: ScannedReceipt = try await ReceiptRecognizer.scan(data, provider: selectedProvider, useAI: selectedAI)
             guard !Task.isCancelled, scanRequest == request,

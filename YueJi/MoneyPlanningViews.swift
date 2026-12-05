@@ -281,7 +281,7 @@ struct CashForecastView: View {
                         }
                     }
                     .padding(.vertical, 6)
-                    if forecast.timeline.count > 1 { ForecastChart(forecast: forecast).frame(height: 160) }
+                    if forecast.timeline.count > 1 { ForecastChart(forecast: forecast).frame(height: 190) }
                 }
                 Section {
                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
@@ -324,21 +324,39 @@ struct CashForecastView: View {
 
 private struct ForecastChart: View {
     let forecast: CashForecast
+    @State private var picked: Date?
+    private var selected: CashForecast.Day? {
+        guard let picked else { return nil }
+        for day in forecast.timeline where Calendar.current.isDate(day.date, inSameDayAs: picked) { return day }
+        return nil
+    }
     var body: some View {
-        Chart {
-            ForEach(forecast.timeline) { day in
-                AreaMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
-                    .foregroundStyle(IslandTheme.accent.opacity(0.15))
-                LineMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
-                    .foregroundStyle(IslandTheme.accent)
-                    .interpolationMethod(.monotone)
+        let belowZero: Bool = (forecast.lowest?.balance ?? 0) < 0
+        VStack(alignment: .leading, spacing: 8) {
+            if let day = selected {
+                ChartReadout(title: day.date.formatted(date: .abbreviated, time: .omitted), value: money(day.balance))
             }
-            if (forecast.lowest?.balance ?? 0) < 0 {
-                RuleMark(y: .value("Zero", 0.0)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+            Chart {
+                ForEach(forecast.timeline) { day in
+                    AreaMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
+                        .foregroundStyle(IslandTheme.accent.opacity(0.15))
+                    LineMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
+                        .foregroundStyle(IslandTheme.accent)
+                        .interpolationMethod(.monotone)
+                }
+                if belowZero {
+                    RuleMark(y: .value("Zero", 0.0)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                }
+                if let day = selected {
+                    RuleMark(x: .value("Day", day.date, unit: .day))
+                        .foregroundStyle(Color.secondary.opacity(0.35))
+                }
             }
+            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day()) } }
+            .chartXSelection(value: $picked)
+            .chartReveal()
+            .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
         }
-        .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day()) } }
-        .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
     }
 }
 
@@ -400,7 +418,8 @@ struct TaxReliefView: View {
             Section {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini")).font(.subheadline).foregroundStyle(.secondary)
-                    Text(money(summary.reduce(0) { $0 + $1.claimable })).font(.largeTitle.bold()).monospacedDigit()
+                    let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
+                    Text(money(claimedTotal)).font(.largeTitle.bold()).ledgerAmountMotion(claimedTotal)
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }

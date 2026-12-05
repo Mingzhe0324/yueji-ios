@@ -36,7 +36,7 @@ enum IslandMood: String { case happy, excited, worried, sad, sleepy }
 /// background with continuous corners, flat, with no outline or shadow.
 struct ElegantCard: ViewModifier {
     var padding: CGFloat = 16
-    var radius: CGFloat = 26
+    var radius: CGFloat = YueJiShape.card
     func body(content: Content) -> some View {
         content
             .padding(padding)
@@ -46,7 +46,7 @@ struct ElegantCard: ViewModifier {
 }
 
 extension View {
-    func elegantCard(padding: CGFloat = 16, radius: CGFloat = 26) -> some View {
+    func elegantCard(padding: CGFloat = 16, radius: CGFloat = YueJiShape.card) -> some View {
         modifier(ElegantCard(padding: padding, radius: radius))
     }
 }
@@ -234,13 +234,15 @@ struct IslandRowLabel: View {
 
 /// A round monogram avatar with a stable palette colour per name and a check once settled.
 struct IslandAvatar: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let name: String
     var settled = false
     var size: CGFloat = 44
+    /// Fixed per friend: "Amy" and "amy " share a colour everywhere.
     private var color: Color {
         let colors = [IslandPalette.mint, IslandPalette.sky, IslandPalette.lavender, IslandPalette.berry,
                       IslandPalette.coral, IslandPalette.pumpkin, IslandPalette.lagoon]
-        let hash = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        let hash = friendKey(name).unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
         return colors[hash % colors.count]
     }
     var body: some View {
@@ -255,8 +257,10 @@ struct IslandAvatar: View {
                         .font(.system(size: size * 0.34, weight: .bold))
                         .foregroundStyle(.white, IslandPalette.mint)
                         .offset(x: 3, y: 3)
+                        .transition(.scale(scale: 0.2).combined(with: .opacity))
                 }
             }
+            .animation(reduceMotion ? nil : YueJiMotion.pop, value: settled)
     }
 }
 
@@ -689,5 +693,208 @@ struct MerchantDonutChart: View {
         guard next != selection else { return }
         FeedbackHaptics.selection()
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selection = next }
+    }
+}
+
+// MARK: - Shared motion: tiles, celebrations, chart reveals, receipt scanning
+
+/// The one tile look used by Tools, Friends and Overview cards: Liquid Glass on iOS 26 and later, the grouped card
+/// colour otherwise or when Reduce Transparency is on.
+enum YueJiShape {
+    static let tile: CGFloat = 18
+    static let card: CGFloat = 26
+}
+
+private struct YueJiTileBackground: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let radius: CGFloat
+    @ViewBuilder func body(content: Content) -> some View {
+        if reduceTransparency {
+            content.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else if #available(iOS 26.0, *) {
+            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        } else {
+            content.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+        }
+    }
+}
+
+extension View {
+    func yuejiTile(radius: CGFloat = YueJiShape.tile) -> some View { modifier(YueJiTileBackground(radius: radius)) }
+    /// A short burst and a success tap each time `trigger` changes, with an optional line of text.
+    func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
+    /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.
+    func chartReveal(_ axis: Axis = .horizontal) -> some View { modifier(ChartReveal(axis: axis)) }
+}
+
+private struct CelebrationModifier: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("playfulAnimations") private var animations = true
+    let trigger: Int
+    let message: String?
+    @State private var showing = false
+    @State private var token = 0
+    func body(content: Content) -> some View {
+        content
+            .overlay(alignment: .top) {
+                if showing {
+                    VStack(spacing: 4) {
+                        if let message {
+                            Text(message)
+                                .font(.headline)
+                                .multilineTextAlignment(.center)
+                                .padding(.horizontal, 18).padding(.vertical, 10)
+                                .background(.regularMaterial, in: Capsule())
+                                .transition(.move(edge: .top).combined(with: .opacity))
+                        }
+                        if !reduceMotion && animations {
+                            CelebrationBurst().frame(height: 200)
+                        }
+                    }
+                    .padding(.top, 8)
+                    .padding(.horizontal, 20)
+                    .allowsHitTesting(false)
+                }
+            }
+            .sensoryFeedback(.success, trigger: trigger)
+            .onChange(of: trigger) { _, _ in
+                token += 1
+                let current: Int = token
+                if let message, UIAccessibility.isVoiceOverRunning {
+                    UIAccessibility.post(notification: .announcement, argument: message)
+                }
+                withAnimation(reduceMotion ? nil : YueJiMotion.pop) { showing = true }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .seconds(2.4))
+                    guard token == current else { return }
+                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { showing = false }
+                }
+            }
+    }
+}
+
+/// Stars and sparkles flying out from the middle, then fading.
+struct CelebrationBurst: View {
+    @State private var spread = false
+    @State private var faded = false
+    private let count = 16
+    var body: some View {
+        ZStack {
+            ForEach(0..<count, id: \.self) { index in
+                BurstPiece(index: index, count: count, spread: spread, faded: faded)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.9)) { spread = true }
+            withAnimation(.easeIn(duration: 0.6).delay(0.7)) { faded = true }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+private struct BurstPiece: View {
+    let index: Int
+    let count: Int
+    let spread: Bool
+    let faded: Bool
+    private static let symbols: [String] = ["star.fill", "sparkle", "heart.fill", "circle.fill"]
+    private static let colors: [Color] = [IslandPalette.mint, IslandPalette.pumpkin, IslandPalette.sky, IslandPalette.berry, IslandPalette.lavender]
+    var body: some View {
+        let angle: Double = Double(index) / Double(count) * 2 * Double.pi
+        let distance: Double = 70 + Double(index % 3) * 26
+        let dx: CGFloat = spread ? CGFloat(cos(angle) * distance) : 0
+        let dy: CGFloat = spread ? CGFloat(sin(angle) * distance) : 0
+        let size: CGFloat = 11 + CGFloat(index % 3) * 4
+        Image(systemName: Self.symbols[index % Self.symbols.count])
+            .font(.system(size: size, weight: .bold))
+            .foregroundStyle(Self.colors[index % Self.colors.count])
+            .scaleEffect(spread ? 1 : 0.2)
+            .offset(x: dx, y: dy)
+            .opacity(faded ? 0 : 1)
+    }
+}
+
+private struct ChartReveal: ViewModifier {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("playfulAnimations") private var animations = true
+    let axis: Axis
+    @State private var progress: CGFloat = 0
+    func body(content: Content) -> some View {
+        let horizontal: Bool = axis == .horizontal
+        let anchor: Alignment = horizontal ? Alignment.leading : Alignment.bottom
+        let shown: CGFloat = progress
+        return content
+            .chartPlotStyle { plot in
+                plot.mask(alignment: anchor) {
+                    GeometryReader { proxy in
+                        let width: CGFloat = horizontal ? proxy.size.width * shown : proxy.size.width
+                        let height: CGFloat = horizontal ? proxy.size.height : proxy.size.height * shown
+                        Rectangle()
+                            .frame(width: width, height: height)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: anchor)
+                    }
+                }
+            }
+            .onAppear {
+                guard progress < 1 else { return }
+                if reduceMotion || !animations { progress = 1 } else { withAnimation(.easeOut(duration: 0.9)) { progress = 1 } }
+            }
+    }
+}
+
+/// The receipt being read, with a scan line passing over it, instead of a bare spinner.
+struct ReceiptScanningCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let image: UIImage
+    let label: String
+    @State private var sweep = false
+    var body: some View {
+        VStack(spacing: 10) {
+            Image(uiImage: image)
+                .resizable()
+                .scaledToFit()
+                .frame(maxHeight: 260)
+                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                .overlay {
+                    GeometryReader { proxy in
+                        let travel: CGFloat = max(0, proxy.size.height - 40)
+                        LinearGradient(colors: [IslandTheme.accent.opacity(0), IslandTheme.accent.opacity(0.5), IslandTheme.accent.opacity(0)],
+                                       startPoint: .top, endPoint: .bottom)
+                            .frame(height: 40)
+                            .offset(y: sweep ? travel : 0)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .opacity(reduceMotion ? 0 : 1)
+                }
+            HStack(spacing: 8) {
+                ProgressView()
+                Text(label).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 4)
+        .onAppear {
+            guard !reduceMotion else { return }
+            withAnimation(.easeInOut(duration: 1.3).repeatForever(autoreverses: true)) { sweep = true }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// The value under the finger while scrubbing a chart, shown above it.
+struct ChartReadout: View {
+    let title: String
+    let value: String
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(title).foregroundStyle(.secondary)
+            Spacer(minLength: 8)
+            Text(value).fontWeight(.semibold).monospacedDigit()
+        }
+        .font(.subheadline)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -67,10 +67,11 @@ struct DashboardView: View {
     }
     /// Base monthly budget plus the income the person added to this month.
     private var budget: Int { monthBudget.total }
+    /// Green while there's room, orange from 80%, red once over.
     private var budgetTint: Color {
         guard budget > 0 else { return ink }
         if budgetSpent > budget { return .red }
-        return Double(budgetSpent) / Double(budget) >= 0.8 ? .orange : ink
+        return Double(budgetSpent) / Double(budget) >= 0.8 ? .orange : IslandPalette.mint
     }
     private var budgetStatus: String {
         if budgetSpent > budget { return tr("超出预算", "Over budget", "Melebihi bajet") }
@@ -433,6 +434,7 @@ struct DashboardView: View {
                                 .foregroundStyle(budgetTint)
                                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                                 .modifier(AttentionWiggle(trigger: budgetAlertBeat))
+                                .sensoryFeedback(.warning, trigger: budgetAlertBeat)
                             Text(paceText(pace))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
@@ -919,7 +921,17 @@ struct CategoryPaymentsView: View {
 struct OverviewToolsView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    @AppStorage(ChargeWatch.dismissedKey) private var chargeDismissed = ""
+    /// Live figures under the tool names, worked out once per ledger change, language and day.
+    private var badges: [ToolRoute: String] {
+        let key: String = "tools.badges|" + AppLanguage.localeID + "|" + (hideAmounts ? "h" : "s") + "|" + chargeDismissed
+        let hide: Bool = hideAmounts
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) {
+            ToolBadges.compute(model.ledger, chargeDismissed: ChargeWatch.dismissed, hideAmounts: hide)
+        }
+    }
     var month: Date = Date()
     @State private var selected: ToolRoute?
     @State private var showingRecurring = false
@@ -938,11 +950,12 @@ struct OverviewToolsView: View {
             } header: {
                 Text(tr("一眼看懂", "At a glance", "Sekilas pandang"))
             }
+            let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in
                 Section(group.title) {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(group.routes) { route in
-                            tile(route)
+                            tile(route, badge: live[route])
                         }
                     }
                     .padding(.vertical, 6)
@@ -955,8 +968,8 @@ struct OverviewToolsView: View {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
     }
-    @ViewBuilder private func tile(_ route: ToolRoute) -> some View {
-        let button = Button { open(route) } label: { ToolTile(route: route) }
+    @ViewBuilder private func tile(_ route: ToolRoute, badge: String?) -> some View {
+        let button = Button { open(route) } label: { ToolTile(route: route, badge: badge) }
             .buttonStyle(.plain)
             .accessibilityIdentifier(route.identifier)
         // The usage guide points at the receipt tool.

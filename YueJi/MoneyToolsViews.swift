@@ -140,9 +140,12 @@ struct ToolGroup: Identifiable {
 
 /// A tool in the hub grid: its icon over its name.
 struct ToolTile: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let route: ToolRoute
+    /// A short live figure under the name, such as "3 dearer".
+    var badge: String? = nil
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 46, filled: true)
                 .accessibilityHidden(true)
             Text(route.title)
@@ -151,11 +154,64 @@ struct ToolTile: View {
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
+            if let badge {
+                Text(badge)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(route.color)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .transition(.opacity)
+            }
         }
+        .animation(reduceMotion ? nil : YueJiMotion.content, value: badge)
         .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// One short live figure under some tools' names in the Tools tab. Tools already shown at a glance (money health,
+/// challenges, BUDI95, car costs) are left out, and amounts are left out while the Overview hides them.
+enum ToolBadges {
+    static func compute(_ ledger: Ledger, now: Date = Date(), chargeDismissed: Set<String>, hideAmounts: Bool, calendar: Calendar = .current) -> [ToolRoute: String] {
+        var result: [ToolRoute: String] = [:]
+        let tracked: [TrackedItem] = PriceTracker.items(ledger)
+        var dearer = 0
+        for item in tracked where item.change >= PriceTracker.riseThreshold { dearer += 1 }
+        if dearer > 0 {
+            result[.prices] = tr("\(dearer) 样变贵", LocalizedPhrase("\(dearer) dearer"), "\(dearer) lebih mahal")
+        } else if !tracked.isEmpty {
+            let followed: Int = tracked.count
+            result[.prices] = tr("追踪 \(followed) 样", LocalizedPhrase("\(followed) followed"), "\(followed) dijejak")
+        }
+        let soon: Date = now.addingTimeInterval(60 * 86_400)
+        var ending = 0
+        for record in ledger.warranties where record.expiresAt >= now && record.expiresAt <= soon { ending += 1 }
+        if ending > 0 { result[.warranties] = tr("\(ending) 个快到期", LocalizedPhrase("\(ending) ending soon"), "\(ending) hampir tamat") }
+        let findings: Int = ChargeWatch.findings(ledger, now: now, dismissed: chargeDismissed).count
+        if findings > 0 { result[.chargeWatch] = tr("\(findings) 笔待看", LocalizedPhrase("\(findings) to check"), "\(findings) untuk disemak") }
+        var closest: SavingsGoal?
+        for goal in ledger.savingsGoals where goal.balance < goal.target {
+            if let current = closest, current.progress >= goal.progress { continue }
+            closest = goal
+        }
+        if let closest {
+            let percent: Int = Int((closest.progress * 100).rounded())
+            result[.savings] = "\(percent)% · \(closest.name)"
+        }
+        if calendar.component(.day, from: now) <= 7 {
+            result[.monthlyReview] = tr("上个月可查看", "Last month ready", "Bulan lepas sedia")
+        }
+        if !hideAmounts {
+            let claimed: Int = ledger.taxReliefTotal(year: calendar.component(.year, from: now))
+            if claimed > 0 { result[.taxRelief] = money(claimed) }
+            var owed = 0
+            for debt in DebtPlanner.debts(ledger) { owed += debt.balance }
+            if owed > 0 { result[.debts] = money(owed) }
+        }
+        return result
     }
 }
 
@@ -242,12 +298,14 @@ private struct GlanceTile: View {
                 }
             }
             Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
+                .contentTransition(reduceMotion ? .identity : .numericText())
+                .animation(reduceMotion ? nil : YueJiMotion.content, value: value)
             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-        .contentShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .yuejiTile()
+        .contentShape(RoundedRectangle(cornerRadius: YueJiShape.tile, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -313,7 +371,7 @@ struct CarCostsView: View {
                     }
                 }
                 .padding(.vertical, 6)
-                CarCostChart(months: months).frame(height: 180)
+                CarCostChart(months: months).frame(height: 210)
             }
             Section(tr("本月明细", "This month", "Bulan ini")) {
                 if total == 0 {
@@ -415,17 +473,38 @@ private struct CarCostBar: Identifiable {
 
 private struct CarCostChart: View {
     let months: [CarCostMonth]
+    @State private var picked: Date?
+    private var selected: CarCostMonth? {
+        guard let picked else { return nil }
+        for month in months where Calendar.current.isDate(month.month, equalTo: picked, toGranularity: .month) { return month }
+        return nil
+    }
     var body: some View {
         let bars: [CarCostBar] = Self.bars(months)
         let names: [String] = CarCostKind.allCases.map(\.title)
         let colors: [Color] = CarCostKind.allCases.map(\.color)
-        Chart(bars) { bar in
-            BarMark(x: .value("Month", bar.month, unit: .month), y: .value("RM", bar.ringgit))
-                .foregroundStyle(by: .value("Kind", bar.kind))
+        VStack(alignment: .leading, spacing: 8) {
+            if let month = selected {
+                ChartReadout(title: month.month.formatted(.dateTime.month(.wide).year()), value: money(month.total))
+            } else {
+                ChartReadout(title: tr("按住图表查看每月花费", "Touch and hold to see each month", "Tekan dan tahan untuk melihat setiap bulan"), value: "")
+            }
+            Chart {
+                ForEach(bars) { bar in
+                    BarMark(x: .value("Month", bar.month, unit: .month), y: .value("RM", bar.ringgit))
+                        .foregroundStyle(by: .value("Kind", bar.kind))
+                }
+                if let month = selected {
+                    RuleMark(x: .value("Month", month.month, unit: .month))
+                        .foregroundStyle(Color.secondary.opacity(0.25))
+                }
+            }
+            .chartForegroundStyleScale(domain: names, range: colors)
+            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+            .chartXSelection(value: $picked)
+            .chartReveal(.vertical)
+            .accessibilityLabel(tr("近六个月用车花费", "Car costs over six months", "Kos kereta enam bulan"))
         }
-        .chartForegroundStyleScale(domain: names, range: colors)
-        .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
-        .accessibilityLabel(tr("近六个月用车花费", "Car costs over six months", "Kos kereta enam bulan"))
     }
     static func bars(_ months: [CarCostMonth]) -> [CarCostBar] {
         var result: [CarCostBar] = []
@@ -539,6 +618,8 @@ private struct PriceCheckRow: View {
 struct PriceScanView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var scanningImage: UIImage?
     @EnvironmentObject private var model: LedgerModel
     @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
     @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
@@ -571,7 +652,13 @@ struct PriceScanView: View {
                         Button { startManually() } label: { Label(tr("手动输入价格", "Enter prices by hand", "Masukkan harga secara manual"), systemImage: "square.and.pencil") }
                             .disabled(busy)
                     }
-                    if busy { ProgressView(tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…")) }
+                    if busy {
+                        if let scanningImage {
+                            ReceiptScanningCard(image: scanningImage, label: tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"))
+                        } else {
+                            ProgressView(tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"))
+                        }
+                    }
                 } footer: {
                     Text(tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan."))
                 }
@@ -651,17 +738,30 @@ struct PriceScanView: View {
     }
     @MainActor private func recognize(_ data: Data) async {
         busy = true
-        defer { busy = false }
+        scanningImage = UIImage(data: data)
+        defer { busy = false; scanningImage = nil }
         do {
             let receipt: ScannedReceipt = try await ReceiptRecognizer.scan(data, provider: aiProvider, useAI: receiptAI)
             guard !Task.isCancelled else { return }
             shop = receipt.merchant
             date = min(receipt.date ?? Date(), Date())
-            drafts = PriceDraft.from(receipt.items)
-            notice = drafts.isEmpty ? tr("没有读到商品，请手动添加。", "No items were found. Add them by hand.", "Tiada item dijumpai. Tambah secara manual.") : receipt.scanNotice
-            if drafts.isEmpty { drafts = [PriceDraft(name: "", price: "")] }
+            let found: [PriceDraft] = PriceDraft.from(receipt.items)
+            notice = found.isEmpty ? tr("没有读到商品，请手动添加。", "No items were found. Add them by hand.", "Tiada item dijumpai. Tambah secara manual.") : receipt.scanNotice
             receiptImage = UIImage(data: data)
+            drafts = []
             withAnimation(.snappy) { scanned = true }
+            if found.isEmpty {
+                drafts = [PriceDraft(name: "", price: "")]
+            } else if reduceMotion || !ElegantMotion.enabled || found.count > 20 {
+                drafts = found
+            } else {
+                // The items appear one by one, as if read off the receipt.
+                for draft in found {
+                    try? await Task.sleep(for: .milliseconds(70))
+                    guard !Task.isCancelled else { return }
+                    withAnimation(.snappy) { drafts.append(draft) }
+                }
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -720,15 +820,7 @@ struct PriceItemView: View {
         let purchases: [PricePoint] = Array(item.points.reversed())
         List {
             Section {
-                Chart(item.points) { point in
-                    LineMark(x: .value("Date", point.date), y: .value("RM", Double(point.unitCents) / 100))
-                        .interpolationMethod(.monotone)
-                        .foregroundStyle(IslandTheme.accent)
-                    PointMark(x: .value("Date", point.date), y: .value("RM", Double(point.unitCents) / 100))
-                        .foregroundStyle(IslandTheme.accent)
-                }
-                .frame(height: 180)
-                .accessibilityLabel(tr("价格走势", "Price history", "Sejarah harga"))
+                PriceHistoryChart(points: item.points)
                 LabeledContent(tr("最新", "Latest", "Terkini"), value: money(item.latest))
                 LabeledContent(tr("平均", "Average", "Purata"), value: money(item.average))
                 if let low = item.lowest {
@@ -747,6 +839,51 @@ struct PriceItemView: View {
         }
         .yuejiListSurface()
         .navigationTitle(item.name)
+    }
+}
+
+/// An item's price over time; touch and hold to read each purchase.
+private struct PriceHistoryChart: View {
+    let points: [PricePoint]
+    @State private var picked: Date?
+    private var selected: PricePoint? {
+        guard let picked else { return nil }
+        var best: PricePoint?
+        var gap: TimeInterval = .infinity
+        for point in points {
+            let distance: TimeInterval = abs(point.date.timeIntervalSince(picked))
+            if distance < gap { gap = distance; best = point }
+        }
+        return best
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let point = selected {
+                ChartReadout(title: point.shop + " · " + point.date.formatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
+            } else {
+                ChartReadout(title: tr("按住图表查看每次价格", "Touch and hold to see each price", "Tekan dan tahan untuk melihat setiap harga"), value: "")
+            }
+            Chart {
+                ForEach(points) { point in
+                    LineMark(x: .value("Date", point.date), y: .value("RM", Double(point.unitCents) / 100))
+                        .interpolationMethod(.monotone)
+                        .foregroundStyle(IslandTheme.accent)
+                    PointMark(x: .value("Date", point.date), y: .value("RM", Double(point.unitCents) / 100))
+                        .foregroundStyle(point.priceOnly ? IslandPalette.leaf : IslandTheme.accent)
+                }
+                if let point = selected {
+                    RuleMark(x: .value("Date", point.date))
+                        .foregroundStyle(Color.secondary.opacity(0.35))
+                    PointMark(x: .value("Date", point.date), y: .value("RM", Double(point.unitCents) / 100))
+                        .symbolSize(150)
+                        .foregroundStyle(IslandTheme.accent)
+                }
+            }
+            .chartXSelection(value: $picked)
+            .chartReveal()
+            .frame(height: 180)
+            .accessibilityLabel(tr("价格走势", "Price history", "Sejarah harga"))
+        }
     }
 }
 
@@ -778,6 +915,8 @@ struct ChallengesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @State private var settings = SpendingChallenges.settings
+    @State private var celebrate = 0
+    @State private var celebrationText = ""
     var body: some View {
         let _ = uiLocale.identifier
         let now = Date()
@@ -834,6 +973,12 @@ struct ChallengesView: View {
         .yuejiListSurface()
         .navigationTitle(tr("省钱挑战", "Challenges", "Cabaran"))
         .onChange(of: settings) { _, value in SpendingChallenges.save(value) }
+        .celebration(trigger: celebrate, message: celebrationText)
+        .onAppear {
+            guard !model.isPreview, let text = Celebrations.challengeMessage(model.ledger, settings: settings) else { return }
+            celebrationText = text
+            celebrate += 1
+        }
     }
     static func deliveryText(_ count: Int) -> String {
         if count == 0 { return tr("本周还没叫外卖", "No delivery yet this week", "Belum ada penghantaran minggu ini") }
@@ -991,7 +1136,7 @@ struct DebtPlannerView: View {
                 }
                 if plan.balances.count > 1 {
                     Section(tr("余额走势", "Balance over time", "Baki dari masa ke masa")) {
-                        DebtChart(plan: plan, baseline: baseline).frame(height: 180)
+                        DebtChart(plan: plan, baseline: baseline).frame(height: 210)
                     }
                 }
             }
@@ -1087,13 +1232,36 @@ private struct DebtPoint: Identifiable {
 private struct DebtChart: View {
     let plan: DebtPlan
     let baseline: DebtPlan
+    @State private var picked: Int?
+    private func balance(_ plan: DebtPlan, at month: Int) -> Int {
+        guard !plan.balances.isEmpty else { return 0 }
+        return month < plan.balances.count ? plan.balances[month] : 0
+    }
+    private func readoutTitle(_ month: Int) -> String {
+        tr("第 \(month) 个月", LocalizedPhrase("Month \(month)"), "Bulan \(month)")
+    }
     var body: some View {
         let points: [DebtPoint] = Self.points(plan: plan, baseline: baseline)
-        Chart(points) { point in
-            LineMark(x: .value("Month", point.month), y: .value("RM", point.ringgit))
-                .foregroundStyle(by: .value("Plan", point.series))
+        VStack(alignment: .leading, spacing: 8) {
+            if let month = picked {
+                ChartReadout(title: readoutTitle(max(0, month)), value: money(balance(plan, at: max(0, month))))
+            } else {
+                ChartReadout(title: tr("按住图表查看每月余额", "Touch and hold to see each month's balance", "Tekan dan tahan untuk melihat baki setiap bulan"), value: "")
+            }
+            Chart {
+                ForEach(points) { point in
+                    LineMark(x: .value("Month", point.month), y: .value("RM", point.ringgit))
+                        .foregroundStyle(by: .value("Plan", point.series))
+                }
+                if let month = picked {
+                    RuleMark(x: .value("Month", month))
+                        .foregroundStyle(Color.secondary.opacity(0.35))
+                }
+            }
+            .chartXSelection(value: $picked)
+            .chartReveal()
+            .accessibilityLabel(tr("债务余额走势", "Debt balance over time", "Baki hutang dari masa ke masa"))
         }
-        .accessibilityLabel(tr("债务余额走势", "Debt balance over time", "Baki hutang dari masa ke masa"))
     }
     static func points(plan: DebtPlan, baseline: DebtPlan) -> [DebtPoint] {
         let planName: String = tr("你的计划", "Your plan", "Pelan anda")

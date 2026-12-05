@@ -17,6 +17,8 @@ struct SavingsGoalsView: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var adding = false
+    @State private var celebrate = 0
+    @State private var goalText = ""
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -38,7 +40,7 @@ struct SavingsGoalsView: View {
                             Spacer()
                             if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
                         }
-                        Text(money(goal.balance) + " / " + money(goal.target)).font(.subheadline).monospacedDigit()
+                        Text(money(goal.balance) + " / " + money(goal.target)).font(.subheadline).ledgerAmountMotion(goal.balance)
                         SpendingMeter(value: goal.balance, total: max(1, goal.target), color: reached ? .green : IslandTheme.accent)
                     }.padding(.vertical, 8)
                 }
@@ -51,6 +53,13 @@ struct SavingsGoalsView: View {
         .yuejiListSurface().navigationTitle(tr("储蓄目标", "Savings goals", "Matlamat simpanan"))
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(tr("创建目标", "Create goal", "Cipta matlamat")) }
         .sheet(isPresented: $adding) { SavingsGoalEditor().ledgerFeedback(modal: true) }
+        .celebration(trigger: celebrate, message: goalText)
+        .onAppear {
+            // Coming back from a goal after adding money also lands here.
+            guard !model.isPreview, let name = Celebrations.newlyReachedGoals(model.ledger).first else { return }
+            goalText = tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
+            celebrate += 1
+        }
     }
 }
 

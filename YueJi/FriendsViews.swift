@@ -14,6 +14,7 @@ struct FriendsView: View {
     @State private var showingPayment = false
     @State private var splitEntry: Expense?
     @State private var reminder: FriendReminder?
+    @Namespace private var friendTransition
     @AppStorage(FriendTools.dismissedSplitsKey) private var dismissedSplits = ""
     private var balances: [FriendBalance] { model.friends }
     /// Cached per ledger change, language and day; the preview ledger never shares the real one's figures.
@@ -90,12 +91,19 @@ struct FriendsView: View {
                     if visible.isEmpty {
                         IslandEmptyState(title: settled ? tr("还没有结清记录", "No settled balances", "Tiada baki selesai") : tr("目前没有待收款", "Nothing outstanding", "Tiada baki tertunggak"),
                             message: tr("新增代垫，或到账本为已有付款开启分账。", "Add an advance, or split an existing payment in Ledger.", "Tambah pendahuluan, atau bahagi bayaran sedia ada dalam Lejar."),
-                            mood: settled ? .sleepy : .excited)
-                            .listRowBackground(Color.clear)
+                            mood: settled ? .sleepy : .excited) {
+                            if !settled {
+                                Button(tr("新增代垫", "Add advance", "Tambah pendahuluan")) { adding = true }.yuejiPrimaryButton()
+                            }
+                        }
+                        .listRowBackground(Color.clear)
                     }
                     let oldest: [String: Date] = oldestOwed
                     ForEach(visible) { friend in
-                        NavigationLink { FriendDetailView(key: friend.id) } label: { FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest)) }
+                        NavigationLink {
+                            FriendDetailView(key: friend.id).yuejiZoom(id: "friend|" + friend.id, namespace: friendTransition)
+                        } label: { FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest)) }
+                            .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
                             .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
                             .swipeActions(edge: .trailing) {
                                 if friend.owed > friend.payable {

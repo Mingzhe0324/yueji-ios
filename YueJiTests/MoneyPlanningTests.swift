@@ -799,4 +799,61 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertFalse(full.early, "A recorded full month brings back the usual view")
         XCTAssertEqual(full.months, 1)
     }
+
+    // MARK: Celebrations and live tool figures
+
+    func testCelebrationsMarkEachMomentOnce() throws {
+        let suite = "celebrations.test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        XCTAssertEqual(Celebrations.milestone(2), 0)
+        XCTAssertEqual(Celebrations.milestone(9), 7)
+        XCTAssertEqual(Celebrations.milestone(400), 365)
+
+        let off = ChallengeSettings(noDelivery: false, coffeeLimit: nil)
+        let now = day(2026, 11, 10)
+        var ledger = Ledger()
+        ledger.expenses = [Expense(merchant: "Lunch", cents: 1_500, date: day(2026, 11, 1), category: "餐饮")]
+        XCTAssertNotNil(Celebrations.challengeMessage(ledger, settings: off, now: now, defaults: defaults), "Nine days in a row passes seven")
+        XCTAssertNil(Celebrations.challengeMessage(ledger, settings: off, now: now, defaults: defaults), "Each milestone only once")
+        ledger.expenses.append(Expense(merchant: "Lunch", cents: 1_500, date: day(2026, 11, 10, hour: 9), category: "餐饮"))
+        XCTAssertNil(Celebrations.challengeMessage(ledger, settings: off, now: now, defaults: defaults))
+        XCTAssertEqual(defaults.integer(forKey: Celebrations.streakKey), 0, "A broken streak lowers the mark")
+
+        let clean = ChallengeWeek(start: day(2026, 11, 2), deliveries: 0, coffees: 2, capped: 0)
+        XCTAssertTrue(Celebrations.won(clean, settings: ChallengeSettings()), "No delivery and coffee within three")
+        XCTAssertFalse(Celebrations.won(ChallengeWeek(start: day(2026, 11, 2), deliveries: 1, coffees: 0, capped: 0), settings: ChallengeSettings()))
+        XCTAssertFalse(Celebrations.won(clean, settings: off), "Nothing switched on, nothing won")
+
+        ledger.savingsGoals = [SavingsGoal(name: "Trip", target: 10_000, entries: [SavingsEntry(cents: 10_000)]),
+                               SavingsGoal(name: "Laptop", target: 400_000, entries: [SavingsEntry(cents: 100_000)])]
+        XCTAssertEqual(Celebrations.newlyReachedGoals(ledger, defaults: defaults), [], "The first look only remembers goals already reached")
+        ledger.savingsGoals[1].entries.append(SavingsEntry(cents: 300_000))
+        XCTAssertEqual(Celebrations.newlyReachedGoals(ledger, defaults: defaults), ["Laptop"])
+        XCTAssertEqual(Celebrations.newlyReachedGoals(ledger, defaults: defaults), [])
+    }
+
+    func testToolBadgesShowLiveFiguresAndHideAmountsWhenAsked() throws {
+        let now = day(2026, 12, 10)
+        var ledger = Ledger()
+        var first = Expense(merchant: "Grocer", cents: 500, date: day(2026, 10, 1), category: "购物")
+        first.items = [ExpenseItem(name: "Bread", cents: 500, category: "购物")]
+        var second = Expense(merchant: "Grocer", cents: 600, date: day(2026, 11, 1), category: "购物")
+        second.items = [ExpenseItem(name: "Bread", cents: 600, category: "购物")]
+        ledger.expenses = [first, second]
+        ledger.warranties = [WarrantyRecord(item: "Phone", purchasedAt: day(2025, 1, 1), expiresAt: day(2027, 1, 5)),
+                             WarrantyRecord(item: "TV", purchasedAt: day(2025, 1, 1), expiresAt: day(2028, 1, 1))]
+        ledger.savingsGoals = [SavingsGoal(name: "Trip", target: 10_000, entries: [SavingsEntry(cents: 2_500)])]
+        ledger.netWorthItems = [NetWorthItem(name: "Card", group: .creditCard, cents: 120_000)]
+        let shown = ToolBadges.compute(ledger, now: now, chargeDismissed: [], hideAmounts: false)
+        XCTAssertNotNil(shown[.prices], "Bread went from RM5 to RM6")
+        XCTAssertNotNil(shown[.warranties], "The phone's warranty ends within 60 days; the TV's doesn't")
+        XCTAssertEqual(shown[.savings], "25% · Trip")
+        XCTAssertEqual(shown[.debts], money(120_000))
+        XCTAssertNil(shown[.monthlyReview], "Only in the first week of a month")
+        let hidden = ToolBadges.compute(ledger, now: now, chargeDismissed: [], hideAmounts: true)
+        XCTAssertNil(hidden[.debts], "Amounts stay hidden like the Overview")
+        XCTAssertNotNil(ToolBadges.compute(ledger, now: day(2026, 12, 3), chargeDismissed: [], hideAmounts: true)[.monthlyReview])
+    }
 }

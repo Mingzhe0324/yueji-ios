@@ -400,6 +400,34 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:CelebrationBurst",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:BurstPiece",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ReceiptScanningCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ChartReadout",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseChargeViews.swift:CommonsMerchantPhotoCard",
       "android": [],
       "behavior": "unreviewed",
@@ -1397,6 +1425,13 @@
     },
     {
       "id": "MoneyToolsViews.swift:PriceItemView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:PriceHistoryChart",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

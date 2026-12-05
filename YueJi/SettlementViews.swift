@@ -487,7 +487,25 @@ struct FriendDetailView: View {
     @State private var showingQR = false
     @State private var followUp: Date?
     @State private var followUpFailed = false
+    @State private var celebrate = 0
+    @State private var wasSettled: Bool?
+    @State private var visible = false
     private enum FriendRoute: Hashable { case settle, repayment, statement }
+    private var isSettled: Bool {
+        for friend in model.friends where friend.id == key { return friend.owed == 0 && friend.payable == 0 }
+        return false
+    }
+    private var settledMessage: String {
+        var name: String = key
+        for friend in model.friends where friend.id == key { name = friend.name }
+        return tr("和 \(name) 已经结清", LocalizedPhrase("All settled with \(name)"), "Selesai dengan \(name)")
+    }
+    /// Celebrates once when the balance reaches zero: right away if it happens here, or on coming back from settling.
+    private func checkSettled() {
+        let now: Bool = isSettled
+        if let was = wasSettled, !was, now { celebrate += 1 }
+        wasSettled = now
+    }
     private var items: [FriendDebtItem] { model.debts(friend: key) }
     private var insight: FriendInsight {
         let tag: String = (model.isPreview ? "preview|" : "") + key
@@ -640,6 +658,15 @@ struct FriendDetailView: View {
             .task(id: key) {
                 guard !model.isPreview else { return }
                 followUp = await FriendFollowUp.pending(key)
+            }
+            .celebration(trigger: celebrate, message: settledMessage)
+            .onAppear {
+                visible = true
+                checkSettled()
+            }
+            .onDisappear { visible = false }
+            .onChange(of: isSettled) { _, _ in
+                if visible { checkSettled() }
             }
             .alert(tr("通知已关闭", "Notifications are off", "Pemberitahuan dimatikan"), isPresented: $followUpFailed) {
                 Button("OK", role: .cancel) {}

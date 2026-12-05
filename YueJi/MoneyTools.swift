@@ -190,6 +190,75 @@ enum PriceTracker {
     }
 }
 
+// MARK: - Celebrations
+
+/// Moments worth a small celebration, each marked only once: a no-spend streak milestone, a week with every
+/// challenge met, and a savings goal reached.
+enum Celebrations {
+    static let streakKey = "celebrated.noSpendStreak.v1"
+    static let weekKey = "celebrated.challengeWeek.v1"
+    static let goalsKey = "celebrated.savingsGoals.v1"
+    static let streakMilestones: [Int] = [3, 7, 14, 21, 30, 50, 100, 200, 365]
+
+    /// The largest milestone a streak has reached, or 0.
+    static func milestone(_ streak: Int) -> Int {
+        var best = 0
+        for value in streakMilestones where streak >= value { best = value }
+        return best
+    }
+    /// Whether every challenge that is switched on was met; false when none is on.
+    static func won(_ week: ChallengeWeek, settings: ChallengeSettings) -> Bool {
+        var any = false
+        if settings.noDelivery {
+            any = true
+            if week.deliveries > 0 { return false }
+        }
+        if let limit = settings.coffeeLimit {
+            any = true
+            if week.coffees > limit { return false }
+        }
+        if settings.capCategory != nil {
+            any = true
+            if week.capped > settings.capCents { return false }
+        }
+        return any
+    }
+    /// What to celebrate on the Challenges screen: a new streak milestone, or last week's challenges all met.
+    /// Remembers what it returns so each is celebrated once. A broken streak lowers the mark, so the next
+    /// milestone counts again.
+    static func challengeMessage(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), defaults: UserDefaults = .standard) -> String? {
+        let streak: Int = SpendingChallenges.streak(ledger, now: now).current
+        let reached: Int = milestone(streak)
+        let last: Int = defaults.integer(forKey: streakKey)
+        defaults.set(reached, forKey: streakKey)
+        if reached > last {
+            return tr("连续 \(reached) 天没有日常消费！", LocalizedPhrase("\(reached)-day no-spend streak!"), "Rentetan \(reached) hari tanpa belanja!")
+        }
+        let lastWeek: ChallengeWeek = SpendingChallenges.week(ledger, settings: settings, offset: 1, now: now)
+        let stamp: Double = lastWeek.start.timeIntervalSince1970
+        // The first look only remembers the week, so switching challenges on doesn't celebrate a week before them.
+        guard defaults.object(forKey: weekKey) != nil else {
+            defaults.set(stamp, forKey: weekKey)
+            return nil
+        }
+        guard won(lastWeek, settings: settings), defaults.double(forKey: weekKey) != stamp else { return nil }
+        defaults.set(stamp, forKey: weekKey)
+        return tr("上周的挑战全部完成！", "Last week's challenges all done!", "Semua cabaran minggu lepas selesai!")
+    }
+    /// Names of savings goals reached since the last look. The first look only remembers what is already reached.
+    static func newlyReachedGoals(_ ledger: Ledger, defaults: UserDefaults = .standard) -> [String] {
+        let known: [String]? = defaults.stringArray(forKey: goalsKey)
+        var reached: [String] = []
+        var names: [String] = []
+        for goal in ledger.savingsGoals where goal.balance >= goal.target {
+            reached.append(goal.id)
+            if let known, !known.contains(goal.id) { names.append(goal.name) }
+        }
+        defaults.set(reached, forKey: goalsKey)
+        return names
+    }
+}
+
 // MARK: - Price-only receipts
 
 /// A receipt kept only for its prices: someone else paid, or the person is comparing shops. It is never spending and
