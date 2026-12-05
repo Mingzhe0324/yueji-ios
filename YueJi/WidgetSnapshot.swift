@@ -51,47 +51,90 @@ struct BudgetSnapshot: Codable, Equatable {
     var used: Double { budget > 0 ? Double(max(0, spent)) / Double(budget) : 0 }
 }
 
-/// The App Group folder the app and the widget share. AltStore and SideStore register app groups under the signing
-/// team with a changed name and list the real names under `ALTAppGroups` in each bundle's Info.plist, so those come
-/// first; the name in the entitlements is the fallback.
+/// The App Group folder the app and the widget share. Sideloading renames App Groups: AltStore and SideStore append
+/// the signing team's ID, so "group.com.yueji.personal.ledger" becomes "group.com.yueji.personal.ledger.ABCDE12345".
+/// The real names are read from the provisioning profile embedded in each bundle, then from `ALTAppGroups` in the
+/// Info.plists; the original name is the last resort. The snapshot is written to every group folder that opens, and
+/// read from whichever has the newest copy, so the app and the widget meet even if they rank the names differently.
 enum SharedStore {
     static let defaultGroup = "group.com.yueji.personal.ledger"
     static let fileName = "budget-widget.json"
-    static var groups: [String] {
-        var bundles = [Bundle.main]
-        // In the widget extension the app's own bundle is two folders up: YueJi.app/PlugIns/YueJiWidgets.appex.
+
+    /// This bundle and, inside the widget extension, the app's own bundle two folders up
+    /// (YueJi.app/PlugIns/YueJiWidgets.appex).
+    static var bundles: [Bundle] {
+        var result = [Bundle.main]
         if Bundle.main.bundleURL.pathExtension == "appex",
            let app = Bundle(url: Bundle.main.bundleURL.deletingLastPathComponent().deletingLastPathComponent()) {
-            bundles.append(app)
+            result.append(app)
         }
-        var names: [String] = []
-        for bundle in bundles {
-            for name in bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? [] where !names.contains(name) { names.append(name) }
-        }
-        return names + (names.contains(defaultGroup) ? [] : [defaultGroup])
+        return result
     }
-    /// Nil when the app was installed without the App Group; the widget then offers only quick add.
-    static var folder: URL? {
-        for group in groups {
-            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) { return url }
+    /// The App Groups a bundle's embedded provisioning profile grants. The profile is a signed file with the
+    /// property list in plain text inside it.
+    static func profileGroups(in bundle: Bundle) -> [String] {
+        guard let url = bundle.url(forResource: "embedded", withExtension: "mobileprovision"),
+              let data = try? Data(contentsOf: url),
+              let start = data.range(of: Data("<?xml".utf8)),
+              let end = data.range(of: Data("</plist>".utf8), options: [], in: start.lowerBound..<data.endIndex) else { return [] }
+        let xml: Data = data.subdata(in: start.lowerBound..<end.upperBound)
+        guard let plist = (try? PropertyListSerialization.propertyList(from: xml, options: [], format: nil)) as? [String: Any],
+              let entitlements = plist["Entitlements"] as? [String: Any],
+              let groups = entitlements["com.apple.security.application-groups"] as? [String] else { return [] }
+        return groups
+    }
+    /// Read once per launch: the bundles and their profiles don't change while the app runs.
+    static let groups: [String] = {
+        var names: [String] = []
+        func add(_ name: String) { if !name.isEmpty && !names.contains(name) { names.append(name) } }
+        for bundle in bundles {
+            // YueJi's own group first, in case a profile grants others.
+            let granted: [String] = profileGroups(in: bundle)
+            for name in granted where name.contains("yueji") { add(name) }
+            for name in granted { add(name) }
+            for name in bundle.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? [] { add(name) }
         }
+        add(defaultGroup)
+        return names
+    }()
+    /// Every shared folder this installation can open, best first.
+    static var folders: [URL] {
+        var result: [URL] = []
+        for group in groups {
+            if let url = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group), !result.contains(url) { result.append(url) }
+        }
+        return result
+    }
+    /// Nil when the app was installed without a working App Group; the widget then offers only quick add.
+    static var folder: URL? { folders.first }
+    /// The group the widget and the app share, for the settings screen.
+    static var connectedGroup: String? {
+        for group in groups where FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: group) != nil { return group }
         return nil
     }
     static func read() -> BudgetSnapshot? {
-        guard let url = folder?.appendingPathComponent(fileName), let data = try? Data(contentsOf: url) else { return nil }
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .iso8601
-        return try? decoder.decode(BudgetSnapshot.self, from: data)
+        var newest: BudgetSnapshot?
+        for folder in folders {
+            guard let data = try? Data(contentsOf: folder.appendingPathComponent(fileName)),
+                  let snapshot = try? decoder.decode(BudgetSnapshot.self, from: data) else { continue }
+            if newest == nil || snapshot.updatedAt > (newest?.updatedAt ?? .distantPast) { newest = snapshot }
+        }
+        return newest
     }
     @discardableResult static func write(_ snapshot: BudgetSnapshot) -> Bool {
-        guard let folder else { return false }
         let encoder = JSONEncoder()
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(snapshot) else { return false }
+        var wrote = false
         // Readable after the first unlock, so Lock Screen widgets keep working while the phone is locked.
-        do {
-            try data.write(to: folder.appendingPathComponent(fileName), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-            return true
-        } catch { return false }
+        for folder in folders {
+            do {
+                try data.write(to: folder.appendingPathComponent(fileName), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                wrote = true
+            } catch { continue }
+        }
+        return wrote
     }
 }

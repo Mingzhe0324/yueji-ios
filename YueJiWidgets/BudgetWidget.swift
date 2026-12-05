@@ -36,24 +36,28 @@ extension BudgetSnapshot {
 struct BudgetEntry: TimelineEntry {
     let date: Date
     let snapshot: BudgetSnapshot?
+    /// Whether a shared App Group folder opens at all; without one the app can never pass its totals.
+    var linked = true
 }
 
 struct BudgetProvider: TimelineProvider {
     func placeholder(in context: Context) -> BudgetEntry { BudgetEntry(date: Date(), snapshot: .sample) }
     func getSnapshot(in context: Context, completion: @escaping (BudgetEntry) -> Void) {
         let saved = SharedStore.read()
-        completion(BudgetEntry(date: Date(), snapshot: context.isPreview ? (saved ?? .sample) : saved))
+        let linked: Bool = SharedStore.folder != nil
+        completion(BudgetEntry(date: Date(), snapshot: context.isPreview ? (saved ?? .sample) : saved, linked: linked || context.isPreview))
     }
     func getTimeline(in context: Context, completion: @escaping (Timeline<BudgetEntry>) -> Void) {
         let now = Date()
         let snapshot = SharedStore.read()
+        let linked: Bool = SharedStore.folder != nil
         let calendar = Calendar.current
-        var entries = [BudgetEntry(date: now, snapshot: snapshot)]
+        var entries = [BudgetEntry(date: now, snapshot: snapshot, linked: linked)]
         // Today's share changes at midnight even when nothing new is recorded; the app reloads on every change.
         var day = calendar.startOfDay(for: now)
         for _ in 0..<3 {
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
-            entries.append(BudgetEntry(date: next, snapshot: snapshot))
+            entries.append(BudgetEntry(date: next, snapshot: snapshot, linked: linked))
             day = next
         }
         completion(Timeline(entries: entries, policy: .atEnd))
@@ -85,7 +89,12 @@ struct BudgetWidgetView: View {
         today == nil ? label("今天已花", "Spent today", "Belanja hari ini", language) : label("今天还可花", "Left today", "Baki hari ini", language)
     }
     private var headlineAmount: Int { today ?? spentToday }
-    private var stale: String { label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language) }
+    private var stale: String {
+        guard entry.linked else {
+            return label("请用 AltStore 重新安装月记以连接小组件", "Reinstall YueJi with AltStore to link the widget", "Pasang semula YueJi dengan AltStore untuk menyambung widget", language)
+        }
+        return label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language)
+    }
     private var monthLine: String? {
         guard let month else { return nil }
         let days: Int = BudgetSnapshot.daysLeft(at: entry.date)

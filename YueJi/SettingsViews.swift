@@ -157,6 +157,13 @@ struct SettingsView: View {
         List {
             Text(installedVersionLabel)
             Text(tr("如果通过 AltStore 安装，请按时刷新月记，以免无法打开或中断自动记账。", "If installed with AltStore, refresh YueJi on time to keep the app and automatic recording available.", "Jika dipasang melalui AltStore, segarkan YueJi tepat pada masanya supaya aplikasi dan rekod automatik terus tersedia."))
+            Section {
+                let group: String? = SharedStore.connectedGroup
+                LabeledContent(tr("小组件", "Widget", "Widget"), value: group == nil ? tr("未连接", "Not connected", "Tidak bersambung") : tr("已连接", "Connected", "Bersambung"))
+                if let group { Text(group).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+            } footer: {
+                Text(tr("小组件通过共享的 App Group 读取预算。显示“未连接”时，请用 AltStore 重新安装（不是刷新）月记。", "The widget reads your budget through a shared App Group. If it says Not connected, reinstall YueJi with AltStore (not just refresh).", "Widget membaca bajet melalui App Group yang dikongsi. Jika tertulis Tidak bersambung, pasang semula YueJi dengan AltStore (bukan segar semula sahaja)."))
+            }
         }.yuejiListSurface().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi"))
     }
     private func loadBackups() {
