@@ -944,7 +944,9 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(latest.date, "2026-12-04")
         XCTAssertEqual(latest.quotes[1], MarketQuote(cents: 900, shops: 3))
         XCTAssertEqual(latest.quotes[2], MarketQuote(cents: 1_150, shops: 2), "An even count averages the middle two")
-        XCTAssertEqual(MarketPrices.medians(csv, days: 2).quotes[1], MarketQuote(cents: 875, shops: 4))
+        XCTAssertEqual(MarketPrices.medians(csv, days: 2).quotes[1], MarketQuote(cents: 900, shops: 3), "Each shop counts once, at its latest price")
+        XCTAssertEqual(MarketPrices.checkDays(csv), 2, "The cut-off first line isn't a date")
+        XCTAssertEqual(MarketPrices.recentDays, 7, "About a week of check dates, since KPDN checks most items weekly")
         let selangor = MarketPrices.medians(csv, days: 1, states: [2: "Perak", 3: "Selangor", 4: "Selangor"], state: "Selangor")
         XCTAssertEqual(selangor.quotes[1], MarketQuote(cents: 925, shops: 2))
 

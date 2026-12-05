@@ -1326,8 +1326,10 @@ struct ShopBasket: Identifiable, Equatable {
 enum MarketPrices {
     static let base = "https://storage.data.gov.my/pricecatcher/"
     static let tailBytes = 3_000_000
-    /// About ten days of the month for shop prices: each shop is checked every few days rather than daily.
-    static let shopTailBytes = 9_000_000
+    /// The end of each monthly file kept on the iPhone: about a week of check dates late in a month.
+    static let recentBytes = 12_000_000
+    /// Check dates used for prices. KPDN checks most items about weekly, so two days alone missed most of them.
+    static let recentDays = 7
     static let stateKey = "prices.marketState.v1"
     /// The district whose shops are compared, within the chosen state.
     static let districtKey = "prices.marketDistrict.v1"
@@ -1453,32 +1455,46 @@ enum MarketPrices {
         guard value.count == 10, value.dropFirst(4).first == "-", value.dropFirst(7).first == "-", value.first?.isNumber == true else { return nil }
         return value
     }
-    /// The median price of each item over the latest `days` dates in part of a monthly file (date,premise_code,
-    /// item_code,price). The part may start in the middle of a line; that line is skipped.
+    /// The median price of each item over the latest `days` check dates in part of a monthly file (date,premise_code,
+    /// item_code,price), each shop counted once at its latest price. KPDN checks most items about weekly, not daily,
+    /// so a week of check dates covers nearly every item it follows. The part may start in the middle of a line;
+    /// that line is skipped.
     static func medians(_ csv: String, days: Int = 2, states: [Int: String] = [:], state: String? = nil) -> (date: String, quotes: [Int: MarketQuote]) {
-        var rows: [(date: Substring, item: Int, cents: Int)] = []
+        var rows: [(date: Substring, shop: Int, item: Int, cents: Int)] = []
         var dates = Set<Substring>()
         for line in csv.split(separator: "\n") {
             let parts = line.split(separator: ",", omittingEmptySubsequences: false)
-            guard parts.count == 4, let date = rowDate(parts[0]), let item = Int(parts[2]),
-                  let price = Double(parts[3].trimmingCharacters(in: .whitespacesAndNewlines)), price > 0, price < 100_000 else { continue }
-            if let state {
-                guard let premise = Int(parts[1]), states[premise] == state else { continue }
-            }
-            rows.append((date: date, item: item, cents: Int((price * 100).rounded())))
+            guard parts.count == 4, let date = rowDate(parts[0]), let shop = Int(parts[1]), let item = Int(parts[2]) else { continue }
+            guard let price = Double(parts[3].trimmingCharacters(in: .whitespacesAndNewlines)), price > 0, price < 100_000 else { continue }
+            if let state, states[shop] != state { continue }
+            rows.append((date: date, shop: shop, item: item, cents: Int((price * 100).rounded())))
             dates.insert(date)
         }
         let kept = Set(dates.sorted(by: >).prefix(max(1, days)))
-        var prices: [Int: [Int]] = [:]
-        for row in rows where kept.contains(row.date) { prices[row.item, default: []].append(row.cents) }
+        var latest: [Int: [Int: (date: Substring, cents: Int)]] = [:]
+        for row in rows where kept.contains(row.date) {
+            if let seen = latest[row.item]?[row.shop], seen.date > row.date { continue }
+            latest[row.item, default: [:]][row.shop] = (date: row.date, cents: row.cents)
+        }
         var quotes: [Int: MarketQuote] = [:]
-        for (item, list) in prices {
+        for (item, byShop) in latest {
+            var list: [Int] = []
+            for entry in byShop.values { list.append(entry.cents) }
             let sorted: [Int] = list.sorted()
             let middle: Int = sorted.count / 2
             let median: Int = sorted.count % 2 == 1 ? sorted[middle] : Int((Double(sorted[middle - 1] + sorted[middle]) / 2).rounded())
             quotes[item] = MarketQuote(cents: median, shops: sorted.count)
         }
         return (date: dates.max().map { String($0) } ?? "", quotes: quotes)
+    }
+    /// How many check dates part of a monthly file holds.
+    static func checkDays(_ csv: String) -> Int {
+        var dates = Set<Substring>()
+        for line in csv.split(separator: "\n") {
+            guard let comma = line.firstIndex(of: ","), let date = rowDate(line[line.startIndex..<comma]) else { continue }
+            dates.insert(date)
+        }
+        return dates.count
     }
     static func monthFile(_ date: Date, calendar: Calendar = .current) -> String {
         "pricecatcher_" + BudgetSnapshot.monthKey(date, calendar: calendar) + ".csv"
@@ -1637,7 +1653,81 @@ actor MarketPriceStore {
     func savedNearby(state: String, district: String) -> MarketShopSnapshot? {
         cached(nearbyName(state, district), as: MarketShopSnapshot.self, maxAge: 14 * 86_400)
     }
-    /// Each checked shop's latest prices in a district, refreshed at most every 12 hours.
+    /// Part of a file, whether it really is a part (206), and the whole file's size. Nil when it isn't published yet.
+    private func fetch(_ file: String, range: String) async throws -> (data: Data, partial: Bool, total: Int?)? {
+        guard let url = URL(string: MarketPrices.base + file) else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 60)
+        request.setValue(range, forHTTPHeaderField: "Range")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
+        if http.statusCode == 403 || http.statusCode == 404 || http.statusCode == 416 { return nil }
+        guard http.statusCode == 200 || http.statusCode == 206 else { throw Failure.unavailable }
+        if http.statusCode == 200 { return (data: data, partial: false, total: data.count) }
+        var total: Int?
+        if let header = http.value(forHTTPHeaderField: "Content-Range"), let slash = header.lastIndex(of: "/") {
+            total = Int(header[header.index(after: slash)...])
+        }
+        return (data: data, partial: true, total: total)
+    }
+    private func contentLength(_ file: String) async -> Int? {
+        guard let value = await version(file), let bar = value.firstIndex(of: "|") else { return nil }
+        return Int(value[..<bar])
+    }
+    private func keepTail(_ data: Data, total: Int, textURL: URL, sizeURL: URL) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try? data.write(to: textURL, options: .atomic)
+        try? String(total).write(to: sizeURL, atomically: true, encoding: .utf8)
+    }
+    /// The end of a monthly file, kept on this iPhone and topped up with only the rows added since: the file grows by
+    /// a day or so of prices at a time, so a refresh downloads about that much. Nil when it isn't published yet.
+    private func monthTail(_ file: String) async throws -> String? {
+        let textURL: URL = folder.appendingPathComponent("tail-" + file)
+        let sizeURL: URL = folder.appendingPathComponent("tail-" + file + ".size")
+        let published: Int? = await contentLength(file)
+        let had: Int = Int((try? String(contentsOf: sizeURL, encoding: .utf8)) ?? "") ?? 0
+        let saved: Data? = had > 0 ? (try? Data(contentsOf: textURL)) : nil
+        if let saved, let published, published == had {
+            return String(decoding: saved, as: UTF8.self)
+        }
+        if let saved, let published, published > had, published - had < MarketPrices.recentBytes,
+           let added = try await fetch(file, range: "bytes=\(had)-") {
+            var data: Data = added.partial ? saved + added.data : added.data
+            if data.count > MarketPrices.recentBytes { data = Data(data.suffix(MarketPrices.recentBytes)) }
+            let total: Int = added.partial ? had + added.data.count : (added.total ?? published)
+            keepTail(data, total: total, textURL: textURL, sizeURL: sizeURL)
+            return String(decoding: data, as: UTF8.self)
+        }
+        guard let fresh = try await fetch(file, range: "bytes=-\(MarketPrices.recentBytes)") else { return nil }
+        keepTail(fresh.data, total: fresh.total ?? published ?? 0, textURL: textURL, sizeURL: sizeURL)
+        return String(decoding: fresh.data, as: UTF8.self)
+    }
+    /// Keeps only this month's and last month's file ends.
+    private func removeOldTails(keeping files: Set<String>) {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path) else { return }
+        for name in names where name.hasPrefix("tail-") {
+            var file: String = String(name.dropFirst(5))
+            if file.hasSuffix(".size") { file = String(file.dropLast(5)) }
+            if !files.contains(file) { try? FileManager.default.removeItem(at: folder.appendingPathComponent(name)) }
+        }
+    }
+    private func previousMonthFile() -> String {
+        let calendar = Calendar.current
+        let before: Date = calendar.date(byAdding: .month, value: -1, to: Date()) ?? Date()
+        return MarketPrices.monthFile(before, calendar: calendar)
+    }
+    /// About the last week of check dates: this month's rows, with the end of last month in front while this month
+    /// is still short. Both are kept on the iPhone and topped up, so a refresh downloads only what's new.
+    private func recentRows() async throws -> String? {
+        let currentFile: String = MarketPrices.monthFile(Date(), calendar: .current)
+        let previousFile: String = previousMonthFile()
+        removeOldTails(keeping: [currentFile, previousFile])
+        let current: String? = try await monthTail(currentFile)
+        if let current, MarketPrices.checkDays(current) >= MarketPrices.recentDays { return current }
+        let previous: String? = try await monthTail(previousFile)
+        if current == nil && previous == nil { return nil }
+        return (previous ?? "") + "\n" + (current ?? "")
+    }
+    /// Each checked shop's latest prices in a district, over about the last week of check dates.
     func nearby(state: String, district: String, force: Bool = false) async throws -> MarketShopSnapshot {
         let name: String = nearbyName(state, district)
         if !force, let saved = cached(name, as: MarketShopSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
@@ -1655,19 +1745,9 @@ actor MarketPriceStore {
         var local: [Int: MarketShop] = [:]
         for shop in all where shop.state == state && shop.district == district { local[shop.code] = shop }
         guard !local.isEmpty else { throw Failure.unavailable }
-        let codes = Set(local.keys)
-        let calendar = Calendar.current
-        var month = Date()
-        var found: (date: String, prices: [Int: [ShopQuote]])?
-        // Early in a month the new file may be missing or thin; the month before is then the latest.
-        for _ in 0..<2 {
-            if let csv = try await download(MarketPrices.monthFile(month, calendar: calendar), tail: true, bytes: MarketPrices.shopTailBytes) {
-                let result = MarketPrices.shopPrices(csv, shops: codes)
-                if result.prices.count >= 20 { found = result; break }
-            }
-            month = calendar.date(byAdding: .month, value: -1, to: month) ?? month
-        }
-        guard let found else { throw Failure.unavailable }
+        guard let rows = try await recentRows() else { throw Failure.unavailable }
+        let found = MarketPrices.shopPrices(rows, shops: Set(local.keys))
+        guard !found.prices.isEmpty else { throw Failure.unavailable }
         var seen: [Int: MarketShop] = [:]
         for list in found.prices.values {
             for quote in list { seen[quote.shop] = local[quote.shop] }
@@ -1683,6 +1763,7 @@ actor MarketPriceStore {
     func saved(state: String?) -> MarketSnapshot? {
         cached(snapshotName(state), as: MarketSnapshot.self, maxAge: 14 * 86_400)
     }
+    /// Each item's typical price over about the last week of check dates, against the end of last month.
     func snapshot(state: String?, force: Bool = false) async throws -> MarketSnapshot {
         let name: String = snapshotName(state)
         if !force, let saved = cached(name, as: MarketSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
@@ -1697,22 +1778,12 @@ actor MarketPriceStore {
             return saved
         }
         let states: [Int: String] = state == nil ? [:] : try await premiseStates()
-        let calendar = Calendar.current
-        var month = Date()
-        var latest: (date: String, quotes: [Int: MarketQuote])?
-        // Early in a month the new file may be missing or nearly empty; the month before is then the latest.
-        for _ in 0..<2 {
-            if let csv = try await download(MarketPrices.monthFile(month, calendar: calendar), tail: true) {
-                let result = MarketPrices.medians(csv, states: states, state: state)
-                if result.quotes.count >= 50 { latest = result; break }
-            }
-            month = calendar.date(byAdding: .month, value: -1, to: month) ?? month
-        }
-        guard let latest else { throw Failure.unavailable }
+        guard let rows = try await recentRows() else { throw Failure.unavailable }
+        let latest = MarketPrices.medians(rows, days: MarketPrices.recentDays, states: states, state: state)
+        guard latest.quotes.count >= 20 else { throw Failure.unavailable }
         var previous: [Int: Int] = [:]
-        let before: Date = calendar.date(byAdding: .month, value: -1, to: month) ?? month
-        if let csv = try? await download(MarketPrices.monthFile(before, calendar: calendar), tail: true) {
-            for (item, quote) in MarketPrices.medians(csv, states: states, state: state).quotes { previous[item] = quote.cents }
+        if let ended = try? await monthTail(previousMonthFile()) {
+            for (item, quote) in MarketPrices.medians(ended, days: MarketPrices.recentDays, states: states, state: state).quotes { previous[item] = quote.cents }
         }
         let snapshot = MarketSnapshot(fetchedAt: Date(), latestDate: latest.date, state: state, latest: latest.quotes, previous: previous, source: published)
         store(snapshot, as: name)
