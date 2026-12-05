@@ -193,7 +193,7 @@ struct RecurringView: View {
                             .font(.subheadline)
                     }
                 }
-            }.yuejiDashboardSurface().navigationTitle(tr("固定消费", "Recurring expenses", "Belanja berulang")).navigationBarTitleDisplayMode(.large)
+            }.yuejiDashboardSurface().navigationTitle(tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(activeCount) 项进行中", LocalizedPhrase("\(activeCount) active"), "\(activeCount) aktif"))
                 .toolbar { Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add").accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) }
                 .task(id: hidden?.id) {

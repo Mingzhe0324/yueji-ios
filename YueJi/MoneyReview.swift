@@ -435,6 +435,13 @@ struct ChargeWatchView: View {
                     }
                 }
             }
+            // Every possible duplicate, not only the ones flagged above, in the one place for checking charges.
+            Section {
+                NavigationLink { DuplicateReviewView() } label: {
+                    IslandRowLabel(title: tr("可能重复的账目", "Possible duplicates", "Kemungkinan pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry)
+                }
+                .accessibilityIdentifier("chargeWatch.duplicates")
+            }
             if !dismissedText.isEmpty {
                 Section {
                     Button(tr("重新显示标记为没问题的项目", "Show the ones marked fine again", "Tunjukkan semula yang ditanda tiada masalah")) { dismissedText = "" }

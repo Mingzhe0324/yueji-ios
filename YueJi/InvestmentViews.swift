@@ -343,7 +343,7 @@ struct InvestmentWatchView: View {
                     .font(.caption).foregroundStyle(.secondary)
             }
         }.yuejiListSurface()
-            .navigationTitle(tr("投资观察", "Market watch", "Pantau pasaran"))
+            .navigationTitle(tr("投资", "Investments", "Pelaburan"))
             .searchable(text: $search, prompt: tr("公司或交易所:代码", "Company or EXCHANGE:SYMBOL", "Syarikat atau BURSA:KOD"))
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: market)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.24), value: watchlist)

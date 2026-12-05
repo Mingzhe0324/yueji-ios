@@ -31,7 +31,8 @@ private func toolsAlert(_ error: Binding<String?>) -> Binding<Bool> {
 
 // MARK: - The tools hub
 
-/// Every tool in More tools, each with one home group.
+/// Every tool in More tools, each with one home group. One job, one place: upcoming bills live in Bills &
+/// subscriptions, duplicates in Charge watch and budget leftovers in Savings goals, so none has a tile of its own.
 enum ToolRoute: String, Hashable, Identifiable {
     case receipt, screenshot, reimbursements, recurring, upcoming, prices
     case parking, carCosts, fuel
@@ -43,10 +44,10 @@ enum ToolRoute: String, Hashable, Identifiable {
 
     static var groups: [ToolGroup] {
         [
-            ToolGroup(id: "spending", title: tr("记账", "Spending", "Perbelanjaan"), routes: [.receipt, .screenshot, .reimbursements, .recurring, .upcoming, .prices]),
+            ToolGroup(id: "spending", title: tr("记账", "Spending", "Perbelanjaan"), routes: [.receipt, .screenshot, .reimbursements, .recurring, .prices]),
             ToolGroup(id: "car", title: tr("用车", "Car", "Kereta"), routes: [.parking, .carCosts, .fuel]),
-            ToolGroup(id: "review", title: tr("回顾", "Review", "Semak"), routes: [.monthlyReview, .yearReview, .chargeWatch, .duplicates]),
-            ToolGroup(id: "goals", title: tr("目标", "Goals", "Matlamat"), routes: [.savings, .challenges, .debts, .budgetSavings]),
+            ToolGroup(id: "review", title: tr("回顾", "Review", "Semak"), routes: [.monthlyReview, .yearReview, .chargeWatch]),
+            ToolGroup(id: "goals", title: tr("目标", "Goals", "Matlamat"), routes: [.savings, .challenges, .debts]),
             ToolGroup(id: "money", title: tr("财务", "Money", "Kewangan"), routes: [.health, .netWorth, .forecast, .market]),
             ToolGroup(id: "tax", title: tr("税务与凭证", "Tax & records", "Cukai & rekod"), routes: [.taxRelief, .warranties]),
         ]
@@ -56,7 +57,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
         case .screenshot: return tr("导入截图", "Import screenshot", "Import skrin")
         case .reimbursements: return tr("报销", "Reimbursements", "Tuntutan")
-        case .recurring: return tr("固定消费", "Recurring bills", "Bil berulang")
+        case .recurring: return tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")
         case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
         case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")
         case .parking: return tr("停车助手", "Parking", "Parkir")
@@ -73,7 +74,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .health: return tr("财务健康", "Money health", "Kesihatan kewangan")
         case .netWorth: return tr("净资产", "Net worth", "Nilai bersih")
         case .forecast: return tr("月底预测", "Month-end forecast", "Ramalan bulan")
-        case .market: return tr("投资观察", "Market watch", "Pantau pasaran")
+        case .market: return tr("投资", "Investments", "Pelaburan")
         case .taxRelief: return tr("扣税整理", "Tax relief", "Pelepasan cukai")
         case .warranties: return tr("保修追踪", "Warranties", "Waranti")
         }

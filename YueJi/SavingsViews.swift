@@ -19,6 +19,7 @@ struct SavingsGoalsView: View {
     @State private var adding = false
     @State private var celebrate = 0
     @State private var goalText = ""
+    @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -44,6 +45,15 @@ struct SavingsGoalsView: View {
                         SpendingMeter(value: goal.balance, total: max(1, goal.target), color: reached ? .green : IslandTheme.accent)
                     }.padding(.vertical, 8)
                 }
+            }
+            // What's left of each month's budget lives here, beside the goals it can go towards.
+            Section {
+                NavigationLink { BudgetSavingsView(initialMonth: Date(), hidden: hideAmounts) } label: {
+                    IslandRowLabel(title: tr("预算结余", "Budget savings", "Baki bajet"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
+                }
+                .accessibilityIdentifier("savings.budgetSavings")
+            } footer: {
+                Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
             }
             Section {
                 Text(tr("这里记录你已存下的钱；不会移动资金，也不计入消费或收入。", "Track money you have set aside. No funds are moved and spending or income totals are unchanged.", "Jejak wang yang diasingkan. Tiada wang dipindahkan atau perubahan jumlah belanja dan pendapatan."))

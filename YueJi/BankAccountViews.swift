@@ -241,7 +241,7 @@ struct BankAccountsView: View {
                 ToolbarItem(placement: .topBarLeading) {
                     Menu {
                     Button { tool = .investment } label: {
-                        Label(tr("投资观察", "Market watch", "Pantau pasaran"), systemImage: "chart.line.uptrend.xyaxis")
+                        Label(tr("投资", "Investments", "Pelaburan"), systemImage: "chart.line.uptrend.xyaxis")
                     }
                     Button { tool = .parking } label: {
                         Label(tr("停车助手", "Parking assistant", "Pembantu parkir"), systemImage: "parkingsign.circle")
