@@ -1075,7 +1075,7 @@ struct SettlementReviewView: View {
                                 if saving { ProgressView().controlSize(.small) }
                                 Text(saving ? tr("正在保存", "Saving", "Menyimpan") : (plan.transfer == 0 ? tr("确认抵扣，无需转账", "Confirm offset · no transfer", "Sahkan tolakan · tiada pindahan") : tr("确认已付款", "Confirm payment completed", "Sahkan bayaran selesai")))
                             }.frame(maxWidth: .infinity, minHeight: 44)
-                        }.yuejiPrimaryButton().buttonBorderShape(.capsule).disabled(saving || !paymentReady)
+                        }.yuejiActionButton().buttonBorderShape(.capsule).disabled(saving || !paymentReady)
                     }
                 }.disabled(saving).interactiveDismissDisabled(saving)
                     .yuejiListSurface().navigationTitle(tr("预览结算", "Review settlement", "Semak penyelesaian")).navigationBarTitleDisplayMode(.inline)

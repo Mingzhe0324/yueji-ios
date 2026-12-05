@@ -7,3 +7,6 @@ xcuserdata/
 *.mobileprovision
 *.p12
 *.key
+
+# Supabase CLI local state
+supabase/.temp/

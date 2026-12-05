@@ -462,9 +462,8 @@ private struct ParkingMapCard: View {
                     }
                 }
             }.padding(18)
-        }.background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 28))
-            .clipShape(RoundedRectangle(cornerRadius: 28))
-            .shadow(color: .black.opacity(0.04), radius: 12, y: 5)
+        }.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
     }
 }
 

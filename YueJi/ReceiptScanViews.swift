@@ -916,10 +916,10 @@ struct ReceiptScanView: View {
             rateNote = tr("暂时拿不到汇率，请填写银行或兑换处的汇率。", "Couldn't get today's rate. Enter your bank's or money changer's rate.", "Tidak dapat kadar hari ini. Isi kadar bank atau pengurup wang anda.")
         }
     }
-    private var canSave: Bool {
-        guard reviewed, !busy, (try? breakdown()) != nil else { return false }
+    private func canSave(_ split: (food: [Int], totals: [Int])?, _ matches: [Expense]) -> Bool {
+        guard reviewed, !busy, split != nil else { return false }
         if currency != "MYR" && rate == nil { return false }
-        if existingID.isEmpty && !matching.isEmpty && !separateReceiptPayment { return false }
+        if existingID.isEmpty && !matches.isEmpty && !separateReceiptPayment { return false }
         return true
     }
     private func amountRow(_ title: String, _ value: Binding<String>, signed: Bool = false) -> some View {
@@ -1121,8 +1121,11 @@ struct ReceiptScanView: View {
         }
     }
     private var resultSection: some View {
-        Section(tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
-            if let result = try? breakdown() {
+        // Worked out once per redraw: every keystroke on this screen redraws it.
+        let matches: [Expense] = matching
+        let split: (food: [Int], totals: [Int])? = try? breakdown()
+        return Section(tr("4. 每人应付", "4. Each person pays", "4. Bayaran setiap orang")) {
+            if let result = split {
                 let ringgit: [Int]? = try? ringgitShares(result)
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                     VStack(alignment: .leading, spacing: 12) {
@@ -1161,14 +1164,14 @@ struct ReceiptScanView: View {
             } else {
                 Text(validationMessage).font(.caption).foregroundStyle(.orange)
             }
-            if !matching.isEmpty || !existingID.isEmpty {
-                if existingID.isEmpty, matching.count == 1, let match = matching.first {
+            if !matches.isEmpty || !existingID.isEmpty {
+                if existingID.isEmpty, matches.count == 1, let match = matches.first {
                     Button(tr("补充到已有付款", "Attach to existing payment", "Lampir pada bayaran sedia ada")) { existingID = match.id }
                     Text(match.displayName + " · " + money(match.cents)).font(.caption).foregroundStyle(.secondary)
                 }
                 Picker(tr("保存到", "Save to", "Simpan ke"), selection: $existingID) {
                     Text(tr("新增账目", "New expense", "Belanja baharu")).tag("")
-                    ForEach(matching) { entry in Text(entry.displayName + " · " + dateLabel(entry.date)).tag(entry.id) }
+                    ForEach(matches) { entry in Text(entry.displayName + " · " + dateLabel(entry.date)).tag(entry.id) }
                 }
                 Text(tr("这笔付款已入账？选原账目，避免重复。", "Already recorded? Choose the original payment to avoid duplicates.", "Sudah direkod? Pilih bayaran asal supaya tidak berganda.")).font(.caption)
                 if existingID.isEmpty {
@@ -1183,7 +1186,7 @@ struct ReceiptScanView: View {
                 }.accessibilityIdentifier("receipt.category")
             }
             Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
-            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave)
+            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave(split, matches))
         }
     }
     private func itemShare(_ item: ScannedReceipt.Item, person: UUID) -> Int {

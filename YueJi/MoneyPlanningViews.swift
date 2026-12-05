@@ -1404,7 +1404,7 @@ struct WarrantiesView: View {
                 IslandEmptyState(title: tr("记录第一份保修", "Add your first warranty", "Tambah waranti pertama"),
                                  message: tr("手机、电器或电脑的保修到期前会提醒你。", "Get a reminder before the warranty on a phone, appliance or laptop ends.", "Dapatkan peringatan sebelum waranti telefon, perkakas atau komputer riba tamat."),
                                  mood: .happy) {
-                    Button(tr("添加保修", "Add warranty", "Tambah waranti")) { adding = true }.yuejiPrimaryButton()
+                    Button(tr("添加保修", "Add warranty", "Tambah waranti")) { adding = true }.yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
             }

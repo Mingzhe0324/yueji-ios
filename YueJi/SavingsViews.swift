@@ -26,7 +26,7 @@ struct SavingsGoalsView: View {
                 IslandEmptyState(title: tr("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama"),
                     message: tr("例如新电脑、旅行或学习用品。", "For a computer, a trip or school supplies.", "Untuk komputer, perjalanan atau alat belajar."),
                     mood: .happy) {
-                    Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiPrimaryButton()
+                    Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
             ForEach(model.ledger.savingsGoals) { goal in
@@ -317,7 +317,7 @@ private struct SavingsGoalDetail: View {
                         }
                         HStack {
                             Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
-                                .yuejiPrimaryButton().buttonBorderShape(.capsule)
+                                .yuejiActionButton().buttonBorderShape(.capsule)
                             Button(tr("取出", "Withdraw", "Keluarkan")) { withdrawing = true; amount = ""; recording = true }
                                 .yuejiSecondaryButton().buttonBorderShape(.capsule).disabled(goal.balance == 0)
                         }

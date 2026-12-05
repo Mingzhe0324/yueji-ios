@@ -472,9 +472,7 @@ private struct GuideDemoScene: View {
         VStack(alignment: .leading, spacing: 10) {
             if let title { Text(title).font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.leading, 4) }
             VStack(spacing: 0) { content() }
-                .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).strokeBorder(Color.primary.opacity(0.05), lineWidth: 1))
-                .shadow(color: .black.opacity(0.05), radius: 8, y: 3)
+                .yuejiTile()
         }
     }
     private func row(_ name: String, _ value: String = "", icon: String = "", target: String? = nil, tint: Color = IslandTheme.accent) -> some View {

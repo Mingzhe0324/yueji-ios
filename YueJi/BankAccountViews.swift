@@ -98,7 +98,6 @@ private struct BankWalletCard: View {
         .background(BankBreathingBackground(brand: brandColor))
         .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.25), lineWidth: 0.75))
-        .shadow(color: .black.opacity(0.16), radius: 5, y: -2)
         .opacity(appeared || reduceMotion ? 1 : 0)
         .offset(y: appeared || reduceMotion ? 0 : 14)
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.entrance, value: appeared)

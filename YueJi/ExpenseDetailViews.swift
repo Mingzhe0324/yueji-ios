@@ -223,7 +223,7 @@ struct ExpenseDetailView: View {
                             Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .fixedSize(horizontal: false, vertical: true)
-                        }.yuejiPrimaryButton().buttonBorderShape(.capsule).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                        }.yuejiActionButton().buttonBorderShape(.capsule).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
                             .accessibilityIdentifier("transaction.edit")
                             .yuejiZoomSource(id: "expense-edit-" + id, namespace: detailTransition)
                         Button(role: .destructive) { deleting = entry } label: {

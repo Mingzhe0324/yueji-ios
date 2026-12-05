@@ -658,7 +658,7 @@ private struct CloudPasswordForm: View {
                         Spacer()
                         if cloud.busy { ProgressView() } else { Image(systemName: "checkmark.shield") }
                     }.padding(.vertical, 12).frame(minHeight: 44)
-                }.buttonStyle(.borderedProminent).disabled(code.isEmpty)
+                }.yuejiActionButton().disabled(code.isEmpty)
                 if !cloud.message.isEmpty { Text(cloud.message).font(.footnote) }
                 Button(tr("返回 / 重新发送", "Back / resend", "Kembali / hantar semula")) { cloud.changeEmail(); code = "" }
             } else {
@@ -689,7 +689,7 @@ private struct CloudPasswordForm: View {
                         Spacer()
                         if cloud.busy { ProgressView() } else { Image(systemName: "arrow.right") }
                     }.padding(.vertical, 12).frame(minHeight: 44)
-                }.buttonStyle(.borderedProminent).disabled(!valid)
+                }.yuejiActionButton().disabled(!valid)
                 if !cloud.message.isEmpty {
                     Text(cloud.message).font(.footnote).fixedSize(horizontal: false, vertical: true)
                         .accessibilityIdentifier("account.form.feedback")
@@ -755,7 +755,6 @@ private struct AccountGlassSurface: ViewModifier {
                     .strokeBorder(LinearGradient(colors: [.white.opacity(0.38), .white.opacity(0.06), .white.opacity(0.15)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 1)
                     .allowsHitTesting(false)
             }
-            .shadow(color: .black.opacity(0.18), radius: 24, y: 12)
     }
 }
 

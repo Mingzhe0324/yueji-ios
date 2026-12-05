@@ -348,7 +348,7 @@ struct ExpensesView: View {
                         if filter.active || !search.isEmpty || providerFilter != "all" {
                             Button(tr("清除筛选与搜索", "Clear filters and search", "Kosongkan penapis dan carian")) { filter = LedgerFilter(); search = ""; providerFilter = "all" }
                         } else {
-                            Button(tr("记一笔", "Add entry", "Tambah rekod")) { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }.yuejiPrimaryButton()
+                            Button(tr("记一笔", "Add entry", "Tambah rekod")) { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }.yuejiActionButton()
                         }
                     }.listRowBackground(Color.clear).listRowSeparator(.hidden).transition(.opacity)
                 }

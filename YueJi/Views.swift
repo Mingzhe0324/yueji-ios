@@ -714,8 +714,12 @@ private struct YueJiSecondaryButton: ViewModifier {
     }
 }
 extension View {
+    /// For Save in a toolbar, where the system's own filled button is expected.
     func yuejiPrimaryButton() -> some View { modifier(YueJiPrimaryButton()) }
     func yuejiSecondaryButton() -> some View { modifier(YueJiSecondaryButton()) }
+    /// For an action inside a page ("Create goal", "Add entry", "Pay"): a quiet tinted button, never a
+    /// filled blue one, so pages stay calm and every in-page action looks the same.
+    func yuejiActionButton() -> some View { buttonStyle(.bordered).tint(IslandTheme.accent) }
 }
 
 private struct YueJiGlassSurface: ViewModifier {

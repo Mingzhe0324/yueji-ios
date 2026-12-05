@@ -1311,7 +1311,7 @@ private struct StockChatView: View {
                     .lineLimit(1...5).textFieldStyle(.roundedBorder).disabled(running)
                 Text("\(draft.utf16.count)/2000").font(.caption).foregroundStyle(draft.utf16.count > 2000 ? Color.red : Color.secondary)
                 HStack {
-                    Button(action: send) { Label(tr("发送", "Send", "Hantar"), systemImage: "arrow.up.circle.fill") }.buttonStyle(.borderedProminent)
+                    Button(action: send) { Label(tr("发送", "Send", "Hantar"), systemImage: "arrow.up.circle.fill") }.yuejiActionButton()
                         .disabled(running || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf16.count > 2000)
                     if running {
                         ProgressView()

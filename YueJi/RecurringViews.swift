@@ -179,7 +179,7 @@ struct RecurringView: View {
                     IslandEmptyState(title: paused ? tr("没有暂停或取消的项目", "Nothing paused or cancelled", "Tiada yang dijeda atau dibatalkan") : tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
                         message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
                         mood: paused ? .sleepy : .happy) {
-                        Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiPrimaryButton()
+                        Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
                     }.listRowBackground(Color.clear)
                 }
                 ForEach(rules) { rule in
@@ -327,7 +327,7 @@ struct SubscriptionSuggestionRow: View {
                 Text(Currency.display(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
             }
             HStack(spacing: 10) {
-                Button(tr("加入", "Add", "Tambah"), action: add).yuejiPrimaryButton()
+                Button(tr("加入", "Add", "Tambah"), action: add).yuejiActionButton()
                 Button(tr("不是订阅", "Not a subscription", "Bukan langganan"), action: dismiss).yuejiSecondaryButton()
             }
             .font(.subheadline.weight(.semibold))

@@ -93,7 +93,7 @@ struct FriendsView: View {
                             message: tr("新增代垫，或到账本为已有付款开启分账。", "Add an advance, or split an existing payment in Ledger.", "Tambah pendahuluan, atau bahagi bayaran sedia ada dalam Lejar."),
                             mood: settled ? .sleepy : .excited) {
                             if !settled {
-                                Button(tr("新增代垫", "Add advance", "Tambah pendahuluan")) { adding = true }.yuejiPrimaryButton()
+                                Button(tr("新增代垫", "Add advance", "Tambah pendahuluan")) { adding = true }.yuejiActionButton()
                             }
                         }
                         .listRowBackground(Color.clear)
