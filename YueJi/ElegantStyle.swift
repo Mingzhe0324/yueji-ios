@@ -1065,3 +1065,135 @@ enum Festival: String, CaseIterable, Identifiable {
         }
     }
 }
+
+/// How a festival's background moves: what falls, rises or twinkles, in which colours, and how much of it.
+struct FestivalEffect {
+    enum Motion { case fall, rise, twinkle }
+    enum Look { case glyphs([String]), confetti, sparks }
+    let motion: Motion
+    let look: Look
+    let colors: [Color]
+    let count: Int
+    /// Points across.
+    let size: ClosedRange<Double>
+    /// Points a second.
+    let speed: ClosedRange<Double>
+    /// The glyphs drawn, if the look is glyphs.
+    var glyphList: [String] {
+        switch look {
+        case .glyphs(let glyphs): return glyphs
+        case .confetti, .sparks: return []
+        }
+    }
+}
+
+extension Festival {
+    var effect: FestivalEffect {
+        let gold = Color(red: 0.98, green: 0.80, blue: 0.30)
+        switch self {
+        case .christmas:
+            return FestivalEffect(motion: .fall, look: .glyphs(["❄︎"]), colors: [.white, Color(red: 0.80, green: 0.90, blue: 1.0)], count: 26, size: 9...18, speed: 18...42)
+        case .chineseNewYear:
+            return FestivalEffect(motion: .fall, look: .glyphs(["🧧", "🍊"]), colors: [.white], count: 14, size: 13...19, speed: 16...32)
+        case .midAutumn:
+            return FestivalEffect(motion: .rise, look: .glyphs(["🏮"]), colors: [.white], count: 8, size: 15...22, speed: 8...16)
+        case .deepavali:
+            return FestivalEffect(motion: .rise, look: .sparks, colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)], count: 28, size: 3...6, speed: 14...34)
+        case .hariRaya, .hariRayaHaji, .newYear:
+            return FestivalEffect(motion: .twinkle, look: .glyphs(["✦"]), colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)], count: 16, size: 8...15, speed: 1...2)
+        case .merdeka, .malaysiaDay:
+            return FestivalEffect(motion: .fall, look: .confetti, colors: palette, count: 30, size: 5...9, speed: 26...52)
+        case .thaipusam:
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.98, green: 0.60, blue: 0.10)], count: 24, size: 5...9, speed: 20...40)
+        case .wesak:
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [Color(red: 0.97, green: 0.62, blue: 0.75), Color(red: 1.0, green: 0.85, blue: 0.90)], count: 20, size: 6...10, speed: 14...30)
+        case .gawai, .kaamatan:
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.35, green: 0.62, blue: 0.30)], count: 22, size: 5...9, speed: 18...36)
+        }
+    }
+}
+
+/// The festival's gentle motion behind the page: snow falling at Christmas, lanterns rising at Mid-Autumn. Each
+/// particle's path follows from its number and the time, so nothing is stored; it never takes touches.
+struct FestivalParticles: View {
+    let effect: FestivalEffect
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
+            Canvas { context, size in
+                let time: Double = timeline.date.timeIntervalSinceReferenceDate
+                for index in 0..<effect.count {
+                    FestivalParticles.draw(index, time: time, size: size, effect: effect, in: &context)
+                }
+            } symbols: {
+                FestivalParticles.symbols(effect)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+    /// The glyphs to draw, each drawn at 20 points and scaled.
+    private static func symbols(_ effect: FestivalEffect) -> some View {
+        let glyphs: [String] = effect.glyphList
+        let count: Int = glyphs.count * effect.colors.count
+        return ForEach(0..<count, id: \.self) { tag in
+            Text(glyphs[tag % glyphs.count])
+                .font(.system(size: 20))
+                .foregroundStyle(effect.colors[(tag / glyphs.count) % effect.colors.count])
+                .tag(tag)
+        }
+    }
+    /// A steady pseudo-random number from 0 to 1 for a particle and a purpose.
+    private static func unit(_ index: Int, _ salt: Int) -> Double {
+        var value = UInt64(truncatingIfNeeded: index &* 73_856_093 ^ salt &* 19_349_663) &+ 0x9E37_79B9_7F4A_7C15
+        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
+        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
+        value = value ^ (value >> 31)
+        return Double(value % 10_000) / 10_000
+    }
+    private static func mix(_ range: ClosedRange<Double>, _ amount: Double) -> Double {
+        range.lowerBound + (range.upperBound - range.lowerBound) * amount
+    }
+    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, in context: inout GraphicsContext) {
+        let width: Double = Double(size.width)
+        let height: Double = Double(size.height)
+        guard width > 0, height > 0 else { return }
+        let side: Double = mix(effect.size, unit(index, 7))
+        let phase: Double = unit(index, 5) * 6.283
+        var x: Double = unit(index, 1) * width
+        let y: Double
+        var alpha: Double = 0.45 + 0.35 * unit(index, 8)
+        switch effect.motion {
+        case .fall, .rise:
+            let speed: Double = mix(effect.speed, unit(index, 2))
+            let span: Double = height + 60
+            let travelled: Double = (time * speed + unit(index, 3) * span).truncatingRemainder(dividingBy: span)
+            y = effect.motion == .fall ? travelled - 30 : height + 30 - travelled
+            x += sin(time * (0.4 + unit(index, 4) * 0.6) + phase) * (8 + unit(index, 6) * 18)
+        case .twinkle:
+            y = unit(index, 3) * height * 0.55
+            let pulse: Double = 0.5 + 0.5 * sin(time * mix(effect.speed, unit(index, 2)) * 2 + phase)
+            alpha = 0.15 + 0.7 * pulse
+        }
+        let colorIndex: Int = Int(unit(index, 9) * Double(effect.colors.count)) % max(1, effect.colors.count)
+        let color: Color = effect.colors.isEmpty ? Color.white : effect.colors[colorIndex]
+        var layer = context
+        layer.opacity = alpha
+        layer.translateBy(x: x, y: y)
+        switch effect.look {
+        case .glyphs(let glyphs):
+            let glyph: Int = Int(unit(index, 10) * Double(glyphs.count)) % max(1, glyphs.count)
+            guard let symbol = layer.resolveSymbol(id: glyph + colorIndex * glyphs.count) else { return }
+            layer.rotate(by: .radians(sin(time * 0.6 + phase) * 0.5))
+            layer.scaleBy(x: side / 20, y: side / 20)
+            layer.draw(symbol, at: .zero)
+        case .confetti:
+            layer.rotate(by: .radians(time * (0.8 + unit(index, 11) * 1.6) + phase))
+            let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)
+            layer.fill(Path(roundedRect: rect, cornerRadius: side / 6), with: .color(color))
+        case .sparks:
+            let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
+            layer.fill(Path(ellipseIn: rect.insetBy(dx: -side * 0.6, dy: -side * 0.6)), with: .color(color.opacity(0.25)))
+            layer.fill(Path(ellipseIn: rect), with: .color(color))
+        }
+    }
+}

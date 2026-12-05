@@ -92,6 +92,16 @@ struct AmbientGlowBackdrop: View {
                 TimelineView(.periodic(from: .now, by: 60)) { context in surface(date: context.date) }
             } else { surface(date: Date()) }
         }
+        .overlay { festivalMotion }
+    }
+    /// During a festival, its gentle motion behind the page (snow at Christmas, lanterns at Mid-Autumn): only on the
+    /// screen in view, and never with Reduce Motion, Low Power Mode, or Animations or Festival themes off.
+    @ViewBuilder private var festivalMotion: some View {
+        if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
+           let festival = Festival.current() {
+            FestivalParticles(effect: festival.effect)
+                .ignoresSafeArea()
+        }
     }
     private func tone(_ date: Date, layer: Int) -> Color {
         let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
