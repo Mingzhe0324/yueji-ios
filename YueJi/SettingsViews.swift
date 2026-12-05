@@ -22,6 +22,7 @@ struct SettingsView: View {
     @AppStorage("playfulAnimations") private var playful = true
     @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
     @AppStorage("animationSounds") private var sounds = true
     @AppStorage("feedbackHaptics") private var haptics = true
     @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
@@ -125,6 +126,18 @@ struct SettingsView: View {
                 Toggle(tr("背景随时间变化", "Time-of-day backgrounds", "Latar mengikut waktu"), isOn: $daylight)
                 Toggle(tr("节日主题（农历新年、开斋节、屠妖节等）", "Festival themes (Chinese New Year, Raya, Deepavali…)", "Tema perayaan (Tahun Baru Cina, Raya, Deepavali…)"), isOn: $festivals)
                     .accessibilityIdentifier("settings.festivalThemes")
+                Picker(tr("预览节日", "Preview a festival", "Pratonton perayaan"), selection: $festivalPreview) {
+                    Text(tr("不预览（按日期）", "None (follow the date)", "Tiada (ikut tarikh)")).tag("")
+                    ForEach(Festival.allCases) { festival in
+                        Text(festival.emoji + " " + festival.title).tag(festival.rawValue)
+                    }
+                }
+                .disabled(!festivals)
+                .accessibilityIdentifier("settings.festivalPreview")
+                if !festivalPreview.isEmpty && festivals {
+                    Text(tr("正在预览：回到概览就能看到。看完记得改回“不预览”。", "Previewing now: go back to the Overview to see it. Set it back to None when you're done.", "Sedang pratonton: kembali ke Ringkasan untuk melihatnya. Tetapkan semula kepada Tiada apabila selesai."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
                 Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
                 Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
             } header: {

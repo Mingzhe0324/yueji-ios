@@ -1150,6 +1150,10 @@ final class MoneyPlanningTests: XCTestCase {
         let haji = try XCTUnwrap(Festival.hariRayaHaji.day(in: 2026))
         XCTAssertLessThanOrEqual(abs(haji.timeIntervalSince(date(2026, 5, 27))), 86_400, "Within a day of the announced date")
         XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
+        XCTAssertEqual(Festival.showing(on: date(2026, 6, 15), preview: "christmas"), .christmas, "A preview shows any festival now")
+        XCTAssertNil(Festival.showing(on: date(2026, 6, 15), preview: ""), "No preview follows the date")
+        XCTAssertEqual(Festival.allCases.count, 13)
+        for festival in Festival.allCases { XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue) }
     }
 
     func testPriceTagsAndSharedPricesAreReadCarefully() throws {

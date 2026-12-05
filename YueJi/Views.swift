@@ -86,6 +86,7 @@ struct AmbientGlowBackdrop: View {
     @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage("playfulAnimations") private var animateChanges = true
     @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
     var body: some View {
         Group {
             if daylight && active && phase == .active && !reduceTransparency && contrast != .increased {
@@ -98,7 +99,7 @@ struct AmbientGlowBackdrop: View {
     /// screen in view, and never with Reduce Motion, Low Power Mode, or Animations or Festival themes off.
     @ViewBuilder private var festivalMotion: some View {
         if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
-           let festival = Festival.current() {
+           let festival = Festival.showing(on: Date(), preview: festivalPreview) {
             FestivalParticles(effect: festival.effect)
                 .ignoresSafeArea()
         }
@@ -117,7 +118,7 @@ struct AmbientGlowBackdrop: View {
         return fixed[min(layer, fixed.count - 1)]
     }
     private func surface(date: Date) -> some View {
-        let festive: [Color]? = festivals ? Festival.current(on: date)?.palette : nil
+        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
         return IslandTheme.paper
             .overlay {
                 if !reduceTransparency && contrast != .increased {

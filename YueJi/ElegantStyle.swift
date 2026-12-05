@@ -902,6 +902,30 @@ enum Festival: String, CaseIterable, Identifiable {
     case newYear, thaipusam, chineseNewYear, hariRaya, wesak, kaamatan, gawai, hariRayaHaji, merdeka, malaysiaDay, midAutumn, deepavali, christmas
     var id: String { rawValue }
     static let settingKey = "festivalThemes"
+    /// A festival chosen in Settings to see its look now; empty follows the date.
+    static let previewKey = "festivalPreview"
+    /// The festival to show: the one being previewed, or else the date's.
+    static func showing(on date: Date, preview: String) -> Festival? {
+        if let chosen = Festival(rawValue: preview) { return chosen }
+        return current(on: date)
+    }
+    var title: String {
+        switch self {
+        case .newYear: return tr("元旦", "New Year", "Tahun Baru")
+        case .thaipusam: return tr("大宝森节", "Thaipusam", "Thaipusam")
+        case .chineseNewYear: return tr("农历新年", "Chinese New Year", "Tahun Baru Cina")
+        case .hariRaya: return tr("开斋节", "Hari Raya Aidilfitri", "Hari Raya Aidilfitri")
+        case .wesak: return tr("卫塞节", "Wesak Day", "Hari Wesak")
+        case .kaamatan: return tr("丰收节（沙巴）", "Kaamatan", "Pesta Kaamatan")
+        case .gawai: return tr("丰收节（砂拉越）", "Gawai", "Hari Gawai")
+        case .hariRayaHaji: return tr("哈芝节", "Hari Raya Haji", "Hari Raya Haji")
+        case .merdeka: return tr("国庆日", "Merdeka", "Hari Merdeka")
+        case .malaysiaDay: return tr("马来西亚日", "Malaysia Day", "Hari Malaysia")
+        case .midAutumn: return tr("中秋节", "Mid-Autumn", "Pesta Kuih Bulan")
+        case .deepavali: return tr("屠妖节", "Deepavali", "Deepavali")
+        case .christmas: return tr("圣诞节", "Christmas", "Krismas")
+        }
+    }
     static let zone: TimeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
     private static var gregorian: Calendar {
         var calendar = Calendar(identifier: .gregorian)

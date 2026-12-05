@@ -827,10 +827,11 @@ private struct OverviewProfileGreeting: View {
     }
 
     @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
 
     private func greeting(at date: Date) -> String {
-        // During a festival the Overview greets with it.
-        if festivals, let festival = Festival.current(on: date) { return festival.emoji + " " + festival.greeting }
+        // During a festival (or one previewed in Settings) the Overview greets with it.
+        if festivals, let festival = Festival.showing(on: date, preview: festivalPreview) { return festival.emoji + " " + festival.greeting }
         switch Calendar.current.component(.hour, from: date) {
         case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
         case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")
