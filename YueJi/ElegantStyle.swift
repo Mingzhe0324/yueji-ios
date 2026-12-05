@@ -698,24 +698,18 @@ struct MerchantDonutChart: View {
 
 // MARK: - Shared motion: tiles, celebrations, chart reveals, receipt scanning
 
-/// The one tile look used by Tools, Friends and Overview cards: Liquid Glass on iOS 26 and later, the grouped card
-/// colour otherwise or when Reduce Transparency is on.
+/// Corner sizes shared by tiles and cards.
 enum YueJiShape {
     static let tile: CGFloat = 18
     static let card: CGFloat = 26
 }
 
+/// The one tile look used by Tools: a flat grouped panel like the system's sections, with no glass, outline or
+/// shadow, so tiles sit flush with the rest of the app.
 private struct YueJiTileBackground: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let radius: CGFloat
-    @ViewBuilder func body(content: Content) -> some View {
-        if reduceTransparency {
-            content.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        } else if #available(iOS 26.0, *) {
-            content.glassEffect(.regular, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        } else {
-            content.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
-        }
+    func body(content: Content) -> some View {
+        content.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
     }
 }
 
