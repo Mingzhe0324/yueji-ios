@@ -23,7 +23,6 @@ struct DashboardView: View {
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 44
     @State private var path = NavigationPath()
-    @State private var showingRecurring = false
     @State private var adding = false
     @State private var editingExpense: Expense?
     @State private var deletingExpense: Expense?
@@ -162,20 +161,11 @@ struct DashboardView: View {
                 }
                 PendingBookkeepingCard()
                 budgetSection
-                // Only when something stands out; otherwise the card is absent.
-                UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts)
-                // Last month's review in the first week, and charges worth a check; absent otherwise.
-                MoneyWatchSection()
+                // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
+                // charges worth a look. Absent when there is nothing.
+                UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts,
+                                       watch: MoneyWatchItems(ledger: model.ledger, dismissed: ChargeWatch.dismissed))
                 recentCard
-                Section {
-                    Button { showingRecurring = true } label: {
-                        SimpleSettingsRow(title: tr("固定消费", "Recurring bills", "Bil berulang"), subtitle: tr("管理周期账单", "Manage recurring bills", "Urus bil berulang"), symbol: "arrow.triangle.2.circlepath", color: IslandPalette.sky)
-                    }
-                    .accessibilityIdentifier("overview.recurring")
-                    .sheet(isPresented: $showingRecurring) {
-                        RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
-                    }
-                }
                 travelSection
                 Section {
                     NavigationLink {
@@ -914,68 +904,76 @@ struct CategoryPaymentsView: View {
     }
 }
 
-/// More tools, grouped by what they are for, under four live tiles.
+/// More tools: four live tiles, then every tool once, as an icon grid in six groups.
 struct OverviewToolsView: View {
     @Environment(\.locale) private var uiLocale
+    @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var month: Date = Date()
-    @State private var glance: GlanceDestination?
+    @State private var selected: ToolRoute?
+    @State private var showingRecurring = false
+    private let columns: [GridItem] = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
     var body: some View {
         let _ = uiLocale.identifier
         List {
             Section {
-                ToolsGlance { destination in glance = destination }
+                ToolsGlance { route in open(route) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             } header: {
                 Text(tr("一眼看懂", "At a glance", "Sekilas pandang"))
             }
-            Section(tr("记录与追踪", "Track", "Jejak")) {
-                NavigationLink { ReceiptScanView() } label: { IslandRowLabel(title: tr("拍收据分账", "Snap receipt & split", "Imbas resit & bahagi"), symbol: "doc.viewfinder", color: IslandPalette.lagoon) }
-                    .guideTarget("dashboard.receipt")
-                NavigationLink { TransactionScreenshotBatchView() } label: { IslandRowLabel(title: tr("导入交易截图", "Import transaction screenshot", "Import tangkapan skrin transaksi"), symbol: "photo.badge.plus", color: IslandPalette.lagoon) }
-                NavigationLink { ReimbursementsView() } label: { IslandRowLabel(title: tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"), symbol: "doc.text.fill", color: IslandPalette.lavender) }
-                NavigationLink { PriceTrackerView() } label: { IslandRowLabel(title: tr("物价追踪", "Price tracker", "Penjejak harga"), symbol: "cart.fill", color: IslandPalette.leaf) }
-                    .accessibilityIdentifier("tools.priceTracker")
-                NavigationLink { CarCostsView() } label: { IslandRowLabel(title: tr("用车花费", "Car costs", "Kos kereta"), symbol: "car.fill", color: IslandPalette.sky) }
-                    .accessibilityIdentifier("tools.carCosts")
-                NavigationLink { FuelSubsidyView() } label: { IslandRowLabel(title: tr("油价补贴 BUDI95", "Fuel subsidy (BUDI95)", "Subsidi minyak (BUDI95)"), symbol: "fuelpump.fill", color: IslandPalette.pumpkin) }
-                    .accessibilityIdentifier("tools.fuelSubsidy")
-            }
-            Section(tr("回顾与检查", "Review", "Semak")) {
-                NavigationLink { MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()) } label: { IslandRowLabel(title: tr("月度回顾", "Monthly review", "Ulasan bulanan"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky) }
-                    .accessibilityIdentifier("tools.monthlyReview")
-                NavigationLink { ChargeWatchView() } label: { IslandRowLabel(title: tr("扣款检查", "Charge watch", "Pemantauan caj"), symbol: "exclamationmark.shield.fill", color: IslandPalette.coral) }
-                    .accessibilityIdentifier("tools.chargeWatch")
-                NavigationLink { DuplicateReviewView() } label: { IslandRowLabel(title: tr("检查重复账目", "Review duplicates", "Semak pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry) }
-                NavigationLink { UpcomingView(initialMonth: month) } label: { IslandRowLabel(title: tr("固定消费预览", "Upcoming bills", "Bil akan datang"), symbol: "calendar", color: IslandPalette.pumpkin) }
-            }
-            Section(tr("目标与计划", "Goals & plans", "Matlamat & rancangan")) {
-                NavigationLink { ChallengesView() } label: { IslandRowLabel(title: tr("省钱挑战", "Challenges", "Cabaran"), symbol: "flame.fill", color: IslandPalette.pumpkin) }
-                    .accessibilityIdentifier("tools.challenges")
-                NavigationLink { DebtPlannerView() } label: { IslandRowLabel(title: tr("还债计划", "Debt payoff", "Pelan bayar hutang"), symbol: "creditcard.fill", color: IslandPalette.coral) }
-                    .accessibilityIdentifier("tools.debtPayoff")
-                NavigationLink { MoneyHealthView() } label: { IslandRowLabel(title: tr("财务健康", "Money health", "Kesihatan kewangan"), symbol: "heart.text.square.fill", color: IslandPalette.coral) }
-                    .accessibilityIdentifier("tools.moneyHealth")
-                NavigationLink { CashForecastView() } label: { IslandRowLabel(title: tr("月底现金预测", "Month-end forecast", "Ramalan hujung bulan"), symbol: "chart.line.downtrend.xyaxis", color: IslandPalette.sky) }
-                    .accessibilityIdentifier("tools.forecast")
-                NavigationLink { NetWorthView() } label: { IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf) }
-                    .accessibilityIdentifier("tools.netWorth")
-            }
-            Section(tr("税务与凭证", "Tax & records", "Cukai & rekod")) {
-                NavigationLink { TaxReliefView() } label: { IslandRowLabel(title: tr("扣税整理", "Tax relief", "Pelepasan cukai"), symbol: "percent", color: IslandPalette.mint) }
-                    .accessibilityIdentifier("tools.taxRelief")
-                NavigationLink { WarrantiesView() } label: { IslandRowLabel(title: tr("保修追踪", "Warranties", "Waranti"), symbol: "checkmark.shield.fill", color: IslandPalette.lavender) }
-                    .accessibilityIdentifier("tools.warranties")
+            ForEach(ToolRoute.groups) { group in
+                Section(group.title) {
+                    LazyVGrid(columns: columns, spacing: 12) {
+                        ForEach(group.routes) { route in
+                            tile(route)
+                        }
+                    }
+                    .padding(.vertical, 6)
+                }
             }
         }
         .yuejiListSurface().navigationTitle(tr("更多工具", "More tools", "Alat lain")).navigationBarTitleDisplayMode(.inline)
-        .navigationDestination(item: $glance) { destination in
-            switch destination {
-            case .health: MoneyHealthView()
-            case .challenges: ChallengesView()
-            case .fuel: FuelSubsidyView()
-            case .car: CarCostsView()
-            }
+        .navigationDestination(item: $selected) { route in destination(route) }
+        .sheet(isPresented: $showingRecurring) {
+            RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
+        }
+    }
+    @ViewBuilder private func tile(_ route: ToolRoute) -> some View {
+        let button = Button { open(route) } label: { ToolTile(route: route) }
+            .buttonStyle(.plain)
+            .accessibilityIdentifier(route.identifier)
+        // The usage guide points at the receipt tool.
+        if route == .receipt { button.guideTarget("dashboard.receipt") } else { button }
+    }
+    private func open(_ route: ToolRoute) {
+        if route == .recurring { showingRecurring = true } else { selected = route }
+    }
+    private func destination(_ route: ToolRoute) -> AnyView {
+        switch route {
+        case .receipt: return AnyView(ReceiptScanView())
+        case .screenshot: return AnyView(TransactionScreenshotBatchView())
+        case .reimbursements: return AnyView(ReimbursementsView())
+        case .recurring: return AnyView(EmptyView())
+        case .upcoming: return AnyView(UpcomingView(initialMonth: month))
+        case .prices: return AnyView(PriceTrackerView())
+        case .parking: return AnyView(ParkingView())
+        case .carCosts: return AnyView(CarCostsView())
+        case .fuel: return AnyView(FuelSubsidyView())
+        case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
+        case .yearReview: return AnyView(YearReviewView(month: month))
+        case .chargeWatch: return AnyView(ChargeWatchView())
+        case .duplicates: return AnyView(DuplicateReviewView())
+        case .savings: return AnyView(SavingsGoalsView())
+        case .challenges: return AnyView(ChallengesView())
+        case .debts: return AnyView(DebtPlannerView())
+        case .budgetSavings: return AnyView(BudgetSavingsView(initialMonth: month, hidden: hideAmounts))
+        case .health: return AnyView(MoneyHealthView())
+        case .netWorth: return AnyView(NetWorthView())
+        case .forecast: return AnyView(CashForecastView())
+        case .market: return AnyView(InvestmentWatchView())
+        case .taxRelief: return AnyView(TaxReliefView())
+        case .warranties: return AnyView(WarrantiesView())
         }
     }
 }

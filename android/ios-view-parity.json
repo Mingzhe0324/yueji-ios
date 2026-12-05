@@ -1256,7 +1256,7 @@
       "evidence": []
     },
     {
-      "id": "MoneyReview.swift:MoneyWatchSection",
+      "id": "MoneyReview.swift:MoneyWatchRows",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1278,6 +1278,13 @@
     },
     {
       "id": "MoneyReview.swift:MonthlyReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:ToolTile",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

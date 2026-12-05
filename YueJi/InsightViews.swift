@@ -648,15 +648,17 @@ private struct YearMonthsChart: View {
 
 // MARK: - Unusual spending
 
-/// The Overview's "Worth a look" card: what is different about the month's spending
-/// compared with the months before it, at most a few lines. Hidden when there is nothing
-/// unusual. Each line opens its category or purchase; swiping hides it for the month.
+/// The Overview's "Needs attention" card: what is different about the month's spending
+/// compared with the months before it, then last month's review, the BUDI95 quota and charges
+/// worth a look. Hidden when there is nothing. Each spending line opens its category or
+/// purchase; swiping hides it for the month.
 struct UnusualSpendingSection: View {
     @Environment(\.locale) private var uiLocale
     @AppStorage(SpendingAlerts.dismissedKey) private var dismissed = ""
     let alerts: [SpendingAlert]
     let month: Date
     var hidden = false
+    var watch: MoneyWatchItems? = nil
 
     private var key: String { monthKey(month) }
     private var visible: [SpendingAlert] {
@@ -666,7 +668,8 @@ struct UnusualSpendingSection: View {
 
     var body: some View {
         let _ = uiLocale.identifier
-        if !visible.isEmpty {
+        let extra: MoneyWatchItems? = (watch?.isEmpty ?? true) ? nil : watch
+        if !visible.isEmpty || extra != nil {
             Section {
                 ForEach(visible) { alert in
                     row(alert)
@@ -679,12 +682,15 @@ struct UnusualSpendingSection: View {
                         }
                         .accessibilityAction(named: Text(tr("本月不再显示", "Hide for this month", "Sembunyikan bulan ini"))) { hide(alert) }
                 }
+                if let extra { MoneyWatchRows(items: extra) }
             } header: {
-                DashboardSectionHeader(title: tr("值得留意", "Worth a look", "Perlu perhatian"))
+                DashboardSectionHeader(title: tr("需要留意", "Needs attention", "Perlu perhatian"))
             } footer: {
-                Text(tr("与前 3 个月同期相比；不含旅行账本。左滑可隐藏。",
-                        "Compared with the same days of the last 3 months; travel books aren't included. Swipe to hide.",
-                        "Berbanding hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Leret untuk sembunyi."))
+                if !visible.isEmpty {
+                    Text(tr("消费提醒与前 3 个月同期相比；不含旅行账本。左滑可隐藏。",
+                            "Spending is compared with the same days of the last 3 months; travel books aren't included. Swipe to hide.",
+                            "Belanja dibandingkan dengan hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Leret untuk sembunyi."))
+                }
             }
         }
     }

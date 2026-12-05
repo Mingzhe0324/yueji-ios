@@ -5,19 +5,139 @@ private func toolsAlert(_ error: Binding<String?>) -> Binding<Bool> {
     Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
 }
 
-// MARK: - At a glance
+// MARK: - The tools hub
 
-/// Where a glance tile leads.
-enum GlanceDestination: String, Hashable, Identifiable {
-    case health, challenges, fuel, car
+/// Every tool in More tools, each with one home group.
+enum ToolRoute: String, Hashable, Identifiable {
+    case receipt, screenshot, reimbursements, recurring, upcoming, prices
+    case parking, carCosts, fuel
+    case monthlyReview, yearReview, chargeWatch, duplicates
+    case savings, challenges, debts, budgetSavings
+    case health, netWorth, forecast, market
+    case taxRelief, warranties
     var id: String { rawValue }
+
+    static var groups: [ToolGroup] {
+        [
+            ToolGroup(id: "spending", title: tr("记账", "Spending", "Perbelanjaan"), routes: [.receipt, .screenshot, .reimbursements, .recurring, .upcoming, .prices]),
+            ToolGroup(id: "car", title: tr("用车", "Car", "Kereta"), routes: [.parking, .carCosts, .fuel]),
+            ToolGroup(id: "review", title: tr("回顾", "Review", "Semak"), routes: [.monthlyReview, .yearReview, .chargeWatch, .duplicates]),
+            ToolGroup(id: "goals", title: tr("目标", "Goals", "Matlamat"), routes: [.savings, .challenges, .debts, .budgetSavings]),
+            ToolGroup(id: "money", title: tr("财务", "Money", "Kewangan"), routes: [.health, .netWorth, .forecast, .market]),
+            ToolGroup(id: "tax", title: tr("税务与凭证", "Tax & records", "Cukai & rekod"), routes: [.taxRelief, .warranties]),
+        ]
+    }
+    var title: String {
+        switch self {
+        case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
+        case .screenshot: return tr("导入截图", "Import screenshot", "Import skrin")
+        case .reimbursements: return tr("报销", "Reimbursements", "Tuntutan")
+        case .recurring: return tr("固定消费", "Recurring bills", "Bil berulang")
+        case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
+        case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")
+        case .parking: return tr("停车助手", "Parking", "Parkir")
+        case .carCosts: return tr("用车花费", "Car costs", "Kos kereta")
+        case .fuel: return tr("油价补贴", "BUDI95 fuel", "Minyak BUDI95")
+        case .monthlyReview: return tr("月度回顾", "Monthly review", "Ulasan bulanan")
+        case .yearReview: return tr("年度回顾", "Year in review", "Ulasan tahunan")
+        case .chargeWatch: return tr("扣款检查", "Charge watch", "Pemantauan caj")
+        case .duplicates: return tr("重复账目", "Duplicates", "Pendua")
+        case .savings: return tr("储蓄目标", "Savings goals", "Matlamat simpanan")
+        case .challenges: return tr("省钱挑战", "Challenges", "Cabaran")
+        case .debts: return tr("还债计划", "Debt payoff", "Bayar hutang")
+        case .budgetSavings: return tr("预算结余", "Budget savings", "Baki bajet")
+        case .health: return tr("财务健康", "Money health", "Kesihatan kewangan")
+        case .netWorth: return tr("净资产", "Net worth", "Nilai bersih")
+        case .forecast: return tr("月底预测", "Month-end forecast", "Ramalan bulan")
+        case .market: return tr("投资观察", "Market watch", "Pantau pasaran")
+        case .taxRelief: return tr("扣税整理", "Tax relief", "Pelepasan cukai")
+        case .warranties: return tr("保修追踪", "Warranties", "Waranti")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .receipt: return "doc.viewfinder"
+        case .screenshot: return "photo.badge.plus"
+        case .reimbursements: return "doc.text.fill"
+        case .recurring: return "arrow.triangle.2.circlepath"
+        case .upcoming: return "calendar"
+        case .prices: return "cart.fill"
+        case .parking: return "parkingsign.circle.fill"
+        case .carCosts: return "car.fill"
+        case .fuel: return "fuelpump.fill"
+        case .monthlyReview: return "doc.text.magnifyingglass"
+        case .yearReview: return "calendar.badge.clock"
+        case .chargeWatch: return "exclamationmark.shield.fill"
+        case .duplicates: return "doc.on.doc.fill"
+        case .savings: return "target"
+        case .challenges: return "flame.fill"
+        case .debts: return "creditcard.fill"
+        case .budgetSavings: return "chart.bar.xaxis"
+        case .health: return "heart.text.square.fill"
+        case .netWorth: return "scalemass.fill"
+        case .forecast: return "chart.line.downtrend.xyaxis"
+        case .market: return "chart.line.uptrend.xyaxis"
+        case .taxRelief: return "percent"
+        case .warranties: return "checkmark.shield.fill"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .receipt, .screenshot: return IslandPalette.lagoon
+        case .reimbursements: return IslandPalette.lavender
+        case .recurring, .monthlyReview, .carCosts, .forecast: return IslandPalette.sky
+        case .upcoming, .fuel, .challenges: return IslandPalette.pumpkin
+        case .prices, .netWorth, .budgetSavings: return IslandPalette.leaf
+        case .parking, .taxRelief: return IslandPalette.mint
+        case .yearReview, .warranties: return IslandPalette.lavender
+        case .chargeWatch, .debts, .health: return IslandPalette.coral
+        case .duplicates, .savings: return IslandPalette.berry
+        case .market: return IslandPalette.lagoon
+        }
+    }
+    /// Identifiers kept from the earlier list so tests and guides still find them.
+    var identifier: String {
+        switch self {
+        case .fuel: return "tools.fuelSubsidy"
+        case .prices: return "tools.priceTracker"
+        case .debts: return "tools.debtPayoff"
+        case .health: return "tools.moneyHealth"
+        default: return "tools." + rawValue
+        }
+    }
+}
+
+/// One group of tools in the hub.
+struct ToolGroup: Identifiable {
+    let id: String
+    let title: String
+    let routes: [ToolRoute]
+}
+
+/// A tool in the hub grid: its icon over its name.
+struct ToolTile: View {
+    let route: ToolRoute
+    var body: some View {
+        VStack(spacing: 8) {
+            IslandIconTile(symbol: route.symbol, color: route.color, size: 46, filled: true)
+            Text(route.title)
+                .font(.caption)
+                .foregroundStyle(.primary)
+                .multilineTextAlignment(.center)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+    }
 }
 
 /// Four live tiles at the top of More tools: money health, the no-spend streak, BUDI95 litres left and this month's
 /// car costs. Each opens its tool.
 struct ToolsGlance: View {
     @EnvironmentObject private var model: LedgerModel
-    let open: (GlanceDestination) -> Void
+    let open: (ToolRoute) -> Void
     var body: some View {
         let health: Int? = model.ledger.moneyHealth().score
         let streak: Int = SpendingChallenges.streak(model.ledger).current
@@ -35,7 +155,7 @@ struct ToolsGlance: View {
             Button { open(.fuel) } label: {
                 GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuel.left), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"))
             }
-            Button { open(.car) } label: {
+            Button { open(.carCosts) } label: {
                 GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"))
             }
         }

@@ -360,44 +360,45 @@ enum MonthlyReviewReminder {
 
 // MARK: - Screens
 
-/// The Overview's review and charge-check card: last month's review during the first week, and charges worth a look.
-/// Absent when there is neither.
-struct MoneyWatchSection: View {
-    @Environment(\.locale) private var uiLocale
-    @EnvironmentObject private var model: LedgerModel
-    @AppStorage(ChargeWatch.dismissedKey) private var dismissedText = ""
+/// What the Overview's "Needs attention" card adds to unusual spending: last month's review during the first week,
+/// BUDI95 once 80% of the quota is used, and charges worth a look.
+struct MoneyWatchItems: Equatable {
+    let reviewMonth: Date?
+    let fuelPercent: Int?
+    let findings: Int
+    var isEmpty: Bool { reviewMonth == nil && fuelPercent == nil && findings == 0 }
+    init(ledger: Ledger, dismissed: Set<String>, now: Date = Date()) {
+        let lastMonth: Date = MonthlyReviewReminder.previousMonth(now: now)
+        let lastKey: String = monthKey(lastMonth)
+        let firstWeek: Bool = Calendar.current.component(.day, from: now) <= 7
+        reviewMonth = firstWeek && ledger.expenses.contains(where: { monthKey($0.date) == lastKey }) ? lastMonth : nil
+        let fuel: FuelQuotaMonth = FuelSubsidy.month(ledger, month: now, now: now)
+        fuelPercent = fuel.share >= 0.8 ? Int((min(fuel.share, 9.99) * 100).rounded()) : nil
+        findings = ChargeWatch.findings(ledger, now: now, dismissed: dismissed, includePriceRises: false).count
+    }
+}
+
+/// The rows for `MoneyWatchItems`, shown inside the Overview's "Needs attention" card.
+struct MoneyWatchRows: View {
+    let items: MoneyWatchItems
     var body: some View {
-        let _ = uiLocale.identifier
-        let now = Date()
-        let lastMonth = MonthlyReviewReminder.previousMonth(now: now)
-        let showsReview = Calendar.current.component(.day, from: now) <= 7
-            && model.ledger.expenses.contains { monthKey($0.date) == monthKey(lastMonth) }
-        let findings = ChargeWatch.findings(model.ledger, now: now, dismissed: ChargeWatch.parse(dismissedText), includePriceRises: false)
-        let fuel: FuelQuotaMonth = FuelSubsidy.month(model.ledger, month: now, now: now)
-        let fuelWarning: Bool = fuel.share >= 0.8
-        if showsReview || !findings.isEmpty || fuelWarning {
-            Section {
-                if showsReview {
-                    let name = lastMonth.formatted(.dateTime.month(.wide))
-                    NavigationLink { MonthlyReviewView(month: lastMonth) } label: {
-                        IslandRowLabel(title: tr("\(name)回顾", LocalizedPhrase("\(name) review"), "Ulasan \(name)"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky)
-                    }
-                }
-                if fuelWarning {
-                    let percent: Int = Int((min(fuel.share, 9.99) * 100).rounded())
-                    NavigationLink { FuelSubsidyView() } label: {
-                        IslandRowLabel(title: tr("BUDI95 配额已用 \(percent)%", LocalizedPhrase("BUDI95 quota \(percent)% used"), "Kuota BUDI95 \(percent)% digunakan"),
-                                       symbol: "fuelpump.fill", color: IslandPalette.pumpkin)
-                    }
-                }
-                if !findings.isEmpty {
-                    NavigationLink { ChargeWatchView() } label: {
-                        IslandRowLabel(title: tr("有 \(findings.count) 笔扣款值得检查", LocalizedPhrase("\(findings.count) charges worth checking"), "\(findings.count) caj perlu disemak"),
-                                       symbol: "exclamationmark.shield.fill", color: IslandPalette.coral)
-                    }
-                }
-            } header: {
-                DashboardSectionHeader(title: tr("回顾与检查", "Review & check", "Ulasan & semakan"))
+        if let month = items.reviewMonth {
+            let name: String = month.formatted(.dateTime.month(.wide))
+            NavigationLink { MonthlyReviewView(month: month) } label: {
+                IslandRowLabel(title: tr("\(name)回顾", LocalizedPhrase("\(name) review"), "Ulasan \(name)"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky)
+            }
+        }
+        if let percent = items.fuelPercent {
+            NavigationLink { FuelSubsidyView() } label: {
+                IslandRowLabel(title: tr("BUDI95 配额已用 \(percent)%", LocalizedPhrase("BUDI95 quota \(percent)% used"), "Kuota BUDI95 \(percent)% digunakan"),
+                               symbol: "fuelpump.fill", color: IslandPalette.pumpkin)
+            }
+        }
+        if items.findings > 0 {
+            let count: Int = items.findings
+            NavigationLink { ChargeWatchView() } label: {
+                IslandRowLabel(title: tr("有 \(count) 笔扣款值得检查", LocalizedPhrase("\(count) charges worth checking"), "\(count) caj perlu disemak"),
+                               symbol: "exclamationmark.shield.fill", color: IslandPalette.coral)
             }
         }
     }
