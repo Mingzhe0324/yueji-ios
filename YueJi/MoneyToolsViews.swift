@@ -538,14 +538,29 @@ struct PriceTrackerView: View {
         let rising: [TrackedItem] = shown.filter { $0.change >= PriceTracker.riseThreshold }
         let others: [TrackedItem] = shown.filter { $0.change < PriceTracker.riseThreshold }
         List {
-            if all.isEmpty {
-                IslandEmptyState(title: tr("还没有可追踪的价格", "No prices to follow yet", "Belum ada harga untuk dijejak"),
-                                 message: tr("扫描收据只记下价格，不算你的消费。同一样东西出现第二次后，就能在这里看到价格变化。按商品记账的付款也会算进来。", "Scan receipts for their prices only; they aren't counted as your spending. Once an item shows up a second time, its price history appears here. Payments recorded with items count too.", "Imbas resit untuk harganya sahaja; ia tidak dikira sebagai perbelanjaan anda. Selepas item muncul kali kedua, sejarah harganya dipaparkan di sini. Bayaran yang direkod dengan item turut dikira."),
-                                 mood: .sleepy) {
-                    Button { scanning = true } label: { Label(tr("只记价格扫描", "Scan for prices only", "Imbas untuk harga sahaja"), systemImage: "doc.text.viewfinder") }
-                        .buttonStyle(.borderedProminent)
+            if query.isEmpty {
+                Section {
+                    Button { scanning = true } label: { PriceScanRow() }
+                        .buttonStyle(.plain)
+                        .accessibilityIdentifier("prices.scan")
                 }
-                .listRowBackground(Color.clear)
+            }
+            if all.isEmpty {
+                Section {
+                    PriceStep(symbol: "doc.text.viewfinder",
+                              title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
+                              detail: tr("任何收据都可以，包括朋友付的。", "Any receipt, including ones a friend paid.", "Mana-mana resit, termasuk yang dibayar rakan."))
+                    PriceStep(symbol: "arrow.triangle.2.circlepath",
+                              title: tr("再次买到", "Buy it again", "Beli lagi"),
+                              detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
+                    PriceStep(symbol: "chart.line.uptrend.xyaxis",
+                              title: tr("看价格变化", "See the change", "Lihat perubahan"),
+                              detail: tr("变贵的商品会排在最上面。", "Items getting dearer move to the top.", "Item yang semakin mahal dipaparkan di atas."))
+                } header: {
+                    Text(tr("怎么用", "How it works", "Cara ia berfungsi"))
+                } footer: {
+                    Text(tr("按商品记账的付款也会算进来。", "Payments recorded with items count too.", "Bayaran yang direkod dengan item turut dikira."))
+                }
             }
             if !rising.isEmpty {
                 Section {
@@ -587,13 +602,54 @@ struct PriceTrackerView: View {
         .searchable(text: $search, prompt: tr("搜索商品", "Search items", "Cari item"))
         .yuejiListSurface()
         .navigationTitle(tr("物价追踪", "Price tracker", "Penjejak harga"))
-        .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button { scanning = true } label: { Label(tr("只记价格扫描", "Scan for prices only", "Imbas untuk harga sahaja"), systemImage: "doc.text.viewfinder") }
-                    .accessibilityIdentifier("prices.scan")
+        .sheet(isPresented: $scanning) { PriceScanView() }
+    }
+}
+
+/// The way into price-only scanning, in the same row style as the app's other tool rows.
+private struct PriceScanRow: View {
+    var body: some View {
+        HStack(spacing: 14) {
+            IslandIconTile(symbol: "doc.text.viewfinder", color: IslandPalette.leaf, size: 36, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(tr("扫描收据记价格", "Scan a receipt for prices", "Imbas resit untuk harga"))
+                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(tr("别人付的也可以，不会算成你的消费", "Even if someone else paid. Never counted as your spending.", "Walaupun orang lain bayar. Tidak dikira sebagai perbelanjaan anda."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Image(systemName: "chevron.right")
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.tertiary)
+                .accessibilityHidden(true)
+        }
+        .padding(.vertical, 4)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
+    }
+}
+
+/// One step of how the price tracker works, shown until there are prices to follow.
+private struct PriceStep: View {
+    let symbol: String
+    let title: String
+    let detail: String
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(IslandPalette.leaf)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .sheet(isPresented: $scanning) { PriceScanView() }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
     }
 }
 

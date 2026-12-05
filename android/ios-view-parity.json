@@ -1396,6 +1396,20 @@
       "evidence": []
     },
     {
+      "id": "MoneyToolsViews.swift:PriceScanRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:PriceStep",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoneyToolsViews.swift:PriceCheckRow",
       "android": [],
       "behavior": "unreviewed",
