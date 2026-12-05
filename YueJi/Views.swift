@@ -85,6 +85,7 @@ struct AmbientGlowBackdrop: View {
     @Environment(\.ambientActive) private var active
     @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage("playfulAnimations") private var animateChanges = true
+    @AppStorage(Festival.settingKey) private var festivals = true
     var body: some View {
         Group {
             if daylight && active && phase == .active && !reduceTransparency && contrast != .increased {
@@ -98,18 +99,26 @@ struct AmbientGlowBackdrop: View {
         let rgb = DaylightPalette.rgb(hour: hour, tab: tab, layer: layer)
         return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
     }
+    /// A glow's colour: the festival's during one, otherwise the time of day's (or the fixed trio when that's off).
+    private func glowColor(_ layer: Int, date: Date, festive: [Color]?) -> Color {
+        if let festive, layer < festive.count { return festive[layer] }
+        if daylight { return tone(date, layer: layer) }
+        let fixed: [Color] = [Color(uiColor: .systemRed), Color(uiColor: .systemGreen), Color(uiColor: .systemYellow)]
+        return fixed[min(layer, fixed.count - 1)]
+    }
     private func surface(date: Date) -> some View {
-        IslandTheme.paper
+        let festive: [Color]? = festivals ? Festival.current(on: date)?.palette : nil
+        return IslandTheme.paper
             .overlay {
                 if !reduceTransparency && contrast != .increased {
                     GeometryReader { proxy in
                         let width = proxy.size.width, height = proxy.size.height
                         let dark = scheme == .dark
-                        glow(daylight ? tone(date, layer: 0) : Color(uiColor: .systemRed), strength: dark ? 0.42 : 0.16, diameter: width)
+                        glow(glowColor(0, date: date, festive: festive), strength: dark ? 0.42 : 0.16, diameter: width)
                             .position(x: width * 0.92, y: height * 0.06)
-                        glow(daylight ? tone(date, layer: 1) : Color(uiColor: .systemGreen), strength: dark ? 0.26 : 0.12, diameter: width * 0.9)
+                        glow(glowColor(1, date: date, festive: festive), strength: dark ? 0.26 : 0.12, diameter: width * 0.9)
                             .position(x: width * 0.02, y: height * 0.34)
-                        glow(daylight ? tone(date, layer: 2) : Color(uiColor: .systemYellow), strength: dark ? 0.24 : 0.14, diameter: width * 0.9)
+                        glow(glowColor(2, date: date, festive: festive), strength: dark ? 0.24 : 0.14, diameter: width * 0.9)
                             .position(x: width, y: height * 0.7)
                     }
                 }

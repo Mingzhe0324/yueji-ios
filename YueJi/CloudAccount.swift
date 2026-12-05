@@ -826,7 +826,11 @@ private struct OverviewProfileGreeting: View {
         _nickname = AppStorage(wrappedValue: "", "accountProfile.name." + accountID)
     }
 
+    @AppStorage(Festival.settingKey) private var festivals = true
+
     private func greeting(at date: Date) -> String {
+        // During a festival the Overview greets with it.
+        if festivals, let festival = Festival.current(on: date) { return festival.emoji + " " + festival.greeting }
         switch Calendar.current.component(.hour, from: date) {
         case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
         case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")

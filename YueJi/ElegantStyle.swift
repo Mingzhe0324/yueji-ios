@@ -892,3 +892,131 @@ struct ChartReadout: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Festival themes
+
+/// Malaysia's main festivals. During each one the app's soft background glows take on its colours and the Overview
+/// greets with it; Settings can turn this off. Dates come from the Chinese and Islamic calendars on the iPhone and a
+/// table for Deepavali, so every year matches by itself.
+enum Festival: String, CaseIterable, Identifiable {
+    case chineseNewYear, hariRaya, deepavali, christmas, merdeka, malaysiaDay, midAutumn
+    var id: String { rawValue }
+    static let settingKey = "festivalThemes"
+    static let zone: TimeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
+    private static var gregorian: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = zone
+        return calendar
+    }
+    /// Deepavali follows the Hindu calendar, which iOS doesn't have: the gazetted and announced dates.
+    private static let deepavaliDates: [Int: (month: Int, day: Int)] = [
+        2025: (month: 10, day: 20), 2026: (month: 11, day: 8), 2027: (month: 10, day: 28),
+        2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
+    ]
+    /// Days before and after the festival's day that it shows.
+    var window: (before: Int, after: Int) {
+        switch self {
+        case .chineseNewYear: return (before: 10, after: 15)
+        case .hariRaya: return (before: 5, after: 14)
+        case .deepavali: return (before: 5, after: 3)
+        case .christmas: return (before: 7, after: 1)
+        case .merdeka: return (before: 6, after: 1)
+        case .malaysiaDay: return (before: 3, after: 0)
+        case .midAutumn: return (before: 5, after: 1)
+        }
+    }
+    /// The festival's day in a Gregorian year, in Malaysian time.
+    func day(in year: Int) -> Date? {
+        let calendar: Calendar = Festival.gregorian
+        switch self {
+        case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
+        case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
+        case .malaysiaDay: return calendar.date(from: DateComponents(year: year, month: 9, day: 16))
+        case .deepavali:
+            guard let date = Festival.deepavaliDates[year] else { return nil }
+            return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day))
+        case .chineseNewYear:
+            return Festival.search(year: year, startMonth: 1, startDay: 15, days: 45, in: .chinese, month: 1, day: 1)
+        case .midAutumn:
+            return Festival.search(year: year, startMonth: 8, startDay: 25, days: 50, in: .chinese, month: 8, day: 15)
+        case .hariRaya:
+            return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 10, day: 1)
+        }
+    }
+    /// The first day from a start date that falls on a month and day of another calendar.
+    private static func search(year: Int, startMonth: Int, startDay: Int, days: Int, in identifier: Calendar.Identifier, month: Int, day: Int) -> Date? {
+        let calendar: Calendar = gregorian
+        var other = Calendar(identifier: identifier)
+        other.timeZone = zone
+        guard var date = calendar.date(from: DateComponents(year: year, month: startMonth, day: startDay)) else { return nil }
+        for _ in 0..<days {
+            let parts: DateComponents = other.dateComponents([.month, .day], from: date)
+            if parts.month == month && parts.day == day { return date }
+            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
+            date = next
+        }
+        return nil
+    }
+    private static var cached: (day: Date, festival: Festival?)?
+    /// The festival showing on a date, if any: the one whose day is nearest. Worked out once a day.
+    static func current(on date: Date = Date()) -> Festival? {
+        let calendar: Calendar = gregorian
+        let today: Date = calendar.startOfDay(for: date)
+        if let cached, cached.day == today { return cached.festival }
+        let year: Int = calendar.component(.year, from: today)
+        var best: Festival?
+        var nearest: Int = Int.max
+        for festival in allCases {
+            for candidate in [year - 1, year, year + 1] {
+                guard let day = festival.day(in: candidate) else { continue }
+                let offset: Int = calendar.dateComponents([.day], from: day, to: today).day ?? Int.max
+                let window = festival.window
+                guard offset >= -window.before && offset <= window.after else { continue }
+                if abs(offset) < nearest {
+                    nearest = abs(offset)
+                    best = festival
+                }
+            }
+        }
+        cached = (day: today, festival: best)
+        return best
+    }
+    var emoji: String {
+        switch self {
+        case .chineseNewYear: return "🏮"
+        case .hariRaya: return "🌙"
+        case .deepavali: return "🪔"
+        case .christmas: return "🎄"
+        case .merdeka, .malaysiaDay: return "🇲🇾"
+        case .midAutumn: return "🥮"
+        }
+    }
+    var greeting: String {
+        switch self {
+        case .chineseNewYear: return tr("新年快乐，恭喜发财", "Gong Xi Fa Cai", "Gong Xi Fa Cai")
+        case .hariRaya: return tr("开斋节快乐", "Selamat Hari Raya", "Selamat Hari Raya Aidilfitri")
+        case .deepavali: return tr("屠妖节快乐", "Happy Deepavali", "Selamat Hari Deepavali")
+        case .christmas: return tr("圣诞快乐", "Merry Christmas", "Selamat Hari Krismas")
+        case .merdeka: return tr("国庆日快乐", "Selamat Hari Merdeka", "Selamat Hari Merdeka")
+        case .malaysiaDay: return tr("马来西亚日快乐", "Happy Malaysia Day", "Selamat Hari Malaysia")
+        case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
+        }
+    }
+    /// The three soft colours the background glows take on.
+    var palette: [Color] {
+        switch self {
+        case .chineseNewYear:
+            return [Color(red: 0.86, green: 0.13, blue: 0.15), Color(red: 0.96, green: 0.73, blue: 0.20), Color(red: 0.93, green: 0.38, blue: 0.18)]
+        case .hariRaya:
+            return [Color(red: 0.13, green: 0.55, blue: 0.33), Color(red: 0.92, green: 0.74, blue: 0.25), Color(red: 0.20, green: 0.62, blue: 0.55)]
+        case .deepavali:
+            return [Color(red: 0.98, green: 0.55, blue: 0.13), Color(red: 0.85, green: 0.20, blue: 0.55), Color(red: 0.47, green: 0.25, blue: 0.75)]
+        case .christmas:
+            return [Color(red: 0.80, green: 0.15, blue: 0.18), Color(red: 0.12, green: 0.50, blue: 0.30), Color(red: 0.93, green: 0.75, blue: 0.30)]
+        case .merdeka, .malaysiaDay:
+            return [Color(red: 0.85, green: 0.12, blue: 0.15), Color(red: 0.05, green: 0.20, blue: 0.60), Color(red: 0.98, green: 0.82, blue: 0.10)]
+        case .midAutumn:
+            return [Color(red: 0.95, green: 0.62, blue: 0.20), Color(red: 0.25, green: 0.25, blue: 0.60), Color(red: 0.98, green: 0.85, blue: 0.55)]
+        }
+    }
+}

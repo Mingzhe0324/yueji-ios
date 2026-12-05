@@ -1128,6 +1128,24 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(NearbyBasketSection.codes(["Eggs", "Milo"], linked: ["Milo": 200], items: items), [100, 200])
     }
 
+    func testFestivalThemesFollowEachYearsCalendar() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Festival.zone
+        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
+        XCTAssertEqual(Festival.chineseNewYear.day(in: 2026), date(2026, 2, 17), "Year of the Horse")
+        XCTAssertEqual(Festival.chineseNewYear.day(in: 2027), date(2027, 2, 6))
+        XCTAssertEqual(Festival.midAutumn.day(in: 2026), date(2026, 9, 25))
+        XCTAssertEqual(Festival.deepavali.day(in: 2026), date(2026, 11, 8))
+        let raya = try XCTUnwrap(Festival.hariRaya.day(in: 2026))
+        XCTAssertLessThanOrEqual(abs(raya.timeIntervalSince(date(2026, 3, 20))), 86_400, "Within a day of the announced date")
+        XCTAssertEqual(Festival.current(on: date(2026, 2, 20)), .chineseNewYear)
+        XCTAssertEqual(Festival.current(on: date(2026, 12, 24)), .christmas)
+        XCTAssertEqual(Festival.current(on: date(2026, 8, 30)), .merdeka)
+        XCTAssertEqual(Festival.current(on: date(2026, 11, 6)), .deepavali)
+        XCTAssertNil(Festival.current(on: date(2026, 6, 15)), "No festival in mid-June 2026")
+        XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
+    }
+
     func testForeignPricesAreFollowedInRinggit() {
         let drafts: [PriceDraft] = [PriceDraft(name: "Bread", price: "4.20"), PriceDraft(name: "Onigiri", price: "150.00"), PriceDraft(name: "Blank", price: "")]
         XCTAssertEqual(PriceDraft.inRinggit(Array(drafts.prefix(1)), rate: Decimal(string: "3.30")!).first?.price, "13.86", "S$4.20 at 3.30")
