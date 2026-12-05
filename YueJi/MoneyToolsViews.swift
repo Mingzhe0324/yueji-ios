@@ -529,11 +529,16 @@ struct PriceTrackerView: View {
     @State private var filter: PriceFilter = .all
     @State private var sort: PriceSort = .rise
     @State private var shop: String?
+    @AppStorage(PriceAlerts.seenKey) private var seenAlerts = ""
+    @AppStorage(MarketPrices.stateKey) private var marketState = ""
+    @State private var market: [Int: Int] = [:]
     /// Every item seen on a receipt, once or more; worked out once per ledger change.
-    private var everything: [TrackedItem] {
-        DerivedCache.shared.value("prices.all|" + (model.isPreview ? "preview" : ""), revision: model.ledgerRevision) {
-            PriceTracker.items(model.ledger, minimumDays: 1)
-        }
+    private var everything: [TrackedItem] { PriceItemsCache.all(model) }
+    private var shoppingSubtitle: String {
+        var waiting = 0
+        for item in model.ledger.shoppingList where !item.done { waiting += 1 }
+        if waiting == 0 { return tr("按最便宜的店安排要买的东西", "Plan what to buy at the cheapest shop", "Rancang barang di kedai termurah") }
+        return tr("还有 \(waiting) 样要买", LocalizedPhrase("\(waiting) left to buy"), "\(waiting) lagi untuk dibeli")
     }
     private var checksByDate: [PriceCheck] {
         model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
@@ -547,12 +552,45 @@ struct PriceTrackerView: View {
         let shown: [TrackedItem] = PriceTracker.filter(all, query: search, filter: active, shop: shop, sort: sort)
         let searching: Bool = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
         let checks: [PriceCheck] = checksByDate
+        let alerts: [PriceAlert] = PriceAlerts.make(all, market: market, links: MarketPrices.allLinks(), seen: PriceAlerts.parse(seenAlerts))
         List {
             if !searching {
                 Section {
                     Button { scanning = true } label: { PriceScanRow() }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("prices.scan")
+                    NavigationLink { MarketPricesView() } label: {
+                        PriceToolLabel(symbol: "building.columns.fill", color: IslandPalette.sky,
+                                       title: tr("官方市场价格", "Official market prices", "Harga pasaran rasmi"),
+                                       subtitle: tr("全国 800 样日用品的一般价格", "Typical prices of 800 everyday items nationwide", "Harga biasa 800 barangan harian seluruh negara"))
+                    }
+                    NavigationLink { ShoppingListView() } label: {
+                        PriceToolLabel(symbol: "checklist", color: IslandPalette.mint,
+                                       title: tr("购物清单", "Shopping list", "Senarai beli-belah"),
+                                       subtitle: shoppingSubtitle)
+                    }
+                    .accessibilityIdentifier("prices.shoppingList")
+                }
+                if !alerts.isEmpty {
+                    Section {
+                        ForEach(alerts.prefix(3)) { alert in
+                            NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
+                                .swipeActions {
+                                    Button {
+                                        withAnimation { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
+                                    } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
+                                        .tint(.gray)
+                                }
+                        }
+                        if alerts.count > 3 {
+                            NavigationLink { PriceAlertsView() } label: {
+                                Text(tr("全部价格提醒（\(alerts.count)）", LocalizedPhrase("All price alerts (\(alerts.count))"), "Semua amaran harga (\(alerts.count))"))
+                            }
+                        }
+                    } header: {
+                        Text(tr("价格提醒", "Price alerts", "Amaran harga"))
+                    }
+                    .transition(.opacity)
                 }
                 if summary.tracked > 0 {
                     Section {
@@ -633,6 +671,7 @@ struct PriceTrackerView: View {
             }
         }
         .sheet(isPresented: $scanning) { PriceScanView() }
+        .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
     }
     static func counts(_ items: [TrackedItem]) -> [PriceFilter: Int] {
         var result: [PriceFilter: Int] = [:]
@@ -1173,13 +1212,23 @@ struct PriceScanView: View {
     private func save() {
         let check = PriceCheck(shop: shop.trimmingCharacters(in: .whitespacesAndNewlines), date: date, items: ready)
         do { try check.validate() } catch { self.error = error.localizedDescription; return }
+        let dearer: [String] = PriceAlerts.dearer(in: check, comparedWith: model.ledger)
         model.perform(key: "price-check", postRecurring: false, action: { ledger in
             try ledger.savePriceCheck(check)
         }, completion: { _ in
             if let receiptImage { PriceReceiptPhotos.saveImage(receiptImage, for: check.id) }
-            model.showSaved()
+            model.showSaved(message: Self.savedMessage(dearer))
             dismiss()
         }, failure: { self.error = $0.localizedDescription })
+    }
+    /// "Saved", or which items cost more than last time.
+    static func savedMessage(_ dearer: [String]) -> String {
+        let count: Int = dearer.count
+        if count == 0 { return tr("已保存", "Saved", "Disimpan") }
+        if count == 1, let name = dearer.first {
+            return tr("已保存 · \(name) 比上次贵", LocalizedPhrase("Saved · \(name) is dearer than last time"), "Disimpan · \(name) lebih mahal daripada sebelum ini")
+        }
+        return tr("已保存 · \(count) 样比上次贵", LocalizedPhrase("Saved · \(count) items dearer than last time"), "Disimpan · \(count) item lebih mahal daripada sebelum ini")
     }
 }
 
@@ -1233,6 +1282,8 @@ private struct PriceItemRow: View {
 
 struct PriceItemView: View {
     let item: TrackedItem
+    @State private var marketCode: Int?
+    @State private var linking = false
     /// Whether the price went up or down since the first purchase, in words.
     private var verdict: String {
         let percent: Int = abs(Int((item.change * 100).rounded()))
@@ -1270,6 +1321,24 @@ struct PriceItemView: View {
                 }
             } header: {
                 Text(tr("价格分析", "Price analysis", "Analisis harga"))
+            }
+            Section {
+                if let code = marketCode {
+                    MarketComparison(code: code, paid: item.latest)
+                    Button(tr("换一个对比商品", "Compare with another item", "Banding dengan item lain")) { linking = true }
+                    Button(tr("取消对比", "Stop comparing", "Berhenti membanding"), role: .destructive) {
+                        MarketPrices.setLink(nil, for: item.key)
+                        marketCode = nil
+                    }
+                } else {
+                    Button { linking = true } label: {
+                        Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
+                    }
+                }
+            } header: {
+                Text(tr("市场价格", "Market price", "Harga pasaran"))
+            } footer: {
+                Text(tr("来源：KPDN PriceCatcher（data.gov.my），各商店价格的中位数。", "Source: KPDN PriceCatcher (data.gov.my), the median across shops.", "Sumber: KPDN PriceCatcher (data.gov.my), median merentas kedai."))
             }
             if !item.seenOnce {
                 Section {
@@ -1311,6 +1380,270 @@ struct PriceItemView: View {
         }
         .yuejiListSurface()
         .navigationTitle(item.name)
+        .onAppear { marketCode = MarketPrices.link(for: item.key) }
+        .sheet(isPresented: $linking) {
+            MarketLinkPicker(itemName: item.name) { code in
+                MarketPrices.setLink(code, for: item.key)
+                marketCode = code
+            }
+        }
+    }
+}
+
+/// A tool row label for NavigationLinks (the list adds the chevron).
+private struct PriceToolLabel: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let subtitle: String
+    var body: some View {
+        HStack(spacing: 14) {
+            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension MarketItem {
+    /// "AYAM BERSIH - STANDARD" as "Ayam Bersih - Standard".
+    var displayName: String { name.capitalized(with: Locale(identifier: "ms_MY")) }
+}
+
+/// A readable name for a PriceCatcher item group.
+func marketGroupTitle(_ group: String) -> String {
+    switch group {
+    case "BARANGAN SEGAR": return tr("生鲜", "Fresh food", "Barangan segar")
+    case "BARANGAN KERING": return tr("干货", "Dry goods", "Barangan kering")
+    case "BARANGAN BERBUNGKUS": return tr("包装食品", "Packaged food", "Barangan berbungkus")
+    case "MINUMAN": return tr("饮料", "Drinks", "Minuman")
+    case "SUSU DAN BARANGAN BAYI": return tr("奶类与婴儿用品", "Milk & baby", "Susu & bayi")
+    case "PRODUK KEBERSIHAN": return tr("清洁用品", "Cleaning & hygiene", "Kebersihan")
+    case "MAKANAN SIAP MASAK": return tr("熟食", "Ready-to-eat food", "Makanan siap masak")
+    case "BARANGAN KEDAI SERBANEKA": return tr("便利店商品", "Convenience store", "Kedai serbaneka")
+    default: return group.capitalized
+    }
+}
+
+/// Loads PriceCatcher data for the chosen area and keeps it for the screens below.
+@MainActor final class MarketPriceModel: ObservableObject {
+    @Published var items: [MarketItem] = []
+    @Published var snapshot: MarketSnapshot?
+    @Published var loading = false
+    @Published var failed = false
+    func load(state: String?, force: Bool = false) async {
+        loading = true
+        failed = false
+        do {
+            let list: [MarketItem] = try await MarketPriceStore.shared.items()
+            let latest: MarketSnapshot = try await MarketPriceStore.shared.snapshot(state: state, force: force)
+            items = list
+            snapshot = latest
+        } catch {
+            failed = snapshot == nil
+        }
+        loading = false
+    }
+}
+
+/// The official price of the linked item next to what the person last paid.
+private struct MarketComparison: View {
+    let code: Int
+    let paid: Int
+    @AppStorage(MarketPrices.stateKey) private var state = ""
+    @StateObject private var market = MarketPriceModel()
+    var body: some View {
+        Group {
+            if let snapshot = market.snapshot, let quote = snapshot.latest[code] {
+                let official: MarketItem? = Self.item(code, in: market.items)
+                let change: Double = MarketPrices.compare(paid: paid, market: quote.cents)
+                let percent: Int = abs(Int((change * 100).rounded()))
+                let title: String = official?.displayName ?? "#\(code)"
+                let unit: String = official?.unit ?? ""
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    HStack {
+                        Text(tr("市场价", "Market price", "Harga pasaran"))
+                        Spacer()
+                        Text(money(quote.cents) + " / " + unit).monospacedDigit()
+                    }
+                    Text(Self.verdict(change: change, percent: percent))
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Self.tint(change))
+                    Text(tr("\(quote.shops) 家商店 · \(snapshot.latestDate)", LocalizedPhrase("\(quote.shops) shops · \(snapshot.latestDate)"), "\(quote.shops) kedai · \(snapshot.latestDate)"))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+            } else if market.loading {
+                ProgressView(tr("正在读取市场价格…", "Loading market prices…", "Memuatkan harga pasaran…"))
+            } else if market.failed {
+                Button(tr("无法读取市场价格，点这里重试", "Couldn't load market prices. Tap to retry.", "Tidak dapat memuatkan harga. Ketik untuk cuba lagi.")) {
+                    Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
+                }
+            } else {
+                Text(tr("这个地区暂时没有这项的价格", "No price for this item in this area yet", "Tiada harga untuk item ini di kawasan ini lagi")).foregroundStyle(.secondary)
+            }
+        }
+        .task(id: state) { await market.load(state: state.isEmpty ? nil : state) }
+    }
+    private static func item(_ code: Int, in items: [MarketItem]) -> MarketItem? {
+        for item in items where item.code == code { return item }
+        return nil
+    }
+    private static func tint(_ change: Double) -> Color {
+        if change > 0.05 { return Color.orange }
+        if change < -0.05 { return IslandPalette.mint }
+        return Color.secondary
+    }
+    private static func verdict(change: Double, percent: Int) -> String {
+        if change > 0.05 { return tr("你付的比市场价贵 \(percent)%", LocalizedPhrase("You paid \(percent)% above the market price"), "Anda bayar \(percent)% lebih tinggi daripada harga pasaran") }
+        if change < -0.05 { return tr("你付的比市场价便宜 \(percent)%", LocalizedPhrase("You paid \(percent)% below the market price"), "Anda bayar \(percent)% lebih rendah daripada harga pasaran") }
+        return tr("和市场价差不多", "About the market price", "Lebih kurang harga pasaran")
+    }
+}
+
+/// Picks the official item to compare a receipt item with; likely matches come first.
+private struct MarketLinkPicker: View {
+    @Environment(\.dismiss) private var dismiss
+    let itemName: String
+    let choose: (Int) -> Void
+    @StateObject private var market = MarketPriceModel()
+    @State private var search = ""
+    var body: some View {
+        let query: String = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let suggested: [MarketItem] = query.isEmpty ? MarketPrices.suggestions(for: itemName, in: market.items) : []
+        let listed: [MarketItem] = query.isEmpty ? market.items : market.items.filter { $0.name.lowercased().contains(query) }
+        NavigationStack {
+            List {
+                if market.items.isEmpty {
+                    if market.failed {
+                        Button(tr("无法读取商品列表，点这里重试", "Couldn't load the item list. Tap to retry.", "Tidak dapat memuatkan senarai. Ketik untuk cuba lagi.")) {
+                            Task { await market.load(state: nil, force: true) }
+                        }
+                    } else {
+                        ProgressView(tr("正在读取官方商品…", "Loading official items…", "Memuatkan item rasmi…"))
+                    }
+                }
+                if !suggested.isEmpty {
+                    Section(tr("可能是", "Likely matches", "Padanan mungkin")) {
+                        ForEach(suggested) { item in row(item) }
+                    }
+                }
+                if !listed.isEmpty {
+                    Section(tr("全部官方商品", "All official items", "Semua item rasmi")) {
+                        ForEach(listed) { item in row(item) }
+                    }
+                }
+            }
+            .searchable(text: $search, prompt: tr("搜索（马来文名称，例如 telur、beras）", "Search (Malay names, e.g. telur, beras)", "Cari (nama Melayu, cth. telur, beras)"))
+            .navigationTitle(tr("选择对比商品", "Choose an item to compare", "Pilih item untuk dibanding")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+            .task { await market.load(state: nil) }
+        }
+    }
+    private func row(_ item: MarketItem) -> some View {
+        Button {
+            choose(item.code)
+            dismiss()
+        } label: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displayName).foregroundStyle(.primary)
+                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+/// Every PriceCatcher item with its typical price, for the whole country or one state.
+struct MarketPricesView: View {
+    @AppStorage(MarketPrices.stateKey) private var state = ""
+    @StateObject private var market = MarketPriceModel()
+    @State private var search = ""
+    @State private var group = ""
+    var body: some View {
+        let query: String = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let latest: [Int: MarketQuote] = market.snapshot?.latest ?? [:]
+        let shown: [MarketItem] = Self.matching(market.items, latest: latest, group: group, query: query)
+        List {
+            Section {
+                Picker(tr("地区", "Area", "Kawasan"), selection: $state) {
+                    Text(tr("全国", "Nationwide", "Seluruh negara")).tag("")
+                    ForEach(MarketPrices.states, id: \.self) { name in Text(name).tag(name) }
+                }
+                Picker(tr("类别", "Category", "Kategori"), selection: $group) {
+                    Text(tr("全部", "All", "Semua")).tag("")
+                    ForEach(MarketPrices.groups, id: \.self) { name in Text(marketGroupTitle(name)).tag(name) }
+                }
+                if market.loading && market.snapshot == nil {
+                    ProgressView(tr("正在读取最新价格…", "Loading the latest prices…", "Memuatkan harga terkini…"))
+                } else if market.failed {
+                    Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
+                        Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
+                    }
+                } else if let snapshot = market.snapshot {
+                    Text(tr("价格日期：\(snapshot.latestDate)", LocalizedPhrase("Prices as of \(snapshot.latestDate)"), "Harga pada \(snapshot.latestDate)"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            } footer: {
+                Text(tr("来源：KPDN PriceCatcher（data.gov.my）。显示各商店价格的中位数，并和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). Each price is the median across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Setiap harga ialah median merentas kedai, berbanding hujung bulan lepas."))
+            }
+            if !shown.isEmpty {
+                Section {
+                    ForEach(shown) { item in
+                        MarketItemRow(item: item, quote: latest[item.code], previous: market.snapshot?.previous[item.code])
+                    }
+                } header: {
+                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
+                }
+            }
+        }
+        .searchable(text: $search, prompt: tr("搜索（例如 telur、ayam、beras）", "Search (e.g. telur, ayam, beras)", "Cari (cth. telur, ayam, beras)"))
+        .yuejiListSurface()
+        .navigationTitle(tr("官方市场价格", "Official market prices", "Harga pasaran rasmi"))
+        .task(id: state) { await market.load(state: state.isEmpty ? nil : state) }
+        .refreshable { await market.load(state: state.isEmpty ? nil : state, force: true) }
+    }
+    private static func matching(_ items: [MarketItem], latest: [Int: MarketQuote], group: String, query: String) -> [MarketItem] {
+        var result: [MarketItem] = []
+        for item in items {
+            if latest[item.code] == nil { continue }
+            if !group.isEmpty && item.group != group { continue }
+            if !query.isEmpty && !item.name.lowercased().contains(query) { continue }
+            result.append(item)
+        }
+        return result
+    }
+}
+
+private struct MarketItemRow: View {
+    let item: MarketItem
+    let quote: MarketQuote?
+    let previous: Int?
+    private static func trend(_ change: Double) -> PriceTrend {
+        if change >= 0.05 { return .dearer }
+        if change <= -0.05 { return .cheaper }
+        return .steady
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.displayName).lineLimit(2)
+                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                if let quote { Text(money(quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit() }
+                if let quote, let previous, previous > 0 {
+                    let change: Double = MarketPrices.compare(paid: quote.cents, market: previous)
+                    Text(PriceTracker.percentText(change)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Self.trend(change).color)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

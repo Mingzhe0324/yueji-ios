@@ -477,6 +477,7 @@ struct MonthlyReviewView: View {
     @State var month: Date
     @State private var summary: String?
     @State private var writing = false
+    @State private var report: MonthlyReportFile?
     private var canGoForward: Bool {
         let next = Calendar.current.date(byAdding: .month, value: 1, to: month) ?? month
         return (Calendar.current.dateInterval(of: .month, for: next)?.start ?? next) <= Date()
@@ -583,7 +584,25 @@ struct MonthlyReviewView: View {
         }
         .yuejiListSurface()
         .navigationTitle(tr("月度回顾", "Monthly review", "Ulasan bulanan"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { share(review) } label: {
+                    Label(tr("分享 PDF 月报", "Share PDF report", "Kongsi laporan PDF"), systemImage: "square.and.arrow.up")
+                }
+                .disabled(review.entries == 0)
+                .accessibilityIdentifier("review.sharePDF")
+            }
+        }
+        .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
         .task(id: review.facts) { await write(review) }
+    }
+    private func share(_ review: MonthlyReview) {
+        let extras: MonthlyReportExtras = model.ledger.monthlyReportExtras(review.month)
+        guard let url = MonthlyReportPDF.make(review: review, extras: extras, ledger: model.ledger, summary: summary, locale: uiLocale) else {
+            FeedbackHaptics.error()
+            return
+        }
+        report = MonthlyReportFile(url: url)
     }
     private func shift(_ months: Int) {
         month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month

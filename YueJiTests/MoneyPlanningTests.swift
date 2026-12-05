@@ -904,4 +904,181 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(PriceTracker.percentText(0.123), "+12%")
         XCTAssertEqual(PriceTracker.percentText(-0.05), "-5%")
     }
+
+    // MARK: Official market prices
+
+    func testMarketPricesReadPriceCatcherFiles() throws {
+        XCTAssertEqual(MarketPrices.fields(Substring(#"5,"TEPUNG GANDUM NGP (BERBUNGKUS, CAP SAUH)",1kg,BARANGAN KERING,TEPUNG"#)),
+                       ["5", "TEPUNG GANDUM NGP (BERBUNGKUS, CAP SAUH)", "1kg", "BARANGAN KERING", "TEPUNG"])
+        XCTAssertEqual(MarketPrices.fields(Substring(#"7,"KOPI ""O"" AIS",1 cawan,MINUMAN,MINUMAN"#))[1], #"KOPI "O" AIS"#)
+
+        let items = MarketPrices.parseItems("""
+        item_code,item,unit,item_group,item_category
+        -1,,,,
+        1,AYAM BERSIH - STANDARD,1kg,BARANGAN SEGAR,AYAM
+        1556,TELUR AYAM GRED A,10 biji,BARANGAN SEGAR,TELUR
+        70,BERAS SUPER TEMPATAN 5% HANCUR,10kg,BARANGAN KERING,BERAS
+        """)
+        XCTAssertEqual(items.map(\.code), [1, 1556, 70], "The unknown item -1 is skipped")
+        XCTAssertEqual(items[1].unit, "10 biji")
+        XCTAssertEqual(items[0].displayName, "Ayam Bersih - Standard")
+
+        let states = MarketPrices.parseStates(#"""
+        premise_code,premise,address,premise_type,state,district
+        2,PASAR BESAR IPOH,"JALAN LAKSAMANA,TAMAN JUBILEE,30300 IPOH, PERAK",Pasar Basah ,Perak,Kinta
+        3,JUSCO,"LOT 1, SHAH ALAM",Pasar Raya,Selangor,Petaling
+        """#)
+        XCTAssertEqual(states, [2: "Perak", 3: "Selangor"])
+
+        // A ranged download starts mid-line; that line is skipped.
+        let csv = """
+        -12-03,2,1,9.00
+        2026-12-03,2,1,8.00
+        2026-12-04,2,1,9.00
+        2026-12-04,3,1,10.00
+        2026-12-04,4,1,8.50
+        2026-12-04,3,2,12.00
+        2026-12-04,4,2,11.00
+        """
+        let latest = MarketPrices.medians(csv, days: 1)
+        XCTAssertEqual(latest.date, "2026-12-04")
+        XCTAssertEqual(latest.quotes[1], MarketQuote(cents: 900, shops: 3))
+        XCTAssertEqual(latest.quotes[2], MarketQuote(cents: 1_150, shops: 2), "An even count averages the middle two")
+        XCTAssertEqual(MarketPrices.medians(csv, days: 2).quotes[1], MarketQuote(cents: 875, shops: 4))
+        let selangor = MarketPrices.medians(csv, days: 1, states: [2: "Perak", 3: "Selangor", 4: "Selangor"], state: "Selangor")
+        XCTAssertEqual(selangor.quotes[1], MarketQuote(cents: 925, shops: 2))
+
+        XCTAssertEqual(MarketPrices.suggestions(for: "Eggs Grade A 10s", in: items).first?.code, 1556)
+        XCTAssertEqual(MarketPrices.suggestions(for: "Chicken whole", in: items).first?.code, 1, "Chicken is ayam, not telur ayam")
+        XCTAssertEqual(MarketPrices.suggestions(for: "Beras 10kg", in: items).first?.code, 70)
+        XCTAssertTrue(MarketPrices.suggestions(for: "xy", in: items).isEmpty)
+        XCTAssertEqual(MarketPrices.monthFile(day(2026, 12, 5)), "pricecatcher_2026-12.csv")
+        XCTAssertEqual(MarketPrices.compare(paid: 1_100, market: 1_000), 0.1, accuracy: 0.0001)
+
+        let suite = "market.links.test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        MarketPrices.setLink(1556, for: "eggs", defaults: defaults)
+        XCTAssertEqual(MarketPrices.link(for: "eggs", defaults: defaults), 1556)
+        MarketPrices.setLink(nil, for: "eggs", defaults: defaults)
+        XCTAssertNil(MarketPrices.link(for: "eggs", defaults: defaults))
+    }
+
+    // MARK: Usual payments
+
+    func testUsualPaymentsOfferTheMorningCoffeeAndTheShopNearby() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur")!
+        func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: 11, day: day, hour: hour, minute: minute))!
+        }
+        var ledger = Ledger()
+        // 2 to 4 November 2026 are a Monday to a Wednesday.
+        ledger.expenses = [
+            Expense(merchant: "Kopi Ah Seng", cents: 450, date: at(2, 8, 5)),
+            Expense(merchant: "Kopi Ah Seng", cents: 450, date: at(3, 8, 20)),
+            Expense(merchant: "kopi ah seng", cents: 520, date: at(4, 7, 50)),
+            Expense(merchant: "Dinner Place", cents: 2_000, date: at(3, 20, 0)),
+            Expense(merchant: "Dinner Place", cents: 2_200, date: at(4, 20, 30)),
+        ]
+        var split = Expense(merchant: "Kopi Ah Seng", cents: 9_000, date: at(4, 8, 0))
+        split.shares = [Share(name: "Ali", cents: 4_500)]
+        ledger.expenses.append(split)
+        let morning = UsualPayments.make(ledger, now: at(5, 8, 10), calendar: calendar)
+        XCTAssertEqual(morning.map(\.key), ["kopi ah seng"], "Dinner is twelve hours away")
+        XCTAssertEqual(morning.first?.cents, 450, "Paid twice, so it's the usual amount")
+        XCTAssertEqual(morning.first?.times, 3, "The split bill isn't an everyday payment")
+        XCTAssertEqual(morning.first?.nearby, false)
+
+        var lunch = Expense(merchant: "Mamak Corner", cents: 900, date: at(1, 13, 0))
+        lunch.place = ExpensePlace(name: "Mamak Corner", latitude: 3.1390, longitude: 101.6869)
+        var supper = Expense(merchant: "Mamak Corner", cents: 900, date: at(2, 22, 0))
+        supper.place = ExpensePlace(name: "Mamak Corner", latitude: 3.1391, longitude: 101.6870)
+        ledger.expenses += [lunch, supper]
+        let here = UsualPayments.make(ledger, now: at(5, 16, 0), latitude: 3.1392, longitude: 101.6870, calendar: calendar)
+        XCTAssertEqual(here.map(\.key), ["mamak corner"], "Nothing else is near or usual at 4pm")
+        XCTAssertEqual(here.first?.nearby, true)
+        XCTAssertTrue(UsualPayments.make(ledger, now: at(5, 16, 0), latitude: 3.2000, longitude: 101.7000, calendar: calendar).isEmpty, "Several km away")
+        XCTAssertEqual(UsualPayments.gap(1_430, 10), 20, "Round midnight")
+        XCTAssertEqual(UsualPayments.distance(3.1390, 101.6869, 3.1390, 101.6869), 0, accuracy: 0.001)
+    }
+
+    // MARK: Price alerts and shopping list
+
+    private func pricePoint(_ shop: String, _ cents: Int, _ date: Date) -> PricePoint {
+        PricePoint(expenseID: shop + String(Int(date.timeIntervalSince1970)), itemID: "i", name: "Item", date: date, shop: shop, unitCents: cents)
+    }
+
+    func testPriceAlertsCallOutRisesCheaperShopsAndTheMarket() {
+        let milk = TrackedItem(key: "milk", points: [pricePoint("AEON", 700, day(2026, 11, 1)), pricePoint("Lotus's", 750, day(2026, 11, 10))])
+        let eggs = TrackedItem(key: "eggs", points: [pricePoint("AEON", 800, day(2026, 11, 2)), pricePoint("Lotus's", 1_000, day(2026, 11, 5)),
+                                                     pricePoint("Lotus's", 1_020, day(2026, 11, 12))])
+        let rice = TrackedItem(key: "rice", points: [pricePoint("Mydin", 2_600, day(2026, 11, 3)), pricePoint("Mydin", 2_600, day(2026, 11, 13))])
+        let old = TrackedItem(key: "old", points: [pricePoint("AEON", 100, day(2026, 7, 1)), pricePoint("AEON", 200, day(2026, 7, 9))])
+        let now = day(2026, 11, 20)
+        let alerts = PriceAlerts.make([milk, eggs, rice, old], market: [1: 2_300], links: ["rice": 1], now: now)
+        XCTAssertEqual(alerts.map(\.kind), [.elsewhere, .market, .dearer], "Biggest gap first; July is too long ago")
+        XCTAssertEqual(alerts.first?.shop, "AEON")
+        XCTAssertEqual(alerts.first?.reference, 800)
+        XCTAssertEqual(alerts.last?.reference, 700, "Milk went up from RM7.00")
+        let stored = PriceAlerts.adding(alerts[0].id, to: "")
+        XCTAssertEqual(PriceAlerts.adding(alerts[0].id, to: stored), stored)
+        XCTAssertEqual(PriceAlerts.make([milk, eggs, rice], market: [1: 2_300], links: ["rice": 1], seen: PriceAlerts.parse(stored), now: now).count, 2)
+    }
+
+    func testScannedReceiptSaysWhichItemsAreDearer() throws {
+        var ledger = Ledger()
+        try ledger.savePriceCheck(PriceCheck(shop: "AEON", date: day(2026, 11, 1), items: [PriceCheck.Item(name: "Milk 1L", unitCents: 700), PriceCheck.Item(name: "Bread", unitCents: 400)]))
+        let next = PriceCheck(shop: "AEON", date: day(2026, 11, 8), items: [PriceCheck.Item(name: "milk 1l", unitCents: 760), PriceCheck.Item(name: "Bread", unitCents: 410),
+                                                                             PriceCheck.Item(name: "Jam", unitCents: 900)])
+        XCTAssertEqual(PriceAlerts.dearer(in: next, comparedWith: ledger), ["milk 1l"], "Bread rose under 5% and jam is new")
+    }
+
+    func testShoppingListGroupsEachThingByItsCheapestShop() throws {
+        var ledger = Ledger()
+        try ledger.addShoppingItem("Milk", now: day(2026, 11, 1))
+        try ledger.addShoppingItem(" milk ", now: day(2026, 11, 1))
+        try ledger.addShoppingItem("Eggs", now: day(2026, 11, 2))
+        try ledger.addShoppingItem("Batteries", now: day(2026, 11, 3))
+        XCTAssertEqual(ledger.shoppingList.map(\.name), ["Milk", "Eggs", "Batteries"], "The same thing isn't added twice")
+        XCTAssertThrowsError(try ledger.addShoppingItem("   "))
+        let milk = TrackedItem(key: "dutch lady milk 1l", points: [pricePoint("AEON", 700, day(2026, 10, 1)), pricePoint("Lotus's", 760, day(2026, 10, 8))])
+        let eggs = TrackedItem(key: "eggs", points: [pricePoint("AEON", 1_000, day(2026, 10, 2)), pricePoint("Lotus's", 900, day(2026, 10, 9))])
+        let plan = ShoppingPlan(ledger.shoppingList, items: [milk, eggs])
+        XCTAssertEqual(plan.stops.map(\.shop), ["AEON", "Lotus's"])
+        XCTAssertEqual(plan.stops.first?.lines.first?.match?.key, "dutch lady milk 1l", "Matched on every word")
+        XCTAssertEqual(plan.unpriced.map(\.item.name), ["Batteries"])
+        XCTAssertEqual(plan.total, 1_600)
+        XCTAssertEqual(plan.saving, 160)
+        XCTAssertEqual(plan.remaining, 3)
+        ledger.setShoppingItem(ledger.shoppingList[0].id, done: true)
+        XCTAssertEqual(ShoppingPlan(ledger.shoppingList, items: [milk, eggs]).done.map(\.name), ["Milk"])
+        try ledger.addShoppingItem("milk")
+        XCTAssertEqual(ledger.shoppingList.count, 4, "Bought milk doesn't stop it going back on the list")
+        ledger.clearDoneShopping()
+        XCTAssertEqual(ledger.shoppingList.map(\.name), ["Eggs", "Batteries", "milk"])
+        XCTAssertNoThrow(try ledger.validateMoneyPlanning())
+        let decoded = try JSONDecoder().decode(Ledger.self, from: try JSONEncoder().encode(ledger))
+        XCTAssertEqual(decoded.shoppingList, ledger.shoppingList)
+    }
+
+    // MARK: Monthly report
+
+    func testMonthlyReportCountsEachDayAndWhatWasSaved() {
+        var ledger = Ledger()
+        ledger.expenses = [Expense(merchant: "A", cents: 1_000, date: day(2026, 2, 3)), Expense(merchant: "B", cents: 500, date: day(2026, 2, 3)),
+                           Expense(merchant: "C", cents: 700, date: day(2026, 2, 28)), Expense(merchant: "D", cents: 900, date: day(2026, 3, 1))]
+        var goal = SavingsGoal(name: "Trip", target: 100_000)
+        goal.entries = [SavingsEntry(cents: 5_000, date: day(2026, 2, 10)), SavingsEntry(cents: 2_000, date: day(2026, 1, 10))]
+        ledger.savingsGoals = [goal]
+        let extras = ledger.monthlyReportExtras(day(2026, 2, 15))
+        XCTAssertEqual(extras.daily.count, 28)
+        XCTAssertEqual(extras.daily[2], 1_500)
+        XCTAssertEqual(extras.daily[27], 700)
+        XCTAssertEqual(extras.daily.reduce(0, +), ledger.monthlyReview(day(2026, 2, 15)).spent, "The same payments as the review")
+        XCTAssertEqual(extras.saved, 5_000, "Only February's savings")
+        XCTAssertEqual(extras.goals.first?.balance, 7_000)
+        XCTAssertEqual(extras.year, 2026)
+    }
 }

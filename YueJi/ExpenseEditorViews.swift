@@ -572,12 +572,52 @@ struct ExpenseEditor: View {
                     .monospacedDigit().padding(.vertical, 12)
                     .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
             }
+            if showsUsual {
+                let usual: [UsualPayment] = usualPayments
+                if !usual.isEmpty {
+                    UsualPaymentChips(payments: usual) { useUsual($0) }
+                        .transition(.opacity)
+                }
+            }
             if !friendPays { BankAccountPicker(selection: $bankAccountID) }
             if currency != "MYR", let converted = try? total() {
                 LabeledContent(tr("折合 MYR", "Equivalent in MYR", "Nilai dalam MYR"), value: money(converted))
                     .font(.subheadline)
             }
         }.disabled((original?.refunded ?? 0) > 0)
+    }
+    /// Usual payments are offered only for a blank new expense in ringgit.
+    private var showsUsual: Bool {
+        guard original == nil, initialDraft == nil else { return false }
+        guard pendingNotice == nil, recoverable == nil else { return false }
+        guard !friendPays, currency == "MYR" else { return false }
+        let typedAmount: String = amount.trimmingCharacters(in: .whitespacesAndNewlines)
+        let typedName: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        return typedAmount.isEmpty && typedName.isEmpty
+    }
+    /// Around the entry's time (so a back-dated breakfast still finds breakfast) and near its place, if it has one.
+    private var usualPayments: [UsualPayment] {
+        let when: Date = date
+        let latitude: Double? = place?.latitude
+        let longitude: Double? = place?.longitude
+        let slot: Int = Int(when.timeIntervalSince1970 / 900)
+        let spot: String = latitude.map { String(format: "%.3f", $0) } ?? "-"
+        let spotLon: String = longitude.map { String(format: "%.3f", $0) } ?? "-"
+        let key: String = "usual|\(slot)|\(spot)|\(spotLon)|" + (model.isPreview ? "preview" : "")
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) {
+            UsualPayments.make(model.ledger, now: when, latitude: latitude, longitude: longitude)
+        }
+    }
+    private func useUsual(_ payment: UsualPayment) {
+        withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
+            amount = Currency.input(payment.cents, "MYR")
+            name = payment.merchant
+        }
+        if model.ledger.categoryNames.contains(payment.category) {
+            category = payment.category
+            manualCategory = true
+        }
+        FeedbackHaptics.selection()
     }
     private var reimbursementSection: some View {
         ReimbursementDraftFields(enabled: $reimbursementEnabled, recipient: $reimbursementRecipient,
@@ -864,5 +904,57 @@ struct ExpenseEditor: View {
             model.highlightSavedExpense(entry.id)
             model.showSaved(firstEntry: original == nil)
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+    }
+}
+
+/// One-tap starts from payments the person often makes around this time or near here.
+private struct UsualPaymentChips: View {
+    @EnvironmentObject private var model: LedgerModel
+    let payments: [UsualPayment]
+    let pick: (UsualPayment) -> Void
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles")
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(payments) { payment in
+                        Button { pick(payment) } label: { chip(payment) }
+                            .buttonStyle(.plain)
+                            .accessibilityIdentifier("transaction.usual")
+                    }
+                }
+            }
+            .scrollClipDisabled()
+        }
+        .padding(.vertical, 4)
+    }
+    private func chip(_ payment: UsualPayment) -> some View {
+        HStack(spacing: 8) {
+            Image(systemName: model.ledger.categorySymbol(payment.category))
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(model.ledger.categoryTint(payment.category))
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(payment.merchant).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                Text(money(payment.cents) + " · " + reason(payment)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Color(.tertiarySystemFill), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .accessibilityElement(children: .combine)
+        .accessibilityHint(tr("填入金额和商户", "Fills in the amount and merchant", "Isi amaun dan peniaga"))
+    }
+    private func reason(_ payment: UsualPayment) -> String {
+        if payment.nearby { return tr("在附近", "Nearby", "Berdekatan") }
+        let time: String = timeText(payment.minute)
+        return tr("通常 \(time)", LocalizedPhrase("Usually \(time)"), "Biasanya \(time)")
+    }
+    private func timeText(_ minute: Int) -> String {
+        let date: Date = Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+        return date.formatted(date: .omitted, time: .shortened)
     }
 }

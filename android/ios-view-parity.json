@@ -519,6 +519,13 @@
       "evidence": []
     },
     {
+      "id": "ExpenseEditorViews.swift:UsualPaymentChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseItemViews.swift:SavedTransactionItemsSection",
       "android": [],
       "behavior": "unreviewed",
@@ -1508,6 +1515,41 @@
       "evidence": []
     },
     {
+      "id": "MoneyToolsViews.swift:PriceToolLabel",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:MarketComparison",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:MarketLinkPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:MarketPricesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:MarketItemRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoneyToolsViews.swift:PriceHistoryChart",
       "android": [],
       "behavior": "unreviewed",
@@ -1579,6 +1621,76 @@
     },
     {
       "id": "MoneyToolsViews.swift:DebtTermsEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportHeading",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportFigure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportBar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportPageHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportPageFooter",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:MonthlyReportFirstPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:MonthlyReportDailyChart",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:MonthlyReportCategories",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:ReportListRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthlyReport.swift:MonthlyReportSecondPage",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2007,6 +2119,41 @@
     },
     {
       "id": "SettlementViews.swift:SettlementNoticeSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:PriceAlertRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:PriceAlertsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:ShoppingListView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:ShoppingTotalCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:ShoppingLineRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

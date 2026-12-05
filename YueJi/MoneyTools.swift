@@ -1043,3 +1043,604 @@ enum FriendFollowUp {
         if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
     }
 }
+
+// MARK: - Official market prices (KPDN PriceCatcher, data.gov.my)
+
+/// One of the everyday items KPDN's PriceCatcher follows across Malaysia.
+struct MarketItem: Codable, Identifiable, Equatable {
+    let code: Int
+    let name: String
+    let unit: String
+    let group: String
+    let category: String
+    var id: Int { code }
+}
+
+/// The typical (median) price of an item across the shops checked.
+struct MarketQuote: Codable, Equatable {
+    let cents: Int
+    let shops: Int
+}
+
+struct MarketSnapshot: Codable, Equatable {
+    var fetchedAt: Date
+    /// "yyyy-MM-dd" of the latest prices.
+    var latestDate: String
+    /// Nil for the whole country.
+    var state: String?
+    var latest: [Int: MarketQuote]
+    /// Medians at the end of the month before, for the change.
+    var previous: [Int: Int]
+}
+
+/// Reads PriceCatcher's public files. The monthly file is sorted by date, so only its last few megabytes are
+/// downloaded for the latest prices. Nothing about the person is sent.
+enum MarketPrices {
+    static let base = "https://storage.data.gov.my/pricecatcher/"
+    static let tailBytes = 3_000_000
+    static let stateKey = "prices.marketState.v1"
+    static let linksKey = "prices.marketLinks.v1"
+    static let refreshInterval: TimeInterval = 12 * 3600
+    static let states: [String] = ["Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang",
+                                   "Sabah", "Sarawak", "Selangor", "Terengganu", "W.P. Kuala Lumpur", "W.P. Labuan", "W.P. Putrajaya"]
+    static let groups: [String] = ["BARANGAN SEGAR", "BARANGAN KERING", "BARANGAN BERBUNGKUS", "MINUMAN", "SUSU DAN BARANGAN BAYI",
+                                   "PRODUK KEBERSIHAN", "MAKANAN SIAP MASAK", "BARANGAN KEDAI SERBANEKA"]
+
+    /// One CSV line split into fields; a quoted field may hold commas, and "" inside it is a quote.
+    static func fields(_ line: Substring) -> [String] {
+        var result: [String] = []
+        var current = ""
+        var quoted = false
+        var previousQuote = false
+        for character in line {
+            if quoted {
+                if character == "\"" { quoted = false; previousQuote = true; continue }
+                current.append(character)
+            } else if character == "\"" {
+                if previousQuote { current.append("\"") }
+                quoted = true
+                previousQuote = false
+            } else if character == "," {
+                result.append(current)
+                current = ""
+                previousQuote = false
+            } else if character != "\r" {
+                current.append(character)
+                previousQuote = false
+            }
+        }
+        result.append(current)
+        return result
+    }
+    /// lookup_item.csv: item_code,item,unit,item_group,item_category.
+    static func parseItems(_ csv: String) -> [MarketItem] {
+        var result: [MarketItem] = []
+        for line in csv.split(separator: "\n").dropFirst() {
+            let parts: [String] = fields(line)
+            guard parts.count >= 5, let code = Int(parts[0]), code > 0 else { continue }
+            let name: String = parts[1].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { continue }
+            result.append(MarketItem(code: code, name: name, unit: parts[2].trimmingCharacters(in: .whitespaces),
+                                     group: parts[3].trimmingCharacters(in: .whitespaces), category: parts[4].trimmingCharacters(in: .whitespaces)))
+        }
+        return result
+    }
+    /// lookup_premise.csv: premise_code,premise,address,premise_type,state,district → premise code to state.
+    static func parseStates(_ csv: String) -> [Int: String] {
+        var result: [Int: String] = [:]
+        for line in csv.split(separator: "\n").dropFirst() {
+            let parts: [String] = fields(line)
+            guard parts.count >= 6, let code = Int(parts[0]) else { continue }
+            let state: String = parts[4].trimmingCharacters(in: .whitespaces)
+            if !state.isEmpty { result[code] = state }
+        }
+        return result
+    }
+    /// A data row's date, or nil for the header, a cut-off first line, or anything malformed.
+    private static func rowDate(_ value: Substring) -> Substring? {
+        guard value.count == 10, value.dropFirst(4).first == "-", value.dropFirst(7).first == "-", value.first?.isNumber == true else { return nil }
+        return value
+    }
+    /// The median price of each item over the latest `days` dates in part of a monthly file (date,premise_code,
+    /// item_code,price). The part may start in the middle of a line; that line is skipped.
+    static func medians(_ csv: String, days: Int = 2, states: [Int: String] = [:], state: String? = nil) -> (date: String, quotes: [Int: MarketQuote]) {
+        var rows: [(date: Substring, item: Int, cents: Int)] = []
+        var dates = Set<Substring>()
+        for line in csv.split(separator: "\n") {
+            let parts = line.split(separator: ",", omittingEmptySubsequences: false)
+            guard parts.count == 4, let date = rowDate(parts[0]), let item = Int(parts[2]),
+                  let price = Double(parts[3].trimmingCharacters(in: .whitespacesAndNewlines)), price > 0, price < 100_000 else { continue }
+            if let state {
+                guard let premise = Int(parts[1]), states[premise] == state else { continue }
+            }
+            rows.append((date: date, item: item, cents: Int((price * 100).rounded())))
+            dates.insert(date)
+        }
+        let kept = Set(dates.sorted(by: >).prefix(max(1, days)))
+        var prices: [Int: [Int]] = [:]
+        for row in rows where kept.contains(row.date) { prices[row.item, default: []].append(row.cents) }
+        var quotes: [Int: MarketQuote] = [:]
+        for (item, list) in prices {
+            let sorted: [Int] = list.sorted()
+            let middle: Int = sorted.count / 2
+            let median: Int = sorted.count % 2 == 1 ? sorted[middle] : Int((Double(sorted[middle - 1] + sorted[middle]) / 2).rounded())
+            quotes[item] = MarketQuote(cents: median, shops: sorted.count)
+        }
+        return (date: dates.max().map { String($0) } ?? "", quotes: quotes)
+    }
+    static func monthFile(_ date: Date, calendar: Calendar = .current) -> String {
+        "pricecatcher_" + BudgetSnapshot.monthKey(date, calendar: calendar) + ".csv"
+    }
+    /// English words on receipts and the Malay words PriceCatcher uses.
+    static let translations: [String: String] = [
+        "egg": "telur", "eggs": "telur", "chicken": "ayam", "rice": "beras", "sugar": "gula", "flour": "tepung", "milk": "susu",
+        "bread": "roti", "oil": "minyak", "onion": "bawang", "onions": "bawang", "garlic": "bawang putih", "potato": "kentang",
+        "potatoes": "kentang", "cabbage": "kubis", "fish": "ikan", "beef": "daging lembu", "mutton": "kambing", "lamb": "kambing",
+        "prawn": "udang", "prawns": "udang", "shrimp": "udang", "salt": "garam", "coffee": "kopi", "tea": "teh", "noodle": "mee",
+        "noodles": "mee", "chili": "cili", "chilli": "cili", "banana": "pisang", "apple": "epal", "orange": "oren", "water": "air",
+        "soap": "sabun", "detergent": "detergen", "shampoo": "syampu", "toothpaste": "ubat gigi", "diaper": "lampin", "diapers": "lampin",
+        "butter": "mentega", "cheese": "keju", "soy": "kicap", "sauce": "sos", "biscuit": "biskut", "biscuits": "biskut",
+        "carrot": "lobak merah", "spinach": "bayam", "cucumber": "timun", "lime": "limau", "ginger": "halia", "anchovy": "bilis",
+        "anchovies": "bilis", "squid": "sotong", "tofu": "tauhu", "sardine": "sardin", "sardines": "sardin", "condensed": "pekat",
+        "evaporated": "sejat", "cooking": "masak", "tomato": "tomato", "papaya": "betik", "watermelon": "tembikai", "coconut": "kelapa",
+    ]
+    private static func words(_ text: String) -> [String] {
+        text.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map { String($0) }
+    }
+    /// Official items whose names share the most words with a receipt line (English words are looked up in Malay).
+    static func suggestions(for name: String, in items: [MarketItem], limit: Int = 8) -> [MarketItem] {
+        var wanted = Set<String>()
+        for word in words(name) where word.count >= 3 {
+            wanted.insert(word)
+            if let malay = translations[word] { for part in words(malay) { wanted.insert(part) } }
+        }
+        guard !wanted.isEmpty else { return [] }
+        var scored: [(item: MarketItem, score: Int)] = []
+        for item in items {
+            let itemWords: [String] = words(item.name)
+            let have = Set(itemWords)
+            var score = 0
+            for word in wanted where have.contains(word) { score += 1 }
+            // The first word names the thing itself ("AYAM bersih", "TELUR ayam"), so it counts more.
+            if let head = itemWords.first, wanted.contains(head) { score += 2 }
+            if score > 0 { scored.append((item: item, score: score)) }
+        }
+        let sorted = scored.sorted { (a: (item: MarketItem, score: Int), b: (item: MarketItem, score: Int)) -> Bool in
+            if a.score != b.score { return a.score > b.score }
+            if a.item.name.count != b.item.name.count { return a.item.name.count < b.item.name.count }
+            return a.item.code < b.item.code
+        }
+        var result: [MarketItem] = []
+        for entry in sorted.prefix(limit) { result.append(entry.item) }
+        return result
+    }
+    /// What the person paid against the market price; 0.1 is 10% above.
+    static func compare(paid: Int, market: Int) -> Double {
+        market > 0 ? Double(paid - market) / Double(market) : 0
+    }
+    /// The official item a tracked item is compared with, by tracked item key.
+    static func link(for key: String, defaults: UserDefaults = .standard) -> Int? { links(defaults)[key] }
+    static func setLink(_ code: Int?, for key: String, defaults: UserDefaults = .standard) {
+        var all: [String: Int] = links(defaults)
+        all[key] = code
+        if let data = try? JSONEncoder().encode(all) { defaults.set(data, forKey: linksKey) }
+    }
+    /// Every link, by tracked item key.
+    static func allLinks(defaults: UserDefaults = .standard) -> [String: Int] { links(defaults) }
+    private static func links(_ defaults: UserDefaults) -> [String: Int] {
+        guard let data = defaults.data(forKey: linksKey), let value = try? JSONDecoder().decode([String: Int].self, from: data) else { return [:] }
+        return value
+    }
+}
+
+/// Downloads and caches PriceCatcher data in Application Support/Market: the item list and shop states once a month,
+/// the latest prices at most every 12 hours.
+actor MarketPriceStore {
+    static let shared = MarketPriceStore()
+    enum Failure: Error { case unavailable }
+    private var folder: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Market", isDirectory: true)
+    }
+    private func cached<T: Decodable>(_ name: String, as type: T.Type, maxAge: TimeInterval) -> T? {
+        let url: URL = folder.appendingPathComponent(name)
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let modified = attributes[.modificationDate] as? Date, Date().timeIntervalSince(modified) < maxAge,
+              let data = try? Data(contentsOf: url) else { return nil }
+        return try? JSONDecoder().decode(type, from: data)
+    }
+    private func store<T: Encodable>(_ value: T, as name: String) {
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(value) { try? data.write(to: folder.appendingPathComponent(name), options: .atomic) }
+    }
+    /// A whole small file, or the last `MarketPrices.tailBytes` of a monthly one. Nil when it isn't published yet.
+    private func download(_ file: String, tail: Bool) async throws -> String? {
+        guard let url = URL(string: MarketPrices.base + file) else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+        if tail { request.setValue("bytes=-\(MarketPrices.tailBytes)", forHTTPHeaderField: "Range") }
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
+        if http.statusCode == 403 || http.statusCode == 404 { return nil }
+        guard http.statusCode == 200 || http.statusCode == 206 else { throw Failure.unavailable }
+        return String(decoding: data, as: UTF8.self)
+    }
+    func items() async throws -> [MarketItem] {
+        if let saved = cached("items.json", as: [MarketItem].self, maxAge: 30 * 86_400), !saved.isEmpty { return saved }
+        guard let csv = try await download("lookup_item.csv", tail: false) else { throw Failure.unavailable }
+        let parsed: [MarketItem] = MarketPrices.parseItems(csv)
+        guard !parsed.isEmpty else { throw Failure.unavailable }
+        store(parsed, as: "items.json")
+        return parsed
+    }
+    private func premiseStates() async throws -> [Int: String] {
+        if let saved = cached("states.json", as: [Int: String].self, maxAge: 30 * 86_400), !saved.isEmpty { return saved }
+        guard let csv = try await download("lookup_premise.csv", tail: false) else { throw Failure.unavailable }
+        let parsed: [Int: String] = MarketPrices.parseStates(csv)
+        store(parsed, as: "states.json")
+        return parsed
+    }
+    private func snapshotName(_ state: String?) -> String {
+        "snapshot-" + (state ?? "all").replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "_") + ".json"
+    }
+    /// The last prices downloaded, up to two weeks old, without going online.
+    func saved(state: String?) -> MarketSnapshot? {
+        cached(snapshotName(state), as: MarketSnapshot.self, maxAge: 14 * 86_400)
+    }
+    func snapshot(state: String?, force: Bool = false) async throws -> MarketSnapshot {
+        let name: String = snapshotName(state)
+        if !force, let saved = cached(name, as: MarketSnapshot.self, maxAge: MarketPrices.refreshInterval) { return saved }
+        let states: [Int: String] = state == nil ? [:] : try await premiseStates()
+        let calendar = Calendar.current
+        var month = Date()
+        var latest: (date: String, quotes: [Int: MarketQuote])?
+        // Early in a month the new file may be missing or nearly empty; the month before is then the latest.
+        for _ in 0..<2 {
+            if let csv = try await download(MarketPrices.monthFile(month, calendar: calendar), tail: true) {
+                let result = MarketPrices.medians(csv, states: states, state: state)
+                if result.quotes.count >= 50 { latest = result; break }
+            }
+            month = calendar.date(byAdding: .month, value: -1, to: month) ?? month
+        }
+        guard let latest else { throw Failure.unavailable }
+        var previous: [Int: Int] = [:]
+        let before: Date = calendar.date(byAdding: .month, value: -1, to: month) ?? month
+        if let csv = try? await download(MarketPrices.monthFile(before, calendar: calendar), tail: true) {
+            for (item, quote) in MarketPrices.medians(csv, states: states, state: state).quotes { previous[item] = quote.cents }
+        }
+        let snapshot = MarketSnapshot(fetchedAt: Date(), latestDate: latest.date, state: state, latest: latest.quotes, previous: previous)
+        store(snapshot, as: name)
+        return snapshot
+    }
+}
+
+// MARK: - Usual payments
+
+/// A payment the person often makes around this time of day, or near where the phone is now, offered as a one-tap
+/// start when adding an entry. Worked out on the iPhone from their own entries.
+struct UsualPayment: Identifiable, Equatable {
+    let key: String
+    let merchant: String
+    let cents: Int
+    let category: String
+    /// Earlier payments it's based on.
+    let times: Int
+    /// Paid near where the phone is now.
+    let nearby: Bool
+    /// The usual time of day, in minutes after midnight.
+    let minute: Int
+    var id: String { key }
+}
+
+private struct UsualTally {
+    var visits: [Expense] = []
+    var timely: [Expense] = []
+    var near: [Expense] = []
+}
+
+enum UsualPayments {
+    /// Payments within this many minutes of the time now (on a weekday or weekend alike) count as "around now".
+    static let window = 90
+    /// Metres from an earlier payment's place that count as "here".
+    static let radius = 250.0
+    /// Days of entries looked at.
+    static let lookback = 120
+
+    static func minuteOfDay(_ date: Date, calendar: Calendar) -> Int {
+        let parts: DateComponents = calendar.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+    }
+    /// Minutes between two times of day, going round midnight.
+    static func gap(_ a: Int, _ b: Int) -> Int {
+        let difference: Int = abs(a - b) % 1440
+        return min(difference, 1440 - difference)
+    }
+    /// Metres between two points.
+    static func distance(_ latitudeA: Double, _ longitudeA: Double, _ latitudeB: Double, _ longitudeB: Double) -> Double {
+        let radians: Double = Double.pi / 180
+        let lat1: Double = latitudeA * radians
+        let lat2: Double = latitudeB * radians
+        let dLat: Double = lat2 - lat1
+        let dLon: Double = (longitudeB - longitudeA) * radians
+        let h: Double = sin(dLat / 2) * sin(dLat / 2) + cos(lat1) * cos(lat2) * sin(dLon / 2) * sin(dLon / 2)
+        return 2 * 6_371_000 * asin(min(1, sqrt(h)))
+    }
+    /// Plain one-person payments in ringgit: no splits, friends, loans, travel, foreign money or subscriptions.
+    static func counts(_ entry: Expense) -> Bool {
+        guard !entry.isLoan, entry.cents > 0, entry.shares.isEmpty else { return false }
+        guard entry.paidByFriend == nil, entry.foreign == nil else { return false }
+        return entry.recurringKey == nil && entry.tripID == nil
+    }
+    /// The amount paid most often; the latest one when none repeats.
+    static func usualAmount(_ list: [Expense]) -> Int {
+        var tally: [Int: Int] = [:]
+        for entry in list { tally[entry.cents, default: 0] += 1 }
+        var best: Int = list.last?.cents ?? 0
+        var bestCount: Int = 1
+        for entry in list.reversed() {
+            let count: Int = tally[entry.cents] ?? 0
+            if count > bestCount { best = entry.cents; bestCount = count }
+        }
+        return best
+    }
+    /// Up to `limit` payments made at least twice that fit now: near here first, then around this time of day.
+    static func make(_ ledger: Ledger, now: Date = Date(), latitude: Double? = nil, longitude: Double? = nil, limit: Int = 3,
+                     calendar: Calendar = .current) -> [UsualPayment] {
+        let since: Date = calendar.date(byAdding: .day, value: -lookback, to: now) ?? now
+        let recent: Date = calendar.date(byAdding: .day, value: -14, to: now) ?? now
+        let current: Int = minuteOfDay(now, calendar: calendar)
+        let weekend: Bool = calendar.isDateInWeekend(now)
+        var tallies: [String: UsualTally] = [:]
+        let ordered: [Expense] = ledger.expenses.sorted { (a: Expense, b: Expense) -> Bool in a.date < b.date }
+        for entry in ordered where counts(entry) && entry.date >= since && entry.date <= now {
+            let key: String = friendKey(entry.merchant)
+            guard !key.isEmpty else { continue }
+            var tally: UsualTally = tallies[key] ?? UsualTally()
+            tally.visits.append(entry)
+            if gap(minuteOfDay(entry.date, calendar: calendar), current) <= window && calendar.isDateInWeekend(entry.date) == weekend {
+                tally.timely.append(entry)
+            }
+            if let latitude, let longitude, let place = entry.place, let lat = place.latitude, let lon = place.longitude,
+               distance(latitude, longitude, lat, lon) <= radius {
+                tally.near.append(entry)
+            }
+            tallies[key] = tally
+        }
+        var scored: [(payment: UsualPayment, score: Int)] = []
+        for (key, tally) in tallies where tally.visits.count >= 2 {
+            let nearby: Bool = !tally.near.isEmpty
+            guard nearby || tally.timely.count >= 2 else { continue }
+            let basis: [Expense]
+            if tally.near.count >= 2 { basis = tally.near }
+            else if tally.timely.count >= 2 { basis = tally.timely }
+            else { basis = tally.visits }
+            guard let latest = basis.last else { continue }
+            var minutes: [Int] = []
+            for entry in basis { minutes.append(minuteOfDay(entry.date, calendar: calendar)) }
+            minutes.sort()
+            var fresh = 0
+            for entry in tally.visits where entry.date >= recent { fresh += 1 }
+            let score: Int = (nearby ? 1_000 : 0) + tally.timely.count * 10 + tally.visits.count + fresh * 3
+            let name: String = latest.merchant.trimmingCharacters(in: .whitespacesAndNewlines)
+            let payment = UsualPayment(key: key, merchant: name, cents: usualAmount(basis), category: latest.category,
+                                       times: basis.count, nearby: nearby, minute: minutes[minutes.count / 2])
+            scored.append((payment: payment, score: score))
+        }
+        let sorted = scored.sorted { (a: (payment: UsualPayment, score: Int), b: (payment: UsualPayment, score: Int)) -> Bool in
+            if a.score != b.score { return a.score > b.score }
+            return a.payment.key < b.payment.key
+        }
+        var result: [UsualPayment] = []
+        for entry in sorted.prefix(limit) { result.append(entry.payment) }
+        return result
+    }
+}
+
+// MARK: - Price alerts
+
+/// Something worth knowing about an item's price: it went up since last time, another shop sells it for less, or
+/// the official market price is lower.
+struct PriceAlert: Identifiable, Equatable {
+    enum Kind: String {
+        case dearer, elsewhere, market
+    }
+    let kind: Kind
+    let item: TrackedItem
+    /// What the latest price is compared with: the price before it, another shop's average, or the market price.
+    let reference: Int
+    /// The cheaper shop, for `elsewhere`.
+    var shop: String = ""
+    /// How much dearer the latest price is than the reference; 0.1 is 10%.
+    let change: Double
+    /// Includes the latest purchase, so a dismissed alert returns with the next price.
+    var id: String { kind.rawValue + "|" + item.key + "|" + String(Int(item.lastDate.timeIntervalSince1970)) }
+}
+
+enum PriceAlerts {
+    static let seenKey = "prices.alertsSeen.v1"
+    /// Another shop or the market must be at least this much cheaper.
+    static let gapThreshold = 0.10
+    /// Only items bought in the last two months.
+    static let recentDays = 60
+
+    static func parse(_ stored: String) -> Set<String> {
+        var result = Set<String>()
+        for part in stored.split(separator: ",") { result.insert(String(part)) }
+        return result
+    }
+    /// The seen list with one more ID, keeping the last 300.
+    static func adding(_ id: String, to stored: String) -> String {
+        var parts: [String] = stored.split(separator: ",").map { String($0) }
+        guard !parts.contains(id) else { return stored }
+        parts.append(id)
+        return parts.suffix(300).joined(separator: ",")
+    }
+    /// One alert per item at most: a rise first, then a cheaper shop, then a lower market price. Biggest gap first.
+    /// `market` is the latest official price by item code; `links` the official item each tracked item is compared with.
+    static func make(_ items: [TrackedItem], market: [Int: Int] = [:], links: [String: Int] = [:], seen: Set<String> = [],
+                     now: Date = Date(), calendar: Calendar = .current) -> [PriceAlert] {
+        let since: Date = calendar.date(byAdding: .day, value: -recentDays, to: now) ?? now
+        var result: [PriceAlert] = []
+        for item in items where item.lastDate >= since && item.latest > 0 {
+            var alert: PriceAlert?
+            if let previous = item.previous, previous > 0, let change = item.recentChange, change >= PriceTracker.riseThreshold {
+                alert = PriceAlert(kind: .dearer, item: item, reference: previous, change: change)
+            }
+            if alert == nil {
+                for price in item.shopPrices where price.shop != item.lastShop && price.cents > 0 {
+                    let change: Double = Double(item.latest - price.cents) / Double(price.cents)
+                    if change >= gapThreshold { alert = PriceAlert(kind: .elsewhere, item: item, reference: price.cents, shop: price.shop, change: change) }
+                    break
+                }
+            }
+            if alert == nil, let code = links[item.key], let official = market[code], official > 0 {
+                let change: Double = MarketPrices.compare(paid: item.latest, market: official)
+                if change >= gapThreshold { alert = PriceAlert(kind: .market, item: item, reference: official, change: change) }
+            }
+            if let alert, !seen.contains(alert.id) { result.append(alert) }
+        }
+        return result.sorted { (a: PriceAlert, b: PriceAlert) -> Bool in
+            if a.change != b.change { return a.change > b.change }
+            return a.id < b.id
+        }
+    }
+    /// Names of the receipt's items that cost more than the last time they were seen.
+    static func dearer(in check: PriceCheck, comparedWith ledger: Ledger) -> [String] {
+        var latest: [String: Int] = [:]
+        for item in PriceTracker.items(ledger, minimumDays: 1) { latest[item.key] = item.latest }
+        var names: [String] = []
+        for line in check.items {
+            let key: String = TaxRelief.words(line.name).joined(separator: " ")
+            guard let before = latest[key], before > 0 else { continue }
+            let change: Double = Double(line.unitCents - before) / Double(before)
+            if change >= PriceTracker.riseThreshold { names.append(line.name) }
+        }
+        return names
+    }
+}
+
+// MARK: - Shopping list
+
+/// Something to buy next time. Kept in the ledger so it's backed up.
+struct ShoppingItem: Codable, Identifiable, Equatable {
+    var id = UUID().uuidString
+    var name: String
+    var done: Bool = false
+    var added: Date = Date()
+    /// Matches price tracker keys.
+    var key: String { TaxRelief.words(name).joined(separator: " ") }
+    func validate() throws {
+        let label: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, label.count <= 200 else {
+            throw reviewError("请填写要买的东西。", "Enter what to buy.", "Isi apa yang hendak dibeli.")
+        }
+    }
+}
+
+/// One thing on the list with where it was cheapest before.
+struct ShoppingLine: Identifiable, Equatable {
+    let item: ShoppingItem
+    /// The tracked item it was matched with, by name.
+    let match: TrackedItem?
+    /// The cheapest shop by average price, and the next cheapest.
+    let best: ShopPrice?
+    let next: ShopPrice?
+    var id: String { item.id }
+    /// Buying at the cheapest shop rather than the next cheapest.
+    var saving: Int {
+        guard let best, let next else { return 0 }
+        return max(0, next.cents - best.cents)
+    }
+}
+
+/// The shops to visit, each with what's cheapest there.
+struct ShoppingStop: Identifiable, Equatable {
+    let shop: String
+    let lines: [ShoppingLine]
+    var id: String { shop }
+    var total: Int {
+        var sum = 0
+        for line in lines { sum += line.best?.cents ?? 0 }
+        return sum
+    }
+}
+
+struct ShoppingPlan: Equatable {
+    let stops: [ShoppingStop]
+    /// Never seen on a receipt, so there's no price yet.
+    let unpriced: [ShoppingLine]
+    let done: [ShoppingItem]
+    var total: Int {
+        var sum = 0
+        for stop in stops { sum += stop.total }
+        return sum
+    }
+    var saving: Int {
+        var sum = 0
+        for stop in stops {
+            for line in stop.lines { sum += line.saving }
+        }
+        return sum
+    }
+    var remaining: Int {
+        var count: Int = unpriced.count
+        for stop in stops { count += stop.lines.count }
+        return count
+    }
+    /// The tracked item for a list entry: the same name, or else the most recent one whose name has every word.
+    static func match(_ item: ShoppingItem, in items: [TrackedItem]) -> TrackedItem? {
+        let key: String = item.key
+        guard !key.isEmpty else { return nil }
+        if let exact = items.first(where: { $0.key == key }) { return exact }
+        let wanted: [String] = key.split(separator: " ").map { String($0) }
+        var best: TrackedItem?
+        for candidate in items {
+            let have = Set(candidate.key.split(separator: " ").map { String($0) })
+            var all = true
+            for word in wanted where !have.contains(word) { all = false; break }
+            if all && candidate.lastDate > (best?.lastDate ?? .distantPast) { best = candidate }
+        }
+        return best
+    }
+    init(_ list: [ShoppingItem], items: [TrackedItem]) {
+        var byShop: [String: [ShoppingLine]] = [:]
+        var unpriced: [ShoppingLine] = []
+        var done: [ShoppingItem] = []
+        for item in list.sorted(by: { (a: ShoppingItem, b: ShoppingItem) -> Bool in a.added < b.added }) {
+            if item.done { done.append(item); continue }
+            let match: TrackedItem? = Self.match(item, in: items)
+            let prices: [ShopPrice] = match?.shopPrices ?? []
+            let line = ShoppingLine(item: item, match: match, best: prices.first, next: prices.count > 1 ? prices[1] : nil)
+            if let shop = line.best?.shop { byShop[shop, default: []].append(line) } else { unpriced.append(line) }
+        }
+        var stops: [ShoppingStop] = []
+        for (shop, lines) in byShop { stops.append(ShoppingStop(shop: shop, lines: lines)) }
+        self.stops = stops.sorted { (a: ShoppingStop, b: ShoppingStop) -> Bool in
+            if a.lines.count != b.lines.count { return a.lines.count > b.lines.count }
+            return a.shop.localizedCaseInsensitiveCompare(b.shop) == .orderedAscending
+        }
+        self.unpriced = unpriced
+        self.done = done
+    }
+}
+
+extension Ledger {
+    /// Adds an item unless the same thing is already waiting on the list.
+    mutating func addShoppingItem(_ name: String, now: Date = Date()) throws {
+        let item = ShoppingItem(name: name.trimmingCharacters(in: .whitespacesAndNewlines), added: now)
+        try item.validate()
+        guard !shoppingList.contains(where: { !$0.done && $0.key == item.key && !item.key.isEmpty }) else { return }
+        guard shoppingList.count < 500 else {
+            throw reviewError("购物清单太长了，请先清除已买的。", "The shopping list is full. Clear what you've bought first.", "Senarai beli-belah penuh. Kosongkan yang sudah dibeli dahulu.")
+        }
+        shoppingList.append(item)
+    }
+    mutating func setShoppingItem(_ id: String, done: Bool) {
+        guard let index = shoppingList.firstIndex(where: { $0.id == id }) else { return }
+        shoppingList[index].done = done
+    }
+    mutating func deleteShoppingItem(_ id: String) {
+        shoppingList.removeAll { $0.id == id }
+    }
+    mutating func clearDoneShopping() {
+        shoppingList.removeAll { $0.done }
+    }
+}
