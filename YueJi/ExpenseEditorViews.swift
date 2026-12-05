@@ -758,6 +758,8 @@ struct ExpenseEditor: View {
             }
             foreignExpanded = currency != "MYR"
             if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
+            // "Split this?" on the Friends tab opens an existing payment ready to add friends.
+            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true; moreDetails = true }
         }
     }
     private func friendPaidShare(_ total: Int) throws -> Int {

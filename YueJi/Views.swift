@@ -1087,6 +1087,12 @@ struct NotificationDestinationView: View {
                     MonthlyReviewView(month: MonthlyReviewReminder.previousMonth())
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
                 }
+            } else if target.kind == "friend" {
+                // A follow-up reminder opens that friend's balance.
+                NavigationStack {
+                    FriendDetailView(key: target.recordID)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.
                 NavigationStack {

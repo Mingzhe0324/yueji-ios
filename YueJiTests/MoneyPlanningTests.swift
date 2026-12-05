@@ -623,4 +623,110 @@ final class MoneyPlanningTests: XCTestCase {
         session.endedAt = day(2026, 6, 1, hour: 11)
         XCTAssertNil(ParkingLiveActivity.content(for: session).staleDate)
     }
+
+    // MARK: Friends
+
+    private func friendLedger() -> Ledger {
+        var ledger = Ledger()
+        var dinner = Expense(merchant: "Dinner", cents: 6_000, date: day(2026, 11, 1), category: "餐饮", shares: [Share(name: "Amy", cents: 3_000)])
+        dinner.id = "dinner"
+        ledger.expenses = [
+            dinner,
+            Expense(merchant: "Movie", cents: 4_000, date: day(2026, 11, 3), category: "娱乐", shares: [Share(name: "amy ", cents: 2_000)]),
+            Expense(merchant: "Taxi", cents: 1_000, date: day(2026, 11, 4), shares: [Share(name: "Amy", cents: 0)], paidByFriend: "Amy"),
+            Expense(merchant: "Lunch", cents: 3_000, date: day(2026, 11, 5), category: "餐饮", shares: [Share(name: "Ben", cents: 1_500)]),
+            Expense(merchant: "Parking", cents: 5_000, date: day(2026, 11, 6), shares: [Share(name: "Cara", cents: 0)], paidByFriend: "Cara"),
+        ]
+        return ledger
+    }
+
+    func testFriendRemindersListWhatIsOwedAndNetOffWhatIOwe() {
+        let ledger = friendLedger()
+        let text = FriendTools.reminder(ledger, friend: "amy", name: "Amy", payTo: "  DuitNow 0123  ")
+        XCTAssertTrue(text.contains("Dinner") && text.contains("Movie"))
+        XCTAssertFalse(text.contains("Lunch"), "Only this friend's amounts are listed")
+        XCTAssertFalse(text.contains("Taxi"), "What I owe isn't listed as owed to me")
+        XCTAssertTrue(text.contains(money(5_000)), "Total of what Amy owes")
+        XCTAssertTrue(text.contains(money(4_000)), "Less the RM10 I owe Amy for the taxi")
+        XCTAssertTrue(text.contains("DuitNow 0123"))
+        XCTAssertFalse(FriendTools.reminder(ledger, friend: "ben", name: "Ben", payTo: "").contains("DuitNow"), "No transfer line without details")
+    }
+
+    func testOverdueUsesTheOldestAmountStillOwed() {
+        let oldest = FriendTools.oldestOwed(friendLedger())
+        XCTAssertEqual(oldest["amy"], day(2026, 11, 1))
+        XCTAssertEqual(oldest["ben"], day(2026, 11, 5))
+        XCTAssertNil(oldest["cara"], "Nothing is owed to me by Cara")
+        XCTAssertEqual(FriendTools.daysSince(day(2026, 11, 1), now: day(2026, 11, 20, hour: 8)), 19)
+        XCTAssertEqual(FriendTools.daysSince(day(2026, 11, 21), now: day(2026, 11, 20)), 0)
+    }
+
+    func testSplitSuggestionsNeedASplittingHabitAndPreferShopsSplitBefore() {
+        let now = day(2026, 11, 20)
+        var ledger = Ledger()
+        ledger.expenses = [
+            Expense(merchant: "Steamboat House", cents: 12_000, date: day(2026, 11, 18), category: "餐饮"),
+            Expense(merchant: "Kopitiam", cents: 2_500, date: day(2026, 11, 19), category: "餐饮"),
+            Expense(merchant: "Electricity", cents: 9_000, date: day(2026, 11, 19), category: "账单"),
+        ]
+        XCTAssertTrue(FriendTools.splitSuggestions(ledger, now: now, dismissed: []).isEmpty, "Only people who split with friends get suggestions")
+        ledger.expenses.append(Expense(merchant: "Sushi Bar", cents: 8_000, date: day(2026, 10, 1), category: "餐饮", shares: [Share(name: "Amy", cents: 4_000)]))
+        ledger.expenses.append(Expense(merchant: "Sushi Bar", cents: 7_000, date: day(2026, 11, 10), category: "餐饮"))
+        ledger.expenses.append(Expense(merchant: "Old dinner", cents: 9_000, date: day(2026, 10, 20), category: "餐饮"))
+        let ideas = FriendTools.splitSuggestions(ledger, now: now, dismissed: [])
+        XCTAssertEqual(ideas.map(\.merchant), ["Sushi Bar", "Steamboat House"], "Under RM30, bills and anything older than two weeks are left out")
+        XCTAssertEqual(FriendTools.splitSuggestions(ledger, now: now, dismissed: [ideas[1].id]).map(\.merchant), ["Sushi Bar"])
+    }
+
+    func testFriendActivityListsSplitsRepaymentsAndFriendPaymentsNewestFirst() {
+        var ledger = Ledger()
+        var dinner = Expense(merchant: "Dinner", cents: 6_000, date: day(2026, 11, 1), category: "餐饮", shares: [Share(name: "Amy", cents: 3_000)])
+        dinner.shares[0].repayments = [Repayment(cents: 1_000, date: day(2026, 11, 6))]
+        let taxi = Expense(merchant: "Taxi", cents: 1_000, date: day(2026, 11, 4), shares: [Share(name: "Amy", cents: 0)], paidByFriend: "Amy")
+        ledger.expenses = [dinner, taxi, Expense(merchant: "Groceries", cents: 5_000, date: day(2026, 11, 5))]
+        let events = FriendTools.activity(ledger)
+        XCTAssertEqual(events.map(\.kind), [.repaid, .friendPaid, .split], "The payer's own share is not a split")
+        XCTAssertEqual(events.map(\.cents), [1_000, 1_000, 3_000])
+        XCTAssertEqual(FriendTools.activity(ledger, limit: 1).count, 1)
+    }
+
+    func testFriendInsightCountsThisYearAndAverageDaysToRepay() {
+        let now = day(2026, 12, 1)
+        var ledger = Ledger()
+        var dinner = Expense(merchant: "Dinner", cents: 6_000, date: day(2026, 11, 1), shares: [Share(name: "Amy", cents: 3_000)])
+        dinner.shares[0].repayments = [Repayment(cents: 3_000, date: day(2026, 11, 5))]
+        var trip = Expense(merchant: "Trip", cents: 20_000, date: day(2025, 12, 20), shares: [Share(name: "Amy", cents: 10_000)])
+        trip.shares[0].repayments = [Repayment(cents: 10_000, date: day(2025, 12, 30))]
+        let taxi = Expense(merchant: "Taxi", cents: 1_000, date: day(2026, 11, 4), shares: [Share(name: "Amy", cents: 0)], paidByFriend: "Amy")
+        ledger.expenses = [dinner, trip, taxi]
+        let insight = FriendTools.insight(ledger, friend: "amy", now: now)
+        XCTAssertEqual(insight.sharedThisYear, 4_000, "Amy's share of dinner plus my part of the taxi; last year's trip is left out")
+        XCTAssertEqual(insight.youPaid, 1)
+        XCTAssertEqual(insight.theyPaid, 1)
+        XCTAssertEqual(insight.repayDays, 7, "Four days and ten days average to seven")
+        XCTAssertNil(FriendTools.insight(ledger, friend: "ben", now: now).repayDays)
+    }
+
+    func testFollowUpsAreAtNineAndOnlyKeptForFriendsWhoStillOwe() {
+        let date = FriendFollowUp.date(after: 3, now: day(2026, 11, 20, hour: 22))
+        let parts = Calendar.current.dateComponents([.day, .hour, .minute], from: date)
+        XCTAssertEqual(parts.day, 23)
+        XCTAssertEqual(parts.hour, 9)
+        XCTAssertEqual(parts.minute, 0)
+        XCTAssertEqual(FriendFollowUp.owing(friendLedger()), ["amy", "ben"], "Cara is owed money, not owing it")
+    }
+
+    func testPaymentDetailsTravelInBackupsWithinLimits() throws {
+        let suite = "friends.payTo.test"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.removePersistentDomain(forName: suite)
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(String(repeating: "1", count: 400), forKey: PaymentDetails.payToKey)
+        let captured = try XCTUnwrap(DeviceSettingsStore.capture(folder: "A", defaults: defaults))
+        XCTAssertEqual(captured.payTo?.count, 300, "Long details are cut rather than failing the backup")
+        XCTAssertTrue(captured.isValid)
+        var tooBig = DeviceSettings()
+        tooBig.payQR = Data(count: 3_000_001)
+        XCTAssertFalse(tooBig.isValid)
+    }
 }

@@ -1,4 +1,5 @@
 import SwiftUI
+import PhotosUI
 import UniformTypeIdentifiers
 import UIKit
 
@@ -10,7 +11,37 @@ struct FriendsView: View {
     @EnvironmentObject var model: LedgerModel
     @State private var settled = false
     @State private var adding = false
+    @State private var showingPayment = false
+    @State private var splitEntry: Expense?
+    @State private var reminder: FriendReminder?
+    @AppStorage(FriendTools.dismissedSplitsKey) private var dismissedSplits = ""
     private var balances: [FriendBalance] { model.friends }
+    /// Cached per ledger change, language and day; the preview ledger never shares the real one's figures.
+    private var cacheTag: String { (model.isPreview ? "preview|" : "") + AppLanguage.localeID }
+    private var oldestOwed: [String: Date] {
+        DerivedCache.shared.value("friends.oldest|" + cacheTag, revision: model.ledgerRevision) { FriendTools.oldestOwed(model.ledger) }
+    }
+    private var dismissedIDs: [String] { dismissedSplits.split(separator: ",").map { String($0) } }
+    private var suggestions: [Expense] {
+        let key: String = "friends.split|" + cacheTag + "|" + dismissedSplits
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { FriendTools.splitSuggestions(model.ledger, dismissed: Set(dismissedIDs)) }
+    }
+    private var activity: [FriendActivity] {
+        DerivedCache.shared.value("friends.activity|" + cacheTag, revision: model.ledgerRevision) { FriendTools.activity(model.ledger) }
+    }
+    private func overdueDays(_ friend: FriendBalance, oldest: [String: Date]) -> Int? {
+        guard friend.owed > friend.payable, let date = oldest[friend.id] else { return nil }
+        let days: Int = FriendTools.daysSince(date)
+        return days >= FriendTools.overdueAfterDays ? days : nil
+    }
+    private func remind(_ friend: FriendBalance) {
+        reminder = FriendReminder(text: FriendTools.reminder(model.ledger, friend: friend.id, name: friend.name, payTo: PaymentDetails.payTo))
+    }
+    private func dismissSuggestion(_ id: String) {
+        var ids: [String] = dismissedIDs
+        ids.append(id)
+        dismissedSplits = ids.suffix(60).joined(separator: ",")
+    }
     private var visible: [FriendBalance] { balances.filter { ($0.owed == 0 && $0.payable == 0) == settled } }
     private var unsettled: Int { balances.filter { $0.owed > 0 || $0.payable > 0 }.count }
     var body: some View {
@@ -62,12 +93,52 @@ struct FriendsView: View {
                             mood: settled ? .sleepy : .excited)
                             .listRowBackground(Color.clear)
                     }
+                    let oldest: [String: Date] = oldestOwed
                     ForEach(visible) { friend in
-                        NavigationLink { FriendDetailView(key: friend.id) } label: { FriendBalanceRow(friend: friend) }
+                        NavigationLink { FriendDetailView(key: friend.id) } label: { FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest)) }
                             .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
+                            .swipeActions(edge: .trailing) {
+                                if friend.owed > friend.payable {
+                                    Button { remind(friend) } label: { Label(tr("提醒", "Remind", "Ingatkan"), systemImage: "bell") }
+                                        .tint(IslandPalette.lagoon)
+                                }
+                            }
+                            .contextMenu {
+                                if friend.owed > friend.payable {
+                                    Button { remind(friend) } label: { Label(tr("发送提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bell") }
+                                }
+                            }
                     }
                 } header: {
                     DashboardSectionHeader(title: settled ? tr("已结清", "Settled", "Selesai") : tr("朋友", "Friends", "Rakan"))
+                } footer: {
+                    if !settled && balances.contains(where: { $0.owed > $0.payable }) {
+                        Text(tr("向左滑动朋友可以发送还款提醒。", "Swipe left on a friend to send a reminder.", "Leret ke kiri pada rakan untuk hantar peringatan."))
+                    }
+                }
+                if !settled {
+                    let ideas: [Expense] = suggestions
+                    if !ideas.isEmpty {
+                        Section {
+                            ForEach(ideas) { entry in
+                                SplitSuggestionRow(entry: entry, split: { splitEntry = entry }, dismiss: { dismissSuggestion(entry.id) })
+                            }
+                        } header: {
+                            DashboardSectionHeader(title: tr("要分账吗？", "Split this?", "Bahagi ini?"))
+                        } footer: {
+                            Text(tr("最近两周 RM30 以上、还没分账的餐饮、娱乐和购物。", "Meals, outings and shopping from RM30 in the last two weeks that aren't split yet.", "Makan, hiburan dan belian RM30 ke atas dalam dua minggu lepas yang belum dibahagi."))
+                        }
+                    }
+                }
+                let events: [FriendActivity] = activity
+                if !events.isEmpty {
+                    Section {
+                        ForEach(events) { event in
+                            NavigationLink { ExpenseDetailView(id: event.expenseID, embeddedInNavigation: true) } label: { FriendActivityRow(event: event) }
+                        }
+                    } header: {
+                        DashboardSectionHeader(title: tr("最近动态", "Recent activity", "Aktiviti terkini"))
+                    }
                 }
                 Section {
                     NavigationLink { FuelCalculatorView() } label: { SimpleSettingsRow(title: tr("行程分摊", "Split a trip", "Bahagi perjalanan"), subtitle: tr("油费、停车费、过路费", "Fuel, parking and tolls", "Minyak, parkir dan tol"), symbol: "car.fill", color: IslandPalette.lagoon) }
@@ -82,8 +153,24 @@ struct FriendsView: View {
                 }
             }.yuejiDashboardSurface().navigationTitle(tr("分账与往来", "Shared expenses", "Belanja dikongsi")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
-                .toolbar { Button { adding = true } label: { Label(tr("新增代垫", "Add advance", "Tambah pendahuluan"), systemImage: "plus") } }
+                .toolbar {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button { showingPayment = true } label: { Label(tr("我的收款码", "My payment QR", "QR bayaran saya"), systemImage: "qrcode") }
+                            .accessibilityIdentifier("friends.paymentQR")
+                    }
+                    ToolbarItem(placement: .topBarTrailing) {
+                        Button { adding = true } label: { Label(tr("新增代垫", "Add advance", "Tambah pendahuluan"), systemImage: "plus") }
+                    }
+                }
                 .sheet(isPresented: $adding) { ExpenseEditor(original: nil, startWithSplit: true) }
+                .sheet(item: $splitEntry) { entry in ExpenseEditor(original: entry, startWithSplit: true) }
+                .sheet(isPresented: $showingPayment) { PaymentQRView(amount: nil) }
+                .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
+                .task(id: model.ledgerRevision) {
+                    guard !model.isPreview else { return }
+                    let owing: Set<String> = FriendFollowUp.owing(model.ledger)
+                    await FriendFollowUp.prune(keeping: owing)
+                }
         }
     }
 }
@@ -93,6 +180,8 @@ struct FriendsView: View {
 struct FriendBalanceRow: View {
     @Environment(\.locale) private var uiLocale
     let friend: FriendBalance
+    /// Days the oldest amount has been waiting, once it counts as overdue.
+    var overdueDays: Int? = nil
     private var net: Int { friend.owed - friend.payable }
     private var settled: Bool { friend.owed == 0 && friend.payable == 0 }
     private var netColor: Color { settled || net == 0 ? .secondary : (net > 0 ? .green : .orange) }
@@ -116,8 +205,213 @@ struct FriendBalanceRow: View {
                     AnimatedMoney(cents: abs(net)).font(.subheadline.weight(.semibold)).foregroundStyle(netColor)
                 }
                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                if let overdueDays {
+                    Label(tr("已等 \(overdueDays) 天", LocalizedPhrase("Waiting \(overdueDays) days"), "Menunggu \(overdueDays) hari"), systemImage: "clock.badge.exclamationmark")
+                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+                        .padding(.horizontal, 8).padding(.vertical, 3)
+                        .background(Capsule().fill(Color.orange.opacity(0.14)))
+                }
             }
         }.padding(.vertical, 4)
+    }
+}
+
+/// A message to hand to the share sheet, built only when the person asks for it.
+struct FriendReminder: Identifiable {
+    let id = UUID()
+    let text: String
+}
+
+/// A recent payment that looks shared: split it, or say it wasn't.
+struct SplitSuggestionRow: View {
+    @Environment(\.locale) private var uiLocale
+    let entry: Expense
+    let split: () -> Void
+    let dismiss: () -> Void
+    var body: some View {
+        let _ = uiLocale.identifier
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.displayName).font(.headline).lineLimit(1)
+                Text(dateLabel(entry.date) + " · " + money(entry.cents)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            }
+            Spacer(minLength: 8)
+            Button(action: split) { Text(tr("分账", "Split", "Bahagi")) }
+                .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(IslandPalette.lagoon)
+            Button(action: dismiss) { Image(systemName: "xmark").font(.footnote.weight(.semibold)) }
+                .buttonStyle(.borderless).foregroundStyle(.secondary)
+                .accessibilityLabel(tr("不是分账", "Not shared", "Tidak dikongsi"))
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .contain)
+    }
+}
+
+/// One line of the Friends tab's recent activity.
+struct FriendActivityRow: View {
+    @Environment(\.locale) private var uiLocale
+    let event: FriendActivity
+    private var symbol: String {
+        switch event.kind {
+        case .split: return "person.2.fill"
+        case .repaid: return "arrow.down.left.circle.fill"
+        case .friendPaid: return "arrow.up.right.circle.fill"
+        }
+    }
+    private var color: Color {
+        switch event.kind {
+        case .split: return IslandPalette.lavender
+        case .repaid: return .green
+        case .friendPaid: return .orange
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        HStack(spacing: 12) {
+            Image(systemName: symbol).font(.title3).foregroundStyle(color).frame(width: 30).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(event.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                Text(event.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(dateLabel(event.date)).font(.caption2).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(money(event.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(event.kind == .repaid ? Color.green : Color.primary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+extension PaymentDetails {
+    /// A picked QR image, scaled down and compressed enough for backups while staying easy to scan.
+    static func prepared(_ image: UIImage) -> Data? {
+        let longest: CGFloat = max(image.size.width, image.size.height)
+        guard longest > 0 else { return nil }
+        let scale: CGFloat = min(1, 1600 / longest)
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized: UIImage = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = resized.jpegData(compressionQuality: 0.85), data.count <= 3_000_000 else { return nil }
+        return data
+    }
+    static func qrImage() -> UIImage? { qrData().flatMap { UIImage(data: $0) } }
+}
+
+/// The person's DuitNow QR, big enough for a friend to scan from across the table.
+struct PaymentQRView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    /// What the friend owes, shown under the code.
+    let amount: Int?
+    @AppStorage(PaymentDetails.payToKey) private var payTo = ""
+    @State private var qr: UIImage? = PaymentDetails.qrImage()
+    @State private var editing = false
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 16) {
+                    if let qr {
+                        Image(uiImage: qr).resizable().scaledToFit()
+                            .frame(maxWidth: 420)
+                            .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                            .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
+                    } else {
+                        ContentUnavailableView {
+                            Label(tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"), systemImage: "qrcode")
+                        } description: {
+                            Text(tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik."))
+                        } actions: {
+                            Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.buttonStyle(.borderedProminent)
+                        }
+                    }
+                    if let amount, amount > 0 {
+                        Text(money(amount)).font(.largeTitle.bold()).monospacedDigit()
+                    }
+                    if !payTo.isEmpty {
+                        Text(payTo).font(.body).multilineTextAlignment(.center).textSelection(.enabled)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding()
+            }
+            .navigationTitle(tr("扫码还款", "Scan to pay me", "Imbas untuk bayar")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("编辑", "Edit", "Sunting")) { editing = true }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("完成", "Done", "Selesai")) { dismiss() }
+                }
+            }
+            .sheet(isPresented: $editing, onDismiss: { qr = PaymentDetails.qrImage() }) { PaymentDetailsView() }
+        }
+    }
+}
+
+/// Where the person keeps their DuitNow QR and transfer details for friends.
+struct PaymentDetailsView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage(PaymentDetails.payToKey) private var payTo = ""
+    @State private var qr: UIImage? = PaymentDetails.qrImage()
+    @State private var photo: PhotosPickerItem?
+    @State private var failed = false
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            Form {
+                Section {
+                    if let qr {
+                        Image(uiImage: qr).resizable().scaledToFit()
+                            .frame(maxWidth: .infinity, maxHeight: 320)
+                            .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
+                    }
+                    PhotosPicker(selection: $photo, matching: .images) {
+                        Label(qr == nil ? tr("选择二维码图片", "Choose QR image", "Pilih imej QR") : tr("更换图片", "Replace image", "Tukar imej"), systemImage: "photo")
+                    }
+                    if qr != nil {
+                        Button(role: .destructive) {
+                            PaymentDetails.saveQR(nil)
+                            qr = nil
+                        } label: { Label(tr("移除二维码", "Remove QR", "Buang QR"), systemImage: "trash") }
+                    }
+                } header: {
+                    Text(tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow"))
+                } footer: {
+                    Text(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini."))
+                }
+                Section {
+                    TextField(tr("例如 DuitNow 手机号码或银行户口", "e.g. DuitNow phone number or bank account", "cth. nombor telefon DuitNow atau akaun bank"), text: $payTo, axis: .vertical)
+                        .lineLimit(1...3)
+                } header: {
+                    Text(tr("转账资料", "Transfer details", "Butiran pindahan"))
+                } footer: {
+                    Text(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
+                }
+            }
+            .navigationTitle(tr("我的收款资料", "My payment details", "Butiran bayaran saya")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+            .onChange(of: payTo) { _, value in
+                if value.count > 300 { payTo = String(value.prefix(300)) }
+            }
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data), let saved = PaymentDetails.prepared(image) {
+                        PaymentDetails.saveQR(saved)
+                        qr = UIImage(data: saved)
+                    } else {
+                        failed = true
+                    }
+                    photo = nil
+                }
+            }
+            .alert(tr("无法使用这张图片", "Unable to use this image", "Tidak dapat menggunakan imej ini"), isPresented: $failed) {
+                Button("OK", role: .cancel) {}
+            }
+        }
     }
 }
 

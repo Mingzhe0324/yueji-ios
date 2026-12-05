@@ -411,9 +411,11 @@ final class LocalStore {
                     // Background recording (Shortcuts, notifications) updates the widgets too.
                     if let current { WidgetBridge.publish(current) }
                 }
-                if current != nil {
+                if let current {
                     Task { await ChargeWatchNotifier.shared.check() }
                     Task { await FuelSubsidyNotifier.shared.check() }
+                    let owing: Set<String> = FriendFollowUp.owing(current)
+                    Task { await FriendFollowUp.prune(keeping: owing) }
                 }
             }
         }

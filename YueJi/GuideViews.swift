@@ -108,6 +108,7 @@ private struct GuideChapter: Identifiable {
             .init(id: "receipt", title: tr("扫描收据", "Scan a receipt", "Imbas resit"), path: "", detail: tr("选照片后核对金额和日期，再按项目分给每个人。画面使用示例收据数据。", "Choose a photo, check the amounts and date, then assign each item. This demonstration uses sample data.", "Pilih foto, semak amaun dan tarikh, lalu bahagi item. Demonstrasi menggunakan data contoh."), screens: [.receiptEntry, .receipt(0), .receipt(1), .receipt(2), .receipt(3), .receipt(4)]),
             .init(id: "split", title: tr("分账与往来", "Split with friends", "Bahagi bersama rakan"), path: "", detail: tr("从账本打开一笔消费，再按各自份额分账。", "Open an entry in Ledger and assign each friend's share.", "Buka rekod dalam Lejar dan tetapkan bahagian setiap rakan."), screens: [.ledger, .expenseDetail, .editExpense, .splitEditor, .friends]),
             .init(id: "repayment", title: tr("对方还款", "Record a repayment", "Rekod bayaran rakan"), path: "", detail: tr("打开朋友的欠款，按实际收到的金额记录还款。", "Open a friend's balance and record the amount received.", "Buka baki rakan dan rekod amaun yang diterima."), screens: [.friends, .friendDetail, .repaymentDone]),
+            .init(id: "remind", title: tr("提醒朋友还款", "Remind a friend", "Ingatkan rakan"), path: "", detail: tr("在“分账”向左滑动朋友，或打开朋友的欠款，就能发送列出每一笔的提醒、显示你的 DuitNow 收款码，或让 YueJi 3 天后提醒你跟进。先用顶部的二维码按钮保存你的收款码。等了两周以上的欠款会标出来，最近的聚餐也会问你要不要分账。", "On Friends, swipe left on a friend or open their balance to send a reminder that lists each amount, show your DuitNow QR, or have YueJi remind you to follow up in 3 days. Save your QR first with the QR button at the top. Balances waiting over two weeks are marked, and recent meals ask whether to split them.", "Di Rakan, leret ke kiri pada rakan atau buka baki mereka untuk hantar peringatan yang menyenaraikan setiap amaun, tunjuk QR DuitNow anda, atau minta YueJi ingatkan anda untuk susul dalam 3 hari. Simpan QR anda dahulu dengan butang QR di atas. Baki yang menunggu lebih dua minggu ditanda, dan makan bersama terkini akan bertanya sama ada mahu dibahagi."), screens: [.friends, .friendDetail]),
             .init(id: "recurring", title: tr("固定消费", "Recurring bills", "Belanja berulang"), path: "", detail: tr("新增计划，设置金额、周期和开始日期。", "Add a schedule with its amount, frequency and start date.", "Tambah jadual bersama amaun, kekerapan dan tarikh mula."), screens: [.recurring, .recurringEditor, .recurring]),
             .init(id: "tools", title: tr("工具", "Explore Tools", "Terokai alat"), path: "", detail: tr("打开“工具”标签，所有工具按记账、用车、回顾、目标、财务、税务与凭证分组；上方方块显示财务健康、无消费天数、BUDI95 剩余和本月用车。需要处理的事会出现在概览的“需要留意”。", "Open the Tools tab. Every tool is grouped as Spending, Car, Review, Goals, Money, and Tax & records, and the tiles show money health, your no-spend streak, BUDI95 litres left and this month's car costs. Anything to act on appears in Needs attention on the Overview.", "Buka tab Alat. Semua alat dikumpul sebagai Perbelanjaan, Kereta, Semak, Matlamat, Kewangan, dan Cukai & rekod; jubin menunjukkan kesihatan kewangan, rentetan tanpa belanja, baki BUDI95 dan kos kereta bulan ini. Perkara yang perlu diuruskan muncul dalam Perlu perhatian di Ringkasan."), screens: [.overview, .tools]),
             .init(id: "widget", title: tr("添加小组件", "Add the widget", "Tambah widget"), path: "", detail: tr("长按主屏幕，点“＋”，选择月记，就能看到今天还可花多少；在控制中心或操作按钮加入“记一笔”，一按就记账。", "Long-press the Home Screen, tap +, then choose YueJi to see what's left to spend today. Add \"Add expense\" to Control Center or the Action button to record in one press.", "Tekan lama Skrin Utama, ketik +, kemudian pilih YueJi untuk melihat baki belanja hari ini. Tambah \"Tambah belanja\" ke Pusat Kawalan atau butang Tindakan untuk merekod dengan satu tekanan."), screens: [.overview]),
@@ -255,6 +256,8 @@ private struct GuideGesture {
         case ("split", 2): target = "expense.split"
         case ("repayment", 0): target = "friends.person"
         case ("repayment", 1): target = "friend.repay"
+        case ("remind", 0): target = "friends.person"
+        case ("remind", 1): target = "friend.remind"
         case ("recurring", 0): target = "recurring.add"
         case ("applePay", 0): target = "automation.apple"
         case ("tng", 0): target = "automation.tng"
@@ -596,12 +599,19 @@ private struct GuideDemoScene: View {
             section(tr("未结清", "Outstanding", "Belum selesai")) {
                 row("Amy", "RM 17.49", icon: "person.crop.circle", target: "friends.person")
             }
+            section(tr("要分账吗？", "Split this?", "Bahagi ini?")) {
+                row(tr("晚餐", "Dinner", "Makan malam"), "RM 46.00", icon: "person.2")
+            }
         case .friendDetail:
             heading("Amy")
             section {
                 row(tr("待收", "Receivable", "Belum diterima"), "RM 17.49")
                 divider(); row(tr("本次收到", "Received now", "Diterima kini"), "RM 10.00")
                 divider(); row(tr("记录收款", "Record money received", "Rekod wang diterima"), icon: "arrow.down.circle", target: "friend.repay")
+            }
+            section(tr("收回欠款", "Get paid back", "Dapatkan bayaran balik")) {
+                row(tr("发送还款提醒", "Send a reminder", "Hantar peringatan"), icon: "bubble.left.and.text.bubble.right", target: "friend.remind")
+                divider(); row(tr("显示我的收款码", "Show my DuitNow QR", "Tunjuk QR DuitNow saya"), icon: "qrcode")
             }
         case .repayment:
             heading(tr("记录还款", "Record repayment", "Rekod bayaran"))

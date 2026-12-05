@@ -872,7 +872,8 @@ private struct ExportedFile: Identifiable {
     let url: URL
 }
 
-private struct ActivityShareSheet: UIViewControllerRepresentable {
+/// The system share sheet, for sheets that build what to share only when asked.
+struct ActivityShareSheet: UIViewControllerRepresentable {
     let items: [Any]
     func makeUIViewController(context: Context) -> UIActivityViewController { UIActivityViewController(activityItems: items, applicationActivities: nil) }
     func updateUIViewController(_ uiViewController: UIActivityViewController, context: Context) {}

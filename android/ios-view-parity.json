@@ -744,6 +744,34 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:SplitSuggestionRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:FriendActivityRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:PaymentQRView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:PaymentDetailsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:RepaymentView",
       "android": [],
       "behavior": "unreviewed",

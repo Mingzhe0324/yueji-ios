@@ -483,8 +483,41 @@ struct FriendDetailView: View {
     @Namespace private var expenseTransition
     let key: String
     @State private var route: FriendRoute?
+    @State private var reminder: FriendReminder?
+    @State private var showingQR = false
+    @State private var followUp: Date?
+    @State private var followUpFailed = false
     private enum FriendRoute: Hashable { case settle, repayment, statement }
     private var items: [FriendDebtItem] { model.debts(friend: key) }
+    private var insight: FriendInsight {
+        let tag: String = (model.isPreview ? "preview|" : "") + key
+        return DerivedCache.shared.value("friend.insight|" + tag, revision: model.ledgerRevision) { FriendTools.insight(model.ledger, friend: key) }
+    }
+    private var overdueDays: Int? {
+        let tag: String = (model.isPreview ? "preview|" : "") + AppLanguage.localeID
+        let oldest: [String: Date] = DerivedCache.shared.value("friends.oldest|" + tag, revision: model.ledgerRevision) { FriendTools.oldestOwed(model.ledger) }
+        guard let date = oldest[key] else { return nil }
+        let days: Int = FriendTools.daysSince(date)
+        return days >= FriendTools.overdueAfterDays ? days : nil
+    }
+    private func whoPays(_ insight: FriendInsight, name: String) -> String {
+        let mine: Int = insight.youPaid
+        let theirs: Int = insight.theyPaid
+        let total: Int = mine + theirs
+        if mine > theirs { return tr("通常是你（\(mine)/\(total) 次）", LocalizedPhrase("Usually you (\(mine) of \(total))"), "Biasanya anda (\(mine) daripada \(total))") }
+        if theirs > mine { return tr("通常是 \(name)（\(theirs)/\(total) 次）", LocalizedPhrase("Usually \(name) (\(theirs) of \(total))"), "Biasanya \(name) (\(theirs) daripada \(total))") }
+        return tr("差不多一样", "About even", "Lebih kurang sama")
+    }
+    private func repayLabel(_ days: Int) -> String {
+        if days == 0 { return tr("当天", "Same day", "Hari yang sama") }
+        return tr("\(days) 天", LocalizedPhrase("\(days) days"), "\(days) hari")
+    }
+    private func scheduleFollowUp(name: String, amount: Int) {
+        Task {
+            let date: Date = FriendFollowUp.date()
+            if await FriendFollowUp.schedule(key, name: name, amount: amount, at: date) { followUp = date } else { followUpFailed = true }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -521,6 +554,51 @@ struct FriendDetailView: View {
                     LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
                     LabeledContent(settlementDirection(net, name: friend.name)) { AnimatedMoney(cents: abs(net)) }
                 }
+                if net > 0 {
+                    Section {
+                        if let days = overdueDays {
+                            Label(tr("最早一笔已等 \(days) 天", LocalizedPhrase("The oldest amount has waited \(days) days"), "Amaun paling lama sudah menunggu \(days) hari"), systemImage: "clock.badge.exclamationmark")
+                                .foregroundStyle(.orange)
+                        }
+                        Button {
+                            reminder = FriendReminder(text: FriendTools.reminder(model.ledger, friend: key, name: friend.name, payTo: PaymentDetails.payTo))
+                        } label: { Label(tr("发送还款提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bubble.left.and.text.bubble.right") }
+                            .guideTarget("friend.remind")
+                        Button { showingQR = true } label: { Label(tr("显示我的收款码", "Show my DuitNow QR", "Tunjuk QR DuitNow saya"), systemImage: "qrcode") }
+                        if let followUp {
+                            HStack {
+                                Label(tr("跟进：", "Follow-up: ", "Susulan: ") + dateLabel(followUp, time: true), systemImage: "bell.badge")
+                                Spacer(minLength: 8)
+                                Button(tr("取消", "Cancel", "Batal")) {
+                                    FriendFollowUp.cancel(key)
+                                    self.followUp = nil
+                                }.buttonStyle(.borderless)
+                            }
+                        } else {
+                            Button { scheduleFollowUp(name: friend.name, amount: net) } label: {
+                                Label(tr("3 天后提醒我跟进", "Remind me to follow up in 3 days", "Ingatkan saya susul dalam 3 hari"), systemImage: "bell")
+                            }
+                        }
+                    } header: {
+                        Text(tr("收回欠款", "Get paid back", "Dapatkan bayaran balik"))
+                    } footer: {
+                        Text(tr("提醒会列出每一笔欠款，并附上你的转账资料。", "The reminder lists each amount and adds your transfer details.", "Peringatan menyenaraikan setiap amaun dan butiran pindahan anda."))
+                    }
+                }
+                let together: FriendInsight = insight
+                if together.sharedThisYear > 0 || together.repayDays != nil {
+                    Section(tr("往来概况", "Together", "Bersama")) {
+                        LabeledContent(tr("今年分摊", "Shared this year", "Dikongsi tahun ini")) { Text(money(together.sharedThisYear)).monospacedDigit() }
+                        if together.youPaid + together.theyPaid > 0 {
+                            LabeledContent(tr("谁先付钱", "Who usually pays", "Siapa biasa bayar")) { Text(whoPays(together, name: friend.name)) }
+                        }
+                        if let days = together.repayDays {
+                            LabeledContent(tr("平均还款时间", "Average time to pay back", "Purata masa bayar balik")) {
+                                Text(repayLabel(days))
+                            }
+                        }
+                    }
+                }
                 Section(tr("原始账目", "Original expenses", "Belanja asal")) {
                     ForEach(items) { item in
                         NavigationLink {
@@ -551,6 +629,19 @@ struct FriendDetailView: View {
                 case .repayment: SettlementSelectionView(friend: key, repaymentDirection: .incoming)
                 case .statement: FriendStatementView(key: key)
                 }
+            }
+            .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
+            .sheet(isPresented: $showingQR) {
+                PaymentQRView(amount: model.friends.first(where: { $0.id == key }).map { $0.owed - $0.payable })
+            }
+            .task(id: key) {
+                guard !model.isPreview else { return }
+                followUp = await FriendFollowUp.pending(key)
+            }
+            .alert(tr("通知已关闭", "Notifications are off", "Pemberitahuan dimatikan"), isPresented: $followUpFailed) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(tr("请在 iPhone 设置里允许 YueJi 发送通知。", "Allow notifications for YueJi in iPhone Settings.", "Benarkan pemberitahuan untuk YueJi dalam Tetapan iPhone."))
             }
     }
 }

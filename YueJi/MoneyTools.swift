@@ -434,12 +434,15 @@ struct DeviceSettings: Codable, Equatable {
     var debtExtraCents: Int? = nil
     var debtStrategy: String? = nil
     var filingReminders: Bool? = nil
+    /// Payment details and DuitNow QR shown to friends.
+    var payTo: String? = nil
+    var payQR: Data? = nil
     var isValid: Bool {
         let estimates: [String: TaxEstimateInputs] = taxEstimates ?? [:]
         guard estimates.count <= 200, estimates.keys.allSatisfy({ Int($0).map { (2000...2100).contains($0) } ?? false }) else { return false }
         if let fuelQuota, !(fuelQuota.isFinite && fuelQuota > 0 && fuelQuota <= 10_000) { return false }
         if let debtExtraCents, !(0...100_000_000_000).contains(debtExtraCents) { return false }
-        return (debtStrategy?.count ?? 0) <= 40
+        return (debtStrategy?.count ?? 0) <= 40 && (payTo?.count ?? 0) <= 300 && (payQR?.count ?? 0) <= 3_000_000
     }
 }
 
@@ -464,7 +467,11 @@ enum DeviceSettingsStore {
         if extra > 0 { settings.debtExtraCents = extra }
         settings.debtStrategy = defaults.string(forKey: DebtPlanner.strategyKey)
         if defaults.object(forKey: TaxFilingReminders.enabledKey) != nil { settings.filingReminders = defaults.bool(forKey: TaxFilingReminders.enabledKey) }
-        return settings == DeviceSettings() ? nil : settings
+        if let payTo = defaults.string(forKey: PaymentDetails.payToKey), !payTo.isEmpty { settings.payTo = String(payTo.prefix(300)) }
+        if let qr = PaymentDetails.qrData(), qr.count <= 3_000_000 { settings.payQR = qr }
+        // A backup must never fail over a setting, so anything out of range is left out.
+        guard settings.isValid, settings != DeviceSettings() else { return nil }
+        return settings
     }
     /// Puts restored settings back. Anything the backup doesn't mention is left as it is.
     static func apply(_ settings: DeviceSettings, folder: String, defaults: UserDefaults = .standard) {
@@ -480,5 +487,231 @@ enum DeviceSettingsStore {
         if let extra = settings.debtExtraCents { defaults.set(extra, forKey: DebtPlanner.extraKey) }
         if let strategy = settings.debtStrategy, DebtStrategy(rawValue: strategy) != nil { defaults.set(strategy, forKey: DebtPlanner.strategyKey) }
         if let on = settings.filingReminders { defaults.set(on, forKey: TaxFilingReminders.enabledKey) }
+        if let payTo = settings.payTo { defaults.set(payTo, forKey: PaymentDetails.payToKey) }
+        if let qr = settings.payQR, PaymentDetails.qrData() == nil { PaymentDetails.saveQR(qr) }
+    }
+}
+
+// MARK: - Friends: settling up and activity
+
+/// The person's own payment details for friends: a line of text (DuitNow ID, bank account) and their DuitNow QR image,
+/// saved from their bank app. Kept on this iPhone and carried in backups.
+enum PaymentDetails {
+    static let payToKey = "friends.payTo.v1"
+    static var qrURL: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Friends", isDirectory: true).appendingPathComponent("pay-qr.jpg")
+    }
+    static var payTo: String { UserDefaults.standard.string(forKey: payToKey) ?? "" }
+    static func qrData() -> Data? { try? Data(contentsOf: qrURL) }
+    static func saveQR(_ data: Data?) {
+        guard let data else { try? FileManager.default.removeItem(at: qrURL); return }
+        try? FileManager.default.createDirectory(at: qrURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try? data.write(to: qrURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+}
+
+/// Something that happened with friends, newest first on the Friends tab.
+struct FriendActivity: Identifiable, Equatable {
+    enum Kind: String { case split, repaid, friendPaid }
+    let id: String
+    let kind: Kind
+    let date: Date
+    let title: String
+    let detail: String
+    let cents: Int
+    let expenseID: String
+}
+
+/// How the person and one friend share money.
+struct FriendInsight: Equatable {
+    /// This year's amounts on both sides: the friend's shares of what the person paid, and what the friend paid for them.
+    let sharedThisYear: Int
+    /// Payments this year the person made for both of them.
+    let youPaid: Int
+    /// Payments this year the friend made for the person.
+    let theyPaid: Int
+    /// Average days from a shared payment to the friend paying back; nil before any repayment.
+    let repayDays: Int?
+}
+
+enum FriendTools {
+    /// A balance older than this is shown as overdue.
+    static let overdueAfterDays = 14
+    static let dismissedSplitsKey = "friends.dismissedSplitSuggestions.v1"
+    /// Categories that are often shared: meals, outings and shopping.
+    static let sharedCategories: Set<String> = ["餐饮", "娱乐", "购物"]
+
+    /// Friend key → the date of the oldest amount they still owe.
+    static func oldestOwed(_ ledger: Ledger) -> [String: Date] {
+        var result: [String: Date] = [:]
+        for item in ledger.friendDebtItems where item.balance > 0 {
+            let key: String = friendKey(item.friend)
+            if let current = result[key], current <= item.expense.date { continue }
+            result[key] = item.expense.date
+        }
+        return result
+    }
+    /// Whole days since a date, at least 0.
+    static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> Int {
+        max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
+    }
+    /// A friendly message listing what a friend owes, to send through WhatsApp or any other app.
+    static func reminder(_ ledger: Ledger, friend key: String, name: String, payTo: String) -> String {
+        var items: [FriendDebtItem] = []
+        var owe = 0
+        for item in ledger.friendDebtItems where friendKey(item.friend) == key {
+            if item.balance > 0 { items.append(item) } else if item.balance < 0 { owe -= item.balance }
+        }
+        var total = 0
+        for item in items { total += item.balance }
+        var lines: [String] = [tr("Hi \(name)，提醒一下这些分账：", LocalizedPhrase("Hi \(name), a quick reminder about these:"), "Hai \(name), peringatan ringkas tentang:")]
+        for item in items.suffix(10) {
+            let day: String = item.expense.date.formatted(date: .abbreviated, time: .omitted)
+            lines.append("• \(day) \(item.expense.displayName) \(money(item.balance))")
+        }
+        if items.count > 10 { lines.append("…") }
+        lines.append(tr("合计 \(money(total))。", LocalizedPhrase("Total \(money(total))."), "Jumlah \(money(total))."))
+        if owe > 0 && owe < total {
+            let net: Int = total - owe
+            lines.append(tr("扣除我欠你的 \(money(owe))，就是 \(money(net))。", LocalizedPhrase("Less the \(money(owe)) I owe you, that's \(money(net))."), "Tolak \(money(owe)) yang saya hutang, jadi \(money(net))."))
+        }
+        let details: String = payTo.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !details.isEmpty { lines.append(tr("可以转到：\(details)", LocalizedPhrase("You can transfer to: \(details)"), "Boleh pindahkan ke: \(details)")) }
+        lines.append(tr("谢谢！", "Thanks!", "Terima kasih!"))
+        return lines.joined(separator: "\n")
+    }
+    /// Recent meals, outings and shopping from RM30 that nobody shares yet, for people who split with friends. Shops
+    /// split before come first.
+    static func splitSuggestions(_ ledger: Ledger, now: Date = Date(), dismissed: Set<String>, limit: Int = 3) -> [Expense] {
+        var splitShops = Set<String>()
+        for entry in ledger.expenses where !entry.shares.isEmpty && entry.paidByFriend == nil { splitShops.insert(friendKey(entry.merchant)) }
+        guard !splitShops.isEmpty else { return [] }
+        let since: Date = now.addingTimeInterval(-14 * 86_400)
+        var result: [Expense] = []
+        for entry in ledger.expenses where entry.date >= since && entry.date <= now && entry.shares.isEmpty && entry.paidByFriend == nil
+            && !entry.isLoan && entry.reimbursement == nil && entry.cents >= 3_000 && sharedCategories.contains(entry.category)
+            && !dismissed.contains(entry.id) {
+            result.append(entry)
+        }
+        let sorted: [Expense] = result.sorted { (a: Expense, b: Expense) -> Bool in
+            let left: Bool = splitShops.contains(friendKey(a.merchant))
+            let right: Bool = splitShops.contains(friendKey(b.merchant))
+            if left != right { return left }
+            return a.date > b.date
+        }
+        return Array(sorted.prefix(limit))
+    }
+    /// Splits, repayments and payments friends made, newest first.
+    static func activity(_ ledger: Ledger, limit: Int = 6) -> [FriendActivity] {
+        var events: [FriendActivity] = []
+        for entry in ledger.expenses {
+            if let payer = entry.paidByFriend {
+                events.append(FriendActivity(id: "paid|" + entry.id, kind: .friendPaid, date: entry.date, title: entry.displayName,
+                                             detail: tr("\(payer) 帮你付了", LocalizedPhrase("\(payer) paid for you"), "\(payer) bayar untuk anda"),
+                                             cents: entry.personal, expenseID: entry.id))
+                // The payer's own part is kept as a share; it isn't a split the person made.
+                continue
+            }
+            guard !entry.shares.isEmpty else { continue }
+            var shared = 0
+            var names: [String] = []
+            for share in entry.shares {
+                shared += share.cents
+                names.append(share.name)
+                for repayment in share.repayments {
+                    events.append(FriendActivity(id: "repaid|" + repayment.id, kind: .repaid, date: repayment.date, title: share.name,
+                                                 detail: tr("还了 \(entry.displayName)", LocalizedPhrase("Paid back for \(entry.displayName)"), "Bayar balik untuk \(entry.displayName)"),
+                                                 cents: repayment.cents, expenseID: entry.id))
+                }
+            }
+            let who: String = names.joined(separator: ", ")
+            events.append(FriendActivity(id: "split|" + entry.id, kind: .split, date: entry.date, title: entry.displayName,
+                                         detail: tr("与 \(who) 分账", LocalizedPhrase("Split with \(who)"), "Dibahagi dengan \(who)"),
+                                         cents: shared, expenseID: entry.id))
+        }
+        let sorted: [FriendActivity] = events.sorted { (a: FriendActivity, b: FriendActivity) -> Bool in
+            if a.date != b.date { return a.date > b.date }
+            return a.id < b.id
+        }
+        return Array(sorted.prefix(limit))
+    }
+    static func insight(_ ledger: Ledger, friend key: String, now: Date = Date(), calendar: Calendar = .current) -> FriendInsight {
+        let year: Int = calendar.component(.year, from: now)
+        var shared = 0
+        var youPaid = 0
+        var theyPaid = 0
+        var repayDays = 0
+        var repayCount = 0
+        for entry in ledger.expenses {
+            let thisYear: Bool = calendar.component(.year, from: entry.date) == year
+            if let payer = entry.paidByFriend, friendKey(payer) == key {
+                if thisYear { shared += entry.personal; theyPaid += 1 }
+                continue
+            }
+            for share in entry.shares where friendKey(share.name) == key {
+                if thisYear { shared += share.cents; youPaid += 1 }
+                for repayment in share.repayments {
+                    repayDays += daysSince(entry.date, now: repayment.date, calendar: calendar)
+                    repayCount += 1
+                }
+            }
+        }
+        return FriendInsight(sharedThisYear: shared, youPaid: youPaid, theyPaid: theyPaid,
+                             repayDays: repayCount == 0 ? nil : Int((Double(repayDays) / Double(repayCount)).rounded()))
+    }
+}
+
+/// One-off nudges to follow up with a friend who still owes money. The notification opens that friend's balance.
+enum FriendFollowUp {
+    static let prefix = "yueji.friend.followup."
+    static func identifier(_ key: String) -> String { prefix + key }
+    /// 9:00 in the morning, a few days from now.
+    static func date(after days: Int = 3, now: Date = Date(), calendar: Calendar = .current) -> Date {
+        let day: Date = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: now)) ?? now
+        return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
+    }
+    /// When the follow-up for a friend is due, if one is set.
+    static func pending(_ key: String) async -> Date? {
+        let requests: [UNNotificationRequest] = await UNUserNotificationCenter.current().pendingNotificationRequests()
+        for request in requests where request.identifier == identifier(key) {
+            return (request.trigger as? UNCalendarNotificationTrigger)?.nextTriggerDate()
+        }
+        return nil
+    }
+    /// Asks for permission if needed. False when notifications are off for YueJi.
+    static func schedule(_ key: String, name: String, amount: Int, at date: Date) async -> Bool {
+        let center = UNUserNotificationCenter.current()
+        let allowed: Bool = (try? await center.requestAuthorization(options: [.alert, .sound])) ?? false
+        guard allowed else { return false }
+        let content = UNMutableNotificationContent()
+        content.title = tr("跟进 \(name) 的分账", LocalizedPhrase("Follow up with \(name)"), "Susulan dengan \(name)")
+        content.body = tr("\(name) 还欠你 \(money(amount))。要发个提醒吗？", LocalizedPhrase("\(name) still owes you \(money(amount)). Send a reminder?"), "\(name) masih berhutang \(money(amount)). Hantar peringatan?")
+        content.sound = .default
+        content.userInfo = ["recordID": key, "recordKind": "friend"]
+        let parts: DateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+        let request = UNNotificationRequest(identifier: identifier(key), content: content, trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false))
+        do { try await center.add(request) } catch { return false }
+        return true
+    }
+    static func cancel(_ key: String) {
+        UNUserNotificationCenter.current().removePendingNotificationRequests(withIdentifiers: [identifier(key)])
+    }
+    /// Friends who still owe money once both sides are offset.
+    static func owing(_ ledger: Ledger) -> Set<String> {
+        var keys = Set<String>()
+        for balance in ledger.friendBalances where balance.owed > balance.payable { keys.insert(balance.id) }
+        return keys
+    }
+    /// Drops follow-ups for friends who have paid back since, so nobody is chased twice.
+    static func prune(keeping owing: Set<String>) async {
+        let center = UNUserNotificationCenter.current()
+        let requests: [UNNotificationRequest] = await center.pendingNotificationRequests()
+        var stale: [String] = []
+        for request in requests where request.identifier.hasPrefix(prefix) {
+            let key = String(request.identifier.dropFirst(prefix.count))
+            if !owing.contains(key) { stale.append(request.identifier) }
+        }
+        if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
     }
 }
