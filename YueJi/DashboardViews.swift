@@ -129,6 +129,13 @@ struct DashboardView: View {
         }
     }
     private func amountText(_ cents: Int) -> String { hideAmounts ? Self.maskedAmount : money(cents) }
+    /// Worked out once per ledger change, not on every redraw of the Overview.
+    private var watchItems: MoneyWatchItems {
+        let dismissed: String = UserDefaults.standard.string(forKey: ChargeWatch.dismissedKey) ?? ""
+        return DerivedCache.shared.value("overview.watch|" + dismissed, revision: model.ledgerRevision) {
+            MoneyWatchItems(ledger: model.ledger, dismissed: ChargeWatch.parse(dismissed))
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month
@@ -163,8 +170,7 @@ struct DashboardView: View {
                 budgetSection
                 // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
                 // charges worth a look. Absent when there is nothing.
-                UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts,
-                                       watch: MoneyWatchItems(ledger: model.ledger, dismissed: ChargeWatch.dismissed))
+                UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts, watch: watchItems)
                 recentCard
                 travelSection
                 Section {
@@ -907,11 +913,16 @@ struct CategoryPaymentsView: View {
 /// More tools: four live tiles, then every tool once, as an icon grid in six groups.
 struct OverviewToolsView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var month: Date = Date()
     @State private var selected: ToolRoute?
     @State private var showingRecurring = false
-    private let columns: [GridItem] = [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)]
+    /// Three tools a row; two at the largest text sizes so names stay readable.
+    private var columns: [GridItem] {
+        let count: Int = typeSize.isAccessibilitySize ? 2 : 3
+        return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {

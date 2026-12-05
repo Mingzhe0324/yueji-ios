@@ -449,6 +449,7 @@ struct FuelSubsidyView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline).foregroundStyle(.secondary)
                     Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()
+                        .lineLimit(1).minimumScaleFactor(0.6)
                     ProgressView(value: min(summary.share, 1)).tint(quotaColor(summary.share))
                     Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
                 }

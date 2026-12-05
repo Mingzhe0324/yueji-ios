@@ -380,8 +380,13 @@ struct TaxReliefView: View {
         let suggestions = model.ledger.taxReliefSuggestions(year: year, dismissed: dismissed, ai: scan.verdicts)
         let groups = TaxReliefSuggestionGroup.make(suggestions)
         let used = summary.filter { $0.recorded > 0 }.count
-        let payments = model.ledger.taxReliefPaymentCount(year: year)
-        let waiting = model.ledger.taxReliefAICandidates(year: year, dismissed: dismissed, answered: Set(scan.verdicts.keys)).count
+        let cacheKey: String = "tax|" + String(year) + "|" + String(scan.verdicts.count) + "|" + dismissedText
+        let payments: Int = DerivedCache.shared.value("taxPayments|" + String(year), revision: model.ledgerRevision) {
+            model.ledger.taxReliefPaymentCount(year: year)
+        }
+        let waiting: Int = DerivedCache.shared.value("taxWaiting|" + cacheKey, revision: model.ledgerRevision) {
+            model.ledger.taxReliefAICandidates(year: year, dismissed: dismissed, answered: Set(scan.verdicts.keys)).count
+        }
         let estimate = TaxEstimateStore.load(year: year).map { model.ledger.taxEstimate(year: year, inputs: $0) }
         List {
             Section {
@@ -620,13 +625,18 @@ struct TaxReliefView: View {
     }
 }
 
-/// The estimate's inputs, kept on this iPhone per account and year.
+/// The estimate's inputs, kept on this iPhone per account (ledger folder) and year, and carried in backups.
 @MainActor enum TaxEstimateStore {
     private static func key(_ year: Int) -> String {
+        TaxEstimateKeys.key(year: year, folder: LocalStore.shared.folder.lastPathComponent)
+    }
+    /// Inputs saved by 1.70 to 1.72 were kept per cloud account.
+    private static func legacyKey(_ year: Int) -> String {
         "taxEstimate.v1." + (CloudAccount.shared.researchHistoryScope ?? "local") + "." + String(year)
     }
     static func load(year: Int) -> TaxEstimateInputs? {
-        guard let data = UserDefaults.standard.data(forKey: key(year)) else { return nil }
+        let defaults = UserDefaults.standard
+        guard let data = defaults.data(forKey: key(year)) ?? defaults.data(forKey: legacyKey(year)) else { return nil }
         return try? JSONDecoder().decode(TaxEstimateInputs.self, from: data)
     }
     static func save(_ inputs: TaxEstimateInputs, year: Int) {
@@ -743,6 +753,9 @@ private struct TaxEstimateView: View {
 
 /// Receipt photos for relief claims, one per claim, kept in the app's own storage on this iPhone.
 enum TaxReceiptStore {
+    /// The folder beside the automatic backups that keeps a copy of every receipt photo.
+    static let backupFolderName = "YueJi-receipts"
+    static var directory: URL { folder }
     private static var folder: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("TaxReceipts", isDirectory: true)
     }

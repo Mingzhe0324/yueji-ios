@@ -361,7 +361,10 @@ final class LocalStore {
     private var backupFolder: URL { folder.appendingPathComponent("Backups", isDirectory: true) }
     static func encode(_ ledger: Ledger) throws -> Data { let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601; return try encoder.encode(ledger) }
     static func exportData(_ ledger: Ledger) throws -> Data {
-        var copy = try ledger.validated(); copy.backupCreatedAt = Date(); return try encode(copy)
+        var copy = try ledger.validated(); copy.backupCreatedAt = Date()
+        // Settings kept on the iPhone (tax estimate, challenges, car renewals…) travel inside every backup.
+        copy.deviceSettings = DeviceSettingsStore.capture(folder: LocalStore.shared.folder.lastPathComponent)
+        return try encode(copy)
     }
     var recoveryFile: URL { folder.appendingPathComponent("before-last-restore.json") }
     static func decode(_ data: Data) throws -> Ledger { guard data.count <= 20_000_000 else { throw LedgerError.invalid("备份不能超过 20 MB。") }; let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601; return try decoder.decode(Ledger.self, from: data).validated() }
@@ -421,6 +424,8 @@ final class LocalStore {
                 var ledger = try self.readUnlocked()
                 let previous = try Self.encode(ledger)
                 let result = try action(&ledger)
+                // Settings from a restored backup are put back on the iPhone, never kept in the live ledger.
+                ledger.deviceSettings = nil
                 _ = try ledger.validated()
                 let next = try Self.encode(ledger.validated())
                 guard next.count <= 20_000_000 else { throw LedgerError.invalid("备份不能超过 20 MB。") }
@@ -447,6 +452,10 @@ final class LocalStore {
             try Self.exportData(ledger).write(to: recoveryFile, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             var next = imported; next.seenEvents.formUnion(ledger.seenEvents)
             next.postedRecurring.formUnion(ledger.postedRecurring); ledger = next
+        }
+        if let settings = imported.deviceSettings {
+            DeviceSettingsStore.apply(settings, folder: folder.lastPathComponent)
+            Task { await CarCosts.syncReminders() }
         }
     }
 

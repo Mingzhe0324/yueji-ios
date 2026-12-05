@@ -338,6 +338,8 @@ struct DebtPlan: Equatable {
 enum DebtPlanner {
     /// Fifty years.
     static let maxMonths = 600
+    static let extraKey = "debtPlanner.extra.v1"
+    static let strategyKey = "debtPlanner.strategy.v1"
 
     static func debts(_ ledger: Ledger) -> [DebtAccount] {
         var result: [DebtAccount] = []
@@ -409,5 +411,74 @@ enum DebtPlanner {
             if left != right { return left < right }
             return a.ratePercent > b.ratePercent
         }
+    }
+}
+
+// MARK: - Settings carried in backups
+
+/// Where the tax estimate keeps each year's inputs on this iPhone: one set per ledger folder (account) and year.
+enum TaxEstimateKeys {
+    static let prefix = "taxEstimate.v2."
+    static func key(year: Int, folder: String) -> String { prefix + folder + "." + String(year) }
+}
+
+/// Settings the money tools keep on this iPhone rather than in the ledger. They travel inside backup files, so
+/// restoring a backup after a reinstall brings them back. The live ledger never keeps them.
+struct DeviceSettings: Codable, Equatable {
+    /// Year → the tax estimate's inputs.
+    var taxEstimates: [String: TaxEstimateInputs]? = nil
+    var challenges: ChallengeSettings? = nil
+    var roadTaxDue: Date? = nil
+    var insuranceDue: Date? = nil
+    var fuelQuota: Double? = nil
+    var debtExtraCents: Int? = nil
+    var debtStrategy: String? = nil
+    var filingReminders: Bool? = nil
+    var isValid: Bool {
+        let estimates: [String: TaxEstimateInputs] = taxEstimates ?? [:]
+        guard estimates.count <= 200, estimates.keys.allSatisfy({ Int($0).map { (2000...2100).contains($0) } ?? false }) else { return false }
+        if let fuelQuota, !(fuelQuota.isFinite && fuelQuota > 0 && fuelQuota <= 10_000) { return false }
+        if let debtExtraCents, !(0...100_000_000_000).contains(debtExtraCents) { return false }
+        return (debtStrategy?.count ?? 0) <= 40
+    }
+}
+
+enum DeviceSettingsStore {
+    static func capture(folder: String, defaults: UserDefaults = .standard) -> DeviceSettings? {
+        var settings = DeviceSettings()
+        let prefix: String = TaxEstimateKeys.prefix + folder + "."
+        var estimates: [String: TaxEstimateInputs] = [:]
+        for (key, value) in defaults.dictionaryRepresentation() where key.hasPrefix(prefix) {
+            guard let data = value as? Data, let inputs = try? JSONDecoder().decode(TaxEstimateInputs.self, from: data) else { continue }
+            estimates[String(key.dropFirst(prefix.count))] = inputs
+        }
+        if !estimates.isEmpty { settings.taxEstimates = estimates }
+        if let data = defaults.data(forKey: SpendingChallenges.settingsKey), let value = try? JSONDecoder().decode(ChallengeSettings.self, from: data) {
+            settings.challenges = value
+        }
+        settings.roadTaxDue = defaults.object(forKey: CarCosts.roadTaxKey) as? Date
+        settings.insuranceDue = defaults.object(forKey: CarCosts.insuranceKey) as? Date
+        let quota: Double = defaults.double(forKey: FuelSubsidy.quotaKey)
+        if quota > 0 { settings.fuelQuota = quota }
+        let extra: Int = defaults.integer(forKey: DebtPlanner.extraKey)
+        if extra > 0 { settings.debtExtraCents = extra }
+        settings.debtStrategy = defaults.string(forKey: DebtPlanner.strategyKey)
+        if defaults.object(forKey: TaxFilingReminders.enabledKey) != nil { settings.filingReminders = defaults.bool(forKey: TaxFilingReminders.enabledKey) }
+        return settings == DeviceSettings() ? nil : settings
+    }
+    /// Puts restored settings back. Anything the backup doesn't mention is left as it is.
+    static func apply(_ settings: DeviceSettings, folder: String, defaults: UserDefaults = .standard) {
+        guard settings.isValid else { return }
+        for (year, inputs) in settings.taxEstimates ?? [:] {
+            guard let value = Int(year), let data = try? JSONEncoder().encode(inputs) else { continue }
+            defaults.set(data, forKey: TaxEstimateKeys.key(year: value, folder: folder))
+        }
+        if let challenges = settings.challenges, let data = try? JSONEncoder().encode(challenges) { defaults.set(data, forKey: SpendingChallenges.settingsKey) }
+        if let date = settings.roadTaxDue { defaults.set(date, forKey: CarCosts.roadTaxKey) }
+        if let date = settings.insuranceDue { defaults.set(date, forKey: CarCosts.insuranceKey) }
+        if let quota = settings.fuelQuota { defaults.set(quota, forKey: FuelSubsidy.quotaKey) }
+        if let extra = settings.debtExtraCents { defaults.set(extra, forKey: DebtPlanner.extraKey) }
+        if let strategy = settings.debtStrategy, DebtStrategy(rawValue: strategy) != nil { defaults.set(strategy, forKey: DebtPlanner.strategyKey) }
+        if let on = settings.filingReminders { defaults.set(on, forKey: TaxFilingReminders.enabledKey) }
     }
 }

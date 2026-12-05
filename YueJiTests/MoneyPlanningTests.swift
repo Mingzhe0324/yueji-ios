@@ -459,6 +459,48 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertNil(DebtPlanner.plan(stuck, extra: 0, strategy: .avalanche).months, "RM100 a month never covers RM200 of interest")
     }
 
+    // MARK: Backups
+
+    func testBackupsCarryDeviceSettingsAndTheLiveLedgerDropsThem() throws {
+        let suite = "yueji.tests.device." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var inputs = TaxEstimateInputs()
+        inputs.income = 6_000_000
+        defaults.set(try JSONEncoder().encode(inputs), forKey: TaxEstimateKeys.key(year: 2026, folder: "A"))
+        defaults.set(try JSONEncoder().encode(inputs), forKey: TaxEstimateKeys.key(year: 2025, folder: "B"))
+        var challenges = ChallengeSettings()
+        challenges.noSpendGoal = 12
+        defaults.set(try JSONEncoder().encode(challenges), forKey: SpendingChallenges.settingsKey)
+        defaults.set(day(2027, 3, 1), forKey: CarCosts.roadTaxKey)
+        defaults.set(800.0, forKey: FuelSubsidy.quotaKey)
+        let captured = try XCTUnwrap(DeviceSettingsStore.capture(folder: "A", defaults: defaults))
+        XCTAssertEqual(captured.taxEstimates?.keys.sorted(), ["2026"], "Only this account's estimates")
+        XCTAssertEqual(captured.challenges?.noSpendGoal, 12)
+        XCTAssertEqual(captured.fuelQuota, 800)
+
+        var ledger = Ledger()
+        ledger.deviceSettings = captured
+        XCTAssertEqual(try LocalStore.decode(LocalStore.encode(ledger)).deviceSettings, captured, "A backup file carries them")
+
+        let freshSuite = suite + ".fresh"
+        let fresh = try XCTUnwrap(UserDefaults(suiteName: freshSuite))
+        defer { fresh.removePersistentDomain(forName: freshSuite) }
+        DeviceSettingsStore.apply(captured, folder: "A", defaults: fresh)
+        XCTAssertEqual(fresh.double(forKey: FuelSubsidy.quotaKey), 800, "A restore puts them back")
+        XCTAssertNotNil(fresh.data(forKey: TaxEstimateKeys.key(year: 2026, folder: "A")))
+        XCTAssertEqual(fresh.object(forKey: CarCosts.roadTaxKey) as? Date, day(2027, 3, 1))
+
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        try store.change { saved in
+            saved.deviceSettings = captured
+            saved.budgets["2026-01"] = 100_000
+        }
+        XCTAssertNil(try store.read().deviceSettings, "The live ledger never keeps them")
+    }
+
     func testFilingRemindersComeWhenEFilingOpensAndBeforeItCloses() {
         let plan = TaxFilingReminders.plan(now: day(2027, 4, 10))
         XCTAssertEqual(plan.map(\.identifier), ["yueji.taxfiling.2026.due", "yueji.taxfiling.2027.open", "yueji.taxfiling.2027.due"])

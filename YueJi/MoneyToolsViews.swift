@@ -1,6 +1,28 @@
 import SwiftUI
 import Charts
 
+/// Results worked out from the ledger, kept until the ledger changes or the day turns, so screens that redraw often
+/// (Overview, More tools, Tax relief) don't work them out again each time.
+@MainActor final class DerivedCache {
+    static let shared = DerivedCache()
+    private var revision = -1
+    private var day = ""
+    private var values: [String: Any] = [:]
+    func value<T>(_ key: String, revision: Int, compute: () -> T) -> T {
+        let now = Date()
+        let today: String = BudgetSnapshot.monthKey(now) + "-" + String(Calendar.current.component(.day, from: now))
+        if revision != self.revision || today != day {
+            values.removeAll(keepingCapacity: true)
+            self.revision = revision
+            day = today
+        }
+        if let cached = values[key] as? T { return cached }
+        let fresh: T = compute()
+        values[key] = fresh
+        return fresh
+    }
+}
+
 private func toolsAlert(_ error: Binding<String?>) -> Binding<Bool> {
     Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
 }
@@ -120,6 +142,7 @@ struct ToolTile: View {
     var body: some View {
         VStack(spacing: 8) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 46, filled: true)
+                .accessibilityHidden(true)
             Text(route.title)
                 .font(.caption)
                 .foregroundStyle(.primary)
@@ -130,6 +153,7 @@ struct ToolTile: View {
         .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
         .padding(.vertical, 4)
         .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -137,15 +161,21 @@ struct ToolTile: View {
 /// car costs. Each opens its tool.
 struct ToolsGlance: View {
     @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
     let open: (ToolRoute) -> Void
     var body: some View {
-        let health: Int? = model.ledger.moneyHealth().score
-        let streak: Int = SpendingChallenges.streak(model.ledger).current
-        let fuel: FuelQuotaMonth = FuelSubsidy.month(model.ledger, month: Date())
-        let car: Int = CarCosts.months(model.ledger, count: 1).last?.total ?? 0
+        let revision: Int = model.ledgerRevision
+        let cache = DerivedCache.shared
+        let health: Int? = cache.value("glance.health", revision: revision) { model.ledger.moneyHealth().score }
+        let streak: Int = cache.value("glance.streak", revision: revision) { SpendingChallenges.streak(model.ledger).current }
+        let fuelLeft: Double = cache.value("glance.fuel", revision: revision) { FuelSubsidy.month(model.ledger, month: Date()).left }
+        let car: Int = cache.value("glance.car", revision: revision) { CarCosts.months(model.ledger, count: 1).last?.total ?? 0 }
         let healthText: String = health.map { String($0) } ?? "—"
         let streakText: String = tr("\(streak) 天", LocalizedPhrase("\(streak) days"), "\(streak) hari")
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
+        let columns: [GridItem] = typeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
+        LazyVGrid(columns: columns, spacing: 12) {
             Button { open(.health) } label: {
                 GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText, caption: tr("财务健康", "Money health", "Kesihatan kewangan"))
             }
@@ -153,7 +183,7 @@ struct ToolsGlance: View {
                 GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"))
             }
             Button { open(.fuel) } label: {
-                GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuel.left), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"))
+                GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuelLeft), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"))
             }
             Button { open(.carCosts) } label: {
                 GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"))
@@ -172,7 +202,7 @@ private struct GlanceTile: View {
         VStack(alignment: .leading, spacing: 8) {
             Image(systemName: symbol).font(.title3).foregroundStyle(color)
             Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
-            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
@@ -583,16 +613,19 @@ private struct ChallengeStatus: View {
     var body: some View {
         HStack(spacing: 8) {
             Image(systemName: good ? "checkmark.seal.fill" : "exclamationmark.circle.fill").foregroundStyle(good ? IslandPalette.mint : Color.orange)
+                .accessibilityHidden(true)
             Text(text).font(.subheadline)
             Spacer()
             Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
 private struct NoSpendCalendar: View {
     let month: Date
     let noSpendDays: Set<Date>
+    @ScaledMetric(relativeTo: .caption) private var cell: CGFloat = 30
     var body: some View {
         let calendar: Calendar = SpendingChallenges.weekCalendar()
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
@@ -603,12 +636,13 @@ private struct NoSpendCalendar: View {
                     let kept: Bool = noSpendDays.contains(day)
                     Text(String(calendar.component(.day, from: day)))
                         .font(.caption.monospacedDigit())
-                        .frame(width: 30, height: 30)
+                        .minimumScaleFactor(0.6)
+                        .frame(width: cell, height: cell)
                         .background(Circle().fill(kept ? IslandPalette.mint.opacity(0.85) : Color.clear))
                         .overlay(Circle().stroke(calendar.isDate(day, inSameDayAs: today) ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
                         .foregroundStyle(Self.textColor(kept: kept, future: day > today))
                 } else {
-                    Color.clear.frame(height: 30)
+                    Color.clear.frame(height: cell)
                 }
             }
         }
@@ -637,8 +671,8 @@ private struct NoSpendCalendar: View {
 struct DebtPlannerView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
-    @AppStorage("debtPlanner.extra.v1") private var extraCents = 0
-    @AppStorage("debtPlanner.strategy.v1") private var strategyRaw = DebtStrategy.avalanche.rawValue
+    @AppStorage(DebtPlanner.extraKey) private var extraCents = 0
+    @AppStorage(DebtPlanner.strategyKey) private var strategyRaw = DebtStrategy.avalanche.rawValue
     @State private var editing: NetWorthItem?
     @State private var extraText = ""
     var body: some View {

@@ -145,6 +145,7 @@ actor AutoBackupWriter {
                 let name = try Self.write(LocalStore.exportData(snapshot.ledger), into: folder, now: job.now, keep: job.keep)
                 result = AutoBackupResult(outcome: .saved(file: name), hash: hash)
             }
+            Self.syncReceipts(in: folder, claimIDs: Set(snapshot.ledger.taxReliefClaims.map(\.id)))
         } catch {
             result = AutoBackupResult(outcome: .failed(error.localizedDescription))
         }
@@ -176,6 +177,38 @@ actor AutoBackupWriter {
             }
         }
         return name
+    }
+
+    /// Receipt photos are too big for the backup file, so each is copied once into "YueJi-receipts" beside the copies
+    /// and never rotated. Photos missing on this iPhone (after a reinstall) are copied back for claims the ledger has.
+    static func syncReceipts(in folder: URL, claimIDs: Set<String>) {
+        let fileManager = FileManager.default
+        let remote: URL = folder.appendingPathComponent(TaxReceiptStore.backupFolderName, isDirectory: true)
+        let local: URL = TaxReceiptStore.directory
+        let localNames: [String] = ((try? fileManager.contentsOfDirectory(atPath: local.path)) ?? []).filter { $0.hasSuffix(".jpg") }
+        if !localNames.isEmpty { try? fileManager.createDirectory(at: remote, withIntermediateDirectories: true) }
+        let remoteEntries: [String] = (try? fileManager.contentsOfDirectory(atPath: remote.path)) ?? []
+        var remoteNames = Set<String>()
+        for entry in remoteEntries where entry.hasSuffix(".jpg") { remoteNames.insert(entry) }
+        for name in localNames where !remoteNames.contains(name) {
+            try? coordinate(writing: remote.appendingPathComponent(name), options: .forReplacing) { url in
+                try fileManager.copyItem(at: local.appendingPathComponent(name), to: url)
+            }
+        }
+        let present = Set(localNames)
+        for entry in remoteEntries {
+            // iCloud Drive lists a photo that is only in the cloud as ".name.icloud": ask for it now, copy it next time.
+            let cloudOnly: Bool = entry.hasPrefix(".") && entry.hasSuffix(".icloud")
+            let name: String = cloudOnly ? String(entry.dropFirst().dropLast(7)) : entry
+            guard name.hasSuffix(".jpg"), !present.contains(name), claimIDs.contains(String(name.dropLast(4))) else { continue }
+            let source: URL = remote.appendingPathComponent(name)
+            if cloudOnly {
+                try? fileManager.startDownloadingUbiquitousItem(at: source)
+                continue
+            }
+            try? fileManager.createDirectory(at: local, withIntermediateDirectories: true)
+            try? fileManager.copyItem(at: source, to: local.appendingPathComponent(name))
+        }
     }
 
     static func hasCopy(in folder: URL) throws -> Bool {
@@ -410,9 +443,9 @@ struct AutoBackupSection: View {
             Text(tr("自动备份", "Automatic backup", "Sandaran automatik"))
         } footer: {
             if !bookmark.isEmpty {
-                Text(tr("「每次更改后」会在账本保存后备份；每天或每周会在打开或离开 App 时检查。重新安装后，选择「恢复以前的账本」，恢复最新备份，再选择备份文件夹。仅保留所选数量的自动备份。备份成功表示文件已写入，不代表 iCloud 已完成上传。",
-                        "After every change backs up saved ledger changes; daily or weekly checks run when you open or leave the app. After reinstalling, choose Restore previous ledger, restore your newest backup, then choose your backup folder again. Only the selected number of automatic copies is kept. A successful write does not confirm that iCloud has finished uploading.",
-                        "Selepas setiap perubahan menyandarkan perubahan lejar yang disimpan; semakan harian atau mingguan berjalan apabila aplikasi dibuka atau ditinggalkan. Selepas pasang semula, pilih Pulihkan lejar terdahulu, pulihkan sandaran terkini, kemudian pilih folder sandaran semula. Hanya bilangan salinan dipilih disimpan. Penulisan berjaya tidak mengesahkan muat naik iCloud selesai."))
+                Text(tr("「每次更改后」会在账本保存后备份；每天或每周会在打开或离开 App 时检查。备份也包含税务估算、挑战、汽车到期日等设置；收据照片另存在同一文件夹的「YueJi-receipts」里。重新安装后，选择「恢复以前的账本」，恢复最新备份，再选择备份文件夹，照片会自动放回。仅保留所选数量的自动备份。备份成功表示文件已写入，不代表 iCloud 已完成上传。",
+                        "After every change backs up saved ledger changes; daily or weekly checks run when you open or leave the app. Backups also carry settings such as the tax estimate, challenges and car renewal dates; receipt photos are copied into YueJi-receipts in the same folder. After reinstalling, choose Restore previous ledger, restore your newest backup, then choose your backup folder again and the photos come back. Only the selected number of automatic copies is kept. A successful write does not confirm that iCloud has finished uploading.",
+                        "Selepas setiap perubahan menyandarkan perubahan lejar yang disimpan; semakan harian atau mingguan berjalan apabila aplikasi dibuka atau ditinggalkan. Sandaran juga membawa tetapan seperti anggaran cukai, cabaran dan tarikh pembaharuan kereta; foto resit disalin ke YueJi-receipts dalam folder yang sama. Selepas pasang semula, pilih Pulihkan lejar terdahulu, pulihkan sandaran terkini, kemudian pilih folder sandaran semula dan foto akan kembali. Hanya bilangan salinan dipilih disimpan. Penulisan berjaya tidak mengesahkan muat naik iCloud selesai."))
             }
         }
     }
