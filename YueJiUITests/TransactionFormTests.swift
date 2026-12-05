@@ -343,7 +343,11 @@ final class TransactionFormTests: XCTestCase {
         waitUntilGone(app.navigationBars["Entry details"])
         XCTAssertTrue(app.navigationBars["Ledger"].waitForExistence(timeout: 10))
         waitUntilGone(purchase)
-        app.tabBars.buttons["Settings"].tap()
+        // Settings opens from the gear on the Overview; Tools took its tab.
+        app.tabBars.buttons["Overview"].tap()
+        let settingsButton = app.buttons["overview.settings"]
+        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        settingsButton.tap()
         let categories = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Spending categories")).firstMatch
         reveal(categories, in: app)
         XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Tags & projects")).firstMatch.exists)

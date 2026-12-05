@@ -14,6 +14,8 @@ struct SettingsView: View {
     @Environment(\.locale) private var uiLocale
     @State private var showingUsageGuide = false
     var guideDestination: String? = nil
+    /// Set when Settings opens as a sheet from the Overview's gear button.
+    var onClose: (() -> Void)? = nil
     @EnvironmentObject var model: LedgerModel
     @AppStorage("appLanguage") private var language = "system"
     @AppStorage("appAppearance") private var appearance = "system"
@@ -83,6 +85,13 @@ struct SettingsView: View {
                     }
                 } header: { Text(tr("备份与帮助", "Backups & help", "Sandaran & bantuan")) }
             }.yuejiDashboardSurface().navigationTitle(tr("设置", "Settings", "Tetapan")).navigationBarTitleDisplayMode(.large)
+                .toolbar {
+                    if let onClose {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { onClose() }
+                        }
+                    }
+                }
                 .fileExporter(isPresented: $exporting, document: document, contentType: .json, defaultFilename: "YueJi-\(monthKey(Date()))") { if case .failure(let e) = $0 { model.error = e.localizedDescription } }
                 .sheet(isPresented: $showingUsageGuide) { UsageGuideView().yuejiSheetSurface().ledgerFeedback(modal: true) }
                 .sheet(item: $restorePreview) { preview in

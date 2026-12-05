@@ -42,6 +42,7 @@ struct DashboardView: View {
     private var monthBinding: Binding<Date> { Binding(get: { month }, set: { monthTimestamp = $0.timeIntervalSince1970 }) }
     @State private var summary = OverviewSnapshot()
     @State private var loadedSummary: LedgerTimelineQuery?
+    @State private var showingSettings = false
     @State private var trend: [SpendingTrendPoint] = []
     @State private var loadedTrend: LedgerTimelineQuery?
     /// What is unusual about the month's spending, and the month it was found for.
@@ -271,13 +272,11 @@ struct DashboardView: View {
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
             .yuejiSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        OverviewToolsView(month: month).yuejiZoom(id: "overview-tools", namespace: navigationMotion)
-                    } label: {
-                        Image(systemName: "ellipsis").yuejiZoomSource(id: "overview-tools", namespace: navigationMotion)
-                    }
-                        .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
+                // Tools has its own tab; Settings opens from here.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
+                        .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
+                        .accessibilityIdentifier("overview.settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button { guard !adding else { return }; adding = true } label: {
@@ -291,6 +290,12 @@ struct DashboardView: View {
             .toolbar(.hidden, for: .bottomBar)
             .sheet(isPresented: $adding) {
                 ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
+            }
+            .sheet(isPresented: $showingSettings) {
+                SettingsView(onClose: { showingSettings = false })
+                    .environmentObject(model)
+                    .modifier(YueJiBarAppearance())
+                    .ledgerFeedback(modal: true)
             }
             .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
             .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
@@ -331,8 +336,6 @@ struct DashboardView: View {
                                    actionTitle: recentEntries.isEmpty ? nil : viewAllTitle) {
                 openLedger(month)
             }
-        } footer: {
-            Text(tr("所选月份", "Selected month", "Bulan dipilih"))
         }
     }
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
@@ -944,7 +947,7 @@ struct OverviewToolsView: View {
                 }
             }
         }
-        .yuejiListSurface().navigationTitle(tr("更多工具", "More tools", "Alat lain")).navigationBarTitleDisplayMode(.inline)
+        .yuejiListSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { route in destination(route) }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)

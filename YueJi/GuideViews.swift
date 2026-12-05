@@ -109,7 +109,7 @@ private struct GuideChapter: Identifiable {
             .init(id: "split", title: tr("分账与往来", "Split with friends", "Bahagi bersama rakan"), path: "", detail: tr("从账本打开一笔消费，再按各自份额分账。", "Open an entry in Ledger and assign each friend's share.", "Buka rekod dalam Lejar dan tetapkan bahagian setiap rakan."), screens: [.ledger, .expenseDetail, .editExpense, .splitEditor, .friends]),
             .init(id: "repayment", title: tr("对方还款", "Record a repayment", "Rekod bayaran rakan"), path: "", detail: tr("打开朋友的欠款，按实际收到的金额记录还款。", "Open a friend's balance and record the amount received.", "Buka baki rakan dan rekod amaun yang diterima."), screens: [.friends, .friendDetail, .repaymentDone]),
             .init(id: "recurring", title: tr("固定消费", "Recurring bills", "Belanja berulang"), path: "", detail: tr("新增计划，设置金额、周期和开始日期。", "Add a schedule with its amount, frequency and start date.", "Tambah jadual bersama amaun, kekerapan dan tarikh mula."), screens: [.recurring, .recurringEditor, .recurring]),
-            .init(id: "tools", title: tr("更多工具", "Explore More tools", "Terokai alat lain"), path: "", detail: tr("在概览点右上角的“…”，所有工具按记账、用车、回顾、目标、财务、税务与凭证分组；上方方块显示财务健康、无消费天数、BUDI95 剩余和本月用车。需要处理的事会出现在概览的“需要留意”。", "Tap … at the top of the Overview. Every tool is grouped as Spending, Car, Review, Goals, Money, and Tax & records, and the tiles show money health, your no-spend streak, BUDI95 litres left and this month's car costs. Anything to act on appears in Needs attention on the Overview.", "Ketik … di atas Ringkasan. Semua alat dikumpul sebagai Perbelanjaan, Kereta, Semak, Matlamat, Kewangan, dan Cukai & rekod; jubin menunjukkan kesihatan kewangan, rentetan tanpa belanja, baki BUDI95 dan kos kereta bulan ini. Perkara yang perlu diuruskan muncul dalam Perlu perhatian di Ringkasan."), screens: [.overview, .tools]),
+            .init(id: "tools", title: tr("工具", "Explore Tools", "Terokai alat"), path: "", detail: tr("打开“工具”标签，所有工具按记账、用车、回顾、目标、财务、税务与凭证分组；上方方块显示财务健康、无消费天数、BUDI95 剩余和本月用车。需要处理的事会出现在概览的“需要留意”。", "Open the Tools tab. Every tool is grouped as Spending, Car, Review, Goals, Money, and Tax & records, and the tiles show money health, your no-spend streak, BUDI95 litres left and this month's car costs. Anything to act on appears in Needs attention on the Overview.", "Buka tab Alat. Semua alat dikumpul sebagai Perbelanjaan, Kereta, Semak, Matlamat, Kewangan, dan Cukai & rekod; jubin menunjukkan kesihatan kewangan, rentetan tanpa belanja, baki BUDI95 dan kos kereta bulan ini. Perkara yang perlu diuruskan muncul dalam Perlu perhatian di Ringkasan."), screens: [.overview, .tools]),
             .init(id: "widget", title: tr("添加小组件", "Add the widget", "Tambah widget"), path: "", detail: tr("长按主屏幕，点“＋”，选择月记，就能看到今天还可花多少；在控制中心或操作按钮加入“记一笔”，一按就记账。", "Long-press the Home Screen, tap +, then choose YueJi to see what's left to spend today. Add \"Add expense\" to Control Center or the Action button to record in one press.", "Tekan lama Skrin Utama, ketik +, kemudian pilih YueJi untuk melihat baki belanja hari ini. Tambah \"Tambah belanja\" ke Pusat Kawalan atau butang Tindakan untuk merekod dengan satu tekanan."), screens: [.overview]),
             .init(id: "applePay", title: tr("Apple Pay 自动记账", "Apple Pay automation", "Automasi Apple Pay"), path: "", detail: tr("在快捷指令选交易触发器，接入月记动作，并核对运行结果。系统画面为设置示意。", "Choose a transaction trigger in Shortcuts, connect YueJi's action and check the result. The system setup is illustrated.", "Pilih pencetus transaksi dalam Pintasan, sambung tindakan YueJi dan semak hasil. Tetapan sistem ialah ilustrasi."), screens: [.automation, .applePay(0), .applePay(1), .applePay(2), .applePay(3), .applePay(4)]),
             .init(id: "tng", title: tr("TNG 自动记账", "TNG automation", "Automasi TNG"), path: "", detail: tr("在快捷指令选通知触发器，接入月记动作；收到款项记为＋并由你确认。系统画面为设置示意。", "Choose a notification trigger and YueJi's action; incoming money appears as + for your review. The system setup is illustrated.", "Pilih pencetus notifikasi dan tindakan YueJi; wang masuk bertanda + untuk disemak. Tetapan sistem ialah ilustrasi."), screens: [.automation, .tngSetup(0), .tngSetup(1), .tngSetup(2), .tngSetup(3), .tngSetup(4), .tng, .tngIncoming]),
@@ -492,8 +492,8 @@ private struct GuideDemoScene: View {
     private func tabs(selected: Int) -> some View {
         HStack {
             ForEach(0..<5) { index in
-                let icons = ["chart.pie.fill", "list.bullet.rectangle.fill", "arrow.triangle.2.circlepath", "person.2.fill", "gearshape.fill"]
-                let labels = [tr("概览", "Overview", "Ringkasan"), tr("账本", "Ledger", "Lejar"), tr("固定", "Recurring", "Berulang"), tr("分账", "Split", "Bahagi"), tr("设置", "Settings", "Tetapan")]
+                let icons = ["chart.pie.fill", "list.bullet.rectangle.fill", "square.grid.2x2.fill", "building.columns.fill", "person.2.fill"]
+                let labels = [tr("概览", "Overview", "Ringkasan"), tr("账本", "Ledger", "Lejar"), tr("工具", "Tools", "Alat"), tr("账户", "Accounts", "Akaun"), tr("分账", "Friends", "Rakan")]
                 VStack(spacing: 4) {
                     Image(systemName: icons[index]).font(.system(size: 19))
                     Text(labels[index]).font(.system(size: 10))
@@ -515,10 +515,10 @@ private struct GuideDemoScene: View {
                 row(tr("2 笔扣款值得检查", "2 charges worth checking", "2 caj perlu disemak"), icon: "exclamationmark.shield.fill")
             }
             section(tr("最近账目", "Recent entries", "Rekod terkini")) { row("Lunch Cafe", "RM 29.15"); divider(); row("Coffee", "RM 12.50") }
-            section { row(tr("更多工具", "More tools", "Alat lain"), icon: "ellipsis.circle") }
+            section { row(tr("设置", "Settings", "Tetapan"), icon: "gearshape") }
             section { row(tr("记一笔", "Add expense", "Tambah belanja"), icon: "plus", target: "dashboard.add") }
         case .tools:
-            heading(tr("更多工具", "More tools", "Alat lain"))
+            heading(tr("工具", "Tools", "Alat"))
             section(tr("一眼看懂", "At a glance", "Sekilas pandang")) {
                 row(tr("财务健康", "Money health", "Kesihatan kewangan"), "82", icon: "heart.text.square.fill")
                 divider(); row(tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"), tr("3 天", "3 days", "3 hari"), icon: "flame.fill")
