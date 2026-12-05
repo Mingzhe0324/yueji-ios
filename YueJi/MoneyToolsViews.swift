@@ -634,13 +634,15 @@ struct PriceTrackerView: View {
                 } footer: {
                     if active == .once {
                         Text(tr("这些只出现过一次；再买或再扫描一次，就能比较价格。", "These have been seen once. Buy or scan them again to compare prices.", "Item ini dilihat sekali. Beli atau imbas lagi untuk membandingkan harga."))
+                    } else {
+                        Text(Self.mealsNote)
                     }
                 }
             } else {
                 Section {
                     PriceStep(symbol: "doc.text.viewfinder",
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
-                              detail: tr("任何收据都可以，包括朋友付的。", "Any receipt, including ones a friend paid.", "Mana-mana resit, termasuk yang dibayar rakan."))
+                              detail: tr("超市、市场或任何商店的收据都可以，包括朋友付的。", "Any shop, supermarket or market receipt, including ones a friend paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar rakan."))
                     PriceStep(symbol: "arrow.triangle.2.circlepath",
                               title: tr("再次买到", "Buy it again", "Beli lagi"),
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
@@ -650,7 +652,7 @@ struct PriceTrackerView: View {
                 } header: {
                     Text(tr("怎么用", "How it works", "Cara ia berfungsi"))
                 } footer: {
-                    Text(tr("按商品记账的付款也会算进来。", "Payments recorded with items count too.", "Bayaran yang direkod dengan item turut dikira."))
+                    Text(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
                 }
             }
         }
@@ -672,6 +674,10 @@ struct PriceTrackerView: View {
         }
         .sheet(isPresented: $scanning) { PriceScanView() }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
+    }
+    /// Meals out are left out, so prices compare the things bought.
+    static var mealsNote: String {
+        tr("餐厅、咖啡馆、小贩和外卖的收据不算在内，这里只比较买到的东西。", "Restaurant, café, stall and food delivery receipts are left out, so this compares the things you buy.", "Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira, jadi ini membandingkan barang yang anda beli.")
     }
     static func counts(_ items: [TrackedItem]) -> [PriceFilter: Int] {
         var result: [PriceFilter: Int] = [:]
@@ -1213,16 +1219,18 @@ struct PriceScanView: View {
         let check = PriceCheck(shop: shop.trimmingCharacters(in: .whitespacesAndNewlines), date: date, items: ready)
         do { try check.validate() } catch { self.error = error.localizedDescription; return }
         let dearer: [String] = PriceAlerts.dearer(in: check, comparedWith: model.ledger)
+        let meal: Bool = MealsOut.isMeal(check)
         model.perform(key: "price-check", postRecurring: false, action: { ledger in
             try ledger.savePriceCheck(check)
         }, completion: { _ in
             if let receiptImage { PriceReceiptPhotos.saveImage(receiptImage, for: check.id) }
-            model.showSaved(message: Self.savedMessage(dearer))
+            model.showSaved(message: Self.savedMessage(dearer, meal: meal))
             dismiss()
         }, failure: { self.error = $0.localizedDescription })
     }
     /// "Saved", or which items cost more than last time.
-    static func savedMessage(_ dearer: [String]) -> String {
+    static func savedMessage(_ dearer: [String], meal: Bool = false) -> String {
+        if meal { return tr("已保存 · 餐厅收据不追踪价格", "Saved · meals out aren't price-tracked", "Disimpan · makan di luar tidak dijejak harga") }
         let count: Int = dearer.count
         if count == 0 { return tr("已保存", "Saved", "Disimpan") }
         if count == 1, let name = dearer.first {

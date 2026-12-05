@@ -58,6 +58,13 @@ struct YearReviewView: View {
     @State private var dayEntries: [Expense] = []
     @State private var snapshot: YearSnapshot?
     @State private var loaded: YearQuery?
+    @State private var zone = SwipeZone()
+
+    /// Where the months chart is on screen, so a sideways drag there picks a bar instead of
+    /// changing the year. A class, so following it while scrolling never redraws the page.
+    private final class SwipeZone {
+        var chart: CGRect = .zero
+    }
 
     private struct YearQuery: Equatable {
         let revision: Int
@@ -117,6 +124,8 @@ struct YearReviewView: View {
                         .listRowBackground(Color.clear)
                 }
             }
+            // Swipe left for the next year, right for the one before, anywhere but the months chart.
+            .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
         }
         .yuejiListSurface()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
@@ -153,10 +162,21 @@ struct YearReviewView: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
                 .accessibilityAddTraits(.isHeader)
+                .accessibilityHint(tr("左右滑动切换年份", "Swipe left or right to change year", "Leret kiri atau kanan untuk menukar tahun"))
             GlassIconButton(symbol: "chevron.right") { shift(1) }
                 .disabled(year >= currentYear)
                 .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
         }
+    }
+
+    /// A clear sideways swipe changes the year. Swipes from the screen's left edge go back a
+    /// screen instead, and drags on the months chart choose a month.
+    private func swiped(_ value: DragGesture.Value) {
+        let dx: CGFloat = value.translation.width
+        let dy: CGFloat = value.translation.height
+        guard abs(dx) > 60, abs(dx) > abs(dy) * 1.5 else { return }
+        guard value.startLocation.x > 30, !zone.chart.contains(value.startLocation) else { return }
+        shift(dx < 0 ? 1 : -1)
     }
 
     private func shift(_ offset: Int) {
@@ -283,12 +303,14 @@ struct YearReviewView: View {
         let today = Date()
         return Section {
             VStack(spacing: 8) {
+                // Headings, blanks and days need IDs that never overlap. When the headings were
+                // 0–6 and the days 1–31, the grid dropped days 1 to 6 as duplicates.
                 LazyVGrid(columns: columns, spacing: 6) {
-                    ForEach(Array(weekdays.enumerated()), id: \.offset) { _, symbol in
-                        Text(symbol).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                    ForEach(Array(100..<107), id: \.self) { index in
+                        Text(weekdays[index - 100]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
                     }
                     .accessibilityHidden(true)
-                    ForEach(0..<layout.leading, id: \.self) { _ in
+                    ForEach(Array(stride(from: -layout.leading, to: 0, by: 1)), id: \.self) { _ in
                         Color.clear.frame(height: 38).accessibilityHidden(true)
                     }
                     ForEach(Array(1...layout.days), id: \.self) { day in
@@ -384,6 +406,10 @@ struct YearReviewView: View {
             YearMonthsChart(months: snapshot.months, selected: month, average: snapshot.trackedMonths >= 2 ? snapshot.monthlyAverage : nil,
                             hidden: hidden, calendar: calendar) { chosen in chooseMonth(chosen, haptic: false) }
                 .padding(.vertical, 8)
+                .onGeometryChange(for: CGRect.self) { geometry in
+                    geometry.frame(in: .global)
+                } action: { frame in zone.chart = frame }
+                .onDisappear { zone.chart = .zero }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel(tr("每月消费", "Spending by month", "Belanja mengikut bulan"))
                 .accessibilityValue(monthsAccessibilityValue(snapshot))

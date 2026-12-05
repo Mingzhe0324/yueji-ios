@@ -495,17 +495,19 @@ enum ReceiptRecognizer {
     @MainActor static func scan(_ data: Data, provider: String, useAI: Bool) async throws -> ScannedReceipt {
         guard data.count < 25_000_000 else { throw LedgerError.invalid("Image too large") }
         if provider == "gemini" && useAI {
-            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
-            let scale = min(1, 2000 / max(image.size.width, image.size.height))
-            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
-            let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
-                UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
-                image.draw(in: CGRect(origin: .zero, size: size))
+            do {
+                return try await gemini(data)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                // Gemini couldn't read it: read the photo on this iPhone rather than failing the scan.
+                var local = try await ReceiptOCR.scan(data)
+                var notice: String = tr("Gemini 没能读取这张收据，已改用本机读取。请逐项核对。", "Gemini couldn't read this receipt, so it was read on this iPhone. Check every field.", "Gemini tidak dapat membaca resit ini, jadi ia dibaca pada iPhone ini. Semak setiap medan.")
+                notice += "\n" + error.localizedDescription
+                if !local.scanNotice.isEmpty { notice += "\n" + local.scanNotice }
+                local.scanNotice = notice
+                return local
             }
-            guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
-            let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
-            return try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
         }
         var local = try await ReceiptOCR.scan(data)
         if useAI {
@@ -518,6 +520,19 @@ enum ReceiptRecognizer {
             }
         }
         return local
+    }
+    @MainActor private static func gemini(_ data: Data) async throws -> ScannedReceipt {
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
+        let scale = min(1, 2000 / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+        let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
+            UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
+            image.draw(in: CGRect(origin: .zero, size: size))
+        }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
+        let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
+        return try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
     }
 }
 
@@ -567,7 +582,8 @@ struct GeminiReceiptDraft: Decodable {
 
     func reviewedDraft() throws -> ScannedReceipt {
         guard (merchantAddress?.count ?? 0) <= 1000, (merchantPhone?.count ?? 0) <= 80 else { throw CloudFailure.invalidResponse }
-        guard currency == "MYR", merchant.count <= 200, items.count <= 200 else { throw CloudFailure.invalidResponse }
+        // Many receipts print bare amounts with no RM; no currency at all means ringgit.
+        guard currency == "MYR" || currency.isEmpty, merchant.count <= 200, items.count <= 200 else { throw CloudFailure.invalidResponse }
         for amount in [subtotal, tax, service, discount, total] + items.map(\.amount) {
             guard amount.isEmpty || (amount.range(of: #"\A[0-9]{1,8}\.[0-9]{2}\z"#, options: .regularExpression) != nil && (try? toCents(amount)) != nil) else { throw CloudFailure.invalidResponse }
         }

@@ -1027,6 +1027,42 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(PriceAlerts.make([milk, eggs, rice], market: [1: 2_300], links: ["rice": 1], seen: PriceAlerts.parse(stored), now: now).count, 2)
     }
 
+    func testPriceTrackerFollowsThingsBoughtNotMealsOut() throws {
+        XCTAssertTrue(MealsOut.isEatery("Restoran Ali Maju"))
+        XCTAssertTrue(MealsOut.isEatery("Sushi King AEON Mid Valley"), "The eatery's name wins over the mall's")
+        XCTAssertTrue(MealsOut.isEatery("GrabFood"))
+        XCTAssertTrue(MealsOut.isEatery("McDonald's"))
+        XCTAssertFalse(MealsOut.isEatery("Fresh Food Mart"))
+        XCTAssertFalse(MealsOut.isEatery("Lotus's"))
+        XCTAssertTrue(MealsOut.isPackaged("Gardenia Bread 400g"))
+        XCTAssertTrue(MealsOut.isPackaged("Eggs 10s"))
+        XCTAssertFalse(MealsOut.isPackaged("Nasi Lemak Ayam"))
+        func receipt(_ shop: String, _ item: String, _ cents: Int, _ date: Date, category: String = "其他") -> Expense {
+            var entry = Expense(merchant: shop, cents: cents, date: date, category: category)
+            entry.items = [ExpenseItem(name: item, cents: cents, category: category)]
+            return entry
+        }
+        var ledger = Ledger()
+        var served = receipt("The Place", "Chicken Chop", 2_500, day(2026, 9, 2))
+        served.charges = ExpenseCharges(subtotal: 2_500, sstBasisPoints: 0, serviceBasisPoints: 1_000)
+        ledger.expenses = [
+            receipt("Restoran Ali Maju", "Nasi Lemak Ayam", 900, day(2026, 9, 1)), receipt("Restoran Ali Maju", "Nasi Lemak Ayam", 1_000, day(2026, 10, 1)),
+            receipt("Ah Seng", "Teh Tarik", 250, day(2026, 9, 3), category: "餐饮"), receipt("Ah Seng", "Teh Tarik", 280, day(2026, 10, 3), category: "餐饮"),
+            served, receipt("The Place", "Chicken Chop", 2_700, day(2026, 10, 2)),
+            receipt("Pasar Borong Selayang", "Kangkung", 300, day(2026, 9, 4), category: "餐饮"), receipt("Pasar Borong Selayang", "Kangkung", 350, day(2026, 10, 4), category: "餐饮"),
+            receipt("Kedai Ah Hock", "Beras Jasmine 5kg", 2_600, day(2026, 9, 5)), receipt("Kedai Ah Hock", "Beras Jasmine 5kg", 2_800, day(2026, 10, 5)),
+            receipt("Watsons", "Colgate Toothpaste", 900, day(2026, 9, 6)), receipt("Watsons", "Colgate Toothpaste", 990, day(2026, 10, 6)),
+        ]
+        try ledger.savePriceCheck(PriceCheck(shop: "Starbucks", date: day(2026, 11, 1), items: [PriceCheck.Item(name: "Caffe Latte", unitCents: 1_500)]))
+        try ledger.savePriceCheck(PriceCheck(shop: "Starbucks", date: day(2026, 11, 8), items: [PriceCheck.Item(name: "Caffe Latte", unitCents: 1_600)]))
+        let names: [String] = PriceTracker.items(ledger).map(\.name).sorted()
+        XCTAssertEqual(names, ["Beras Jasmine 5kg", "Colgate Toothpaste", "Kangkung"],
+                       "Market greens, packed rice and toothpaste are followed; the restaurant, the stall's drinks, the served meal and café orders aren't")
+        let latte = PriceCheck(shop: "Starbucks", date: day(2026, 11, 15), items: [PriceCheck.Item(name: "Caffe Latte", unitCents: 1_800)])
+        XCTAssertEqual(PriceAlerts.dearer(in: latte, comparedWith: ledger), [])
+        XCTAssertNotEqual(PriceScanView.savedMessage([], meal: true), PriceScanView.savedMessage([]), "Saving a meal says it isn't tracked")
+    }
+
     func testScannedReceiptSaysWhichItemsAreDearer() throws {
         var ledger = Ledger()
         try ledger.savePriceCheck(PriceCheck(shop: "AEON", date: day(2026, 11, 1), items: [PriceCheck.Item(name: "Milk 1L", unitCents: 700), PriceCheck.Item(name: "Bread", unitCents: 400)]))

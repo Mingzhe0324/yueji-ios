@@ -76,6 +76,12 @@ test('rejects malformed image before spending quota', async () => {
     const deps = harness(); assert.equal((await handleReceipt(request({ image }), deps)).status, 400); assert.equal(deps.calls.length, 1);
   }
 });
+test('a receipt with bare amounts and no RM printed is read as ringgit', async () => {
+  assert.equal(validDraft({ ...draft, currency: '' }), true);
+  const response = await handleReceipt(request(), harness({ result: { ...draft, currency: '' } }));
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), draft);
+});
 test('rejects non MYR, invalid amounts and oversized item lists', async () => {
   for (const result of [{ ...draft, currency: 'USD' }, { ...draft, total: '-10.00' }, { ...draft, total: '10.001' }, { ...draft, items: Array(201).fill(draft.items[0]) }]) {
     assert.equal(validDraft(result), false);

@@ -54,6 +54,11 @@ final class GeminiReceiptDraftTests: XCTestCase {
         XCTAssertThrowsError(try draft(total: "-10.00").reviewedDraft())
         XCTAssertThrowsError(try draft(total: "10.001").reviewedDraft())
     }
+    func testReceiptWithNoCurrencyPrintedIsReadAsRinggit() throws {
+        let receipt = try draft(currency: "").reviewedDraft()
+        XCTAssertEqual(receipt.total, "10.00", "Bare amounts with no RM are ringgit")
+        XCTAssertEqual(receipt.items.first?.amount, "10.00")
+    }
 }
 
 final class AppleOnDeviceAITests: XCTestCase {
@@ -139,6 +144,8 @@ final class AppleOnDeviceAITests: XCTestCase {
         XCTAssertEqual(receipt.items.map(\.name), ["Rice"])
         XCTAssertEqual(ReceiptOCR.quality(receipt), 4)
         XCTAssertEqual(try YueJiAI.groundedReceipt(draft(), text: transcript.replacingOccurrences(of: "MYR", with: "RM10.00")).total, "11.60")
+        let bare: String = transcript.replacingOccurrences(of: "MYR\n", with: "")
+        XCTAssertEqual(try YueJiAI.groundedReceipt(draft(["currency": ""]), text: bare).total, "11.60", "No RM printed is still a ringgit receipt")
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["total": "12.00"]), text: transcript))
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["total": "20.00"]), text: transcript), "Cash tendered is not the balanced total")
         XCTAssertThrowsError(try YueJiAI.groundedReceipt(draft(["merchant": "Invented Shop"]), text: transcript))

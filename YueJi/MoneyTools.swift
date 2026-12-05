@@ -259,6 +259,108 @@ enum PriceSort: String, CaseIterable, Identifiable {
     var id: String { rawValue }
 }
 
+/// Restaurant, café, stall and food-delivery receipts are meals out, not shopping. The price tracker leaves
+/// them out and follows everything else bought: groceries, toiletries, household things and the rest.
+enum MealsOut {
+    /// Names that say a place serves meals. Checked first, so "Sushi King AEON" is a meal.
+    static let eateryWords: [String] = [
+        "restaurant", "restoran", "resturant", "kedai makan", "kopitiam", "kopi tiam", "mamak", "cafe", "kafe", "cafeteria",
+        "coffee", "bistro", "canteen", "kantin", "food court", "foodcourt", "medan selera", "warung", "gerai", "hawker",
+        "dim sum", "dimsum", "steamboat", "nasi kandar", "nasi lemak", "bak kut teh", "banana leaf", "chicken rice", "noodle house",
+        "grill", "steakhouse", "bbq", "pizza", "burger", "sushi", "ramen", "catering",
+        "grabfood", "grab food", "foodpanda", "shopeefood", "shopee food", "airasia food",
+        "kfc", "mcdonald", "mcdonalds", "mcd", "burger king", "dominos", "domino s", "texas chicken", "marrybrown", "a w",
+        "starbucks", "zus", "tealive", "chatime", "coolblog", "gong cha", "tiger sugar", "xing fu tang", "mixue",
+        "secret recipe", "oldtown", "papparich", "pappa rich", "nandos", "nando s", "sukiya", "yoshinoya", "llaollao",
+        "baskin robbins", "dunkin", "krispy kreme", "kenny rogers", "tim hortons", "haidilao", "hai di lao", "kyochon",
+        "4fingers", "nene chicken", "jollibee", "wingstop", "popeyes", "ayam gepuk",
+        "餐厅", "餐馆", "饭店", "饭馆", "茶餐室", "茶餐厅", "咖啡", "面馆", "酒楼", "酒家", "茶室", "美食", "食堂", "小食", "大排档", "肉骨茶", "鸡饭", "点心"
+    ]
+    /// Names that say a place sells things: supermarkets, markets, pharmacies and household shops.
+    static let shopWords: [String] = [
+        "supermarket", "hypermarket", "minimarket", "mini market", "mart", "minimart", "grocer", "grocery", "groceries", "groceria",
+        "pasaraya", "pasar", "market", "runcit", "borong", "sundry", "lotus", "lotus s", "tesco", "aeon", "mydin", "econsave",
+        "giant", "speedmart", "jaya grocer", "village grocer", "cold storage", "mercato", "nsk", "tf value", "hero",
+        "7 eleven", "7eleven", "seven eleven", "family mart", "familymart", "watsons", "guardian", "caring", "pharmacy", "farmasi",
+        "ikea", "mr diy", "daiso", "eco shop", "ecoshop",
+        "超市", "市场", "菜市", "巴刹", "杂货", "百货"
+    ]
+    /// Dishes and drinks as a menu names them.
+    static let dishWords: [String] = [
+        "nasi", "mee", "mihun", "bihun", "meehoon", "kuey teow", "kway teow", "koay teow", "laksa", "roti canai", "roti telur",
+        "roti tisu", "roti bakar", "capati", "chapati", "thosai", "tosai", "teh", "kopi", "milo", "ais", "iced", "goreng", "bakar",
+        "satay", "latte", "americano", "cappuccino", "mocha", "espresso", "frappe", "frappuccino", "macchiato", "set", "combo",
+        "meal", "burger", "fries", "pizza", "chicken rice", "fried rice", "noodle", "noodles", "soup", "bubble tea", "boba",
+        "dim sum", "dumpling", "dumplings", "wantan", "wonton", "yong tau foo", "tom yam", "tomyam", "sushi", "ramen", "udon",
+        "bento", "briyani", "biryani", "porridge", "bubur", "penyet", "smoothie",
+        "饭", "面", "粉", "茶", "咖啡", "粥", "汤", "冰", "套餐"
+    ]
+    /// A pack size such as "400g", "1L", "10s" or "6's": something bought, not a dish.
+    static let sizePattern: String = #"\b\d+(?:[.,]\d+)?\s?(?:kg|g|gm|gram|grams|mg|ml|l|ltr|litre|liter|lb|oz|pcs|pc|pkt|pack|biji|btl|'s|s)\b"#
+
+    private static let eateries: [String] = keys(eateryWords)
+    private static let shops: [String] = keys(shopWords)
+    private static let dishes: [String] = keys(dishWords)
+
+    private static func isCJK(_ word: String) -> Bool {
+        for scalar in word.unicodeScalars where scalar.value >= 0x4E00 && scalar.value <= 0x9FFF { return true }
+        return false
+    }
+    /// Lowercased words between spaces, so "shellfish" never matches "shell".
+    static func normalized(_ value: String) -> String {
+        let folded: String = value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        var parts: [String] = []
+        for part in folded.components(separatedBy: CharacterSet.alphanumerics.inverted) where !part.isEmpty { parts.append(part) }
+        return " " + parts.joined(separator: " ") + " "
+    }
+    private static func keys(_ words: [String]) -> [String] {
+        var result: [String] = []
+        for word in words { result.append(isCJK(word) ? word : normalized(word)) }
+        return result
+    }
+    private static func mentions(_ text: String, _ keys: [String]) -> Bool {
+        for key in keys where text.contains(key) { return true }
+        return false
+    }
+    /// A restaurant, café, stall or food-delivery name.
+    static func isEatery(_ name: String) -> Bool { mentions(normalized(name), eateries) }
+    /// A supermarket, market or shop name.
+    static func isShop(_ name: String) -> Bool { mentions(normalized(name), shops) }
+    static func isPackaged(_ line: String) -> Bool {
+        line.range(of: sizePattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    static func isDish(_ line: String) -> Bool { mentions(normalized(line), dishes) }
+    /// Mostly dishes and drinks, with nothing sold by pack size.
+    static func looksLikeMeal(_ lines: [String]) -> Bool {
+        guard !lines.isEmpty else { return false }
+        var dishCount: Int = 0
+        for line in lines {
+            if isPackaged(line) { return false }
+            if isDish(line) { dishCount += 1 }
+        }
+        return dishCount * 2 >= lines.count
+    }
+    /// The name decides first; a service charge means a meal; a shop's name means shopping; otherwise the lines decide.
+    static func isMeal(shop: String, lines: [String], serviceCharge: Bool = false) -> Bool {
+        if isEatery(shop) { return true }
+        if serviceCharge { return true }
+        if isShop(shop) { return false }
+        return looksLikeMeal(lines)
+    }
+    static func isMeal(_ entry: Expense) -> Bool {
+        var lines: [String] = []
+        for item in entry.items ?? [] { lines.append(item.name) }
+        let service: Bool = (entry.charges?.serviceBasisPoints ?? 0) > 0
+        let name: String = entry.merchant + " " + (entry.entryDescription ?? "")
+        return isMeal(shop: name, lines: lines, serviceCharge: service)
+    }
+    static func isMeal(_ check: PriceCheck) -> Bool {
+        var lines: [String] = []
+        for item in check.items { lines.append(item.name) }
+        return isMeal(shop: check.shop, lines: lines)
+    }
+}
+
 enum PriceTracker {
     /// Rises from 5% are called out.
     static let riseThreshold = 0.05
@@ -306,10 +408,12 @@ enum PriceTracker {
         }
     }
     /// Items from receipt lines. By default only those seen on two or more days, which have a price change to show.
+    /// Meals out (restaurants, cafés, stalls and food delivery) are left out: only things bought are followed.
     static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .current) -> [TrackedItem] {
         var groups: [String: [PricePoint]] = [:]
         for entry in ledger.expenses where !entry.isLoan {
-            guard let items = entry.items else { continue }
+            guard let items = entry.items, !items.isEmpty else { continue }
+            if MealsOut.isMeal(entry) { continue }
             for item in items where item.cents > 0 {
                 let key: String = TaxRelief.words(item.name).joined(separator: " ")
                 guard !key.isEmpty else { continue }
@@ -318,6 +422,7 @@ enum PriceTracker {
             }
         }
         for check in ledger.priceChecks {
+            if MealsOut.isMeal(check) { continue }
             for item in check.items {
                 let key: String = TaxRelief.words(item.name).joined(separator: " ")
                 guard !key.isEmpty else { continue }
@@ -1504,6 +1609,7 @@ enum PriceAlerts {
     }
     /// Names of the receipt's items that cost more than the last time they were seen.
     static func dearer(in check: PriceCheck, comparedWith ledger: Ledger) -> [String] {
+        if MealsOut.isMeal(check) { return [] }
         var latest: [String: Int] = [:]
         for item in PriceTracker.items(ledger, minimumDays: 1) { latest[item.key] = item.latest }
         var names: [String] = []
