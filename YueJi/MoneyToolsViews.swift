@@ -567,6 +567,12 @@ struct PriceTrackerView: View {
                                        title: tr("官方市场价格", "Official market prices", "Harga pasaran rasmi"),
                                        subtitle: tr("全国 800 样日用品的一般价格", "Typical prices of 800 everyday items nationwide", "Harga biasa 800 barangan harian seluruh negara"))
                     }
+                    NavigationLink { OpenPricesView() } label: {
+                        PriceToolLabel(symbol: "person.2.fill", color: IslandPalette.lavender,
+                                       title: tr("其他人分享的价格", "Shared prices", "Harga dikongsi"),
+                                       subtitle: tr("Open Prices 上的马来西亚价格", "Malaysian prices on Open Prices", "Harga Malaysia di Open Prices"))
+                    }
+                    .accessibilityIdentifier("prices.openPrices")
                     NavigationLink { ShoppingListView() } label: {
                         PriceToolLabel(symbol: "checklist", color: IslandPalette.mint,
                                        title: tr("购物清单", "Shopping list", "Senarai beli-belah"),
@@ -1111,6 +1117,9 @@ struct PriceScanView: View {
     @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
     @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
     @State private var photo: PhotosPickerItem?
+    /// Shelf price tags instead of a receipt: each tag adds one line.
+    @State private var tags = false
+    @State private var tagPhotos: [PhotosPickerItem] = []
     @State private var camera = false
     @State private var busy = false
     @State private var scanned = false
@@ -1130,11 +1139,24 @@ struct PriceScanView: View {
         NavigationStack {
             Form {
                 Section {
-                    Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                    Picker(tr("扫描什么", "What to scan", "Apa yang diimbas"), selection: $tags) {
+                        Text(tr("收据", "Receipt", "Resit")).tag(false)
+                        Text(tr("价格标签", "Price tags", "Tanda harga")).tag(true)
+                    }
+                    .pickerStyle(.segmented)
+                    .disabled(busy)
+                    .accessibilityIdentifier("prices.scan.mode")
+                    Button { camera = true } label: { Label(scanTitle, systemImage: tags ? "tag" : "doc.viewfinder") }
                         .disabled(!VNDocumentCameraViewController.isSupported || busy)
-                    PhotosPicker(selection: $photo, matching: .images) {
-                        Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo")
-                    }.disabled(busy)
+                    if tags {
+                        PhotosPicker(selection: $tagPhotos, maxSelectionCount: 20, matching: .images) {
+                            Label(tr("选择标签照片（可多张）", "Choose tag photos (several at once)", "Pilih foto tanda (beberapa sekali gus)"), systemImage: "photo.on.rectangle")
+                        }.disabled(busy)
+                    } else {
+                        PhotosPicker(selection: $photo, matching: .images) {
+                            Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo")
+                        }.disabled(busy)
+                    }
                     if !scanned {
                         Button { startManually() } label: { Label(tr("手动输入价格", "Enter prices by hand", "Masukkan harga secara manual"), systemImage: "square.and.pencil") }
                             .disabled(busy)
@@ -1147,7 +1169,7 @@ struct PriceScanView: View {
                         }
                     }
                 } footer: {
-                    Text(tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan."))
+                    Text(scanFooter)
                 }
                 // The same reader as receipt scanning: Apple on-device (free, offline) or Gemini.
                 Section {
@@ -1205,6 +1227,17 @@ struct PriceScanView: View {
                     }
                 }
             }
+            .onChange(of: tagPhotos) { _, items in
+                guard !items.isEmpty else { return }
+                reading?.cancel()
+                reading = Task {
+                    for item in items {
+                        if Task.isCancelled { break }
+                        if let data = try? await item.loadTransferable(type: Data.self) { await addTag(data) }
+                    }
+                    tagPhotos = []
+                }
+            }
             .onChange(of: photo) { _, item in
                 guard let item else { return }
                 reading?.cancel()
@@ -1224,13 +1257,52 @@ struct PriceScanView: View {
             }
         }
     }
+    private var scanTitle: String {
+        tags ? tr("拍一张价格标签", "Scan a price tag", "Imbas tanda harga") : tr("扫描收据", "Scan receipt", "Imbas resit")
+    }
+    private var scanFooter: String {
+        if tags {
+            return tr("一张一张拍货架上的价格标签，每张加一行；商店名称填一次就好。只保存价格。", "Photograph shelf price tags one at a time; each adds a line. Type the shop once. Only the prices are kept.", "Ambil foto tanda harga di rak satu demi satu; setiap satu menambah satu baris. Taip nama kedai sekali. Hanya harga disimpan.")
+        }
+        return tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan.")
+    }
     private func startManually() {
         drafts = [PriceDraft(name: "", price: "")]
         withAnimation(.snappy) { scanned = true }
     }
     private func read(_ data: Data) {
         reading?.cancel()
-        reading = Task { await recognize(data) }
+        let tag: Bool = tags
+        reading = Task { if tag { await addTag(data) } else { await recognize(data) } }
+    }
+    /// Reads one price tag on the iPhone and adds it as a line, keeping the lines already there.
+    @MainActor private func addTag(_ data: Data) async {
+        busy = true
+        scanningImage = UIImage(data: data)
+        defer { busy = false; scanningImage = nil }
+        do {
+            let found: PriceDraft? = try await PriceTag.read(data)
+            guard !Task.isCancelled else { return }
+            guard let found else {
+                notice = tr("没在这张标签上找到价格，靠近一点，让价格在画面里。", "No price found on that tag. Move closer with the price in view.", "Tiada harga dijumpai pada tanda itu. Dekatkan dengan harga dalam bingkai.")
+                if !scanned { startManually() }
+                return
+            }
+            var list: [PriceDraft] = []
+            for draft in drafts where !(draft.name.trimmingCharacters(in: .whitespaces).isEmpty && draft.price.isEmpty) { list.append(draft) }
+            list.append(found)
+            withAnimation(.snappy) {
+                drafts = list
+                scanned = true
+            }
+            let name: String = found.name
+            let price: String = found.price
+            notice = tr("已加入 \(name) · RM \(price)。可以拍下一张。", LocalizedPhrase("Added \(name) · RM \(price). Scan the next tag."), "Ditambah \(name) · RM \(price). Imbas tanda seterusnya.")
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
     @MainActor private func recognize(_ data: Data) async {
         busy = true
@@ -1416,6 +1488,7 @@ private struct PriceHiddenRow: View {
 struct PriceItemView: View {
     let item: TrackedItem
     @Environment(\.dismiss) private var dismiss
+    @State private var shared: [OpenPrice] = []
     @AppStorage(PriceHidden.shopsKey) private var hiddenShops = ""
     @AppStorage(PriceHidden.itemsKey) private var hiddenItems = ""
     @State private var marketCode: Int?
@@ -1527,6 +1600,16 @@ struct PriceItemView: View {
                     Text(tr("各商店平均价", "Average by shop", "Purata mengikut kedai"))
                 }
             }
+            let others: [OpenPrice] = OpenPrices.matches(for: item.name, in: shared)
+            if !others.isEmpty {
+                Section {
+                    ForEach(others) { price in OpenPriceRow(price: price, paid: item.latest) }
+                } header: {
+                    Text(tr("其他人分享的价格", "Shared by other shoppers", "Dikongsi pembeli lain"))
+                } footer: {
+                    Text(OpenPricesView.attribution)
+                }
+            }
             Section(tr("购买记录", "Purchases", "Pembelian")) {
                 ForEach(purchases) { point in
                     if point.priceOnly {
@@ -1561,6 +1644,10 @@ struct PriceItemView: View {
         .yuejiListSurface()
         .navigationTitle(item.name)
         .onAppear { marketCode = MarketPrices.link(for: item.key) }
+        .task {
+            shared = await OpenPricesStore.shared.saved()
+            if let fresh = try? await OpenPricesStore.shared.prices() { shared = fresh }
+        }
         .sheet(isPresented: $linking) {
             MarketLinkPicker(itemName: item.name) { code in
                 MarketPrices.setLink(code, for: item.key)

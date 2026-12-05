@@ -899,7 +899,7 @@ struct ChartReadout: View {
 /// greets with it; Settings can turn this off. Dates come from the Chinese and Islamic calendars on the iPhone and a
 /// table for Deepavali, so every year matches by itself.
 enum Festival: String, CaseIterable, Identifiable {
-    case chineseNewYear, hariRaya, deepavali, christmas, merdeka, malaysiaDay, midAutumn
+    case newYear, thaipusam, chineseNewYear, hariRaya, wesak, kaamatan, gawai, hariRayaHaji, merdeka, malaysiaDay, midAutumn, deepavali, christmas
     var id: String { rawValue }
     static let settingKey = "festivalThemes"
     static let zone: TimeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
@@ -913,9 +913,18 @@ enum Festival: String, CaseIterable, Identifiable {
         2025: (month: 10, day: 20), 2026: (month: 11, day: 8), 2027: (month: 10, day: 28),
         2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
     ]
+    /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
+    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
+    private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
+        case .newYear: return (before: 1, after: 0)
+        case .thaipusam: return (before: 2, after: 1)
+        case .wesak: return (before: 2, after: 1)
+        case .kaamatan: return (before: 1, after: 1)
+        case .gawai: return (before: 1, after: 1)
+        case .hariRayaHaji: return (before: 2, after: 3)
         case .chineseNewYear: return (before: 10, after: 15)
         case .hariRaya: return (before: 5, after: 14)
         case .deepavali: return (before: 5, after: 3)
@@ -929,6 +938,18 @@ enum Festival: String, CaseIterable, Identifiable {
     func day(in year: Int) -> Date? {
         let calendar: Calendar = Festival.gregorian
         switch self {
+        case .newYear: return calendar.date(from: DateComponents(year: year, month: 1, day: 1))
+        case .kaamatan: return calendar.date(from: DateComponents(year: year, month: 5, day: 30))
+        case .gawai: return calendar.date(from: DateComponents(year: year, month: 6, day: 1))
+        case .thaipusam:
+            if let date = Festival.thaipusamDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
+            // The full moon of the Tamil month Thai, between mid-January and mid-February.
+            return Festival.search(year: year, startMonth: 1, startDay: 14, days: 31, in: .chinese, month: nil, day: 15)
+        case .wesak:
+            if let date = Festival.wesakDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
+            return Festival.search(year: year, startMonth: 4, startDay: 20, days: 60, in: .chinese, month: 4, day: 15)
+        case .hariRayaHaji:
+            return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 12, day: 10)
         case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
         case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
         case .malaysiaDay: return calendar.date(from: DateComponents(year: year, month: 9, day: 16))
@@ -944,14 +965,15 @@ enum Festival: String, CaseIterable, Identifiable {
         }
     }
     /// The first day from a start date that falls on a month and day of another calendar.
-    private static func search(year: Int, startMonth: Int, startDay: Int, days: Int, in identifier: Calendar.Identifier, month: Int, day: Int) -> Date? {
+    private static func search(year: Int, startMonth: Int, startDay: Int, days: Int, in identifier: Calendar.Identifier, month: Int?, day: Int) -> Date? {
         let calendar: Calendar = gregorian
         var other = Calendar(identifier: identifier)
         other.timeZone = zone
         guard var date = calendar.date(from: DateComponents(year: year, month: startMonth, day: startDay)) else { return nil }
         for _ in 0..<days {
             let parts: DateComponents = other.dateComponents([.month, .day], from: date)
-            if parts.month == month && parts.day == day { return date }
+            let monthMatches: Bool = month == nil || parts.month == month
+            if monthMatches && parts.day == day { return date }
             guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
             date = next
         }
@@ -983,6 +1005,11 @@ enum Festival: String, CaseIterable, Identifiable {
     }
     var emoji: String {
         switch self {
+        case .newYear: return "🎆"
+        case .thaipusam: return "🦚"
+        case .wesak: return "🪷"
+        case .kaamatan, .gawai: return "🌾"
+        case .hariRayaHaji: return "🕌"
         case .chineseNewYear: return "🏮"
         case .hariRaya: return "🌙"
         case .deepavali: return "🪔"
@@ -993,6 +1020,12 @@ enum Festival: String, CaseIterable, Identifiable {
     }
     var greeting: String {
         switch self {
+        case .newYear: return tr("元旦快乐", "Happy New Year", "Selamat Tahun Baru")
+        case .thaipusam: return tr("大宝森节快乐", "Happy Thaipusam", "Selamat Hari Thaipusam")
+        case .wesak: return tr("卫塞节快乐", "Happy Wesak Day", "Selamat Hari Wesak")
+        case .kaamatan: return tr("丰收节快乐", "Kotobian Tadau Tagazo do Kaamatan", "Kotobian Tadau Tagazo do Kaamatan")
+        case .gawai: return tr("丰收节快乐", "Selamat Hari Gawai", "Selamat Hari Gawai Dayak")
+        case .hariRayaHaji: return tr("哈芝节快乐", "Selamat Hari Raya Aidiladha", "Selamat Hari Raya Aidiladha")
         case .chineseNewYear: return tr("新年快乐，恭喜发财", "Gong Xi Fa Cai", "Gong Xi Fa Cai")
         case .hariRaya: return tr("开斋节快乐", "Selamat Hari Raya", "Selamat Hari Raya Aidilfitri")
         case .deepavali: return tr("屠妖节快乐", "Happy Deepavali", "Selamat Hari Deepavali")
@@ -1005,6 +1038,18 @@ enum Festival: String, CaseIterable, Identifiable {
     /// The three soft colours the background glows take on.
     var palette: [Color] {
         switch self {
+        case .newYear:
+            return [Color(red: 0.15, green: 0.20, blue: 0.55), Color(red: 0.95, green: 0.80, blue: 0.35), Color(red: 0.70, green: 0.72, blue: 0.80)]
+        case .thaipusam:
+            return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
+        case .wesak:
+            return [Color(red: 0.95, green: 0.55, blue: 0.70), Color(red: 0.98, green: 0.80, blue: 0.30), Color(red: 0.55, green: 0.70, blue: 0.95)]
+        case .kaamatan:
+            return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.95, green: 0.80, blue: 0.25), Color(red: 0.45, green: 0.30, blue: 0.15)]
+        case .gawai:
+            return [Color(red: 0.95, green: 0.75, blue: 0.15), Color(red: 0.80, green: 0.15, blue: 0.15), Color(red: 0.20, green: 0.55, blue: 0.30)]
+        case .hariRayaHaji:
+            return [Color(red: 0.10, green: 0.45, blue: 0.30), Color(red: 0.85, green: 0.70, blue: 0.30), Color(red: 0.55, green: 0.40, blue: 0.25)]
         case .chineseNewYear:
             return [Color(red: 0.86, green: 0.13, blue: 0.15), Color(red: 0.96, green: 0.73, blue: 0.20), Color(red: 0.93, green: 0.38, blue: 0.18)]
         case .hariRaya:

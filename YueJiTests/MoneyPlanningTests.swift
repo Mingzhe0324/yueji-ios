@@ -1143,7 +1143,42 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.current(on: date(2026, 8, 30)), .merdeka)
         XCTAssertEqual(Festival.current(on: date(2026, 11, 6)), .deepavali)
         XCTAssertNil(Festival.current(on: date(2026, 6, 15)), "No festival in mid-June 2026")
+        XCTAssertEqual(Festival.current(on: date(2026, 2, 1)), .thaipusam)
+        XCTAssertEqual(Festival.current(on: date(2026, 5, 31)), .wesak, "Wesak on its day, ahead of Kaamatan and Gawai either side")
+        XCTAssertEqual(Festival.current(on: date(2026, 6, 1)), .gawai)
+        XCTAssertEqual(Festival.current(on: date(2027, 1, 1)), .newYear)
+        let haji = try XCTUnwrap(Festival.hariRayaHaji.day(in: 2026))
+        XCTAssertLessThanOrEqual(abs(haji.timeIntervalSince(date(2026, 5, 27))), 86_400, "Within a day of the announced date")
         XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
+    }
+
+    func testPriceTagsAndSharedPricesAreReadCarefully() throws {
+        func line(_ text: String, _ height: Double) -> PriceTagLine { PriceTagLine(text: text, height: height) }
+        let bread = PriceTag.parse([line("GARDENIA ORIGINAL CLASSIC", 0.05), line("ROTI PUTIH 400G", 0.04), line("RM 4.20", 0.12),
+                                    line("RM 1.05 / 100G", 0.02), line("9556570311106", 0.02)])
+        XCTAssertEqual(bread?.name, "GARDENIA ORIGINAL CLASSIC ROTI PUTIH 400G")
+        XCTAssertEqual(bread?.price, "4.20", "The big price, not the unit price")
+        XCTAssertEqual(PriceTag.parse([line("MILO ACTIV-GO 1KG", 0.05), line("WAS RM 25.90", 0.03), line("NOW RM 21.90", 0.06)])?.price, "21.90")
+        XCTAssertEqual(PriceTag.parse([line("MILO 1KG", 0.05), line("WAS RM 25.90 NOW RM 21.90", 0.05)])?.price, "21.90", "Each price judged by its own label")
+        XCTAssertEqual(PriceTag.parse([line("DUTCH LADY UHT 1L", 0.05), line("RM 6 99", 0.15)])?.price, "6.99", "Small cents beside a big ringgit")
+        XCTAssertEqual(PriceTag.parse([line("100PLUS 500ML", 0.05), line("2 FOR RM5.00", 0.10)])?.price, "2.50", "The price of one in a multi-buy")
+        XCTAssertNil(PriceTag.parse([line("Thank you", 0.05)]))
+
+        let json = #"""
+        {"items": [
+          {"id": 1, "price": 9.9, "date": "2026-12-01", "price_is_discounted": false, "product": {"product_name": "MILO ACTIV-GO 1KG"}, "location": {"osm_name": "Giant Hypermarket", "osm_address_city": "Johor Bahru"}},
+          {"id": 2, "price": 4.5, "date": "2026-11-20", "product_name": "Gardenia Bread 400g", "location": {"osm_name": "Village Grocer"}},
+          {"id": 3, "price": 2, "date": "2026-11-21", "product": {"product_name": ""}}
+        ], "pages": 2, "total": 152}
+        """#
+        let parsed = OpenPrices.parse(Data(json.utf8))
+        XCTAssertEqual(parsed.pages, 2)
+        XCTAssertEqual(parsed.prices.map(\.id), [1, 2], "A price without a product name is left out")
+        XCTAssertEqual(parsed.prices.first?.cents, 990)
+        XCTAssertEqual(parsed.prices.first?.city, "Johor Bahru")
+        XCTAssertEqual(OpenPrices.matches(for: "Milo Activ-Go 1kg", in: parsed.prices).map(\.id), [1])
+        XCTAssertEqual(OpenPrices.matches(for: "Gardenia bread", in: parsed.prices).map(\.id), [2])
+        XCTAssertTrue(OpenPrices.matches(for: "Beras 5kg", in: parsed.prices).isEmpty)
     }
 
     func testForeignPricesAreFollowedInRinggit() {

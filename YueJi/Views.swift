@@ -542,6 +542,7 @@ struct MainView: View {
                 // downloading only when KPDN has published new prices.
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
                 await MarketPriceStore.shared.refreshFollowed()
+                _ = try? await OpenPricesStore.shared.prices()
             }
             .onChange(of: phase) { _, value in
                 // Leaving the app is the other moment worth a copy: the day's entries are in.

@@ -2124,3 +2124,194 @@ extension Ledger {
         shoppingList.removeAll { $0.done }
     }
 }
+
+// MARK: - Open Prices (Open Food Facts)
+
+/// A price a shopper shared on Open Prices, the open database of shop prices run by Open Food Facts (ODbL).
+struct OpenPrice: Codable, Identifiable, Equatable {
+    let id: Int
+    let name: String
+    let cents: Int
+    /// "yyyy-MM-dd".
+    let date: String
+    let shop: String
+    let city: String
+    let discounted: Bool
+}
+
+/// Reads Open Prices' prices in ringgit and matches them with tracked items by name.
+enum OpenPrices {
+    static let source = "https://prices.openfoodfacts.org/api/v1/prices"
+    /// One page of the API's answer: the prices with a product name, and how many pages there are.
+    static func parse(_ data: Data) -> (prices: [OpenPrice], pages: Int) {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (prices: [], pages: 0) }
+        let pages: Int = root["pages"] as? Int ?? 1
+        var result: [OpenPrice] = []
+        for case let entry as [String: Any] in root["items"] as? [Any] ?? [] {
+            guard let id = entry["id"] as? Int, let price = entry["price"] as? Double, price > 0, price < 100_000 else { continue }
+            let product: [String: Any]? = entry["product"] as? [String: Any]
+            let named: String = (product?["product_name"] as? String) ?? (entry["product_name"] as? String) ?? ""
+            let name: String = named.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            let location: [String: Any]? = entry["location"] as? [String: Any]
+            let shop: String = (location?["osm_name"] as? String) ?? ""
+            let city: String = (location?["osm_address_city"] as? String) ?? ""
+            let date: String = (entry["date"] as? String) ?? ""
+            let discounted: Bool = (entry["price_is_discounted"] as? Bool) ?? false
+            result.append(OpenPrice(id: id, name: name, cents: Int((price * 100).rounded()), date: date, shop: shop, city: city, discounted: discounted))
+        }
+        return (prices: result, pages: pages)
+    }
+    /// Shared prices whose names have most of the item's words ("Milo 1kg" needs Milo, not just any 1kg).
+    static func matches(for name: String, in prices: [OpenPrice], limit: Int = 5) -> [OpenPrice] {
+        var wanted = Set<String>()
+        for word in TaxRelief.words(name) where word.count >= 3 { wanted.insert(word) }
+        guard !wanted.isEmpty else { return [] }
+        let needed: Int = max(1, (wanted.count + 1) / 2)
+        var scored: [(price: OpenPrice, score: Int)] = []
+        for price in prices {
+            let have = Set(TaxRelief.words(price.name))
+            var score: Int = 0
+            for word in wanted where have.contains(word) { score += 1 }
+            if score >= needed { scored.append((price: price, score: score)) }
+        }
+        scored.sort { (a: (price: OpenPrice, score: Int), b: (price: OpenPrice, score: Int)) -> Bool in
+            if a.score != b.score { return a.score > b.score }
+            if a.price.date != b.price.date { return a.price.date > b.price.date }
+            return a.price.id < b.price.id
+        }
+        var result: [OpenPrice] = []
+        for entry in scored.prefix(limit) { result.append(entry.price) }
+        return result
+    }
+}
+
+/// Keeps Open Prices' prices in ringgit on the iPhone, refreshed at most twice a day. Nothing about the person is sent.
+actor OpenPricesStore {
+    static let shared = OpenPricesStore()
+    enum Failure: Error { case unavailable }
+    private var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Market", isDirectory: true).appendingPathComponent("open-prices.json")
+    }
+    private func age() -> TimeInterval? {
+        guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
+              let modified = attributes[.modificationDate] as? Date else { return nil }
+        return Date().timeIntervalSince(modified)
+    }
+    /// The last prices downloaded, without going online.
+    func saved() -> [OpenPrice] {
+        guard let data = try? Data(contentsOf: file), let prices = try? JSONDecoder().decode([OpenPrice].self, from: data) else { return [] }
+        return prices
+    }
+    func prices(force: Bool = false) async throws -> [OpenPrice] {
+        if !force, let age = age(), age < 12 * 3600 { return saved() }
+        var all: [OpenPrice] = []
+        var page: Int = 1
+        while page <= 10 {
+            guard let url = URL(string: OpenPrices.source + "?currency=MYR&size=100&order_by=-date&page=" + String(page)) else { break }
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
+            request.setValue("YueJi-iOS/1.0", forHTTPHeaderField: "User-Agent")
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw Failure.unavailable }
+            let parsed = OpenPrices.parse(data)
+            all += parsed.prices
+            if page >= parsed.pages { break }
+            page += 1
+        }
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(all) { try? data.write(to: file, options: .atomic) }
+        return all
+    }
+}
+
+// MARK: - Price tags
+
+/// One line read off a shelf price tag, with how tall it was printed (a fraction of the photo's height).
+struct PriceTagLine: Equatable {
+    let text: String
+    let height: Double
+}
+
+/// A shelf price tag read into a product and its price. The price is the one marked "Now" or "Promo", or else the one
+/// printed largest; unit prices ("RM1.29/100g") and old prices ("Was RM15.90") are passed over. The product name comes
+/// from the wordy lines near the top.
+enum PriceTag {
+    private static let amount = try! NSRegularExpression(pattern: #"(?<![\d.,])(\d{1,5}[.,]\d{2})(?!\d)"#)
+    /// "2 FOR RM5.00", "3 untuk RM10": a multi-buy, read as the price of one.
+    private static let multiBuy = try! NSRegularExpression(pattern: #"(?<!\d)(\d{1,2})\s*(?:for|untuk|@)\s*(?:rm\s*)?(\d{1,5}(?:[.,]\d{2})?)(?![\d.,])"#, options: [.caseInsensitive])
+    /// Big print with small cents, read as "RM 12 90".
+    private static let splitCents = try! NSRegularExpression(pattern: #"^(?:RM\s*)?(\d{1,4})\s+(\d{2})$"#, options: [.caseInsensitive])
+    private static func has(_ text: String, _ pattern: String) -> Bool {
+        text.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    private static func isUnitPrice(_ text: String) -> Bool {
+        has(text, #"/\s*\d*\s*(?:g|kg|ml|l|pcs|pc|unit|biji)\b|\bper\b|\bseunit\b|\bsekilo\b|\bunit price\b|\b100\s?(?:g|ml)\b"#)
+    }
+    private static func isOldPrice(_ text: String) -> Bool {
+        has(text, #"\b(?:was|asal|sebelum|normal|usual|rrp|u\.p\.?|harga biasa)\b"#)
+    }
+    private static func isPromo(_ text: String) -> Bool {
+        has(text, #"\b(?:now|promo|promosi|special|istimewa|offer|tawaran|member|ahli|only|hanya)\b"#)
+    }
+    private static func cents(_ token: String) -> Int? {
+        let normal: String = token.replacingOccurrences(of: ",", with: ".")
+        guard let value = Double(normal), value > 0, value < 100_000 else { return nil }
+        return Int((value * 100).rounded())
+    }
+    static func parse(_ lines: [PriceTagLine]) -> PriceDraft? {
+        var prices: [(cents: Int, height: Double, promo: Bool, old: Bool, line: Int)] = []
+        for (index, line) in lines.enumerated() {
+            let text: String = line.text
+            if isUnitPrice(text) { continue }
+            let range = NSRange(text.startIndex..., in: text)
+            let promo: Bool = isPromo(text)
+            let old: Bool = isOldPrice(text)
+            var found: Bool = false
+            if let deal = multiBuy.firstMatch(in: text, range: range), let count = Range(deal.range(at: 1), in: text),
+               let total = Range(deal.range(at: 2), in: text), let units = Int(text[count]), units > 1,
+               let value = cents(String(text[total])) {
+                prices.append((cents: (value + units / 2) / units, height: line.height, promo: true, old: false, line: index))
+                found = true
+            }
+            let deal: Bool = found
+            for match in amount.matches(in: text, range: range) where !deal {
+                guard let token = Range(match.range(at: 1), in: text), let value = cents(String(text[token])) else { continue }
+                // "WAS RM25.90 NOW RM21.90" on one line: each price is judged by the words just before it.
+                let before: String = String(text[text.startIndex..<token.lowerBound].suffix(14))
+                let wasPrice: Bool = isOldPrice(before) || (old && !isPromo(before) && !promo)
+                let nowPrice: Bool = isPromo(before) || (promo && !isOldPrice(before) && !old)
+                prices.append((cents: value, height: line.height, promo: nowPrice, old: wasPrice, line: index))
+                found = true
+            }
+            let trimmed: String = text.trimmingCharacters(in: .whitespaces)
+            if !found, let match = splitCents.firstMatch(in: trimmed, range: NSRange(trimmed.startIndex..., in: trimmed)),
+               let whole = Range(match.range(at: 1), in: trimmed), let part = Range(match.range(at: 2), in: trimmed),
+               let value = cents(String(trimmed[whole]) + "." + String(trimmed[part])) {
+                prices.append((cents: value, height: line.height, promo: promo, old: old, line: index))
+            }
+        }
+        guard !prices.isEmpty else { return nil }
+        var pool = prices.filter { $0.promo && !$0.old }
+        if pool.isEmpty { pool = prices.filter { !$0.old } }
+        if pool.isEmpty { pool = prices }
+        var chosen = pool[0]
+        for candidate in pool where candidate.height > chosen.height { chosen = candidate }
+        var used = Set<Int>()
+        for price in prices { used.insert(price.line) }
+        var words: [String] = []
+        for (index, line) in lines.enumerated() where !used.contains(index) {
+            let text: String = line.text.trimmingCharacters(in: .whitespacesAndNewlines)
+            if isUnitPrice(text) || has(text, #"\d{8,}"#) { continue }
+            if has(text, #"^(?:rm|harga|price|promo|promosi|save|jimat|offer|tawaran|valid|sah|until|hingga|sku|was|now|member|ahli)\b"#) { continue }
+            var letters: Int = 0
+            for character in text where character.isLetter { letters += 1 }
+            guard letters >= 3 else { continue }
+            words.append(text)
+            if words.count == 2 { break }
+        }
+        let name: String = String(words.joined(separator: " ").prefix(80))
+        guard !name.isEmpty else { return nil }
+        return PriceDraft(name: name, price: Currency.input(chosen.cents, "MYR"))
+    }
+}

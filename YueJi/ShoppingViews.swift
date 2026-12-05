@@ -563,3 +563,94 @@ private struct NearbyBasketRow: View {
         .accessibilityElement(children: .combine)
     }
 }
+
+// MARK: - Shared prices (Open Prices)
+
+/// One price a shopper shared on Open Prices, and how much less it is than what was last paid.
+struct OpenPriceRow: View {
+    let price: OpenPrice
+    var paid: Int? = nil
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(price.name).lineLimit(2)
+                Text(Self.detail(price)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(money(price.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                if let paid, paid > price.cents {
+                    let saving: String = money(paid - price.cents)
+                    Text(tr("便宜 \(saving)", LocalizedPhrase("\(saving) less"), "\(saving) kurang"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+    static func detail(_ price: OpenPrice) -> String {
+        var parts: [String] = []
+        if !price.shop.isEmpty { parts.append(price.shop) }
+        if !price.city.isEmpty { parts.append(price.city) }
+        if !price.date.isEmpty { parts.append(price.date) }
+        if price.discounted { parts.append(tr("促销", "Promo", "Promosi")) }
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// Every price in ringgit that shoppers have shared on Open Prices, newest first.
+struct OpenPricesView: View {
+    static var attribution: String {
+        tr("来自 Open Prices（Open Food Facts 的开放数据库，ODbL）。", "From Open Prices, Open Food Facts' open database (ODbL).", "Daripada Open Prices, pangkalan data terbuka Open Food Facts (ODbL).")
+    }
+    @State private var prices: [OpenPrice] = []
+    @State private var loading = true
+    @State private var failed = false
+    @State private var search = ""
+    var body: some View {
+        let query: String = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let shown: [OpenPrice] = Self.filter(prices, query: query)
+        List {
+            Section {
+                if prices.isEmpty && loading {
+                    ProgressView(tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"))
+                } else if prices.isEmpty && failed {
+                    Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
+                        Task { await load(force: true) }
+                    }
+                } else if shown.isEmpty {
+                    Text(tr("没有符合的价格", "No shared prices match", "Tiada harga dikongsi yang sepadan")).foregroundStyle(.secondary)
+                }
+                ForEach(shown) { price in OpenPriceRow(price: price) }
+            } header: {
+                Text(tr("马来西亚（\(shown.count)）", LocalizedPhrase("Malaysia (\(shown.count))"), "Malaysia (\(shown.count))"))
+            } footer: {
+                Text(Self.attribution + " " + tr("还不多：价格由购物者自愿分享。你的物价追踪也会配对这里的价格。", "Still few: shoppers share them by choice. Your price tracker matches them with your items too.", "Masih sedikit: pembeli berkongsi secara sukarela. Penjejak harga anda turut memadankannya dengan item anda."))
+            }
+        }
+        .searchable(text: $search, prompt: tr("搜索商品或商店", "Search items or shops", "Cari item atau kedai"))
+        .yuejiListSurface()
+        .navigationTitle(tr("分享的价格", "Shared prices", "Harga dikongsi"))
+        .task { await load(force: false) }
+        .refreshable { await load(force: true) }
+    }
+    private func load(force: Bool) async {
+        if prices.isEmpty { prices = await OpenPricesStore.shared.saved() }
+        loading = true
+        failed = false
+        do {
+            prices = try await OpenPricesStore.shared.prices(force: force)
+        } catch {
+            failed = true
+        }
+        loading = false
+    }
+    static func filter(_ prices: [OpenPrice], query: String) -> [OpenPrice] {
+        guard !query.isEmpty else { return prices }
+        var result: [OpenPrice] = []
+        for price in prices where price.name.lowercased().contains(query) || price.shop.lowercased().contains(query) || price.city.lowercased().contains(query) {
+            result.append(price)
+        }
+        return result
+    }
+}

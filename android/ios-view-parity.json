@@ -2216,6 +2216,20 @@
       "evidence": []
     },
     {
+      "id": "ShoppingViews.swift:OpenPriceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:OpenPricesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "StatementImportViews.swift:StatementImportView",
       "android": [],
       "behavior": "unreviewed",

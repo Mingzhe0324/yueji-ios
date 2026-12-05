@@ -1436,3 +1436,25 @@ private struct ReceiptComparisonView: View {
         }
     }
 }
+
+extension PriceTag {
+    /// Reads a shelf price tag on the iPhone: each line of text with how tall it's printed, top to bottom.
+    static func read(_ data: Data) async throws -> PriceDraft? {
+        let lines: [PriceTagLine] = try await Task.detached(priority: .userInitiated) { () -> [PriceTagLine] in
+            let request = VNRecognizeTextRequest()
+            request.recognitionLevel = .accurate
+            request.usesLanguageCorrection = true
+            try VNImageRequestHandler(data: data).perform([request])
+            let observations: [VNRecognizedTextObservation] = (request.results ?? []).sorted { (a: VNRecognizedTextObservation, b: VNRecognizedTextObservation) -> Bool in
+                a.boundingBox.midY > b.boundingBox.midY
+            }
+            var result: [PriceTagLine] = []
+            for observation in observations {
+                guard let text = observation.topCandidates(1).first?.string else { continue }
+                result.append(PriceTagLine(text: text, height: Double(observation.boundingBox.height)))
+            }
+            return result
+        }.value
+        return parse(lines)
+    }
+}
