@@ -1027,7 +1027,7 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(PriceAlerts.make([milk, eggs, rice], market: [1: 2_300], links: ["rice": 1], seen: PriceAlerts.parse(stored), now: now).count, 2)
     }
 
-    func testPriceTrackerFollowsThingsBoughtNotMealsOut() throws {
+    @MainActor func testPriceTrackerFollowsThingsBoughtNotMealsOut() throws {
         XCTAssertTrue(MealsOut.isEatery("Restoran Ali Maju"))
         XCTAssertTrue(MealsOut.isEatery("Sushi King AEON Mid Valley"), "The eatery's name wins over the mall's")
         XCTAssertTrue(MealsOut.isEatery("GrabFood"))
@@ -1079,6 +1079,51 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(names, ["Beras 5kg"], "A restaurant the rules missed and a hidden item are gone")
         XCTAssertEqual(ledger.expenses.count, 6, "The payments themselves stay")
         XCTAssertEqual(PriceHidden.removing("Village Park", from: shops), "")
+    }
+
+    @MainActor func testShopPricesNearbyFindTheCheapestShopForEachThingAndTheList() throws {
+        let premises = """
+        premise_code,premise,address,premise_type,state,district
+        1,LOTUS'S KEPONG,"Jalan Kepong, 52100",Hypermarket,W.P. Kuala Lumpur,Kepong
+        2,PASAR KEPONG,Jalan Pasar,Pasar Basah,W.P. Kuala Lumpur,Kepong
+        3,AEON MID VALLEY,Lingkaran Syed Putra,Hypermarket,W.P. Kuala Lumpur,Lembah Pantai
+        4,MYDIN SHAH ALAM,Seksyen 13,Hypermarket,Selangor,Petaling
+        """
+        let shops: [MarketShop] = MarketPrices.parseShops(premises)
+        XCTAssertEqual(shops.count, 4)
+        XCTAssertEqual(shops.first?.address, "Jalan Kepong, 52100", "A quoted address keeps its comma")
+        XCTAssertEqual(MarketPrices.districts(in: "W.P. Kuala Lumpur", shops: shops), ["Kepong", "Lembah Pantai"])
+        // The tail of a monthly file starts mid-line; the newest price at each shop counts.
+        let csv = """
+        3,1,9.90
+        2026-12-01,1,100,9.50
+        2026-12-01,2,100,8.80
+        2026-12-03,1,100,9.20
+        2026-12-02,3,100,7.00
+        2026-12-03,1,200,5.00
+        2026-12-03,2,200,5.40
+        2026-12-03,4,100,6.00
+        """
+        let found = MarketPrices.shopPrices(csv, shops: [1, 2])
+        XCTAssertEqual(found.date, "2026-12-03")
+        XCTAssertEqual(found.prices[100]?.map(\.shop), [2, 1], "The market is cheaper than Lotus's newest price")
+        XCTAssertEqual(found.prices[100]?.last?.cents, 920, "Lotus's newest price, not the older one")
+        XCTAssertNil(found.prices[100]?.first(where: { $0.shop == 3 }), "Shops in other districts are left out")
+        var local: [Int: MarketShop] = [:]
+        for shop in shops where shop.district == "Kepong" { local[shop.code] = shop }
+        let snapshot = MarketShopSnapshot(fetchedAt: Date(), state: "W.P. Kuala Lumpur", district: "Kepong", latestDate: found.date, shops: local, prices: found.prices)
+        XCTAssertEqual(snapshot.cheapest(100, limit: 1).first?.cents, 880)
+        let baskets: [ShopBasket] = snapshot.baskets(for: [100, 200, 300])
+        XCTAssertEqual(baskets.map(\.shop.code), [1, 2], "Both have the two things; Lotus's is RM14.20 against RM14.20, so the lower code breaks the tie")
+        XCTAssertEqual(baskets.first?.found, 2)
+        XCTAssertEqual(baskets.first?.total, 1_420)
+        let items = [MarketItem(code: 100, name: "TELUR AYAM GRED A", unit: "10 biji", group: "BARANGAN SEGAR", category: "TELUR"),
+                     MarketItem(code: 200, name: "MINYAK MASAK TULEN CAP BURUH", unit: "1kg", group: "BARANGAN KERING", category: "MINYAK"),
+                     MarketItem(code: 300, name: "AYAM BERSIH - STANDARD", unit: "1kg", group: "BARANGAN SEGAR", category: "AYAM")]
+        XCTAssertEqual(MarketPrices.bestMatch(for: "Eggs", in: items)?.code, 100, "English is looked up in Malay")
+        XCTAssertEqual(MarketPrices.bestMatch(for: "chicken", in: items)?.code, 300)
+        XCTAssertNil(MarketPrices.bestMatch(for: "Detergent", in: items), "No clear match, no guess")
+        XCTAssertEqual(NearbyBasketSection.codes(["Eggs", "Milo"], linked: ["Milo": 200], items: items), [100, 200])
     }
 
     func testForeignPricesAreFollowedInRinggit() {

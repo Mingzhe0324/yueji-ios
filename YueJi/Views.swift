@@ -528,6 +528,12 @@ struct MainView: View {
                 await model.refresh(postRecurring: false)
                 openPendingNotification()
             }
+            .task(id: model.didFinishLaunch && phase == .active) {
+                // The price tracker's official prices stay current: a quick check each time the app opens,
+                // downloading only when KPDN has published new prices.
+                guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
+                await MarketPriceStore.shared.refreshFollowed()
+            }
             .onChange(of: phase) { _, value in
                 // Leaving the app is the other moment worth a copy: the day's entries are in.
                 if value == .background, model.didFinishLaunch, !model.isPreview { AutoBackup.runInBackground() }

@@ -145,6 +145,7 @@ struct ShoppingListView: View {
         let list: [ShoppingItem] = model.ledger.shoppingList
         let plan = ShoppingPlan(list, items: items)
         let offered: [TrackedItem] = suggestions(items, list: list)
+        let needs: (names: [String], linked: [String: Int]) = Self.nearbyNeeds(list, items: items)
         List {
             Section {
                 HStack(spacing: 10) {
@@ -179,6 +180,9 @@ struct ShoppingListView: View {
                 Section {
                     ShoppingTotalCard(plan: plan)
                 }
+            }
+            if !needs.names.isEmpty {
+                NearbyBasketSection(names: needs.names, linked: needs.linked)
             }
             ForEach(plan.stops) { stop in
                 Section {
@@ -223,6 +227,17 @@ struct ShoppingListView: View {
         .yuejiListSurface()
         .navigationTitle(tr("购物清单", "Shopping list", "Senarai beli-belah"))
         .animation(.snappy, value: list)
+    }
+    /// What's still to buy, with the official item linked on each one's price page.
+    private static func nearbyNeeds(_ list: [ShoppingItem], items: [TrackedItem]) -> (names: [String], linked: [String: Int]) {
+        let links: [String: Int] = MarketPrices.allLinks()
+        var names: [String] = []
+        var linked: [String: Int] = [:]
+        for entry in list where !entry.done {
+            names.append(entry.name)
+            if let tracked = ShoppingPlan.match(entry, in: items), let code = links[tracked.key] { linked[entry.name] = code }
+        }
+        return (names: names, linked: linked)
     }
     private func suggestions(_ items: [TrackedItem], list: [ShoppingItem]) -> [TrackedItem] {
         var waiting = Set<String>()
@@ -336,5 +351,215 @@ struct ShoppingLineRow: View {
         .buttonStyle(.plain)
         .sensoryFeedback(.selection, trigger: item.done)
         .accessibilityAddTraits(item.done ? .isSelected : [])
+    }
+}
+
+// MARK: - Shop prices nearby (KPDN PriceCatcher)
+
+/// Each checked shop's latest official prices in the chosen district.
+@MainActor final class NearbyPricesModel: ObservableObject {
+    @Published var snapshot: MarketShopSnapshot?
+    @Published var loading = false
+    @Published var failed = false
+    func load(state: String, district: String, force: Bool = false) async {
+        guard !state.isEmpty, !district.isEmpty else { snapshot = nil; return }
+        if snapshot?.state != state || snapshot?.district != district {
+            snapshot = await MarketPriceStore.shared.savedNearby(state: state, district: district)
+        }
+        loading = true
+        failed = false
+        do {
+            let fresh: MarketShopSnapshot = try await MarketPriceStore.shared.nearby(state: state, district: district, force: force)
+            snapshot = fresh
+        } catch {
+            failed = snapshot == nil
+        }
+        loading = false
+    }
+}
+
+/// The state and district whose shops are compared. Changing the state clears the district.
+struct MarketAreaPicker: View {
+    var showsState = true
+    @AppStorage(MarketPrices.stateKey) private var state = ""
+    @AppStorage(MarketPrices.districtKey) private var district = ""
+    @State private var shops: [MarketShop] = []
+    var body: some View {
+        if showsState {
+            Picker(tr("州属", "State", "Negeri"), selection: $state) {
+                Text(tr("选择", "Choose", "Pilih")).tag("")
+                ForEach(MarketPrices.states, id: \.self) { name in Text(name).tag(name) }
+            }
+            .onChange(of: state) { _, _ in district = "" }
+        }
+        if !state.isEmpty {
+            let names: [String] = MarketPrices.districts(in: state, shops: shops)
+            Picker(tr("地区", "District", "Daerah"), selection: $district) {
+                Text(tr("选择", "Choose", "Pilih")).tag("")
+                ForEach(names, id: \.self) { name in Text(name).tag(name) }
+            }
+            .task { if shops.isEmpty { shops = (try? await MarketPriceStore.shared.shops()) ?? [] } }
+        }
+    }
+}
+
+/// One shop's official price for an item, and how much less it is than what was last paid.
+private struct ShopQuoteRow: View {
+    let shop: MarketShop
+    let quote: ShopQuote
+    let paid: Int?
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(shop.name.capitalized(with: Locale(identifier: "ms_MY"))).lineLimit(2)
+                Text(Self.detail(shop, quote)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(money(quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                if let paid, paid > quote.cents {
+                    let saving: String = money(paid - quote.cents)
+                    Text(tr("便宜 \(saving)", LocalizedPhrase("\(saving) less"), "\(saving) kurang"))
+                        .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+    static func detail(_ shop: MarketShop, _ quote: ShopQuote) -> String {
+        var parts: [String] = []
+        if !shop.type.isEmpty { parts.append(shop.type.capitalized(with: Locale(identifier: "ms_MY"))) }
+        parts.append(quote.date)
+        return parts.joined(separator: " · ")
+    }
+}
+
+/// The cheapest checked shops in the chosen district for one official item.
+struct NearbyShopsList: View {
+    let code: Int
+    let paid: Int?
+    @AppStorage(MarketPrices.stateKey) private var state = ""
+    @AppStorage(MarketPrices.districtKey) private var district = ""
+    @StateObject private var nearby = NearbyPricesModel()
+    var body: some View {
+        Group {
+            if state.isEmpty || district.isEmpty {
+                MarketAreaPicker()
+                Text(tr("选择你的地区，看看附近哪家最便宜。", "Choose your area to see which shops nearby are cheapest.", "Pilih kawasan anda untuk melihat kedai berdekatan yang paling murah."))
+                    .font(.caption).foregroundStyle(.secondary)
+            } else if let snapshot = nearby.snapshot, snapshot.district == district {
+                let quotes: [ShopQuote] = snapshot.cheapest(code)
+                if quotes.isEmpty {
+                    Text(tr("这个地区最近没有这项的价格", "No recent price for this item in this district", "Tiada harga terkini untuk item ini di daerah ini")).foregroundStyle(.secondary)
+                }
+                ForEach(quotes) { quote in
+                    if let shop = snapshot.shops[quote.shop] { ShopQuoteRow(shop: shop, quote: quote, paid: paid) }
+                }
+            } else if nearby.failed {
+                Button(tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi.")) {
+                    Task { await nearby.load(state: state, district: district, force: true) }
+                }
+            } else {
+                ProgressView(tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"))
+            }
+        }
+        .task(id: state + "|" + district) { await nearby.load(state: state, district: district) }
+    }
+}
+
+/// A likely official match for a receipt item, linked with one tap, then the full list to choose from.
+struct MarketLinkRows: View {
+    let itemName: String
+    let choose: (Int) -> Void
+    let browse: () -> Void
+    @State private var match: MarketItem?
+    var body: some View {
+        if let match {
+            Button { choose(match.code) } label: {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tr("看起来是：\(match.displayName)", LocalizedPhrase("Looks like: \(match.displayName)"), "Nampaknya: \(match.displayName)"))
+                    Text(tr("点一下用它比较", "Tap to compare with it", "Ketik untuk membanding dengannya")).font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityIdentifier("prices.item.suggestedMatch")
+        }
+        Button(action: browse) {
+            Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
+        }
+        .task(id: itemName) {
+            let items: [MarketItem] = (try? await MarketPriceStore.shared.items()) ?? []
+            match = MarketPrices.bestMatch(for: itemName, in: items)
+        }
+    }
+}
+
+/// The checked shops nearby that have most of the list for the least, from official prices.
+struct NearbyBasketSection: View {
+    /// What's still to buy.
+    let names: [String]
+    /// Official items already linked to a tracked item, by list name.
+    let linked: [String: Int]
+    @AppStorage(MarketPrices.stateKey) private var state = ""
+    @AppStorage(MarketPrices.districtKey) private var district = ""
+    @StateObject private var nearby = NearbyPricesModel()
+    @State private var items: [MarketItem] = []
+    var body: some View {
+        let codes: [Int] = Self.codes(names, linked: linked, items: items)
+        let wanted: Int = Set(codes).count
+        Section {
+            Group {
+                if state.isEmpty || district.isEmpty {
+                    MarketAreaPicker()
+                } else if let snapshot = nearby.snapshot, snapshot.district == district {
+                    let baskets: [ShopBasket] = snapshot.baskets(for: codes)
+                    if baskets.isEmpty {
+                        Text(tr("这些东西暂时没有官方价格可比", "None of these have an official price to compare yet", "Belum ada harga rasmi untuk dibandingkan bagi barang ini")).foregroundStyle(.secondary)
+                    }
+                    ForEach(baskets) { basket in NearbyBasketRow(basket: basket, wanted: wanted) }
+                } else if nearby.failed {
+                    Button(tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi.")) {
+                        Task { await nearby.load(state: state, district: district, force: true) }
+                    }
+                } else {
+                    ProgressView(tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"))
+                }
+            }
+            .task(id: state + "|" + district) { await nearby.load(state: state, district: district) }
+            .task { if items.isEmpty { items = (try? await MarketPriceStore.shared.items()) ?? [] } }
+        } header: {
+            Text(tr("附近最便宜的商店", "Cheapest shop nearby", "Kedai termurah berdekatan"))
+        } footer: {
+            Text(tr("清单里有 \(wanted) 样能和 KPDN PriceCatcher 的官方价格对上，按名称自动配对。", LocalizedPhrase("\(wanted) things on your list match KPDN PriceCatcher's official prices, matched by name."), "\(wanted) barang dalam senarai sepadan dengan harga rasmi KPDN PriceCatcher, dipadankan mengikut nama."))
+        }
+    }
+    /// The official item for each name: the one linked on its price page, or a clear match by name.
+    static func codes(_ names: [String], linked: [String: Int], items: [MarketItem]) -> [Int] {
+        var result: [Int] = []
+        for name in names {
+            if let code = linked[name] {
+                result.append(code)
+            } else if let match = MarketPrices.bestMatch(for: name, in: items) {
+                result.append(match.code)
+            }
+        }
+        return result
+    }
+}
+
+private struct NearbyBasketRow: View {
+    let basket: ShopBasket
+    let wanted: Int
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "storefront").foregroundStyle(IslandPalette.mint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(basket.shop.name.capitalized(with: Locale(identifier: "ms_MY"))).lineLimit(2)
+                Text(tr("有 \(basket.found) / \(wanted) 样", LocalizedPhrase("Has \(basket.found) of \(wanted) things"), "Ada \(basket.found) daripada \(wanted) barang"))
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(money(basket.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
+        }
+        .accessibilityElement(children: .combine)
     }
 }

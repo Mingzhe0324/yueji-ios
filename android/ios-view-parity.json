@@ -2174,6 +2174,48 @@
       "evidence": []
     },
     {
+      "id": "ShoppingViews.swift:MarketAreaPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:ShopQuoteRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:NearbyShopsList",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:MarketLinkRows",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:NearbyBasketSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:NearbyBasketRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "StatementImportViews.swift:StatementImportView",
       "android": [],
       "behavior": "unreviewed",

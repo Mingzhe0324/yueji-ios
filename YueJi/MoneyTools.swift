@@ -1242,6 +1242,83 @@ struct MarketSnapshot: Codable, Equatable {
     var latest: [Int: MarketQuote]
     /// Medians at the end of the month before, for the change.
     var previous: [Int: Int]
+    /// The published version (size and date) of the monthly file the prices came from.
+    var source: String? = nil
+}
+
+/// A shop PriceCatcher checks: a hypermarket, supermarket, wet market or corner shop.
+struct MarketShop: Codable, Identifiable, Equatable {
+    let code: Int
+    let name: String
+    let address: String
+    let type: String
+    let state: String
+    let district: String
+    var id: Int { code }
+}
+
+/// One shop's latest price for an item.
+struct ShopQuote: Codable, Equatable, Identifiable {
+    let shop: Int
+    let cents: Int
+    /// "yyyy-MM-dd" the price was checked.
+    let date: String
+    var id: Int { shop }
+}
+
+/// Every checked shop's latest prices in one district, from the last days of PriceCatcher's monthly file.
+struct MarketShopSnapshot: Codable, Equatable {
+    var fetchedAt: Date
+    var state: String
+    var district: String
+    /// "yyyy-MM-dd" of the newest price.
+    var latestDate: String
+    /// The district's shops that have prices, by code.
+    var shops: [Int: MarketShop]
+    /// Each item's shops, cheapest first.
+    var prices: [Int: [ShopQuote]]
+    /// The published version (size and date) of the monthly file the prices came from.
+    var source: String? = nil
+
+    /// The cheapest shops for one item, with the shop's details.
+    func cheapest(_ code: Int, limit: Int = 5) -> [ShopQuote] {
+        var result: [ShopQuote] = []
+        for quote in prices[code] ?? [] where shops[quote.shop] != nil {
+            result.append(quote)
+            if result.count == limit { break }
+        }
+        return result
+    }
+    /// Shops ranked for a list of official items: the most of the list first, then the lowest total for them.
+    func baskets(for codes: [Int], limit: Int = 3) -> [ShopBasket] {
+        var found: [Int: Int] = [:]
+        var totals: [Int: Int] = [:]
+        for code in Set(codes) {
+            for quote in prices[code] ?? [] {
+                found[quote.shop, default: 0] += 1
+                totals[quote.shop, default: 0] += quote.cents
+            }
+        }
+        var result: [ShopBasket] = []
+        for (code, count) in found {
+            guard let shop = shops[code] else { continue }
+            result.append(ShopBasket(shop: shop, found: count, total: totals[code] ?? 0))
+        }
+        result.sort { (a: ShopBasket, b: ShopBasket) -> Bool in
+            if a.found != b.found { return a.found > b.found }
+            if a.total != b.total { return a.total < b.total }
+            return a.shop.code < b.shop.code
+        }
+        return Array(result.prefix(limit))
+    }
+}
+
+/// One shop's official prices for a shopping list: how many of the things it has, and what they add up to.
+struct ShopBasket: Identifiable, Equatable {
+    let shop: MarketShop
+    let found: Int
+    let total: Int
+    var id: Int { shop.code }
 }
 
 /// Reads PriceCatcher's public files. The monthly file is sorted by date, so only its last few megabytes are
@@ -1249,9 +1326,15 @@ struct MarketSnapshot: Codable, Equatable {
 enum MarketPrices {
     static let base = "https://storage.data.gov.my/pricecatcher/"
     static let tailBytes = 3_000_000
+    /// About ten days of the month for shop prices: each shop is checked every few days rather than daily.
+    static let shopTailBytes = 9_000_000
     static let stateKey = "prices.marketState.v1"
+    /// The district whose shops are compared, within the chosen state.
+    static let districtKey = "prices.marketDistrict.v1"
     static let linksKey = "prices.marketLinks.v1"
     static let refreshInterval: TimeInterval = 12 * 3600
+    /// How often to ask whether KPDN has published new prices; a question of a few bytes, not a download.
+    static let checkInterval: TimeInterval = 3600
     static let states: [String] = ["Johor", "Kedah", "Kelantan", "Melaka", "Negeri Sembilan", "Pahang", "Perak", "Perlis", "Pulau Pinang",
                                    "Sabah", "Sarawak", "Selangor", "Terengganu", "W.P. Kuala Lumpur", "W.P. Labuan", "W.P. Putrajaya"]
     static let groups: [String] = ["BARANGAN SEGAR", "BARANGAN KERING", "BARANGAN BERBUNGKUS", "MINUMAN", "SUSU DAN BARANGAN BAYI",
@@ -1306,6 +1389,64 @@ enum MarketPrices {
             if !state.isEmpty { result[code] = state }
         }
         return result
+    }
+    /// lookup_premise.csv: premise_code,premise,address,premise_type,state,district → every shop.
+    static func parseShops(_ csv: String) -> [MarketShop] {
+        var result: [MarketShop] = []
+        for line in csv.split(separator: "\n").dropFirst() {
+            let parts: [String] = fields(line)
+            guard parts.count >= 6, let code = Int(parts[0]) else { continue }
+            let name: String = parts[1].trimmingCharacters(in: .whitespaces)
+            let state: String = parts[4].trimmingCharacters(in: .whitespaces)
+            let district: String = parts[5].trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty, !state.isEmpty, !district.isEmpty else { continue }
+            let address: String = parts[2].trimmingCharacters(in: .whitespaces)
+            let type: String = parts[3].trimmingCharacters(in: .whitespaces)
+            result.append(MarketShop(code: code, name: name, address: address, type: type, state: state, district: district))
+        }
+        return result
+    }
+    /// The districts of a state that have checked shops, A to Z.
+    static func districts(in state: String, shops: [MarketShop]) -> [String] {
+        var names = Set<String>()
+        for shop in shops where shop.state == state { names.insert(shop.district) }
+        return names.sorted { (a: String, b: String) -> Bool in a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
+    }
+    /// Each listed shop's latest price per item, from part of a monthly file (date,premise_code,item_code,price).
+    /// The part may start in the middle of a line; that line is skipped.
+    static func shopPrices(_ csv: String, shops: Set<Int>) -> (date: String, prices: [Int: [ShopQuote]]) {
+        var latest: [Int: [Int: ShopQuote]] = [:]
+        var newest: Substring = ""
+        for line in csv.split(separator: "\n") {
+            let parts = line.split(separator: ",", omittingEmptySubsequences: false)
+            guard parts.count == 4, let date = rowDate(parts[0]), let premise = Int(parts[1]), shops.contains(premise) else { continue }
+            guard let item = Int(parts[2]), let price = Double(parts[3].trimmingCharacters(in: .whitespacesAndNewlines)), price > 0, price < 100_000 else { continue }
+            if date > newest { newest = date }
+            let quote = ShopQuote(shop: premise, cents: Int((price * 100).rounded()), date: String(date))
+            if let seen = latest[item]?[premise], seen.date > quote.date { continue }
+            latest[item, default: [:]][premise] = quote
+        }
+        var result: [Int: [ShopQuote]] = [:]
+        for (item, byShop) in latest {
+            let sorted: [ShopQuote] = byShop.values.sorted { (a: ShopQuote, b: ShopQuote) -> Bool in
+                if a.cents != b.cents { return a.cents < b.cents }
+                return a.shop < b.shop
+            }
+            result[item] = sorted
+        }
+        return (date: String(newest), prices: result)
+    }
+    /// The official item a receipt or list name most likely is, only when the official name starts with one of its
+    /// words ("TELUR AYAM" for eggs), so a guess is never a stretch.
+    static func bestMatch(for name: String, in items: [MarketItem]) -> MarketItem? {
+        guard let top = suggestions(for: name, in: items, limit: 1).first else { return nil }
+        var wanted = Set<String>()
+        for word in words(name) where word.count >= 3 {
+            wanted.insert(word)
+            if let malay = translations[word] { for part in words(malay) { wanted.insert(part) } }
+        }
+        guard let head = words(top.name).first, wanted.contains(head) else { return nil }
+        return top
     }
     /// A data row's date, or nil for the header, a cut-off first line, or anything malformed.
     private static func rowDate(_ value: Substring) -> Substring? {
@@ -1423,11 +1564,11 @@ actor MarketPriceStore {
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(value) { try? data.write(to: folder.appendingPathComponent(name), options: .atomic) }
     }
-    /// A whole small file, or the last `MarketPrices.tailBytes` of a monthly one. Nil when it isn't published yet.
-    private func download(_ file: String, tail: Bool) async throws -> String? {
+    /// A whole small file, or the last `bytes` of a monthly one. Nil when it isn't published yet.
+    private func download(_ file: String, tail: Bool, bytes: Int = MarketPrices.tailBytes) async throws -> String? {
         guard let url = URL(string: MarketPrices.base + file) else { return nil }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 30)
-        if tail { request.setValue("bytes=-\(MarketPrices.tailBytes)", forHTTPHeaderField: "Range") }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 45)
+        if tail { request.setValue("bytes=-\(bytes)", forHTTPHeaderField: "Range") }
         let (data, response) = try await URLSession.shared.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
         if http.statusCode == 403 || http.statusCode == 404 { return nil }
@@ -1449,6 +1590,92 @@ actor MarketPriceStore {
         store(parsed, as: "states.json")
         return parsed
     }
+    /// The published version of a monthly file (its size and date), to tell whether new prices are out without
+    /// downloading them. Nil when it can't be told.
+    private func version(_ file: String) async -> String? {
+        guard let url = URL(string: MarketPrices.base + file) else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 15)
+        request.httpMethod = "HEAD"
+        let result = try? await URLSession.shared.data(for: request)
+        guard let http = result?.1 as? HTTPURLResponse, http.statusCode == 200 else { return nil }
+        let size: String = http.value(forHTTPHeaderField: "Content-Length") ?? ""
+        let modified: String = http.value(forHTTPHeaderField: "Last-Modified") ?? http.value(forHTTPHeaderField: "ETag") ?? ""
+        guard !size.isEmpty || !modified.isEmpty else { return nil }
+        return size + "|" + modified
+    }
+    /// Whether saved prices can stand: KPDN hasn't published anything since, or it can't be told and they're recent.
+    private func stillCurrent(source: String?, fetchedAt: Date, published: String?) -> Bool {
+        if let published { return source == published }
+        return Date().timeIntervalSince(fetchedAt) < MarketPrices.refreshInterval
+    }
+    /// Keeps the prices the person follows current each time the app opens: their state's typical prices and their
+    /// district's shops. Only when they use market prices; a quick check unless KPDN has published new prices.
+    func refreshFollowed() async {
+        let defaults = UserDefaults.standard
+        let state: String = defaults.string(forKey: MarketPrices.stateKey) ?? ""
+        let district: String = defaults.string(forKey: MarketPrices.districtKey) ?? ""
+        let linked: Bool = defaults.data(forKey: MarketPrices.linksKey) != nil
+        guard linked || !state.isEmpty else { return }
+        _ = try? await snapshot(state: state.isEmpty ? nil : state)
+        guard !state.isEmpty, !district.isEmpty else { return }
+        _ = try? await nearby(state: state, district: district)
+    }
+    /// Every checked shop with its district, once a month.
+    func shops() async throws -> [MarketShop] {
+        if let saved = cached("shops.json", as: [MarketShop].self, maxAge: 30 * 86_400), !saved.isEmpty { return saved }
+        guard let csv = try await download("lookup_premise.csv", tail: false) else { throw Failure.unavailable }
+        let parsed: [MarketShop] = MarketPrices.parseShops(csv)
+        guard !parsed.isEmpty else { throw Failure.unavailable }
+        store(parsed, as: "shops.json")
+        return parsed
+    }
+    private func nearbyName(_ state: String, _ district: String) -> String {
+        let key: String = state + "-" + district
+        return "nearby-" + key.replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "_") + ".json"
+    }
+    /// The last shop prices downloaded for a district, up to two weeks old, without going online.
+    func savedNearby(state: String, district: String) -> MarketShopSnapshot? {
+        cached(nearbyName(state, district), as: MarketShopSnapshot.self, maxAge: 14 * 86_400)
+    }
+    /// Each checked shop's latest prices in a district, refreshed at most every 12 hours.
+    func nearby(state: String, district: String, force: Bool = false) async throws -> MarketShopSnapshot {
+        let name: String = nearbyName(state, district)
+        if !force, let saved = cached(name, as: MarketShopSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
+        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .current))
+        if !force, var saved = cached(name, as: MarketShopSnapshot.self, maxAge: 14 * 86_400),
+           stillCurrent(source: saved.source, fetchedAt: saved.fetchedAt, published: published) {
+            // Nothing new from KPDN: keep these prices and check again later. Only a real answer resets the clock.
+            if published != nil {
+                saved.fetchedAt = Date()
+                store(saved, as: name)
+            }
+            return saved
+        }
+        let all: [MarketShop] = try await shops()
+        var local: [Int: MarketShop] = [:]
+        for shop in all where shop.state == state && shop.district == district { local[shop.code] = shop }
+        guard !local.isEmpty else { throw Failure.unavailable }
+        let codes = Set(local.keys)
+        let calendar = Calendar.current
+        var month = Date()
+        var found: (date: String, prices: [Int: [ShopQuote]])?
+        // Early in a month the new file may be missing or thin; the month before is then the latest.
+        for _ in 0..<2 {
+            if let csv = try await download(MarketPrices.monthFile(month, calendar: calendar), tail: true, bytes: MarketPrices.shopTailBytes) {
+                let result = MarketPrices.shopPrices(csv, shops: codes)
+                if result.prices.count >= 20 { found = result; break }
+            }
+            month = calendar.date(byAdding: .month, value: -1, to: month) ?? month
+        }
+        guard let found else { throw Failure.unavailable }
+        var seen: [Int: MarketShop] = [:]
+        for list in found.prices.values {
+            for quote in list { seen[quote.shop] = local[quote.shop] }
+        }
+        let snapshot = MarketShopSnapshot(fetchedAt: Date(), state: state, district: district, latestDate: found.date, shops: seen, prices: found.prices, source: published)
+        store(snapshot, as: name)
+        return snapshot
+    }
     private func snapshotName(_ state: String?) -> String {
         "snapshot-" + (state ?? "all").replacingOccurrences(of: " ", with: "_").replacingOccurrences(of: "/", with: "_") + ".json"
     }
@@ -1458,7 +1685,17 @@ actor MarketPriceStore {
     }
     func snapshot(state: String?, force: Bool = false) async throws -> MarketSnapshot {
         let name: String = snapshotName(state)
-        if !force, let saved = cached(name, as: MarketSnapshot.self, maxAge: MarketPrices.refreshInterval) { return saved }
+        if !force, let saved = cached(name, as: MarketSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
+        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .current))
+        if !force, var saved = cached(name, as: MarketSnapshot.self, maxAge: 14 * 86_400),
+           stillCurrent(source: saved.source, fetchedAt: saved.fetchedAt, published: published) {
+            // Nothing new from KPDN: keep these prices and check again later. Only a real answer resets the clock.
+            if published != nil {
+                saved.fetchedAt = Date()
+                store(saved, as: name)
+            }
+            return saved
+        }
         let states: [Int: String] = state == nil ? [:] : try await premiseStates()
         let calendar = Calendar.current
         var month = Date()
@@ -1477,7 +1714,7 @@ actor MarketPriceStore {
         if let csv = try? await download(MarketPrices.monthFile(before, calendar: calendar), tail: true) {
             for (item, quote) in MarketPrices.medians(csv, states: states, state: state).quotes { previous[item] = quote.cents }
         }
-        let snapshot = MarketSnapshot(fetchedAt: Date(), latestDate: latest.date, state: state, latest: latest.quotes, previous: previous)
+        let snapshot = MarketSnapshot(fetchedAt: Date(), latestDate: latest.date, state: state, latest: latest.quotes, previous: previous, source: published)
         store(snapshot, as: name)
         return snapshot
     }

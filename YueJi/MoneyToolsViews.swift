@@ -1479,14 +1479,24 @@ struct PriceItemView: View {
                         marketCode = nil
                     }
                 } else {
-                    Button { linking = true } label: {
-                        Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
-                    }
+                    MarketLinkRows(itemName: item.name, choose: { code in
+                        MarketPrices.setLink(code, for: item.key)
+                        marketCode = code
+                    }, browse: { linking = true })
                 }
             } header: {
                 Text(tr("市场价格", "Market price", "Harga pasaran"))
             } footer: {
                 Text(tr("来源：KPDN PriceCatcher（data.gov.my），各商店价格的中位数。", "Source: KPDN PriceCatcher (data.gov.my), the median across shops.", "Sumber: KPDN PriceCatcher (data.gov.my), median merentas kedai."))
+            }
+            if let code = marketCode {
+                Section {
+                    NearbyShopsList(code: code, paid: item.latest)
+                } header: {
+                    Text(tr("附近商店", "Shops near you", "Kedai berdekatan"))
+                } footer: {
+                    Text(tr("KPDN 人员最近在你的地区查到的价格，最便宜的在前。地区可在“官方市场价格”里更改。", "Prices KPDN's officers checked recently in your district, cheapest first. Change the area under Official market prices.", "Harga yang disemak pegawai KPDN baru-baru ini di daerah anda, termurah dahulu. Tukar kawasan di Harga pasaran rasmi."))
+                }
             }
             if !item.seenOnce {
                 Section {
@@ -1730,6 +1740,7 @@ private struct MarketLinkPicker: View {
 /// Every PriceCatcher item with its typical price, for the whole country or one state.
 struct MarketPricesView: View {
     @AppStorage(MarketPrices.stateKey) private var state = ""
+    @AppStorage(MarketPrices.districtKey) private var district = ""
     @StateObject private var market = MarketPriceModel()
     @State private var search = ""
     @State private var group = ""
@@ -1743,6 +1754,9 @@ struct MarketPricesView: View {
                     Text(tr("全国", "Nationwide", "Seluruh negara")).tag("")
                     ForEach(MarketPrices.states, id: \.self) { name in Text(name).tag(name) }
                 }
+                .onChange(of: state) { _, _ in district = "" }
+                // The district picks the shops compared on each item's page and the shopping list.
+                MarketAreaPicker(showsState: false)
                 Picker(tr("类别", "Category", "Kategori"), selection: $group) {
                     Text(tr("全部", "All", "Semua")).tag("")
                     ForEach(MarketPrices.groups, id: \.self) { name in Text(marketGroupTitle(name)).tag(name) }
@@ -1754,8 +1768,12 @@ struct MarketPricesView: View {
                         Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
                     }
                 } else if let snapshot = market.snapshot {
-                    Text(tr("价格日期：\(snapshot.latestDate)", LocalizedPhrase("Prices as of \(snapshot.latestDate)"), "Harga pada \(snapshot.latestDate)"))
-                        .font(.footnote).foregroundStyle(.secondary)
+                    let checked: String = snapshot.fetchedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: AppLanguage.localeID)))
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(tr("价格日期：\(snapshot.latestDate)", LocalizedPhrase("Prices as of \(snapshot.latestDate)"), "Harga pada \(snapshot.latestDate)"))
+                        Text(tr("最近检查新价格：\(checked)", LocalizedPhrase("Last checked for new prices \(checked)"), "Kali terakhir disemak untuk harga baharu \(checked)"))
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {
                 Text(tr("来源：KPDN PriceCatcher（data.gov.my）。显示各商店价格的中位数，并和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). Each price is the median across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Setiap harga ialah median merentas kedai, berbanding hujung bulan lepas."))
