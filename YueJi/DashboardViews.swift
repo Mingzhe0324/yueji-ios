@@ -914,37 +914,69 @@ struct CategoryPaymentsView: View {
     }
 }
 
+/// More tools, grouped by what they are for, under four live tiles.
 struct OverviewToolsView: View {
     @Environment(\.locale) private var uiLocale
     var month: Date = Date()
+    @State private var glance: GlanceDestination?
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section(tr("日常工具", "Everyday tools", "Alat harian")) {
-                NavigationLink { TransactionScreenshotBatchView() } label: { IslandRowLabel(title: tr("导入交易截图", "Import transaction screenshot", "Import tangkapan skrin transaksi"), symbol: "photo.badge.plus", color: IslandPalette.lagoon) }
-                NavigationLink { ReimbursementsView() } label: { IslandRowLabel(title: tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"), symbol: "doc.text.fill", color: IslandPalette.lavender) }
+            Section {
+                ToolsGlance { destination in glance = destination }
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+            } header: {
+                Text(tr("一眼看懂", "At a glance", "Sekilas pandang"))
+            }
+            Section(tr("记录与追踪", "Track", "Jejak")) {
                 NavigationLink { ReceiptScanView() } label: { IslandRowLabel(title: tr("拍收据分账", "Snap receipt & split", "Imbas resit & bahagi"), symbol: "doc.viewfinder", color: IslandPalette.lagoon) }
                     .guideTarget("dashboard.receipt")
+                NavigationLink { TransactionScreenshotBatchView() } label: { IslandRowLabel(title: tr("导入交易截图", "Import transaction screenshot", "Import tangkapan skrin transaksi"), symbol: "photo.badge.plus", color: IslandPalette.lagoon) }
+                NavigationLink { ReimbursementsView() } label: { IslandRowLabel(title: tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"), symbol: "doc.text.fill", color: IslandPalette.lavender) }
+                NavigationLink { PriceTrackerView() } label: { IslandRowLabel(title: tr("物价追踪", "Price tracker", "Penjejak harga"), symbol: "cart.fill", color: IslandPalette.leaf) }
+                    .accessibilityIdentifier("tools.priceTracker")
+                NavigationLink { CarCostsView() } label: { IslandRowLabel(title: tr("用车花费", "Car costs", "Kos kereta"), symbol: "car.fill", color: IslandPalette.sky) }
+                    .accessibilityIdentifier("tools.carCosts")
+                NavigationLink { FuelSubsidyView() } label: { IslandRowLabel(title: tr("油价补贴 BUDI95", "Fuel subsidy (BUDI95)", "Subsidi minyak (BUDI95)"), symbol: "fuelpump.fill", color: IslandPalette.pumpkin) }
+                    .accessibilityIdentifier("tools.fuelSubsidy")
             }
-            Section(tr("核对与计划", "Review & plan", "Semakan & rancangan")) {
-                NavigationLink { UpcomingView(initialMonth: month) } label: { IslandRowLabel(title: tr("固定消费预览", "Upcoming bills", "Bil akan datang"), symbol: "calendar", color: IslandPalette.pumpkin) }
-                NavigationLink { DuplicateReviewView() } label: { IslandRowLabel(title: tr("检查重复账目", "Review duplicates", "Semak pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry) }
+            Section(tr("回顾与检查", "Review", "Semak")) {
                 NavigationLink { MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()) } label: { IslandRowLabel(title: tr("月度回顾", "Monthly review", "Ulasan bulanan"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky) }
                     .accessibilityIdentifier("tools.monthlyReview")
                 NavigationLink { ChargeWatchView() } label: { IslandRowLabel(title: tr("扣款检查", "Charge watch", "Pemantauan caj"), symbol: "exclamationmark.shield.fill", color: IslandPalette.coral) }
                     .accessibilityIdentifier("tools.chargeWatch")
+                NavigationLink { DuplicateReviewView() } label: { IslandRowLabel(title: tr("检查重复账目", "Review duplicates", "Semak pendua"), symbol: "doc.on.doc.fill", color: IslandPalette.berry) }
+                NavigationLink { UpcomingView(initialMonth: month) } label: { IslandRowLabel(title: tr("固定消费预览", "Upcoming bills", "Bil akan datang"), symbol: "calendar", color: IslandPalette.pumpkin) }
             }
-            Section(tr("理财规划", "Money planning", "Perancangan kewangan")) {
+            Section(tr("目标与计划", "Goals & plans", "Matlamat & rancangan")) {
+                NavigationLink { ChallengesView() } label: { IslandRowLabel(title: tr("省钱挑战", "Challenges", "Cabaran"), symbol: "flame.fill", color: IslandPalette.pumpkin) }
+                    .accessibilityIdentifier("tools.challenges")
+                NavigationLink { DebtPlannerView() } label: { IslandRowLabel(title: tr("还债计划", "Debt payoff", "Pelan bayar hutang"), symbol: "creditcard.fill", color: IslandPalette.coral) }
+                    .accessibilityIdentifier("tools.debtPayoff")
+                NavigationLink { MoneyHealthView() } label: { IslandRowLabel(title: tr("财务健康", "Money health", "Kesihatan kewangan"), symbol: "heart.text.square.fill", color: IslandPalette.coral) }
+                    .accessibilityIdentifier("tools.moneyHealth")
                 NavigationLink { CashForecastView() } label: { IslandRowLabel(title: tr("月底现金预测", "Month-end forecast", "Ramalan hujung bulan"), symbol: "chart.line.downtrend.xyaxis", color: IslandPalette.sky) }
                     .accessibilityIdentifier("tools.forecast")
                 NavigationLink { NetWorthView() } label: { IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf) }
                     .accessibilityIdentifier("tools.netWorth")
+            }
+            Section(tr("税务与凭证", "Tax & records", "Cukai & rekod")) {
                 NavigationLink { TaxReliefView() } label: { IslandRowLabel(title: tr("扣税整理", "Tax relief", "Pelepasan cukai"), symbol: "percent", color: IslandPalette.mint) }
                     .accessibilityIdentifier("tools.taxRelief")
                 NavigationLink { WarrantiesView() } label: { IslandRowLabel(title: tr("保修追踪", "Warranties", "Waranti"), symbol: "checkmark.shield.fill", color: IslandPalette.lavender) }
                     .accessibilityIdentifier("tools.warranties")
             }
-        }.yuejiListSurface().navigationTitle(tr("更多工具", "More tools", "Alat lain")).navigationBarTitleDisplayMode(.inline)
+        }
+        .yuejiListSurface().navigationTitle(tr("更多工具", "More tools", "Alat lain")).navigationBarTitleDisplayMode(.inline)
+        .navigationDestination(item: $glance) { destination in
+            switch destination {
+            case .health: MoneyHealthView()
+            case .challenges: ChallengesView()
+            case .fuel: FuelSubsidyView()
+            case .car: CarCostsView()
+            }
+        }
     }
 }
 

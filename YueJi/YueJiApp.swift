@@ -301,6 +301,7 @@ struct RestoredLedgerFeedback {
         // Opening the app on a new day or month moves the widget's figures even without a change.
         WidgetBridge.publish(fresh)
         Task { await ChargeWatchNotifier.shared.check() }
+        Task { await FuelSubsidyNotifier.shared.check() }
         Task { await MonthlyReviewReminder.sync() }
     }
     func dismissNewTNG() {

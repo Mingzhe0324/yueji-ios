@@ -408,7 +408,10 @@ final class LocalStore {
                     // Background recording (Shortcuts, notifications) updates the widgets too.
                     if let current { WidgetBridge.publish(current) }
                 }
-                if current != nil { Task { await ChargeWatchNotifier.shared.check() } }
+                if current != nil {
+                    Task { await ChargeWatchNotifier.shared.check() }
+                    Task { await FuelSubsidyNotifier.shared.check() }
+                }
             }
         }
         var output: Result<T, Error> = .failure(LedgerError.invalid("账本正忙，请重试。"))

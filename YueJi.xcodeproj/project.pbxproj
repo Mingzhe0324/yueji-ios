@@ -30,6 +30,12 @@
 		"D8C000000000000000000005" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000004"; };
 		"D8C000000000000000000006" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "BudgetWidget.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000007" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000006"; };
+		"D8C000000000000000000008" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyHealth.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000009" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000008"; };
+		"D8C00000000000000000000A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyTools.swift"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000000B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000000A"; };
+		"D8C00000000000000000000C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyToolsViews.swift"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000000D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000000C"; };
 		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
 		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
 		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
@@ -368,6 +374,9 @@
 				"D5E000000000000000000011",
 				"D8C000000000000000000001",
 				"D8C000000000000000000004",
+				"D8C000000000000000000008",
+				"D8C00000000000000000000A",
+				"D8C00000000000000000000C",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -469,6 +478,9 @@
 				"D5E000000000000000000012",
 				"D8C000000000000000000002",
 				"D8C000000000000000000005",
+				"D8C000000000000000000009",
+				"D8C00000000000000000000B",
+				"D8C00000000000000000000D",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};

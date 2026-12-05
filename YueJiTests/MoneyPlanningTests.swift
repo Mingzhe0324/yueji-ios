@@ -329,6 +329,136 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Calendar.current.component(.month, from: previous), 12)
     }
 
+    // MARK: Money health and fuel subsidy
+
+    func testMoneyHealthScoresBudgetSavingSafetyNetAndDebt() {
+        var ledger = Ledger()
+        // September to November: RM2,000 spent a month against a RM2,500 budget, RM5,000 salary a month.
+        for month in 9...11 {
+            ledger.budgets[monthKey(day(2026, month, 1))] = 250_000
+            ledger.expenses.append(Expense(merchant: "Groceries", cents: 200_000, date: day(2026, month, 15)))
+            ledger.incomes.append(IncomeEntry(source: "Salary", cents: 500_000, date: day(2026, month, 25)))
+        }
+        ledger.expenses.append(Expense(merchant: "Sofa", cents: 100_000, date: day(2026, 11, 20)))
+        ledger.netWorthItems = [NetWorthItem(name: "Savings", group: .cash, cents: 1_200_000), NetWorthItem(name: "Card", group: .creditCard, cents: 100_000)]
+        let health = ledger.moneyHealth(now: day(2026, 12, 10))
+        let parts = Dictionary(uniqueKeysWithValues: health.parts.map { ($0.kind, $0) })
+        XCTAssertEqual(parts[.budget]?.score, 66, "November went over budget")
+        XCTAssertEqual(parts[.saving]?.score, 100, "Keeping over a fifth of income scores full")
+        XCTAssertEqual(parts[.safetyNet]?.score, 86, "RM12,000 covers about 5.1 months of RM2,333")
+        XCTAssertEqual(parts[.debt]?.score, 80, "RM1,000 on a card is a fifth of a month's income")
+        XCTAssertEqual(health.score, 83)
+        XCTAssertNil(Ledger().moneyHealth(now: day(2026, 12, 10)).score, "Nothing recorded, nothing to score")
+    }
+
+    func testFuelQuotaCountsStationPaymentsUntilTheQuotaThenTheMarketPrice() {
+        var ledger = Ledger()
+        var first = Expense(merchant: "Petronas Jalan Ampang", cents: 9_950, date: day(2026, 10, 2)); first.category = "交通"
+        var second = Expense(merchant: "Shell Bangsar", cents: 13_930, date: day(2026, 10, 9)); second.category = "交通"
+        var third = Expense(merchant: "Petron Cheras", cents: 9_470, date: day(2026, 10, 20)); third.category = "交通"
+        var ev = Expense(merchant: "Shell Recharge", cents: 3_000, date: day(2026, 10, 5)); ev.category = "交通"
+        var shop = Expense(merchant: "Petronas Kedai Mesra", cents: 1_200, date: day(2026, 10, 6)); shop.category = "交通"
+        var friend = Expense(merchant: "Caltex Kepong", cents: 5_000, date: day(2026, 10, 7)); friend.category = "交通"; friend.paidByFriend = "Ali"
+        var premium = Expense(merchant: "Shell", entryDescription: "V-Power Racing", cents: 8_000, date: day(2026, 10, 8)); premium.category = "交通"
+        ledger.expenses = [first, second, third, ev, shop, friend, premium]
+        let summary = FuelSubsidy.month(ledger, month: day(2026, 10, 15), now: day(2026, 10, 25), quota: 150, subsidisedPrice: 1.99, marketPrice: .some(3.50))
+        XCTAssertEqual(summary.fills.map(\.expense.id), [first.id, second.id, third.id], "EV charging, the shop, a friend's payment and RON97 don't count")
+        XCTAssertEqual(summary.used, 150, accuracy: 0.001, "50 L + 70 L, then 30 L up to the quota")
+        XCTAssertEqual(summary.over, 10, accuracy: 0.001, "The rest of the third fill-up at the market price")
+        XCTAssertEqual(summary.left, 0, accuracy: 0.001)
+        XCTAssertEqual(summary.saved, 22_650, "150 L at RM1.51 less than the market price")
+        XCTAssertEqual(summary.daysPassed, 25)
+        XCTAssertEqual(FuelSubsidy.quota(for: day(2026, 6, 1), setting: 300), 200, "The standard quota was 200 L from April to August 2026")
+        XCTAssertEqual(FuelSubsidy.quota(for: day(2026, 10, 1), setting: 300), 300)
+        XCTAssertEqual(FuelSubsidy.quota(for: day(2026, 6, 1), setting: 800), 800)
+    }
+
+    // MARK: e-Invoice, car costs, prices, challenges and debts
+
+    func testEInvoiceQRCodesMustBeMyInvoisLinks() {
+        let link = EInvoice.parse("https://myinvois.hasil.gov.my/F9D425P6DS7D8IU9EJE7VG8EK1/share/ABCDEFG1234567890")
+        XCTAssertEqual(link?.documentID, "F9D425P6DS7D8IU9EJE7VG8EK1")
+        XCTAssertNotNil(EInvoice.parse("https://preprod.myinvois.hasil.gov.my/ABC123/share/XYZ"))
+        XCTAssertNil(EInvoice.parse("https://myinvois.hasil.gov.my.evil.com/ABC/share/XYZ"), "Only LHDN's own site")
+        XCTAssertNil(EInvoice.parse("http://myinvois.hasil.gov.my/ABC/share/XYZ"))
+        XCTAssertNil(EInvoice.parse("https://myinvois.hasil.gov.my/ABC"))
+        XCTAssertNil(EInvoice.parse("hello"))
+        var claim = TaxReliefClaim(year: 2026, category: "lifestyle", cents: 100, date: day(2026, 1, 2), title: "Book")
+        claim.eInvoice = "https://example.com/x"
+        XCTAssertThrowsError(try claim.validate())
+        claim.eInvoice = link?.url
+        XCTAssertNoThrow(try claim.validate())
+    }
+
+    func testCarCostsSortPaymentsIntoKinds() {
+        func kind(_ merchant: String, _ description: String? = nil) -> CarCostKind? {
+            CarCosts.kind(Expense(merchant: merchant, entryDescription: description, cents: 5_000, date: day(2026, 3, 1)))
+        }
+        XCTAssertEqual(kind("Petronas Jalan Ampang"), .fuel)
+        XCTAssertEqual(kind("Shell Recharge"), .fuel, "EV charging is the car's energy too")
+        XCTAssertEqual(kind("PLUS Malaysia", "Toll"), .toll)
+        XCTAssertEqual(kind("Smart Selangor Parking"), .parking)
+        XCTAssertEqual(kind("MyEG", "Road tax renewal"), .insurance)
+        XCTAssertEqual(kind("Bengkel Ah Seng", "Car service"), .upkeep)
+        XCTAssertNil(kind("Grab", "Ride to KLCC"), "A ride is not running a car")
+        XCTAssertNil(kind("Petronas Kedai Mesra"), "The station shop is not fuel")
+        XCTAssertNil(kind("Restoran R&R Lebuhraya"), "A highway restaurant is food")
+        var ledger = Ledger()
+        ledger.expenses = [Expense(merchant: "Petronas", cents: 10_000, date: day(2026, 3, 2)),
+                           Expense(merchant: "Touch n Go", entryDescription: "Toll PLUS", cents: 2_000, date: day(2026, 3, 3))]
+        let months = CarCosts.months(ledger, count: 2, now: day(2026, 3, 20))
+        XCTAssertEqual(months.count, 2)
+        XCTAssertEqual(months.last?.total, 12_000)
+        XCTAssertEqual(months.last?.totals[.toll], 2_000)
+    }
+
+    func testPriceTrackerFollowsItemsBoughtOnDifferentDays() {
+        var ledger = Ledger()
+        var first = Expense(merchant: "Lotus's", cents: 1_260, date: day(2026, 1, 5))
+        first.items = [ExpenseItem(name: "Gardenia Bread 400g", cents: 420, category: "购物"), ExpenseItem(name: "Eggs 10s", cents: 840, category: "购物")]
+        var second = Expense(merchant: "AEON", cents: 960, date: day(2026, 3, 9))
+        second.items = [ExpenseItem(name: "Gardenia bread 400G", cents: 960, category: "购物", quantity: 2)]
+        ledger.expenses = [first, second]
+        let items = PriceTracker.items(ledger)
+        XCTAssertEqual(items.map(\.key), ["gardenia bread 400g"], "Eggs were bought once")
+        XCTAssertEqual(items.first?.first, 420)
+        XCTAssertEqual(items.first?.latest, 480, "Two loaves for RM9.60 is RM4.80 each")
+        XCTAssertEqual(items.first?.change ?? 0, 60.0 / 420.0, accuracy: 0.0001)
+        XCTAssertEqual(items.first?.lowest?.shop, "Lotus's")
+    }
+
+    func testNoSpendStreakIgnoresBillsAndWeeklyChallengesCount() {
+        var ledger = Ledger()
+        var bill = Expense(merchant: "TNB", cents: 9_000, date: day(2026, 5, 9)); bill.category = "账单"
+        ledger.expenses = [Expense(merchant: "Lunch", cents: 1_500, date: day(2026, 5, 3)), bill, Expense(merchant: "Movie", cents: 2_000, date: day(2026, 5, 6))]
+        let streak = SpendingChallenges.streak(ledger, now: day(2026, 5, 10))
+        XCTAssertEqual(streak.current, 4, "May 7 to 10; the bill on the 9th doesn't count")
+        XCTAssertEqual(streak.best, 4)
+        XCTAssertEqual(SpendingChallenges.noSpendDays(ledger, now: day(2026, 5, 10)).count, 8, "Ten days less the 3rd and the 6th")
+        var settings = ChallengeSettings()
+        settings.coffeeLimit = 1
+        ledger.expenses.append(Expense(merchant: "GrabFood", cents: 2_500, date: day(2026, 5, 11)))
+        ledger.expenses.append(Expense(merchant: "ZUS Coffee", cents: 1_200, date: day(2026, 5, 12)))
+        let week = SpendingChallenges.week(ledger, settings: settings, now: day(2026, 5, 13))
+        XCTAssertEqual(week.deliveries, 1)
+        XCTAssertEqual(week.coffees, 1)
+    }
+
+    func testDebtPlannerPaysOffAndComparesStrategies() {
+        let simple = [DebtAccount(id: "a", name: "Loan", balance: 120_000, ratePercent: 0, minimum: 10_000)]
+        XCTAssertEqual(DebtPlanner.plan(simple, extra: 0, strategy: .avalanche).months, 12)
+        XCTAssertEqual(DebtPlanner.plan(simple, extra: 10_000, strategy: .avalanche).months, 6)
+        let card = DebtAccount(id: "card", name: "Card", balance: 500_000, ratePercent: 18, minimum: 25_000)
+        let ptptn = DebtAccount(id: "ptptn", name: "PTPTN", balance: 200_000, ratePercent: 1, minimum: 20_000)
+        let avalanche = DebtPlanner.plan([card, ptptn], extra: 20_000, strategy: .avalanche)
+        let snowball = DebtPlanner.plan([card, ptptn], extra: 20_000, strategy: .snowball)
+        XCTAssertNotNil(avalanche.months)
+        XCTAssertLessThanOrEqual(avalanche.interest, snowball.interest, "Highest interest first pays the least interest")
+        XCTAssertEqual(snowball.order.first, "ptptn", "Smallest balance first clears PTPTN first")
+        let stuck = [DebtAccount(id: "x", name: "Card", balance: 1_000_000, ratePercent: 24, minimum: 10_000)]
+        XCTAssertNil(DebtPlanner.plan(stuck, extra: 0, strategy: .avalanche).months, "RM100 a month never covers RM200 of interest")
+    }
+
     func testFilingRemindersComeWhenEFilingOpensAndBeforeItCloses() {
         let plan = TaxFilingReminders.plan(now: day(2027, 4, 10))
         XCTAssertEqual(plan.map(\.identifier), ["yueji.taxfiling.2026.due", "yueji.taxfiling.2027.open", "yueji.taxfiling.2027.due"])

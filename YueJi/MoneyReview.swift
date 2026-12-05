@@ -373,12 +373,21 @@ struct MoneyWatchSection: View {
         let showsReview = Calendar.current.component(.day, from: now) <= 7
             && model.ledger.expenses.contains { monthKey($0.date) == monthKey(lastMonth) }
         let findings = ChargeWatch.findings(model.ledger, now: now, dismissed: ChargeWatch.parse(dismissedText), includePriceRises: false)
-        if showsReview || !findings.isEmpty {
+        let fuel: FuelQuotaMonth = FuelSubsidy.month(model.ledger, month: now, now: now)
+        let fuelWarning: Bool = fuel.share >= 0.8
+        if showsReview || !findings.isEmpty || fuelWarning {
             Section {
                 if showsReview {
                     let name = lastMonth.formatted(.dateTime.month(.wide))
                     NavigationLink { MonthlyReviewView(month: lastMonth) } label: {
                         IslandRowLabel(title: tr("\(name)回顾", LocalizedPhrase("\(name) review"), "Ulasan \(name)"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky)
+                    }
+                }
+                if fuelWarning {
+                    let percent: Int = Int((min(fuel.share, 9.99) * 100).rounded())
+                    NavigationLink { FuelSubsidyView() } label: {
+                        IslandRowLabel(title: tr("BUDI95 配额已用 \(percent)%", LocalizedPhrase("BUDI95 quota \(percent)% used"), "Kuota BUDI95 \(percent)% digunakan"),
+                                       symbol: "fuelpump.fill", color: IslandPalette.pumpkin)
                     }
                 }
                 if !findings.isEmpty {

@@ -3,6 +3,7 @@ import UIKit
 import Charts
 import PhotosUI
 import VisionKit
+import Vision
 
 // MARK: - Shared pieces
 
@@ -790,9 +791,10 @@ enum TaxReliefPDF {
                 write(line.category.name + "   " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""), size: 13, weight: .semibold, after: 3)
                 for claim in claims where claim.category == line.category.id || TaxRelief.category(claim.category)?.parent == line.category.id {
                     let part = claim.category == line.category.id ? "" : TaxRelief.name(claim.category) + ": "
-                    let receipt = TaxReceiptStore.has(claim.id) ? tr(" · 有收据", " · receipt attached", " · resit dilampirkan") : ""
-                    write(claim.date.formatted(date: .numeric, time: .omitted) + "   " + part + claim.title + "   " + money(claim.cents) + receipt,
-                          size: 10, color: .darkGray, indent: 12, after: 2)
+                    let receipt: String = TaxReceiptStore.has(claim.id) ? tr(" · 有收据", " · receipt attached", " · resit dilampirkan") : ""
+                    let invoice: String = claim.eInvoice.flatMap(EInvoice.parse).map { " · e-Invoice " + $0.documentID } ?? ""
+                    let day: String = claim.date.formatted(date: .numeric, time: .omitted)
+                    write("\(day)   \(part)\(claim.title)   \(money(claim.cents))\(receipt)\(invoice)", size: 10, color: .darkGray, indent: 12, after: 2)
                 }
                 y += 8
             }
@@ -818,6 +820,37 @@ enum TaxReliefPDF {
             }
         }
         return url
+    }
+}
+
+/// Reads one QR code with the camera and hands back its text.
+private struct QRCodeScanner: UIViewControllerRepresentable {
+    let found: (String) -> Void
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.qr])], qualityLevel: .balanced,
+                                                recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        return scanner
+    }
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        if !scanner.isScanning { try? scanner.startScanning() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+    @MainActor final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let found: (String) -> Void
+        private var done = false
+        init(found: @escaping (String) -> Void) { self.found = found }
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !done else { return }
+            for item in addedItems {
+                if case .barcode(let code) = item, let text = code.payloadStringValue {
+                    done = true
+                    dataScanner.stopScanning()
+                    found(text)
+                    return
+                }
+            }
+        }
     }
 }
 
@@ -1009,6 +1042,7 @@ private struct TaxReliefCategoryView: View {
                             Text(claim.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
+                        if claim.eInvoice != nil { Image(systemName: "qrcode").font(.caption).foregroundStyle(.secondary) }
                         if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
                         if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary) }
                         Text(money(claim.cents)).monospacedDigit().foregroundStyle(.primary)
@@ -1099,6 +1133,7 @@ struct TaxReliefClaimDraft: Identifiable {
     var date = Date()
     var expenseID: String? = nil
     var note = ""
+    var eInvoice: String? = nil
     init(category: String, year: Int) {
         self.category = category
         let calendar = Calendar.current
@@ -1111,7 +1146,7 @@ struct TaxReliefClaimDraft: Identifiable {
     }
     init(claim: TaxReliefClaim) {
         category = claim.category; title = claim.title; cents = claim.cents; date = claim.date
-        expenseID = claim.expenseID; note = claim.note
+        expenseID = claim.expenseID; note = claim.note; eInvoice = claim.eInvoice
     }
 }
 
@@ -1134,6 +1169,8 @@ private struct TaxReliefClaimEditor: View {
     @State private var receiptChanged = false
     @State private var photoItem: PhotosPickerItem?
     @State private var scanning = false
+    @State private var eInvoice: String?
+    @State private var scanningInvoice = false
     private var year: Int { Calendar.current.component(.year, from: date) }
     private var linked: Expense? { expenseID.flatMap { id in model.ledger.expenses.first { $0.id == id } } }
     var body: some View {
@@ -1199,6 +1236,25 @@ private struct TaxReliefClaimEditor: View {
                 } footer: {
                     Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan."))
                 }
+                Section {
+                    if let link = eInvoice.flatMap(EInvoice.parse) {
+                        LabeledContent(tr("文件编号", "Document ID", "ID dokumen"), value: link.documentID)
+                        if let url = URL(string: link.url) {
+                            Link(destination: url) { Label(tr("在 MyInvois 打开", "Open in MyInvois", "Buka dalam MyInvois"), systemImage: "safari") }
+                        }
+                        Button(tr("移除电子发票", "Remove e-invoice", "Buang e-invois"), role: .destructive) { eInvoice = nil }
+                    } else if DataScannerViewController.isSupported {
+                        Button { scanningInvoice = true } label: {
+                            Label(tr("扫描电子发票二维码", "Scan e-Invoice QR code", "Imbas kod QR e-Invois"), systemImage: "qrcode.viewfinder")
+                        }
+                    } else {
+                        Text(tr("这部 iPhone 无法在这里扫描二维码。", "This iPhone can't scan QR codes here.", "iPhone ini tidak dapat mengimbas kod QR di sini.")).foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text(tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)"))
+                } footer: {
+                    Text(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini."))
+                }
                 Section(tr("备注", "Note", "Nota")) {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
                 }
@@ -1220,6 +1276,7 @@ private struct TaxReliefClaimEditor: View {
                 amount = draft.cents.map { Currency.input($0, "MYR") } ?? ""
                 expenseID = draft.expenseID; note = draft.note
                 if let original { receipt = TaxReceiptStore.image(for: original.id) }
+                eInvoice = draft.eInvoice
             }
             .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
                 Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
@@ -1229,6 +1286,28 @@ private struct TaxReliefClaimEditor: View {
                 Task {
                     if let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) { receipt = image; receiptChanged = true }
                     photoItem = nil
+                }
+            }
+            .sheet(isPresented: $scanningInvoice) {
+                NavigationStack {
+                    Group {
+                        if DataScannerViewController.isAvailable {
+                            QRCodeScanner { text in
+                                scanningInvoice = false
+                                if let link = EInvoice.parse(text) {
+                                    eInvoice = link.url
+                                } else {
+                                    error = tr("这不是 MyInvois 电子发票的二维码。", "That isn't a MyInvois e-invoice QR code.", "Itu bukan kod QR e-Invois MyInvois.")
+                                }
+                            }
+                            .ignoresSafeArea()
+                        } else {
+                            Text(tr("请在设置中允许月记使用相机。", "Allow YueJi to use the camera in Settings.", "Benarkan YueJi menggunakan kamera dalam Tetapan.")).padding()
+                        }
+                    }
+                    .navigationTitle(tr("扫描电子发票", "Scan e-Invoice", "Imbas e-Invois"))
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { scanningInvoice = false } } }
                 }
             }
             .fullScreenCover(isPresented: $scanning) {
@@ -1247,6 +1326,7 @@ private struct TaxReliefClaimEditor: View {
             claim.year = year; claim.category = category; claim.cents = try toCents(amount); claim.date = date
             claim.title = title.trimmingCharacters(in: .whitespacesAndNewlines)
             claim.expenseID = expenseID; claim.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+            claim.eInvoice = eInvoice
             try claim.validate()
             let saved = claim
             // The photo is written first, so a failed write never leaves a claim saying it has a receipt.

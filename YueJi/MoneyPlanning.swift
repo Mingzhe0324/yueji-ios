@@ -17,14 +17,36 @@ struct TaxReliefClaim: Codable, Identifiable, Equatable {
     /// The ledger entry this claim comes from; nil for payments outside YueJi (EPF, payroll insurance).
     var expenseID: String? = nil
     var note: String = ""
+    /// The MyInvois validation link from a scanned e-invoice QR code. Missing in older backups.
+    var eInvoice: String? = nil
     func validate() throws {
-        guard !id.isEmpty, id.count <= 100, (2000...2100).contains(year), TaxRelief.category(category) != nil,
+        let invoiceOK: Bool = eInvoice.map { EInvoice.parse($0) != nil } ?? true
+        guard invoiceOK, !id.isEmpty, id.count <= 100, (2000...2100).contains(year), TaxRelief.category(category) != nil,
               cents > 0, cents <= 10_000_000_000,
               date.timeIntervalSince1970.isFinite, date.timeIntervalSince1970 >= 0, date.timeIntervalSince1970 < 4_102_444_800,
               !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, title.count <= 200,
               note.count <= 1000, (expenseID?.count ?? 0) <= 200, expenseID.map({ !$0.isEmpty }) ?? true else {
             throw reviewError("请检查扣税项目、金额和日期。", "Check the relief item, amount and date.", "Semak item pelepasan, amaun dan tarikh.")
         }
+    }
+}
+
+/// LHDN e-invoices. A validated e-invoice carries a QR code with its MyInvois link:
+/// https://myinvois.hasil.gov.my/{document id}/share/{long id}.
+enum EInvoice {
+    struct Link: Equatable {
+        let url: String
+        /// The document's unique id on MyInvois.
+        let documentID: String
+    }
+    static func parse(_ text: String) -> Link? {
+        let trimmed: String = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard trimmed.count <= 400, let url = URL(string: trimmed), url.scheme?.lowercased() == "https",
+              let host = url.host?.lowercased(), host == "myinvois.hasil.gov.my" || host.hasSuffix(".myinvois.hasil.gov.my") else { return nil }
+        let parts: [String] = url.pathComponents.filter { $0 != "/" }
+        guard parts.count >= 3, parts[1].lowercased() == "share", !parts[0].isEmpty, !parts[2].isEmpty, parts[0].count <= 100,
+              parts[0].allSatisfy({ $0.isLetter || $0.isNumber || $0 == "-" }) else { return nil }
+        return Link(url: trimmed, documentID: parts[0])
     }
 }
 
@@ -828,10 +850,16 @@ struct NetWorthItem: Codable, Identifiable, Equatable {
     var cents: Int
     var updatedAt = Date()
     var note: String = ""
+    /// Yearly interest in percent on a debt, for the payoff planner. Missing in older backups.
+    var ratePercent: Double? = nil
+    /// The monthly payment made on a debt, for the payoff planner.
+    var monthlyCents: Int? = nil
     var signedCents: Int { group.isLiability ? -cents : cents }
     func validate() throws {
+        let rateOK: Bool = ratePercent.map { $0.isFinite && $0 >= 0 && $0 <= 100 } ?? true
+        let paymentOK: Bool = monthlyCents.map { $0 >= 0 && $0 <= 100_000_000_000 } ?? true
         guard !id.isEmpty, id.count <= 100, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 100,
-              cents >= 0, cents <= 100_000_000_000, note.count <= 1000,
+              cents >= 0, cents <= 100_000_000_000, note.count <= 1000, rateOK, paymentOK,
               updatedAt.timeIntervalSince1970.isFinite, updatedAt.timeIntervalSince1970 >= 0 else {
             throw reviewError("请填写名称和不小于零的金额。", "Enter a name and an amount of zero or more.", "Masukkan nama dan amaun sifar atau lebih.")
         }

@@ -1,0 +1,541 @@
+import SwiftUI
+import UserNotifications
+
+// MARK: - Money health
+
+/// A 0–100 picture of the person's money from four parts, judged on the last three full months. A part with too little
+/// recorded to judge is left out rather than counted as zero.
+struct MoneyHealth: Equatable {
+    enum Kind: String, CaseIterable, Identifiable {
+        case budget, saving, safetyNet, debt
+        var id: String { rawValue }
+    }
+    struct Part: Identifiable, Equatable {
+        let kind: Kind
+        /// 0–100; nil when there isn't enough recorded to judge.
+        let score: Int?
+        let summary: String
+        let tip: String
+        var id: String { kind.rawValue }
+    }
+    let parts: [Part]
+    /// The average of the parts that could be judged; nil when none could.
+    var score: Int? {
+        var total = 0
+        var count = 0
+        for part in parts {
+            if let score = part.score { total += score; count += 1 }
+        }
+        guard count > 0 else { return nil }
+        return Int((Double(total) / Double(count)).rounded())
+    }
+    static func grade(_ score: Int) -> String {
+        if score >= 80 { return tr("很稳健", "Strong", "Kukuh") }
+        if score >= 60 { return tr("良好", "Good", "Baik") }
+        if score >= 40 { return tr("还可以", "Fair", "Sederhana") }
+        return tr("需要留意", "Needs care", "Perlu perhatian")
+    }
+}
+
+extension MoneyHealth.Kind {
+    var title: String {
+        switch self {
+        case .budget: return tr("守住预算", "Staying in budget", "Kekal dalam bajet")
+        case .saving: return tr("储蓄比例", "Saving rate", "Kadar simpanan")
+        case .safetyNet: return tr("应急储备", "Safety net", "Dana kecemasan")
+        case .debt: return tr("短期债务", "Short-term debt", "Hutang jangka pendek")
+        }
+    }
+    var symbol: String {
+        switch self {
+        case .budget: return "gauge.with.dots.needle.33percent"
+        case .saving: return "banknote.fill"
+        case .safetyNet: return "shield.lefthalf.filled"
+        case .debt: return "creditcard.fill"
+        }
+    }
+}
+
+extension Ledger {
+    func moneyHealth(now: Date = Date(), calendar: Calendar = .current) -> MoneyHealth {
+        let thisMonth: Date = calendar.dateInterval(of: .month, for: now)?.start ?? now
+        var spentTotal = 0
+        var activeMonths = 0
+        var incomeTotal = 0
+        var budgetMonths = 0
+        var withinBudget = 0
+        for offset in 1...3 {
+            guard let start = calendar.date(byAdding: .month, value: -offset, to: thisMonth),
+                  let end = calendar.date(byAdding: .month, value: 1, to: start) else { continue }
+            var spent = 0
+            for entry in expenses where !entry.isLoan && entry.date >= start && entry.date < end { spent += entry.personalSpending }
+            spentTotal += spent
+            if spent > 0 { activeMonths += 1 }
+            for income in incomes where income.date >= start && income.date < end { incomeTotal += income.cents }
+            for notice in tngNotices where notice.isConfirmedIncome && notice.date >= start && notice.date < end { incomeTotal += notice.confirmedIncomeCents }
+            let budget: Int = monthlyBudget(monthKey(start)).total
+            if budget > 0 {
+                budgetMonths += 1
+                if dailyBudgetSpending(in: start) <= budget { withinBudget += 1 }
+            }
+        }
+        let monthlySpending: Int = activeMonths == 0 ? 0 : spentTotal / activeMonths
+        let monthlyIncome: Int = incomeTotal / 3
+        let worth = netWorth()
+        return MoneyHealth(parts: [
+            budgetPart(months: budgetMonths, within: withinBudget),
+            savingPart(income: incomeTotal, spent: spentTotal),
+            safetyNetPart(worth: worth, monthlySpending: monthlySpending),
+            debtPart(worth: worth, monthlyIncome: monthlyIncome, monthlySpending: monthlySpending),
+        ])
+    }
+
+    private func budgetPart(months: Int, within: Int) -> MoneyHealth.Part {
+        guard months > 0 else {
+            return MoneyHealth.Part(kind: .budget, score: nil, summary: tr("还没有设置每月预算", "No monthly budget set yet", "Belum ada bajet bulanan"),
+                                    tip: tr("在概览设置预算，就能看到每个月有没有超支。", "Set a budget on the Overview to see whether each month stays within it.", "Tetapkan bajet di Ringkasan untuk melihat sama ada setiap bulan kekal dalam bajet."))
+        }
+        let summary = tr("近 \(months) 个月有 \(within) 个月没超支", LocalizedPhrase("\(within) of the last \(months) months within budget"), "\(within) daripada \(months) bulan lalu dalam bajet")
+        let tip: String = within == months
+            ? tr("每个月都守住了预算，继续保持。", "Every month stayed within budget. Keep it up.", "Setiap bulan kekal dalam bajet. Teruskan.")
+            : tr("从月度回顾里涨得最多的分类开始调整。", "Start with the category that grew most in the monthly review.", "Mulakan dengan kategori yang paling meningkat dalam ulasan bulanan.")
+        return MoneyHealth.Part(kind: .budget, score: within * 100 / months, summary: summary, tip: tip)
+    }
+
+    private func savingPart(income: Int, spent: Int) -> MoneyHealth.Part {
+        guard income > 0 else {
+            return MoneyHealth.Part(kind: .saving, score: nil, summary: tr("近三个月没有记录收入", "No income recorded in the last three months", "Tiada pendapatan direkod dalam tiga bulan lalu"),
+                                    tip: tr("记下工资，就能看到每月存下多少。", "Record your salary to see how much of it you keep.", "Rekod gaji untuk melihat berapa banyak yang disimpan."))
+        }
+        let rate: Double = Double(income - spent) / Double(income)
+        let percent: Int = Int((rate * 100).rounded())
+        let score: Int = Int((max(0, min(1, rate / 0.2)) * 100).rounded())
+        let summary: String
+        if rate >= 0 {
+            summary = tr("存下了收入的 \(percent)%", LocalizedPhrase("You kept \(percent)% of your income"), "Anda simpan \(percent)% daripada pendapatan")
+        } else {
+            let over = -percent
+            summary = tr("消费比收入多 \(over)%", LocalizedPhrase("Spending was \(over)% more than income"), "Belanja \(over)% lebih daripada pendapatan")
+        }
+        let tip: String = rate >= 0.2
+            ? tr("存下五分之一以上的收入，是很好的习惯。", "Keeping a fifth or more of your income is a healthy habit.", "Menyimpan satu perlima atau lebih pendapatan ialah tabiat yang sihat.")
+            : tr("发薪当天先转 10–20% 到储蓄，再用储蓄目标追踪。", "Move 10–20% to savings on payday, then follow it with a savings goal.", "Pindahkan 10–20% ke simpanan pada hari gaji, kemudian jejak dengan matlamat simpanan.")
+        return MoneyHealth.Part(kind: .saving, score: score, summary: summary, tip: tip)
+    }
+
+    private func safetyNetPart(worth: NetWorthSnapshot, monthlySpending: Int) -> MoneyHealth.Part {
+        var cash = 0
+        for account in worth.accounts where account.cents > 0 { cash += account.cents }
+        for item in worth.items where item.group == .cash { cash += item.cents }
+        guard monthlySpending > 0, cash > 0 || !worth.accounts.isEmpty else {
+            return MoneyHealth.Part(kind: .safetyNet, score: nil, summary: tr("还不能判断", "Not enough to judge yet", "Belum cukup untuk dinilai"),
+                                    tip: tr("在账户或净资产里加上存款，并记录几个月的消费。", "Add your savings under Accounts or Net worth, and record a few months of spending.", "Tambah simpanan di Akaun atau Nilai bersih, dan rekod belanja beberapa bulan."))
+        }
+        let months: Double = Double(cash) / Double(monthlySpending)
+        let score: Int = Int((min(1, months / 6) * 100).rounded())
+        let shown: String = String(format: "%.1f", months)
+        let summary = tr("现金够用 \(shown) 个月的消费", LocalizedPhrase("Cash covers \(shown) months of spending"), "Tunai cukup untuk \(shown) bulan belanja")
+        let tip: String = months < 3
+            ? tr("目标是在随时可取的账户里留 3 到 6 个月的消费。", "Aim for 3 to 6 months of spending in an account you can reach quickly.", "Sasarkan 3 hingga 6 bulan belanja dalam akaun yang mudah dicapai.")
+            : tr("储备很充足；超过 6 个月的部分可以考虑放进收益更高的地方。", "A solid cushion. Money beyond 6 months could earn more in savings or investments.", "Kusyen yang kukuh. Wang melebihi 6 bulan boleh menjana lebih dalam simpanan atau pelaburan.")
+        return MoneyHealth.Part(kind: .safetyNet, score: score, summary: summary, tip: tip)
+    }
+
+    private func debtPart(worth: NetWorthSnapshot, monthlyIncome: Int, monthlySpending: Int) -> MoneyHealth.Part {
+        var owed = worth.iOwe
+        for account in worth.accounts where account.cents < 0 { owed -= account.cents }
+        for item in worth.items where item.group == .creditCard || item.group == .otherDebt { owed += item.cents }
+        let base: Int = monthlyIncome > 0 ? monthlyIncome : monthlySpending
+        guard base > 0 else {
+            return MoneyHealth.Part(kind: .debt, score: nil, summary: tr("还不能判断", "Not enough to judge yet", "Belum cukup untuk dinilai"),
+                                    tip: tr("记录收入或消费后，才能和债务比较。", "Record income or spending so debt can be compared with it.", "Rekod pendapatan atau belanja supaya hutang boleh dibandingkan."))
+        }
+        let ratio: Double = Double(owed) / Double(base)
+        let score: Int = Int((max(0, 1 - ratio) * 100).rounded())
+        let summary: String
+        let tip: String
+        if owed <= 0 {
+            summary = tr("没有信用卡或短期欠款", "No card balance or short-term debt", "Tiada baki kad atau hutang jangka pendek")
+            tip = tr("房贷、车贷和 PTPTN 等长期贷款不算在这里。", "Long-term loans such as a home, car or PTPTN loan aren't counted here.", "Pinjaman jangka panjang seperti rumah, kereta atau PTPTN tidak dikira di sini.")
+        } else {
+            let shown: String = String(format: "%.1f", ratio)
+            summary = tr("信用卡与短期欠款 \(money(owed))，约 \(shown) 个月收入", LocalizedPhrase("Card and short-term debt \(money(owed)), about \(shown) months of income"), "Hutang kad dan jangka pendek \(money(owed)), kira-kira \(shown) bulan pendapatan")
+            tip = tr("每月全额还清信用卡，避免利息；先还利息最高的。", "Pay card balances in full each month to avoid interest, and clear the most expensive debt first.", "Bayar penuh baki kad setiap bulan untuk elak faedah, dan jelaskan hutang paling mahal dahulu.")
+        }
+        return MoneyHealth.Part(kind: .debt, score: score, summary: summary, tip: tip)
+    }
+}
+
+// MARK: - Fuel subsidy (BUDI95)
+
+/// One petrol station payment and the RON95 litres it probably bought.
+struct FuelFill: Identifiable, Equatable {
+    let expense: Expense
+    /// The part of the payment that went on fuel.
+    let cents: Int
+    let subsidisedLitres: Double
+    /// Litres over the quota, bought at the market price.
+    let marketLitres: Double
+    var id: String { expense.id }
+}
+
+/// A month of subsidised RON95 against the BUDI95 quota, estimated from what was paid at petrol stations.
+struct FuelQuotaMonth: Equatable {
+    let month: Date
+    let quota: Double
+    let fills: [FuelFill]
+    let subsidisedPrice: Double
+    let marketPrice: Double?
+    let days: Int
+    /// Days gone, today included; all of them once the month has ended.
+    let daysPassed: Int
+    var used: Double {
+        var total = 0.0
+        for fill in fills { total += fill.subsidisedLitres }
+        return total
+    }
+    var over: Double {
+        var total = 0.0
+        for fill in fills { total += fill.marketLitres }
+        return total
+    }
+    var left: Double { max(0, quota - used) }
+    var share: Double { quota > 0 ? used / quota : 0 }
+    /// Litres by the month's end at the pace so far; nil once it has ended.
+    var projected: Double? {
+        guard daysPassed > 0, daysPassed < days else { return nil }
+        return used / Double(daysPassed) * Double(days)
+    }
+    /// Cents the subsidy saved against the market price.
+    var saved: Int? {
+        guard let marketPrice, marketPrice > subsidisedPrice else { return nil }
+        return Int((used * (marketPrice - subsidisedPrice) * 100).rounded())
+    }
+}
+
+enum FuelSubsidy {
+    static let quotaKey = "fuelSubsidy.quota.v1"
+    static let alertsKey = "fuelSubsidy.alerts.v1"
+    /// Litres a month since 1 September 2026; verified full-time e-hailing drivers get 800.
+    static let standardQuota = 300.0
+    static let eHailingQuota = 800.0
+    static let fallbackSubsidisedPrice = 1.99
+    static let stations = ["petronas", "shell", "petron", "caltex", "bhp", "setel"]
+    /// Station payments that are not fuel: EV charging, the shop, parking and car care.
+    static let notFuel = ["recharge", "mesra", "select", "deli", "cafe", "kedai", "shop", "parking", "park", "car wash", "carwash",
+                          "lubricant", "engine oil", "minyak hitam"]
+    /// Fuels outside the RON95 subsidy.
+    static let otherFuels = ["ron97", "ron 97", "v power", "vpower", "primax 97", "blaze 100", "diesel"]
+
+    /// The person's chosen quota. The standard quota was cut to 200 litres from April to August 2026.
+    static func quota(for month: Date, setting: Double, calendar: Calendar = .current) -> Double {
+        guard setting == standardQuota else { return setting }
+        let parts = calendar.dateComponents([.year, .month], from: month)
+        if parts.year == 2026, let value = parts.month, (4...8).contains(value) { return 200 }
+        return standardQuota
+    }
+    static var setting: Double {
+        let value = UserDefaults.standard.double(forKey: quotaKey)
+        return value > 0 ? value : standardQuota
+    }
+    static var subsidisedPrice: Double {
+        guard let quote = FuelPriceService.cached("ron95_budi95") else { return fallbackSubsidisedPrice }
+        return NSDecimalNumber(decimal: quote.price).doubleValue
+    }
+    static var marketPrice: Double? {
+        guard let quote = FuelPriceService.cached("ron95") else { return nil }
+        return NSDecimalNumber(decimal: quote.price).doubleValue
+    }
+
+    /// The part of a payment that went on RON95 at a petrol station; 0 for anything else. Shop items at the station sit
+    /// in other categories, so only the transport part counts.
+    static func fuelCents(_ entry: Expense) -> Int {
+        guard !entry.isLoan, entry.paidByFriend == nil, entry.cents > 0 else { return 0 }
+        let raw = [entry.merchant, entry.entryDescription ?? "", entry.note ?? ""].joined(separator: " ")
+        let text = " " + TaxRelief.words(raw).joined(separator: " ") + " "
+        guard stations.contains(where: { TaxRelief.mentions($0, in: text) }),
+              !notFuel.contains(where: { TaxRelief.mentions($0, in: text) }),
+              !otherFuels.contains(where: { TaxRelief.mentions($0, in: text) }) else { return 0 }
+        return entry.categoryDistribution(total: entry.cents)["交通"] ?? 0
+    }
+
+    /// Payments in date order: litres at the subsidised price until the quota is reached, then at the market price.
+    static func month(_ ledger: Ledger, month: Date, now: Date = Date(), quota setting: Double? = nil, subsidisedPrice: Double? = nil,
+                      marketPrice: Double?? = nil, calendar: Calendar = .current) -> FuelQuotaMonth {
+        let start: Date = calendar.dateInterval(of: .month, for: month)?.start ?? month
+        let end: Date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
+        let quota: Double = Self.quota(for: start, setting: setting ?? Self.setting, calendar: calendar)
+        let subsidy: Double = subsidisedPrice ?? Self.subsidisedPrice
+        let market: Double? = marketPrice ?? Self.marketPrice
+        let entries: [Expense] = ledger.expenses.filter { $0.date >= start && $0.date < end }.sorted { $0.date < $1.date }
+        var used = 0.0
+        var fills: [FuelFill] = []
+        for entry in entries {
+            let cents = fuelCents(entry)
+            guard cents > 0, subsidy > 0 else { continue }
+            let ringgit: Double = Double(cents) / 100
+            let room: Double = max(0, quota - used)
+            var subsidised: Double = ringgit / subsidy
+            var extra = 0.0
+            if subsidised > room {
+                subsidised = room
+                let rest: Double = ringgit - room * subsidy
+                extra = rest / (market ?? subsidy)
+            }
+            used += subsidised
+            fills.append(FuelFill(expense: entry, cents: cents, subsidisedLitres: subsidised, marketLitres: extra))
+        }
+        let days: Int = calendar.range(of: .day, in: .month, for: start)?.count ?? 30
+        let daysPassed: Int
+        if now >= end { daysPassed = days }
+        else if now < start { daysPassed = 0 }
+        else { daysPassed = (calendar.dateComponents([.day], from: start, to: calendar.startOfDay(for: now)).day ?? 0) + 1 }
+        return FuelQuotaMonth(month: start, quota: quota, fills: fills, subsidisedPrice: subsidy, marketPrice: market, days: days, daysPassed: daysPassed)
+    }
+    static func litres(_ value: Double) -> String { String(format: "%.0f L", value) }
+}
+
+/// Tells the person once a month when about 80% and when all of the BUDI95 quota is used. On by default; the switch is
+/// on the fuel subsidy screen.
+actor FuelSubsidyNotifier {
+    static let shared = FuelSubsidyNotifier()
+    private var checking = false
+    static var enabled: Bool { UserDefaults.standard.object(forKey: FuelSubsidy.alertsKey) as? Bool ?? true }
+
+    func check(now: Date = Date()) async {
+        guard !checking, Self.enabled else { return }
+        checking = true
+        defer { checking = false }
+        let defaults = UserDefaults.standard
+        let store = LocalStore.shared
+        guard store.isActive, let ledger = try? store.read() else { return }
+        let summary = FuelSubsidy.month(ledger, month: now, now: now)
+        var level = 0
+        if summary.share >= 1 { level = 100 } else if summary.share >= 0.8 { level = 80 }
+        guard level > 0 else { return }
+        let key = "fuelSubsidySent.v1." + store.folder.path
+        let month = monthKey(now)
+        var sent = Set(defaults.stringArray(forKey: key) ?? [])
+        guard !sent.contains(month + "|" + String(level)) else { return }
+        let center = UNUserNotificationCenter.current()
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        let used = FuelSubsidy.litres(summary.used), quota = FuelSubsidy.litres(summary.quota)
+        let content = UNMutableNotificationContent()
+        if level == 100 {
+            content.title = tr("BUDI95 配额已用完", "BUDI95 quota used up", "Kuota BUDI95 telah habis")
+            content.body = tr("本月约用了 \(used)，之后加油按市场价计算。", LocalizedPhrase("About \(used) used this month; fuel from now on is at the market price."), "Kira-kira \(used) digunakan bulan ini; minyak selepas ini pada harga pasaran.")
+        } else {
+            content.title = tr("BUDI95 配额已用约 80%", "About 80% of your BUDI95 quota used", "Kira-kira 80% kuota BUDI95 telah digunakan")
+            content.body = tr("本月约用了 \(used) / \(quota)。", LocalizedPhrase("About \(used) of \(quota) used this month."), "Kira-kira \(used) daripada \(quota) digunakan bulan ini.")
+        }
+        if defaults.bool(forKey: "hideNotificationDetails") {
+            content.body = tr("打开月记查看本月油量。", "Open YueJi to see this month's fuel.", "Buka YueJi untuk melihat minyak bulan ini.")
+        }
+        content.sound = .default
+        do {
+            try await center.add(UNNotificationRequest(identifier: "yueji.fuelsubsidy." + month + "." + String(level), content: content, trigger: nil))
+            sent.insert(month + "|80")
+            if level == 100 { sent.insert(month + "|100") }
+            let kept = sent.filter { $0.hasPrefix(month + "|") }
+            defaults.set(Array(kept), forKey: key)
+        } catch { /* Tried again at a later check. */ }
+    }
+}
+
+// MARK: - Screens
+
+struct MoneyHealthView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        let _ = uiLocale.identifier
+        let health = model.ledger.moneyHealth()
+        List {
+            Section {
+                HStack(spacing: 18) {
+                    MoneyHealthRing(score: health.score)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
+                        Text(tr("根据最近三个完整月份", "Based on the last three full months", "Berdasarkan tiga bulan penuh terakhir")).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            ForEach(health.parts) { part in
+                Section {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Label(part.kind.title, systemImage: part.kind.symbol).font(.headline)
+                            Spacer()
+                            Text(part.score.map { String($0) } ?? "—").font(.headline.monospacedDigit()).foregroundStyle(moneyHealthColor(part.score))
+                        }
+                        if let score = part.score {
+                            ProgressView(value: Double(score), total: 100).tint(moneyHealthColor(score))
+                        }
+                        Text(part.summary).font(.subheadline)
+                        Text(part.tip).font(.footnote).foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 4)
+                }
+            }
+            Section {
+                NavigationLink { MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()) } label: {
+                    Label(tr("月度回顾", "Monthly review", "Ulasan bulanan"), systemImage: "doc.text.magnifyingglass")
+                }
+                NavigationLink { NetWorthView() } label: {
+                    Label(tr("净资产（存款与债务）", "Net worth (savings and debts)", "Nilai bersih (simpanan dan hutang)"), systemImage: "scalemass.fill")
+                }
+            } footer: {
+                Text(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja."))
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("财务健康", "Money health", "Kesihatan kewangan"))
+    }
+}
+
+private func moneyHealthColor(_ score: Int?) -> Color {
+    guard let score else { return Color.secondary }
+    if score >= 80 { return IslandPalette.mint }
+    if score >= 60 { return IslandTheme.accent }
+    if score >= 40 { return Color.orange }
+    return IslandPalette.coral
+}
+
+private struct MoneyHealthRing: View {
+    let score: Int?
+    var body: some View {
+        let value: Double = Double(score ?? 0) / 100
+        ZStack {
+            Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 10)
+            Circle().trim(from: 0, to: value)
+                .stroke(moneyHealthColor(score), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Text(score.map { String($0) } ?? "—").font(.title.bold().monospacedDigit())
+        }
+        .frame(width: 92, height: 92)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
+        .accessibilityValue(score.map { String($0) } ?? "—")
+    }
+}
+
+struct FuelSubsidyView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage(FuelSubsidy.quotaKey) private var quota = FuelSubsidy.standardQuota
+    @AppStorage(FuelSubsidy.alertsKey) private var alerts = true
+    @State private var month = Date()
+    @State private var subsidisedPrice = FuelSubsidy.subsidisedPrice
+    @State private var marketPrice = FuelSubsidy.marketPrice
+    private var isCurrentMonth: Bool { Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
+        List {
+            Section {
+                HStack {
+                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                        .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
+                    Spacer()
+                    Text(summary.month.formatted(.dateTime.year().month(.wide))).font(.headline)
+                    Spacer()
+                    Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                        .buttonStyle(.borderless).disabled(isCurrentMonth).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
+                }
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline).foregroundStyle(.secondary)
+                    Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()
+                    ProgressView(value: min(summary.share, 1)).tint(quotaColor(summary.share))
+                    Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 6)
+            }
+            Section(tr("价格", "Prices", "Harga")) {
+                LabeledContent(tr("BUDI95 补贴价", "BUDI95 price", "Harga BUDI95"), value: String(format: "RM %.2f / L", subsidisedPrice))
+                LabeledContent(tr("RON95 市场价", "RON95 market price", "Harga pasaran RON95"),
+                               value: marketPrice.map { String(format: "RM %.2f / L", $0) } ?? tr("暂时无法获取", "Unavailable", "Tidak tersedia"))
+                if let saved = summary.saved {
+                    LabeledContent(tr("补贴为你省下", "Saved by the subsidy", "Jimat dengan subsidi"), value: money(saved))
+                }
+            }
+            Section {
+                if summary.fills.isEmpty {
+                    Text(tr("这个月没有加油站付款。", "No petrol station payments this month.", "Tiada bayaran stesen minyak bulan ini.")).foregroundStyle(.secondary)
+                }
+                ForEach(summary.fills) { fill in
+                    NavigationLink { ExpenseDetailView(id: fill.expense.id, embeddedInNavigation: true) } label: { FuelFillRow(fill: fill) }
+                }
+            } header: {
+                Text(tr("加油记录", "Fill-ups", "Isian minyak"))
+            } footer: {
+                Text(tr("按在加油站付的金额和补贴价估算；加油站商店的消费请改到其他分类。实际余额以官方记录为准。", "Estimated from what you paid at petrol stations at the subsidised price. Move station shop purchases to another category. The official balance may differ.", "Dianggar daripada bayaran di stesen minyak pada harga subsidi. Pindahkan pembelian kedai stesen ke kategori lain. Baki rasmi mungkin berbeza."))
+            }
+            Section {
+                Picker(tr("每月配额", "Monthly quota", "Kuota bulanan"), selection: $quota) {
+                    Text(tr("300 升 · 一般", "300 L · standard", "300 L · biasa")).tag(FuelSubsidy.standardQuota)
+                    Text(tr("800 升 · 全职 e-hailing", "800 L · full-time e-hailing", "800 L · e-hailing sepenuh masa")).tag(FuelSubsidy.eHailingQuota)
+                }
+                Toggle(tr("用到 80% 和用完时提醒", "Alert at 80% and when used up", "Maklum pada 80% dan apabila habis"), isOn: $alerts)
+            } footer: {
+                Text(tr("BUDI95：符合资格的公民 RON95 每升 RM1.99，每月 300 升（2026 年 4 至 8 月曾为 200 升）。超出部分按市场价。", "BUDI95: RON95 at RM1.99 a litre for eligible citizens, up to 300 L a month (200 L from April to August 2026). Fuel beyond that is at the market price.", "BUDI95: RON95 pada RM1.99 seliter untuk warganegara layak, sehingga 300 L sebulan (200 L dari April hingga Ogos 2026). Selebihnya pada harga pasaran."))
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("油价补贴 BUDI95", "Fuel subsidy (BUDI95)", "Subsidi minyak (BUDI95)"))
+        .task { await refreshPrices() }
+        .onChange(of: alerts) { _, on in if on { Task { await FuelSubsidyNotifier.shared.check() } } }
+    }
+    private func shift(_ months: Int) {
+        month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+    }
+    private func statusLine(_ summary: FuelQuotaMonth) -> String {
+        if summary.share >= 1 {
+            let over = FuelSubsidy.litres(summary.over)
+            return tr("配额已用完；另外约 \(over) 按市场价。", LocalizedPhrase("Quota used up; about \(over) more at the market price."), "Kuota habis; kira-kira \(over) lagi pada harga pasaran.")
+        }
+        let left = FuelSubsidy.litres(summary.left)
+        var line = tr("还剩约 \(left)", LocalizedPhrase("About \(left) left"), "Kira-kira \(left) lagi")
+        if let projected = summary.projected {
+            let shown = FuelSubsidy.litres(projected)
+            if projected > summary.quota {
+                line += tr("；按目前速度月底约 \(shown)，会超出配额。", LocalizedPhrase("; at this pace about \(shown) by the month's end, over the quota."), "; pada kadar ini kira-kira \(shown) menjelang hujung bulan, melebihi kuota.")
+            } else {
+                line += tr("；按目前速度月底约 \(shown)。", LocalizedPhrase("; at this pace about \(shown) by the month's end."), "; pada kadar ini kira-kira \(shown) menjelang hujung bulan.")
+            }
+        }
+        return line
+    }
+    private func quotaColor(_ share: Double) -> Color {
+        if share >= 1 { return IslandPalette.coral }
+        if share >= 0.8 { return Color.orange }
+        return IslandPalette.mint
+    }
+    private func refreshPrices() async {
+        if let quote = try? await FuelPriceService.fetch("ron95_budi95") { subsidisedPrice = NSDecimalNumber(decimal: quote.price).doubleValue }
+        if let quote = try? await FuelPriceService.fetch("ron95") { marketPrice = NSDecimalNumber(decimal: quote.price).doubleValue }
+    }
+}
+
+private struct FuelFillRow: View {
+    let fill: FuelFill
+    var body: some View {
+        let litres: String = FuelSubsidy.litres(fill.subsidisedLitres + fill.marketLitres)
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, size: 30, filled: true)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(fill.expense.displayName).lineLimit(1)
+                Text(fill.expense.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(money(fill.cents)).monospacedDigit()
+                Text("≈ \(litres)").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
