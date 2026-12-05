@@ -146,6 +146,8 @@ actor AutoBackupWriter {
                 result = AutoBackupResult(outcome: .saved(file: name), hash: hash)
             }
             Self.syncReceipts(in: folder, claimIDs: Set(snapshot.ledger.taxReliefClaims.map(\.id)))
+            Self.syncPhotos(in: folder, remoteName: PriceReceiptPhotos.backupFolderName, local: PriceReceiptPhotos.directory,
+                            ids: Set(snapshot.ledger.priceChecks.map(\.id)))
         } catch {
             result = AutoBackupResult(outcome: .failed(error.localizedDescription))
         }
@@ -182,9 +184,13 @@ actor AutoBackupWriter {
     /// Receipt photos are too big for the backup file, so each is copied once into "YueJi-receipts" beside the copies
     /// and never rotated. Photos missing on this iPhone (after a reinstall) are copied back for claims the ledger has.
     static func syncReceipts(in folder: URL, claimIDs: Set<String>) {
+        syncPhotos(in: folder, remoteName: TaxReceiptStore.backupFolderName, local: TaxReceiptStore.directory, ids: claimIDs)
+    }
+    /// Copies photos named "<id>.jpg" from `local` into `remoteName` beside the backups, and back for the IDs the
+    /// ledger still has. Used for tax relief receipts and price-only receipts.
+    static func syncPhotos(in folder: URL, remoteName: String, local: URL, ids claimIDs: Set<String>) {
         let fileManager = FileManager.default
-        let remote: URL = folder.appendingPathComponent(TaxReceiptStore.backupFolderName, isDirectory: true)
-        let local: URL = TaxReceiptStore.directory
+        let remote: URL = folder.appendingPathComponent(remoteName, isDirectory: true)
         let localNames: [String] = ((try? fileManager.contentsOfDirectory(atPath: local.path)) ?? []).filter { $0.hasSuffix(".jpg") }
         if !localNames.isEmpty { try? fileManager.createDirectory(at: remote, withIntermediateDirectories: true) }
         let remoteEntries: [String] = (try? fileManager.contentsOfDirectory(atPath: remote.path)) ?? []

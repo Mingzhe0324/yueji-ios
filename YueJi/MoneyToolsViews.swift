@@ -526,26 +526,79 @@ struct PriceTrackerView: View {
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
     @State private var scanning = false
-    private var recentChecks: [PriceCheck] {
-        let sorted: [PriceCheck] = model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
-        return Array(sorted.prefix(30))
+    @State private var filter: PriceFilter = .all
+    @State private var sort: PriceSort = .rise
+    @State private var shop: String?
+    /// Every item seen on a receipt, once or more; worked out once per ledger change.
+    private var everything: [TrackedItem] {
+        DerivedCache.shared.value("prices.all|" + (model.isPreview ? "preview" : ""), revision: model.ledgerRevision) {
+            PriceTracker.items(model.ledger, minimumDays: 1)
+        }
+    }
+    private var checksByDate: [PriceCheck] {
+        model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let all: [TrackedItem] = PriceTracker.items(model.ledger)
-        let query: String = search.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        let shown: [TrackedItem] = query.isEmpty ? all : all.filter { $0.name.lowercased().contains(query) }
-        let rising: [TrackedItem] = shown.filter { $0.change >= PriceTracker.riseThreshold }
-        let others: [TrackedItem] = shown.filter { $0.change < PriceTracker.riseThreshold }
+        let all: [TrackedItem] = everything
+        let summary = PriceSummary(all)
+        // Before anything is seen twice, show what was seen once rather than an empty list.
+        let active: PriceFilter = summary.tracked == 0 && filter == .all ? .once : filter
+        let shown: [TrackedItem] = PriceTracker.filter(all, query: search, filter: active, shop: shop, sort: sort)
+        let searching: Bool = !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        let checks: [PriceCheck] = checksByDate
         List {
-            if query.isEmpty {
+            if !searching {
                 Section {
                     Button { scanning = true } label: { PriceScanRow() }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("prices.scan")
                 }
+                if summary.tracked > 0 {
+                    Section {
+                        PriceSummaryCard(summary: summary)
+                    } header: {
+                        Text(tr("价格分析", "Price analysis", "Analisis harga"))
+                    } footer: {
+                        Text(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil."))
+                    }
+                }
+                if !checks.isEmpty {
+                    Section {
+                        ForEach(checks.prefix(3)) { check in
+                            NavigationLink { PriceCheckDetailView(id: check.id) } label: { PriceCheckRow(check: check) }
+                        }
+                        if checks.count > 3 {
+                            NavigationLink { PriceChecksListView() } label: {
+                                Text(tr("全部扫描的收据（\(checks.count)）", LocalizedPhrase("All scanned receipts (\(checks.count))"), "Semua resit diimbas (\(checks.count))"))
+                            }
+                        }
+                    } header: {
+                        Text(tr("扫描过的收据", "Scanned receipts", "Resit diimbas"))
+                    }
+                }
             }
-            if all.isEmpty {
+            if !all.isEmpty {
+                Section {
+                    PriceFilterBar(filter: $filter, shop: $shop, active: active, shops: PriceTracker.shops(all), counts: Self.counts(all))
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
+                Section {
+                    if shown.isEmpty {
+                        Text(tr("没有符合的商品", "No items match", "Tiada item sepadan")).foregroundStyle(.secondary)
+                    }
+                    ForEach(shown) { item in
+                        NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
+                    }
+                } header: {
+                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
+                } footer: {
+                    if active == .once {
+                        Text(tr("这些只出现过一次；再买或再扫描一次，就能比较价格。", "These have been seen once. Buy or scan them again to compare prices.", "Item ini dilihat sekali. Beli atau imbas lagi untuk membandingkan harga."))
+                    }
+                }
+            } else {
                 Section {
                     PriceStep(symbol: "doc.text.viewfinder",
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
@@ -555,54 +608,347 @@ struct PriceTrackerView: View {
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
                     PriceStep(symbol: "chart.line.uptrend.xyaxis",
                               title: tr("看价格变化", "See the change", "Lihat perubahan"),
-                              detail: tr("变贵的商品会排在最上面。", "Items getting dearer move to the top.", "Item yang semakin mahal dipaparkan di atas."))
+                              detail: tr("这里会分析价格是涨了还是降了。", "See whether each price went up or down.", "Lihat sama ada setiap harga naik atau turun."))
                 } header: {
                     Text(tr("怎么用", "How it works", "Cara ia berfungsi"))
                 } footer: {
                     Text(tr("按商品记账的付款也会算进来。", "Payments recorded with items count too.", "Bayaran yang direkod dengan item turut dikira."))
                 }
             }
-            if !rising.isEmpty {
-                Section {
-                    ForEach(rising) { item in
-                        NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
+        }
+        .searchable(text: $search, prompt: tr("搜索商品或商店", "Search items or shops", "Cari item atau kedai"))
+        .yuejiListSurface()
+        .navigationTitle(tr("物价追踪", "Price tracker", "Penjejak harga"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Menu {
+                    Picker(tr("排序", "Sort", "Susun"), selection: $sort) {
+                        ForEach(PriceSort.allCases) { option in
+                            Text(Self.title(option)).tag(option)
+                        }
                     }
-                } header: {
-                    Text(tr("变贵了", "Getting dearer", "Semakin mahal"))
-                } footer: {
-                    Text(tr("和第一次买的价格比较。", "Compared with the first time you bought it.", "Berbanding kali pertama anda membelinya."))
-                }
-            }
-            if !others.isEmpty {
-                Section(tr("价格稳定或更便宜", "Steady or cheaper", "Stabil atau lebih murah")) {
-                    ForEach(others) { item in
-                        NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
-                    }
-                }
-            }
-            let checks: [PriceCheck] = recentChecks
-            if !checks.isEmpty && query.isEmpty {
-                Section {
-                    ForEach(checks) { check in
-                        PriceCheckRow(check: check)
-                            .swipeActions {
-                                Button(role: .destructive) {
-                                    let id: String = check.id
-                                    model.change { $0.deletePriceCheck(id: id) }
-                                } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") }
-                            }
-                    }
-                } header: {
-                    Text(tr("只记价格的收据", "Price-only receipts", "Resit harga sahaja"))
-                } footer: {
-                    Text(tr("这些收据不算消费，也不影响预算。", "These receipts aren't spending and don't affect budgets.", "Resit ini bukan perbelanjaan dan tidak menjejaskan bajet."))
+                } label: {
+                    Label(tr("排序", "Sort", "Susun"), systemImage: "arrow.up.arrow.down")
                 }
             }
         }
-        .searchable(text: $search, prompt: tr("搜索商品", "Search items", "Cari item"))
-        .yuejiListSurface()
-        .navigationTitle(tr("物价追踪", "Price tracker", "Penjejak harga"))
         .sheet(isPresented: $scanning) { PriceScanView() }
+    }
+    static func counts(_ items: [TrackedItem]) -> [PriceFilter: Int] {
+        var result: [PriceFilter: Int] = [:]
+        for option in PriceFilter.allCases {
+            var count = 0
+            for item in items where option.matches(item) { count += 1 }
+            result[option] = count
+        }
+        return result
+    }
+    static func title(_ sort: PriceSort) -> String {
+        switch sort {
+        case .rise: return tr("涨幅最大", "Biggest rise", "Kenaikan terbesar")
+        case .drop: return tr("降幅最大", "Biggest drop", "Penurunan terbesar")
+        case .recent: return tr("最近买的", "Most recent", "Terkini")
+        case .name: return tr("名称", "Name", "Nama")
+        }
+    }
+}
+
+extension PriceTrend {
+    var symbol: String {
+        switch self {
+        case .dearer: return "arrow.up.right"
+        case .cheaper: return "arrow.down.right"
+        case .steady: return "equal"
+        case .once: return "sparkle"
+        }
+    }
+    var color: Color {
+        switch self {
+        case .dearer: return Color.orange
+        case .cheaper: return IslandPalette.mint
+        case .steady, .once: return Color.secondary
+        }
+    }
+}
+
+extension PriceFilter {
+    var title: String {
+        switch self {
+        case .all: return tr("全部", "All", "Semua")
+        case .dearer: return tr("变贵", "Dearer", "Lebih mahal")
+        case .cheaper: return tr("变便宜", "Cheaper", "Lebih murah")
+        case .steady: return tr("持平", "Steady", "Stabil")
+        case .once: return tr("只见过一次", "Seen once", "Dilihat sekali")
+        }
+    }
+}
+
+/// Up, down or steady overall, with the counts and the biggest moves.
+private struct PriceSummaryCard: View {
+    let summary: PriceSummary
+    private var headline: String {
+        switch summary.direction {
+        case .dearer: return tr("整体价格在上涨", "Prices are going up", "Harga sedang naik")
+        case .cheaper: return tr("整体价格在下降", "Prices are coming down", "Harga sedang turun")
+        default: return tr("整体价格持平", "Prices are holding steady", "Harga kekal stabil")
+        }
+    }
+    var body: some View {
+        let average: String = PriceTracker.percentText(summary.averageChange)
+        let tracked: Int = summary.tracked
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: summary.direction.symbol)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(summary.direction.color)
+                    .frame(width: 44, height: 44)
+                    .background(summary.direction.color.opacity(0.14), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headline).font(.headline)
+                    Text(tr("\(tracked) 样商品平均 \(average)", LocalizedPhrase("\(average) on average across \(tracked) items"), "\(average) secara purata bagi \(tracked) item"))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+            HStack(spacing: 8) {
+                PriceCountPill(trend: .dearer, count: summary.dearer, label: tr("变贵", "dearer", "lebih mahal"))
+                PriceCountPill(trend: .cheaper, count: summary.cheaper, label: tr("变便宜", "cheaper", "lebih murah"))
+                PriceCountPill(trend: .steady, count: summary.steady, label: tr("持平", "steady", "stabil"))
+            }
+            if let rise = summary.biggestRise {
+                LabeledContent(tr("涨最多", "Biggest rise", "Naik paling banyak")) {
+                    Text(rise.name + " " + PriceTracker.percentText(rise.change)).foregroundStyle(Color.orange).lineLimit(1)
+                }
+                .font(.subheadline)
+            }
+            if let drop = summary.biggestDrop {
+                LabeledContent(tr("降最多", "Biggest drop", "Turun paling banyak")) {
+                    Text(drop.name + " " + PriceTracker.percentText(drop.change)).foregroundStyle(IslandPalette.mint).lineLimit(1)
+                }
+                .font(.subheadline)
+            }
+        }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PriceCountPill: View {
+    let trend: PriceTrend
+    let count: Int
+    let label: String
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: trend.symbol).font(.caption.weight(.bold))
+            Text("\(count) " + label).font(.caption.weight(.semibold)).monospacedDigit()
+        }
+        .foregroundStyle(trend.color)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(trend.color.opacity(0.12), in: Capsule())
+    }
+}
+
+/// Quiet filter chips (green when chosen) and a shop menu.
+private struct PriceFilterBar: View {
+    @Binding var filter: PriceFilter
+    @Binding var shop: String?
+    let active: PriceFilter
+    let shops: [String]
+    let counts: [PriceFilter: Int]
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(PriceFilter.allCases) { option in
+                    let count: Int = counts[option] ?? 0
+                    PriceChip(title: option.title + " \(count)", selected: active == option) {
+                        withAnimation(YueJiMotion.standard) { filter = option }
+                    }
+                }
+                if shops.count > 1 {
+                    Menu {
+                        Button(tr("所有商店", "All shops", "Semua kedai")) { shop = nil }
+                        ForEach(shops, id: \.self) { name in
+                            Button(name) { shop = name }
+                        }
+                    } label: {
+                        PriceChipLabel(title: (shop ?? tr("所有商店", "All shops", "Semua kedai")) + " ▾", selected: shop != nil)
+                    }
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+}
+
+private struct PriceChip: View {
+    let title: String
+    let selected: Bool
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) { PriceChipLabel(title: title, selected: selected) }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct PriceChipLabel: View {
+    let title: String
+    let selected: Bool
+    var body: some View {
+        Text(title)
+            .font(.subheadline.weight(selected ? .semibold : .regular))
+            .lineLimit(1)
+            .foregroundStyle(selected ? IslandPalette.leaf : Color.primary)
+            .padding(.horizontal, 14).padding(.vertical, 7)
+            .background(selected ? IslandPalette.leaf.opacity(0.16) : IslandTheme.card, in: Capsule())
+    }
+}
+
+/// Every price-only receipt, newest first.
+struct PriceChecksListView: View {
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        let checks: [PriceCheck] = model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
+        List {
+            ForEach(checks) { check in
+                NavigationLink { PriceCheckDetailView(id: check.id) } label: { PriceCheckRow(check: check) }
+                    .swipeActions {
+                        Button(role: .destructive) {
+                            let id: String = check.id
+                            model.change { $0.deletePriceCheck(id: id) }
+                            PriceReceiptPhotos.remove(id)
+                        } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") }
+                    }
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("扫描过的收据", "Scanned receipts", "Resit diimbas"))
+    }
+}
+
+/// One price-only receipt: shop, date, photo and every item, each linked to its price history.
+struct PriceCheckDetailView: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    let id: String
+    @State private var photo: UIImage?
+    @State private var showingPhoto = false
+    @State private var confirmingDelete = false
+    private var check: PriceCheck? { model.ledger.priceChecks.first { $0.id == id } }
+    var body: some View {
+        let tracked: [TrackedItem] = PriceTracker.items(model.ledger, minimumDays: 1)
+        List {
+            if let check {
+                Section {
+                    LabeledContent(tr("商店", "Shop", "Kedai"), value: check.shop)
+                    LabeledContent(tr("日期", "Date", "Tarikh"), value: dateLabel(check.date))
+                    LabeledContent(tr("合计", "Total", "Jumlah")) { Text(money(check.total)).monospacedDigit() }
+                } footer: {
+                    Text(tr("只记价格，不算消费。", "Kept for prices only; not counted as spending.", "Untuk harga sahaja; tidak dikira sebagai perbelanjaan."))
+                }
+                if let photo {
+                    Section(tr("收据照片", "Receipt photo", "Foto resit")) {
+                        Button { showingPhoto = true } label: {
+                            Image(uiImage: photo).resizable().scaledToFit()
+                                .frame(maxWidth: .infinity, maxHeight: 280)
+                                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                .accessibilityLabel(tr("收据照片，点一下放大", "Receipt photo. Tap to enlarge.", "Foto resit. Ketik untuk besarkan."))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                Section(tr("商品", "Items", "Item")) {
+                    ForEach(check.items) { line in
+                        if let item = Self.match(line, in: tracked) {
+                            NavigationLink { PriceItemView(item: item) } label: { PriceCheckLineRow(line: line, trend: item.trend) }
+                        } else {
+                            PriceCheckLineRow(line: line, trend: nil)
+                        }
+                    }
+                }
+                Section {
+                    Button(role: .destructive) { confirmingDelete = true } label: {
+                        Label(tr("删除这张收据", "Delete this receipt", "Padam resit ini"), systemImage: "trash")
+                    }
+                }
+            } else {
+                IslandEmptyState(title: tr("这张收据已删除", "This receipt was deleted", "Resit ini telah dipadam"), mood: .sad)
+                    .listRowBackground(Color.clear)
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(check?.shop ?? tr("收据", "Receipt", "Resit"))
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
+        .sheet(isPresented: $showingPhoto) {
+            if let photo { ReceiptPhotoViewer(image: photo) }
+        }
+        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+        } message: {
+            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
+        }
+    }
+    private static func match(_ line: PriceCheck.Item, in items: [TrackedItem]) -> TrackedItem? {
+        let key: String = TaxRelief.words(line.name).joined(separator: " ")
+        for item in items where item.key == key { return item }
+        return nil
+    }
+    private func delete() {
+        let target: String = id
+        model.change { $0.deletePriceCheck(id: target) }
+        PriceReceiptPhotos.remove(target)
+        dismiss()
+    }
+}
+
+private struct PriceCheckLineRow: View {
+    let line: PriceCheck.Item
+    let trend: PriceTrend?
+    var body: some View {
+        HStack(spacing: 8) {
+            Text(line.name).lineLimit(2)
+            if let count = line.quantity, count > 1 {
+                Text("×\(count)").font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            if let trend, trend != .once {
+                Image(systemName: trend.symbol).font(.caption.weight(.bold)).foregroundStyle(trend.color).accessibilityHidden(true)
+            }
+            Text(money(line.unitCents)).monospacedDigit()
+        }
+    }
+}
+
+/// A receipt photo filling the screen, to read the small print.
+private struct ReceiptPhotoViewer: View {
+    @Environment(\.dismiss) private var dismiss
+    let image: UIImage
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity)
+                    .accessibilityLabel(tr("收据照片", "Receipt photo", "Foto resit"))
+            }
+            .navigationTitle(tr("收据照片", "Receipt photo", "Foto resit")).navigationBarTitleDisplayMode(.inline)
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+        }
+    }
+}
+
+extension PriceReceiptPhotos {
+    static func image(_ id: String) -> UIImage? { data(id).flatMap { UIImage(data: $0) } }
+    /// Scaled down to keep the text readable without filling the phone.
+    static func saveImage(_ image: UIImage, for id: String) {
+        let longest: CGFloat = max(image.size.width, image.size.height)
+        guard longest > 0 else { return }
+        let scale: CGFloat = min(1, 2000 / longest)
+        let size = CGSize(width: (image.size.width * scale).rounded(), height: (image.size.height * scale).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let resized: UIImage = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        guard let data = resized.jpegData(compressionQuality: 0.75) else { return }
+        save(data, for: id)
     }
 }
 
@@ -830,6 +1176,7 @@ struct PriceScanView: View {
         model.perform(key: "price-check", postRecurring: false, action: { ledger in
             try ledger.savePriceCheck(check)
         }, completion: { _ in
+            if let receiptImage { PriceReceiptPhotos.saveImage(receiptImage, for: check.id) }
             model.showSaved()
             dismiss()
         }, failure: { self.error = $0.localizedDescription })
@@ -856,31 +1203,100 @@ private struct PriceDraftRow: View {
 
 private struct PriceItemRow: View {
     let item: TrackedItem
+    private var detail: String {
+        if item.seenOnce { return money(item.latest) + " · " + item.lastShop + " · " + dateLabel(item.lastDate) }
+        return money(item.first) + " → " + money(item.latest) + " · " + item.lastShop
+    }
     var body: some View {
-        let percent: Int = Int((item.change * 100).rounded())
-        let badge: String = percent > 0 ? "+\(percent)%" : "\(percent)%"
+        let trend: PriceTrend = item.trend
         HStack(spacing: 12) {
+            Image(systemName: trend.symbol)
+                .font(.footnote.weight(.bold))
+                .foregroundStyle(trend.color)
+                .frame(width: 28, height: 28)
+                .background(trend.color.opacity(0.12), in: Circle())
+                .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).lineLimit(1)
-                Text("\(money(item.first)) → \(money(item.latest)) · \(item.points.count)×").font(.caption).foregroundStyle(.secondary)
+                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
-            Spacer()
-            Text(badge).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(percent > 0 ? Color.orange : IslandPalette.mint)
+            Spacer(minLength: 8)
+            if trend == .once {
+                Text(tr("新", "New", "Baru")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            } else {
+                Text(PriceTracker.percentText(item.change)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(trend.color)
+            }
         }
+        .accessibilityElement(children: .combine)
     }
 }
 
 struct PriceItemView: View {
     let item: TrackedItem
+    /// Whether the price went up or down since the first purchase, in words.
+    private var verdict: String {
+        let percent: Int = abs(Int((item.change * 100).rounded()))
+        switch item.trend {
+        case .dearer: return tr("比第一次买贵了 \(percent)%", LocalizedPhrase("\(percent)% dearer than the first time"), "\(percent)% lebih mahal daripada kali pertama")
+        case .cheaper: return tr("比第一次买便宜了 \(percent)%", LocalizedPhrase("\(percent)% cheaper than the first time"), "\(percent)% lebih murah daripada kali pertama")
+        case .steady: return tr("和第一次买的价格差不多", "About the same as the first time", "Lebih kurang sama seperti kali pertama")
+        case .once: return tr("只见过一次，再买一次就能比较", "Seen once. Buy it again to compare.", "Dilihat sekali. Beli lagi untuk membandingkan.")
+        }
+    }
+    private var sinceLast: String? {
+        guard let previous = item.previous, let change = item.recentChange, !item.seenOnce else { return nil }
+        let before: String = money(previous)
+        let now: String = money(item.latest)
+        let shown: String = PriceTracker.percentText(change)
+        return tr("上次 \(before)，这次 \(now)（\(shown)）", LocalizedPhrase("Last time \(before), now \(now) (\(shown))"), "Kali lepas \(before), kini \(now) (\(shown))")
+    }
     var body: some View {
         let purchases: [PricePoint] = Array(item.points.reversed())
+        let shops: [ShopPrice] = item.shopPrices
         List {
             Section {
-                PriceHistoryChart(points: item.points)
+                Label(verdict, systemImage: item.trend.symbol)
+                    .font(.headline)
+                    .foregroundStyle(item.trend.color)
+                if let sinceLast {
+                    Text(sinceLast).font(.subheadline)
+                }
                 LabeledContent(tr("最新", "Latest", "Terkini"), value: money(item.latest))
-                LabeledContent(tr("平均", "Average", "Purata"), value: money(item.average))
-                if let low = item.lowest {
-                    LabeledContent(tr("最便宜", "Cheapest", "Termurah"), value: "\(money(low.unitCents)) · \(low.shop)")
+                if !item.seenOnce {
+                    LabeledContent(tr("平均", "Average", "Purata"), value: money(item.average))
+                    if let low = item.lowest {
+                        LabeledContent(tr("最便宜", "Cheapest", "Termurah"), value: "\(money(low.unitCents)) · \(low.shop)")
+                    }
+                }
+            } header: {
+                Text(tr("价格分析", "Price analysis", "Analisis harga"))
+            }
+            if !item.seenOnce {
+                Section {
+                    PriceHistoryChart(points: item.points)
+                }
+            }
+            if shops.count > 1 {
+                Section {
+                    ForEach(shops) { price in
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(price.shop).lineLimit(1)
+                                Text(tr("\(price.count) 次", LocalizedPhrase("\(price.count)×"), "\(price.count)×")).font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer(minLength: 8)
+                            if price.id == shops.first?.id {
+                                Text(tr("最便宜", "Cheapest", "Termurah"))
+                                    .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .background(IslandPalette.mint.opacity(0.14), in: Capsule())
+                            }
+                            Text(money(price.cents)).monospacedDigit()
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } header: {
+                    Text(tr("各商店平均价", "Average by shop", "Purata mengikut kedai"))
                 }
             }
             Section(tr("购买记录", "Purchases", "Pembelian")) {

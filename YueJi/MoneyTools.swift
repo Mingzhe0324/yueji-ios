@@ -129,7 +129,12 @@ struct PricePoint: Identifiable, Equatable {
     var id: String { expenseID + "|" + itemID }
 }
 
-/// One thing bought on at least two different days, from receipt items.
+/// Where an item's price has gone since it was first seen.
+enum PriceTrend: String, CaseIterable {
+    case dearer, cheaper, steady, once
+}
+
+/// One thing seen on receipts (paid or price-only), with every price found for it.
 struct TrackedItem: Identifiable, Equatable {
     let key: String
     /// Oldest first.
@@ -151,12 +156,157 @@ struct TrackedItem: Identifiable, Equatable {
         for point in points { total += point.unitCents }
         return total / points.count
     }
+    /// Seen on one day only, so there's nothing to compare yet.
+    var seenOnce: Bool {
+        var days = Set<Date>()
+        for point in points { days.insert(Calendar.current.startOfDay(for: point.date)) }
+        return days.count < 2
+    }
+    /// The price before the latest one.
+    var previous: Int? { points.count >= 2 ? points[points.count - 2].unitCents : nil }
+    /// Latest against the price before it.
+    var recentChange: Double? {
+        guard let previous, previous > 0 else { return nil }
+        return Double(latest - previous) / Double(previous)
+    }
+    var lastDate: Date { points.last?.date ?? .distantPast }
+    var lastShop: String { points.last?.shop ?? "" }
+    var trend: PriceTrend {
+        if seenOnce { return .once }
+        if change >= PriceTracker.riseThreshold { return .dearer }
+        if change <= -PriceTracker.riseThreshold { return .cheaper }
+        return .steady
+    }
+    /// The average price of one at each shop, cheapest first.
+    var shopPrices: [ShopPrice] {
+        var totals: [String: (cents: Int, count: Int)] = [:]
+        for point in points {
+            let current = totals[point.shop] ?? (cents: 0, count: 0)
+            totals[point.shop] = (cents: current.cents + point.unitCents, count: current.count + 1)
+        }
+        var result: [ShopPrice] = []
+        for (shop, value) in totals { result.append(ShopPrice(shop: shop, cents: value.cents / max(1, value.count), count: value.count)) }
+        return result.sorted { (a: ShopPrice, b: ShopPrice) -> Bool in
+            if a.cents != b.cents { return a.cents < b.cents }
+            return a.shop < b.shop
+        }
+    }
+}
+
+struct ShopPrice: Identifiable, Equatable {
+    let shop: String
+    let cents: Int
+    let count: Int
+    var id: String { shop }
+}
+
+/// The tracker's verdict on prices overall, from items bought on at least two days.
+struct PriceSummary: Equatable {
+    let tracked: Int
+    let dearer: Int
+    let cheaper: Int
+    let steady: Int
+    /// The average change since each item was first bought; 0.08 is 8% dearer.
+    let averageChange: Double
+    let biggestRise: TrackedItem?
+    let biggestDrop: TrackedItem?
+    init(_ items: [TrackedItem]) {
+        var tracked = 0, dearer = 0, cheaper = 0, steady = 0
+        var total = 0.0
+        var rise: TrackedItem?
+        var drop: TrackedItem?
+        for item in items {
+            let trend: PriceTrend = item.trend
+            if trend == .once { continue }
+            tracked += 1
+            total += item.change
+            if trend == .dearer { dearer += 1 } else if trend == .cheaper { cheaper += 1 } else { steady += 1 }
+            if item.change > 0, item.change > (rise?.change ?? 0) { rise = item }
+            if item.change < 0, item.change < (drop?.change ?? 0) { drop = item }
+        }
+        self.tracked = tracked
+        self.dearer = dearer
+        self.cheaper = cheaper
+        self.steady = steady
+        averageChange = tracked == 0 ? 0 : total / Double(tracked)
+        biggestRise = rise
+        biggestDrop = drop
+    }
+    /// Up, down or steady overall; within 2% either way counts as steady.
+    var direction: PriceTrend {
+        if averageChange >= 0.02 { return .dearer }
+        if averageChange <= -0.02 { return .cheaper }
+        return .steady
+    }
+}
+
+enum PriceFilter: String, CaseIterable, Identifiable {
+    case all, dearer, cheaper, steady, once
+    var id: String { rawValue }
+    func matches(_ item: TrackedItem) -> Bool {
+        switch self {
+        case .all: return item.trend != .once
+        case .dearer: return item.trend == .dearer
+        case .cheaper: return item.trend == .cheaper
+        case .steady: return item.trend == .steady
+        case .once: return item.trend == .once
+        }
+    }
+}
+
+enum PriceSort: String, CaseIterable, Identifiable {
+    case rise, drop, recent, name
+    var id: String { rawValue }
 }
 
 enum PriceTracker {
     /// Rises from 5% are called out.
     static let riseThreshold = 0.05
-    static func items(_ ledger: Ledger, calendar: Calendar = .current) -> [TrackedItem] {
+    /// "+12%" or "-5%".
+    static func percentText(_ change: Double) -> String {
+        let percent: Int = Int((change * 100).rounded())
+        return percent > 0 ? "+\(percent)%" : "\(percent)%"
+    }
+    /// Every shop seen, by name.
+    static func shops(_ items: [TrackedItem]) -> [String] {
+        var names = Set<String>()
+        for item in items {
+            for point in item.points where !point.shop.isEmpty { names.insert(point.shop) }
+        }
+        return names.sorted { (a: String, b: String) -> Bool in a.localizedCaseInsensitiveCompare(b) == .orderedAscending }
+    }
+    /// Items matching the search (item or shop name), the filter and the shop, in the chosen order.
+    static func filter(_ items: [TrackedItem], query: String, filter: PriceFilter, shop: String?, sort: PriceSort) -> [TrackedItem] {
+        let words: String = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        var result: [TrackedItem] = []
+        for item in items where filter.matches(item) {
+            if let shop, !item.points.contains(where: { $0.shop == shop }) { continue }
+            if !words.isEmpty {
+                var found: Bool = item.name.lowercased().contains(words)
+                if !found {
+                    for point in item.points where point.shop.lowercased().contains(words) { found = true; break }
+                }
+                if !found { continue }
+            }
+            result.append(item)
+        }
+        return result.sorted { (a: TrackedItem, b: TrackedItem) -> Bool in
+            switch sort {
+            case .rise:
+                if a.change != b.change { return a.change > b.change }
+            case .drop:
+                if a.change != b.change { return a.change < b.change }
+            case .recent:
+                if a.lastDate != b.lastDate { return a.lastDate > b.lastDate }
+            case .name:
+                let order: ComparisonResult = a.name.localizedCaseInsensitiveCompare(b.name)
+                if order != .orderedSame { return order == .orderedAscending }
+            }
+            return a.key < b.key
+        }
+    }
+    /// Items from receipt lines. By default only those seen on two or more days, which have a price change to show.
+    static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .current) -> [TrackedItem] {
         var groups: [String: [PricePoint]] = [:]
         for entry in ledger.expenses where !entry.isLoan {
             guard let items = entry.items else { continue }
@@ -180,7 +330,7 @@ enum PriceTracker {
             let points: [PricePoint] = list.sorted { (a: PricePoint, b: PricePoint) -> Bool in a.date < b.date }
             var days = Set<Date>()
             for point in points { days.insert(calendar.startOfDay(for: point.date)) }
-            guard days.count >= 2 else { continue }
+            guard days.count >= minimumDays else { continue }
             result.append(TrackedItem(key: key, points: points))
         }
         return result.sorted { (a: TrackedItem, b: TrackedItem) -> Bool in
@@ -295,6 +445,23 @@ struct PriceCheck: Codable, Identifiable, Equatable {
             }
         }
     }
+}
+
+/// Photos of price-only receipts, one per receipt ("<id>.jpg"), kept on this iPhone and copied beside the automatic
+/// backups like tax relief receipts.
+enum PriceReceiptPhotos {
+    static let backupFolderName = "YueJi-price-receipts"
+    static var directory: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("PriceReceipts", isDirectory: true)
+    }
+    static func url(_ id: String) -> URL { directory.appendingPathComponent(id + ".jpg") }
+    static func has(_ id: String) -> Bool { FileManager.default.fileExists(atPath: url(id).path) }
+    static func data(_ id: String) -> Data? { try? Data(contentsOf: url(id)) }
+    static func save(_ data: Data, for id: String) {
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? data.write(to: url(id), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+    }
+    static func remove(_ id: String) { try? FileManager.default.removeItem(at: url(id)) }
 }
 
 /// One editable line while reviewing a price-only scan.

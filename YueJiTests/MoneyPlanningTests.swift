@@ -856,4 +856,52 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertNil(hidden[.debts], "Amounts stay hidden like the Overview")
         XCTAssertNotNil(ToolBadges.compute(ledger, now: day(2026, 12, 3), chargeDismissed: [], hideAmounts: true)[.monthlyReview])
     }
+
+    // MARK: Price analysis, search and filters
+
+    private func paidItem(_ shop: String, _ item: String, _ cents: Int, _ date: Date) -> Expense {
+        var entry = Expense(merchant: shop, cents: cents, date: date, category: "购物")
+        entry.items = [ExpenseItem(name: item, cents: cents, category: "购物")]
+        return entry
+    }
+
+    func testPriceAnalysisSaysWhetherPricesRoseAndFiltersAndSorts() throws {
+        var ledger = Ledger()
+        ledger.expenses = [
+            paidItem("Mart A", "Bread", 500, day(2026, 9, 1)), paidItem("Mart B", "Bread", 600, day(2026, 10, 1)),
+            paidItem("Mart A", "Eggs", 1_000, day(2026, 9, 2)), paidItem("Mart A", "Eggs", 900, day(2026, 10, 2)),
+            paidItem("Mart A", "Rice", 2_000, day(2026, 9, 3)), paidItem("Mart B", "Rice", 2_040, day(2026, 10, 3)),
+            paidItem("Mart C", "Milk", 700, day(2026, 10, 4)),
+        ]
+        let all = PriceTracker.items(ledger, minimumDays: 1)
+        XCTAssertEqual(all.count, 4)
+        XCTAssertEqual(PriceTracker.items(ledger).count, 3, "By default only items seen on two days")
+
+        let summary = PriceSummary(all)
+        XCTAssertEqual(summary.tracked, 3, "Milk was seen once and isn't judged")
+        XCTAssertEqual(summary.dearer, 1)
+        XCTAssertEqual(summary.cheaper, 1)
+        XCTAssertEqual(summary.steady, 1, "Rice rose 2%, inside the 5% band")
+        XCTAssertEqual(summary.biggestRise?.name, "Bread")
+        XCTAssertEqual(summary.biggestDrop?.name, "Eggs")
+        XCTAssertEqual(summary.averageChange, (0.2 - 0.1 + 0.02) / 3, accuracy: 0.0001)
+        XCTAssertEqual(summary.direction, .dearer)
+
+        XCTAssertEqual(PriceTracker.filter(all, query: "", filter: .all, shop: nil, sort: .rise).map(\.name), ["Bread", "Rice", "Eggs"])
+        XCTAssertEqual(PriceTracker.filter(all, query: "", filter: .all, shop: nil, sort: .drop).map(\.name), ["Eggs", "Rice", "Bread"])
+        XCTAssertEqual(PriceTracker.filter(all, query: "", filter: .once, shop: nil, sort: .rise).map(\.name), ["Milk"])
+        XCTAssertEqual(PriceTracker.filter(all, query: "", filter: .cheaper, shop: nil, sort: .rise).map(\.name), ["Eggs"])
+        XCTAssertEqual(PriceTracker.filter(all, query: " mart b ", filter: .all, shop: nil, sort: .name).map(\.name), ["Bread", "Rice"], "Search matches shops too")
+        XCTAssertEqual(PriceTracker.filter(all, query: "", filter: .all, shop: "Mart A", sort: .name).map(\.name), ["Bread", "Eggs", "Rice"])
+        XCTAssertEqual(PriceTracker.filter(all, query: "egg", filter: .dearer, shop: nil, sort: .rise), [])
+        XCTAssertEqual(PriceTracker.shops(all), ["Mart A", "Mart B", "Mart C"])
+
+        let bread = try XCTUnwrap(all.first { $0.name == "Bread" })
+        XCTAssertEqual(bread.trend, .dearer)
+        XCTAssertEqual(bread.previous, 500)
+        XCTAssertEqual(try XCTUnwrap(bread.recentChange), 0.2, accuracy: 0.0001)
+        XCTAssertEqual(bread.shopPrices.map(\.shop), ["Mart A", "Mart B"], "Cheapest shop first")
+        XCTAssertEqual(PriceTracker.percentText(0.123), "+12%")
+        XCTAssertEqual(PriceTracker.percentText(-0.05), "-5%")
+    }
 }
