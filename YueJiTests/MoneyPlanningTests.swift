@@ -729,4 +729,74 @@ final class MoneyPlanningTests: XCTestCase {
         tooBig.payQR = Data(count: 3_000_001)
         XCTAssertFalse(tooBig.isValid)
     }
+
+    // MARK: Price-only receipts and early money health
+
+    func testPriceOnlyReceiptsFollowPricesWithoutBecomingSpending() throws {
+        var ledger = Ledger()
+        var paid = Expense(merchant: "Grocer", cents: 1_290, date: day(2026, 10, 1), category: "购物")
+        paid.items = [ExpenseItem(name: "Gardenia Bread", cents: 590, category: "购物"), ExpenseItem(name: "Milk 1L", cents: 700, category: "购物")]
+        ledger.expenses = [paid]
+        try ledger.savePriceCheck(PriceCheck(shop: "Mart", date: day(2026, 11, 1), items: [PriceCheck.Item(name: "Gardenia Bread", unitCents: 650), PriceCheck.Item(name: "Eggs", unitCents: 1_200, quantity: 2)]))
+        XCTAssertEqual(ledger.expenses.count, 1, "Nothing is added to spending")
+        XCTAssertEqual(ledger.priceChecks.first?.total, 3_050)
+        let bread = try XCTUnwrap(PriceTracker.items(ledger).first { $0.name == "Gardenia Bread" })
+        XCTAssertEqual(bread.points.map(\.unitCents), [590, 650])
+        XCTAssertEqual(bread.points.map(\.priceOnly), [false, true])
+        XCTAssertThrowsError(try ledger.savePriceCheck(PriceCheck(shop: " ", date: day(2026, 11, 2), items: [PriceCheck.Item(name: "Milk", unitCents: 700)])))
+        XCTAssertThrowsError(try ledger.savePriceCheck(PriceCheck(shop: "Mart", date: day(2026, 11, 2), items: [PriceCheck.Item(name: "Milk", unitCents: 0)])))
+        XCTAssertThrowsError(try ledger.savePriceCheck(PriceCheck(shop: "Mart", date: day(2026, 11, 2), items: [])))
+
+        let data = try LocalStore.encode(ledger)
+        let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601
+        let restored = try decoder.decode(Ledger.self, from: data).validated()
+        XCTAssertEqual(restored.priceChecks, ledger.priceChecks, "Price receipts travel in backups")
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(Ledger())) as? [String: Any])
+        object.removeValue(forKey: "priceChecks")
+        XCTAssertTrue(try JSONDecoder().decode(Ledger.self, from: JSONSerialization.data(withJSONObject: object)).validated().priceChecks.isEmpty)
+
+        ledger.deletePriceCheck(id: ledger.priceChecks[0].id)
+        XCTAssertTrue(ledger.priceChecks.isEmpty)
+    }
+
+    func testPriceDraftsUseThePriceOfOneAndSkipDiscounts() {
+        let items = [
+            ScannedReceipt.Item(name: "Eggs 10s", amount: "12.00", quantity: "2", unitPrice: "6.00"),
+            ScannedReceipt.Item(name: "Rice 5kg", amount: "26.90"),
+            ScannedReceipt.Item(name: "Apples", amount: "9.00", quantity: "3"),
+            ScannedReceipt.Item(name: "Member discount", amount: "-2.00"),
+            ScannedReceipt.Item(name: "  ", amount: "1.00"),
+        ]
+        let drafts = PriceDraft.from(items)
+        XCTAssertEqual(drafts.map(\.name), ["Eggs 10s", "Rice 5kg", "Apples"])
+        XCTAssertEqual(drafts.map(\.price), ["6.00", "26.90", "3.00"])
+        XCTAssertEqual(drafts.map(\.quantity), [2, 1, 3])
+        XCTAssertEqual(drafts[0].item?.quantity, 2)
+        XCTAssertNil(drafts[1].item?.quantity, "One is stored as missing")
+        XCTAssertNil(PriceDraft(name: "Milk", price: "abc").item)
+        XCTAssertNil(PriceDraft(name: " ", price: "3.00").item)
+    }
+
+    func testMoneyHealthGivesAnEarlyEstimateAndNeedsTwoParts() {
+        let now = day(2026, 12, 10)
+        var ledger = Ledger()
+        ledger.expenses.append(Expense(merchant: "Groceries", cents: 30_000, date: day(2026, 12, 3)))
+        var health = ledger.moneyHealth(now: now)
+        XCTAssertTrue(health.early, "Nothing in the last three full months yet")
+        XCTAssertEqual(health.ready, 1, "Spending alone can only judge debt")
+        XCTAssertNil(health.score, "One part is not enough for an overall score")
+
+        ledger.budgets[monthKey(day(2026, 12, 1))] = 150_000
+        health = ledger.moneyHealth(now: now)
+        XCTAssertEqual(health.parts.first { $0.kind == .budget }?.score, 100, "RM300 by the 10th is on pace for RM930, inside RM1,500")
+        XCTAssertEqual(health.ready, 2)
+        XCTAssertEqual(health.score, 100)
+        ledger.budgets[monthKey(day(2026, 12, 1))] = 80_000
+        XCTAssertEqual(ledger.moneyHealth(now: now).parts.first { $0.kind == .budget }?.score, 40, "On pace to pass RM800")
+
+        ledger.expenses.append(Expense(merchant: "Groceries", cents: 50_000, date: day(2026, 11, 15)))
+        let full = ledger.moneyHealth(now: now)
+        XCTAssertFalse(full.early, "A recorded full month brings back the usual view")
+        XCTAssertEqual(full.months, 1)
+    }
 }

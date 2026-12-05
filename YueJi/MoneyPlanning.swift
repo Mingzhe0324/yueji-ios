@@ -1011,6 +1011,7 @@ extension Ledger {
         guard taxReliefClaims.count <= 5000, Set(taxReliefClaims.map(\.id)).count == taxReliefClaims.count,
               warranties.count <= 2000, Set(warranties.map(\.id)).count == warranties.count,
               netWorthItems.count <= 200, Set(netWorthItems.map(\.id)).count == netWorthItems.count,
+              priceChecks.count <= 5000, Set(priceChecks.map(\.id)).count == priceChecks.count,
               taxReliefLimits.count <= 2000 else { throw LedgerError.invalid("Invalid planning records") }
         for claim in taxReliefClaims { try claim.validate() }
         // A purchase can be split across reliefs, but never claimed for more than it cost.
@@ -1027,6 +1028,7 @@ extension Ledger {
         }
         for record in warranties { try record.validate() }
         for item in netWorthItems { try item.validate() }
+        for check in priceChecks { try check.validate() }
     }
 }
 

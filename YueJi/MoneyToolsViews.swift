@@ -1,5 +1,7 @@
 import SwiftUI
 import Charts
+import PhotosUI
+import VisionKit
 
 /// Results worked out from the ledger, kept until the ledger changes or the day turns, so screens that redraw often
 /// (Overview, More tools, Tax relief) don't work them out again each time.
@@ -166,18 +168,23 @@ struct ToolsGlance: View {
     var body: some View {
         let revision: Int = model.ledgerRevision
         let cache = DerivedCache.shared
-        let health: Int? = cache.value("glance.health", revision: revision) { model.ledger.moneyHealth().score }
+        let health: MoneyHealth = cache.value("glance.health|" + AppLanguage.localeID, revision: revision) { model.ledger.moneyHealth() }
         let streak: Int = cache.value("glance.streak", revision: revision) { SpendingChallenges.streak(model.ledger).current }
         let fuelLeft: Double = cache.value("glance.fuel", revision: revision) { FuelSubsidy.month(model.ledger, month: Date()).left }
         let car: Int = cache.value("glance.car", revision: revision) { CarCosts.months(model.ledger, count: 1).last?.total ?? 0 }
-        let healthText: String = health.map { String($0) } ?? "—"
+        let healthScore: Int? = health.score
+        let healthText: String = healthScore.map { String($0) } ?? "\(health.ready)/\(health.parts.count)"
+        let healthCaption: String = Self.healthCaption(healthScore)
+        let healthProgress: Double = Self.healthProgress(health)
         let streakText: String = tr("\(streak) 天", LocalizedPhrase("\(streak) days"), "\(streak) hari")
         let columns: [GridItem] = typeSize.isAccessibilitySize
             ? [GridItem(.flexible())]
             : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         LazyVGrid(columns: columns, spacing: 12) {
             Button { open(.health) } label: {
-                GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText, caption: tr("财务健康", "Money health", "Kesihatan kewangan"))
+                GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText,
+                           caption: tr("财务健康", "Money health", "Kesihatan kewangan") + " · " + healthCaption,
+                           progress: healthProgress, progressColor: healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))
             }
             Button { open(.challenges) } label: {
                 GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"))
@@ -191,16 +198,49 @@ struct ToolsGlance: View {
         }
         .buttonStyle(.plain)
     }
+    private static func healthCaption(_ score: Int?) -> String {
+        if let score { return MoneyHealth.grade(score) }
+        return tr("点这里补齐资料", "Tap to finish setting up", "Ketik untuk lengkapkan")
+    }
+    /// The score, or before there is one, how many parts are ready.
+    private static func healthProgress(_ health: MoneyHealth) -> Double {
+        if let score = health.score { return Double(score) / 100 }
+        return Double(health.ready) / Double(max(health.parts.count, 1))
+    }
 }
 
 private struct GlanceTile: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let symbol: String
     let color: Color
     let value: String
     let caption: String
+    /// 0–1 for a small ring in the corner; nil for none.
+    var progress: Double? = nil
+    var progressColor: Color = .accentColor
+    @State private var shown: Double = 0
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(color)
+            HStack(alignment: .top) {
+                Image(systemName: symbol).font(.title3).foregroundStyle(color)
+                Spacer(minLength: 4)
+                if let progress {
+                    ZStack {
+                        Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 4)
+                        Circle().trim(from: 0, to: shown)
+                            .stroke(progressColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                    }
+                    .frame(width: 24, height: 24)
+                    .accessibilityHidden(true)
+                    .onAppear {
+                        if reduceMotion { shown = progress } else { withAnimation(.easeOut(duration: 0.8)) { shown = progress } }
+                    }
+                    .onChange(of: progress) { _, value in
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { shown = value }
+                    }
+                }
+            }
             Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
@@ -406,6 +446,11 @@ struct PriceTrackerView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
+    @State private var scanning = false
+    private var recentChecks: [PriceCheck] {
+        let sorted: [PriceCheck] = model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
+        return Array(sorted.prefix(30))
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let all: [TrackedItem] = PriceTracker.items(model.ledger)
@@ -416,9 +461,10 @@ struct PriceTrackerView: View {
         List {
             if all.isEmpty {
                 IslandEmptyState(title: tr("还没有可追踪的价格", "No prices to follow yet", "Belum ada harga untuk dijejak"),
-                                 message: tr("拍收据记下商品，同一样东西买第二次后，就能在这里看到价格变化。", "Scan receipts with their items. Once you buy something a second time, its price history shows here.", "Imbas resit bersama itemnya. Selepas membeli sesuatu kali kedua, sejarah harganya muncul di sini."),
+                                 message: tr("扫描收据只记下价格，不算你的消费。同一样东西出现第二次后，就能在这里看到价格变化。按商品记账的付款也会算进来。", "Scan receipts for their prices only; they aren't counted as your spending. Once an item shows up a second time, its price history appears here. Payments recorded with items count too.", "Imbas resit untuk harganya sahaja; ia tidak dikira sebagai perbelanjaan anda. Selepas item muncul kali kedua, sejarah harganya dipaparkan di sini. Bayaran yang direkod dengan item turut dikira."),
                                  mood: .sleepy) {
-                    NavigationLink { ReceiptScanView() } label: { Text(tr("拍收据", "Scan a receipt", "Imbas resit")) }
+                    Button { scanning = true } label: { Label(tr("只记价格扫描", "Scan for prices only", "Imbas untuk harga sahaja"), systemImage: "doc.text.viewfinder") }
+                        .buttonStyle(.borderedProminent)
                 }
                 .listRowBackground(Color.clear)
             }
@@ -440,10 +486,215 @@ struct PriceTrackerView: View {
                     }
                 }
             }
+            let checks: [PriceCheck] = recentChecks
+            if !checks.isEmpty && query.isEmpty {
+                Section {
+                    ForEach(checks) { check in
+                        PriceCheckRow(check: check)
+                            .swipeActions {
+                                Button(role: .destructive) {
+                                    let id: String = check.id
+                                    model.change { $0.deletePriceCheck(id: id) }
+                                } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") }
+                            }
+                    }
+                } header: {
+                    Text(tr("只记价格的收据", "Price-only receipts", "Resit harga sahaja"))
+                } footer: {
+                    Text(tr("这些收据不算消费，也不影响预算。", "These receipts aren't spending and don't affect budgets.", "Resit ini bukan perbelanjaan dan tidak menjejaskan bajet."))
+                }
+            }
         }
         .searchable(text: $search, prompt: tr("搜索商品", "Search items", "Cari item"))
         .yuejiListSurface()
         .navigationTitle(tr("物价追踪", "Price tracker", "Penjejak harga"))
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button { scanning = true } label: { Label(tr("只记价格扫描", "Scan for prices only", "Imbas untuk harga sahaja"), systemImage: "doc.text.viewfinder") }
+                    .accessibilityIdentifier("prices.scan")
+            }
+        }
+        .sheet(isPresented: $scanning) { PriceScanView() }
+    }
+}
+
+private struct PriceCheckRow: View {
+    let check: PriceCheck
+    var body: some View {
+        let count: Int = check.items.count
+        HStack(spacing: 12) {
+            Image(systemName: "doc.text.viewfinder").font(.title3).foregroundStyle(IslandPalette.leaf).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(check.shop).lineLimit(1)
+                Text(dateLabel(check.date) + " · " + tr("\(count) 件商品", LocalizedPhrase("\(count) items"), "\(count) item")).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(money(check.total)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Scans a receipt only to follow its prices. Nothing is added to spending, budgets, accounts or friends.
+struct PriceScanView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
+    @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
+    @State private var photo: PhotosPickerItem?
+    @State private var camera = false
+    @State private var busy = false
+    @State private var scanned = false
+    @State private var shop = ""
+    @State private var date = Date()
+    @State private var drafts: [PriceDraft] = []
+    @State private var notice = ""
+    @State private var receiptImage: UIImage?
+    @State private var error: String?
+    @State private var reading: Task<Void, Never>?
+    private var ready: [PriceCheck.Item] { drafts.compactMap { $0.item } }
+    private var canSave: Bool {
+        scanned && !busy && !ready.isEmpty && !shop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            Form {
+                Section {
+                    Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                        .disabled(!VNDocumentCameraViewController.isSupported || busy)
+                    PhotosPicker(selection: $photo, matching: .images) {
+                        Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo")
+                    }.disabled(busy)
+                    if !scanned {
+                        Button { startManually() } label: { Label(tr("手动输入价格", "Enter prices by hand", "Masukkan harga secara manual"), systemImage: "square.and.pencil") }
+                            .disabled(busy)
+                    }
+                    if busy { ProgressView(tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…")) }
+                } footer: {
+                    Text(tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan."))
+                }
+                if scanned {
+                    Section(tr("收据", "Receipt", "Resit")) {
+                        TextField(tr("商店名称", "Shop name", "Nama kedai"), text: $shop)
+                        DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date(), displayedComponents: .date)
+                        if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(.orange) }
+                        if let receiptImage {
+                            DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
+                                Image(uiImage: receiptImage).resizable().scaledToFit()
+                                    .accessibilityLabel(tr("收据照片", "Receipt photo", "Foto resit"))
+                            }
+                        }
+                    }
+                    Section {
+                        ForEach($drafts) { $draft in
+                            PriceDraftRow(draft: $draft)
+                        }
+                        .onDelete { offsets in drafts.remove(atOffsets: offsets) }
+                        Button { drafts.append(PriceDraft(name: "", price: "")) } label: {
+                            Label(tr("添加商品", "Add item", "Tambah item"), systemImage: "plus.circle")
+                        }
+                    } header: {
+                        Text(tr("商品单价", "Price of each item", "Harga setiap item"))
+                    } footer: {
+                        Text(tr("向左滑动可以删掉不想追踪的商品。", "Swipe left to remove items you don't want to follow.", "Leret ke kiri untuk buang item yang tidak mahu dijejak."))
+                    }
+                }
+            }
+            .navigationTitle(tr("只记价格", "Scan for prices", "Imbas untuk harga")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("取消", "Cancel", "Batal")) { reading?.cancel(); dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("保存", "Save", "Simpan")) { save() }.disabled(!canSave)
+                }
+            }
+            .sheet(isPresented: $camera) {
+                ReceiptCamera { result in
+                    camera = false
+                    switch result {
+                    case .success(let data):
+                        if let data { read(data) }
+                    case .failure(let failure):
+                        error = failure.localizedDescription
+                    }
+                }
+            }
+            .onChange(of: photo) { _, item in
+                guard let item else { return }
+                reading?.cancel()
+                reading = Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        await recognize(data)
+                    } else {
+                        error = tr("无法打开这张照片。", "Unable to open this photo.", "Tidak dapat membuka foto ini.")
+                    }
+                    photo = nil
+                }
+            }
+            .alert(tr("无法完成", "Unable to finish", "Tidak dapat diselesaikan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK", role: .cancel) { error = nil }
+            } message: {
+                Text(error ?? "")
+            }
+        }
+    }
+    private func startManually() {
+        drafts = [PriceDraft(name: "", price: "")]
+        withAnimation(.snappy) { scanned = true }
+    }
+    private func read(_ data: Data) {
+        reading?.cancel()
+        reading = Task { await recognize(data) }
+    }
+    @MainActor private func recognize(_ data: Data) async {
+        busy = true
+        defer { busy = false }
+        do {
+            let receipt: ScannedReceipt = try await ReceiptRecognizer.scan(data, provider: aiProvider, useAI: receiptAI)
+            guard !Task.isCancelled else { return }
+            shop = receipt.merchant
+            date = min(receipt.date ?? Date(), Date())
+            drafts = PriceDraft.from(receipt.items)
+            notice = drafts.isEmpty ? tr("没有读到商品，请手动添加。", "No items were found. Add them by hand.", "Tiada item dijumpai. Tambah secara manual.") : receipt.scanNotice
+            if drafts.isEmpty { drafts = [PriceDraft(name: "", price: "")] }
+            receiptImage = UIImage(data: data)
+            withAnimation(.snappy) { scanned = true }
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+    private func save() {
+        let check = PriceCheck(shop: shop.trimmingCharacters(in: .whitespacesAndNewlines), date: date, items: ready)
+        do { try check.validate() } catch { self.error = error.localizedDescription; return }
+        model.perform(key: "price-check", postRecurring: false, action: { ledger in
+            try ledger.savePriceCheck(check)
+        }, completion: { _ in
+            model.showSaved()
+            dismiss()
+        }, failure: { self.error = $0.localizedDescription })
+    }
+}
+
+private struct PriceDraftRow: View {
+    @Binding var draft: PriceDraft
+    var body: some View {
+        HStack(spacing: 8) {
+            TextField(tr("商品名称", "Item name", "Nama item"), text: $draft.name)
+            if draft.quantity > 1 {
+                Text("×\(draft.quantity)").font(.caption).foregroundStyle(.secondary)
+            }
+            Text("RM").foregroundStyle(.secondary)
+            TextField("0.00", text: $draft.price)
+                .keyboardType(.decimalPad)
+                .multilineTextAlignment(.trailing)
+                .frame(maxWidth: 90)
+                .accessibilityLabel(tr("单价", "Price of one", "Harga seunit"))
+        }
     }
 }
 
@@ -486,21 +737,38 @@ struct PriceItemView: View {
             }
             Section(tr("购买记录", "Purchases", "Pembelian")) {
                 ForEach(purchases) { point in
-                    NavigationLink { ExpenseDetailView(id: point.expenseID, embeddedInNavigation: true) } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(point.shop).lineLimit(1)
-                                Text(point.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            Text(money(point.unitCents)).monospacedDigit()
-                        }
+                    if point.priceOnly {
+                        PricePurchaseRow(point: point)
+                    } else {
+                        NavigationLink { ExpenseDetailView(id: point.expenseID, embeddedInNavigation: true) } label: { PricePurchaseRow(point: point) }
                     }
                 }
             }
         }
         .yuejiListSurface()
         .navigationTitle(item.name)
+    }
+}
+
+private struct PricePurchaseRow: View {
+    let point: PricePoint
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(point.shop).lineLimit(1)
+                HStack(spacing: 6) {
+                    Text(point.date.formatted(date: .abbreviated, time: .omitted))
+                    if point.priceOnly {
+                        Text(tr("只记价格", "Price only", "Harga sahaja"))
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(Capsule().fill(IslandPalette.leaf.opacity(0.15)))
+                    }
+                }
+                .font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer()
+            Text(money(point.unitCents)).monospacedDigit()
+        }
     }
 }
 

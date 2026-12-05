@@ -489,6 +489,38 @@ struct ReceiptOCR {
     }
 }
 
+/// Reads a receipt photo with the reader the person chose: Gemini, Apple's on-device AI, or on-device text
+/// recognition alone. Shared by receipt scanning and price-only scanning.
+enum ReceiptRecognizer {
+    @MainActor static func scan(_ data: Data, provider: String, useAI: Bool) async throws -> ScannedReceipt {
+        guard data.count < 25_000_000 else { throw LedgerError.invalid("Image too large") }
+        if provider == "gemini" && useAI {
+            guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
+            let scale = min(1, 2000 / max(image.size.width, image.size.height))
+            let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+            let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
+            let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
+                UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
+                image.draw(in: CGRect(origin: .zero, size: size))
+            }
+            guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
+            let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
+            return try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
+        }
+        var local = try await ReceiptOCR.scan(data)
+        if useAI {
+            do {
+                let text = try await ReceiptOCR.read(data)
+                local = try await YueJiAI.receipt(text: text)
+            } catch is CancellationError { throw CancellationError() }
+            catch {
+                local.scanNotice = tr("Apple 本机 AI 未完成整理，已保留本机 OCR 结果。没有上传照片，请逐项核对。", "Apple on-device AI could not finish. Local OCR results are kept; no photo was uploaded. Review every field.", "AI Apple tidak selesai. Hasil OCR setempat dikekalkan; foto tidak dimuat naik. Semak semua medan.") + "\n" + local.scanNotice
+            }
+        }
+        return local
+    }
+}
+
 struct ReceiptCamera: UIViewControllerRepresentable {
     let receive: (Result<Data?, Error>) -> Void
     func makeCoordinator() -> Coordinator { Coordinator(receive: receive) }
@@ -970,33 +1002,7 @@ struct ReceiptScanView: View {
         busy = true; reviewed = false
         defer { if scanRequest == request { busy = false } }
         do {
-            guard data.count < 25_000_000 else { throw LedgerError.invalid("Image too large") }
-            let receipt: ScannedReceipt
-            if selectedProvider == "gemini" && selectedAI {
-                guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
-                let scale = min(1, 2000 / max(image.size.width, image.size.height))
-                let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-                let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
-                let resized = UIGraphicsImageRenderer(size: size, format: format).image { context in
-                    UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
-                    image.draw(in: CGRect(origin: .zero, size: size))
-                }
-                guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
-                let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
-                receipt = try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
-            } else {
-                var local = try await ReceiptOCR.scan(data)
-                if selectedAI {
-                    do {
-                        let text = try await ReceiptOCR.read(data)
-                        local = try await YueJiAI.receipt(text: text)
-                    } catch is CancellationError { throw CancellationError() }
-                    catch {
-                        local.scanNotice = tr("Apple 本机 AI 未完成整理，已保留本机 OCR 结果。没有上传照片，请逐项核对。", "Apple on-device AI could not finish. Local OCR results are kept; no photo was uploaded. Review every field.", "AI Apple tidak selesai. Hasil OCR setempat dikekalkan; foto tidak dimuat naik. Semak semua medan.") + "\n" + local.scanNotice
-                    }
-                }
-                receipt = local
-            }
+            let receipt: ScannedReceipt = try await ReceiptRecognizer.scan(data, provider: selectedProvider, useAI: selectedAI)
             guard !Task.isCancelled, scanRequest == request,
                   store.isActive, aiProvider == selectedProvider, receiptAI == selectedAI else { return false }
             scanNotice = receipt.scanNotice

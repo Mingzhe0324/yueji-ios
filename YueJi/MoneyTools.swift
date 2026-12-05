@@ -124,6 +124,8 @@ struct PricePoint: Identifiable, Equatable {
     let shop: String
     /// The price of one, after the receipt's own quantity.
     let unitCents: Int
+    /// From a receipt kept for prices only, not a payment; `expenseID` is then the price receipt's ID.
+    var priceOnly = false
     var id: String { expenseID + "|" + itemID }
 }
 
@@ -165,6 +167,14 @@ enum PriceTracker {
                 groups[key, default: []].append(point)
             }
         }
+        for check in ledger.priceChecks {
+            for item in check.items {
+                let key: String = TaxRelief.words(item.name).joined(separator: " ")
+                guard !key.isEmpty else { continue }
+                let point = PricePoint(expenseID: check.id, itemID: item.id, name: item.name, date: check.date, shop: check.shop, unitCents: item.unitCents, priceOnly: true)
+                groups[key, default: []].append(point)
+            }
+        }
         var result: [TrackedItem] = []
         for (key, list) in groups {
             let points: [PricePoint] = list.sorted { (a: PricePoint, b: PricePoint) -> Bool in a.date < b.date }
@@ -177,6 +187,88 @@ enum PriceTracker {
             if a.change != b.change { return a.change > b.change }
             return a.key < b.key
         }
+    }
+}
+
+// MARK: - Price-only receipts
+
+/// A receipt kept only for its prices: someone else paid, or the person is comparing shops. It is never spending and
+/// never touches budgets, accounts or friends.
+struct PriceCheck: Codable, Identifiable, Equatable {
+    struct Item: Codable, Identifiable, Equatable {
+        var id = UUID().uuidString
+        var name: String
+        /// The price of one.
+        var unitCents: Int
+        /// Missing means one.
+        var quantity: Int? = nil
+    }
+    var id = UUID().uuidString
+    var shop: String
+    var date: Date
+    var items: [Item]
+    var total: Int {
+        var sum = 0
+        for item in items { sum += item.unitCents * (item.quantity ?? 1) }
+        return sum
+    }
+    func validate() throws {
+        let name: String = shop.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, name.count <= 200, !items.isEmpty, items.count <= 300,
+              Set(items.map(\.id)).count == items.count else {
+            throw reviewError("请填写商店并至少保留一个商品。", "Enter the shop and keep at least one item.", "Isi kedai dan simpan sekurang-kurangnya satu item.")
+        }
+        for item in items {
+            let label: String = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            let count: Int = item.quantity ?? 1
+            guard !label.isEmpty, label.count <= 200, item.unitCents > 0, item.unitCents <= 100_000_000, count >= 1, count <= 10_000 else {
+                throw reviewError("每个商品都需要名称和大于零的价格。", "Every item needs a name and a price above zero.", "Setiap item perlu nama dan harga melebihi sifar.")
+            }
+        }
+    }
+}
+
+/// One editable line while reviewing a price-only scan.
+struct PriceDraft: Identifiable, Equatable {
+    var id = UUID()
+    var name: String
+    /// The price of one, as typed.
+    var price: String
+    var quantity: Int = 1
+
+    /// Lines read from a receipt, as the price of one each. Discounts, refunds and lines without a price are left out.
+    static func from(_ items: [ScannedReceipt.Item]) -> [PriceDraft] {
+        var result: [PriceDraft] = []
+        for item in items {
+            let name: String = item.name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty else { continue }
+            var count: Int = Int(item.quantity.trimmingCharacters(in: .whitespaces)) ?? 1
+            if count < 1 || count > 10_000 { count = 1 }
+            var unit: Int = (try? toCents(item.unitPrice)) ?? 0
+            if unit <= 0, let total = try? toCents(item.amount), total > 0 { unit = Int((Double(total) / Double(count)).rounded()) }
+            guard unit > 0 else { continue }
+            result.append(PriceDraft(name: name, price: Currency.input(unit, "MYR"), quantity: count))
+        }
+        return result
+    }
+    /// Nil until the name and price are filled in.
+    var item: PriceCheck.Item? {
+        let label: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty, let cents = try? toCents(price), cents > 0 else { return nil }
+        return PriceCheck.Item(name: label, unitCents: cents, quantity: quantity > 1 ? quantity : nil)
+    }
+}
+
+extension Ledger {
+    mutating func savePriceCheck(_ check: PriceCheck) throws {
+        try check.validate()
+        guard priceChecks.count < 5000 || priceChecks.contains(where: { $0.id == check.id }) else {
+            throw reviewError("价格收据太多了，请先删除一些旧的。", "Too many price receipts. Delete some old ones first.", "Terlalu banyak resit harga. Padam yang lama dahulu.")
+        }
+        if let index = priceChecks.firstIndex(where: { $0.id == check.id }) { priceChecks[index] = check } else { priceChecks.append(check) }
+    }
+    mutating func deletePriceCheck(id: String) {
+        priceChecks.removeAll { $0.id == id }
     }
 }
 

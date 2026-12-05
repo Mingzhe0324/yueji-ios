@@ -1368,6 +1368,27 @@
       "evidence": []
     },
     {
+      "id": "MoneyToolsViews.swift:PriceCheckRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:PriceScanView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:PriceDraftRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoneyToolsViews.swift:PriceItemRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1376,6 +1397,13 @@
     },
     {
       "id": "MoneyToolsViews.swift:PriceItemView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyToolsViews.swift:PricePurchaseRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

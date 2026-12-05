@@ -19,14 +19,25 @@ struct MoneyHealth: Equatable {
         var id: String { kind.rawValue }
     }
     let parts: [Part]
-    /// The average of the parts that could be judged; nil when none could.
+    /// Full months the score is based on; 0 for an early estimate from the current month so far.
+    var months: Int = 3
+    var early: Bool { months == 0 }
+    /// One part alone (say, having no debt) says too little for an overall score.
+    static let minimumParts = 2
+    /// Parts with enough recorded to judge.
+    var ready: Int {
+        var count = 0
+        for part in parts where part.score != nil { count += 1 }
+        return count
+    }
+    /// The average of the parts that could be judged; nil until at least two could.
     var score: Int? {
         var total = 0
         var count = 0
         for part in parts {
             if let score = part.score { total += score; count += 1 }
         }
-        guard count > 0 else { return nil }
+        guard count >= Self.minimumParts else { return nil }
         return Int((Double(total) / Double(count)).rounded())
     }
     static func grade(_ score: Int) -> String {
@@ -57,43 +68,88 @@ extension MoneyHealth.Kind {
 }
 
 extension Ledger {
+    private func healthSpending(from start: Date, to end: Date) -> Int {
+        var spent = 0
+        for entry in expenses where !entry.isLoan && entry.date >= start && entry.date < end { spent += entry.personalSpending }
+        return spent
+    }
+    private func healthIncome(from start: Date, to end: Date) -> Int {
+        var total = 0
+        for income in incomes where income.date >= start && income.date < end { total += income.cents }
+        for notice in tngNotices where notice.isConfirmedIncome && notice.date >= start && notice.date < end { total += notice.confirmedIncomeCents }
+        return total
+    }
+
     func moneyHealth(now: Date = Date(), calendar: Calendar = .current) -> MoneyHealth {
         let thisMonth: Date = calendar.dateInterval(of: .month, for: now)?.start ?? now
         var spentTotal = 0
         var activeMonths = 0
+        var recordedMonths = 0
         var incomeTotal = 0
         var budgetMonths = 0
         var withinBudget = 0
         for offset in 1...3 {
             guard let start = calendar.date(byAdding: .month, value: -offset, to: thisMonth),
                   let end = calendar.date(byAdding: .month, value: 1, to: start) else { continue }
-            var spent = 0
-            for entry in expenses where !entry.isLoan && entry.date >= start && entry.date < end { spent += entry.personalSpending }
+            let spent: Int = healthSpending(from: start, to: end)
+            let income: Int = healthIncome(from: start, to: end)
             spentTotal += spent
+            incomeTotal += income
             if spent > 0 { activeMonths += 1 }
-            for income in incomes where income.date >= start && income.date < end { incomeTotal += income.cents }
-            for notice in tngNotices where notice.isConfirmedIncome && notice.date >= start && notice.date < end { incomeTotal += notice.confirmedIncomeCents }
+            if spent > 0 || income > 0 { recordedMonths += 1 }
             let budget: Int = monthlyBudget(monthKey(start)).total
             if budget > 0 {
                 budgetMonths += 1
                 if dailyBudgetSpending(in: start) <= budget { withinBudget += 1 }
             }
         }
-        let monthlySpending: Int = activeMonths == 0 ? 0 : spentTotal / activeMonths
-        let monthlyIncome: Int = incomeTotal / 3
         let worth = netWorth()
+        guard recordedMonths > 0 else { return earlyMoneyHealth(now: now, thisMonth: thisMonth, worth: worth, calendar: calendar) }
+        let monthlySpending: Int = activeMonths == 0 ? 0 : spentTotal / activeMonths
+        let monthlyIncome: Int = incomeTotal / recordedMonths
         return MoneyHealth(parts: [
             budgetPart(months: budgetMonths, within: withinBudget),
             savingPart(income: incomeTotal, spent: spentTotal),
             safetyNetPart(worth: worth, monthlySpending: monthlySpending),
             debtPart(worth: worth, monthlyIncome: monthlyIncome, monthlySpending: monthlySpending),
-        ])
+        ], months: recordedMonths)
     }
 
-    private func budgetPart(months: Int, within: Int) -> MoneyHealth.Part {
+    /// Before a full month is recorded: this month so far, with spending projected to the whole month.
+    private func earlyMoneyHealth(now: Date, thisMonth: Date, worth: NetWorthSnapshot, calendar: Calendar) -> MoneyHealth {
+        let end: Date = now.addingTimeInterval(1)
+        let spent: Int = healthSpending(from: thisMonth, to: end)
+        let income: Int = healthIncome(from: thisMonth, to: end)
+        let days: Int = calendar.range(of: .day, in: .month, for: now)?.count ?? 30
+        let elapsed: Int = max(1, calendar.component(.day, from: now))
+        let pace: Double = Double(days) / Double(elapsed)
+        let projected: Int = Int((Double(spent) * pace).rounded())
+        let budget: Int = monthlyBudget(monthKey(thisMonth)).total
+        let budgetSpent: Int = Int((Double(dailyBudgetSpending(in: thisMonth)) * pace).rounded())
+        let budgetMonths: Int = budget > 0 && spent > 0 ? 1 : 0
+        let within: Int = budgetMonths == 1 && budgetSpent <= budget ? 1 : 0
+        return MoneyHealth(parts: [
+            budgetPart(months: budgetMonths, within: within, early: true),
+            savingPart(income: income, spent: spent),
+            safetyNetPart(worth: worth, monthlySpending: projected),
+            debtPart(worth: worth, monthlyIncome: income, monthlySpending: projected),
+        ], months: 0)
+    }
+
+    private func budgetPart(months: Int, within: Int, early: Bool = false) -> MoneyHealth.Part {
         guard months > 0 else {
             return MoneyHealth.Part(kind: .budget, score: nil, summary: tr("还没有设置每月预算", "No monthly budget set yet", "Belum ada bajet bulanan"),
                                     tip: tr("在概览设置预算，就能看到每个月有没有超支。", "Set a budget on the Overview to see whether each month stays within it.", "Tetapkan bajet di Ringkasan untuk melihat sama ada setiap bulan kekal dalam bajet."))
+        }
+        if early {
+            let onPace: Bool = within == 1
+            let summary: String = onPace
+                ? tr("照目前的速度，本月不会超支", "On pace to stay within this month's budget", "Pada kadar ini, bulan ini kekal dalam bajet")
+                : tr("照目前的速度，本月会超支", "On pace to go over this month's budget", "Pada kadar ini, bulan ini akan melebihi bajet")
+            let tip: String = onPace
+                ? tr("继续保持，月底就能看到完整的评分。", "Keep it up. The full score arrives once the month is complete.", "Teruskan. Skor penuh muncul selepas bulan ini lengkap.")
+                : tr("看看本月哪个分类花得最快，先放慢那一项。", "See which category is moving fastest this month and slow that one first.", "Lihat kategori yang paling cepat bulan ini dan perlahankan yang itu dahulu.")
+            return MoneyHealth.Part(kind: .budget, score: onPace ? 100 : 40, summary: summary, tip: tip)
         }
         let summary = tr("近 \(months) 个月有 \(within) 个月没超支", LocalizedPhrase("\(within) of the last \(months) months within budget"), "\(within) daripada \(months) bulan lalu dalam bajet")
         let tip: String = within == months
@@ -354,10 +410,14 @@ struct MoneyHealthView: View {
         List {
             Section {
                 HStack(spacing: 18) {
-                    MoneyHealthRing(score: health.score)
+                    MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                        Text(tr("根据最近三个完整月份", "Based on the last three full months", "Berdasarkan tiga bulan penuh terakhir")).font(.footnote).foregroundStyle(.secondary)
+                        Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
+                        if health.score == nil {
+                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
                 .padding(.vertical, 6)
@@ -395,7 +455,14 @@ struct MoneyHealthView: View {
     }
 }
 
-private func moneyHealthColor(_ score: Int?) -> Color {
+/// What the score is based on, under the ring.
+func healthBasis(_ health: MoneyHealth) -> String {
+    if health.early { return tr("初步估算：根据本月到目前为止", "Early estimate from this month so far", "Anggaran awal daripada bulan ini setakat ini") }
+    let months: Int = health.months
+    return tr("根据最近 \(months) 个完整月份", LocalizedPhrase("Based on the last \(months) full months"), "Berdasarkan \(months) bulan penuh terakhir")
+}
+
+func moneyHealthColor(_ score: Int?) -> Color {
     guard let score else { return Color.secondary }
     if score >= 80 { return IslandPalette.mint }
     if score >= 60 { return IslandTheme.accent }
@@ -404,20 +471,35 @@ private func moneyHealthColor(_ score: Int?) -> Color {
 }
 
 private struct MoneyHealthRing: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let score: Int?
+    var ready: Int = 0
+    var total: Int = 4
+    @State private var shown: Double = 0
+    /// The score, or before there is one, how many parts are ready.
+    private var target: Double { score.map { Double($0) / 100 } ?? Double(ready) / Double(max(total, 1)) }
     var body: some View {
-        let value: Double = Double(score ?? 0) / 100
         ZStack {
             Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 10)
-            Circle().trim(from: 0, to: value)
-                .stroke(moneyHealthColor(score), style: StrokeStyle(lineWidth: 10, lineCap: .round))
+            Circle().trim(from: 0, to: shown)
+                .stroke(score == nil ? Color.secondary.opacity(0.55) : moneyHealthColor(score), style: StrokeStyle(lineWidth: 10, lineCap: .round))
                 .rotationEffect(.degrees(-90))
-            Text(score.map { String($0) } ?? "—").font(.title.bold().monospacedDigit())
+            if let score {
+                Text(String(score)).font(.title.bold().monospacedDigit()).contentTransition(.numericText())
+            } else {
+                Text("\(ready)/\(total)").font(.title3.bold().monospacedDigit()).foregroundStyle(.secondary)
+            }
+        }
+        .onAppear {
+            if reduceMotion { shown = target } else { withAnimation(.easeOut(duration: 0.9)) { shown = target } }
+        }
+        .onChange(of: target) { _, value in
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.5)) { shown = value }
         }
         .frame(width: 92, height: 92)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
-        .accessibilityValue(score.map { String($0) } ?? "—")
+        .accessibilityValue(score.map { String($0) } ?? "\(ready)/\(total)")
     }
 }
 
