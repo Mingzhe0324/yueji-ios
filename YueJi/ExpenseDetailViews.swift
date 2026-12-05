@@ -230,7 +230,7 @@ struct ExpenseDetailView: View {
                             Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .fixedSize(horizontal: false, vertical: true)
-                        }.yuejiSecondaryButton().buttonBorderShape(.capsule).tint(.red).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
+                        }.yuejiActionButton(color: .red).buttonBorderShape(.capsule).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
                             .accessibilityIdentifier("transaction.delete")
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)

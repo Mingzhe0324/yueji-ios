@@ -711,21 +711,51 @@ private struct YueJiPrimaryButton: ViewModifier {
         } else { content.buttonStyle(.borderedProminent) }
     }
 }
+/// The quieter choice beside an action ("Not a subscription", "Withdraw"): the same solid capsule, neutral.
 private struct YueJiSecondaryButton: ViewModifier {
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            content.buttonStyle(.glass)
-        } else { content.buttonStyle(.bordered) }
+    func body(content: Content) -> some View {
+        content.buttonStyle(YueJiSolidButtonStyle(color: nil))
     }
 }
 extension View {
     /// For Save in a toolbar, where the system's own filled button is expected.
     func yuejiPrimaryButton() -> some View { modifier(YueJiPrimaryButton()) }
     func yuejiSecondaryButton() -> some View { modifier(YueJiSecondaryButton()) }
-    /// For an action inside a page ("Create goal", "Add entry", "Pay"): a quiet tinted button, never a
-    /// filled blue one, so pages stay calm and every in-page action looks the same.
-    func yuejiActionButton() -> some View { buttonStyle(.bordered).tint(IslandTheme.accent) }
+    /// For an action inside a page ("Create goal", "Add entry", "Edit", "Delete"): a solid capsule softly tinted with
+    /// its colour, never a filled blue one, so pages stay calm and every in-page action looks the same.
+    func yuejiActionButton(color: Color = IslandTheme.accent) -> some View { buttonStyle(YueJiSolidButtonStyle(color: color)) }
+}
+
+/// A solid, quiet button: an opaque capsule with a soft wash of its colour, a thin outline and a coloured label.
+/// Readable on glass bars and lists alike, without the weight of a filled button. No colour means a neutral button.
+struct YueJiSolidButtonStyle: ButtonStyle {
+    var color: Color?
+    func makeBody(configuration: Configuration) -> some View {
+        YueJiSolidButtonBody(configuration: configuration, color: color)
+    }
+}
+
+private struct YueJiSolidButtonBody: View {
+    @Environment(\.isEnabled) private var enabled
+    let configuration: ButtonStyleConfiguration
+    let color: Color?
+    var body: some View {
+        let base: Color = color ?? Color.primary
+        let ink: Color = enabled ? base : Color.secondary
+        let wash: Double = color == nil ? 0.05 : 0.13
+        configuration.label
+            .font(.body.weight(.semibold))
+            .foregroundStyle(ink)
+            .padding(.horizontal, 16)
+            .frame(minHeight: 44)
+            .background {
+                Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))
+                    .overlay(Capsule().fill(base.opacity(enabled ? wash : 0.04)))
+                    .overlay(Capsule().strokeBorder(ink.opacity(0.3), lineWidth: 1))
+            }
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .contentShape(Capsule())
+    }
 }
 
 private struct YueJiGlassSurface: ViewModifier {
