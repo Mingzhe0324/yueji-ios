@@ -59,6 +59,7 @@ struct YearReviewView: View {
     @State private var snapshot: YearSnapshot?
     @State private var loaded: YearQuery?
     @State private var zone = SwipeZone()
+    @State private var story: YearStory?
 
     /// Where the months chart is on screen, so a sideways drag there picks a bar instead of
     /// changing the year. A class, so following it while scrolling never redraws the page.
@@ -84,6 +85,12 @@ struct YearReviewView: View {
     private var earliestYear: Int { min(snapshot?.earliestYear ?? year, year) }
     private func amountText(_ cents: Int) -> String { hidden ? DashboardView.maskedAmount : money(cents) }
     private func monthName(_ month: Int) -> String { calendar.standaloneMonthSymbols[month - 1] }
+    /// "Play your 2026 story", or "so far" while the year is under way.
+    private var storyTitle: String {
+        let shown: String = String(year)
+        if year >= currentYear { return tr("播放 \(shown) 至今的故事", LocalizedPhrase("Play your \(shown) so far"), "Main kisah \(shown) setakat ini") }
+        return tr("播放 \(shown) 年度故事", LocalizedPhrase("Play your \(shown) story"), "Main kisah \(shown) anda")
+    }
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -100,6 +107,16 @@ struct YearReviewView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                    if let snapshot, snapshot.year == year, snapshot.total > 0 {
+                        Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
+                            Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)
+                        }
+                        .yuejiActionButton()
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
+                        .accessibilityIdentifier("year.story")
+                    }
                 }
                 if let snapshot, snapshot.year == year {
                     if snapshot.total == 0 {
@@ -131,6 +148,7 @@ struct YearReviewView: View {
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)
+        .fullScreenCover(item: $story) { story in YearStoryView(story: story, hidden: hidden) }
         .task(id: query) {
             guard loaded != query else { return }
             do {
@@ -774,5 +792,224 @@ private struct AlertRowLabel: View {
         .foregroundStyle(.primary)
         .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - Year story
+
+/// The year as full-screen cards, one after another like a story. Tap the right side for the next card and the left
+/// for the one before; each moves on by itself after a few seconds, except with VoiceOver. Amounts follow the
+/// Overview's eye.
+struct YearStoryView: View {
+    let story: YearStory
+    let hidden: Bool
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
+    @EnvironmentObject private var model: LedgerModel
+    @State private var index = 0
+    @State private var progress: Double = 0
+    private static let seconds: Double = 5
+    private static let confetti = FestivalEffect(motion: .fall, look: .confetti,
+                                                 colors: [Color(red: 0.98, green: 0.80, blue: 0.30), Color(red: 0.95, green: 0.45, blue: 0.60),
+                                                          Color(red: 0.40, green: 0.85, blue: 0.70), Color(red: 0.45, green: 0.70, blue: 1.0)],
+                                                 count: 40, size: 6...11, speed: 40...90)
+    private var cards: [YearStory.Card] { story.cards }
+    private var yearText: String { String(story.year) }
+
+    var body: some View {
+        let card: YearStory.Card = cards[min(index, cards.count - 1)]
+        GeometryReader { proxy in
+            ZStack {
+                Self.background(card)
+                    .ignoresSafeArea()
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: index)
+                if card == .closing && !reduceMotion {
+                    FestivalParticles(effect: Self.confetti).ignoresSafeArea()
+                }
+                content(card)
+                    .id(card)
+                    .transition(reduceMotion ? .opacity : .asymmetric(insertion: .move(edge: .trailing).combined(with: .opacity), removal: .opacity))
+                    .padding(.horizontal, 28)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                VStack(spacing: 14) {
+                    bars
+                    HStack {
+                        Text("YueJi · " + yearText).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                        Spacer()
+                        Button { dismiss() } label: {
+                            Image(systemName: "xmark").font(.body.weight(.semibold)).foregroundStyle(.white)
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .accessibilityLabel(tr("关闭", "Close", "Tutup"))
+                        .accessibilityIdentifier("year.story.close")
+                    }
+                    Spacer()
+                }
+                .padding(.horizontal, 16)
+                .padding(.top, 8)
+            }
+            .contentShape(Rectangle())
+            .onTapGesture { location in
+                if location.x < proxy.size.width * 0.3 { back() } else { next() }
+            }
+        }
+        .environment(\.colorScheme, .dark)
+        .statusBarHidden()
+        .accessibilityAction(named: Text(tr("下一张", "Next", "Seterusnya"))) { next() }
+        .accessibilityAction(named: Text(tr("上一张", "Previous", "Sebelumnya"))) { back() }
+        .task(id: index) { await play() }
+    }
+
+    private var bars: some View {
+        HStack(spacing: 4) {
+            ForEach(Array(cards.enumerated()), id: \.offset) { offset, _ in
+                GeometryReader { bar in
+                    Capsule().fill(Color.white.opacity(0.3))
+                        .overlay(alignment: .leading) {
+                            Capsule().fill(Color.white).frame(width: bar.size.width * fill(offset))
+                        }
+                }
+                .frame(height: 3)
+            }
+        }
+        .accessibilityHidden(true)
+    }
+    private func fill(_ offset: Int) -> Double {
+        if offset < index { return 1 }
+        if offset == index { return progress }
+        return 0
+    }
+
+    @ViewBuilder private func content(_ card: YearStory.Card) -> some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch card {
+            case .opening:
+                Text("✨").font(.system(size: 60))
+                caption(story.ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
+                headline(yearText)
+                let count: Int = story.entries
+                detail(tr("记了 \(count) 笔消费", LocalizedPhrase("\(count) payments recorded"), "\(count) bayaran direkod"))
+            case .total:
+                caption(tr("你一共花了", "You spent", "Anda berbelanja"))
+                headline(amount(story.total))
+                if let line = changeLine { detail(line) }
+                let average: String = amount(story.monthlyAverage)
+                detail(tr("平均每月 \(average)", LocalizedPhrase("About \(average) a month"), "Kira-kira \(average) sebulan"))
+            case .category:
+                if let top = story.topCategory {
+                    Image(systemName: model.ledger.categorySymbol(top.category)).font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                    caption(tr("花得最多的是", "Most of it went to", "Paling banyak untuk"))
+                    headline(categoryLabel(top.category))
+                    let share: Int = Int((story.topShare * 100).rounded())
+                    let spent: String = amount(top.cents)
+                    detail(tr("占你消费的 \(share)% · \(spent)", LocalizedPhrase("\(share)% of your spending · \(spent)"), "\(share)% daripada belanja anda · \(spent)"))
+                }
+            case .place:
+                if let place = story.favourite {
+                    Image(systemName: "storefront.fill").font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                    caption(tr("你最常去的地方", "Your favourite place", "Tempat kegemaran anda"))
+                    headline(place.name)
+                    let visits: Int = place.visits
+                    let spent: String = amount(place.cents)
+                    detail(tr("去了 \(visits) 次 · \(spent)", LocalizedPhrase("\(visits) visits · \(spent)"), "\(visits) kali · \(spent)"))
+                }
+            case .month:
+                if let month = story.busiestMonth {
+                    Image(systemName: "calendar").font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                    caption(tr("花得最多的月份", "Your biggest month", "Bulan belanja terbesar"))
+                    headline(heatDisplayCalendar().standaloneMonthSymbols[month - 1])
+                    detail(amount(story.busiestMonthCents))
+                }
+            case .biggest:
+                if let buy = story.biggest {
+                    Image(systemName: "bag.fill").font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                    caption(tr("最大的一笔", "Your biggest buy", "Belian terbesar anda"))
+                    headline(buy.name)
+                    detail(amount(buy.cents) + " · " + buy.date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
+                }
+            case .calm:
+                Image(systemName: "leaf.fill").font(.system(size: 52, weight: .semibold)).foregroundStyle(.white)
+                caption(tr("没有花钱的日子", "Days without spending", "Hari tanpa berbelanja"))
+                let days: Int = story.noSpendDays
+                headline(tr("\(days) 天", LocalizedPhrase("\(days) days"), "\(days) hari"))
+                let streak: Int = story.longestNoSpend
+                if streak >= 2 {
+                    detail(tr("最长连续 \(streak) 天", LocalizedPhrase("Longest run: \(streak) days in a row"), "Paling lama: \(streak) hari berturut-turut"))
+                }
+            case .closing:
+                Text("🎆").font(.system(size: 60))
+                let next: String = String(story.year + 1)
+                caption(story.ongoing ? tr("这一年还没结束", "The year isn't over yet", "Tahun ini belum berakhir") : tr("这就是你的 \(yearText)", LocalizedPhrase("That was your \(yearText)"), "Itulah \(yearText) anda"))
+                headline(story.ongoing ? tr("继续加油", "Keep going", "Teruskan") : tr("\(next) 见", LocalizedPhrase("See you in \(next)"), "Jumpa pada \(next)"))
+                Button { dismiss() } label: {
+                    Text(tr("完成", "Done", "Selesai")).font(.headline).foregroundStyle(.black)
+                        .padding(.horizontal, 28).frame(minHeight: 48)
+                        .background(Color.white, in: Capsule())
+                }
+                .padding(.top, 8)
+                .accessibilityIdentifier("year.story.done")
+            }
+        }
+        .accessibilityElement(children: .contain)
+    }
+    private func caption(_ text: String) -> some View {
+        Text(text).font(.title3.weight(.semibold)).foregroundStyle(.white.opacity(0.85))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+    private func headline(_ text: String) -> some View {
+        Text(text).font(.system(size: 46, weight: .bold, design: .rounded)).foregroundStyle(.white)
+            .lineLimit(3).minimumScaleFactor(0.5)
+    }
+    private func detail(_ text: String) -> some View {
+        Text(text).font(.title3).foregroundStyle(.white.opacity(0.9))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+    private func amount(_ cents: Int) -> String { hidden ? DashboardView.maskedAmount : money(cents) }
+    /// "12% less than 2025", when last year can be compared.
+    private var changeLine: String? {
+        guard let change = story.change else { return nil }
+        let percent: Int = Int((abs(change) * 100).rounded())
+        let last: String = String(story.year - 1)
+        if percent == 0 { return tr("和 \(last) 差不多", LocalizedPhrase("About the same as \(last)"), "Lebih kurang sama seperti \(last)") }
+        if change < 0 { return tr("比 \(last) 少 \(percent)%", LocalizedPhrase("\(percent)% less than \(last)"), "\(percent)% kurang daripada \(last)") }
+        return tr("比 \(last) 多 \(percent)%", LocalizedPhrase("\(percent)% more than \(last)"), "\(percent)% lebih daripada \(last)")
+    }
+    private static func background(_ card: YearStory.Card) -> LinearGradient {
+        let pair: (Color, Color)
+        switch card {
+        case .opening: pair = (Color(red: 0.20, green: 0.16, blue: 0.48), Color(red: 0.48, green: 0.22, blue: 0.62))
+        case .total: pair = (Color(red: 0.05, green: 0.38, blue: 0.45), Color(red: 0.10, green: 0.22, blue: 0.55))
+        case .category: pair = (Color(red: 0.80, green: 0.36, blue: 0.16), Color(red: 0.72, green: 0.18, blue: 0.42))
+        case .place: pair = (Color(red: 0.10, green: 0.45, blue: 0.30), Color(red: 0.05, green: 0.38, blue: 0.45))
+        case .month: pair = (Color(red: 0.42, green: 0.20, blue: 0.62), Color(red: 0.75, green: 0.25, blue: 0.48))
+        case .biggest: pair = (Color(red: 0.70, green: 0.16, blue: 0.20), Color(red: 0.85, green: 0.45, blue: 0.12))
+        case .calm: pair = (Color(red: 0.08, green: 0.32, blue: 0.60), Color(red: 0.10, green: 0.55, blue: 0.62))
+        case .closing: pair = (Color(red: 0.06, green: 0.08, blue: 0.22), Color(red: 0.25, green: 0.16, blue: 0.48))
+        }
+        return LinearGradient(colors: [pair.0, pair.1], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    private func play() async {
+        guard !voiceOver else { return }
+        // A moment for the bar to start empty before it fills.
+        try? await Task.sleep(for: .milliseconds(50))
+        guard !Task.isCancelled else { return }
+        withAnimation(.linear(duration: Self.seconds)) { progress = 1 }
+        try? await Task.sleep(for: .seconds(Self.seconds))
+        guard !Task.isCancelled, index < cards.count - 1 else { return }
+        move(to: index + 1)
+    }
+    private func next() {
+        if index < cards.count - 1 { move(to: index + 1) } else { dismiss() }
+    }
+    private func back() {
+        if index > 0 { move(to: index - 1) }
+    }
+    private func move(to card: Int) {
+        var instant = Transaction()
+        instant.disablesAnimations = true
+        withTransaction(instant) { progress = 0 }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.35)) { index = card }
     }
 }

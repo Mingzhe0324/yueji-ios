@@ -2125,6 +2125,132 @@ extension Ledger {
     }
 }
 
+// MARK: - Cheaper nearby
+
+/// Something on the shopping list that's clearly cheaper at a checked shop nearby: against what was last paid when
+/// the item is linked to its official one, or else against the district's typical price.
+struct NearbyDeal: Identifiable, Equatable {
+    let name: String
+    let shop: MarketShop
+    let quote: ShopQuote
+    /// What it's compared with.
+    let usual: Int
+    /// The comparison is what was last paid, not the district's typical price.
+    let fromPaid: Bool
+    var saving: Int { usual - quote.cents }
+    var id: String { name }
+}
+
+/// Finds the shopping list's clear savings nearby from KPDN PriceCatcher's shop prices, and once a week (Saturday at
+/// 9:00) sends one notification about them. Worked out on the iPhone each time the app opens.
+enum NearbyDeals {
+    static let enabledKey = "prices.nearbyAlerts.v1"
+    static let identifier = "yueji.prices.nearby"
+    /// Worth a nudge: at least RM0.50 and 10% less.
+    static let minimumSaving = 50
+    static let minimumShare = 0.10
+
+    /// What's still to buy: each name, the official item linked on its price page, and the last price paid for it.
+    static func needs(list: [ShoppingItem], items: [TrackedItem], links: [String: Int]) -> (names: [String], linked: [String: Int], paid: [String: Int]) {
+        var names: [String] = []
+        var linked: [String: Int] = [:]
+        var paid: [String: Int] = [:]
+        var seen = Set<String>()
+        for entry in list where !entry.done {
+            let key: String = entry.key
+            guard !key.isEmpty, !seen.contains(key) else { continue }
+            seen.insert(key)
+            names.append(entry.name)
+            guard let tracked = ShoppingPlan.match(entry, in: items), let code = links[tracked.key] else { continue }
+            linked[entry.name] = code
+            if tracked.latest > 0 { paid[entry.name] = tracked.latest }
+        }
+        return (names: names, linked: linked, paid: paid)
+    }
+
+    /// The clear savings, largest first. A linked item is compared with what was last paid; any other name is matched
+    /// with an official item by name and compared with the district's typical (middle) price, from three shops or more.
+    static func find(names: [String], linked: [String: Int], paid: [String: Int], market: [MarketItem], snapshot: MarketShopSnapshot) -> [NearbyDeal] {
+        var result: [NearbyDeal] = []
+        for name in names {
+            let code: Int?
+            if let link = linked[name] { code = link } else { code = MarketPrices.bestMatch(for: name, in: market)?.code }
+            guard let code, let best = snapshot.cheapest(code, limit: 1).first, let shop = snapshot.shops[best.shop] else { continue }
+            let usual: Int
+            let fromPaid: Bool
+            if linked[name] != nil, let last = paid[name], last > 0 {
+                usual = last
+                fromPaid = true
+            } else {
+                var quotes: [ShopQuote] = []
+                for quote in snapshot.prices[code] ?? [] where snapshot.shops[quote.shop] != nil { quotes.append(quote) }
+                guard quotes.count >= 3 else { continue }
+                usual = quotes[quotes.count / 2].cents
+                fromPaid = false
+            }
+            let saving: Int = usual - best.cents
+            guard saving >= minimumSaving, Double(saving) >= Double(usual) * minimumShare else { continue }
+            result.append(NearbyDeal(name: name, shop: shop, quote: best, usual: usual, fromPaid: fromPaid))
+        }
+        return result.sorted { (a: NearbyDeal, b: NearbyDeal) -> Bool in
+            if a.saving != b.saving { return a.saving > b.saving }
+            return a.name < b.name
+        }
+    }
+
+    /// "Eggs: RM1.20 less at Lotus's Kepong (RM9.80). 2 more things on your list are cheaper nearby."
+    static func message(_ deals: [NearbyDeal]) -> String {
+        guard let first = deals.first else { return "" }
+        let name: String = first.name
+        let shop: String = first.shop.name.capitalized(with: Locale(identifier: "ms_MY"))
+        let saving: String = money(first.saving)
+        let price: String = money(first.quote.cents)
+        var text: String = tr("\(name)：在 \(shop) 便宜 \(saving)（\(price)）。", LocalizedPhrase("\(name): \(saving) less at \(shop) (\(price))."), "\(name): \(saving) kurang di \(shop) (\(price)).")
+        let more: Int = deals.count - 1
+        if more > 0 {
+            text += " " + tr("清单上还有 \(more) 样在附近更便宜。", LocalizedPhrase("\(more) more things on your list are cheaper nearby."), "\(more) lagi barang dalam senarai lebih murah berdekatan.")
+        }
+        return text
+    }
+
+    /// The next Saturday at 9:00 after a moment.
+    static func nextAlert(after now: Date, calendar: Calendar = .current) -> Date? {
+        calendar.nextDate(after: now, matching: DateComponents(hour: 9, minute: 0, weekday: 7), matchingPolicy: .nextTime)
+    }
+
+    /// Replaces the coming Saturday's notification with this week's savings, or removes it when there are none, the
+    /// alert is off, no area is chosen, or notifications aren't allowed. Never asks for permission itself.
+    static func sync(_ ledger: Ledger, now: Date = Date()) async {
+        let center = UNUserNotificationCenter.current()
+        let defaults = UserDefaults.standard
+        let enabled: Bool = defaults.object(forKey: enabledKey) as? Bool ?? true
+        let state: String = defaults.string(forKey: MarketPrices.stateKey) ?? ""
+        let district: String = defaults.string(forKey: MarketPrices.districtKey) ?? ""
+        let waiting: Bool = ledger.shoppingList.contains { !$0.done }
+        guard enabled, waiting, !state.isEmpty, !district.isEmpty else {
+            center.removePendingNotificationRequests(withIdentifiers: [identifier])
+            return
+        }
+        let settings = await center.notificationSettings()
+        guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else { return }
+        guard let snapshot = await MarketPriceStore.shared.savedNearby(state: state, district: district),
+              let market = try? await MarketPriceStore.shared.items() else { return }
+        let wanted = needs(list: ledger.shoppingList, items: PriceTracker.items(ledger, minimumDays: 1), links: MarketPrices.allLinks())
+        let deals: [NearbyDeal] = find(names: wanted.names, linked: wanted.linked, paid: wanted.paid, market: market, snapshot: snapshot)
+        center.removePendingNotificationRequests(withIdentifiers: [identifier])
+        guard !deals.isEmpty, let fire = nextAlert(after: now) else { return }
+        let content = UNMutableNotificationContent()
+        content.title = tr("月记 · 附近更便宜", "YueJi · Cheaper nearby", "YueJi · Lebih murah berdekatan")
+        content.body = message(deals)
+        content.sound = .default
+        // Opens the shopping list.
+        content.userInfo = ["recordID": "list", "recordKind": "shopping"]
+        let parts: DateComponents = Calendar.current.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+        try? await center.add(UNNotificationRequest(identifier: identifier, content: content,
+                                                    trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
+    }
+}
+
 // MARK: - Open Prices (Open Food Facts)
 
 /// A price a shopper shared on Open Prices, the open database of shop prices run by Open Food Facts (ODbL).
@@ -2137,13 +2263,16 @@ struct OpenPrice: Codable, Identifiable, Equatable {
     let shop: String
     let city: String
     let discounted: Bool
+    /// The product's barcode, when the price was shared for one.
+    var code: String? = nil
 }
 
 /// Reads Open Prices' prices in ringgit and matches them with tracked items by name.
 enum OpenPrices {
     static let source = "https://prices.openfoodfacts.org/api/v1/prices"
-    /// One page of the API's answer: the prices with a product name, and how many pages there are.
-    static func parse(_ data: Data) -> (prices: [OpenPrice], pages: Int) {
+    /// One page of the API's answer: the prices with a product name, and how many pages there are. A price without a
+    /// name takes `fallbackName` (the scanned product's, when asking for one barcode).
+    static func parse(_ data: Data, fallbackName: String = "") -> (prices: [OpenPrice], pages: Int) {
         guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return (prices: [], pages: 0) }
         let pages: Int = root["pages"] as? Int ?? 1
         var result: [OpenPrice] = []
@@ -2151,14 +2280,16 @@ enum OpenPrices {
             guard let id = entry["id"] as? Int, let price = entry["price"] as? Double, price > 0, price < 100_000 else { continue }
             let product: [String: Any]? = entry["product"] as? [String: Any]
             let named: String = (product?["product_name"] as? String) ?? (entry["product_name"] as? String) ?? ""
-            let name: String = named.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed: String = named.trimmingCharacters(in: .whitespacesAndNewlines)
+            let name: String = trimmed.isEmpty ? fallbackName : trimmed
             guard !name.isEmpty else { continue }
+            let code: String? = (entry["product_code"] as? String) ?? (product?["code"] as? String)
             let location: [String: Any]? = entry["location"] as? [String: Any]
             let shop: String = (location?["osm_name"] as? String) ?? ""
             let city: String = (location?["osm_address_city"] as? String) ?? ""
             let date: String = (entry["date"] as? String) ?? ""
             let discounted: Bool = (entry["price_is_discounted"] as? Bool) ?? false
-            result.append(OpenPrice(id: id, name: name, cents: Int((price * 100).rounded()), date: date, shop: shop, city: city, discounted: discounted))
+            result.append(OpenPrice(id: id, name: name, cents: Int((price * 100).rounded()), date: date, shop: shop, city: city, discounted: discounted, code: code))
         }
         return (prices: result, pages: pages)
     }
@@ -2222,6 +2353,160 @@ actor OpenPricesStore {
         try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
         if let data = try? JSONEncoder().encode(all) { try? data.write(to: file, options: .atomic) }
         return all
+    }
+}
+
+// MARK: - Product barcodes
+
+/// A product found by its barcode: its name, brand and size from Open Food Facts, or a name typed for it.
+struct ScannedProduct: Codable, Equatable {
+    let code: String
+    let name: String
+    let brand: String
+    let quantity: String
+    /// The name with its brand and size when they aren't already in it: "Nestlé Milo Activ-Go 1 kg".
+    var title: String {
+        let lower: String = name.lowercased()
+        let compact: String = lower.replacingOccurrences(of: " ", with: "")
+        var parts: [String] = []
+        if !brand.isEmpty && !lower.contains(brand.lowercased()) { parts.append(brand) }
+        if !name.isEmpty { parts.append(name) }
+        let size: String = quantity.lowercased()
+        if !size.isEmpty && !lower.contains(size) && !compact.contains(size.replacingOccurrences(of: " ", with: "")) { parts.append(quantity) }
+        return parts.joined(separator: " ")
+    }
+}
+
+/// Product barcodes (EAN-13, EAN-8, UPC-A and GTIN-14) and Open Food Facts' answer about one.
+enum ProductBarcode {
+    /// The barcode's digits when they make a real product code (the check digit agrees), with UPC-A written as
+    /// EAN-13 the way Open Food Facts keeps it. Nil for anything else.
+    static func normalized(_ text: String) -> String? {
+        let digits = String(text.filter { $0.isASCII && $0.isNumber })
+        guard [8, 12, 13, 14].contains(digits.count) else { return nil }
+        let values: [Int] = digits.compactMap { $0.wholeNumberValue }
+        guard let check = values.last else { return nil }
+        var sum = 0
+        for (offset, value) in values.dropLast().reversed().enumerated() { sum += value * (offset % 2 == 0 ? 3 : 1) }
+        guard (10 - sum % 10) % 10 == check else { return nil }
+        return digits.count == 12 ? "0" + digits : digits
+    }
+    static func productURL(_ code: String) -> URL? {
+        URL(string: "https://world.openfoodfacts.org/api/v2/product/" + code + "?fields=product_name,product_name_en,product_name_ms,brands,quantity")
+    }
+    static func pricesURL(_ code: String) -> URL? {
+        URL(string: OpenPrices.source + "?product_code=" + code + "&currency=MYR&size=50&order_by=-date")
+    }
+    /// Open Food Facts' product, or nil when it doesn't know the barcode.
+    static func parseProduct(_ data: Data, code: String) -> ScannedProduct? {
+        guard let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let product = root["product"] as? [String: Any] else { return nil }
+        if let status = root["status"] as? Int, status != 1 { return nil }
+        func text(_ key: String) -> String { ((product[key] as? String) ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+        let names: [String] = [text("product_name_en"), text("product_name"), text("product_name_ms")]
+        let name: String = names.first { !$0.isEmpty } ?? ""
+        let brand: String = text("brands").split(separator: ",").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
+        guard !name.isEmpty || !brand.isEmpty else { return nil }
+        return ScannedProduct(code: code, name: name, brand: brand, quantity: text("quantity"))
+    }
+    /// The tracked item a product most likely is: the one whose name shares the most words with it, at least two
+    /// and most of the item's own words; the latest bought on a tie.
+    static func match(_ title: String, in items: [TrackedItem]) -> TrackedItem? {
+        let have = Set(TaxRelief.words(title))
+        var best: (item: TrackedItem, score: Int)?
+        for item in items {
+            var wanted = Set<String>()
+            for word in TaxRelief.words(item.name) where word.count >= 3 { wanted.insert(word) }
+            guard !wanted.isEmpty else { continue }
+            var score = 0
+            for word in wanted where have.contains(word) { score += 1 }
+            guard score >= 2, Double(score) >= Double(wanted.count) * 0.6 else { continue }
+            if let current = best {
+                if score < current.score || (score == current.score && item.lastDate <= current.item.lastDate) { continue }
+            }
+            best = (item: item, score: score)
+        }
+        return best?.item
+    }
+}
+
+/// Barcodes scanned for tracked items, by item key, so their shared prices match exactly.
+enum PriceBarcodes {
+    static let key = "prices.barcodes.v1"
+    static func all(_ defaults: UserDefaults = .standard) -> [String: String] {
+        guard let data = defaults.data(forKey: key), let value = try? JSONDecoder().decode([String: String].self, from: data) else { return [:] }
+        return value
+    }
+    static func code(for itemKey: String, defaults: UserDefaults = .standard) -> String? { all(defaults)[itemKey] }
+    static func set(_ code: String?, for itemKey: String, defaults: UserDefaults = .standard) {
+        guard !itemKey.isEmpty else { return }
+        var stored: [String: String] = all(defaults)
+        stored[itemKey] = code
+        if let data = try? JSONEncoder().encode(stored) { defaults.set(data, forKey: key) }
+    }
+    /// The tracked item a barcode was scanned for.
+    static func itemKey(for code: String, defaults: UserDefaults = .standard) -> String? {
+        var found: String?
+        for (item, stored) in all(defaults) where stored == code {
+            if found == nil || item < (found ?? "") { found = item }
+        }
+        return found
+    }
+}
+
+/// Looks up scanned barcodes: the product on Open Food Facts and its shared prices on Open Prices. Only the barcode is
+/// sent. Products are kept on the iPhone, so a second scan of the same thing needs no connection.
+actor ProductLookup {
+    static let shared = ProductLookup()
+    enum Failure: Error { case unavailable }
+    private var known: [String: ScannedProduct]?
+    private var file: URL {
+        FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("Market", isDirectory: true).appendingPathComponent("products.json")
+    }
+    private func products() -> [String: ScannedProduct] {
+        if let known { return known }
+        let loaded: [String: ScannedProduct] = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode([String: ScannedProduct].self, from: $0) } ?? [:]
+        known = loaded
+        return loaded
+    }
+    private func keep(_ product: ScannedProduct) {
+        var all: [String: ScannedProduct] = products()
+        all[product.code] = product
+        known = all
+        try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+        if let data = try? JSONEncoder().encode(all) { try? data.write(to: file, options: .atomic) }
+    }
+    /// A product already looked up or named on this iPhone.
+    func saved(_ code: String) -> ScannedProduct? { products()[code] }
+    /// Names a barcode Open Food Facts doesn't know, for next time.
+    func name(_ code: String, as name: String) {
+        let label: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !label.isEmpty else { return }
+        keep(ScannedProduct(code: code, name: label, brand: "", quantity: ""))
+    }
+    /// The product for a barcode; nil when Open Food Facts doesn't know it.
+    func product(_ code: String) async throws -> ScannedProduct? {
+        if let saved = products()[code] { return saved }
+        guard let url = ProductBarcode.productURL(code) else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("YueJi-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse else { throw Failure.unavailable }
+        if http.statusCode == 404 { return nil }
+        guard http.statusCode == 200 else { throw Failure.unavailable }
+        guard let found = ProductBarcode.parseProduct(data, code: code) else { return nil }
+        keep(found)
+        return found
+    }
+    /// Prices shoppers shared in ringgit for exactly this barcode, newest first.
+    func prices(_ code: String, name: String) async throws -> [OpenPrice] {
+        guard let url = ProductBarcode.pricesURL(code) else { return [] }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
+        request.setValue("YueJi-iOS/1.0", forHTTPHeaderField: "User-Agent")
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { throw Failure.unavailable }
+        return OpenPrices.parse(data, fallbackName: name).prices
     }
 }
 

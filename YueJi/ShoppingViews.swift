@@ -1,4 +1,7 @@
 import SwiftUI
+import UserNotifications
+import Vision
+import VisionKit
 
 // MARK: - Shared price data
 
@@ -145,7 +148,7 @@ struct ShoppingListView: View {
         let list: [ShoppingItem] = model.ledger.shoppingList
         let plan = ShoppingPlan(list, items: items)
         let offered: [TrackedItem] = suggestions(items, list: list)
-        let needs: (names: [String], linked: [String: Int]) = Self.nearbyNeeds(list, items: items)
+        let needs = NearbyDeals.needs(list: list, items: items, links: MarketPrices.allLinks())
         List {
             Section {
                 HStack(spacing: 10) {
@@ -182,7 +185,7 @@ struct ShoppingListView: View {
                 }
             }
             if !needs.names.isEmpty {
-                NearbyBasketSection(names: needs.names, linked: needs.linked)
+                NearbyBasketSection(names: needs.names, linked: needs.linked, paid: needs.paid)
             }
             ForEach(plan.stops) { stop in
                 Section {
@@ -227,17 +230,6 @@ struct ShoppingListView: View {
         .yuejiListSurface()
         .navigationTitle(tr("购物清单", "Shopping list", "Senarai beli-belah"))
         .animation(.snappy, value: list)
-    }
-    /// What's still to buy, with the official item linked on each one's price page.
-    private static func nearbyNeeds(_ list: [ShoppingItem], items: [TrackedItem]) -> (names: [String], linked: [String: Int]) {
-        let links: [String: Int] = MarketPrices.allLinks()
-        var names: [String] = []
-        var linked: [String: Int] = [:]
-        for entry in list where !entry.done {
-            names.append(entry.name)
-            if let tracked = ShoppingPlan.match(entry, in: items), let code = links[tracked.key] { linked[entry.name] = code }
-        }
-        return (names: names, linked: linked)
     }
     private func suggestions(_ items: [TrackedItem], list: [ShoppingItem]) -> [TrackedItem] {
         var waiting = Set<String>()
@@ -499,13 +491,27 @@ struct NearbyBasketSection: View {
     let names: [String]
     /// Official items already linked to a tracked item, by list name.
     let linked: [String: Int]
+    /// The last price paid for each linked name, to show what's cheaper nearby.
+    var paid: [String: Int] = [:]
+    @EnvironmentObject private var model: LedgerModel
     @AppStorage(MarketPrices.stateKey) private var state = ""
     @AppStorage(MarketPrices.districtKey) private var district = ""
+    @AppStorage(NearbyDeals.enabledKey) private var weeklyAlert = true
     @StateObject private var nearby = NearbyPricesModel()
     @State private var items: [MarketItem] = []
     var body: some View {
         let codes: [Int] = Self.codes(names, linked: linked, items: items)
         let wanted: Int = Set(codes).count
+        let deals: [NearbyDeal] = currentDeals
+        if !deals.isEmpty {
+            Section {
+                ForEach(deals) { deal in NearbyDealRow(deal: deal) }
+            } header: {
+                Text(tr("附近更便宜", "Cheaper nearby", "Lebih murah berdekatan"))
+            } footer: {
+                Text(tr("和你上次付的价格比较，没买过的就和本地区的一般价格比较；至少便宜 RM0.50 和 10%。", "Compared with what you last paid, or with your district's usual price for things you haven't bought. At least RM0.50 and 10% less.", "Dibandingkan dengan harga terakhir yang anda bayar, atau harga biasa daerah anda bagi barang yang belum dibeli. Sekurang-kurangnya RM0.50 dan 10% kurang."))
+            }
+        }
         Section {
             Group {
                 if state.isEmpty || district.isEmpty {
@@ -526,11 +532,27 @@ struct NearbyBasketSection: View {
             }
             .task(id: state + "|" + district) { await nearby.load(state: state, district: district) }
             .task { if items.isEmpty { items = (try? await MarketPriceStore.shared.items()) ?? [] } }
+            if !state.isEmpty && !district.isEmpty {
+                Toggle(tr("每周六提醒我哪些东西附近更便宜", "Tell me each Saturday what's cheaper nearby", "Beritahu saya setiap Sabtu apa yang lebih murah berdekatan"), isOn: $weeklyAlert)
+                    .onChange(of: weeklyAlert) { _, on in
+                        let ledger: Ledger = model.ledger
+                        Task {
+                            if on { _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) }
+                            await NearbyDeals.sync(ledger)
+                        }
+                    }
+                    .accessibilityIdentifier("shopping.weeklyAlert")
+            }
         } header: {
             Text(tr("附近最便宜的商店", "Cheapest shop nearby", "Kedai termurah berdekatan"))
         } footer: {
             Text(tr("清单里有 \(wanted) 样能和 KPDN PriceCatcher 的官方价格对上，按名称自动配对。", LocalizedPhrase("\(wanted) things on your list match KPDN PriceCatcher's official prices, matched by name."), "\(wanted) barang dalam senarai sepadan dengan harga rasmi KPDN PriceCatcher, dipadankan mengikut nama."))
         }
+    }
+    /// This week's clear savings on the list in the chosen district.
+    private var currentDeals: [NearbyDeal] {
+        guard let snapshot = nearby.snapshot, snapshot.district == district, !items.isEmpty else { return [] }
+        return NearbyDeals.find(names: names, linked: linked, paid: paid, market: items, snapshot: snapshot)
     }
     /// The official item for each name: the one linked on its price page, or a clear match by name.
     static func codes(_ names: [String], linked: [String: Int], items: [MarketItem]) -> [Int] {
@@ -652,5 +674,360 @@ struct OpenPricesView: View {
             result.append(price)
         }
         return result
+    }
+}
+
+// MARK: - Cheaper nearby
+
+/// Something on the list that's clearly cheaper at a checked shop nearby, and by how much.
+private struct NearbyDealRow: View {
+    let deal: NearbyDeal
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "tag.fill").foregroundStyle(IslandPalette.mint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(deal.name).lineLimit(2)
+                Text(deal.shop.name.capitalized(with: Locale(identifier: "ms_MY")) + " · " + deal.quote.date)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            }
+            Spacer(minLength: 8)
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(money(deal.quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(Self.saving(deal)).font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
+                    .multilineTextAlignment(.trailing)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+    static func saving(_ deal: NearbyDeal) -> String {
+        let amount: String = money(deal.saving)
+        if deal.fromPaid { return tr("比你上次便宜 \(amount)", LocalizedPhrase("\(amount) less than you paid"), "\(amount) kurang daripada bayaran anda") }
+        return tr("比一般价便宜 \(amount)", LocalizedPhrase("\(amount) below the usual price"), "\(amount) bawah harga biasa")
+    }
+}
+
+// MARK: - Barcode lookup
+
+/// Reads one product barcode (EAN-13 or EAN-8, as on shop shelves) with the camera and hands back its digits.
+struct BarcodeCamera: UIViewControllerRepresentable {
+    let found: (String) -> Void
+    func makeUIViewController(context: Context) -> DataScannerViewController {
+        let scanner = DataScannerViewController(recognizedDataTypes: [.barcode(symbologies: [.ean13, .ean8])], qualityLevel: .balanced,
+                                                recognizesMultipleItems: false, isHighFrameRateTrackingEnabled: false, isHighlightingEnabled: true)
+        scanner.delegate = context.coordinator
+        return scanner
+    }
+    func updateUIViewController(_ scanner: DataScannerViewController, context: Context) {
+        if !scanner.isScanning { try? scanner.startScanning() }
+    }
+    func makeCoordinator() -> Coordinator { Coordinator(found: found) }
+    @MainActor final class Coordinator: NSObject, DataScannerViewControllerDelegate {
+        let found: (String) -> Void
+        private var done = false
+        init(found: @escaping (String) -> Void) { self.found = found }
+        func dataScanner(_ dataScanner: DataScannerViewController, didAdd addedItems: [RecognizedItem], allItems: [RecognizedItem]) {
+            guard !done else { return }
+            for item in addedItems {
+                // Only a real product code: a misread with a wrong check digit waits for a clean read.
+                if case .barcode(let code) = item, let text = code.payloadStringValue, ProductBarcode.normalized(text) != nil {
+                    done = true
+                    dataScanner.stopScanning()
+                    found(text)
+                    return
+                }
+            }
+        }
+    }
+}
+
+/// The camera full screen with a hint and a way out.
+private struct BarcodeCameraSheet: View {
+    let found: (String) -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            BarcodeCamera(found: found)
+                .ignoresSafeArea()
+                .overlay(alignment: .bottom) {
+                    Text(tr("把商品条码放在画面中间", "Hold the product's barcode in the middle", "Letakkan kod bar produk di tengah"))
+                        .font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: Capsule())
+                        .padding(.bottom, 32)
+                }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }
+                    }
+                }
+        }
+    }
+}
+
+/// One product by its barcode: what you paid for it, what other shoppers paid for exactly this barcode, the official
+/// price nearby, and a quick way to keep the price on the shelf or put it on the shopping list.
+struct BarcodeLookupView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("prices.barcodeShop.v1") private var shop = ""
+    @State private var code: String?
+    @State private var typed = ""
+    @State private var scanning = false
+    @State private var product: ScannedProduct?
+    @State private var fromOpenFoodFacts = false
+    @State private var looking = false
+    @State private var unknown = false
+    @State private var failed = false
+    @State private var naming = ""
+    @State private var shared: [OpenPrice] = []
+    @State private var sharedLoaded = false
+    @State private var market: MarketItem?
+    @State private var priceText = ""
+    @State private var error: String?
+    @FocusState private var typing: Bool
+    var body: some View {
+        let _ = uiLocale.identifier
+        let items: [TrackedItem] = PriceItemsCache.all(model)
+        List {
+            if let code {
+                productSection(code)
+                if let product {
+                    let tracked: TrackedItem? = Self.tracked(for: product, in: items)
+                    if let tracked {
+                        Section {
+                            NavigationLink { PriceItemView(item: tracked) } label: { PriceItemRow(item: tracked) }
+                        } header: {
+                            Text(tr("你买过的价格", "What you paid", "Harga yang anda bayar"))
+                        }
+                    }
+                    sharedSection(paid: tracked?.latest)
+                    if let market {
+                        Section {
+                            NearbyShopsList(code: market.code, paid: nil)
+                        } header: {
+                            Text(tr("附近的官方价格", "Official prices nearby", "Harga rasmi berdekatan"))
+                        } footer: {
+                            let name: String = market.displayName
+                            Text(tr("按名称最接近的官方项目：\(name)。大小或牌子可能不同。", LocalizedPhrase("The closest official item by name: \(name). Its size or brand may differ."), "Item rasmi paling hampir mengikut nama: \(name). Saiz atau jenamanya mungkin berbeza."))
+                        }
+                    }
+                    recordSection(product, tracked: tracked)
+                }
+            } else {
+                Section {
+                    Button { scanning = true } label: {
+                        Label(tr("用相机扫描条码", "Scan with the camera", "Imbas dengan kamera"), systemImage: "barcode.viewfinder")
+                    }
+                    .disabled(!DataScannerViewController.isSupported)
+                    .accessibilityIdentifier("prices.barcode.camera")
+                    HStack(spacing: 12) {
+                        TextField(tr("或输入条码下面的数字", "Or type the numbers under it", "Atau taip nombor di bawahnya"), text: $typed)
+                            .keyboardType(.numberPad)
+                            .focused($typing)
+                            .accessibilityIdentifier("prices.barcode.number")
+                        Button(tr("查找", "Look up", "Cari")) { look(typed) }
+                            .disabled(typed.filter(\.isNumber).count < 8)
+                    }
+                } footer: {
+                    Text(tr("条码能准确找到同一件商品：你买过的价格、其他人分享的价格，以及附近的官方价格。只会传送条码号码。", "A barcode finds exactly the same product: what you paid, what other shoppers paid, and the official prices nearby. Only the barcode number is sent.", "Kod bar mencari produk yang sama dengan tepat: harga yang anda bayar, harga pembeli lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
+                }
+                if let error {
+                    Section { Text(error).foregroundStyle(.red) }
+                }
+            }
+        }
+        .yuejiListSurface()
+        .navigationTitle(tr("扫描条码", "Scan a barcode", "Imbas kod bar"))
+        .toolbar {
+            if code != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button(tr("再扫一个", "Scan another", "Imbas lagi"), systemImage: "barcode.viewfinder") {
+                        reset()
+                        if DataScannerViewController.isSupported { scanning = true }
+                    }
+                }
+            }
+        }
+        .fullScreenCover(isPresented: $scanning) {
+            BarcodeCameraSheet { text in
+                scanning = false
+                look(text)
+            }
+        }
+        .task(id: code) { await load() }
+    }
+
+    @ViewBuilder private func productSection(_ code: String) -> some View {
+        Section {
+            if looking {
+                ProgressView(tr("正在查找商品…", "Looking up the product…", "Mencari produk…"))
+            } else if let product {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(product.title).font(.headline).fixedSize(horizontal: false, vertical: true)
+                    Text(code).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                }
+                .padding(.vertical, 2)
+                .accessibilityElement(children: .combine)
+            } else if unknown || failed {
+                Text(failed
+                     ? tr("暂时连不上 Open Food Facts。你可以先自己命名。", "Couldn't reach Open Food Facts just now. You can name it yourself.", "Tidak dapat menghubungi Open Food Facts sekarang. Anda boleh menamakannya sendiri.")
+                     : tr("Open Food Facts 还没有这个条码。它是什么？", "This barcode isn't on Open Food Facts yet. What is it?", "Kod bar ini belum ada di Open Food Facts. Apakah ia?"))
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 12) {
+                    TextField(tr("商品名称，例如 Milo 1kg", "Product name, e.g. Milo 1kg", "Nama produk, cth. Milo 1kg"), text: $naming)
+                        .accessibilityIdentifier("prices.barcode.name")
+                    Button(tr("保存", "Save", "Simpan")) { nameIt(code) }
+                        .disabled(naming.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                Text(code).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+            }
+        } header: {
+            Text(tr("商品", "Product", "Produk"))
+        } footer: {
+            if product != nil && fromOpenFoodFacts {
+                Text(tr("商品资料来自 Open Food Facts（ODbL）。", "Product details from Open Food Facts (ODbL).", "Butiran produk daripada Open Food Facts (ODbL)."))
+            }
+        }
+    }
+
+    @ViewBuilder private func sharedSection(paid: Int?) -> some View {
+        Section {
+            if !sharedLoaded {
+                ProgressView(tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"))
+            } else if shared.isEmpty {
+                Text(tr("在马来西亚还没有人分享这个条码的价格。", "No one in Malaysia has shared a price for this barcode yet.", "Belum ada sesiapa di Malaysia berkongsi harga untuk kod bar ini."))
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(shared) { price in OpenPriceRow(price: price, paid: paid) }
+            }
+        } header: {
+            Text(tr("其他人分享的这件商品", "Shared for this barcode", "Dikongsi untuk kod bar ini"))
+        } footer: {
+            if !shared.isEmpty { Text(OpenPricesView.attribution) }
+        }
+    }
+
+    @ViewBuilder private func recordSection(_ product: ScannedProduct, tracked: TrackedItem?) -> some View {
+        let name: String = tracked?.name ?? product.title
+        Section {
+            TextField(tr("商店", "Shop", "Kedai"), text: $shop)
+                .textInputAutocapitalization(.words)
+                .accessibilityIdentifier("prices.barcode.shop")
+            TextField(tr("货架上的价格（RM）", "Price on the shelf (RM)", "Harga di rak (RM)"), text: $priceText)
+                .keyboardType(.decimalPad)
+                .accessibilityIdentifier("prices.barcode.price")
+            if let error {
+                Text(error).font(.footnote).foregroundStyle(.red)
+            }
+            Button { savePrice(name: name, code: product.code) } label: {
+                Label(tr("记下这个价格", "Keep this price", "Simpan harga ini"), systemImage: "tag")
+                    .frame(maxWidth: .infinity)
+            }
+            .yuejiActionButton()
+            .disabled(shop.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || priceText.isEmpty)
+            .accessibilityIdentifier("prices.barcode.save")
+            Button { addToList(name) } label: {
+                Label(tr("加入购物清单", "Add to the shopping list", "Tambah ke senarai beli-belah"), systemImage: "cart.badge.plus")
+            }
+        } header: {
+            Text(tr("在店里看到的价格", "The price in the shop", "Harga di kedai"))
+        } footer: {
+            Text(tr("记作“\(name)”，只保存价格，不算消费。", LocalizedPhrase("Kept as \u{201C}\(name)\u{201D}: only the price, not spending."), "Disimpan sebagai \u{201C}\(name)\u{201D}: hanya harga, bukan perbelanjaan."))
+        }
+    }
+
+    /// The tracked item a product is: the one its barcode was saved for, the same name, or a clear match by name.
+    static func tracked(for product: ScannedProduct, in items: [TrackedItem]) -> TrackedItem? {
+        if let key = PriceBarcodes.itemKey(for: product.code), let linked = items.first(where: { $0.key == key }) { return linked }
+        let key: String = TaxRelief.words(product.title).joined(separator: " ")
+        if let same = items.first(where: { $0.key == key }) { return same }
+        return ProductBarcode.match(product.title, in: items)
+    }
+
+    private func look(_ text: String) {
+        guard let found = ProductBarcode.normalized(text) else {
+            error = tr("这不是商品条码，请再试一次。", "That isn't a product barcode. Try again.", "Itu bukan kod bar produk. Cuba lagi.")
+            return
+        }
+        typing = false
+        reset()
+        code = found
+    }
+    private func reset() {
+        code = nil
+        product = nil
+        fromOpenFoodFacts = false
+        unknown = false
+        failed = false
+        naming = ""
+        shared = []
+        sharedLoaded = false
+        market = nil
+        priceText = ""
+        error = nil
+        typed = ""
+    }
+    private func load() async {
+        guard let code else { return }
+        if let saved = await ProductLookup.shared.saved(code) {
+            product = saved
+            fromOpenFoodFacts = !saved.brand.isEmpty || !saved.quantity.isEmpty
+        } else {
+            looking = true
+            do {
+                let found: ScannedProduct? = try await ProductLookup.shared.product(code)
+                product = found
+                fromOpenFoodFacts = found != nil
+                unknown = found == nil
+            } catch {
+                failed = true
+            }
+            looking = false
+        }
+        guard let product, product.code == self.code else { return }
+        await details(product)
+    }
+    private func details(_ product: ScannedProduct) async {
+        let title: String = product.title
+        let found: [OpenPrice] = (try? await ProductLookup.shared.prices(product.code, name: title)) ?? []
+        let official: [MarketItem] = (try? await MarketPriceStore.shared.items()) ?? []
+        guard product.code == code else { return }
+        shared = found
+        sharedLoaded = true
+        market = MarketPrices.bestMatch(for: title, in: official)
+    }
+    private func nameIt(_ code: String) {
+        let label: String = naming
+        Task {
+            await ProductLookup.shared.name(code, as: label)
+            guard let named = await ProductLookup.shared.saved(code), self.code == code else { return }
+            product = named
+            fromOpenFoodFacts = false
+            unknown = false
+            failed = false
+            await details(named)
+        }
+    }
+    private func savePrice(name: String, code: String) {
+        guard let cents = try? toCents(priceText), cents > 0 else {
+            error = tr("请填写货架上的价格。", "Enter the price on the shelf.", "Isi harga di rak.")
+            return
+        }
+        let check = PriceCheck(shop: shop.trimmingCharacters(in: .whitespacesAndNewlines), date: Date(), items: [PriceCheck.Item(name: name, unitCents: cents)])
+        do { try check.validate() } catch { self.error = error.localizedDescription; return }
+        let dearer: [String] = PriceAlerts.dearer(in: check, comparedWith: model.ledger)
+        error = nil
+        model.perform(key: "price-check", postRecurring: false, action: { ledger in
+            try ledger.savePriceCheck(check)
+        }, completion: { _ in
+            // The tracker then knows this item's barcode, for exact shared prices on its page.
+            PriceBarcodes.set(code, for: TaxRelief.words(name).joined(separator: " "))
+            priceText = ""
+            model.showSaved(message: PriceScanView.savedMessage(dearer))
+        }, failure: { self.error = $0.localizedDescription })
+    }
+    private func addToList(_ name: String) {
+        model.change { try $0.addShoppingItem(name) }
+        model.showSaved(message: tr("已加入购物清单", "Added to the shopping list", "Ditambah ke senarai beli-belah"))
     }
 }

@@ -990,6 +990,13 @@
       "evidence": []
     },
     {
+      "id": "InsightViews.swift:YearStoryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "InvestmentViews.swift:StockCompanyLogo",
       "android": [],
       "behavior": "unreviewed",
@@ -2245,6 +2252,27 @@
     },
     {
       "id": "ShoppingViews.swift:OpenPricesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:NearbyDealRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:BarcodeCameraSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:BarcodeLookupView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

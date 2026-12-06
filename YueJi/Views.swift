@@ -568,6 +568,8 @@ struct MainView: View {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
                 await MarketPriceStore.shared.refreshFollowed()
                 _ = try? await OpenPricesStore.shared.prices()
+                // Saturday's note about what on the shopping list is cheaper nearby, from the prices just checked.
+                await NearbyDeals.sync(model.ledger)
             }
             .onChange(of: phase) { _, value in
                 // Leaving the app is the other moment worth a copy: the day's entries are in.
@@ -1177,6 +1179,12 @@ struct NotificationDestinationView: View {
                 // A follow-up reminder opens that friend's balance.
                 NavigationStack {
                     FriendDetailView(key: target.recordID)
+                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                }
+            } else if target.kind == "shopping" {
+                // The weekly cheaper-nearby note opens the shopping list.
+                NavigationStack {
+                    ShoppingListView()
                         .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
                 }
             } else if target.kind == "recurring" {

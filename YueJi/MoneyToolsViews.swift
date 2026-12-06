@@ -205,6 +205,12 @@ enum ToolBadges {
         if calendar.component(.day, from: now) <= 7 {
             result[.monthlyReview] = tr("上个月可查看", "Last month ready", "Bulan lepas sedia")
         }
+        // From mid-December to January, the year's story.
+        if let year = YearStory.featuredYear(now, calendar: calendar),
+           ledger.expenses.contains(where: { calendar.component(.year, from: $0.date) == year }) {
+            let shown: String = String(year)
+            result[.yearReview] = tr("\(shown) 年度故事", LocalizedPhrase("\(shown) story ready"), "Kisah \(shown) sedia")
+        }
         if !hideAmounts {
             let claimed: Int = ledger.taxReliefTotal(year: calendar.component(.year, from: now))
             if claimed > 0 { result[.taxRelief] = money(claimed) }
@@ -562,6 +568,12 @@ struct PriceTrackerView: View {
                     Button { scanning = true } label: { PriceScanRow() }
                         .buttonStyle(.plain)
                         .accessibilityIdentifier("prices.scan")
+                    NavigationLink { BarcodeLookupView() } label: {
+                        PriceToolLabel(symbol: "barcode.viewfinder", color: IslandPalette.pumpkin,
+                                       title: tr("扫描条码", "Scan a barcode", "Imbas kod bar"),
+                                       subtitle: tr("准确查一件商品在各处的价格", "Find one product's prices exactly", "Cari harga satu produk dengan tepat"))
+                    }
+                    .accessibilityIdentifier("prices.barcode")
                     NavigationLink { MarketPricesView() } label: {
                         PriceToolLabel(symbol: "building.columns.fill", color: IslandPalette.sky,
                                        title: tr("官方市场价格", "Official market prices", "Harga pasaran rasmi"),
@@ -1397,7 +1409,7 @@ private struct PriceDraftRow: View {
     }
 }
 
-private struct PriceItemRow: View {
+struct PriceItemRow: View {
     let item: TrackedItem
     private var detail: String {
         if item.seenOnce { return money(item.latest) + " · " + item.lastShop + " · " + dateLabel(item.lastDate) }
@@ -1493,6 +1505,8 @@ struct PriceItemView: View {
     @AppStorage(PriceHidden.itemsKey) private var hiddenItems = ""
     @State private var marketCode: Int?
     @State private var linking = false
+    /// The barcode scanned for this item, if any.
+    private var barcode: String? { PriceBarcodes.code(for: item.key) }
     /// The shops this item was bought at, latest first, up to three.
     private var shopNames: [String] {
         var seen = Set<String>()
@@ -1600,7 +1614,9 @@ struct PriceItemView: View {
                     Text(tr("各商店平均价", "Average by shop", "Purata mengikut kedai"))
                 }
             }
-            let others: [OpenPrice] = OpenPrices.matches(for: item.name, in: shared)
+            // Prices for this item's own barcode when one was scanned for it, otherwise matched by name.
+            let exact: [OpenPrice] = barcode.map { code in shared.filter { $0.code == code } } ?? []
+            let others: [OpenPrice] = exact.isEmpty ? OpenPrices.matches(for: item.name, in: shared) : Array(exact.prefix(5))
             if !others.isEmpty {
                 Section {
                     ForEach(others) { price in OpenPriceRow(price: price, paid: item.latest) }

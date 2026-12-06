@@ -1182,6 +1182,98 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
+    func testProductBarcodesAreCheckedAndLookedUp() throws {
+        XCTAssertEqual(ProductBarcode.normalized("4006381333931"), "4006381333931", "A valid EAN-13")
+        XCTAssertNil(ProductBarcode.normalized("4006381333932"), "A wrong check digit is a misread")
+        XCTAssertEqual(ProductBarcode.normalized("7351 3537"), "73513537", "EAN-8, spaces ignored")
+        XCTAssertEqual(ProductBarcode.normalized("036000291452"), "0036000291452", "UPC-A is kept as EAN-13")
+        XCTAssertNil(ProductBarcode.normalized("12345"), "Too short for a product")
+        XCTAssertNil(ProductBarcode.normalized("https://example.com"), "A QR link isn't a product")
+
+        let found = """
+        {"code":"9556001288042","product":{"product_name":"Milo Activ-Go","brands":"Nestlé,Milo","quantity":"1 kg"},"status":1,"status_verbose":"product found"}
+        """
+        let product = try XCTUnwrap(ProductBarcode.parseProduct(Data(found.utf8), code: "9556001288042"))
+        XCTAssertEqual(product.brand, "Nestlé", "The first brand")
+        XCTAssertEqual(product.title, "Nestlé Milo Activ-Go 1 kg")
+        XCTAssertEqual(ScannedProduct(code: "1", name: "Milo Activ-Go 1kg", brand: "Milo", quantity: "1 kg").title, "Milo Activ-Go 1kg",
+                       "No brand or size twice")
+        let missing = """
+        {"code":"9550000000000","status":0,"status_verbose":"product not found"}
+        """
+        XCTAssertNil(ProductBarcode.parseProduct(Data(missing.utf8), code: "9550000000000"))
+
+        // Shared prices for one barcode keep its code, and take the product's name when they have none.
+        let shared = """
+        {"items":[{"id":7,"price":12.9,"product_code":"9556001288042","product":null,"location":{"osm_name":"Lotus's","osm_address_city":"Kuala Lumpur"},"date":"2026-12-01"}],"pages":1}
+        """
+        XCTAssertTrue(OpenPrices.parse(Data(shared.utf8)).prices.isEmpty, "No name, nothing to show")
+        let named = OpenPrices.parse(Data(shared.utf8), fallbackName: product.title).prices
+        XCTAssertEqual(named.first?.name, "Nestlé Milo Activ-Go 1 kg")
+        XCTAssertEqual(named.first?.code, "9556001288042")
+        XCTAssertEqual(named.first?.cents, 1290)
+
+        // The tracked item a product is: most of its own words in the product's name.
+        func tracked(_ name: String, _ cents: Int, day: Int) -> TrackedItem {
+            let date = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: day))!
+            let point = PricePoint(expenseID: name, itemID: name, name: name, date: date, shop: "Lotus's", unitCents: cents)
+            return TrackedItem(key: TaxRelief.words(name).joined(separator: " "), points: [point])
+        }
+        let items = [tracked("MILO ACTIV-GO 1KG", 2_990, day: 3), tracked("MILO 3IN1 PEKET", 1_590, day: 9), tracked("GARDENIA BREAD", 450, day: 10)]
+        XCTAssertEqual(ProductBarcode.match(product.title, in: items)?.name, "MILO ACTIV-GO 1KG")
+        XCTAssertNil(ProductBarcode.match("Dutch Lady Milk 1L", in: items))
+
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "barcodes-" + UUID().uuidString))
+        PriceBarcodes.set("9556001288042", for: "milo activ go 1kg", defaults: defaults)
+        XCTAssertEqual(PriceBarcodes.code(for: "milo activ go 1kg", defaults: defaults), "9556001288042")
+        XCTAssertEqual(PriceBarcodes.itemKey(for: "9556001288042", defaults: defaults), "milo activ go 1kg")
+        PriceBarcodes.set(nil, for: "milo activ go 1kg", defaults: defaults)
+        XCTAssertNil(PriceBarcodes.itemKey(for: "9556001288042", defaults: defaults))
+    }
+
+    func testCheaperNearbyComparesWithWhatWasPaidOrTheDistrictsUsualPrice() throws {
+        func shop(_ code: Int, _ name: String) -> MarketShop {
+            MarketShop(code: code, name: name, address: "", type: "Hypermarket", state: "W.P. Kuala Lumpur", district: "Kepong")
+        }
+        let shops: [Int: MarketShop] = [1: shop(1, "LOTUS'S KEPONG"), 2: shop(2, "PASAR KEPONG"), 3: shop(3, "KEDAI AH SENG")]
+        let prices: [Int: [ShopQuote]] = [
+            100: [ShopQuote(shop: 2, cents: 800, date: "2026-12-03"), ShopQuote(shop: 1, cents: 950, date: "2026-12-03"), ShopQuote(shop: 3, cents: 1_050, date: "2026-12-02")],
+            200: [ShopQuote(shop: 1, cents: 500, date: "2026-12-03"), ShopQuote(shop: 2, cents: 540, date: "2026-12-03")],
+            300: [ShopQuote(shop: 1, cents: 1_190, date: "2026-12-03"), ShopQuote(shop: 2, cents: 1_200, date: "2026-12-03"), ShopQuote(shop: 3, cents: 1_210, date: "2026-12-03")]]
+        let snapshot = MarketShopSnapshot(fetchedAt: Date(), state: "W.P. Kuala Lumpur", district: "Kepong", latestDate: "2026-12-03", shops: shops, prices: prices)
+        let market = [MarketItem(code: 100, name: "TELUR AYAM GRED A", unit: "10 biji", group: "BARANGAN SEGAR", category: "TELUR"),
+                      MarketItem(code: 200, name: "MINYAK MASAK TULEN CAP BURUH", unit: "1kg", group: "BARANGAN KERING", category: "MINYAK"),
+                      MarketItem(code: 300, name: "AYAM BERSIH - STANDARD", unit: "1kg", group: "BARANGAN SEGAR", category: "AYAM")]
+
+        // What's on the list: the oil is linked on its price page and was last bought for RM7.00.
+        let date = Calendar.current.date(from: DateComponents(year: 2026, month: 11, day: 20))!
+        let oil = TrackedItem(key: "cooking oil", points: [PricePoint(expenseID: "e", itemID: "i", name: "Cooking oil", date: date, shop: "Mydin", unitCents: 700)])
+        let list = [ShoppingItem(name: "Cooking oil"), ShoppingItem(name: "Eggs"), ShoppingItem(name: "eggs"), ShoppingItem(name: "chicken"),
+                    ShoppingItem(name: "Milo"), ShoppingItem(name: "Bread", done: true)]
+        let needs = NearbyDeals.needs(list: list, items: [oil], links: ["cooking oil": 200])
+        XCTAssertEqual(needs.names, ["Cooking oil", "Eggs", "chicken", "Milo"], "Once each, and not what's bought")
+        XCTAssertEqual(needs.linked, ["Cooking oil": 200])
+        XCTAssertEqual(needs.paid, ["Cooking oil": 700])
+
+        let deals = NearbyDeals.find(names: needs.names, linked: needs.linked, paid: needs.paid, market: market, snapshot: snapshot)
+        XCTAssertEqual(deals.map(\.name), ["Cooking oil", "Eggs"], "Largest saving first; chicken is only 10 sen under, Milo has no official price")
+        XCTAssertEqual(deals.first?.saving, 200, "RM5.00 at Lotus's against the RM7.00 paid")
+        XCTAssertEqual(deals.first?.fromPaid, true)
+        XCTAssertEqual(deals.last?.usual, 950, "Eggs, never bought, against the district's middle price")
+        XCTAssertEqual(deals.last?.shop.code, 2)
+        XCTAssertEqual(deals.last?.fromPaid, false)
+        XCTAssertTrue(NearbyDeals.message(deals).contains("Cooking oil"))
+        XCTAssertTrue(NearbyDeals.message([]).isEmpty)
+        // A linked item with no price paid falls back to the district's price, which needs three shops.
+        XCTAssertTrue(NearbyDeals.find(names: ["Rice"], linked: ["Rice": 200], paid: [:], market: market, snapshot: snapshot).isEmpty)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Festival.zone
+        func at(_ day: Int, _ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
+        XCTAssertEqual(NearbyDeals.nextAlert(after: at(9, 10), calendar: calendar), at(12, 9), "From a Wednesday, that Saturday at 9:00")
+        XCTAssertEqual(NearbyDeals.nextAlert(after: at(12, 10), calendar: calendar), at(19, 9), "After 9:00 on Saturday, the next one")
+    }
+
     func testPriceTagsAndSharedPricesAreReadCarefully() throws {
         func line(_ text: String, _ height: Double) -> PriceTagLine { PriceTagLine(text: text, height: height) }
         let bread = PriceTag.parse([line("GARDENIA ORIGINAL CLASSIC", 0.05), line("ROTI PUTIH 400G", 0.04), line("RM 4.20", 0.12),

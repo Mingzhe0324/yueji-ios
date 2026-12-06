@@ -667,6 +667,43 @@ final class YearReviewTests: XCTestCase {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
 
+    func testYearStoryTellsTheYearInCards() throws {
+        let ledger = Ledger(expenses: [
+            Expense(merchant: "Lotus's", cents: 5000, date: day(2026, 1, 3), category: "购物"),
+            Expense(merchant: "Lotus's", cents: 4000, date: day(2026, 1, 10), category: "购物"),
+            Expense(merchant: "lotus's", cents: 3000, date: day(2026, 1, 11), category: "购物"),
+            Expense(merchant: "IKEA", cents: 90000, date: day(2026, 2, 1), category: "购物"),
+            Expense(merchant: "Grab", cents: 1500, date: day(2026, 2, 2), category: "交通"),
+        ])
+        let now = day(2026, 2, 10)
+        let story = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now)
+        XCTAssertTrue(story.ongoing, "February: the year so far")
+        XCTAssertEqual(story.total, 103_500)
+        XCTAssertEqual(story.favourite?.visits, 3, "Lotus's, however it's written, is the place paid most often")
+        XCTAssertEqual(story.favourite?.cents, 12_000)
+        XCTAssertEqual(story.biggest?.name, "IKEA")
+        XCTAssertEqual(story.biggest?.cents, 90_000)
+        XCTAssertEqual(story.busiestMonth, 2)
+        XCTAssertEqual(story.topCategory?.category, "购物")
+        XCTAssertEqual(story.topShare, 102_000.0 / 103_500.0, accuracy: 0.0001)
+        // From 3 January to 10 February: 39 days, 5 with spending; 12 to 31 January is the longest quiet run.
+        XCTAssertEqual(story.noSpendDays, 34)
+        XCTAssertEqual(story.longestNoSpend, 20)
+        XCTAssertEqual(story.cards, [.opening, .total, .category, .place, .month, .biggest, .calm, .closing])
+
+        let finished = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 5)), now: day(2027, 1, 5))
+        XCTAssertFalse(finished.ongoing)
+        let single = Ledger(expenses: [Expense(merchant: "Grab", cents: 1500, date: day(2026, 3, 2), category: "交通")])
+        let quiet = YearStory(ledger: single, snapshot: YearSnapshot(ledger: single, year: 2026, now: day(2026, 3, 2)), now: day(2026, 3, 2))
+        XCTAssertFalse(quiet.cards.contains(.place), "One visit isn't a favourite")
+
+        XCTAssertEqual(YearStory.featuredYear(day(2026, 12, 20), calendar: calendar), 2026)
+        XCTAssertEqual(YearStory.featuredYear(day(2027, 1, 5), calendar: calendar), 2026)
+        XCTAssertNil(YearStory.featuredYear(day(2026, 12, 10), calendar: calendar))
+        XCTAssertEqual(calendar.component(.year, from: YearStory.reviewDate(day(2027, 1, 5), calendar: calendar)), 2026, "January opens on last year")
+        XCTAssertEqual(calendar.component(.year, from: YearStory.reviewDate(day(2026, 6, 5), calendar: calendar)), 2026)
+    }
+
     func testYearCountsSpendingExactlyAsTheOverviewDoes() throws {
         let ledger = Ledger(expenses: [
             Expense(merchant: "Lunch", cents: 4000, date: day(2026, 1, 5), category: "餐饮"),

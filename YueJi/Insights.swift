@@ -212,6 +212,123 @@ struct YearSnapshot: Equatable {
     }
 }
 
+/// A year told as a few full-screen cards, for the story in Year in review: what was spent, where most of it went,
+/// the favourite place, the biggest month and buy, and the days without spending. Cards with nothing to say are left out.
+struct YearStory: Identifiable, Equatable {
+    enum Card: String, CaseIterable, Identifiable {
+        case opening, total, category, place, month, biggest, calm, closing
+        var id: String { rawValue }
+    }
+    struct Place: Equatable {
+        let name: String
+        let visits: Int
+        let cents: Int
+    }
+    struct Purchase: Equatable {
+        let name: String
+        let cents: Int
+        let date: Date
+    }
+    let year: Int
+    /// Still under way, so the story says "so far".
+    let ongoing: Bool
+    let total: Int
+    let entries: Int
+    let monthlyAverage: Int
+    let change: Double?
+    let topCategory: YearCategoryTotal?
+    /// The place paid most often.
+    let favourite: Place?
+    let busiestMonth: Int?
+    let busiestMonthCents: Int
+    let biggest: Purchase?
+    let noSpendDays: Int
+    /// The most days in a row without spending.
+    let longestNoSpend: Int
+    var id: Int { year }
+    var topShare: Double {
+        guard total > 0, let topCategory else { return 0 }
+        return Double(topCategory.cents) / Double(total)
+    }
+    var cards: [Card] {
+        var result: [Card] = [.opening, .total]
+        if topCategory != nil { result.append(.category) }
+        if let favourite, favourite.visits >= 2 { result.append(.place) }
+        if busiestMonth != nil { result.append(.month) }
+        if biggest != nil { result.append(.biggest) }
+        if noSpendDays > 0 { result.append(.calm) }
+        result.append(.closing)
+        return result
+    }
+
+    init(ledger: Ledger, snapshot: YearSnapshot, now: Date = Date(), calendar: Calendar = InsightCalendar.make()) {
+        year = snapshot.year
+        total = snapshot.total
+        entries = snapshot.entries
+        monthlyAverage = snapshot.monthlyAverage
+        change = snapshot.change
+        topCategory = snapshot.categories.first
+        busiestMonth = snapshot.busiestMonth
+        busiestMonthCents = snapshot.busiestMonth.map { snapshot.months[$0 - 1] } ?? 0
+        noSpendDays = snapshot.noSpendDays
+        let start: Date? = calendar.date(from: DateComponents(year: snapshot.year, month: 1, day: 1))
+        let end: Date? = start.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }
+        ongoing = end.map { now < $0 } ?? false
+        var places: [String: (name: String, visits: Int, cents: Int)] = [:]
+        var largest: Purchase?
+        if let start, let end {
+            for entry in ledger.expenses where entry.date >= start && entry.date < end {
+                let personal: Int = entry.personalSpending
+                guard personal > 0 else { continue }
+                let key: String = entry.merchantKey
+                var place = places[key] ?? (name: entry.displayName, visits: 0, cents: 0)
+                place.visits += 1
+                place.cents += personal
+                places[key] = place
+                if personal > (largest?.cents ?? 0) { largest = Purchase(name: entry.displayName, cents: personal, date: entry.date) }
+            }
+        }
+        var top: Place?
+        for (_, place) in places {
+            if let current = top {
+                if place.visits < current.visits { continue }
+                if place.visits == current.visits && (place.cents < current.cents || (place.cents == current.cents && place.name >= current.name)) { continue }
+            }
+            top = Place(name: place.name, visits: place.visits, cents: place.cents)
+        }
+        favourite = top
+        biggest = largest
+        var run = 0
+        var longest = 0
+        if let from = snapshot.trackedFrom {
+            for offset in 0..<snapshot.trackedDays {
+                guard let day = calendar.date(byAdding: .day, value: offset, to: from) else { continue }
+                if (snapshot.days[calendar.startOfDay(for: day)]?.cents ?? 0) > 0 {
+                    run = 0
+                } else {
+                    run += 1
+                    longest = max(longest, run)
+                }
+            }
+        }
+        longestNoSpend = longest
+    }
+
+    /// The date Year in review opens on: in January, last year, whose story is ready; otherwise this one.
+    static func reviewDate(_ now: Date = Date(), calendar: Calendar = InsightCalendar.make()) -> Date {
+        guard calendar.component(.month, from: now) == 1 else { return now }
+        return calendar.date(byAdding: .month, value: -1, to: now) ?? now
+    }
+    /// From mid-December to the end of January the year's story is offered: the year it's about, else nil.
+    static func featuredYear(_ now: Date = Date(), calendar: Calendar = InsightCalendar.make()) -> Int? {
+        let month: Int = calendar.component(.month, from: now)
+        let year: Int = calendar.component(.year, from: now)
+        if month == 12 && calendar.component(.day, from: now) >= 15 { return year }
+        if month == 1 { return year - 1 }
+        return nil
+    }
+}
+
 extension LedgerProjectionWorker {
     func year(ledger: Ledger, year: Int, now: Date = Date()) throws -> YearSnapshot {
         try Task.checkCancellation()
