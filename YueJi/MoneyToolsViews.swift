@@ -1262,7 +1262,7 @@ struct PriceScanView: View {
     }
     private var scanFooter: String {
         if tags {
-            return tr("一张一张拍货架上的价格标签，每张加一行；商店名称填一次就好。只保存价格。", "Photograph shelf price tags one at a time; each adds a line. Type the shop once. Only the prices are kept.", "Ambil foto tanda harga di rak satu demi satu; setiap satu menambah satu baris. Taip nama kedai sekali. Hanya harga disimpan.")
+            return tr("买之前比价用：在店里拍货架上的价格标签，一张一行，商店名称填一次就好。不用买也能记下这家店的价格，价格追踪会告诉你哪家店最便宜。", "For comparing before you buy: photograph a shop's shelf price tags, one line each, and type the shop once. You keep that shop's prices without buying anything, and Price tracker shows which shop is cheapest.", "Untuk membanding sebelum membeli: ambil foto tanda harga di rak kedai, satu baris setiap satu, dan taip nama kedai sekali. Harga kedai itu disimpan tanpa membeli apa-apa, dan Penjejak harga menunjukkan kedai paling murah.")
         }
         return tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan.")
     }

@@ -830,8 +830,6 @@ private struct OverviewProfileGreeting: View {
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
 
     private func greeting(at date: Date) -> String {
-        // During a festival (or one previewed in Settings) the Overview greets with it.
-        if festivals, let festival = Festival.showing(on: date, preview: festivalPreview) { return festival.emoji + " " + festival.greeting }
         switch Calendar.current.component(.hour, from: date) {
         case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
         case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")
@@ -842,10 +840,16 @@ private struct OverviewProfileGreeting: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let name = signedIn ? nickname.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            Text(greeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
-                .font(.subheadline).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("overview.greeting")
+            // During a festival (or one previewed in Settings) the Overview greets with its card instead.
+            if festivals, let festival = Festival.showing(on: context.date, preview: festivalPreview) {
+                FestivalBanner(festival: festival, name: name, date: context.date)
+                    .accessibilityIdentifier("overview.greeting")
+            } else {
+                Text(greeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("overview.greeting")
+            }
         }
     }
 }

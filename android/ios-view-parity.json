@@ -435,6 +435,20 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:FestivalBanner",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:FestivalScene",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseChargeViews.swift:CommonsMerchantPhotoCard",
       "android": [],
       "behavior": "unreviewed",
@@ -2398,6 +2412,13 @@
       ],
       "behavior": "partial",
       "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FestivalMotionLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
       "evidence": []
     },
     {

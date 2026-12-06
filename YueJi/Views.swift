@@ -93,16 +93,6 @@ struct AmbientGlowBackdrop: View {
                 TimelineView(.periodic(from: .now, by: 60)) { context in surface(date: context.date) }
             } else { surface(date: Date()) }
         }
-        .overlay { festivalMotion }
-    }
-    /// During a festival, its gentle motion behind the page (snow at Christmas, lanterns at Mid-Autumn): only on the
-    /// screen in view, and never with Reduce Motion, Low Power Mode, or Animations or Festival themes off.
-    @ViewBuilder private var festivalMotion: some View {
-        if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
-           let festival = Festival.showing(on: Date(), preview: festivalPreview) {
-            FestivalParticles(effect: festival.effect)
-                .ignoresSafeArea()
-        }
     }
     private func tone(_ date: Date, layer: Int) -> Color {
         let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
@@ -125,11 +115,13 @@ struct AmbientGlowBackdrop: View {
                     GeometryReader { proxy in
                         let width = proxy.size.width, height = proxy.size.height
                         let dark = scheme == .dark
-                        glow(glowColor(0, date: date, festive: festive), strength: dark ? 0.42 : 0.16, diameter: width)
+                        // A festival's colours glow a little stronger on a light page, where they'd otherwise fade out.
+                        let lift: Double = festive != nil && !dark ? 1.5 : 1
+                        glow(glowColor(0, date: date, festive: festive), strength: dark ? 0.42 : 0.16 * lift, diameter: width)
                             .position(x: width * 0.92, y: height * 0.06)
-                        glow(glowColor(1, date: date, festive: festive), strength: dark ? 0.26 : 0.12, diameter: width * 0.9)
+                        glow(glowColor(1, date: date, festive: festive), strength: dark ? 0.26 : 0.12 * lift, diameter: width * 0.9)
                             .position(x: width * 0.02, y: height * 0.34)
-                        glow(glowColor(2, date: date, festive: festive), strength: dark ? 0.24 : 0.14, diameter: width * 0.9)
+                        glow(glowColor(2, date: date, festive: festive), strength: dark ? 0.24 : 0.14 * lift, diameter: width * 0.9)
                             .position(x: width, y: height * 0.7)
                     }
                 }
@@ -142,6 +134,26 @@ struct AmbientGlowBackdrop: View {
             .fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)],
                                  center: .center, startRadius: 0, endRadius: diameter / 2))
             .frame(width: diameter, height: diameter)
+    }
+}
+
+/// During a festival (or one previewed in Settings), its gentle motion over a tab's page: snow falling at Christmas,
+/// lanterns rising at Mid-Autumn. It drifts in front of the cards so it can be seen, under the bars, takes no
+/// touches, and runs only on the tab in view; never with Reduce Motion, Low Power Mode, or Animations or Festival
+/// themes off.
+struct FestivalMotionLayer: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var phase
+    @Environment(\.ambientActive) private var active
+    @AppStorage("playfulAnimations") private var animateChanges = true
+    @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    var body: some View {
+        if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
+           let festival = Festival.showing(on: Date(), preview: festivalPreview) {
+            FestivalParticles(effect: festival.effect)
+                .ignoresSafeArea()
+        }
     }
 }
 
@@ -272,6 +284,7 @@ private struct YueJiListSurface: ViewModifier {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { if glow { AmbientGlowBackdrop() } else { IslandBackdrop() } }
+            .overlay { if glow { FestivalMotionLayer() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -286,6 +299,7 @@ private struct YueJiPlainListSurface: ViewModifier {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { AmbientGlowBackdrop() }
+            .overlay { FestivalMotionLayer() }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -738,10 +752,20 @@ private struct YueJiSecondaryButton: ViewModifier {
         content.buttonStyle(YueJiSolidButtonStyle(color: nil))
     }
 }
+/// The system's own glass button on iOS 26 (bordered before): Delete beside Edit on a payment.
+private struct YueJiGlassButton: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency {
+            content.buttonStyle(.glass)
+        } else { content.buttonStyle(.bordered) }
+    }
+}
 extension View {
-    /// For Save in a toolbar, where the system's own filled button is expected.
+    /// For Save in a toolbar and Edit on a payment, where the system's own filled button is expected.
     func yuejiPrimaryButton() -> some View { modifier(YueJiPrimaryButton()) }
     func yuejiSecondaryButton() -> some View { modifier(YueJiSecondaryButton()) }
+    func yuejiGlassButton() -> some View { modifier(YueJiGlassButton()) }
     /// For an action inside a page ("Create goal", "Add entry", "Edit", "Delete"): a solid capsule softly tinted with
     /// its colour, never a filled blue one, so pages stay calm and every in-page action looks the same.
     func yuejiActionButton(color: Color = IslandTheme.accent) -> some View { buttonStyle(YueJiSolidButtonStyle(color: color)) }

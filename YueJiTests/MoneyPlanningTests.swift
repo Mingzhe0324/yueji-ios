@@ -1153,7 +1153,33 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.showing(on: date(2026, 6, 15), preview: "christmas"), .christmas, "A preview shows any festival now")
         XCTAssertNil(Festival.showing(on: date(2026, 6, 15), preview: ""), "No preview follows the date")
         XCTAssertEqual(Festival.allCases.count, 13)
-        for festival in Festival.allCases { XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue) }
+        for festival in Festival.allCases {
+            XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
+            XCTAssertEqual(festival.scene.count, 3, festival.rawValue)
+        }
+    }
+
+    func testChristmasLastsTheSeasonAndCountsDown() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Festival.zone
+        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
+        XCTAssertEqual(Festival.current(on: date(2026, 12, 1)), .christmas, "The Christmas season starts on 1 December")
+        XCTAssertEqual(Festival.current(on: date(2026, 12, 6)), .christmas)
+        XCTAssertEqual(Festival.current(on: date(2026, 12, 26)), .christmas)
+        XCTAssertNil(Festival.current(on: date(2026, 11, 30)))
+        XCTAssertEqual(Festival.current(on: date(2026, 12, 31)), .newYear)
+        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 6)), 19)
+        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 25)), 0)
+        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 26)), -1, "Still celebrating on Boxing Day")
+        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 28)), 362, "After the season, next year's")
+        XCTAssertEqual(Festival.newYear.daysAway(from: date(2026, 12, 31)), 1)
+        XCTAssertEqual(Festival.chineseNewYear.daysAway(from: date(2026, 2, 20)), -3)
+        XCTAssertTrue(Festival.christmas.countdown(from: date(2026, 12, 6)).contains("19"))
+        // Snow is tinted on a light page so it shows against white cards; white at night.
+        let snow = Festival.christmas.effect
+        XCTAssertFalse(snow.palette(dark: false).contains(.white))
+        XCTAssertTrue(snow.palette(dark: true).contains(.white))
+        XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
     func testPriceTagsAndSharedPricesAreReadCarefully() throws {

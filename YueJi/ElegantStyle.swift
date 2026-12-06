@@ -951,11 +951,52 @@ enum Festival: String, CaseIterable, Identifiable {
         case .hariRayaHaji: return (before: 2, after: 3)
         case .chineseNewYear: return (before: 10, after: 15)
         case .hariRaya: return (before: 5, after: 14)
-        case .deepavali: return (before: 5, after: 3)
-        case .christmas: return (before: 7, after: 1)
+        case .deepavali: return (before: 7, after: 3)
+        // The whole Christmas season, as the malls do it: 1 to 26 December.
+        case .christmas: return (before: 24, after: 1)
         case .merdeka: return (before: 6, after: 1)
         case .malaysiaDay: return (before: 3, after: 0)
-        case .midAutumn: return (before: 5, after: 1)
+        case .midAutumn: return (before: 7, after: 1)
+        }
+    }
+    /// Whole days from a date to the festival's day: the coming one, or the one still being celebrated (then zero or
+    /// less). Nil when its date isn't known.
+    func daysAway(from date: Date) -> Int? {
+        let calendar: Calendar = Festival.gregorian
+        let today: Date = calendar.startOfDay(for: date)
+        let year: Int = calendar.component(.year, from: today)
+        for candidate in [year - 1, year, year + 1] {
+            guard let festivalDay = self.day(in: candidate),
+                  let days = calendar.dateComponents([.day], from: today, to: festivalDay).day else { continue }
+            if days >= -window.after { return days }
+        }
+        return nil
+    }
+    /// How near the day is, for the Overview's festival card: "19 days to Christmas", "Today is Deepavali".
+    func countdown(from date: Date) -> String {
+        guard let days = daysAway(from: date) else { return title }
+        let name: String = title
+        if days > 1 { return tr("距离\(name)还有 \(days) 天", LocalizedPhrase("\(days) days to \(name)"), "\(days) hari lagi ke \(name)") }
+        if days == 1 { return tr("明天就是\(name)", LocalizedPhrase("\(name) is tomorrow"), "\(name) esok") }
+        if days == 0 { return tr("今天是\(name)", LocalizedPhrase("Today is \(name)"), "Hari ini \(name)") }
+        let dayNumber: Int = 1 - days
+        return tr("\(name)第 \(dayNumber) 天", LocalizedPhrase("Day \(dayNumber) of \(name)"), "Hari ke-\(dayNumber) \(name)")
+    }
+    /// The little scene on the Overview's festival card: the main picture first, then two beside it.
+    var scene: [String] {
+        switch self {
+        case .christmas: return ["🎄", "🎁", "⛄"]
+        case .chineseNewYear: return ["🏮", "🧧", "🍊"]
+        case .hariRaya: return ["🌙", "🕌", "✨"]
+        case .hariRayaHaji: return ["🕌", "🌙", "✨"]
+        case .deepavali: return ["🪔", "🪷", "✨"]
+        case .midAutumn: return ["🥮", "🏮", "🌕"]
+        case .newYear: return ["🎆", "🥂", "🎇"]
+        case .thaipusam: return ["🦚", "🌼", "✨"]
+        case .wesak: return ["🪷", "🕯", "✨"]
+        case .kaamatan, .gawai: return ["🌾", "🍚", "🎶"]
+        case .merdeka: return ["🇲🇾", "🎆", "🎉"]
+        case .malaysiaDay: return ["🇲🇾", "🤝", "🎉"]
         }
     }
     /// The festival's day in a Gregorian year, in Malaysian time.
@@ -1090,23 +1131,31 @@ enum Festival: String, CaseIterable, Identifiable {
     }
 }
 
-/// How a festival's background moves: what falls, rises or twinkles, in which colours, and how much of it.
+/// How a festival's page moves: what falls, rises or twinkles, in which colours, and how much of it.
 struct FestivalEffect {
     enum Motion { case fall, rise, twinkle }
-    enum Look { case glyphs([String]), confetti, sparks }
+    enum Look { case glyphs([String]), confetti, sparks, snow }
     let motion: Motion
     let look: Look
+    /// Colours on a dark page.
     let colors: [Color]
+    /// Colours on a light page, where pale ones would vanish; nil keeps the dark page's.
+    var lightColors: [Color]? = nil
     let count: Int
-    /// Points across.
+    /// Points across, from the farthest particle to the nearest.
     let size: ClosedRange<Double>
-    /// Points a second.
+    /// Points a second, from the farthest particle to the nearest.
     let speed: ClosedRange<Double>
+    /// The colours for a page, never empty.
+    func palette(dark: Bool) -> [Color] {
+        let chosen: [Color] = dark ? colors : (lightColors ?? colors)
+        return chosen.isEmpty ? [Color.white] : chosen
+    }
     /// The glyphs drawn, if the look is glyphs.
     var glyphList: [String] {
         switch look {
         case .glyphs(let glyphs): return glyphs
-        case .confetti, .sparks: return []
+        case .confetti, .sparks, .snow: return []
         }
     }
 }
@@ -1114,55 +1163,71 @@ struct FestivalEffect {
 extension Festival {
     var effect: FestivalEffect {
         let gold = Color(red: 0.98, green: 0.80, blue: 0.30)
+        let deepGold = Color(red: 0.86, green: 0.60, blue: 0.10)
         switch self {
         case .christmas:
-            return FestivalEffect(motion: .fall, look: .glyphs(["❄︎"]), colors: [.white, Color(red: 0.80, green: 0.90, blue: 1.0)], count: 26, size: 9...18, speed: 18...42)
+            // Snow: soft distant flakes and nearer six-armed crystals, white at night and icy blue by day.
+            return FestivalEffect(motion: .fall, look: .snow,
+                                  colors: [.white, Color(red: 0.84, green: 0.92, blue: 1.0)],
+                                  lightColors: [Color(red: 0.48, green: 0.65, blue: 0.88), Color(red: 0.62, green: 0.77, blue: 0.94)],
+                                  count: 36, size: 4...15, speed: 16...44)
         case .chineseNewYear:
-            return FestivalEffect(motion: .fall, look: .glyphs(["🧧", "🍊"]), colors: [.white], count: 14, size: 13...19, speed: 16...32)
+            return FestivalEffect(motion: .fall, look: .glyphs(["🧧", "🍊", "🌸"]), colors: [.white], count: 12, size: 12...19, speed: 16...32)
         case .midAutumn:
-            return FestivalEffect(motion: .rise, look: .glyphs(["🏮"]), colors: [.white], count: 8, size: 15...22, speed: 8...16)
+            return FestivalEffect(motion: .rise, look: .glyphs(["🏮"]), colors: [.white], count: 8, size: 14...22, speed: 8...16)
         case .deepavali:
-            return FestivalEffect(motion: .rise, look: .sparks, colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)], count: 28, size: 3...6, speed: 14...34)
+            return FestivalEffect(motion: .rise, look: .sparks,
+                                  colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.45, blue: 0.08), Color(red: 0.88, green: 0.28, blue: 0.50)],
+                                  count: 28, size: 3...6, speed: 14...34)
         case .hariRaya, .hariRayaHaji, .newYear:
-            return FestivalEffect(motion: .twinkle, look: .glyphs(["✦"]), colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)], count: 16, size: 8...15, speed: 1...2)
+            return FestivalEffect(motion: .twinkle, look: .glyphs(["✦"]),
+                                  colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)],
+                                  lightColors: [deepGold, Color(red: 0.80, green: 0.55, blue: 0.20)],
+                                  count: 16, size: 8...15, speed: 1...2)
         case .merdeka, .malaysiaDay:
             return FestivalEffect(motion: .fall, look: .confetti, colors: palette, count: 30, size: 5...9, speed: 26...52)
         case .thaipusam:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.98, green: 0.60, blue: 0.10)], count: 24, size: 5...9, speed: 20...40)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.98, green: 0.60, blue: 0.10)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.52, blue: 0.08)], count: 24, size: 5...9, speed: 20...40)
         case .wesak:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [Color(red: 0.97, green: 0.62, blue: 0.75), Color(red: 1.0, green: 0.85, blue: 0.90)], count: 20, size: 6...10, speed: 14...30)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [Color(red: 0.97, green: 0.62, blue: 0.75), Color(red: 1.0, green: 0.85, blue: 0.90)],
+                                  lightColors: [Color(red: 0.93, green: 0.50, blue: 0.66), Color(red: 0.96, green: 0.68, blue: 0.78)], count: 20, size: 6...10, speed: 14...30)
         case .gawai, .kaamatan:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.35, green: 0.62, blue: 0.30)], count: 22, size: 5...9, speed: 18...36)
+            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.35, green: 0.62, blue: 0.30)],
+                                  lightColors: [deepGold, Color(red: 0.30, green: 0.55, blue: 0.26)], count: 22, size: 5...9, speed: 18...36)
         }
     }
 }
 
-/// The festival's gentle motion behind the page: snow falling at Christmas, lanterns rising at Mid-Autumn. Each
-/// particle's path follows from its number and the time, so nothing is stored; it never takes touches.
+/// The festival's gentle motion over the page: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer
+/// particles are bigger, quicker and clearer, which gives depth. Each particle's path follows from its number and the
+/// time, so nothing is stored; it never takes touches.
 struct FestivalParticles: View {
     let effect: FestivalEffect
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
+        let colors: [Color] = effect.palette(dark: scheme == .dark)
         TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
             Canvas { context, size in
                 let time: Double = timeline.date.timeIntervalSinceReferenceDate
                 for index in 0..<effect.count {
-                    FestivalParticles.draw(index, time: time, size: size, effect: effect, in: &context)
+                    FestivalParticles.draw(index, time: time, size: size, effect: effect, colors: colors, in: &context)
                 }
             } symbols: {
-                FestivalParticles.symbols(effect)
+                FestivalParticles.symbols(effect.glyphList, colors: colors)
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
-    /// The glyphs to draw, each drawn at 20 points and scaled.
-    private static func symbols(_ effect: FestivalEffect) -> some View {
-        let glyphs: [String] = effect.glyphList
-        let count: Int = glyphs.count * effect.colors.count
+    /// The glyphs to draw in each colour, each drawn at 20 points and scaled.
+    private static func symbols(_ glyphs: [String], colors: [Color]) -> some View {
+        let count: Int = glyphs.count * colors.count
         return ForEach(0..<count, id: \.self) { tag in
             Text(glyphs[tag % glyphs.count])
                 .font(.system(size: 20))
-                .foregroundStyle(effect.colors[(tag / glyphs.count) % effect.colors.count])
+                .foregroundStyle(colors[(tag / glyphs.count) % colors.count])
                 .tag(tag)
         }
     }
@@ -1177,18 +1242,36 @@ struct FestivalParticles: View {
     private static func mix(_ range: ClosedRange<Double>, _ amount: Double) -> Double {
         range.lowerBound + (range.upperBound - range.lowerBound) * amount
     }
-    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, in context: inout GraphicsContext) {
+    /// A snowflake's six arms, each with a pair of small branches, around its middle.
+    private static func snowflake(radius: Double) -> Path {
+        var path = Path()
+        for arm in 0..<6 {
+            let angle: Double = Double(arm) * Double.pi / 3
+            path.move(to: .zero)
+            path.addLine(to: CGPoint(x: cos(angle) * radius, y: sin(angle) * radius))
+            let forkX: Double = cos(angle) * radius * 0.55
+            let forkY: Double = sin(angle) * radius * 0.55
+            for turn in [-0.8, 0.8] {
+                let branch: Double = angle + turn
+                path.move(to: CGPoint(x: forkX, y: forkY))
+                path.addLine(to: CGPoint(x: forkX + cos(branch) * radius * 0.32, y: forkY + sin(branch) * radius * 0.32))
+            }
+        }
+        return path
+    }
+    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], in context: inout GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
-        guard width > 0, height > 0 else { return }
-        let side: Double = mix(effect.size, unit(index, 7))
+        guard width > 0, height > 0, !colors.isEmpty else { return }
+        let depth: Double = unit(index, 7)
+        let side: Double = mix(effect.size, depth)
         let phase: Double = unit(index, 5) * 6.283
         var x: Double = unit(index, 1) * width
         let y: Double
-        var alpha: Double = 0.45 + 0.35 * unit(index, 8)
+        var alpha: Double = 0.35 + 0.45 * depth
         switch effect.motion {
         case .fall, .rise:
-            let speed: Double = mix(effect.speed, unit(index, 2))
+            let speed: Double = mix(effect.speed, depth * 0.7 + unit(index, 2) * 0.3)
             let span: Double = height + 60
             let travelled: Double = (time * speed + unit(index, 3) * span).truncatingRemainder(dividingBy: span)
             y = effect.motion == .fall ? travelled - 30 : height + 30 - travelled
@@ -1196,10 +1279,10 @@ struct FestivalParticles: View {
         case .twinkle:
             y = unit(index, 3) * height * 0.55
             let pulse: Double = 0.5 + 0.5 * sin(time * mix(effect.speed, unit(index, 2)) * 2 + phase)
-            alpha = 0.15 + 0.7 * pulse
+            alpha = 0.1 + 0.6 * pulse
         }
-        let colorIndex: Int = Int(unit(index, 9) * Double(effect.colors.count)) % max(1, effect.colors.count)
-        let color: Color = effect.colors.isEmpty ? Color.white : effect.colors[colorIndex]
+        let colorIndex: Int = Int(unit(index, 9) * Double(colors.count)) % colors.count
+        let color: Color = colors[colorIndex]
         var layer = context
         layer.opacity = alpha
         layer.translateBy(x: x, y: y)
@@ -1218,6 +1301,91 @@ struct FestivalParticles: View {
             let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
             layer.fill(Path(ellipseIn: rect.insetBy(dx: -side * 0.6, dy: -side * 0.6)), with: .color(color.opacity(0.25)))
             layer.fill(Path(ellipseIn: rect), with: .color(color))
+        case .snow:
+            if side >= 10 {
+                // A nearer flake: a crystal turning slowly as it falls.
+                layer.rotate(by: .radians(time * (0.2 + unit(index, 11) * 0.4) + phase))
+                layer.stroke(snowflake(radius: side / 2), with: .color(color),
+                             style: StrokeStyle(lineWidth: max(1, side / 11), lineCap: .round))
+            } else {
+                // A farther one: a soft round flake.
+                let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
+                layer.fill(Path(ellipseIn: rect.insetBy(dx: -side * 0.35, dy: -side * 0.35)), with: .color(color.opacity(0.3)))
+                layer.fill(Path(ellipseIn: rect), with: .color(color))
+            }
+        }
+    }
+}
+
+/// The Overview's festival card: the greeting with the person's name, how near the day is, and a small scene that
+/// bobs gently. A flat panel like the other cards, washed with the festival's colours; no shadow.
+struct FestivalBanner: View {
+    let festival: Festival
+    let name: String
+    let date: Date
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("playfulAnimations") private var animations = true
+    var body: some View {
+        let colors: [Color] = festival.palette
+        let tone: (Int) -> Color = { colors.isEmpty ? Color.clear : colors[min($0, colors.count - 1)] }
+        let shape = RoundedRectangle(cornerRadius: YueJiShape.tile, style: .continuous)
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(festival.greeting + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
+                    .font(.headline)
+                    .foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(festival.countdown(from: date))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
+                .frame(width: 92, height: 58)
+                .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background {
+            shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .overlay(shape.fill(LinearGradient(colors: [tone(0).opacity(0.22), tone(1).opacity(0.10), tone(2).opacity(0.18)],
+                                                   startPoint: .topLeading, endPoint: .bottomTrailing)))
+                .overlay(shape.strokeBorder(tone(0).opacity(0.22), lineWidth: 1))
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The festival card's pictures: the main one in the middle, the other two tucked either side, bobbing gently.
+private struct FestivalScene: View {
+    let pictures: [String]
+    let moving: Bool
+    var body: some View {
+        if moving {
+            PhaseAnimator([false, true]) { up in
+                layout(up: up)
+            } animation: { _ in .easeInOut(duration: 1.8) }
+        } else {
+            layout(up: false)
+        }
+    }
+    private func layout(up: Bool) -> some View {
+        ZStack {
+            if pictures.count > 1 {
+                Text(pictures[1]).font(.system(size: 22))
+                    .rotationEffect(.degrees(up ? -8 : 4))
+                    .offset(x: -30, y: up ? 12 : 16)
+            }
+            if pictures.count > 2 {
+                Text(pictures[2]).font(.system(size: 20))
+                    .rotationEffect(.degrees(up ? 6 : -6))
+                    .offset(x: 32, y: up ? -16 : -11)
+            }
+            if let main = pictures.first {
+                Text(main).font(.system(size: 40))
+                    .offset(y: up ? -3 : 3)
+            }
         }
     }
 }
