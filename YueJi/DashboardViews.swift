@@ -962,7 +962,8 @@ struct OverviewToolsView: View {
                 }
             }
         }
-        .yuejiListSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
+        // The same softly lit page as the other tabs, with the festival's colours and motion.
+        .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { route in destination(route) }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
