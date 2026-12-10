@@ -916,7 +916,9 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertFalse(restored.tngNotices[0].isConfirmedIncome)
         XCTAssertTrue(restored.budgetAllocations.isEmpty)
         XCTAssertEqual(restored.expenses[0].reimbursement?.outstanding, 30000)
-        XCTAssertEqual(restored.bankBalance(account), 0)
+        // The money really arrived, so it stays in the wallet while it waits for review again.
+        XCTAssertEqual(restored.tngNotices[0].status, "pending")
+        XCTAssertEqual(restored.bankBalance(account), 35000)
     }
 
     func testReimbursementRoundingUsesActualBankReceiptAndCanUndo() throws {
@@ -2067,11 +2069,14 @@ final class ReimbursementTests: XCTestCase {
                 receipt: ReimbursementReceipt(cents: cents, date: date)))
             XCTAssertEqual(ledger.expenses[0], original)
         }
-        for timestamp in [date.addingTimeInterval(-1), Date().addingTimeInterval(3600)] {
-            XCTAssertThrowsError(try ledger.receiveReimbursement(expense: original,
-                receipt: ReimbursementReceipt(cents: 100, date: timestamp)))
-            XCTAssertEqual(ledger.expenses[0], original)
-        }
+        XCTAssertThrowsError(try ledger.receiveReimbursement(expense: original,
+            receipt: ReimbursementReceipt(cents: 100, date: Date().addingTimeInterval(3600))))
+        XCTAssertEqual(ledger.expenses[0], original)
+        // Money may arrive before the entry's date, such as an advance; only the future is refused.
+        var early = ledger
+        try early.receiveReimbursement(expense: original, receipt: ReimbursementReceipt(cents: 100, date: date.addingTimeInterval(-86400)))
+        XCTAssertEqual(early.expenses[0].reimbursement?.received, 100)
+        XCTAssertEqual(ledger.expenses[0], original)
         let receipt = ReimbursementReceipt(id: "same", cents: 100, date: date)
         try ledger.receiveReimbursement(expense: original, receipt: receipt)
         let updated = ledger.expenses[0]
