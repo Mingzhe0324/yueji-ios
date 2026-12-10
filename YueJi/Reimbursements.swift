@@ -42,7 +42,7 @@ extension Expense {
               Set(claim.receipts.map(\.id)).count == claim.receipts.count,
               claim.receipts.allSatisfy({ !$0.id.isEmpty && $0.id.count <= 200 && $0.cents > 0 && $0.cents <= claim.cents
                   && ($0.roundingCents == nil || ($0.noticeID == nil && ($0.roundingCents ?? 0) > 0 && ($0.roundingCents ?? 0) <= 10_000_000_000 - $0.cents))
-                  && $0.date.timeIntervalSince1970.isFinite && $0.date >= date && $0.date <= Date() }),
+                  && $0.date.timeIntervalSince1970.isFinite && $0.date <= Date() }),
               claim.received <= claim.cents else {
             throw reviewError("请填写报销对象及有效金额。报销不能超过我实际承担的净金额，到账不能超过报销金额；若有退款或分账变动，请先调整报销。", "Enter a recipient and valid amounts. A claim cannot exceed your net share; receipts cannot exceed the claim. Adjust reimbursement before changing refunds or shares.", "Isi penerima dan amaun sah. Tuntutan tidak boleh melebihi bahagian bersih anda; penerimaan tidak boleh melebihi tuntutan. Laraskan tuntutan sebelum menukar pulangan atau bahagian.")
         }
@@ -51,7 +51,9 @@ extension Expense {
 
 extension Ledger {
     /// Manual receipts use the same account movement and undo path as imported receipts.
-    mutating func recordManualReimbursement(expense expected: Expense, cents: Int, date: Date, accountID: String, roundingCents: Int = 0, id: String = UUID().uuidString) throws {
+    /// Returns the receipt's notice ID.
+    @discardableResult
+    mutating func recordManualReimbursement(expense expected: Expense, cents: Int, date: Date, accountID: String, roundingCents: Int = 0, id: String = UUID().uuidString) throws -> String {
         guard expenses.contains(expected), let claim = expected.reimbursement else { throw LedgerError.invalid("Entry changed. Reopen it.") }
         var copy = self
         let noticeID = try copy.addManualReceipt(id: id, sender: claim.recipient, cents: cents, date: date, accountID: accountID)
@@ -60,23 +62,26 @@ extension Ledger {
         }
         try copy.resolveTNGIncoming(id: noticeID, purpose: "reimbursement", date: date, roundingCents: roundingCents, reimbursementExpenseIDs: [expected.id])
         self = try copy.validated()
+        return noticeID
     }
     func requireUnlinkedReimbursement(_ expense: Expense) throws {
         guard !(expense.reimbursement?.receipts.contains { $0.noticeID != nil } ?? false) else {
             throw reviewError("请先撤销关联的报销收款，再删除原账目。", "Undo the linked reimbursement receipt before deleting this entry.", "Batalkan penerimaan tuntutan dipautkan sebelum memadam rekod ini.")
         }
     }
-    func openReimbursements(on date: Date) -> [Expense] {
-        expenses.filter { ($0.reimbursement?.outstanding ?? 0) > 0 && $0.date <= date }
+    /// Every claim still waiting for money. Money can arrive before the entry's date (an advance, or
+    /// an entry dated later), so the receipt date never hides a claim.
+    func openReimbursements() -> [Expense] {
+        expenses.filter { ($0.reimbursement?.outstanding ?? 0) > 0 }
             .sorted { $0.date == $1.date ? $0.id < $1.id : $0.date < $1.date }
     }
 
     // Suggestions never post money. Exact recipient identity comes first; amount
     // alone cannot identify a payer or choose between several plausible claims.
-    func suggestedReimbursements(party: String, cents: Int, date: Date) -> Set<String> {
+    func suggestedReimbursements(party: String, cents: Int) -> Set<String> {
         let key = friendKey(party)
         guard !key.isEmpty, cents > 0 else { return [] }
-        let matches = openReimbursements(on: date).filter { friendKey($0.reimbursement?.recipient ?? "") == key }
+        let matches = openReimbursements().filter { friendKey($0.reimbursement?.recipient ?? "") == key }
         let exact = matches.filter { $0.reimbursement?.outstanding == cents }
         if exact.count == 1 { return [exact[0].id] }
         if exact.count > 1 { return [] }
@@ -87,18 +92,20 @@ extension Ledger {
         return []
     }
 
-    func reimbursementRounding(cents: Int, date: Date, selected: Set<String>) -> Int {
+    /// Money received above what the selected claims still need. It is the person's to keep, so it
+    /// is saved on the receipt (`reimbursementRoundingCents`) and counts as extra income.
+    func reimbursementRounding(cents: Int, selected: Set<String>) -> Int {
         guard cents > 0, !selected.isEmpty else { return 0 }
-        let entries = openReimbursements(on: date).filter { selected.contains($0.id) }
+        let entries = openReimbursements().filter { selected.contains($0.id) }
         guard entries.count == selected.count else { return 0 }
         return max(0, cents - entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) })
     }
 
     func previewReimbursement(cents: Int, date: Date, selected: Set<String>, roundingCents: Int = 0) throws -> [ReimbursementAllocation] {
-        let entries = openReimbursements(on: date).filter { selected.contains($0.id) }
+        let entries = openReimbursements().filter { selected.contains($0.id) }
         guard cents > 0, cents <= 10_000_000_000, date <= Date(), !selected.isEmpty,
               entries.count == selected.count, roundingCents >= 0, roundingCents < cents,
-              roundingCents == 0 || roundingCents == reimbursementRounding(cents: cents, date: date, selected: selected) else { throw LedgerError.invalid("Select valid outstanding claims") }
+              roundingCents == 0 || roundingCents == reimbursementRounding(cents: cents, selected: selected) else { throw LedgerError.invalid("Select valid outstanding claims") }
         var remaining = cents - roundingCents
         var lines: [ReimbursementAllocation] = []
         for entry in entries {

@@ -1,16 +1,22 @@
 import SwiftUI
 
-/// One selection flow shared by both notification review screens.
+/// The confirmation line for a reimbursement, naming any money kept as extra income.
+func reimbursementConfirmMessage(extra: Int) -> String {
+    guard extra > 0 else { return tr("更新所选账目的报销进度，不计收入。", "Update selected claims without adding income.", "Kemas kini tuntutan dipilih tanpa pendapatan.") }
+    let amount = money(extra)
+    return tr("更新所选账目的报销进度，多出的 \(amount) 记为额外收入。", "Update selected claims. The extra \(amount) counts as income.", "Kemas kini tuntutan dipilih. Lebihan \(amount) dikira sebagai pendapatan.")
+}
+
+/// One selection flow shared by both notification review screens. Money above the chosen
+/// claims is kept as extra income; the review screens work it out the same way.
 struct ReimbursementMatchFields: View {
     @EnvironmentObject private var model: LedgerModel
     let party: String
     let cents: Int
-    let date: Date
     @Binding var selected: Set<String>
-    @Binding var rounding: Int
-    private var suggested: Set<String> { model.ledger.suggestedReimbursements(party: party, cents: cents, date: date) }
-    private var difference: Int { model.ledger.reimbursementRounding(cents: cents, date: date, selected: selected) }
-    private var preview: [ReimbursementAllocation]? { try? model.ledger.previewReimbursement(cents: cents, date: date, selected: selected, roundingCents: difference) }
+    private var suggested: Set<String> { model.ledger.suggestedReimbursements(party: party, cents: cents) }
+    private var difference: Int { model.ledger.reimbursementRounding(cents: cents, selected: selected) }
+    private var preview: [ReimbursementAllocation]? { try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: difference) }
     var body: some View {
         if selected.isEmpty, !suggested.isEmpty {
             Button {
@@ -18,11 +24,11 @@ struct ReimbursementMatchFields: View {
             } label: {
                 Label(tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), systemImage: "sparkles")
             }
-            Text(model.ledger.openReimbursements(on: date).filter { suggested.contains($0.id) }.map(\.displayName).joined(separator: " · "))
+            Text(model.ledger.openReimbursements().filter { suggested.contains($0.id) }.map(\.displayName).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         NavigationLink {
-            ReimbursementMatchPicker(cents: cents, date: date, selected: $selected)
+            ReimbursementMatchPicker(cents: cents, selected: $selected)
         } label: {
             LabeledContent(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"), value: selected.isEmpty ? tr("请选择", "Choose", "Pilih") : String(selected.count))
         }.accessibilityIdentifier("notice.reimbursement.entry")
@@ -32,9 +38,9 @@ struct ReimbursementMatchFields: View {
                     .font(.subheadline)
             }
             if difference > 0 {
-                Toggle(isOn: Binding(get: { rounding == difference }, set: { rounding = $0 ? difference : 0 })) {
-                    Text(tr("多收金额记为尾差", "Record extra as rounding", "Rekod lebihan sebagai pembundaran") + " · " + money(difference))
-                }.accessibilityIdentifier("reimbursement.rounding")
+                LabeledContent(tr("多出的金额 · 额外收入", "Extra · counts as income", "Lebihan · dikira pendapatan"), value: money(difference))
+                    .font(.subheadline).foregroundStyle(.green)
+                    .accessibilityIdentifier("reimbursement.extraIncome")
             }
         } else if !selected.isEmpty {
             Text(tr("请调整所选账目，使本次到账金额可以分配。", "Adjust your selection to cover this receipt.", "Laraskan pilihan untuk meliputi penerimaan ini."))
@@ -47,10 +53,9 @@ private struct ReimbursementMatchPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let cents: Int
-    let date: Date
     @Binding var selected: Set<String>
     @State private var search = ""
-    private var entries: [Expense] { model.ledger.openReimbursements(on: date) }
+    private var entries: [Expense] { model.ledger.openReimbursements() }
     private var filteredEntries: [Expense] {
         entries.filter { entry in
             search.isEmpty || entry.displayName.localizedCaseInsensitiveContains(search)
@@ -67,7 +72,7 @@ private struct ReimbursementMatchPicker: View {
             Section {
                 LabeledContent(tr("本次到账", "Received now", "Diterima sekarang"), value: money(cents))
             } footer: {
-                Text(tr("可选多笔，先报销较早的账目。", "Select one or more; earlier entries are reimbursed first.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu."))
+                Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
             }
             ForEach(filteredEntries) { entry in
                 Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } })) {
@@ -90,7 +95,7 @@ private struct ReimbursementMatchPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button(tr("完成", "Done", "Selesai")) { dismiss() }
-                    .disabled((try? model.ledger.previewReimbursement(cents: cents, date: date, selected: selected, roundingCents: model.ledger.reimbursementRounding(cents: cents, date: date, selected: selected))) == nil)
+                    .disabled((try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: model.ledger.reimbursementRounding(cents: cents, selected: selected))) == nil)
             } }
     }
 }
@@ -328,12 +333,12 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("待到账", "Outstanding", "Belum diterima")) { AnimatedMoney(cents: claim.outstanding) }
                         SpendingMeter(value: claim.received, total: claim.cents, color: .green)
                     } footer: {
-                        Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费。", "Receipts credit the receiving account without counting as income or reducing spending again.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi."))
+                        Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
                     }
                     Section {
                         Button { editing = ReimbursementEditorRoute(expense: entry, receiptMode: true) } label: {
                             Label(tr("记录到账", "Record receipt", "Rekod penerimaan"), systemImage: "plus.circle")
-                        }.disabled(claim.outstanding == 0 || entry.date > Date()).accessibilityIdentifier("reimbursement.receive")
+                        }.disabled(claim.outstanding == 0).accessibilityIdentifier("reimbursement.receive")
                         Button(tr("编辑报销", "Edit reimbursement", "Edit tuntutan")) {
                             editing = ReimbursementEditorRoute(expense: entry, receiptMode: false)
                         }.accessibilityIdentifier("reimbursement.edit")
@@ -348,7 +353,7 @@ struct ReimbursementDetailView: View {
                                     }
                                     if let noticeID = receipt.noticeID, let notice = model.notice(id: noticeID),
                                        let rounding = notice.reimbursementRoundingCents, rounding > 0 {
-                                        Text(tr("该笔收款尾差", "Receipt rounding", "Pembundaran penerimaan") + " · " + money(rounding)).font(.caption).foregroundStyle(.secondary)
+                                        Text(tr("额外收入", "Extra income", "Pendapatan tambahan") + " · " + money(rounding)).font(.caption).foregroundStyle(.secondary)
                                     }
                                     Text(dateLabel(receipt.date, time: true)).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -384,21 +389,39 @@ struct ReimbursementDetailView: View {
                 Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undoReceipt() }
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) { undo = nil }
             } message: {
-                Text(undo?.noticeID == nil
-                     ? tr("只修正记录，不会转移资金。", "Corrects records only; no money is moved.", "Membetulkan rekod sahaja; tiada wang dipindahkan.")
-                     : tr("同一笔收款关联的报销会一起撤销，恢复待核对。", "All claims linked to this receipt return to review together.", "Semua tuntutan dipautkan kepada penerimaan ini kembali untuk semakan bersama."))
+                Text(undoMessage(undo))
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
             } message: { Text(error ?? "") }
     }
+    /// What undoing a receipt takes out of budgets: the extra income it kept, if that funded one.
+    private func undoBudgetChange(_ receipt: ReimbursementReceipt?) -> [BudgetAdjustment] {
+        guard let noticeID = receipt?.noticeID else { return [] }
+        return model.ledger.allocationRemovals(source: IncomeSourceKey.notice(noticeID))
+    }
+    private func undoMessage(_ receipt: ReimbursementReceipt?) -> String {
+        guard receipt?.noticeID != nil else { return tr("只修正记录，不会转移资金。", "Corrects records only; no money is moved.", "Membetulkan rekod sahaja; tiada wang dipindahkan.") }
+        let text = tr("同一笔收款关联的报销会一起撤销，恢复待核对。", "All claims linked to this receipt return to review together.", "Semua tuntutan dipautkan kepada penerimaan ini kembali untuk semakan bersama.")
+        let removals = undoBudgetChange(receipt)
+        guard !removals.isEmpty else { return text }
+        let budgets = tr("额外收入加入预算的金额也会移除：", "What its extra income added to budgets is removed too:", "Yang ditambah ke bajet daripada pendapatan tambahannya turut dibuang:")
+        return text + "\n" + budgets + "\n" + budgetAdjustmentSummary(removals)
+    }
     private func undoReceipt() {
         guard !busy, let receipt = undo, let expected = expense else { return }
+        let explained = undoBudgetChange(receipt)
         undo = nil; busy = true
         Task { @MainActor in
             defer { busy = false }
             do {
-                try await model.mutate({ try $0.undoReimbursementReceipt(expense: expected, receiptID: receipt.id) }, postRecurring: false)
+                try await model.mutate({ (ledger: inout Ledger) throws -> Void in
+                    // Never remove more from a budget than the person was just told.
+                    if let noticeID = receipt.noticeID, ledger.allocationRemovals(source: IncomeSourceKey.notice(noticeID)) != explained {
+                        throw reviewError("预算已改变，请重新核对。", "Budgets changed. Review again.", "Bajet berubah. Semak semula.")
+                    }
+                    try ledger.undoReimbursementReceipt(expense: expected, receiptID: receipt.id)
+                }, postRecurring: false)
                 model.showSaved(message: tr("到账记录已撤销", "Receipt undone", "Penerimaan dibatalkan"))
             } catch let failure { self.error = failure.localizedDescription }
         }
@@ -414,8 +437,8 @@ private struct ReimbursementEditor: View {
     @State private var enabled = true
     @State private var recipient = ""
     @State private var amount = ""
-    @State private var acceptRounding = false
     @State private var accountID: String?
+    /// Money above what the claim still needs; it is kept as extra income.
     private var rounding: Int { max(0, ((try? toCents(amount)) ?? 0) - (expense.reimbursement?.outstanding ?? 0)) }
     @State private var date = Date()
     @State private var initial: [String]?
@@ -423,7 +446,7 @@ private struct ReimbursementEditor: View {
     @State private var confirmingDiscard = false
     @State private var error: String?
     @FocusState private var focused: ExpenseInputField?
-    private var snapshot: [String] { [String(enabled), recipient, amount, String(date.timeIntervalSince1970), String(acceptRounding), accountID ?? ""] }
+    private var snapshot: [String] { [String(enabled), recipient, amount, String(date.timeIntervalSince1970), accountID ?? ""] }
     private var hasChanges: Bool { initial.map { $0 != snapshot } ?? false }
     var body: some View {
         let _ = locale.identifier
@@ -439,9 +462,11 @@ private struct ReimbursementEditor: View {
                             .keyboardType(.decimalPad).focused($focused, equals: .reimbursementAmount)
                             .accessibilityIdentifier("reimbursement.received.amount")
                         if rounding > 0 {
-                            Toggle(tr("多收金额记为尾差", "Record extra as rounding", "Rekod lebihan sebagai pembundaran") + " · " + money(rounding), isOn: $acceptRounding)
+                            LabeledContent(tr("多出的金额 · 额外收入", "Extra · counts as income", "Lebihan · dikira pendapatan"), value: money(rounding))
+                                .foregroundStyle(.green)
+                                .accessibilityIdentifier("reimbursement.extraIncome")
                         }
-                        DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: min(expense.date, Date())...Date(), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                         BankAccountPicker(selection: $accountID)
                             .accessibilityIdentifier("reimbursement.received.account")
                         Button(tr("填入待到账金额", "Fill outstanding amount", "Isi baki belum diterima")) {
@@ -471,7 +496,7 @@ private struct ReimbursementEditor: View {
                     }
                     ToolbarItem(placement: .confirmationAction) {
                         Button { save() } label: { EditorSaveLabel(saving: saving) }
-                            .yuejiPrimaryButton().disabled(saving || initial == nil || (receiptMode && (accountID == nil || (rounding > 0 && !acceptRounding))))
+                            .yuejiPrimaryButton().disabled(saving || initial == nil || (receiptMode && accountID == nil))
                     }
                     ToolbarItemGroup(placement: .keyboard) {
                         Spacer()
@@ -484,7 +509,6 @@ private struct ReimbursementEditor: View {
                     amount = Currency.input(receiptMode ? (expense.reimbursement?.outstanding ?? 0) : (expense.reimbursement?.cents ?? expense.personal), "MYR")
                     initial = snapshot
                 }
-                .onChange(of: amount) { _, _ in acceptRounding = false }
                 .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                     Button("OK") {}
                 } message: { Text(error ?? "") }
@@ -494,24 +518,29 @@ private struct ReimbursementEditor: View {
     private func save() {
         guard !saving, initial != nil else { return }
         do {
-            if receiptMode && rounding > 0 && !acceptRounding { return }
             let receipt = receiptMode ? ReimbursementReceipt(cents: try toCents(amount) - rounding, date: date, roundingCents: rounding > 0 ? rounding : nil) : nil
             let accountID = accountID
             let claim = !receiptMode && enabled ? ReimbursementClaim(recipient: recipient.trimmingCharacters(in: .whitespacesAndNewlines),
                 cents: try toCents(amount), receipts: expense.reimbursement?.receipts ?? []) : nil
+            let percent = IncomeBudgetSettings.autoPercent
             focused = nil; saving = true
             Task { @MainActor in
                 defer { saving = false }
                 do {
                     let expected = expense
-                    try await model.mutate({ ledger in
-                        if let receipt {
-                            guard let accountID else { throw LedgerError.invalid("Choose the receiving account") }
-                            try ledger.recordManualReimbursement(expense: expected, cents: receipt.cents + (receipt.roundingCents ?? 0), date: receipt.date, accountID: accountID, roundingCents: receipt.roundingCents ?? 0)
+                    let outcome: IncomeBudgetOutcome? = try await model.mutate({ (ledger: inout Ledger) throws -> IncomeBudgetOutcome? in
+                        guard let receipt else {
+                            try ledger.setReimbursement(expense: expected, claim: claim)
+                            return nil
                         }
-                        else { try ledger.setReimbursement(expense: expected, claim: claim) }
+                        guard let accountID else { throw LedgerError.invalid("Choose the receiving account") }
+                        let extra = receipt.roundingCents ?? 0
+                        let noticeID = try ledger.recordManualReimbursement(expense: expected, cents: receipt.cents + extra, date: receipt.date, accountID: accountID, roundingCents: extra)
+                        // Money kept above the claim is income, so it can go into a budget like any other.
+                        return extra > 0 ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(noticeID), autoPercent: percent) : nil
                     }, postRecurring: false)
-                    model.showSaved(message: receiptMode ? tr("到账已记录", "Receipt recorded", "Penerimaan direkod") : tr("报销已保存", "Reimbursement saved", "Tuntutan disimpan"))
+                    if let outcome { model.presentIncomeOutcome(outcome) }
+                    else { model.showSaved(message: receiptMode ? tr("到账已记录", "Receipt recorded", "Penerimaan direkod") : tr("报销已保存", "Reimbursement saved", "Tuntutan disimpan")) }
                     dismiss()
                 } catch let failure { self.error = failure.localizedDescription; FeedbackHaptics.error() }
             }

@@ -596,11 +596,17 @@ func budgetAdjustmentSummary(_ adjustments: [BudgetAdjustment]) -> String {
 
 extension TNGNotice {
     /// An incoming payment the person confirmed as income. Anything still under review, and
-    /// repayments, own transfers, top-ups, refunds and settlements, never are.
+    /// repayments, own transfers, top-ups, refunds and settlements, never are. A reimbursement
+    /// is income only for what arrived above its claims.
     var isConfirmedIncome: Bool {
-        kind == "incoming" && (status == "income" || receiptParts != nil) && settlementID == nil && resolution == nil && confirmedIncomeCents > 0
+        kind == "incoming" && (status == "income" || status == "reimbursement" || receiptParts != nil) && settlementID == nil && resolution == nil && confirmedIncomeCents > 0
     }
-    var confirmedIncomeCents: Int { receiptParts != nil ? allocatedIncome : (status == "income" ? cents ?? 0 : 0) }
+    var confirmedIncomeCents: Int {
+        if receiptParts != nil { return allocatedIncome }
+        if status == "income" { return cents ?? 0 }
+        if status == "reimbursement" { return reimbursementRoundingCents ?? 0 }
+        return 0
+    }
     /// Income confirmed before kinds existed was "other income".
     var confirmedIncomeKind: IncomeKind { incomeKind.flatMap(IncomeKind.init(rawValue:)) ?? .other }
 }

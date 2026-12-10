@@ -875,13 +875,48 @@ final class EverydayFlowTests: XCTestCase {
         var first = Expense(merchant: "Advance A", cents: 39900, date: date.addingTimeInterval(-3600))
         first.reimbursement = ReimbursementClaim(recipient: "Dad", cents: 39900)
         ledger.expenses = [first]
-        XCTAssertEqual(ledger.suggestedReimbursements(party: " DAD ", cents: 40000, date: date), [first.id])
-        XCTAssertTrue(ledger.suggestedReimbursements(party: "Other", cents: 39900, date: date).isEmpty)
+        XCTAssertEqual(ledger.suggestedReimbursements(party: " DAD ", cents: 40000), [first.id])
+        XCTAssertTrue(ledger.suggestedReimbursements(party: "Other", cents: 39900).isEmpty)
         var second = first; second.id = UUID().uuidString
         ledger.expenses.append(second)
-        XCTAssertTrue(ledger.suggestedReimbursements(party: "Dad", cents: 39900, date: date).isEmpty)
-        XCTAssertEqual(ledger.suggestedReimbursements(party: "Dad", cents: 79800, date: date), [first.id, second.id])
-        XCTAssertTrue(ledger.suggestedReimbursements(party: "Dad", cents: 39900, date: first.date.addingTimeInterval(-1)).isEmpty)
+        XCTAssertTrue(ledger.suggestedReimbursements(party: "Dad", cents: 39900).isEmpty)
+        XCTAssertEqual(ledger.suggestedReimbursements(party: "Dad", cents: 79800), [first.id, second.id])
+    }
+
+    func testReimbursementCanArriveBeforeTheEntryAndKeepsTheExtraAsIncome() throws {
+        let date = Date().addingTimeInterval(-7200)
+        let account = BankAccount(name: "Bank", openingCents: 0, openingDate: date.addingTimeInterval(-86400))
+        var ledger = Ledger(); ledger.bankAccounts = [account]
+        // The company paid before the entry's date, and paid more than the claim.
+        var entry = Expense(merchant: "Hotel", cents: 30000, date: date.addingTimeInterval(3600))
+        entry.reimbursement = ReimbursementClaim(recipient: "Company", cents: 30000)
+        ledger.expenses = [entry]
+        let notice = TNGNotice(bankAccountID: account.id, body: "Received RM350", title: "", date: date, usesReceivedDate: true, kind: "incoming", status: "pending", cents: 35000, party: "Company")
+        ledger.tngNotices = [notice]
+        XCTAssertEqual(ledger.openReimbursements().map(\.id), [entry.id])
+        XCTAssertEqual(ledger.suggestedReimbursements(party: "Company", cents: 35000), [entry.id])
+        XCTAssertEqual(ledger.reimbursementRounding(cents: 35000, selected: [entry.id]), 5000)
+        try ledger.resolveTNGIncoming(id: notice.id, purpose: "reimbursement", date: date, roundingCents: 5000, reimbursementExpenseIDs: [entry.id])
+        XCTAssertEqual(ledger.expenses[0].reimbursement?.outstanding, 0)
+        XCTAssertEqual(ledger.expenses[0].reimbursement?.receipts.first?.date, date)
+        XCTAssertEqual(ledger.bankBalance(account), 35000)
+        XCTAssertTrue(ledger.tngNotices[0].isConfirmedIncome)
+        XCTAssertEqual(ledger.tngNotices[0].confirmedIncomeCents, 5000)
+        let source = IncomeSourceKey.notice(notice.id)
+        XCTAssertEqual(ledger.incomeSource(source)?.cents, 5000)
+        // Only the extra can go into a budget.
+        let outcome = try XCTUnwrap(ledger.settleNewIncome(source: source, autoPercent: 100))
+        XCTAssertEqual(outcome.cents, 5000)
+        XCTAssertEqual(outcome.automatic, 5000)
+        XCTAssertEqual(ledger.allocatedTotal(for: source), 5000)
+        var restored = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger)).validated()
+        XCTAssertEqual(restored.incomeSource(source)?.cents, 5000)
+        // Undoing the receipt reopens the claim and takes the extra out of the budget.
+        try restored.reopenTNGIncoming(id: notice.id)
+        XCTAssertFalse(restored.tngNotices[0].isConfirmedIncome)
+        XCTAssertTrue(restored.budgetAllocations.isEmpty)
+        XCTAssertEqual(restored.expenses[0].reimbursement?.outstanding, 30000)
+        XCTAssertEqual(restored.bankBalance(account), 0)
     }
 
     func testReimbursementRoundingUsesActualBankReceiptAndCanUndo() throws {
@@ -901,7 +936,9 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.expenses[0].reimbursement?.outstanding, 0)
         XCTAssertEqual(ledger.bankBalance(account), 40000)
         XCTAssertEqual(ledger.tngNotices[0].reimbursementRoundingCents, 100)
-        XCTAssertFalse(ledger.tngNotices[0].isConfirmedIncome)
+        // The extra RM1 is kept as income; the claim itself never is.
+        XCTAssertTrue(ledger.tngNotices[0].isConfirmedIncome)
+        XCTAssertEqual(ledger.tngNotices[0].confirmedIncomeCents, 100)
         var restored = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger))
         XCTAssertEqual(restored.tngNotices[0].reimbursementRoundingCents, 100)
         try restored.reopenTNGIncoming(id: notice.id)

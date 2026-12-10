@@ -140,7 +140,7 @@ private struct ReceiptPartFields: View {
             } else if draft.purpose == "reimbursement" {
                 Picker(tr("报销账目", "Claim", "Tuntutan"), selection: $draft.expenseID) {
                     Text(tr("请选择", "Select", "Pilih")).tag("")
-                    ForEach(model.ledger.expenses.filter { ($0.reimbursement?.outstanding ?? 0) > 0 && $0.date <= date }) { entry in
+                    ForEach(model.ledger.openReimbursements()) { entry in
                         Text(entry.displayName + " · " + money(entry.reimbursement?.outstanding ?? 0)).tag(entry.id)
                     }
                 }

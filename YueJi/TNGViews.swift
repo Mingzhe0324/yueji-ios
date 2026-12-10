@@ -514,7 +514,8 @@ struct TNGIncomingView: View {
     private var friends: [FriendBalance] { model.friends.filter { !model.ledger.incomingRepaymentItems(friend: $0.id, date: date, includeRefunded: true).isEmpty } }
     @State private var reimbursementExpenseIDs = Set<String>()
     @State private var reimbursementPreview: [ReimbursementAllocation] = []
-    @State private var reimbursementRounding = 0
+    /// What arrived above the chosen claims; it is kept as extra income.
+    private var reimbursementRounding: Int { model.ledger.reimbursementRounding(cents: notice?.cents ?? 0, selected: reimbursementExpenseIDs) }
     /// What undoing the confirmation takes out of budgets, said before the person confirms.
     private var reopenBudgetChange: [BudgetAdjustment] { model.ledger.allocationRemovals(source: IncomeSourceKey.notice(id)) }
     var body: some View {
@@ -530,7 +531,7 @@ struct TNGIncomingView: View {
                     if let party = n.party, !party.isEmpty { Text(tr("来自：", "From: ", "Daripada: ") + party).fixedSize(horizontal: false, vertical: true) }
                     if let recipient = n.recipient, !recipient.isEmpty { Text(tr("收款人：", "Recipient: ", "Penerima: ") + recipient).fixedSize(horizontal: false, vertical: true) }
                     TNGStatusFeedback(notice: n)
-                    if n.isConfirmedIncome { LabeledContent(tr("收入类型", "Income type", "Jenis pendapatan"), value: n.confirmedIncomeKind.label) }
+                    if n.isConfirmedIncome && n.status != "reimbursement" { LabeledContent(tr("收入类型", "Income type", "Jenis pendapatan"), value: n.confirmedIncomeKind.label) }
                 }
                 if n.isConfirmedIncome {
                     IncomeBudgetSection(source: IncomeSourceKey.notice(n.id), request: $allocationRequest, removing: $removingAllocation)
@@ -565,7 +566,7 @@ struct TNGIncomingView: View {
                             }
                         }
                         if let rounding = n.reimbursementRoundingCents {
-                            LabeledContent(tr("尾差", "Rounding", "Pembundaran"), value: money(rounding))
+                            LabeledContent(tr("额外收入", "Extra income", "Pendapatan tambahan"), value: money(rounding))
                         }
                     }
                 }
@@ -591,7 +592,6 @@ struct TNGIncomingView: View {
             .modifier(OwnTransferPresentation(route: $ownTransferRoute))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
-            .onChange(of: reimbursementExpenseIDs) { _, _ in reimbursementRounding = 0 }
             .onAppear { if !initialized, let n = notice { initialized = true; date = n.date; purpose = initialPurpose } }
             .onChange(of: friend) { _, _ in selectedDebts.removeAll(); acceptRounding = false }
             .onChange(of: selectedDebts) { _, _ in acceptRounding = false }
@@ -599,7 +599,7 @@ struct TNGIncomingView: View {
                 selectedDebts.formIntersection(Set(repaymentItems.map { $0.expense.id }))
                 acceptRounding = false
             }
-            .onChange(of: date) { _, _ in acceptRounding = false; reimbursementRounding = 0 }
+            .onChange(of: date) { _, _ in acceptRounding = false }
             .sheet(isPresented: $reviewingRepayment) {
                 NavigationStack {
                     Form {
@@ -633,8 +633,7 @@ struct TNGIncomingView: View {
             .confirmationDialog(tr("确认此收款用途？", "Confirm this purpose?", "Sahkan tujuan ini?"), isPresented: $confirm, titleVisibility: .visible) {
                 Button(tr("确认保存", "Confirm and save", "Sahkan dan simpan")) { save() }
             } message: {
-                Text(purpose == "reimbursement"
-                     ? tr("更新所选账目的报销进度，不计收入。", "Update selected claims without adding income.", "Kemas kini tuntutan dipilih tanpa pendapatan.")
+                Text(purpose == "reimbursement" ? reimbursementConfirmMessage(extra: reimbursementRounding)
                      : tr("按所选用途记录这笔收款。", "Record this receipt with the selected purpose.", "Rekod penerimaan mengikut tujuan dipilih."))
             }
             .confirmationDialog(tr("撤销此收款的关联并重新核对？", "Undo this receipt's links and review again?", "Batalkan pautan penerimaan ini dan semak semula?"), isPresented: $reopen, titleVisibility: .visible) {
@@ -667,7 +666,7 @@ struct TNGIncomingView: View {
                 Text(tr("忽略", "Ignore", "Abaikan")).tag("ignored")
             }
             if purpose == "reimbursement" {
-                ReimbursementMatchFields(party: notice?.party ?? "", cents: notice?.cents ?? 0, date: date, selected: $reimbursementExpenseIDs, rounding: $reimbursementRounding)
+                ReimbursementMatchFields(party: notice?.party ?? "", cents: notice?.cents ?? 0, selected: $reimbursementExpenseIDs)
             }
             if purpose == "repayment" {
                 Picker(tr("对象", "Person", "Individu"), selection: $friend) {
@@ -776,8 +775,9 @@ struct TNGIncomingView: View {
             }
             try ledger.resolveTNGIncoming(id: id, purpose: purpose, friend: friend, date: date, distinctConfirmed: distinct, selectedExpenseIDs: purpose == "repayment" ? selectedDebts : nil,
                                           incomeKind: purpose == "income" ? incomeKind : nil, roundingCents: purpose == "repayment" ? previewRounding : (purpose == "reimbursement" ? reimbursementRounding : 0), reimbursementExpenseIDs: purpose == "reimbursement" ? reimbursementExpenseIDs : nil)
-            // Confirmed income can go into a budget: same write, same rules, prompt afterwards.
-            return purpose == "income" ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
+            // Confirmed income, and money kept above a reimbursement, can go into a budget: same write, same rules, prompt afterwards.
+            let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
+            return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
         }, completion: { outcome in
             reviewingRepayment = false
             if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")) }
@@ -857,7 +857,8 @@ struct FinancialNoticeReviewView: View {
     @State private var relatedID = ""
     @State private var reimbursementExpenseIDs = Set<String>()
     @State private var reimbursementPreview: [ReimbursementAllocation] = []
-    @State private var reimbursementRounding = 0
+    /// What arrived above the chosen claims; it is kept as extra income.
+    private var reimbursementRounding: Int { model.ledger.reimbursementRounding(cents: (try? toCents(amount)) ?? 0, selected: reimbursementExpenseIDs) }
     @State private var distinct = false
     @State private var initialized = false
     @State private var confirm = false
@@ -928,7 +929,7 @@ struct FinancialNoticeReviewView: View {
                 }
                 if purpose == "reimbursement" {
                     Section {
-                        ReimbursementMatchFields(party: party, cents: (try? toCents(amount)) ?? 0, date: date, selected: $reimbursementExpenseIDs, rounding: $reimbursementRounding)
+                        ReimbursementMatchFields(party: party, cents: (try? toCents(amount)) ?? 0, selected: $reimbursementExpenseIDs)
                     }
                 }
                 if purpose == "refund" || purpose == "duplicate" {
@@ -989,7 +990,6 @@ struct FinancialNoticeReviewView: View {
                 NoticeExpenseEditor(notice: notice) { dismiss() }
                     .environmentObject(model)
             }
-            .onChange(of: reimbursementExpenseIDs) { _, _ in reimbursementRounding = 0 }
             .onAppear {
                 guard !initialized, let n = notice else { return }; initialized = true
                 party = n.party ?? ""; amount = n.cents.map { Currency.input($0, "MYR") } ?? ""; date = min(n.date, Date())
@@ -1003,8 +1003,6 @@ struct FinancialNoticeReviewView: View {
                 if n.possibleDuplicate { purpose = "duplicate" }
                 if !initialPurpose.isEmpty { purpose = initialPurpose }
             }
-            .onChange(of: amount) { _, _ in reimbursementRounding = 0 }
-            .onChange(of: date) { _, _ in reimbursementRounding = 0 }
             .onChange(of: purpose) { _, next in relatedID = next == "refund" ? notice?.expectedRefundExpenseID ?? "" : "" }
             .confirmationDialog(tr("确认按所选用途处理？", "Process with the selected purpose?", "Proses mengikut tujuan yang dipilih?"), isPresented: $confirm, titleVisibility: .visible) {
                 Button(tr("确认", "Confirm", "Sahkan")) {
@@ -1024,7 +1022,8 @@ struct FinancialNoticeReviewView: View {
                             try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, distinctConfirmed: distinct, reimbursementExpenseIDs: reimbursementExpenseIDs, reimbursementRoundingCents: reimbursementRounding)
                         }
                         else { try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, category: category, remember: remember, relatedID: relatedID.isEmpty ? nil : relatedID, items: purpose == "expense" ? try drafts.map { try $0.savedItem() } : [], incomeKind: purpose == "income" ? incomeKind : nil, distinctConfirmed: distinct) }
-                        return purpose == "income" ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
+                        let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
+                        return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
                     }, completion: { outcome in
                         if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved() }
                         dismiss()
