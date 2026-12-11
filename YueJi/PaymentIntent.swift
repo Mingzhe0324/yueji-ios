@@ -212,19 +212,18 @@ enum YueJiAI {
         #endif
         return false
     }
-    /// Judges up to ten payments against Malaysian tax reliefs on the device. Returns one relief id, or "" for none, per payment.
+    /// Judges up to ten payments against Malaysian tax reliefs on the device. Returns one relief id, "" for none, or nil for a
+    /// payment the model left out, per payment.
     /// Only shop names, descriptions, notes and item names are given to the model; it runs locally and nothing is uploaded.
-    static func taxReliefs(_ payments: [String], reliefs: [String]) async throws -> [String] {
+    static func taxReliefs(_ payments: [String], reliefs: [String]) async throws -> [String?] {
         guard !payments.isEmpty, payments.count <= 10, payments.allSatisfy({ $0.count <= 400 }), !reliefs.isEmpty else { throw CloudFailure.invalidResponse }
         #if canImport(FoundationModels)
         if #available(iOS 26.0, *) {
             let input = payments.enumerated().map { String($0.offset + 1) + ". " + $0.element }.joined(separator: "\n")
             let value: AppleTaxReliefOutput = try await AppleAIEngine.shared.generate(instructions: TaxRelief.aiInstructions(reliefs), input: input)
-            var result = Array(repeating: "", count: payments.count)
-            for answer in value.answers where answer.number >= 1 && answer.number <= payments.count && reliefs.contains(answer.relief) {
-                result[answer.number - 1] = answer.relief
-            }
-            return result
+            var pairs: [TaxReliefAIAnswer] = []
+            for answer in value.answers { pairs.append(TaxReliefAIAnswer(number: answer.number, relief: answer.relief)) }
+            return TaxRelief.readAIAnswers(pairs, count: payments.count, reliefs: reliefs)
         }
         #endif
         throw unavailable

@@ -601,46 +601,75 @@ struct TaxReliefView: View {
 /// Reads every payment the rules can't place with Apple's on-device model, a few at a time. Answers are kept per wording
 /// on this iPhone, so each payment is only asked about once; nothing is uploaded.
 @MainActor final class TaxReliefScan: ObservableObject {
+    /// Asks the model about a batch of payments with the relief ids on offer. Each answer is a relief id, "" for none,
+    /// or nil for a payment it left out.
+    typealias Ask = ([String], [String]) async throws -> [String?]
     static let shared = TaxReliefScan()
+    static let batchSize = 8
     private static let key = "taxRelief.aiVerdicts.v1"
+    private let defaults: UserDefaults
+    private let ask: Ask
     /// `TaxRelief.fingerprint` → relief id, or "" for none.
-    @Published private(set) var verdicts: [String: String] = UserDefaults.standard.dictionary(forKey: TaxReliefScan.key) as? [String: String] ?? [:]
+    @Published private(set) var verdicts: [String: String]
     @Published private(set) var running = false
     @Published private(set) var checked = 0
     @Published private(set) var total = 0
     @Published private(set) var message: String?
     private var task: Task<Void, Never>?
+    /// Changes with every start and stop, so a check that was stopped cannot reset the state of the next one.
+    private var generation = 0
+
+    init(defaults: UserDefaults = .standard, ask: @escaping Ask = { try await YueJiAI.taxReliefs($0, reliefs: $1) }) {
+        self.defaults = defaults
+        self.ask = ask
+        verdicts = defaults.dictionary(forKey: TaxReliefScan.key) as? [String: String] ?? [:]
+    }
 
     func start(ledger: Ledger, year: Int, dismissed: Set<String>, quiet: Bool = false) {
         guard !running else { return }
         let candidates = ledger.taxReliefAICandidates(year: year, dismissed: dismissed, answered: Set(verdicts.keys))
-        guard !candidates.isEmpty else { return }
         let reliefs = TaxRelief.categories.map(\.id).filter { TaxRelief.aiGuide[$0] != nil && ledger.taxReliefLimit($0, year: year) != nil }
-        running = true; checked = 0; total = candidates.count; message = nil
-        task = Task { [weak self] in
-            var index = 0
-            while index < candidates.count, !Task.isCancelled {
-                let batch = Array(candidates[index..<min(index + 8, candidates.count)])
-                do {
-                    let answers = try await YueJiAI.taxReliefs(batch.map(\.prompt), reliefs: reliefs)
-                    guard let self, !Task.isCancelled else { return }
-                    if self.verdicts.count > 5000 { self.verdicts.removeAll() }
-                    for (candidate, answer) in zip(batch, answers) { self.verdicts[candidate.fingerprint] = answer }
-                    UserDefaults.standard.set(self.verdicts, forKey: TaxReliefScan.key)
-                } catch {
-                    if !quiet { self?.message = error.localizedDescription }
-                    break
-                }
-                index += batch.count
-                self?.checked = index
-            }
-            self?.running = false
-            self?.task = nil
-        }
+        start(candidates, reliefs: reliefs, quiet: quiet)
     }
+    func start(_ candidates: [TaxReliefAICandidate], reliefs: [String], quiet: Bool) {
+        guard !running, !candidates.isEmpty, !reliefs.isEmpty else { return }
+        running = true; checked = 0; total = candidates.count; message = nil
+        generation += 1
+        let current = generation
+        task = Task { [weak self] in await self?.run(candidates, reliefs: reliefs, quiet: quiet, generation: current) }
+    }
+    /// Waits until the check in progress ends.
+    func finished() async { await task?.value }
     func cancel() {
+        generation += 1
         task?.cancel(); task = nil
         running = false
+    }
+
+    private func run(_ candidates: [TaxReliefAICandidate], reliefs: [String], quiet: Bool, generation current: Int) async {
+        var index = 0
+        while index < candidates.count, !Task.isCancelled {
+            let batch = Array(candidates[index..<min(index + Self.batchSize, candidates.count)])
+            do {
+                let answers = try await ask(batch.map(\.prompt), reliefs)
+                guard !Task.isCancelled, generation == current else { return }
+                if verdicts.count > 5000 { verdicts.removeAll() }
+                // A payment the model left out stays unanswered, so the next check asks about it again.
+                for (candidate, answer) in zip(batch, answers) {
+                    if let answer { verdicts[candidate.fingerprint] = answer }
+                }
+                defaults.set(verdicts, forKey: TaxReliefScan.key)
+            } catch {
+                guard !Task.isCancelled, generation == current else { return }
+                if !quiet { message = error.localizedDescription }
+                break
+            }
+            index += batch.count
+            checked = index
+        }
+        guard generation == current else { return }
+        running = false
+        task = nil
     }
 }
 

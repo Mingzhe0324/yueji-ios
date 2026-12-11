@@ -17,32 +17,44 @@ struct ParkingDetection {
     private var stop: CLLocation?
     private var returnedAt: Date?
     private var departure: Date?
+    /// When the motion history saw the drive away begin, if the phone left the car's area in a vehicle with GPS off.
+    private var drivingSince: Date?
 
     /// The phone came back into the area around the parked car while GPS was off. The fixes that follow decide the rest.
     mutating func cameBack(at time: Date) {
         guard parkedAt != nil else { return }
-        last = nil; returnedAt = time; departure = nil
+        last = nil; returnedAt = time; departure = nil; drivingSince = nil
+    }
+    /// The phone left the area around the parked car in a vehicle while GPS was off, as when the car stayed overnight
+    /// near home. The fixes that follow must still show the drive; the departure is then dated from `start`, when the
+    /// motion history first saw the phone driving.
+    mutating func leftInCar(at time: Date, drivingSince start: Date) {
+        guard parkedAt != nil else { return }
+        last = nil; returnedAt = time; departure = nil; drivingSince = start
     }
     mutating func sample(_ location: CLLocation, motion: Motion, now: Date) -> Event? {
         let time = location.timestamp
         guard ExpensePlace.usableAutomaticFix(accuracy: location.horizontalAccuracy, capturedAt: time, now: now),
               location.speed >= 0, CLLocationCoordinate2DIsValid(location.coordinate) else {
-            departure = nil; driveStart = nil; lastDrive = nil; stop = nil; returnedAt = nil; return nil
+            // A rough or old fix proves nothing, but it does not undo a return to the car either: the first fixes after
+            // GPS starts are often cached or coarse.
+            departure = nil; driveStart = nil; lastDrive = nil; stop = nil; return nil
         }
         if let last, time <= last { return nil }
         if let last, time.timeIntervalSince(last) > 90 {
-            driveStart = nil; lastDrive = nil; stop = nil; returnedAt = nil; departure = nil
+            driveStart = nil; lastDrive = nil; stop = nil; returnedAt = nil; departure = nil; drivingSince = nil
         }
         last = time
         if let parkedAt {
             let distance = location.distance(from: parkedAt)
-            if distance <= 80 { returnedAt = time }
+            if distance <= 80 { returnedAt = time; drivingSince = nil }
             guard let returnedAt, time.timeIntervalSince(returnedAt) <= 300,
                   motion == .driving, location.speed >= 4.5 else { departure = nil; return nil }
             if departure == nil { departure = time }
             if let departure, time.timeIntervalSince(departure) >= 30, distance >= 150 {
+                let start = min(departure, drivingSince ?? departure)
                 self = ParkingDetection()
-                return .departed(departure)
+                return .departed(start)
             }
             return nil
         }
@@ -66,8 +78,92 @@ struct ParkingDetection {
     }
 }
 
-/// Low-power detection. GPS is off most of the time: a significant move (cell and Wi-Fi changes) or walking back into
-/// the area around a parked car wakes the app, and GPS then runs only for a window while driving or returning to the car.
+/// When GPS runs in low-power detection. It is off until a drive or a return to the car opens a window, and every fix at
+/// driving speed keeps the window open for another ten minutes, so GPS lasts a whole drive however long it is.
+struct ParkingGPSWindow {
+    /// Ten minutes matches the detector, which only accepts a stop within ten minutes of driving.
+    static let length: TimeInterval = 600
+    static let drivingSpeed: CLLocationSpeed = 4.5
+    private(set) var on = false
+    private(set) var until = Date.distantPast
+    /// Opens or lengthens the window. True when GPS must be switched on now.
+    mutating func open(until end: Date) -> Bool {
+        until = max(until, end)
+        guard !on else { return false }
+        on = true
+        return true
+    }
+    /// True when GPS must be switched off now.
+    mutating func close() -> Bool {
+        until = .distantPast
+        guard on else { return false }
+        on = false
+        return true
+    }
+    /// A fix at driving speed keeps an open window going from the moment of that fix.
+    mutating func saw(speed: CLLocationSpeed, at time: Date) {
+        guard on, speed >= Self.drivingSpeed else { return }
+        until = max(until, time.addingTimeInterval(Self.length))
+    }
+    func runOut(now: Date) -> Bool { on && now >= until }
+}
+
+/// One motion-history record, reduced to what parking needs, so the rules can be tested without the motion chip.
+struct ParkingMotionSample: Equatable {
+    var start: Date
+    var automotive = false
+    var walking = false
+    var stationary = false
+    var confident = true
+    init(start: Date, automotive: Bool = false, walking: Bool = false, stationary: Bool = false, confident: Bool = true) {
+        self.start = start; self.automotive = automotive; self.walking = walking; self.stationary = stationary; self.confident = confident
+    }
+    init(_ event: CMMotionActivity) {
+        self.init(start: event.startDate, automotive: event.automotive, walking: event.walking,
+                  stationary: event.stationary, confident: event.confidence != .low)
+    }
+    var motion: ParkingDetection.Motion {
+        guard confident else { return .unknown }
+        if automotive && !walking { return .driving }
+        if walking && !automotive { return .walking }
+        return stationary ? .stationary : .unknown
+    }
+}
+
+/// What the motion history says when iOS wakes the app with GPS off.
+enum ParkingMotionHistory {
+    /// A significant move: GPS is worth starting only if the phone was in a vehicle in the last five minutes.
+    static let recentDrive: TimeInterval = 300
+    /// Leaving the parked car's area: how far back to look for the drive away.
+    static let leaving: TimeInterval = 900
+    static func droveRecently(_ samples: [ParkingMotionSample]) -> Bool {
+        samples.contains { $0.confident && $0.automotive }
+    }
+    static func latest(_ samples: [ParkingMotionSample]) -> ParkingDetection.Motion {
+        samples.filter(\.confident).max { $0.start < $1.start }?.motion ?? .unknown
+    }
+    /// The phone left the area around the parked car. Returns when the drive away began if the phone moved in a vehicle
+    /// after parking and is not walking now; nil when the person walked away, even if they drove in a few minutes earlier.
+    static func droveAway(_ samples: [ParkingMotionSample], parkedAt: Date) -> Date? {
+        let settled = parkedAt.addingTimeInterval(120)
+        let confident = samples.filter(\.confident).sorted { $0.start < $1.start }
+        guard let now = confident.last, now.motion != .walking else { return nil }
+        return confident.first { $0.start >= settled && $0.automotive && !$0.stationary }?.start
+    }
+}
+
+extension ParkingSession {
+    /// The parked car's position when it is precise enough (50 m) for automatic detection. Timers placed by hand, or
+    /// with a rough position, are ended by hand.
+    var reliablePin: CLLocation? {
+        guard let place, let lat = place.latitude, let lon = place.longitude, place.valid, (place.accuracyMeters ?? 1000) <= 50 else { return nil }
+        return CLLocation(latitude: lat, longitude: lon)
+    }
+}
+
+/// Low-power detection. GPS is off most of the time: a significant move (cell and Wi-Fi changes), walking back into
+/// the area around a parked car, or leaving it in a vehicle wakes the app, and GPS then runs only for a window while
+/// driving or returning to the car.
 @MainActor
 final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLocationManagerDelegate {
     static let shared = AutomaticParking()
@@ -81,14 +177,12 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
     private var sessionID: String?
     private var running = false
     /// Whether GPS is on, and until when. A drive or a return to the car moves the end later.
-    private var tracking = false
-    private var trackUntil = Date.distantPast
+    private var gps = ParkingGPSWindow()
     private var watchdog: Task<Void, Never>?
     private var sessionsWatch: AnyCancellable?
     private static let lastScopeKey = "parking.auto.lastScope"
     private static let carRegion = "parking.auto.car"
-    /// Ten minutes matches the detector, which only accepts a stop within ten minutes of driving.
-    private static let window: TimeInterval = 600
+    private static let window = ParkingGPSWindow.length
     private var key: String { "parking.auto." + (store?.scope ?? "") }
 
     override init() {
@@ -146,7 +240,7 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
             : tr("目前只在打开月记时识别。要在后台识别，请把定位权限改为“始终”。", "Detection only runs while YueJi is open. Set location access to Always to detect in the background.", "Pengesanan hanya berjalan semasa YueJi dibuka. Tetapkan akses lokasi kepada Sentiasa untuk mengesan di latar.")
         if background {
             // Coming from While Using, GPS may still be on with no end; Always switches to low-power watching.
-            if trackUntil == .distantFuture { stopTracking() }
+            if gps.until == .distantFuture { stopTracking() }
             location.startMonitoringSignificantLocationChanges()
         } else {
             // While Using: the app is open, so GPS can simply run until it goes to the background.
@@ -160,65 +254,60 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         guard !running else { return }
         running = true
         activity.startActivityUpdates(to: .main) { [weak self] event in
-            let value = AutomaticParking.motion(of: event)
+            let value = event.map { ParkingMotionSample($0).motion } ?? .unknown
             Task { @MainActor [weak self] in self?.observe(value) }
         }
-    }
-    nonisolated private static func motion(of event: CMMotionActivity?) -> ParkingDetection.Motion {
-        guard let event, event.confidence != .low else { return .unknown }
-        if event.automotive && !event.walking { return .driving }
-        if event.walking && !event.automotive { return .walking }
-        return event.stationary ? .stationary : .unknown
     }
     private func observe(_ value: ParkingDetection.Motion) {
         motion = value
         if value == .driving { startTracking(until: Date().addingTimeInterval(Self.window)) }
     }
     private func startTracking(until end: Date) {
-        trackUntil = max(trackUntil, end)
-        guard !tracking else { return }
-        tracking = true
+        guard gps.open(until: end) else { return }
         location.startUpdatingLocation()
         watchdog?.cancel()
         watchdog = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(30))
                 guard let self, !Task.isCancelled else { return }
-                if Date() >= self.trackUntil { self.stopTracking(); return }
+                if self.gps.runOut(now: Date()) { self.stopTracking(); return }
             }
         }
     }
     private func stopTracking() {
         watchdog?.cancel(); watchdog = nil
-        trackUntil = .distantPast
-        guard tracking else { return }
-        tracking = false
+        guard gps.close() else { return }
         location.stopUpdatingLocation()
     }
     /// A significant move woke the app with GPS off: it starts only if the phone was in a car in the last five minutes.
     private func checkRecentDrive() {
         let now = Date()
-        activity.queryActivityStarting(from: now.addingTimeInterval(-300), to: now, to: .main) { [weak self] events, _ in
-            let latest = (events ?? []).last { $0.confidence != .low }
-            let drove = (events ?? []).contains { $0.automotive && $0.confidence != .low }
-            let value = AutomaticParking.motion(of: latest)
+        activity.queryActivityStarting(from: now.addingTimeInterval(-ParkingMotionHistory.recentDrive), to: now, to: .main) { [weak self] events, _ in
+            let samples = (events ?? []).map { ParkingMotionSample($0) }
             Task { @MainActor [weak self] in
-                guard let self, drove else { return }
-                self.motion = value
+                guard let self, ParkingMotionHistory.droveRecently(samples) else { return }
+                self.motion = ParkingMotionHistory.latest(samples)
                 self.startTracking(until: Date().addingTimeInterval(Self.window))
             }
         }
     }
-    /// Watches a circle around the parked car, so walking back to it turns GPS on in time to see the car leave.
+    /// Watches a circle around the parked car, so walking back to it, or driving off in it, turns GPS on in time to see
+    /// the car leave. The same circle is left alone: registering it again would make iOS forget the phone is inside.
     private func watchCar() {
+        let current = location.monitoredRegions.first { $0.identifier == Self.carRegion } as? CLCircularRegion
+        var wanted: CLCircularRegion?
+        if enabled, location.authorizationStatus == .authorizedAlways, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
+           let pin = store?.sessions.first(where: { $0.endedAt == nil })?.reliablePin {
+            wanted = CLCircularRegion(center: pin.coordinate, radius: 150, identifier: Self.carRegion)
+        }
+        if let current, let wanted, current.radius == wanted.radius,
+           CLLocation(latitude: current.center.latitude, longitude: current.center.longitude)
+               .distance(from: CLLocation(latitude: wanted.center.latitude, longitude: wanted.center.longitude)) < 1 { return }
         for region in location.monitoredRegions where region.identifier == Self.carRegion { location.stopMonitoring(for: region) }
-        guard enabled, location.authorizationStatus == .authorizedAlways, CLLocationManager.isMonitoringAvailable(for: CLCircularRegion.self),
-              let place = store?.sessions.first(where: { $0.endedAt == nil })?.place,
-              let lat = place.latitude, let lon = place.longitude, place.valid, (place.accuracyMeters ?? 1000) <= 50 else { return }
-        let region = CLCircularRegion(center: CLLocationCoordinate2D(latitude: lat, longitude: lon), radius: 150, identifier: Self.carRegion)
-        region.notifyOnEntry = true
-        region.notifyOnExit = true
-        location.startMonitoring(for: region)
+        guard let wanted else { return }
+        wanted.notifyOnEntry = true
+        wanted.notifyOnExit = true
+        location.startMonitoring(for: wanted)
     }
     private func stopMonitoring() {
         stopTracking()
@@ -239,10 +328,7 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         let active = store?.sessions.first { $0.endedAt == nil }
         if active?.id != sessionID {
             detector = ParkingDetection(); sessionID = active?.id
-            if let place = active?.place, let lat = place.latitude, let lon = place.longitude,
-               place.valid, (place.accuracyMeters ?? 1000) <= 50 {
-                detector.parkedAt = CLLocation(latitude: lat, longitude: lon)
-            }
+            detector.parkedAt = active?.reliablePin
         }
         return active
     }
@@ -256,15 +342,30 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         detector.cameBack(at: Date())
         startTracking(until: Date().addingTimeInterval(Self.window))
     }
+    /// iOS reports leaving only after being inside, so the phone was at the car. Walking away needs nothing; driving away
+    /// with GPS off (a car parked overnight near home) is the departure the fixes then confirm.
     func locationManager(_ manager: CLLocationManager, didExitRegion region: CLRegion) {
-        guard region.identifier == Self.carRegion, enabled, !tracking else { return }
-        checkRecentDrive()
+        guard region.identifier == Self.carRegion, enabled, let store, accountMatches(store), let active = syncDetector(),
+              detector.parkedAt != nil else { return }
+        let exit = Date(), parkedAt = active.startedAt, id = active.id
+        activity.queryActivityStarting(from: exit.addingTimeInterval(-ParkingMotionHistory.leaving), to: exit, to: .main) { [weak self] events, _ in
+            let samples = (events ?? []).map { ParkingMotionSample($0) }
+            Task { @MainActor [weak self] in
+                guard let self, let start = ParkingMotionHistory.droveAway(samples, parkedAt: parkedAt),
+                      self.syncDetector()?.id == id, self.detector.parkedAt != nil else { return }
+                self.motion = ParkingMotionHistory.latest(samples)
+                self.detector.leftInCar(at: exit, drivingSince: start)
+                self.startTracking(until: Date().addingTimeInterval(Self.window))
+            }
+        }
     }
     func locationManager(_ manager: CLLocationManager, monitoringDidFailFor region: CLRegion?, withError error: Error) {}
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard enabled, let store, accountMatches(store), let fix = locations.last else { return }
         // With GPS off this is a significant-change wake.
-        guard tracking else { checkRecentDrive(); return }
+        guard gps.on else { checkRecentDrive(); return }
+        // Still on the road: GPS stays on for the whole drive, not just the first ten minutes.
+        gps.saw(speed: fix.speed, at: fix.timestamp)
         let active = syncDetector()
         // An existing session without a reliable pin must be finished manually.
         if active != nil && detector.parkedAt == nil { return }

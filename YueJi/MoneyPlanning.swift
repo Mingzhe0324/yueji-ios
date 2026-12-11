@@ -250,7 +250,7 @@ enum TaxRelief {
         case "medical": return tr("本人、配偶或子女的严重疾病、生育治疗等医疗费；一般门诊通常不可申报。", "Serious illness, fertility treatment and similar costs for you, your spouse or child. Ordinary clinic visits usually don't qualify.", "Penyakit serius, rawatan kesuburan dan seumpamanya untuk anda, pasangan atau anak. Lawatan klinik biasa biasanya tidak layak.")
         case "parentsMedical": return tr("父母或祖父母的医疗、护理与特殊需要费用，须有收据。", "Medical treatment, care and special needs for your parents or grandparents, with receipts.", "Rawatan, penjagaan dan keperluan khas ibu bapa atau datuk nenek, dengan resit.")
         case "educationSelf": return tr("认可机构的指定课程，或任何领域的硕士／博士。", "Recognised courses at approved institutions, or a master's or doctorate in any field.", "Kursus diiktiraf di institusi diluluskan, atau sarjana atau doktor falsafah dalam apa-apa bidang.")
-        case "greenHome": return tr("电动车充电设备与费用、厨余处理机、家用闭路电视等。", "EV charging equipment and fees, food-waste machines, home CCTV and similar.", "Peralatan dan bayaran pengecasan EV, mesin sisa makanan, CCTV rumah dan seumpamanya.")
+        case "greenHome": return tr("自用电动车充电设备的安装、购买、租用或充电订阅；家用厨余堆肥机（每三年可申报一次）。", "Installing, buying or renting an EV charger for your own car, or an EV charging subscription; a household food-waste compost machine (once every three years).", "Pemasangan, pembelian atau sewaan pengecas EV untuk kereta sendiri, atau langganan pengecasan EV; mesin kompos sisa makanan isi rumah (sekali setiap tiga tahun).")
         case "tourism": return tr("博物馆、主题公园、动物园、国家公园及文化活动门票。", "Entrance to museums, theme parks, zoos, national parks and cultural programmes.", "Masuk ke muzium, taman tema, zoo, taman negara dan program kebudayaan.")
         default: return ""
         }
@@ -483,6 +483,17 @@ extension TaxRelief {
         let kinds = Set(entry.allocatedCategories.map(\.category))
         return !skipped.contains(guessCategory(place.joined(separator: " "))) && !kinds.isSubset(of: skipped)
     }
+    /// Reads the model's numbered answers for `count` payments. A payment it left out is nil, so it is asked about again
+    /// later instead of being remembered as having no relief. An answer naming no offered relief counts as none, and only
+    /// the first answer for a number counts.
+    static func readAIAnswers(_ answers: [TaxReliefAIAnswer], count: Int, reliefs: [String]) -> [String?] {
+        var result: [String?] = Array(repeating: nil, count: count)
+        for answer in answers where answer.number >= 1 && answer.number <= count && result[answer.number - 1] == nil {
+            let relief = answer.relief.trimmingCharacters(in: .whitespacesAndNewlines)
+            result[answer.number - 1] = reliefs.contains(relief) ? relief : ""
+        }
+        return result
+    }
     /// The fixed rules still apply to an AI answer: no food, transport only as EV charging, nothing a relief excludes.
     static func permits(_ entry: Expense, category id: String) -> Bool {
         guard let category = TaxRelief.category(id) else { return false }
@@ -500,6 +511,12 @@ extension TaxRelief {
 struct TaxReliefAICandidate: Equatable {
     let fingerprint: String
     let prompt: String
+}
+
+/// One numbered answer from the on-device model: the payment's number in the batch and the relief id it named.
+struct TaxReliefAIAnswer: Equatable {
+    let number: Int
+    let relief: String
 }
 
 extension Ledger {

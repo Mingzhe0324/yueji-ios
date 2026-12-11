@@ -83,6 +83,98 @@ final class EverydayFlowTests: XCTestCase {
         }
         XCTAssertEqual(time, first.timestamp)
     }
+    func testDrivingOffFromAnOvernightSpotWithGPSOffEndsTheTimer() {
+        // Parked near home in the evening; the phone never left the area around the car, so iOS never saw it come back.
+        let parked = parkingFix(0)
+        let at = { (seconds: Double) in self.parkingFix(seconds).timestamp }
+        let history = [ParkingMotionSample(start: at(-600), automotive: true),
+                       ParkingMotionSample(start: at(200), walking: true),
+                       ParkingMotionSample(start: at(3_600), stationary: true),
+                       ParkingMotionSample(start: at(40_000), walking: true),
+                       ParkingMotionSample(start: at(40_300), automotive: true, stationary: true),
+                       ParkingMotionSample(start: at(40_400), automotive: true)]
+        // Next morning the phone leaves the area in the car.
+        let exit = at(40_520)
+        XCTAssertEqual(ParkingMotionHistory.droveAway(history.filter { $0.start <= exit }, parkedAt: parked.timestamp), at(40_400),
+                       "Sitting in the parked car is not the drive; moving off is")
+        let fixes = [parkingFix(40_525, metres: 900, speed: 9, accuracy: 120), parkingFix(40_530, metres: 950, speed: 9),
+                     parkingFix(40_560, metres: 1_200, speed: 10)]
+        func run(_ detector: inout ParkingDetection, staleFirst: Bool) -> ParkingDetection.Event? {
+            var event: ParkingDetection.Event?
+            if staleFirst {
+                let cached = parkingFix(40_000, metres: 20)
+                XCTAssertNil(detector.sample(cached, motion: .driving, now: exit))
+            }
+            for fix in fixes where event == nil { event = detector.sample(fix, motion: .driving, now: fix.timestamp) }
+            return event
+        }
+        var before = ParkingDetection(); before.parkedAt = parked
+        XCTAssertNil(run(&before, staleFirst: false), "Without knowing the phone left in the car, the fixes alone prove nothing")
+        var detector = ParkingDetection(); detector.parkedAt = parked
+        detector.leftInCar(at: exit, drivingSince: at(40_400))
+        guard case .departed(let time) = run(&detector, staleFirst: true) else {
+            return XCTFail("A cached and a coarse first fix must not hide the drive away")
+        }
+        XCTAssertEqual(time, at(40_400), "The stay ends when the car started moving, not when GPS caught up")
+        XCTAssertNil(detector.parkedAt)
+    }
+    func testWalkingAwayFromTheCarIsNotADriveAway() {
+        let parked = parkingFix(0).timestamp
+        let at = { (seconds: Double) in self.parkingFix(seconds).timestamp }
+        // Drove in, walked off; the area is left on foot two minutes later.
+        let walkedOff = [ParkingMotionSample(start: at(-900), automotive: true), ParkingMotionSample(start: at(70), walking: true)]
+        XCTAssertNil(ParkingMotionHistory.droveAway(walkedOff, parkedAt: parked), "The drive in is not a drive away")
+        // Walked off, then sat on a bench: still no vehicle since parking.
+        XCTAssertNil(ParkingMotionHistory.droveAway(walkedOff + [ParkingMotionSample(start: at(400), stationary: true)], parkedAt: parked))
+        // A shaky automotive guess counts for nothing.
+        XCTAssertNil(ParkingMotionHistory.droveAway(walkedOff + [ParkingMotionSample(start: at(900), automotive: true, confident: false)], parkedAt: parked))
+        // Walking at the moment of leaving wins over an earlier ride, such as a lift that dropped the person nearby.
+        let lift = [ParkingMotionSample(start: at(600), automotive: true), ParkingMotionSample(start: at(900), walking: true)]
+        XCTAssertNil(ParkingMotionHistory.droveAway(lift, parkedAt: parked))
+        XCTAssertFalse(ParkingMotionHistory.droveRecently(Array(walkedOff.suffix(1))))
+        XCTAssertTrue(ParkingMotionHistory.droveRecently(lift))
+        XCTAssertEqual(ParkingMotionHistory.latest(lift), .walking)
+        XCTAssertEqual(ParkingMotionHistory.latest([]), .unknown)
+        XCTAssertEqual(ParkingMotionSample(start: parked, automotive: true, walking: true).motion, .unknown)
+        XCTAssertEqual(ParkingMotionSample(start: parked, automotive: true, stationary: true).motion, .driving, "Waiting at a light")
+    }
+    func testParkingGPSStaysOnForTheWholeDriveAndThenGoesOff() {
+        let start = parkingFix(0).timestamp
+        var gps = ParkingGPSWindow()
+        XCTAssertFalse(gps.runOut(now: start))
+        XCTAssertTrue(gps.open(until: start.addingTimeInterval(600)), "The first drive switches GPS on")
+        XCTAssertFalse(gps.open(until: start.addingTimeInterval(300)), "Already on; an earlier end does not shorten it")
+        XCTAssertEqual(gps.until, start.addingTimeInterval(600))
+        // Forty minutes of driving: each fast fix pushes the end on.
+        for minute in stride(from: 1, through: 40, by: 1) {
+            let time = start.addingTimeInterval(Double(minute) * 60)
+            gps.saw(speed: 12, at: time)
+            XCTAssertFalse(gps.runOut(now: time), "GPS must not stop during the drive (minute \(minute))")
+        }
+        // Parked and walking: slow fixes do not keep it going.
+        gps.saw(speed: 1, at: start.addingTimeInterval(45 * 60))
+        XCTAssertEqual(gps.until, start.addingTimeInterval(50 * 60))
+        XCTAssertFalse(gps.runOut(now: start.addingTimeInterval(50 * 60 - 1)))
+        XCTAssertTrue(gps.runOut(now: start.addingTimeInterval(50 * 60)))
+        XCTAssertTrue(gps.close())
+        XCTAssertFalse(gps.close(), "Switching off twice does nothing")
+        gps.saw(speed: 20, at: start.addingTimeInterval(55 * 60))
+        XCTAssertFalse(gps.on, "A fix with GPS off does not switch it on")
+        // While Using: GPS runs while the app is open, and fixes never put an end to it.
+        XCTAssertTrue(gps.open(until: .distantFuture))
+        gps.saw(speed: 12, at: start)
+        XCTAssertEqual(gps.until, .distantFuture)
+    }
+    func testOnlyAPreciseParkingPinIsUsedForAutomaticDetection() {
+        var session = ParkingSession()
+        XCTAssertNil(session.reliablePin)
+        session.place = ExpensePlace(name: "Spot", latitude: 3.1, longitude: 101.6, accuracyMeters: 30, capturedAt: Date())
+        XCTAssertEqual(session.reliablePin?.coordinate.latitude, 3.1)
+        session.place?.accuracyMeters = 80
+        XCTAssertNil(session.reliablePin, "A rough fix could put the car on the next street")
+        session.place = ExpensePlace(name: "Map pin", latitude: 3.1, longitude: 101.6)
+        XCTAssertNil(session.reliablePin, "A pin placed by hand has no accuracy, so the timer is ended by hand")
+    }
     @MainActor func testAutomaticParkingPersistenceAndUndoCannotOverwriteAnotherTimer() throws {
         let store = ParkingStore(scope: "test-parking-" + UUID().uuidString)
         var session = ParkingSession(); session.automaticallyDetected = true

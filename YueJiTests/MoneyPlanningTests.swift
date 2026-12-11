@@ -227,6 +227,81 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(ledger.taxReliefPaymentCount(year: 2026), 4)
     }
 
+    func testAIAnswersAreReadByNumberAndLeftOutPaymentsStayOpen() {
+        let answers = [TaxReliefAIAnswer(number: 2, relief: " lifestyle "), TaxReliefAIAnswer(number: 3, relief: "none"),
+                       TaxReliefAIAnswer(number: 4, relief: "holiday"), TaxReliefAIAnswer(number: 9, relief: "lifestyle"),
+                       TaxReliefAIAnswer(number: 0, relief: "lifestyle"), TaxReliefAIAnswer(number: 2, relief: "medical")]
+        let read = TaxRelief.readAIAnswers(answers, count: 4, reliefs: ["lifestyle", "medical"])
+        XCTAssertNil(read[0], "A payment the model left out is not an answer")
+        XCTAssertEqual(read[1], "lifestyle", "The first answer for a number counts")
+        XCTAssertEqual(read[2], "")
+        XCTAssertEqual(read[3], "", "A relief that was not offered counts as none")
+    }
+
+    @MainActor func testTaxReliefScanAsksInBatchesAndKeepsOnlyRealAnswers() async {
+        let suite = "test-tax-scan-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let candidates = (1...10).map { TaxReliefAICandidate(fingerprint: "shop " + String($0), prompt: "shop: Shop " + String($0)) }
+        var batches: [[String]] = []
+        let scan = TaxReliefScan(defaults: defaults) { prompts, reliefs in
+            XCTAssertEqual(reliefs, ["lifestyle"])
+            batches.append(prompts)
+            if batches.count == 2 { throw CloudFailure.invalidResponse }
+            var answers: [String?] = Array(repeating: "", count: prompts.count)
+            answers[0] = "lifestyle"
+            answers[1] = nil
+            return answers
+        }
+        scan.start(candidates, reliefs: ["lifestyle"], quiet: false)
+        XCTAssertTrue(scan.running)
+        await scan.finished()
+        XCTAssertEqual(batches.map(\.count), [TaxReliefScan.batchSize, 2])
+        XCTAssertFalse(scan.running)
+        XCTAssertEqual(scan.checked, TaxReliefScan.batchSize, "The failed batch is not counted as checked")
+        XCTAssertNotNil(scan.message, "A visible check reports the failure")
+        XCTAssertEqual(scan.verdicts["shop 1"], "lifestyle")
+        XCTAssertNil(scan.verdicts["shop 2"], "The payment the model left out is asked about again")
+        XCTAssertEqual(scan.verdicts["shop 3"], "")
+        XCTAssertEqual(scan.verdicts.count, TaxReliefScan.batchSize - 1)
+
+        // Answers survive a relaunch, and the next check asks only about what is still open.
+        var asked: [String] = []
+        let next = TaxReliefScan(defaults: defaults) { prompts, _ in
+            asked += prompts
+            throw CloudFailure.invalidResponse
+        }
+        XCTAssertEqual(next.verdicts, scan.verdicts)
+        let open = candidates.filter { next.verdicts[$0.fingerprint] == nil }
+        XCTAssertEqual(open.map(\.fingerprint), ["shop 2", "shop 9", "shop 10"])
+        next.start(open, reliefs: ["lifestyle"], quiet: true)
+        await next.finished()
+        XCTAssertEqual(asked, ["shop: Shop 2", "shop: Shop 9", "shop: Shop 10"])
+        XCTAssertNil(next.message, "A quiet check started by opening the screen stays silent")
+    }
+
+    @MainActor func testStoppedTaxReliefScanDoesNotTouchTheNextOne() async {
+        let suite = "test-tax-scan-" + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let scan = TaxReliefScan(defaults: defaults) { prompts, _ in
+            // The first check hangs until it is stopped.
+            if prompts == ["shop: First"] { try await Task.sleep(for: .seconds(30)) }
+            return Array(repeating: "lifestyle", count: prompts.count)
+        }
+        let first = [TaxReliefAICandidate(fingerprint: "first", prompt: "shop: First")]
+        let second = [TaxReliefAICandidate(fingerprint: "second", prompt: "shop: Second")]
+        scan.start(first, reliefs: ["lifestyle"], quiet: false)
+        await Task.yield()
+        scan.cancel()
+        XCTAssertFalse(scan.running)
+        scan.start(second, reliefs: ["lifestyle"], quiet: false)
+        await scan.finished()
+        XCTAssertEqual(scan.verdicts, ["second": "lifestyle"], "The stopped check saves nothing")
+        XCTAssertNil(scan.message, "Stopping is not reported as a failure")
+        XCTAssertFalse(scan.running)
+    }
+
     func testTaxEstimateUsesResidentRatesRebateAndSharedLimits() throws {
         XCTAssertEqual(MalaysianTax.tax(chargeable: 5_000_000), 150_000, "RM1,500 on RM50,000")
         XCTAssertEqual(MalaysianTax.tax(chargeable: 10_000_000), 940_000, "RM9,400 on RM100,000")
@@ -950,6 +1025,22 @@ final class MoneyPlanningTests: XCTestCase {
         let selangor = MarketPrices.medians(csv, days: 1, states: [2: "Perak", 3: "Selangor", 4: "Selangor"], state: "Selangor")
         XCTAssertEqual(selangor.quotes[1], MarketQuote(cents: 925, shops: 2))
 
+        // Grade A eggs (item 3) were last checked on 28 November: their price stays, dated, rather than vanishing.
+        let november = """
+        2026-11-27,2,1,8.00
+        2026-11-28,2,3,15.00
+        2026-11-28,3,3,16.00
+        2026-11-30,4,1,8.20
+        """
+        let ended = MarketPrices.medians(november, days: 7)
+        XCTAssertEqual(ended.checked[3], "2026-11-28")
+        XCTAssertEqual(ended.checked[1], "2026-11-30", "The newest check of any shop")
+        let shown = MarketPrices.carryOver(latest.quotes, ended: ended.quotes, checked: ended.checked)
+        XCTAssertEqual(shown[1], latest.quotes[1], "This week's price wins")
+        XCTAssertNil(shown[1]?.carriedFrom)
+        XCTAssertEqual(shown[3], MarketQuote(cents: 1_550, shops: 2, carriedFrom: "2026-11-28"))
+        XCTAssertEqual(shown.count, 3)
+
         XCTAssertEqual(MarketPrices.suggestions(for: "Eggs Grade A 10s", in: items).first?.code, 1556)
         XCTAssertEqual(MarketPrices.suggestions(for: "Chicken whole", in: items).first?.code, 1, "Chicken is ayam, not telur ayam")
         XCTAssertEqual(MarketPrices.suggestions(for: "Beras 10kg", in: items).first?.code, 70)
@@ -1126,6 +1217,25 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(MarketPrices.bestMatch(for: "chicken", in: items)?.code, 300)
         XCTAssertNil(MarketPrices.bestMatch(for: "Detergent", in: items), "No clear match, no guess")
         XCTAssertEqual(NearbyBasketSection.codes(["Eggs", "Milo"], linked: ["Milo": 200], items: items), [100, 200])
+    }
+
+    func testEnglishReceiptWordsFindTheOfficialItemWithoutStretching() {
+        let names = [(364, "SERBUK CILI BABAS"), (350, "SERBUK KARI IKAN BABAS"), (2109, "SABUN SERBUK BREEZE (PELBAGAI JENIS)"),
+                     (1, "RED BULL (BOTOL)"), (2, "SUSU MARIGOLD HL"), (3, "AYAM BERSIH - SUPER"), (4, "KEPAK AYAM (CHICKEN WING)"),
+                     (5, "BAWANG KECIL MERAH IMPORT (CHINA)"), (6, "BAWANG BESAR KUNING/HOLLAND"), (7, "SOS TIRAM MAGGI"), (8, "SOS CILI LIFE")]
+        var items: [MarketItem] = []
+        for (code, name) in names { items.append(MarketItem(code: code, name: name, unit: "1", group: "", category: "")) }
+        func match(_ line: String) -> Int? { MarketPrices.bestMatch(for: line, in: items)?.code }
+        XCTAssertEqual(match("CHICKEN WINGS 1KG"), 4, "Wings are kepak, not a whole chicken")
+        XCTAssertEqual(match("RED ONION 1KG"), 5)
+        XCTAssertEqual(match("BIG ONION"), 6)
+        XCTAssertEqual(match("OYSTER SAUCE"), 7)
+        XCTAssertEqual(match("CURRY POWDER"), 350)
+        XCTAssertEqual(match("WASHING POWDER"), 2109, "Washing powder is soap, never chilli powder")
+        XCTAssertNil(match("BABY POWDER"), "Powder alone is not enough")
+        XCTAssertNil(match("INFANT FORMULA"), "Milk alone is not enough")
+        XCTAssertNil(match("RED APPLE"), "A describing word does not name the item")
+        XCTAssertEqual(match("RED BULL 250ML"), 1, "unless the next word matches too")
     }
 
     func testFestivalThemesFollowEachYearsCalendar() throws {

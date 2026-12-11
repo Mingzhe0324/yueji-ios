@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
-          assert (version,build)==('1.79.1','116'), 'Wrong source version; expected 1.79.1 build 116'
+          assert (version,build)==('1.80.0','117'), 'Wrong source version; expected 1.80.0 build 117'
           # Views live in several files; the check only needs them somewhere in the app.
           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
@@ -94,12 +94,43 @@ jobs:
           log = Path('build-test.log')
           if not log.exists():
               raise SystemExit(0)
-          retried = sorted(set(re.findall(r"Test Case '(-\[[^\]]+\])' failed", log.read_text(errors='replace'))))
+          content = log.read_text(errors='replace')
+          retried = sorted(set(re.findall(r"Test Case '(-\[[^\]]+\])' failed", content)))
+          # Annotations can be read without signing in, unlike the log, so each retried case
+          # carries the line and message of its first failure and what was on screen.
+          root = os.environ.get('GITHUB_WORKSPACE', '') + '/'
+          lines = content.splitlines()
+          def text(value):
+              return value.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
+          landmark = re.compile(r"\b(Window|Sheet|NavigationBar|Alert|Keyboard|TabBar|Toolbar)\b|Grabber|Unsaved draft")
+          details = {}
           for name in retried:
-              print('::warning title=Passed on retry::' + name + ' failed once and passed when run again.')
+              failure, screen, started, inside = '', [], None, False
+              for line in lines:
+                  stripped = line.strip()
+                  if not failure and name in stripped and ' error: ' in stripped:
+                      path, _, rest = stripped.partition(' error: ')
+                      where = path.rstrip(':')
+                      where = where[len(root):] if where.startswith(root) else where.split('/')[-1]
+                      failure = where + ': ' + rest.replace(name + ' : ', '')
+                  if "Test Case '" + name + "' started" in stripped:
+                      started = True
+                  elif started and stripped.startswith('UI failure: app state'):
+                      inside = True
+                      screen.append(stripped)
+                  elif inside:
+                      if stripped.startswith("Test Case '"):
+                          break
+                      if landmark.search(stripped) and len(screen) < 12:
+                          screen.append(stripped[:160])
+              details[name] = (failure or 'no failure line found in the log', screen)
+          for name in retried:
+              failure, screen = details[name]
+              print('::warning title=Passed on retry::' + text(name + ' failed once and passed when run again.\n'
+                    + 'First failure: ' + failure + ('\n' + '\n'.join(screen) if screen else '')))
           if retried:
               with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as f:
-                  f.write('\n### Passed on retry\n' + ''.join('- `' + n + '`\n' for n in retried))
+                  f.write('\n### Passed on retry\n' + ''.join('- `' + n + '`: ' + details[n][0] + '\n' for n in retried))
           PYCODE
       # Compiler errors and failed tests become annotations on the run (and its summary), so
       # they can be read without downloading the log.

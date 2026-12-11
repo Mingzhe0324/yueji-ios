@@ -40,6 +40,16 @@
 		"D8C00000000000000000000F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000000E"; };
 		"D8C000000000000000000010" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ShoppingViews.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000011" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000010"; };
+		"D8C000000000000000000012" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "PriceTracking.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000013" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000012"; };
+		"D8C000000000000000000014" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MarketData.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000015" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000014"; };
+		"D8C000000000000000000016" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "PriceTrackerViews.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000017" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000016"; };
+		"D8C000000000000000000018" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "PriceItemViews.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000019" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000018"; };
+		"D8C00000000000000000001A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MarketPriceViews.swift"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000001B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001A"; };
 		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
 		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
 		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
@@ -383,6 +393,11 @@
 				"D8C00000000000000000000C",
 				"D8C00000000000000000000E",
 				"D8C000000000000000000010",
+				"D8C000000000000000000012",
+				"D8C000000000000000000014",
+				"D8C000000000000000000016",
+				"D8C000000000000000000018",
+				"D8C00000000000000000001A",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -489,6 +504,11 @@
 				"D8C00000000000000000000D",
 				"D8C00000000000000000000F",
 				"D8C000000000000000000011",
+				"D8C000000000000000000013",
+				"D8C000000000000000000015",
+				"D8C000000000000000000017",
+				"D8C000000000000000000019",
+				"D8C00000000000000000001B",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};
