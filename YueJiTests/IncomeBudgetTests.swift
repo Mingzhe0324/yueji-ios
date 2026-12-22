@@ -373,11 +373,11 @@ final class IncomeBudgetTests: XCTestCase {
                 XCTAssertEqual(ledger.ownTransferPairCandidates(noticeID: primary.id, incoming: incomingFirst).map(\.id), [peer.id])
                 let before = ledger.tngNotices
                 XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [primary.id, peer.id], fromAccountID: from.id,
-                    toAccountID: to.id, cents: 10000, date: date, unknownIsIncoming: !incomingFirst))
+                    toAccountID: to.id, cents: 10000, date: date, noticeIncoming: !incomingFirst))
                 XCTAssertEqual(ledger.tngNotices, before)
                 XCTAssertTrue(ledger.bankTransfers.isEmpty)
                 try ledger.resolveOwnAccountTransfer(noticeIDs: [primary.id, peer.id], fromAccountID: from.id,
-                    toAccountID: to.id, cents: 10000, date: date, unknownIsIncoming: incomingFirst)
+                    toAccountID: to.id, cents: 10000, date: date, noticeIncoming: incomingFirst)
                 XCTAssertEqual(ledger.bankBalance(from), 0)
                 XCTAssertEqual(ledger.bankBalance(to), 12000)
                 XCTAssertEqual(ledger.bankTransfers.count, 1)
@@ -388,7 +388,7 @@ final class IncomeBudgetTests: XCTestCase {
                 ledger = try JSONDecoder().decode(Ledger.self, from: JSONEncoder().encode(ledger)).validated()
                 let transfer = try XCTUnwrap(ledger.bankTransfers.first)
                 XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [primary.id, peer.id],
-                    fromAccountID: from.id, toAccountID: to.id, cents: 10000, date: date, unknownIsIncoming: incomingFirst))
+                    fromAccountID: from.id, toAccountID: to.id, cents: 10000, date: date, noticeIncoming: incomingFirst))
                 XCTAssertEqual(ledger.bankTransfers, [transfer])
                 XCTAssertEqual(ledger.bankBalance(from), 0)
                 XCTAssertEqual(ledger.bankBalance(to), 12000)
@@ -433,13 +433,134 @@ final class IncomeBudgetTests: XCTestCase {
         notice.kind = "unknown"; notice.bankAccountID = nil; notice.possibleDuplicate = true
         ledger.tngNotices = [notice]
         XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id, cents: 1000, date: date, distinctConfirmed: true))
-        XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id, cents: 1000, date: date, unknownIsIncoming: true))
+        XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id, cents: 1000, date: date, noticeIncoming: true))
         XCTAssertEqual(ledger.tngNotices, [notice])
         try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id, cents: 1000, date: date,
-                                             distinctConfirmed: true, unknownIsIncoming: true)
+                                             distinctConfirmed: true, noticeIncoming: true)
         XCTAssertEqual(ledger.tngNotices[0].kind, "incoming")
         XCTAssertEqual(ledger.bankBalance(from), 9000)
         XCTAssertEqual(ledger.bankBalance(to), 3000)
+    }
+
+    func testCorrectedDirectionLetsATopUpWordedAsPaymentSave() throws {
+        let (base, from, to, date) = ownTransferFixture()
+        var ledger = base
+        // A wallet top-up whose wording reads like money out of the wallet.
+        var notice = ownTransferNotice(incoming: false, accountID: to.id, date: date)
+        notice.kind = "payment"; notice.status = "pending"
+        ledger.tngNotices = [notice]
+        XCTAssertThrowsError(try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id, cents: 1000, date: date))
+        XCTAssertEqual(ledger.tngNotices, [notice])
+        try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: from.id, toAccountID: to.id,
+                                             cents: 1000, date: date, noticeIncoming: true)
+        XCTAssertEqual(ledger.tngNotices[0].kind, "incoming")
+        XCTAssertEqual(ledger.tngNotices[0].bankAccountID, to.id)
+        XCTAssertEqual(ledger.bankBalance(from), 9000)
+        XCTAssertEqual(ledger.bankBalance(to), 3000)
+
+        // The same top-up already filed as spending: correcting it takes the spending away.
+        var spentLedger = base
+        let entry = Expense(bankAccountID: to.id, merchant: "Reload", cents: 1000, date: date)
+        var spent = notice; spent.status = "recorded"; spent.expenseID = entry.id
+        spentLedger.expenses = [entry]; spentLedger.tngNotices = [spent]
+        try spentLedger.resolveOwnAccountTransfer(noticeIDs: [spent.id], fromAccountID: from.id, toAccountID: to.id,
+                                                  cents: 1000, date: date, noticeIncoming: true)
+        XCTAssertTrue(spentLedger.expenses.isEmpty)
+        XCTAssertEqual(spentLedger.bankBalance(from), 9000)
+        XCTAssertEqual(spentLedger.bankBalance(to), 3000)
+    }
+
+    func testOtherSideNotificationLinksToTheWaitingTransfer() throws {
+        let date = Date().addingTimeInterval(-4 * 3600)
+        let bank = BankAccount(name: "Public Bank", openingCents: 50000, openingDate: date.addingTimeInterval(-3600))
+        let wallet = BankAccount(name: "TNG", openingCents: 1000, openingDate: bank.openingDate, institution: "TNG eWallet", automaticSource: "TNG")
+        var ledger = Ledger(); ledger.bankAccounts = [bank, wallet]
+        let sent = TNGNotice(bankAccountID: bank.id, body: "You have successfully transferred RM150.00 to CHONG.", title: "", date: date,
+                             usesReceivedDate: false, kind: "transfer", status: "transfer", cents: 15000, party: "CHONG", sourceBank: "Public Bank")
+        ledger.tngNotices = [sent]
+        try ledger.resolveOwnAccountTransfer(noticeIDs: [sent.id], fromAccountID: bank.id, toAccountID: wallet.id, cents: 15000, date: date)
+        XCTAssertEqual(ledger.bankBalance(bank), 35000)
+        XCTAssertEqual(ledger.bankBalance(wallet), 16000)
+
+        // The same amount hours later is someone else's money: it waits for review.
+        _ = try ledger.receiveTNG(body: "ALI has transferred RM150.00 to you.", title: "You've received money",
+                                  date: date.addingTimeInterval(3 * 3600), eventID: nil, sourceApp: "TNG")
+        XCTAssertEqual(ledger.tngNotices.last?.status, "pending")
+        XCTAssertEqual(ledger.bankTransfers.first?.noticeIDs, [sent.id])
+        XCTAssertEqual(ledger.bankBalance(wallet), 31000) // A waiting TNG receipt already shows in the wallet.
+
+        // The wallet's own notification of this transfer joins it instead of waiting to be done again.
+        _ = try ledger.receiveTNG(body: "CHONG MING ZHE has transferred RM150.00 to you.", title: "You've received money",
+                                  date: date.addingTimeInterval(60), eventID: nil, sourceApp: "TNG")
+        let arrived = try XCTUnwrap(ledger.tngNotices.last)
+        XCTAssertEqual(arrived.resolution, "ownTransfer")
+        XCTAssertEqual(arrived.kind, "incoming")
+        XCTAssertEqual(ledger.bankTransfers.count, 1)
+        XCTAssertEqual(Set(ledger.bankTransfers[0].noticeIDs ?? []), [sent.id, arrived.id])
+        XCTAssertEqual(ledger.bankBalance(bank), 35000)
+        XCTAssertEqual(ledger.bankBalance(wallet), 31000) // The linked receipt is not added a second time.
+        XCTAssertTrue(ledger.incomes.isEmpty)
+        XCTAssertTrue(ledger.expenses.isEmpty)
+    }
+
+    func testShopPaymentIsNeverTakenForAWaitingTransfer() throws {
+        let date = Date().addingTimeInterval(-600)
+        let bank = BankAccount(name: "Public Bank", openingCents: 50000, openingDate: date.addingTimeInterval(-3600),
+                               institution: "Public Bank", automaticSource: "Public Bank")
+        let wallet = BankAccount(name: "TNG", openingCents: 0, openingDate: bank.openingDate, institution: "TNG eWallet")
+        var ledger = Ledger(); ledger.bankAccounts = [bank, wallet]
+        try ledger.saveBankTransfer(BankTransfer(fromAccountID: bank.id, toAccountID: wallet.id, cents: 5000, date: date, note: ""), replacing: nil)
+        _ = try ledger.receiveTNG(body: "You have paid RM50.00 to KEDAI ALI.", title: "Payment",
+                                  date: date.addingTimeInterval(120), eventID: nil, sourceApp: "Public Bank")
+        XCTAssertEqual(ledger.expenses.count, 1)
+        XCTAssertEqual(ledger.bankTransfers.first?.noticeIDs ?? [], [])
+    }
+
+    func testTNGCardReloadIsHeldAsATopUpNotSpending() throws {
+        let date = Date().addingTimeInterval(-600)
+        let wallet = BankAccount(name: "TNG", openingCents: 10000, openingDate: date.addingTimeInterval(-3600), institution: "TNG eWallet", automaticSource: "TNG")
+        let card = BankAccount(name: "TNG card", openingCents: 0, openingDate: wallet.openingDate, institution: "TNG Card")
+        // With no TNG account tracked, the money has left what YueJi follows: it stays spending.
+        var untracked = Ledger()
+        _ = try untracked.receiveTNG(body: "You have paid RM50.00 for TNG Card Reload.", title: "Payment", date: date, eventID: nil, sourceApp: "TNG")
+        XCTAssertEqual(untracked.expenses.count, 1)
+
+        var ledger = Ledger(); ledger.bankAccounts = [wallet, card]
+        _ = try ledger.receiveTNG(body: "You have paid RM50.00 for TNG Card Reload.", title: "Payment", date: date, eventID: nil, sourceApp: "TNG")
+        XCTAssertTrue(ledger.expenses.isEmpty)
+        let notice = try XCTUnwrap(ledger.tngNotices.first)
+        XCTAssertEqual(notice.status, "pending")
+        XCTAssertNotNil(notice.reviewReason)
+        try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: wallet.id, toAccountID: card.id, cents: 5000, date: date)
+        XCTAssertEqual(ledger.bankBalance(wallet), 5000)
+        XCTAssertEqual(ledger.bankBalance(card), 5000)
+
+        // Phone credit names no card, so it is still spending.
+        _ = try ledger.receiveTNG(body: "You have paid RM10.00 for Hotlink Reload.", title: "Payment",
+                                  date: date.addingTimeInterval(60), eventID: nil, sourceApp: "TNG")
+        XCTAssertEqual(ledger.expenses.count, 1)
+    }
+
+    func testYouTripAccountTakesItsSpendingAndBankTopUps() throws {
+        let date = Date().addingTimeInterval(-600)
+        let bank = BankAccount(name: "Public Bank", openingCents: 100000, openingDate: date.addingTimeInterval(-3600),
+                               institution: "Public Bank", automaticSource: "Public Bank")
+        let trip = BankAccount(name: "YouTrip", openingCents: 0, openingDate: bank.openingDate, institution: "YouTrip", automaticSource: "YouTrip")
+        var ledger = Ledger(); ledger.bankAccounts = [bank, trip]
+        XCTAssertEqual(financialProvider("YouTrip"), "YouTrip")
+        XCTAssertTrue(MalaysianBanks.walletsAndPayments.contains("YouTrip"))
+        XCTAssertNotNil(UIImage(named: "BankYouTrip"))
+
+        // Paying YouTrip from the bank tops it up: the money is still the person's.
+        _ = try ledger.receiveTNG(body: "You have paid RM200.00 to YOUTRIP.", title: "Payment", date: date, eventID: nil, sourceApp: "Public Bank")
+        XCTAssertTrue(ledger.expenses.isEmpty)
+        XCTAssertEqual(ledger.tngNotices.last?.bankAccountID, bank.id)
+        XCTAssertNotNil(ledger.tngNotices.last?.reviewReason)
+
+        // Spending on the YouTrip card is spending from the YouTrip account.
+        _ = try ledger.receiveTNG(body: "You've spent MYR 12.50 at STARBUCKS.", title: "", date: date.addingTimeInterval(120), eventID: nil, sourceApp: "YouTrip")
+        XCTAssertEqual(ledger.expenses.count, 1)
+        XCTAssertEqual(ledger.expenses.first?.bankAccountID, trip.id)
     }
 
     private func ownTransferFixture() -> (Ledger, BankAccount, BankAccount, Date) {

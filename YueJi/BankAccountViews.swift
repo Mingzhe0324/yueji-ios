@@ -24,6 +24,7 @@ private struct BankWalletCard: View {
         case "BankStandardChartered", "BankKAF": return Color(red: 0.10, green: 0.76, blue: 0.47)
         case "BankRyt": return Color(red: 0.68, green: 0.84, blue: 0.16)
         case "BankTNG": return Color(red: 0.06, green: 0.57, blue: 1)
+        case "BankYouTrip": return Color(red: 0.43, green: 0.22, blue: 0.67)
         case "BankRHB", "BankHongLeong", "BankUOB", "BankAffin", "BankAlliance", "BankAlRajhi":
             return Color(red: 0.12, green: 0.43, blue: 0.90)
         default: return Color(red: 0.27, green: 0.49, blue: 0.65)
@@ -52,6 +53,7 @@ private struct BankWalletCard: View {
         case "Ryt Bank": return "BankRyt"
         case "KAF Digital Bank": return "BankKAF"
         case "TNG": return "BankTNG"
+        case "YouTrip": return "BankYouTrip"
         default: return nil
         }
     }
@@ -535,8 +537,16 @@ struct BankTransferEditor: View {
     @State private var pairedID = ""
     @State private var existingID = ""
     @State private var distinct = false
-    @State private var unknownIsIncoming: Bool? = nil
-    private var noticeIncoming: Bool { notice?.kind == "incoming" || (notice?.kind == "unknown" && unknownIsIncoming == true) }
+    /// Which way the linked notice moved money, as the person confirms it. It starts from the
+    /// notice's wording (blank when unknown) and can be corrected, e.g. a reload worded as a payment.
+    @State private var noticeIsIncoming: Bool? = nil
+    private var noticeIncoming: Bool { noticeIsIncoming == true }
+    /// Said while editing, before Save, when the notice's account is on the wrong side.
+    private var accountMismatch: String? {
+        guard let notice, let account = notice.bankAccountID, let incoming = noticeIsIncoming, existingID.isEmpty,
+              !fromID.isEmpty, !toID.isEmpty, fromID != toID, account != (incoming ? toID : fromID) else { return nil }
+        return model.ledger.ownTransferAccountMismatch(account: account, incoming: incoming, fromAccountID: fromID, toAccountID: toID)
+    }
     private var requiredPairedID: String? { notice.flatMap { model.ledger.ownTransferPeerID(for: $0.id) } }
     private var duplicateNeedsReview: Bool { notice?.possibleDuplicate == true || model.notice(id: pairedID)?.possibleDuplicate == true }
     private var pairedNotices: [TNGNotice] {
@@ -554,6 +564,50 @@ struct BankTransferEditor: View {
         }.sorted { $0.date > $1.date }
     }
     private func accountName(_ id: String) -> String { model.ledger.bankAccounts.first { $0.id == id }?.name ?? "—" }
+    /// The other side's notification when exactly one arrived within 30 minutes (bank out, wallet in),
+    /// so one transfer takes both and neither is left to handle again.
+    private func suggestedPairID(incoming: Bool) -> String? {
+        guard let notice else { return nil }
+        let near = model.ledger.ownTransferPairCandidates(noticeID: notice.id, incoming: incoming).filter { other in
+            abs(other.date.timeIntervalSince(notice.date)) <= 30 * 60 &&
+            (other.bankAccountID == nil || other.bankAccountID != notice.bankAccountID)
+        }
+        return near.count == 1 ? near[0].id : nil
+    }
+    /// A transfer already recorded from the other side within 30 minutes: this notice belongs to it.
+    private func suggestedExistingID(incoming: Bool) -> String? {
+        guard let notice, requiredPairedID == nil, let cents = notice.cents else { return nil }
+        var near: [String] = []
+        for transfer in model.ledger.bankTransfers {
+            let linked: [String] = transfer.noticeIDs ?? []
+            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
+            guard transfer.cents == cents, linked.count < 2, !linked.contains(notice.id),
+                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
+            if let account = notice.bankAccountID, account != side { continue }
+            var otherSide = true
+            for id in linked {
+                guard let other = model.notice(id: id), (other.kind == "incoming") != incoming else { otherSide = false; break }
+            }
+            if otherSide { near.append(transfer.id) }
+        }
+        return near.count == 1 ? near[0] : nil
+    }
+    /// Fill the empty side with the paired notice's account.
+    private func fillOtherAccountFromPair() {
+        guard let pair = model.notice(id: pairedID), let other = pair.bankAccountID,
+              other != notice?.bankAccountID, let incoming = noticeIsIncoming else { return }
+        if incoming { if fromID.isEmpty { fromID = other } }
+        else if toID.isEmpty { toID = other }
+    }
+    /// Where the notice came from, its account and amount, then its own words.
+    private func noticeSummary(_ notice: TNGNotice) -> String {
+        var parts: [String] = [sourceLabel(notice.provider)]
+        if let account = notice.bankAccountID { parts.append(accountName(account)) }
+        if let cents = notice.cents { parts.append(money(cents)) }
+        let heading = parts.joined(separator: " · ")
+        let wording = notice.body.trimmingCharacters(in: .whitespacesAndNewlines)
+        return wording.isEmpty ? heading : heading + "\n“" + wording + "”"
+    }
     private func transferTitle(_ transfer: BankTransfer) -> String {
         accountName(transfer.fromAccountID) + " → " + accountName(transfer.toAccountID) + " · " + dateLabel(transfer.date)
     }
@@ -565,11 +619,16 @@ struct BankTransferEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                if notice?.kind == "unknown" {
-                    Picker(tr("这边通知", "This notification", "Notifikasi ini"), selection: $unknownIsIncoming) {
-                        Text(tr("请选择", "Choose", "Pilih")).tag(nil as Bool?)
-                        Text(tr("转出", "Money out", "Wang keluar")).tag(false as Bool?)
-                        Text(tr("转入", "Money in", "Wang masuk")).tag(true as Bool?)
+                if let notice {
+                    Section {
+                        Picker(tr("这边通知", "This notification", "Notifikasi ini"), selection: $noticeIsIncoming) {
+                            if notice.kind == "unknown" { Text(tr("请选择", "Choose", "Pilih")).tag(nil as Bool?) }
+                            Text(tr("转出", "Money out", "Wang keluar")).tag(false as Bool?)
+                            Text(tr("转入", "Money in", "Wang masuk")).tag(true as Bool?)
+                        }
+                    } footer: {
+                        // The wording is shown so a reload that reads like a payment can be set to Money in.
+                        Text(noticeSummary(notice)).lineLimit(4)
                     }
                 }
                 if notice != nil, !existingTransfers.isEmpty {
@@ -601,13 +660,17 @@ struct BankTransferEditor: View {
                     if !fromID.isEmpty, !toID.isEmpty, let cents = try? toCents(amount) {
                         TransferBalancePreview(from: accountName(fromID), to: accountName(toID), cents: cents)
                     }
+                    if let accountMismatch {
+                        Label(accountMismatch, systemImage: "exclamationmark.triangle.fill")
+                            .font(.footnote).foregroundStyle(.orange)
+                    }
                 } footer: {
                     Text(tr("同步记下两边余额变化，不计收入或消费。", "Records both balance changes, not income or spending.", "Merekod perubahan kedua-dua baki, bukan pendapatan atau belanja."))
                 }.disabled(!existingID.isEmpty)
-                if model.ledger.bankAccounts.count < 2 {
-                    NavigationLink { BankAccountsView() } label: {
-                        Text(tr("添加账户", "Add account", "Tambah akaun"))
-                    }
+                // A TNG card is its own account: a reload moves money onto it, spending comes later.
+                NavigationLink { BankAccountsView() } label: {
+                    Text(model.ledger.bankAccounts.count < 2 ? tr("添加账户", "Add account", "Tambah akaun")
+                         : tr("添加账户（如 TNG 实体卡）", "Add an account (e.g. a TNG card)", "Tambah akaun (cth. kad TNG)"))
                 }
                 if notice != nil, existingID.isEmpty, !pairedNotices.isEmpty {
                     Section {
@@ -635,16 +698,35 @@ struct BankTransferEditor: View {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }
-                        .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice?.kind == "unknown" && unknownIsIncoming == nil))
+                        .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice != nil && noticeIsIncoming == nil))
                 }
             }
             .interactiveDismissDisabled(saving)
             .onAppear { initialize() }
-            .onChange(of: unknownIsIncoming) { _, _ in
-                existingID = ""; pairedID = requiredPairedID ?? ""
-                fromID = noticeIncoming ? "" : (notice?.bankAccountID ?? "")
-                toID = noticeIncoming ? (notice?.bankAccountID ?? "") : ""
+            .onChange(of: noticeIsIncoming) { _, incoming in
+                var existing = ""
+                var paired = ""
+                if let required = requiredPairedID {
+                    paired = required
+                } else if let incoming {
+                    existing = suggestedExistingID(incoming: incoming) ?? ""
+                    if existing.isEmpty { paired = suggestedPairID(incoming: incoming) ?? "" }
+                }
+                existingID = existing
+                pairedID = paired
+                // Put the notice's account on its side and keep the other account the person chose.
+                if let incoming, let account = notice?.bankAccountID {
+                    if incoming {
+                        if fromID == account { fromID = toID == account ? "" : toID }
+                        toID = account
+                    } else {
+                        if toID == account { toID = fromID == account ? "" : fromID }
+                        fromID = account
+                    }
+                }
+                fillOtherAccountFromPair()
             }
+            .onChange(of: pairedID) { _, _ in fillOtherAccountFromPair() }
             .onChange(of: existingID) { _, value in
                 guard let transfer = existingTransfers.first(where: { $0.id == value }) else { return }
                 fromID = transfer.fromAccountID; toID = transfer.toAccountID
@@ -671,6 +753,12 @@ struct BankTransferEditor: View {
             toID = notice.kind == "incoming" ? (notice.bankAccountID ?? "") : ""
             amount = notice.cents.map { Currency.input($0, "MYR") } ?? ""
             date = min(notice.date, Date()); pairedID = requiredPairedID ?? ""
+            noticeIsIncoming = notice.kind == "unknown" ? nil : notice.kind == "incoming"
+            if notice.kind != "unknown" {
+                let incoming = notice.kind == "incoming"
+                existingID = suggestedExistingID(incoming: incoming) ?? ""
+                if existingID.isEmpty, requiredPairedID == nil { pairedID = suggestedPairID(incoming: incoming) ?? "" }
+            }
         } else {
             fromID = initialAccountID ?? model.ledger.bankAccounts.first?.id ?? ""
             toID = model.ledger.bankAccounts.first { $0.id != fromID }?.id ?? ""
@@ -687,7 +775,7 @@ struct BankTransferEditor: View {
                 let pair = selectedPairID.isEmpty ? nil : model.notice(id: selectedPairID)
                 let existingID = existingID.isEmpty ? nil : existingID
                 let distinct = distinct
-                let direction = unknownIsIncoming
+                let direction = noticeIsIncoming
                 model.perform(key: key, action: { ledger in
                     guard ledger.tngNotices.first(where: { $0.id == notice.id }) == notice,
                           pair == nil || ledger.tngNotices.first(where: { $0.id == pair?.id }) == pair else {
@@ -696,7 +784,7 @@ struct BankTransferEditor: View {
                     try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id] + (pair.map { [$0.id] } ?? []),
                         fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
                         cents: transfer.cents, date: transfer.date, existingTransferID: existingID, distinctConfirmed: distinct,
-                        note: transfer.note, unknownIsIncoming: direction)
+                        note: transfer.note, noticeIncoming: direction)
                 }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
                 return
             }

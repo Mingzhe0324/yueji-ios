@@ -103,11 +103,58 @@ extension Ledger {
         let savedNotice = tngNotices.count > previousCount ? tngNotices.last : nil
         let outcome: String
         if let notice = savedNotice {
-            outcome = notice.status == "recorded" ? "saved" : (notice.possibleDuplicate ? "duplicate" : "pending")
+            outcome = notice.status == "recorded" || notice.resolution == "ownTransfer" ? "saved" : (notice.possibleDuplicate ? "duplicate" : "pending")
         } else { outcome = accepted ? "duplicate" : "ignored" }
         logAutomation(source: savedNotice?.provider ?? parsed?.sourceBank ?? "银行 / TNG", outcome: outcome, detail: message)
         return (accepted, message, savedNotice?.expenseID, savedNotice?.id)
     }
+    /// Wallets a bank or card can only top up, never buy from, so the payee alone says it is a top-up.
+    static let topUpOnlyWallets: [(name: String, institutions: [String], payee: String)] = [
+        ("TNG", ["TNG eWallet", "TNG Card"], #"\btng\b|\btouch\s*['’]?\s*n\s*['’]?\s*go\b"#),
+        ("YouTrip", ["YouTrip"], #"\byou\s?trip\b"#)
+    ]
+
+    /// A payment that puts money onto the person's own wallet or card is a top-up, not spending:
+    /// the TNG eWallet paying for a TNG card reload, or a bank or card paying Touch 'n Go or YouTrip.
+    /// Only while that wallet is tracked; otherwise the money really leaves what YueJi follows.
+    /// Phone credit ("Hotlink reload") stays spending, because it names no card.
+    /// Returns the wallet's name for the review note.
+    func ownWalletTopUp(party: String, text: String, sourceBank: String) -> String? {
+        let tracked = Set(bankAccounts.compactMap(\.institution))
+        if sourceBank == "TNG" {
+            let words = party + " " + text
+            let cardReload = notificationMatches(words, #"\b(?:reload|top[- ]?up|tambah nilai)\b|充值|增值"#) &&
+                notificationMatches(words, #"\b(?:card|kad|nfc)\b|卡"#)
+            return cardReload && tracked.contains("TNG Card") ? "TNG" : nil
+        }
+        for wallet in Ledger.topUpOnlyWallets where wallet.name != sourceBank && !tracked.isDisjoint(with: wallet.institutions) {
+            if notificationMatches(party, wallet.payee) { return wallet.name }
+        }
+        return nil
+    }
+
+    /// A transfer recorded from one side's notification waits for the other side's. The other side
+    /// arrives within minutes with the same amount on the transfer's other account; it is linked,
+    /// never counted again, because the transfer already moved both balances.
+    func waitingTransfer(for notice: TNGNotice) -> BankTransfer? {
+        guard let account = notice.bankAccountID, let cents = notice.cents, notice.kind != "unknown",
+              !notice.possibleDuplicate, notice.settlementID == nil, notice.resolution == nil else { return nil }
+        let incoming: Bool = notice.kind == "incoming"
+        var matches: [BankTransfer] = []
+        for transfer in bankTransfers {
+            let linked: [String] = transfer.noticeIDs ?? []
+            let side: String = incoming ? transfer.toAccountID : transfer.fromAccountID
+            guard linked.count < 2, transfer.cents == cents, side == account,
+                  abs(transfer.date.timeIntervalSince(notice.date)) <= 30 * 60 else { continue }
+            var otherSide = true
+            for id in linked {
+                guard let other = tngNotices.first(where: { $0.id == id }), (other.kind == "incoming") != incoming else { otherSide = false; break }
+            }
+            if otherSide { matches.append(transfer) }
+        }
+        return matches.count == 1 ? matches[0] : nil
+    }
+
     mutating func receiveTNG(body: String, title: String = "", date: Date?, eventID: String?, now: Date = Date(), sourceApp: String? = nil, analysis: BankNotificationAnalysis? = nil, automaticBalances: Bool = false) throws -> String {
         if let sourceApp, !sourceApp.isEmpty, !validFinancialSource(sourceApp) { throw LedgerError.invalid("通知来源名称无效。") }
         let text = body.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -215,7 +262,17 @@ extension Ledger {
                 ? tr("Gemini：提取结果已通过原文与金额校验。", "Gemini extraction passed original-text and amount checks.", "Pengekstrakan Gemini lulus semakan teks asal dan amaun.")
                 : tr("本机规则已识别；Gemini 未提供可用结果。", "Recognised by local rules; Gemini did not provide a usable result.", "Dikenal pasti oleh peraturan setempat; Gemini tidak memberikan hasil yang boleh digunakan.")
         }
-        if let parsed, !duplicate, !crossSourceDuplicate {
+        var toppedUp: String? = nil
+        if let parsed, parsed.kind == "payment" {
+            toppedUp = ownWalletTopUp(party: parsed.party, text: title + " " + text, sourceBank: verified.sourceBank)
+        }
+        let ownTopUp = toppedUp != nil
+        if let wallet = toppedUp {
+            notice.reviewReason = tr("看起来是充值到自己的 \(wallet)，钱还在你手上，所以未计入消费。请确认为账户转账。",
+                                     LocalizedPhrase("Looks like a top-up of your own \(wallet). The money is still yours, so it isn't counted as spending. Confirm it as an account transfer."),
+                                     "Nampaknya tambah nilai \(wallet) anda sendiri. Wang masih milik anda, jadi tidak dikira sebagai belanja. Sahkan sebagai pindahan akaun.")
+        }
+        if let parsed, !duplicate, !crossSourceDuplicate, !ownTopUp {
             if parsed.kind == "payment", (!automaticBalances && parsed.sourceBank != "Grab Card") || notice.bankAccountID != nil {
                 let entry = Expense(bankAccountID: notice.bankAccountID, merchant: parsed.party, cents: parsed.cents, date: timestamp, category: merchantCategories[friendKey(parsed.party)] ?? guessCategory(parsed.party, description: title + " " + text), source: parsed.sourceBank, transactionReference: suppliedReference, timeSource: verified.transactionDate == nil ? "notification" : "supplied")
                 expenses.append(entry); notice.expenseID = entry.id; notice.status = "recorded"
@@ -223,11 +280,27 @@ extension Ledger {
         }
         tngNotices.append(notice)
         if let eventKey { seenEvents.insert(eventKey) }
+        // The other side of a transfer already recorded: link it so it isn't handled twice.
+        // A card payment is never taken for a transfer's evidence unless it is a top-up.
+        if notice.kind != "payment" || ownTopUp, let waiting = waitingTransfer(for: notice) {
+            do {
+                try resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
+                                              cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
+                let from = bankAccounts.first { $0.id == waiting.fromAccountID }?.name ?? "—"
+                let to = bankAccounts.first { $0.id == waiting.toAccountID }?.name ?? "—"
+                return tr("已关联到转账 \(from) → \(to)，两边余额已记过，不会重复计算。",
+                          LocalizedPhrase("Linked to your transfer \(from) → \(to). Both balances were already updated, so nothing is counted twice."),
+                          "Dipautkan ke pindahan \(from) → \(to). Kedua-dua baki sudah dikemas kini, jadi tiada yang dikira dua kali.")
+            } catch {
+                // Anything unclear stays in the inbox as before.
+            }
+        }
         if notice.verifiedIncomingBalance == true {
             return tr("收款已更新匹配账户余额，用途待确认；尚未计入收入。", "Receipt updated the matched account balance. Purpose is awaiting review; not counted as income.", "Penerimaan mengemas kini baki akaun sepadan. Tujuan menunggu semakan; belum dikira sebagai pendapatan.")
         }
         if notice.kind == "incoming" { return tr("收款已显示在账本，待确认用途；尚未抵扣欠款或计入收入。若是收入，确认后可加入本月预算。", "Incoming money is in your ledger for review; no debt or income changed. If it's income, confirm it to add it to this month's budget.", "Wang diterima menunggu semakan; hutang dan pendapatan belum berubah. Jika ia pendapatan, sahkan untuk menambahnya ke bajet bulan ini.") }
         if duplicate || crossSourceDuplicate { return tr("疑似重复，已保留待确认，未再次计入消费。", "Possible duplicate retained for review, not added to spending.", "Kemungkinan pendua disimpan untuk semakan, tidak ditambah kepada belanja.") }
+        if ownTopUp { return notice.reviewReason ?? "" }
         if notice.status == "recorded", let expenseID = notice.expenseID,
            let entry = expenses.first(where: { $0.id == expenseID }) {
             let accountStatus = entry.bankAccountID == nil

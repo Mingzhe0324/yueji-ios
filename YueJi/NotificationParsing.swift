@@ -203,6 +203,7 @@ func notificationReference(_ body: String) -> String? {
 // Bank names improve labels only. Acceptance is not restricted to this directory.
 let financialProviderAliases: [(String, [String])] = [
     ("Wise", ["wise", "transferwise"]),
+    ("YouTrip", ["youtrip"]),
     // Payment wallets only: Grab/Shopee shopping notifications are not wallet identities.
     ("GrabPay", ["grabpay", "grab pay"]),
     ("Grab Card", ["grab card"]),

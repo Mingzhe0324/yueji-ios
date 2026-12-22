@@ -16,7 +16,7 @@ enum MalaysianBanks {
     static let islamic = ["Maybank Islamic", "CIMB Islamic", "Bank Islam", "Bank Muamalat", "MBSB Bank", "Affin Islamic", "Alliance Islamic", "AmBank Islamic", "Hong Leong Islamic", "HSBC Amanah", "OCBC Al-Amin", "Public Islamic", "RHB Islamic", "Standard Chartered Saadiq", "Al Rajhi Malaysia"]
     static let digital = ["GXBank", "Boost Bank", "AEON Bank", "Ryt Bank", "KAF Digital Bank"]
     static let otherBanks = ["BSN", "Bank Rakyat", "Agrobank", "Bank Pertama"]
-    static let walletsAndPayments = ["TNG eWallet", "TNG Card", "GrabPay", "ShopeePay", "Wise"]
+    static let walletsAndPayments = ["TNG eWallet", "TNG Card", "GrabPay", "ShopeePay", "Wise", "YouTrip"]
 }
 
 /// A manually maintained MYR account. No bank credentials or bank connection.
@@ -71,10 +71,13 @@ extension Ledger {
 
     /// A single transfer owns both balance movements. Notifications are evidence,
     /// never a second credit/debit after they have been linked.
+    /// `noticeIncoming` is which way the money moved in the notice that opened the editor, as the
+    /// person confirmed it. An unknown notice needs it; for any other notice it corrects the wording,
+    /// such as a reload into a wallet that reads like a payment out of it.
     mutating func resolveOwnAccountTransfer(noticeIDs: [String], fromAccountID: String, toAccountID: String,
                                             cents: Int, date: Date, existingTransferID: String? = nil,
                                             distinctConfirmed: Bool = false, note: String = "",
-                                            unknownIsIncoming: Bool? = nil) throws {
+                                            noticeIncoming: Bool? = nil) throws {
         guard (1...2).contains(noticeIDs.count), Set(noticeIDs).count == noticeIDs.count,
               fromAccountID != toAccountID, date <= Date() else { throw LedgerError.invalid("Choose different accounts and a valid amount.") }
         var copy = self
@@ -91,8 +94,8 @@ extension Ledger {
         // never to every unknown notice in a legacy pair (nor to sorted-ID order).
         let primary = tngNotices.first { $0.id == noticeIDs[0] }
         let primaryIncoming: Bool? = primary.flatMap { notice in
+            if let noticeIncoming { return noticeIncoming }
             if notice.kind != "unknown" { return notice.kind == "incoming" }
-            if let unknownIsIncoming { return unknownIsIncoming }
             if notice.bankAccountID == toAccountID { return true }
             if notice.bankAccountID == fromAccountID { return false }
             return nil
@@ -105,7 +108,9 @@ extension Ledger {
             }
             let notice = copy.tngNotices[n]
             let isIncoming: Bool
-            if notice.kind == "unknown" {
+            if id == noticeIDs[0], let primaryIncoming {
+                isIncoming = primaryIncoming
+            } else if notice.kind == "unknown" {
                 let direction: Bool?
                 if id == noticeIDs[0] { direction = primaryIncoming }
                 else if ownTransferPeerID(for: id) == noticeIDs[0], let primaryIncoming {
@@ -120,13 +125,24 @@ extension Ledger {
             } else { isIncoming = notice.kind == "incoming" }
             if isIncoming { incoming += 1 }
             else { outgoing += 1 }
-            guard incoming <= 1, outgoing <= 1, notice.settlementID == nil,
-                  notice.resolution == nil || notice.resolution == "ownTransfer",
-                  ["pending", "transfer", "recorded", "ownTransfer"].contains(notice.status) || (notice.status == "ignored" && notice.resolution == "ownTransfer"),
-                  notice.cents == nil || notice.cents == cents,
-                  !notice.possibleDuplicate || distinctConfirmed || (transfer.noticeIDs ?? []).contains(id),
-                  notice.bankAccountID == nil || notice.bankAccountID == (isIncoming ? toAccountID : fromAccountID) else {
-                throw LedgerError.invalid(tr("请核对通知方向、金额、账户和重复记录。", "Review notification direction, amount, accounts and duplicates.", "Semak arah, amaun, akaun dan notifikasi pendua."))
+            // Each check says what to fix: one shared message left people stuck.
+            guard incoming <= 1, outgoing <= 1 else {
+                throw LedgerError.invalid(tr("两条通知不能同为转入或同为转出。", "One notification must be money out and the other money in.", "Satu notifikasi mesti wang keluar dan satu lagi wang masuk."))
+            }
+            guard notice.settlementID == nil, notice.resolution == nil || notice.resolution == "ownTransfer",
+                  ["pending", "transfer", "recorded", "ownTransfer"].contains(notice.status) || (notice.status == "ignored" && notice.resolution == "ownTransfer") else {
+                throw LedgerError.invalid(tr("这条通知已按其他用途处理，请先撤销原来的处理。", "This notification is already used for something else. Undo that first.", "Notifikasi ini sudah digunakan untuk tujuan lain. Batalkan dahulu."))
+            }
+            if let noticeCents = notice.cents, noticeCents != cents {
+                let amount = money(noticeCents)
+                throw LedgerError.invalid(tr("通知金额是 \(amount)，转账金额需相同。", LocalizedPhrase("The notification says \(amount). Use the same amount."), "Notifikasi menyatakan \(amount). Gunakan amaun yang sama."))
+            }
+            guard !notice.possibleDuplicate || distinctConfirmed || (transfer.noticeIDs ?? []).contains(id) else {
+                throw LedgerError.invalid(tr("这条通知可能重复，请先勾选已核对。", "This notification may be a duplicate. Tick the check first.", "Notifikasi ini mungkin pendua. Tandakan semakan dahulu."))
+            }
+            if let account = notice.bankAccountID, account != (isIncoming ? toAccountID : fromAccountID) {
+                throw LedgerError.invalid(ownTransferAccountMismatch(account: account, incoming: isIncoming,
+                                                                     fromAccountID: fromAccountID, toAccountID: toAccountID))
             }
             if let identity = paymentIdentity(notice), tngNotices.contains(where: { other in
                 !merged.contains(other.id) && paymentIdentity(other) == identity &&
@@ -147,7 +163,10 @@ extension Ledger {
             }
             copy.tngNotices[n].expenseID = nil
             copy.tngNotices[n].bankAccountID = isIncoming ? toAccountID : fromAccountID
-            if notice.kind == "unknown" { copy.tngNotices[n].kind = isIncoming ? "incoming" : "transfer" }
+            // An unknown notice, or one the person corrected, takes the side it was confirmed as.
+            if notice.kind == "unknown" || (notice.kind == "incoming") != isIncoming {
+                copy.tngNotices[n].kind = isIncoming ? "incoming" : "transfer"
+            }
             copy.tngNotices[n].cents = cents
             if copy.tngNotices[n].party == nil { copy.tngNotices[n].party = "" }
             copy.tngNotices[n].status = "ignored"; copy.tngNotices[n].resolution = "ownTransfer"
@@ -156,6 +175,30 @@ extension Ledger {
         transfer.noticeIDs = merged
         try copy.saveBankTransfer(transfer, replacing: existingTransferID == nil ? nil : bankTransfers.first { $0.id == existingTransferID })
         self = try copy.validated()
+    }
+
+    /// What to change when a notice's account sits on the wrong side of an own-account transfer.
+    /// Shared by the editor's live hint and the save check, so both say the same thing.
+    func ownTransferAccountMismatch(account: String, incoming: Bool, fromAccountID: String, toAccountID: String) -> String {
+        let name = bankAccounts.first { $0.id == account }?.name ?? "—"
+        if incoming {
+            if fromAccountID == account {
+                return tr("这条通知是转入「\(name)」，但「\(name)」现在是转出账户。请对调两个账户；如果钱是从「\(name)」转出的，把通知改为“转出”。",
+                          LocalizedPhrase("This notification is money into \(name), but \(name) is the From account. Swap the accounts, or set the notification to Money out if the money left \(name)."),
+                          "Notifikasi ini wang masuk ke \(name), tetapi \(name) ialah akaun asal. Tukar kedua-dua akaun, atau tetapkan notifikasi kepada Wang keluar jika wang keluar dari \(name).")
+            }
+            return tr("这条通知属于「\(name)」，请把「\(name)」选为转入账户。",
+                      LocalizedPhrase("This notification belongs to \(name). Choose \(name) as the To account."),
+                      "Notifikasi ini milik \(name). Pilih \(name) sebagai akaun penerima.")
+        }
+        if toAccountID == account {
+            return tr("这条通知是从「\(name)」转出，但「\(name)」现在是转入账户。如果这是充值到「\(name)」，把通知改为“转入”；否则请对调两个账户。",
+                      LocalizedPhrase("This notification is money out of \(name), but \(name) is the To account. If it was a top-up into \(name), set the notification to Money in. Otherwise swap the accounts."),
+                      "Notifikasi ini wang keluar dari \(name), tetapi \(name) ialah akaun penerima. Jika ini tambah nilai ke \(name), tetapkan notifikasi kepada Wang masuk. Jika tidak, tukar kedua-dua akaun.")
+        }
+        return tr("这条通知属于「\(name)」，请把「\(name)」选为转出账户。",
+                  LocalizedPhrase("This notification belongs to \(name). Choose \(name) as the From account."),
+                  "Notifikasi ini milik \(name). Pilih \(name) sebagai akaun asal.")
     }
 
     mutating func saveBankTransfer(_ transfer: BankTransfer, replacing original: BankTransfer?) throws {
