@@ -108,4 +108,20 @@ final class VisualDetailsTests: XCTestCase {
         XCTAssertFalse(RingSweep(progress: 1.5).path(in: rect).isEmpty)
         XCTAssertTrue(RingSweep(progress: 2).path(in: rect).isEmpty)
     }
+
+    /// The UI walkthrough's sample ledger must be one the app itself would accept, or the walk tests screens
+    /// with data no person could have.
+    func testWalkthroughSampleIsAValidLedger() throws {
+        let ledger: Ledger = try ScreenshotSample.ledger().validated()
+        XCTAssertEqual(ledger.bankAccounts.count, 2)
+        XCTAssertEqual(ledger.incomes.count, 1)
+        XCTAssertEqual(ledger.warranties.count, 2)
+        XCTAssertEqual(ledger.netWorthItems.count, 2)
+        XCTAssertFalse(ledger.shoppingList.isEmpty)
+        // Ben has paid; only Amy still owes for the sushi.
+        let sushi: Expense? = ledger.expenses.first { $0.id == "tour-e8" }
+        XCTAssertEqual(sushi?.shares.map(\.owed), [3200, 0])
+        // Every account balance is worked out from records that exist.
+        for account in ledger.bankAccounts { XCTAssertGreaterThan(ledger.bankBalance(account), 0, account.name) }
+    }
 }

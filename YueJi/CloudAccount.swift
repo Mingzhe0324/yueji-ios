@@ -473,7 +473,8 @@ struct CloudEntryView: View {
 
 /// Recreate UI state and pending editor tasks when the authenticated owner changes.
 private struct AccountLedgerContent: View {
-    @StateObject private var model = LedgerModel()
+    // Not LedgerModel(): the UI tests' sample ledger has to reach the screens that the walkthrough opens.
+    @StateObject private var model = LedgerModel.starting()
     @ObservedObject private var cloud = CloudAccount.shared
     var body: some View {
         MainView().environmentObject(model)

@@ -168,8 +168,10 @@ enum ScreenshotSample {
         expenses.append(Expense(id: "tour-e5", merchant: "Tenaga Nasional", cents: 13240, date: day(12), category: "账单"))
         expenses.append(Expense(id: "tour-e6", merchant: "Shopee", cents: 8990, date: day(18), category: "购物"))
         expenses.append(Expense(id: "tour-e7", merchant: "GSC Mid Valley", cents: 3600, date: day(33), category: "娱乐"))
+        // Ben has paid his share back; Amy still owes hers.
         expenses.append(Expense(id: "tour-e8", merchant: "Sushi King", cents: 9600, date: day(8), category: "餐饮",
-                                shares: [Share(id: "tour-amy", name: "Amy", cents: 3200), Share(id: "tour-ben", name: "Ben", cents: 3200)]))
+                                shares: [Share(id: "tour-amy", name: "Amy", cents: 3200),
+                                         Share(id: "tour-ben", name: "Ben", cents: 3200, repayments: [Repayment(id: "tour-ben-paid", cents: 3200, date: day(6))])]))
         var ledger = Ledger(expenses: expenses)
         ledger.budgets[monthKey(today)] = 150_000
         ledger.recurring = [RecurringExpense(id: "tour-r1", name: "Unifi", minor: 12_900, start: day(50)),
@@ -178,6 +180,28 @@ enum ScreenshotSample {
         try? ledger.addShoppingItem("Eggs")
         try? ledger.addShoppingItem("Milo")
         try? ledger.addShoppingItem("Sabun")
+        // Accounts, income, a top-up and a payment waiting for review, so Accounts and the review inbox have
+        // something to show; card and wallet spending is split between the two accounts.
+        ledger.bankAccounts = [BankAccount(id: "tour-maybank", name: "Maybank Savings", openingCents: 325_000, openingDate: day(60), institution: "Maybank"),
+                               BankAccount(id: "tour-tng", name: "TNG eWallet", openingCents: 12_000, openingDate: day(60), institution: "TNG")]
+        let wallet: Set<String> = ["tour-e1", "tour-e3", "tour-e4"]
+        for index in ledger.expenses.indices {
+            ledger.expenses[index].bankAccountID = wallet.contains(ledger.expenses[index].id) ? "tour-tng" : "tour-maybank"
+        }
+        ledger.incomes = [IncomeEntry(bankAccountID: "tour-maybank", id: "tour-salary", source: "Acme Sdn Bhd", cents: 480_000, date: day(20))]
+        ledger.bankTransfers = [BankTransfer(id: "tour-topup", fromAccountID: "tour-maybank", toAccountID: "tour-tng", cents: 10_000, date: day(15))]
+        ledger.tngNotices = [TNGNotice(bankAccountID: "tour-tng", id: "tour-n1", body: "RM 32.00 received from Amy for Sushi King.",
+                                       title: "Ka-ching! Incoming Money.", date: day(1), usesReceivedDate: false,
+                                       kind: "incoming", status: "pending", cents: 3200, party: "Amy")]
+        // Money tools: one warranty ending soon, an investment and a car loan, and a tax relief claim.
+        let soon: Date = calendar.date(byAdding: .day, value: 35, to: today) ?? today
+        let later: Date = calendar.date(byAdding: .year, value: 2, to: day(120)) ?? today
+        ledger.warranties = [WarrantyRecord(id: "tour-w1", item: "Dyson V8 vacuum", merchant: "Harvey Norman", purchasedAt: day(330), expiresAt: soon),
+                             WarrantyRecord(id: "tour-w2", item: "Samsung 55-inch TV", merchant: "Senheng", purchasedAt: day(120), expiresAt: later)]
+        ledger.netWorthItems = [NetWorthItem(id: "tour-asb", name: "ASB", group: .investment, cents: 1_200_000),
+                                NetWorthItem(id: "tour-car", name: "Car loan", group: .loan, cents: 3_800_000, ratePercent: 3.2, monthlyCents: 75_000)]
+        let year: Int = calendar.component(.year, from: today)
+        ledger.taxReliefClaims = [TaxReliefClaim(id: "tour-t1", year: year, category: "lifestyle", cents: 8990, date: day(18), title: "Shopee", expenseID: "tour-e6")]
         return ledger
     }
 }

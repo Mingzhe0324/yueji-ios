@@ -50,6 +50,8 @@
 		"D8C000000000000000000019" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000018"; };
 		"D8C00000000000000000001A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MarketPriceViews.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001A"; };
+		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
 		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
 		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
 		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
@@ -750,8 +752,8 @@
 		"CE9300000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "TransactionFormTests.swift"; "sourceTree" = "<group>"; };
 		"CE9300000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "CE9300000000000000000001"; };
 		"CE9300000000000000000003" = { "isa" = "PBXFileReference"; "explicitFileType" = "wrapper.cfbundle"; "includeInIndex" = 0; "path" = "YueJiUITests.xctest"; "sourceTree" = "BUILT_PRODUCTS_DIR"; };
-		"CE9300000000000000000004" = { "isa" = "PBXGroup"; "children" = ("CE9300000000000000000001",); "path" = "YueJiUITests"; "sourceTree" = "<group>"; };
-		"CE9300000000000000000005" = { "isa" = "PBXSourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = ("CE9300000000000000000002",); "runOnlyForDeploymentPostprocessing" = 0; };
+		"CE9300000000000000000004" = { "isa" = "PBXGroup"; "children" = ("CE9300000000000000000001", "D8C00000000000000000001C",); "path" = "YueJiUITests"; "sourceTree" = "<group>"; };
+		"CE9300000000000000000005" = { "isa" = "PBXSourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = ("CE9300000000000000000002", "D8C00000000000000000001D",); "runOnlyForDeploymentPostprocessing" = 0; };
 		"CE9300000000000000000006" = { "isa" = "PBXFrameworksBuildPhase"; "buildActionMask" = 2147483647; "files" = (); "runOnlyForDeploymentPostprocessing" = 0; };
 		"CE9300000000000000000007" = { "isa" = "PBXResourcesBuildPhase"; "buildActionMask" = 2147483647; "files" = (); "runOnlyForDeploymentPostprocessing" = 0; };
 		"CE9300000000000000000008" = {
