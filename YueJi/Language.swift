@@ -417,6 +417,7 @@ private let englishErrorTranslations: [String: (String, String)] = [
     "Image too large": ("照片太大，请换一张较小的。", "Foto terlalu besar. Pilih yang lebih kecil."),
     "Unable to read receipt image": ("无法读取收据照片。", "Tidak dapat membaca foto resit."),
     "Unable to save receipt image": ("无法保存收据照片。", "Tidak dapat menyimpan foto resit."),
+    "Receipt changed": ("收款已改变，请重新打开。", "Penerimaan berubah. Buka semula."),
     "Invalid receipt total": ("收据总额无效，请核对各项金额。", "Jumlah resit tidak sah. Semak setiap amaun."),
     "Invalid receipt amount": ("收据金额无效，请核对各项金额。", "Amaun resit tidak sah. Semak setiap amaun."),
     "Review the matching payment first": ("请先核对相同金额的付款。", "Semak bayaran sepadan dahulu."),
@@ -426,6 +427,8 @@ private let englishErrorTranslations: [String: (String, String)] = [
 
 func localizedError(_ key: String) -> String {
     if let pair = englishErrorTranslations[key] { return tr(pair.0, key, pair.1) }
+    // Safety checks on saved data, rarely seen: the detail stays in English, the advice is in the person's language.
+    if key.hasPrefix("Invalid ") { return tr("资料无效，请核对后重试。", key, "Data tidak sah. Semak dan cuba lagi.") }
     let values: [String: (String, String)] = [
         "请输入大于零、最多两位小数的金额。": ("Enter a positive amount with up to two decimal places.", "Masukkan amaun positif dengan maksimum dua tempat perpuluhan."),
         "账本格式或版本无效。": ("Invalid ledger format or version.", "Format atau versi lejar tidak sah."),

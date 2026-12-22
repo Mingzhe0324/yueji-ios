@@ -159,7 +159,9 @@ struct FriendsView: View {
                 } header: {
                     DashboardSectionHeader(title: tr("分账工具", "Split tools", "Alat pembahagian"))
                 }
-            }.yuejiDashboardSurface().navigationTitle(tr("分账与往来", "Shared expenses", "Belanja dikongsi")).navigationBarTitleDisplayMode(.large)
+            }.yuejiDashboardSurface()
+                .animation(reduceMotion ? nil : YueJiMotion.rows, value: settled)
+                .navigationTitle(tr("分账与往来", "Shared expenses", "Belanja dikongsi")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {

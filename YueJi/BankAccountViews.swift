@@ -208,6 +208,13 @@ struct BankAccountsView: View {
                                    value: money(balances.values.reduce(0, +)))
                         .font(.headline).monospacedDigit()
                 }
+                if model.ledger.bankAccounts.isEmpty {
+                    IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
+                                     message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
+                        Button(tr("添加账户", "Add account", "Tambah akaun")) { adding = true }.yuejiActionButton()
+                    }
+                    .listRowBackground(Color.clear)
+                } else {
                 Section(tr("我的账户", "My accounts", "Akaun saya")) {
                     ForEach(model.ledger.bankAccounts) { account in
                         cardLink(account, balance: balances[account.id] ?? account.openingCents)
@@ -226,6 +233,7 @@ struct BankAccountsView: View {
                             ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
                         })
                     }.moveDisabled(model.isWorking("account-order"))
+                }
                 }
                 Section {
                     NavigationLink { BankTransfersView() } label: {
@@ -298,14 +306,21 @@ private struct BankAccountDetail: View {
                     Text(tr("期初余额指此时间之前的余额；更早的收支不会重复计入。", "Opening balance is the balance just before this time; earlier entries are not counted again.", "Baki awal ialah baki sebelum masa ini; rekod lebih awal tidak dikira semula."))
                 }
                 Section(tr("已分配的支出", "Assigned spending", "Belanja ditetapkan")) {
-                    ForEach(model.ledger.expenses.filter { $0.bankAccountID == accountID }.sorted { $0.date > $1.date }) { entry in
+                    let spending: [Expense] = model.ledger.expenses.filter { $0.bankAccountID == accountID }.sorted { $0.date > $1.date }
+                    if spending.isEmpty {
+                        Text(tr("还没有支出", "No spending yet", "Belum ada belanja")).foregroundStyle(.secondary)
+                    }
+                    ForEach(spending) { entry in
                         NavigationLink {
                             ExpenseDetailView(id: entry.id, embeddedInNavigation: true)
                         } label: {
                             LabeledContent {
                                 TransactionAmount(cents: entry.cents, direction: .outgoing)
                             } label: {
-                                Text(entry.displayName).foregroundStyle(.primary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.displayName).foregroundStyle(.primary)
+                                    Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -321,7 +336,10 @@ private struct BankAccountDetail: View {
                             LabeledContent {
                                 TransactionAmount(cents: entry.cents, direction: .incoming)
                             } label: {
-                                Text(entry.source).foregroundStyle(.primary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.source).foregroundStyle(.primary)
+                                    Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }
@@ -427,7 +445,9 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
-                Text(tr("还没有转账记录", "No transfers yet", "Belum ada pindahan")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
+                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
+                    .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
                 Button { editing = transfer } label: {

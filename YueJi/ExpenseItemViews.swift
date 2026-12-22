@@ -498,7 +498,7 @@ struct ItemSplitSummary: View {
     private func preview() throws -> Expense {
         let saved = try items.map { draft -> ExpenseItem in
             let item = try draft.savedItem()
-            guard let ownership = item.ownership else { throw LedgerError.invalid("请选择物品归属。") }
+            guard let ownership = item.ownership else { throw LedgerError.invalid(tr("请选择物品归属。", "Choose who each item belongs to.", "Pilih pemilik setiap item.")) }
             try ownership.validate()
             return item
         }

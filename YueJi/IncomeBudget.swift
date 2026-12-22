@@ -1193,7 +1193,7 @@ private enum AdditionalStatementReader {
                 let printed = first.cell(0.81, 0.945, b)
                 running = running - debit + credit
                 if !printed.isEmpty { guard try amount(printed) == running else { throw RHBStatement.failure() } }
-                else { note = "部分逐笔余额未印出，已按借贷计算，并与下一笔印出余额和月结总计核对。" }
+                else { note = tr("部分逐笔余额未印出，已按借贷计算，并与下一笔印出余额和月结总计核对。", "Some running balances aren't printed. They were worked out from the amounts and checked against the next printed balance and the statement totals.", "Sebahagian baki tidak dicetak. Ia dikira daripada amaun dan disemak dengan baki bercetak seterusnya serta jumlah penyata.") }
                 rows.append(StatementRow(id: "", date: try date((first.text as NSString).substring(with: m.range), "dd-MM-yyyy"),
                                          description: first.cell(0.165, 0.543, b), serial: "", debit: debit, credit: credit, balance: running))
             }
@@ -1244,7 +1244,7 @@ private enum AdditionalStatementReader {
                                          debit: signed.hasPrefix("-") ? value : 0, credit: signed.hasPrefix("+") ? value : 0,
                                          balance: try amount(transactions.cell(0.82, 0.94, b))))
             }
-            note = "仅核对 Main Savings 主账户，不包括 Pocket，也不使用汇总 Total 作为主账户余额。"
+            note = tr("仅核对 Main Savings 主账户，不包括 Pocket，也不使用汇总 Total 作为主账户余额。", "Only the Main Savings account is checked. Pockets are left out, and the combined Total isn't used as its balance.", "Hanya akaun Main Savings disemak. Pocket tidak termasuk, dan jumlah gabungan tidak digunakan sebagai bakinya.")
         } else if full.contains("Wise Payments Malaysia") && full.contains("MYR statement") {
             guard p.count == 1, matches(#"\b1\s*/\s*1\b"#, flat).count == 1 else { throw RHBStatement.failure() }
             provider = "Wise"
@@ -1265,7 +1265,7 @@ private enum AdditionalStatementReader {
             opening = closing - credit
             rows = [StatementRow(id: "", date: rowDate, description: first.cell(0.07, 0.63, band),
                                  serial: (full as NSString).substring(with: ids[0].range(at: 1)), debit: 0, credit: credit, balance: closing)]
-            note = "此格式未印期初余额，期初为根据期末与交易推算的值。所有交易留待确认，不能据此认定整月核对通过。"
+            note = tr("此格式未印期初余额，期初为根据期末与交易推算的值。所有交易留待确认，不能据此认定整月核对通过。", "This layout has no opening balance, so it was worked out from the closing balance. Every transaction waits for your review, and the month isn't fully checked.", "Format ini tiada baki awal, jadi ia dikira daripada baki akhir. Semua transaksi menunggu semakan anda, dan bulan ini belum disemak sepenuhnya.")
             reviewOnly = true
         } else { throw RHBStatement.failure() }
         guard start <= end, end <= Date(), (RHBStatement.calendar.dateComponents([.day], from: start, to: end).day ?? 999) <= 366 else { throw RHBStatement.failure() }
@@ -1468,18 +1468,20 @@ extension Ledger {
     mutating func undoStatementImport(batch: String) throws {
         let notices = tngNotices.filter { StatementImportStamp.read($0)?.batch == batch }
         guard !notices.isEmpty else { throw RHBStatement.failure() }
+        // Deleting or editing an imported record is a change to undo first, not a problem with the statement file.
+        let changed = reviewError("本次导入的记录已被修改或用于预算／转账，请先撤销相关处理。", "Imported records were edited or used in budgets/transfers. Undo those changes first.", "Rekod import telah diubah atau digunakan dalam bajet/pindahan. Batalkan perubahan itu dahulu.")
         var copy = self
         for notice in notices {
-            guard let stamp = StatementImportStamp.read(notice), stamp.count == notices.count else { throw RHBStatement.failure() }
+            guard let stamp = StatementImportStamp.read(notice), stamp.count == notices.count else { throw changed }
             var original = notice; original.statementImport = nil
             guard try StatementImportStamp.digest(original) == stamp.noticeHash,
                   !budgetAllocations.contains(where: { $0.source == IncomeSourceKey.notice(notice.id) }),
                   !tngNotices.contains(where: { $0.id != notice.id && ($0.relatedRecordID == notice.id || (notice.expenseID != nil && $0.relatedRecordID == notice.expenseID)) }),
                   !bankTransfers.contains(where: { $0.noticeIDs?.contains(notice.id) == true }) else {
-                throw reviewError("本次导入的记录已被修改或用于预算／转账，请先撤销相关处理。", "Imported records were edited or used in budgets/transfers. Undo those changes first.", "Rekod import telah diubah atau digunakan dalam bajet/pindahan. Batalkan perubahan itu dahulu.")
+                throw changed
             }
             if let id = notice.expenseID {
-                guard let entry = copy.expenses.first(where: { $0.id == id }), try StatementImportStamp.digest(entry) == stamp.expenseHash else { throw RHBStatement.failure() }
+                guard let entry = copy.expenses.first(where: { $0.id == id }), try StatementImportStamp.digest(entry) == stamp.expenseHash else { throw changed }
                 try copy.deleteExpense(entry)
             }
             copy.tngNotices.removeAll { $0.id == notice.id }; copy.seenEvents.remove(notice.id)

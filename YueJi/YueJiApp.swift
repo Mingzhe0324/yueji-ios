@@ -33,6 +33,7 @@ struct RestoredLedgerFeedback {
     let isPreview: Bool
     init(previewLedger: Ledger? = nil) {
         isPreview = previewLedger != nil
+        ledgerRevision = LedgerModel.nextRevision()
         if let previewLedger { ledger = previewLedger; loaded = true; didFinishLaunch = true }
     }
     /// The ledger the screens open with. UI tests can ask for sample data instead (debug builds only), so the
@@ -45,13 +46,20 @@ struct RestoredLedgerFeedback {
     }
     @Published var ledger = Ledger() {
         didSet {
-            ledgerRevision += 1
+            ledgerRevision = LedgerModel.nextRevision()
             overviewCache.removeAll(keepingCapacity: true)
             navigationIndex = nil
             refreshSignature = nil
         }
     }
+    /// Never repeats, even across models: signing in to another account makes a new model, and a counter that started
+    /// over could match the old account's cached figures (`DerivedCache`).
     private(set) var ledgerRevision = 0
+    private static var lastRevision = 0
+    private static func nextRevision() -> Int {
+        lastRevision += 1
+        return lastRevision
+    }
     private var refreshSignature: Data?
     private var refreshRequest = UUID()
     private var overviewCache: [String: OverviewSnapshot] = [:]

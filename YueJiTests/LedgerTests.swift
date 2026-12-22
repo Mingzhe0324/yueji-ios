@@ -264,6 +264,19 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(account), before)
     }
 
+    @MainActor func testCachedFiguresNeverCarryOverToAnotherAccount() {
+        // Signing in to another account makes a new model; its first revision must not match the old one's.
+        let first = LedgerModel(previewLedger: Ledger(expenses: [Expense(merchant: "Lunch", cents: 1000, date: Date())]))
+        let second = LedgerModel(previewLedger: Ledger())
+        let before: Int = DerivedCache.shared.value("test.accounts", revision: first.ledgerRevision) { first.ledger.expenses.count }
+        let after: Int = DerivedCache.shared.value("test.accounts", revision: second.ledgerRevision) { second.ledger.expenses.count }
+        XCTAssertEqual(before, 1)
+        XCTAssertEqual(after, 0)
+        let revision: Int = second.ledgerRevision
+        second.ledger = Ledger()
+        XCTAssertNotEqual(second.ledgerRevision, revision)
+    }
+
     func testUndoingARepaymentFromAReceiptSendsTheReceiptBackForReview() throws {
         let date = Date().addingTimeInterval(-7200)
         let account = BankAccount(name: "Wallet", openingCents: 0, openingDate: date.addingTimeInterval(-3600))

@@ -284,7 +284,7 @@ actor LedgerRefreshWorker {
             }
         }
         if let error { throw error }
-        guard let result else { throw LedgerError.invalid("无法读取备份。") }
+        guard let result else { throw reviewError("无法读取备份。", "Unable to read the backup.", "Tidak dapat membaca sandaran.") }
         return try result.get()
     }
     func restore(data: Data) throws { try Task.checkCancellation(); try store.restore(data) }
