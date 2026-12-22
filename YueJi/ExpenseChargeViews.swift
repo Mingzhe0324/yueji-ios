@@ -921,8 +921,9 @@ struct ExpensePlaceMapSheet: View {
                 HStack { ProgressView().controlSize(.small); Text(tr("正在匹配附近店铺…", "Matching nearby places…", "Memadankan tempat berdekatan…")).font(.subheadline) }
             }
             if let message = merchantMatcher.message { Text(message).font(.caption).foregroundStyle(.secondary) }
-            ForEach(merchantMatcher.candidates.indices, id: \.self) { index in
-                let place = merchantMatcher.candidates[index]
+            // Each row keeps its own place: a new search can empty the list while a row is still on screen.
+            ForEach(Array(merchantMatcher.candidates.enumerated()), id: \.offset) { pair in
+                let place: ExpensePlace = pair.element
                 Button {
                     merchantMatcher.cancel(); cancelSearch(); mapLocator.cancel(); select(place, animated: true)
                 } label: {
@@ -960,8 +961,8 @@ struct ExpensePlaceMapSheet: View {
                         .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
                 }.accessibilityIdentifier("place.googleImport")
             }
-            ForEach(results.indices, id: \.self) { index in
-                let item = results[index]
+            ForEach(Array(results.enumerated()), id: \.offset) { pair in
+                let item: MKMapItem = pair.element
                 Divider()
                 Button {
                     merchantMatcher.cancel(); cancelSearch(); mapLocator.cancel(); searchFocused = false
