@@ -541,6 +541,33 @@ final class IncomeBudgetTests: XCTestCase {
         XCTAssertEqual(ledger.expenses.count, 1)
     }
 
+    func testReloadBeforeACardAccountStartedCanCountInItWhenNothingElseMoves() throws {
+        let date = Date().addingTimeInterval(-3600)
+        let wallet = BankAccount(name: "TNG", openingCents: 20000, openingDate: date.addingTimeInterval(-86400), institution: "TNG eWallet")
+        // The card account was added half an hour after the reload that filled it.
+        let card = BankAccount(name: "TNG card", openingCents: 0, openingDate: date.addingTimeInterval(1800), institution: "TNG Card")
+        var ledger = Ledger(); ledger.bankAccounts = [wallet, card]
+        let reload = BankTransfer(fromAccountID: wallet.id, toAccountID: card.id, cents: 10000, date: date)
+        try ledger.saveBankTransfer(reload, replacing: nil)
+        XCTAssertEqual(ledger.bankBalance(wallet), 10000)
+        XCTAssertEqual(ledger.bankBalance(card), 0) // Its opening balance is taken to include the reload.
+        XCTAssertEqual(ledger.accountsStartingAfter(date, fromAccountID: wallet.id, toAccountID: card.id).map(\.id), [card.id])
+        XCTAssertTrue(ledger.openingMoveIsClean(accountID: card.id, to: date, ignoringTransferID: reload.id))
+        try ledger.moveOpening(accountIDs: [card.id], to: date, ignoringTransferID: reload.id)
+        let moved = try XCTUnwrap(ledger.bankAccounts.first { $0.id == card.id })
+        XCTAssertEqual(moved.openingDate, date)
+        XCTAssertEqual(ledger.bankBalance(moved), 10000)
+        XCTAssertEqual(ledger.bankBalance(wallet), 10000)
+
+        // A card payment in between would be pulled in too, so moving the start is refused.
+        var busy = Ledger(); busy.bankAccounts = [wallet, card]
+        busy.expenses = [Expense(bankAccountID: card.id, merchant: "Toll", cents: 500, date: date.addingTimeInterval(600))]
+        try busy.saveBankTransfer(reload, replacing: nil)
+        XCTAssertFalse(busy.openingMoveIsClean(accountID: card.id, to: date, ignoringTransferID: reload.id))
+        XCTAssertThrowsError(try busy.moveOpening(accountIDs: [card.id], to: date, ignoringTransferID: reload.id))
+        XCTAssertEqual(busy.bankAccounts.first { $0.id == card.id }?.openingDate, card.openingDate)
+    }
+
     func testYouTripAccountTakesItsSpendingAndBankTopUps() throws {
         let date = Date().addingTimeInterval(-600)
         let bank = BankAccount(name: "Public Bank", openingCents: 100000, openingDate: date.addingTimeInterval(-3600),

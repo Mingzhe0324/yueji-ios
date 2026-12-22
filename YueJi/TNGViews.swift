@@ -474,6 +474,10 @@ struct TNGIncomingView: View {
     @State private var ownTransferRoute: OwnTransferRoute?
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.finishEntry) private var finishEntry
+    /// The repayment preview sheet closes first; this screen closes after it.
+    @State private var finishAfterRepaymentSheet = false
     let id: String
     var initialPurpose: String = ""
     @State private var purpose = ""
@@ -589,7 +593,9 @@ struct TNGIncomingView: View {
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
             .navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
-            .modifier(OwnTransferPresentation(route: $ownTransferRoute))
+            .modifier(OwnTransferPresentation(route: $ownTransferRoute, onDismiss: {
+                if notice?.resolution == "ownTransfer" { finishReview() }
+            }))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
             .onAppear { if !initialized, let n = notice { initialized = true; date = n.date; purpose = initialPurpose } }
@@ -600,7 +606,9 @@ struct TNGIncomingView: View {
                 acceptRounding = false
             }
             .onChange(of: date) { _, _ in acceptRounding = false }
-            .sheet(isPresented: $reviewingRepayment) {
+            .sheet(isPresented: $reviewingRepayment, onDismiss: {
+                if finishAfterRepaymentSheet { finishAfterRepaymentSheet = false; finishReview() }
+            }) {
                 NavigationStack {
                     Form {
                         Section {
@@ -779,9 +787,14 @@ struct TNGIncomingView: View {
             let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
             return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
         }, completion: { outcome in
-            reviewingRepayment = false
             if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")) }
+            // Recorded: this screen goes away by itself. Let the repayment sheet close first.
+            if reviewingRepayment { finishAfterRepaymentSheet = true; reviewingRepayment = false } else { finishReview() }
         }, failure: { reviewingRepayment = false; self.error = $0.localizedDescription })
+    }
+    /// Close the add screen this was opened from, or go back to the list.
+    private func finishReview() {
+        if let finishEntry { finishEntry() } else { dismiss() }
     }
 }
 

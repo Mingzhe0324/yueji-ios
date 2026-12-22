@@ -177,6 +177,37 @@ extension Ledger {
         self = try copy.validated()
     }
 
+    /// The transfer's accounts that start after it, so it would not move their balance:
+    /// their opening balance is taken to include it already.
+    func accountsStartingAfter(_ date: Date, fromAccountID: String, toAccountID: String) -> [BankAccount] {
+        bankAccounts.filter { ($0.id == fromAccountID || $0.id == toAccountID) && date < $0.openingDate }
+    }
+
+    /// Moving the account's start back to `date` changes nothing but the transfer itself, so it is
+    /// safe to offer: e.g. a TNG card account added after the reload that filled it.
+    func openingMoveIsClean(accountID: String, to date: Date, ignoringTransferID: String?) -> Bool {
+        var probe = self
+        if let ignoringTransferID { probe.bankTransfers.removeAll { $0.id == ignoringTransferID } }
+        guard let index = probe.bankAccounts.firstIndex(where: { $0.id == accountID }),
+              date < probe.bankAccounts[index].openingDate else { return false }
+        let before = probe.bankBalance(probe.bankAccounts[index])
+        probe.bankAccounts[index].openingDate = date
+        return probe.bankBalance(probe.bankAccounts[index]) == before
+    }
+
+    /// Start these accounts at the transfer's time so it counts for them too.
+    mutating func moveOpening(accountIDs: [String], to date: Date, ignoringTransferID: String?) throws {
+        var copy = self
+        for id in accountIDs {
+            guard copy.openingMoveIsClean(accountID: id, to: date, ignoringTransferID: ignoringTransferID),
+                  let index = copy.bankAccounts.firstIndex(where: { $0.id == id }) else {
+                throw LedgerError.invalid(tr("这个账户在转账与期初时间之间还有其他记录，请到账户里修改期初时间。", "This account has other records between the transfer and its opening date. Change the opening date in Accounts instead.", "Akaun ini ada rekod lain antara pindahan dan tarikh awalnya. Tukar tarikh awal dalam Akaun."))
+            }
+            copy.bankAccounts[index].openingDate = date
+        }
+        self = copy
+    }
+
     /// What to change when a notice's account sits on the wrong side of an own-account transfer.
     /// Shared by the editor's live hint and the save check, so both say the same thing.
     func ownTransferAccountMismatch(account: String, incoming: Bool, fromAccountID: String, toAccountID: String) -> String {

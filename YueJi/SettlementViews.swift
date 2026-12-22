@@ -1028,6 +1028,7 @@ struct SettlementReviewView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.finishEntry) private var finishEntry
     let plan: SettlementPlan
     var paymentNoticeID: String? = nil
     @State private var distinct = false
@@ -1107,6 +1108,11 @@ struct SettlementReviewView: View {
                 }
                 savedID = id
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"))
+                // Started from the add screen: show the settled moment briefly, then close it all.
+                if let finishEntry {
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
+                    finishEntry()
+                }
             } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
         }
     }

@@ -2,6 +2,16 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
+/// Closes the whole add screen once a record started there is saved, however deep the step
+/// that saved it (money received, a friend settlement). Nil anywhere else.
+private struct FinishEntryKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
+extension EnvironmentValues {
+    var finishEntry: (() -> Void)? {
+        get { self[FinishEntryKey.self] }
+        set { self[FinishEntryKey.self] = newValue }
+    }
+}
+
 struct ExpenseEditorSnapshot: Codable, Equatable {
     var excludedFromBudget: Bool? = nil
     var text: [String]
@@ -263,7 +273,14 @@ struct ExpenseEditor: View {
                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
                               date: date, items: itemDrafts, people: people, place: place, tripID: tripID, bankAccountID: bankAccountID)
     }
-    private var hasChanges: Bool { initialSnapshot.map { $0 != snapshot } ?? false }
+    /// Only the expense form keeps its fields here. Money received, transfers, loans and settlements
+    /// keep their own, so picking one of them is not an unsaved expense to discard or keep as a draft.
+    private var usesExpenseForm: Bool {
+        if original?.isLoan == true || initialDraft?.isLoan == true { return false }
+        guard original == nil, initialDraft == nil else { return true }
+        return !["loan", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
+    }
+    private var hasChanges: Bool { usesExpenseForm && (initialSnapshot.map { $0 != snapshot } ?? false) }
     private func requestClose() {
         guard !saving else { return }
         finishKeyboard()
@@ -312,7 +329,7 @@ struct ExpenseEditor: View {
             } else if original == nil && initialDraft == nil && entryType == "ownTransfer" {
                 Form {
                     ManualEntryTypeSection(selection: $entryType)
-                    NavigationLink(EntryPurpose.ownTransfer.label) { BankTransferEditor() }
+                    NavigationLink(EntryPurpose.ownTransfer.label) { BankTransferEditor(onSaved: { finishDraft(); dismiss() }) }
                 }.yuejiListSurface()
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
             } else if original == nil && initialDraft == nil && EntryPurpose.receiptTypes.contains(entryType) {
@@ -532,6 +549,7 @@ struct ExpenseEditor: View {
             .editorDismissal(hasChanges: hasChanges, saving: saving, confirming: $confirmingDiscard, discard: {
                 finishDraft(); dismiss()
             })
+            .environment(\.finishEntry, { finishDraft(); dismiss() })
     }
     private func persistDraft() {
         guard initialized, !model.isPreview, !draftFinished, recoverable == nil else { return }

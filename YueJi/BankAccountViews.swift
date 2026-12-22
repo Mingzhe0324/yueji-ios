@@ -491,8 +491,10 @@ struct LedgerAccountTransferRow: View {
 
 struct OwnTransferPresentation: ViewModifier {
     @Binding var route: OwnTransferRoute?
+    /// Runs once the transfer form has closed, e.g. to close the review it was opened from.
+    var onDismiss: (() -> Void)? = nil
     func body(content: Content) -> some View {
-        content.sheet(item: $route) { route in
+        content.sheet(item: $route, onDismiss: onDismiss) { route in
             switch route {
             case .notice(let notice): BankTransferEditor(notice: notice)
             case .existing(let transfer): BankTransferEditor(original: transfer)
@@ -525,6 +527,9 @@ struct BankTransferEditor: View {
     var original: BankTransfer? = nil
     var initialAccountID: String? = nil
     var notice: TNGNotice? = nil
+    /// Set when opened from the add screen: saving closes that whole screen, not just this form.
+    var onSaved: (() -> Void)? = nil
+    @State private var countBeforeStart = false
     @State private var fromID = ""
     @State private var toID = ""
     @State private var amount = ""
@@ -613,8 +618,25 @@ struct BankTransferEditor: View {
     }
     private var key: String { "bank-transfer-" + (original?.id ?? draftID) }
     private var saving: Bool { model.isWorking(key) }
-    private var beforeOpening: Bool {
-        model.ledger.bankAccounts.contains { ($0.id == fromID || $0.id == toID) && date < $0.openingDate }
+    private var beforeOpening: Bool { !lateStarters.isEmpty }
+    /// Accounts opened after this transfer: it would not change them.
+    private var lateStarters: [BankAccount] {
+        model.ledger.accountsStartingAfter(date, fromAccountID: fromID, toAccountID: toID)
+    }
+    /// The transfer already saved under this form, if any, which moving a start date must not count twice.
+    private var savedTransferID: String? { original?.id ?? (existingID.isEmpty ? nil : existingID) }
+    /// Offered only when moving the start back counts this transfer and nothing else.
+    private var canCountBeforeStart: Bool {
+        let late = lateStarters
+        guard !late.isEmpty else { return false }
+        for account in late where !model.ledger.openingMoveIsClean(accountID: account.id, to: date, ignoringTransferID: savedTransferID) {
+            return false
+        }
+        return true
+    }
+    /// Close this form, or the whole add screen it was opened from.
+    private func finishSave() {
+        if let onSaved { onSaved() } else { dismiss() }
     }
     var body: some View {
         NavigationStack {
@@ -686,8 +708,19 @@ struct BankTransferEditor: View {
                     Toggle(tr("已核对，这是同一笔账户互转的通知", "Checked: these notices belong to this account transfer", "Disemak: notifikasi ini untuk pindahan akaun ini"), isOn: $distinct)
                 }
                 if beforeOpening {
-                    Text(tr("转账早于部分账户的期初时间：该账户已包含这笔资金，不会再次增减。请核对时间和期初余额。", "This transfer predates an account's opening balance and will not change that account again. Check the date and opening balances.", "Pindahan mendahului baki awal sesetengah akaun dan tidak mengubahnya lagi. Semak tarikh dan baki awal."))
-                        .font(.footnote).foregroundStyle(.orange)
+                    Section {
+                        Text(tr("转账早于部分账户的期初时间：该账户已包含这笔资金，不会再次增减。请核对时间和期初余额。", "This transfer predates an account's opening balance and will not change that account again. Check the date and opening balances.", "Pindahan mendahului baki awal sesetengah akaun dan tidak mengubahnya lagi. Semak tarikh dan baki awal."))
+                            .font(.footnote).foregroundStyle(.orange)
+                        // A card added after the reload that filled it: its opening balance never had this money.
+                        if canCountBeforeStart {
+                            let names = lateStarters.map(\.name).joined(separator: "、")
+                            Toggle(tr("也计入「\(names)」", LocalizedPhrase("Count it in \(names) too"), "Kira juga dalam \(names)"), isOn: $countBeforeStart)
+                        }
+                    } footer: {
+                        if canCountBeforeStart {
+                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan."))
+                        }
+                    }
                 }
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
@@ -770,6 +803,8 @@ struct BankTransferEditor: View {
                                         cents: try Currency.parse(amount, code: "MYR"), date: date,
                                         note: note.trimmingCharacters(in: .whitespacesAndNewlines), noticeIDs: original?.noticeIDs)
             let before = original
+            let moving: [String] = countBeforeStart && canCountBeforeStart ? lateStarters.map(\.id) : []
+            let ignoring = savedTransferID
             if let notice {
                 let selectedPairID = requiredPairedID ?? pairedID
                 let pair = selectedPairID.isEmpty ? nil : model.notice(id: selectedPairID)
@@ -781,15 +816,18 @@ struct BankTransferEditor: View {
                           pair == nil || ledger.tngNotices.first(where: { $0.id == pair?.id }) == pair else {
                         throw LedgerError.invalid("Record changed. Reopen it.")
                     }
+                    if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                     try ledger.resolveOwnAccountTransfer(noticeIDs: [notice.id] + (pair.map { [$0.id] } ?? []),
                         fromAccountID: transfer.fromAccountID, toAccountID: transfer.toAccountID,
                         cents: transfer.cents, date: transfer.date, existingTransferID: existingID, distinctConfirmed: distinct,
                         note: transfer.note, noticeIncoming: direction)
-                }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
+                }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
                 return
             }
-            model.perform(key: key, action: { try $0.saveBankTransfer(transfer, replacing: before) },
-                          completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
+            model.perform(key: key, action: { ledger in
+                if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
+                try ledger.saveBankTransfer(transfer, replacing: before)
+            }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
         } catch { self.error = error.localizedDescription }
     }
 }
