@@ -264,6 +264,42 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(account), before)
     }
 
+    func testUndoingARepaymentFromAReceiptSendsTheReceiptBackForReview() throws {
+        let date = Date().addingTimeInterval(-7200)
+        let account = BankAccount(name: "Wallet", openingCents: 0, openingDate: date.addingTimeInterval(-3600))
+        let debt = Expense(bankAccountID: account.id, merchant: "Meal", cents: 8000, date: date, shares: [Share(name: "Alex", cents: 6000)])
+        var ledger = Ledger(expenses: [debt])
+        ledger.bankAccounts = [account]
+        let id = try ledger.addManualReceipt(id: "repaid", sender: "Alex", cents: 4000, date: date.addingTimeInterval(60), accountID: account.id)
+        try ledger.resolveTNGIncoming(id: id, purpose: "repayment", friend: "Alex", date: date.addingTimeInterval(60))
+        let linked = try XCTUnwrap(ledger.expenses[0].shares[0].repayments.first)
+        XCTAssertEqual(ledger.noticeOfRepayment(linked.id)?.id, id)
+        try ledger.undoRepayment(expenseID: debt.id, shareID: debt.shares[0].id, repaymentID: linked.id)
+        XCTAssertTrue(ledger.expenses[0].shares[0].repayments.isEmpty)
+        XCTAssertEqual(ledger.tngNotices.first?.status, "pending", "The money must not stay marked as a repayment")
+        XCTAssertNoThrow(try ledger.validated())
+
+        // One entered by hand is simply removed.
+        ledger.expenses[0].shares[0].repayments = [Repayment(cents: 1000, date: date.addingTimeInterval(60))]
+        let manual = ledger.expenses[0].shares[0].repayments[0]
+        XCTAssertNil(ledger.noticeOfRepayment(manual.id))
+        try ledger.undoRepayment(expenseID: debt.id, shareID: debt.shares[0].id, repaymentID: manual.id)
+        XCTAssertTrue(ledger.expenses[0].shares[0].repayments.isEmpty)
+    }
+
+    @MainActor func testRowBindingSurvivesARemovedRow() {
+        let first = ReceiptPerson(name: "Amy"), second = ReceiptPerson(name: "Ben")
+        var people: [ReceiptPerson] = [first, second]
+        let rows = Binding<[ReceiptPerson]>(get: { people }, set: { people = $0 })
+        let removed = rowBinding(second, in: rows)
+        let kept = rowBinding(first, in: rows)
+        people.removeLast()
+        removed.wrappedValue.name = "Late text"
+        XCTAssertEqual(removed.wrappedValue.name, "Ben")
+        kept.wrappedValue.name = "Amy Tan"
+        XCTAssertEqual(people.map(\.name), ["Amy Tan"])
+    }
+
     func testExcessReceiptCanPayLaterDebtAndReturnFromAnotherAccountWithoutExtraIncome() throws {
         let date = Date().addingTimeInterval(-7200)
         let wallet = BankAccount(name: "Wallet", openingCents: 10000, openingDate: date.addingTimeInterval(-3600))
@@ -2783,7 +2819,9 @@ final class ColdLaunchReadinessTests: XCTestCase {
         try unreadable.write(to: file)
         let model = LedgerModel()
         await model.refresh(postRecurring: false, using: worker)
-        XCTAssertNotNil(model.error)
+        // Nothing has loaded, so the recovery screen explains the failure instead of an alert over an empty app.
+        XCTAssertNotNil(model.launchFailure)
+        XCTAssertNil(model.error)
         XCTAssertFalse(model.loaded)
         XCTAssertFalse(model.finishLaunchIfReady(openingEnabled: false, openingFinished: true))
         XCTAssertFalse(model.didFinishLaunch)
@@ -2791,8 +2829,8 @@ final class ColdLaunchReadinessTests: XCTestCase {
 
         // Restore only this disposable fixture, then exercise the same retry path.
         try originalData.write(to: file)
-        model.error = nil
         await model.refresh(postRecurring: false, using: worker)
+        XCTAssertNil(model.launchFailure)
         XCTAssertNil(model.error)
         XCTAssertTrue(model.finishLaunchIfReady(openingEnabled: false, openingFinished: false))
         XCTAssertEqual(model.ledger.expenses, [purchase])

@@ -73,8 +73,8 @@ struct ReceiptAllocationView: View {
                         }
                     }
                 } else if notice.status == "pending" {
-                    ForEach($drafts) { $draft in
-                        ReceiptPartFields(draft: $draft, date: date)
+                    ForEach(drafts) { draft in
+                        ReceiptPartFields(draft: rowBinding(draft, in: $drafts), date: date)
                     }.onDelete { drafts.remove(atOffsets: $0) }
                     if drafts.count < 20 {
                         Button(tr("添加用途", "Add purpose", "Tambah tujuan")) { drafts.append(ReceiptPartDraft()) }
@@ -753,13 +753,20 @@ struct SplitHistoryView: View {
                 Button(tr("撤销", "Undo", "Batal"), role: .destructive) {
                     if let (expenseID, shareID, repaymentID, isReturn) = undo {
                         model.change { ledger in
-                            if let e = ledger.expenses.firstIndex(where: { $0.id == expenseID }), let s = ledger.expenses[e].shares.firstIndex(where: { $0.id == shareID }) {
-                                if isReturn { ledger.expenses[e].shares[s].returns?.removeAll { $0.id == repaymentID } }
-                                else { ledger.expenses[e].shares[s].repayments.removeAll { $0.id == repaymentID } }
+                            if isReturn {
+                                if let e = ledger.expenses.firstIndex(where: { $0.id == expenseID }), let s = ledger.expenses[e].shares.firstIndex(where: { $0.id == shareID }) {
+                                    ledger.expenses[e].shares[s].returns?.removeAll { $0.id == repaymentID }
+                                }
+                            } else {
+                                try ledger.undoRepayment(expenseID: expenseID, shareID: shareID, repaymentID: repaymentID)
                             }
                         }
                     }
                     undo = nil
+                }
+            } message: {
+                if let id = undo?.2, model.ledger.noticeOfRepayment(id) != nil {
+                    Text(tr("这笔还款来自一笔收款。撤销后，整笔收款会回到待确认，由它记下的其他还款也会一并撤销。", "This repayment came from money you received. Undoing it sends that receipt back for review, along with any other repayments it recorded.", "Bayaran balik ini datang daripada wang yang diterima. Pembatalan menghantar penerimaan itu kembali untuk semakan, bersama bayaran balik lain yang direkodkannya."))
                 }
             }
     }

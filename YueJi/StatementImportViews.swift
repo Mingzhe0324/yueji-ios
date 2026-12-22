@@ -144,7 +144,7 @@ struct StatementImportView: View {
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
                             NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
                                 VStack(alignment: .leading) {
-                                    Text(notice.party ?? "RHB")
+                                    Text(notice.party ?? sourceLabel(notice.provider))
                                     if notice.possibleDuplicate == true {
                                         Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc")
                                             .font(.caption).foregroundStyle(.orange)

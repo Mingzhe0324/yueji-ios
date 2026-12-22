@@ -77,6 +77,16 @@ import ImageIO
         service = value
         return value
     }
+    /// A sync holds the session for a second or two after each change. Wait for it, rather than telling a
+    /// signed-in person that their session expired.
+    private func waitForSync() async throws {
+        var waits: Int = 0
+        while busy && signedIn && waits < 100 {
+            try await Task.sleep(for: .milliseconds(200))
+            waits += 1
+        }
+        if busy && signedIn { throw CloudFailure.connection }
+    }
     func assistant(mode: String, text: String, categories: [String], merchant: String = "") async throws -> Data {
         if YueJiAI.usesApple(for: .category) {
             let store = LocalStore.shared
@@ -86,6 +96,7 @@ import ImageIO
             guard YueJiAI.usesApple(for: .category), !changingAccount, store.isActive else { throw CancellationError() }
             return data
         }
+        try await waitForSync()
         guard signedIn, !changingAccount, !busy, let current = session else { throw CloudFailure.session }
         let api = try connectedService()
         let data: Data
@@ -106,6 +117,7 @@ import ImageIO
         return config.server + ":" + String(describing: session.user.id)
     }
     func askStockQuestion(_ question: String, history: [StockChatMessage], language: String) async throws -> Data {
+        try await waitForSync()
         guard signedIn, !changingAccount, !busy, let current = session else { throw CloudFailure.session }
         let api = try connectedService()
         let data: Data
@@ -122,6 +134,7 @@ import ImageIO
         return data
     }
     func checkInvestmentCoverage() async throws -> Data {
+        try await waitForSync()
         guard signedIn, !changingAccount, !busy, let current = session else { throw CloudFailure.session }
         let api = try connectedService()
         let data: Data
@@ -138,6 +151,7 @@ import ImageIO
         return data
     }
     func researchStock(symbols: [String], imported: StockResearchImport? = nil) async throws -> Data {
+        try await waitForSync()
         guard signedIn, !changingAccount, !busy, let current = session else { throw CloudFailure.session }
         let api = try connectedService()
         let data: Data
@@ -156,6 +170,7 @@ import ImageIO
     func recognizeReceipt(image: Data, transaction: Bool = false) async throws -> Data {
         // Transaction mode is explicitly requested by the Gemini screenshot button.
         guard transaction || !YueJiAI.usesApple(for: .receipt) else { throw CancellationError() }
+        try await waitForSync()
         guard signedIn, !changingAccount, !busy, let current = session else { throw CloudFailure.session }
         let api = try connectedService()
         do {
@@ -381,6 +396,19 @@ import ImageIO
     }
 }
 
+/// Lets only the first of several answers through.
+private final class GoogleBrowserAnswer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var given = false
+    func first() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        if given { return false }
+        given = true
+        return true
+    }
+}
+
 @MainActor private final class GoogleAccountBrowser: NSObject, ASWebAuthenticationPresentationContextProviding {
     private var browser: ASWebAuthenticationSession?
     private var anchor: UIWindow?
@@ -406,7 +434,10 @@ import ImageIO
         guard anchor != nil else { throw CloudFailure.connection }
         defer { browser = nil; anchor = nil }
         let callback: URL = try await withCheckedThrowingContinuation { continuation in
+            // A session that can't start may also report back; a continuation resumed twice stops the app.
+            let answered = GoogleBrowserAnswer()
             let session = ASWebAuthenticationSession(url: start, callbackURLScheme: "yueji-auth") { url, error in
+                guard answered.first() else { return }
                 if let error = error as? ASWebAuthenticationSessionError, error.code == .canceledLogin {
                     continuation.resume(throwing: CancellationError())
                 } else if let url { continuation.resume(returning: url) }
@@ -415,7 +446,7 @@ import ImageIO
             session.presentationContextProvider = self
             session.prefersEphemeralWebBrowserSession = true
             browser = session
-            if !session.start() { continuation.resume(throwing: CloudFailure.connection) }
+            if !session.start(), answered.first() { continuation.resume(throwing: CloudFailure.connection) }
         }
         guard callback.scheme == "yueji-auth", callback.host == "auth", callback.path == "/callback",
               let components = URLComponents(url: callback, resolvingAgainstBaseURL: false),

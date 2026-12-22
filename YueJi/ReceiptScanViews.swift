@@ -761,6 +761,8 @@ struct ReceiptScanView: View {
     @State private var rateText = ""
     @State private var quote: RateQuote?
     @State private var rateBusy = false
+    /// The currency the rate was loaded for, so coming back to this screen keeps a rate the person typed.
+    @State private var rateCurrency = "MYR"
     @State private var rateNote: String?
     @State private var hasReceipt = false
     @State private var receiptImage: UIImage?
@@ -900,6 +902,8 @@ struct ReceiptScanView: View {
     /// Today's rate for the receipt's currency; the person can change it to their card's rate.
     @MainActor private func loadRate() async {
         let code: String = currency
+        if code == rateCurrency && (code == "MYR" || !rateText.isEmpty) { return }
+        rateCurrency = code
         quote = nil
         rateText = ""
         rateNote = nil
@@ -1008,9 +1012,9 @@ struct ReceiptScanView: View {
         Section(tr("2. 谁参与分账？", "2. Who is sharing?", "2. Siapa berkongsi?")) {
             Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
                 .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
-            ForEach($friends) { $friend in
+            ForEach(friends) { friend in
                 HStack {
-                    TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $friend.name)
+                    TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: rowBinding(friend, in: $friends).name)
                     Button(role: .destructive) {
                         for i in items.indices { items[i].people.remove(friend.id) }
                         friends.removeAll { $0.id == friend.id }
@@ -1100,7 +1104,8 @@ struct ReceiptScanView: View {
                     Image(uiImage: receiptImage).resizable().scaledToFit()
                 }
             }
-            ForEach($items) { item in
+            ForEach(items) { row in
+                let item: Binding<ScannedReceipt.Item> = rowBinding(row, in: $items)
                 itemRow(item).guideTarget("receipt.item\(items.firstIndex(where: { $0.id == item.wrappedValue.id }) ?? 0)")
                 if savesCategories {
                     AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
@@ -1241,7 +1246,7 @@ struct ReceiptScanView: View {
             }
         }.yuejiListSurface().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $comparingItem) { item in
-                if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item).ledgerFeedback(modal: true) }
+                if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item, unit: unitLabel).ledgerFeedback(modal: true) }
             }
             .onChange(of: reviewKey) { _, _ in reviewed = false; separateReceiptPayment = false }
             // A new currency fetches today's rate; the person can still type their own.
@@ -1387,6 +1392,7 @@ private struct ReceiptComparisonView: View {
     @Environment(\.locale) private var uiLocale
     let image: UIImage
     let item: ScannedReceipt.Item
+    let unit: String
     @Environment(\.dismiss) private var dismiss
     @State private var region: UIImage?
     @State private var searching = true
@@ -1397,7 +1403,7 @@ private struct ReceiptComparisonView: View {
             ScrollView([.horizontal, .vertical]) {
                 VStack(alignment: .leading, spacing: 18) {
                     Text(item.name.isEmpty ? tr("待核对商品", "Item to review", "Item untuk disemak") : item.name).font(.headline)
-                    Text(tr("这项金额：RM ", "Line total: RM ", "Jumlah item: RM ") + item.amount)
+                    Text(tr("这项金额：", "Line total: ", "Jumlah item: ") + unit + " " + item.amount)
                     if searching { ProgressView() }
                     if let region {
                         Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.caption)

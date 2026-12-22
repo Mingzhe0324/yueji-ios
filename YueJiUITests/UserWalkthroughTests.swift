@@ -62,8 +62,8 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Record income", app.buttons["overview.recordIncome"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
+            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
         }
-        walkOpen("Year review", app.buttons["overview.yearReview"].firstMatch)
     }
 
     private func walkLedger() {
@@ -73,9 +73,14 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Entry with items (Lotus's)", walkButton(containing: "Lotus"))
         let filters = app.buttons["ledger.filters.toggle"].firstMatch
         if walkReveal(filters) {
+            let ledgerBars: String = walkBars()
             filters.tap()
             walkLook("Ledger filters")
-            if filters.exists && filters.isHittable { filters.tap() }
+            // The filters are a menu, which covers the tab bar until a tap outside closes it.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+            sleep(1)
+            // That tap can reach an entry on some versions; start clean rather than guess.
+            if walkBars() != ledgerBars { walkRestart() }
         }
     }
 
@@ -172,7 +177,13 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkTab(_ name: String) {
         currentTab = name
         if app.state != .runningForeground { walkRestart() }
-        let tab = app.tabBars.buttons[name]
+        var tab = app.tabBars.buttons[name]
+        if !(tab.waitForExistence(timeout: 10) && tab.isHittable) {
+            // Something left open covers the tab bar: say so, and carry on from a fresh start.
+            walkNote(name, "tab was covered, so the app was started again")
+            walkRestart()
+            tab = app.tabBars.buttons[name]
+        }
         guard tab.waitForExistence(timeout: 10), tab.isHittable else {
             walkNote(name, "tab not reachable")
             return
@@ -190,7 +201,14 @@ final class UserWalkthroughTests: XCTestCase {
         }
         let before: String = walkBars()
         element.tap()
-        let opened: Bool = walkWait { self.app.state != .runningForeground || self.walkBars() != before }
+        var opened: Bool = walkWait { self.app.state != .runningForeground || self.walkBars() != before }
+        if !opened && element.exists && element.isHittable {
+            // A tap can land while a list is still coasting. A second one tells that apart from a dead button.
+            let frame: CGRect = element.frame
+            element.tap()
+            opened = walkWait { self.app.state != .runningForeground || self.walkBars() != before }
+            if opened { walkNote(name, "opened on the second tap, at y " + String(Int(frame.midY))) }
+        }
         walkLook(name)
         guard app.state == .runningForeground else { return }
         guard opened else {

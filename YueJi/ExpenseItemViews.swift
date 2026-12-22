@@ -227,6 +227,19 @@ struct ExpenseItemDraft: Codable, Identifiable, Equatable {
     }
 }
 
+/// A binding to a row found by its identity on every access. A text field can finish editing after its row was
+/// removed; an index kept from before would then point past the end of the list and stop the app.
+func rowBinding<Row: Identifiable>(_ row: Row, in rows: Binding<[Row]>) -> Binding<Row> {
+    Binding(get: {
+        rows.wrappedValue.first { $0.id == row.id } ?? row
+    }, set: { updated in
+        var current: [Row] = rows.wrappedValue
+        guard let index = current.firstIndex(where: { $0.id == row.id }) else { return }
+        current[index] = updated
+        rows.wrappedValue = current
+    })
+}
+
 enum ExpenseInputField: Hashable {
     case amount, merchant, entryDescription, rate, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding
     case itemName(String), itemAmount(String)

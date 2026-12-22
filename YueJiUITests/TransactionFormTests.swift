@@ -557,7 +557,7 @@ final class TransactionFormTests: XCTestCase {
         // user-facing accessibility value, not instantiated TextField elements.
         let add = app.buttons["transaction.item.add"]
         reveal(add, in: app)
-        XCTAssertEqual(add.value as? String, "\(expected) items", file: file, line: line)
+        XCTAssertEqual(add.value as? String, expected == 1 ? "1 item" : "\(expected) items", file: file, line: line)
     }
 
     private func confirmDiscard(in app: XCUIApplication) {

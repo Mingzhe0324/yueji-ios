@@ -449,6 +449,29 @@ extension Ledger {
         copy.tngNotices[i].incomeKind = purpose == "income" ? (incomeKind ?? .other).rawValue : nil
         self = try copy.validated()
     }
+    /// The received payment that recorded a repayment, if it wasn't entered by hand.
+    func noticeOfRepayment(_ repaymentID: String) -> TNGNotice? {
+        for notice in tngNotices {
+            if (notice.repaymentIDs ?? []).contains(repaymentID) { return notice }
+            for use in notice.creditUses ?? [] where use.repaymentIDs.contains(repaymentID) { return notice }
+        }
+        return nil
+    }
+    /// Undoes one repayment. One recorded from a received payment takes that payment back to review too, so the
+    /// money is never left marked as a repayment of a debt that is open again.
+    mutating func undoRepayment(expenseID: String, shareID: String, repaymentID: String) throws {
+        if let notice = noticeOfRepayment(repaymentID) {
+            for use in notice.creditUses ?? [] where use.repaymentIDs.contains(repaymentID) {
+                try undoReceiptCreditUse(receiptID: notice.id, useID: use.id)
+                return
+            }
+            try reopenTNGIncoming(id: notice.id)
+            return
+        }
+        guard let e = expenses.firstIndex(where: { $0.id == expenseID }),
+              let s = expenses[e].shares.firstIndex(where: { $0.id == shareID }) else { throw LedgerError.invalid("Entry changed. Reopen it.") }
+        expenses[e].shares[s].repayments.removeAll { $0.id == repaymentID }
+    }
     /// Reopening for review also takes the income out of any budget; the detail screen explains
     /// the budget change before the person confirms.
     mutating func reopenTNGIncoming(id: String) throws {

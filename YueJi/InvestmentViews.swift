@@ -406,7 +406,7 @@ private struct StockChartView: View {
         }.buttonStyle(InvestmentPressStyle()).foregroundStyle(.blue).background(Color.blue.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
         NavigationLink { StockResearchView(stock: stock) } label: {
             Label(tr("AI 研究", "AI research", "Penyelidikan AI"), systemImage: "sparkles").frame(maxWidth: .infinity).padding(14)
-        }.buttonStyle(InvestmentPressStyle()).foregroundStyle(.white).background(Color.blue, in: RoundedRectangle(cornerRadius: 18))
+        }.buttonStyle(InvestmentPressStyle()).foregroundStyle(.indigo).background(Color.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
     }
     var body: some View {
         ScrollView {
@@ -457,7 +457,7 @@ private struct StockChartView: View {
                         .font(.headline)
                     Text(tr("此市场优先使用 TradingView 完整网页。点击下方按钮查看，关闭网页即可返回股票详情。", "This market opens the full TradingView website. Use the button below, then close the page to return to stock details.", "Pasaran ini membuka laman penuh TradingView. Gunakan butang di bawah, kemudian tutup halaman untuk kembali ke butiran saham."))
                         .font(.caption).foregroundStyle(.secondary)
-                } else if phase == .active {
+                } else if phase != .background {
                     TradingStockChart(symbol: stock.symbol, dark: scheme == .dark, failed: $failed)
                         .id(stock.symbol + (scheme == .dark ? "dark" : "light") + reload.uuidString)
                         .frame(height: 520)
@@ -1189,9 +1189,9 @@ private struct InvestmentCoverageView: View {
                 }
             }
         }.navigationTitle(tr("资料覆盖", "Data coverage", "Liputan data"))
-            .onDisappear { task?.cancel(); result = nil }
+            .onDisappear { task?.cancel() }
             .onChange(of: account.researchHistoryScope) { _, _ in task?.cancel(); result = nil; error = "" }
-            .onChange(of: phase) { _, value in if value != .active { task?.cancel() } }
+            .onChange(of: phase) { _, value in if value == .background { task?.cancel() } }
     }
 }
 
@@ -1325,7 +1325,7 @@ private struct StockChatView: View {
             .toolbar { Button(tr("清空", "Clear", "Kosongkan"), action: clear) }
             .onDisappear(perform: clear)
             .onChange(of: account.researchHistoryScope) { _, _ in clear() }
-            .onChange(of: phase) { _, value in if value != .active { task?.cancel() } }
+            .onChange(of: phase) { _, value in if value == .background { task?.cancel() } }
     }
 }
 
@@ -1398,8 +1398,8 @@ private struct StockResearchView: View {
                     startResearch()
                 } label: {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
-                        .padding(12).foregroundStyle(.white)
-                        .background(Color.blue, in: RoundedRectangle(cornerRadius: 16))
+                        .padding(12).foregroundStyle(.indigo)
+                        .background(Color.indigo.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
                 }.buttonStyle(InvestmentPressStyle()).disabled(running).opacity(running ? 0.6 : 1)
                 if running {
                     ProgressView()
@@ -1479,7 +1479,7 @@ private struct StockResearchView: View {
                 }
             }
             .navigationBarTitleDisplayMode(.inline)
-            .onDisappear { task?.cancel(); report = nil }
+            .onDisappear { task?.cancel() }
             .task(id: account.researchHistoryScope) {
                 previousReport = nil
                 previousScope = nil
@@ -1490,7 +1490,8 @@ private struct StockResearchView: View {
             }
             .onChange(of: account.researchHistoryScope) { _, _ in task?.cancel(); report = nil; previousReport = nil; imported = nil; showingImport = false; error = ""; saveMessage = "" }
             .onChange(of: phase) { _, value in
-                if value != .active { task?.cancel(); report = nil }
+                // Control Center, a call or a banner only pauses the app: keep the request, and the report either way.
+                if value == .background { task?.cancel() }
             }
     }
 }

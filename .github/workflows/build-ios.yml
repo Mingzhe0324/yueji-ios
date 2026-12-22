@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
-          assert (version,build)==('1.82.2','123'), 'Wrong source version; expected 1.82.2 build 123'
+          assert (version,build)==('1.82.3','124'), 'Wrong source version; expected 1.82.3 build 124'
           # Views live in several files; the check only needs them somewhere in the app.
           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
@@ -197,30 +197,13 @@ jobs:
       # read without signing in, unlike the log, so the walk is posted as notices (split to stay within limits).
       - name: Report the user walkthrough
         if: always()
-        run: |
-          python3 - <<'PYCODE'
-          from pathlib import Path
-          log = Path('build-test.log')
-          if not log.exists():
-              raise SystemExit(0)
-          lines = [line.strip()[5:] for line in log.read_text(errors='replace').splitlines() if line.strip().startswith('WALK|')]
-          if not lines:
-              raise SystemExit(0)
-          def text(value):
-              return value.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A')
-          chunks, chunk, size = [], [], 0
-          for line in lines:
-              if chunk and size + len(line) > 24000:
-                  chunks.append(chunk); chunk, size = [], 0
-              chunk.append(line[:1500]); size += len(line[:1500]) + 1
-          if chunk:
-              chunks.append(chunk)
-          for index, part in enumerate(chunks[:9]):
-              print('::notice title=User walkthrough ' + str(index + 1) + ' of ' + str(len(chunks)) + '::' + text('\n'.join(part)))
-          summary = [line for line in lines if line.startswith('summary|')]
-          if summary:
-              print('::notice title=User walkthrough summary::' + text(summary[-1]))
-          PYCODE
+        run: python3 scripts/report_walkthrough.py 0
+      - name: Report the user walkthrough (continued)
+        if: always()
+        run: python3 scripts/report_walkthrough.py 1
+      - name: Report the user walkthrough (end)
+        if: always()
+        run: python3 scripts/report_walkthrough.py 2
       - name: Build unsigned device app
         if: ${{ !inputs.statement_tests_only && !inputs.unit_tests_only }}
         env:

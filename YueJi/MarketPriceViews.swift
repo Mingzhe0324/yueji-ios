@@ -29,15 +29,28 @@ func marketGroupTitle(_ group: String) -> String {
     @Published var snapshot: MarketSnapshot?
     @Published var loading = false
     @Published var failed = false
+    /// The area the prices on screen belong to, and the latest request: one area's prices never stand in for another's.
+    private var loadedArea: String?
+    private var request = 0
     func load(state: String?, force: Bool = false) async {
+        let area: String = state ?? ""
+        request += 1
+        let current: Int = request
+        if let shown = loadedArea, shown != area {
+            snapshot = nil
+            loadedArea = nil
+        }
         loading = true
         failed = false
         do {
             let list: [MarketItem] = try await MarketPriceStore.shared.items()
             let latest: MarketSnapshot = try await MarketPriceStore.shared.snapshot(state: state, force: force)
+            guard current == request else { return }
             items = list
             snapshot = latest
+            loadedArea = area
         } catch {
+            guard current == request else { return }
             failed = snapshot == nil
         }
         loading = false

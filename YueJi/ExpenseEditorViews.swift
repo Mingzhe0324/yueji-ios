@@ -759,11 +759,12 @@ struct ExpenseEditor: View {
                 Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
                 Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
                 if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
-                ForEach($people) { $p in
+                ForEach(people) { person in
+                    let p: Binding<FriendDraft> = rowBinding(person, in: $people)
                     HStack {
-                        TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: $p.name)
-                        if !equal { TextField("MYR", text: $p.amount).keyboardType(.decimalPad) }
-                        Button(role: .destructive) { people.removeAll { $0.id == p.id } } label: { Image(systemName: "minus.circle") }.disabled(!p.repayments.isEmpty || people.count == 1)
+                        TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
+                        if !equal { TextField("MYR", text: p.amount).keyboardType(.decimalPad) }
+                        Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle") }.disabled(!person.repayments.isEmpty || people.count == 1)
                     }
                 }
                 Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }

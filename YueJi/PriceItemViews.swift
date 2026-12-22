@@ -89,8 +89,8 @@ struct PriceScanView: View {
                         }
                     }
                     Section {
-                        ForEach($drafts) { $draft in
-                            PriceDraftRow(draft: $draft)
+                        ForEach(drafts) { draft in
+                            PriceDraftRow(draft: rowBinding(draft, in: $drafts))
                         }
                         .onDelete { offsets in drafts.remove(atOffsets: offsets) }
                         Button { drafts.append(PriceDraft(name: "", price: "")) } label: {
