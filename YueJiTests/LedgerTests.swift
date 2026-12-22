@@ -4966,6 +4966,23 @@ final class FeatureTests: XCTestCase {
 }
 
 final class MonthSelectionTests: XCTestCase {
+    /// An app kept open into January shows January, and a new entry is dated in it.
+    func testThisMonthFollowsTheCalendarAndAnotherMonthStays() throws {
+        var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
+        let december = c.date(from: DateComponents(year: 2026, month: 12, day: 31, hour: 22))!
+        let january = c.date(from: DateComponents(year: 2027, month: 1, day: 1, hour: 9))!
+        let current: Double = ShownMonth.stored(december, now: december, calendar: c)
+        XCTAssertEqual(current, ShownMonth.followsCalendar)
+        XCTAssertEqual(ShownMonth.date(current, now: january), january)
+        XCTAssertEqual(dateForNewExpense(in: ShownMonth.date(current, now: january), now: january, calendar: c), january)
+        let november = shiftedMonth(december, by: -1, calendar: c)
+        let picked: Double = ShownMonth.stored(november, now: december, calendar: c)
+        XCTAssertEqual(ShownMonth.date(picked, now: january), november)
+        // A month picked ahead of time follows the calendar once it arrives.
+        let ahead: Double = ShownMonth.stored(january, now: december, calendar: c)
+        XCTAssertNotEqual(ahead, ShownMonth.followsCalendar)
+        XCTAssertEqual(ShownMonth.stored(ShownMonth.date(ahead), now: january, calendar: c), ShownMonth.followsCalendar)
+    }
     func testBackdatedEntryStaysInViewedMonthAndClampsDay() throws {
         var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(secondsFromGMT: 0)!
         let today = c.date(from: DateComponents(year: 2026, month: 3, day: 31, hour: 14, minute: 30))!

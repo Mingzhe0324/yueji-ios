@@ -288,10 +288,20 @@ struct ExpensesView: View {
     @Namespace private var expenseTransition
     @State private var sheet: LedgerSheetRoute?
     @State private var path = NavigationPath()
-    @SceneStorage("ledgerMonth") private var monthTimestamp = Date().timeIntervalSince1970
+    @SceneStorage("ledgerShownMonth") private var monthTimestamp: Double = ShownMonth.followsCalendar
+    /// Changes when the day does, so a new month is drawn.
+    @State private var today = Date()
     private var month: Date {
-        get { model.isPreview ? Date() : Date(timeIntervalSince1970: monthTimestamp) }
-        nonmutating set { monthTimestamp = newValue.timeIntervalSince1970 }
+        get { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
+        nonmutating set { monthTimestamp = ShownMonth.stored(newValue) }
+    }
+    /// Heads the total; only the current month is called "this month".
+    private var totalTitle: String {
+        if filtering || !search.isEmpty { return tr("筛选结果 · 我的消费", "Filtered · my spending", "Ditapis · belanja saya") }
+        if Calendar.current.isDate(month, equalTo: today, toGranularity: .month) {
+            return tr("本月 · 我的消费", "This month · my spending", "Bulan ini · belanja saya")
+        }
+        return tr("我的消费", "My spending", "Belanja saya")
     }
     private var monthBinding: Binding<Date> { Binding(get: { month }, set: { month = $0 }) }
     @State private var search = ""
@@ -317,6 +327,7 @@ struct ExpensesView: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
+        let _ = today
         let requestedMonth = month
         let query = self.query
         let days = timeline.days
@@ -330,7 +341,7 @@ struct ExpensesView: View {
                     MonthPicker(month: monthBinding)
                         .listRowSeparator(.hidden)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(filtering || !search.isEmpty ? tr("筛选结果 · 我的消费", "Filtered · my spending", "Ditapis · belanja saya") : tr("本月 · 我的消费", "This month · my spending", "Bulan ini · belanja saya"))
+                        Text(totalTitle)
                             .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                             .textCase(.uppercase)
                         AnimatedMoney(cents: timeline.personal)
@@ -345,6 +356,7 @@ struct ExpensesView: View {
                     .modifier(MonthSummaryMotion(month: loadedQuery?.month))
                     .listRowSeparator(.hidden)
                     LedgerActiveFilters(filter: $filter, provider: $providerFilter)
+                        .listRowSeparator(.hidden)
                     LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
                         .listRowSeparator(.hidden)
                         .id("ledger-top")
@@ -599,6 +611,7 @@ struct ExpensesView: View {
                 }
             }
         }
+        .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
     }
 }
 

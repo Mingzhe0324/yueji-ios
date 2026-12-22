@@ -82,6 +82,18 @@ final class UserWalkthroughTests: XCTestCase {
             // That tap can reach an entry on some versions; start clean rather than guess.
             if walkBars() != ledgerBars { walkRestart() }
         }
+        let tools = app.buttons["More tools"].firstMatch
+        if walkReveal(tools) {
+            let ledgerBars: String = walkBars()
+            tools.tap()
+            let choice = app.buttons["Review possible duplicates"].firstMatch
+            if choice.waitForExistence(timeout: 3) {
+                walkOpen("Ledger › Possible duplicates", choice, back: ledgerBars)
+            } else {
+                walkNote("Ledger › Possible duplicates", "not in the ledger's tools menu")
+                walkRestart()
+            }
+        }
     }
 
     private let toolTiles: [(id: String, name: String)] = [

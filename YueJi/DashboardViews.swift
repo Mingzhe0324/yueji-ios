@@ -17,7 +17,9 @@ struct DashboardView: View {
     var openLedger: (Date) -> Void = { _ in }
     @Namespace private var navigationMotion
     @EnvironmentObject var model: LedgerModel
-    @SceneStorage("overviewMonth") private var monthTimestamp = Date().timeIntervalSince1970
+    @SceneStorage("overviewShownMonth") private var monthTimestamp: Double = ShownMonth.followsCalendar
+    /// Changes when the day does, so the month, today's spending and the date are drawn again.
+    @State private var today = Date()
     /// Hides the spending summary's amounts and the trend values.
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
@@ -40,8 +42,8 @@ struct DashboardView: View {
               recentEntries.contains(where: { $0.id == id }) else { return nil }
         return "expense:" + id
     }
-    private var month: Date { model.isPreview ? Date() : Date(timeIntervalSince1970: monthTimestamp) }
-    private var monthBinding: Binding<Date> { Binding(get: { month }, set: { monthTimestamp = $0.timeIntervalSince1970 }) }
+    private var month: Date { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
+    private var monthBinding: Binding<Date> { Binding(get: { month }, set: { monthTimestamp = ShownMonth.stored($0) }) }
     @State private var summary = OverviewSnapshot()
     @State private var loadedSummary: LedgerTimelineQuery?
     @State private var showingSettings = false
@@ -159,6 +161,7 @@ struct DashboardView: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
+        let _ = today
         let requestedMonth = month
         let summaryQuery = model.overviewQuery(month: requestedMonth)
         let trendMonth = trendEnd
@@ -319,6 +322,7 @@ struct DashboardView: View {
             .sheet(isPresented: $recordingIncome) { IncomeEditor() }
             }
         }
+        .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
     }
     private var recentEntries: [Expense] { summary.recent }
     private var recentCard: some View {
@@ -402,7 +406,7 @@ struct DashboardView: View {
             Text(tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja"))
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             if Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) {
-                TodaySpendingRow().padding(.top, 12)
+                TodaySpendingRow(day: today).padding(.top, 12)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -581,7 +585,7 @@ struct DashboardView: View {
             } else {
                 SpendingTrendChart(points: trend, selected: month, hidden: hideAmounts) { chosen in
                     // Same as the month picker: amounts and bars animate locally, layout stays put.
-                    withTransaction(Transaction(animation: nil)) { monthTimestamp = chosen.timeIntervalSince1970 }
+                    withTransaction(Transaction(animation: nil)) { monthTimestamp = ShownMonth.stored(chosen) }
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .ignore)

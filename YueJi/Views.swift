@@ -398,7 +398,7 @@ struct MainView: View {
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
     @State private var selectedTab = 0
-    @SceneStorage("ledgerMonth") private var ledgerMonthTimestamp = Date().timeIntervalSince1970
+    @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
     @State private var pendingInbox = false
@@ -483,7 +483,7 @@ struct MainView: View {
             .task(id: model.ledgerRevision) {
                 // Prepare the saved month while Overview is visible, before the
                 // first Ledger transition. The worker caches by revision/query.
-                let month = Date(timeIntervalSince1970: ledgerMonthTimestamp)
+                let month: Date = ShownMonth.date(ledgerMonthTimestamp)
                 let query = LedgerTimelineQuery(revision: model.ledgerRevision, month: month,
                     search: "", filter: LedgerFilter(), provider: "all")
                 _ = try? await model.timeline(month: month, query: query)
@@ -659,6 +659,28 @@ struct MainView: View {
             } message: { Text(model.error ?? "") }
     }
 }
+/// Keeps a screen on today: draws it again when the day turns, at midnight or on coming back to the app, and lets a
+/// month picked ahead of time follow the calendar once it arrives.
+struct CalendarFollower: ViewModifier {
+    @Environment(\.scenePhase) private var phase
+    @Binding var today: Date
+    @Binding var storedMonth: Double
+    func body(content: Content) -> some View {
+        content
+            .onAppear { check() }
+            .onChange(of: phase) { _, value in if value == .active { check() } }
+            .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in check() }
+    }
+    private func check() {
+        let now = Date()
+        if !Calendar.current.isDate(today, inSameDayAs: now) { today = now }
+        if storedMonth != ShownMonth.followsCalendar,
+           ShownMonth.stored(ShownMonth.date(storedMonth), now: now) == ShownMonth.followsCalendar {
+            storedMonth = ShownMonth.followsCalendar
+        }
+    }
+}
+
 struct MonthPicker: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion

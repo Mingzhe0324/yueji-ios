@@ -6,9 +6,14 @@ enum LedgerError: LocalizedError {
     var errorDescription: String? { switch self { case .invalid(let text): return localizedError(text) } }
 }
 let categories = ["餐饮", "交通", "购物", "账单", "娱乐", "其他"]
-/// Ringgit for reading: "RM 14,700.00", "RM -0.50". Thousands are grouped with commas, as
-/// Malaysian banks write them; text fields use `Currency.input`, which never groups.
-func money(_ cents: Int) -> String { "RM " + decimalAmount(cents) }
+/// Ringgit for reading: "RM 14,700.00", "−RM 0.50", the minus sign in front as in the entry lists. Thousands are
+/// grouped with commas, as Malaysian banks write them; text fields use `Currency.input`, which never groups.
+func money(_ cents: Int) -> String { signedAmount("RM", decimalAmount(cents)) }
+/// Puts a figure's minus sign in front of its currency: "−USD 12.00", never "USD -12.00".
+func signedAmount(_ unit: String, _ figure: String) -> String {
+    guard figure.hasPrefix("-") else { return unit + " " + figure }
+    return "\u{2212}" + unit + " " + String(figure.dropFirst())
+}
 /// Whole digits in groups of three: 1234567 → "1,234,567".
 func groupedDigits(_ value: Int) -> String {
     let digits = String(value.magnitude)

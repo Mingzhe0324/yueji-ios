@@ -593,9 +593,9 @@ struct FuelSubsidyView: View {
         if let projected = summary.projected {
             let shown = FuelSubsidy.litres(projected)
             if projected > summary.quota {
-                line += tr("；按目前速度月底约 \(shown)，会超出配额。", LocalizedPhrase("; at this pace about \(shown) by the month's end, over the quota."), "; pada kadar ini kira-kira \(shown) menjelang hujung bulan, melebihi kuota.")
+                line += tr("；按目前速度整个月会用约 \(shown)，超出配额。", LocalizedPhrase("; at this pace you'll use about \(shown) this month, over the quota."), "; pada kadar ini anda akan guna kira-kira \(shown) bulan ini, melebihi kuota.")
             } else {
-                line += tr("；按目前速度月底约 \(shown)。", LocalizedPhrase("; at this pace about \(shown) by the month's end."), "; pada kadar ini kira-kira \(shown) menjelang hujung bulan.")
+                line += tr("；按目前速度整个月会用约 \(shown)。", LocalizedPhrase("; at this pace you'll use about \(shown) this month."), "; pada kadar ini anda akan guna kira-kira \(shown) bulan ini.")
             }
         }
         return line

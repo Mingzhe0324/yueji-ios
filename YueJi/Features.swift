@@ -21,7 +21,7 @@ enum Currency {
     /// For reading, with grouped thousands: "JPY 12,000", "USD 1,234.56".
     static func display(_ minor: Int, _ code: String) -> String {
         let amount = scale(code) == 1 ? groupedDigits(minor) : decimalAmount(minor)
-        return code + " " + amount
+        return signedAmount(code, amount)
     }
 }
 struct RateQuote: Codable, Equatable {
@@ -77,6 +77,17 @@ func dateForNewExpense(in month: Date, now: Date = Date(), calendar: Calendar = 
     let day = min(today.day ?? 1, days.count)
     guard let target = calendar.date(byAdding: .day, value: day - 1, to: interval.start) else { return month }
     return calendar.date(bySettingHour: today.hour ?? 12, minute: today.minute ?? 0, second: today.second ?? 0, of: target) ?? target
+}
+/// The month the Overview and the Ledger show, as they remember it. This month is kept as "follow the calendar" rather
+/// than as a date, so a new month shows by itself, and new entries get its date; another month stays until changed.
+enum ShownMonth {
+    static let followsCalendar: Double = 0
+    static func date(_ stored: Double, now: Date = Date()) -> Date {
+        stored == followsCalendar ? now : Date(timeIntervalSince1970: stored)
+    }
+    static func stored(_ month: Date, now: Date = Date(), calendar: Calendar = .current) -> Double {
+        calendar.isDate(month, equalTo: now, toGranularity: .month) ? followsCalendar : month.timeIntervalSince1970
+    }
 }
 
 struct AutomationEvent: Codable, Identifiable {

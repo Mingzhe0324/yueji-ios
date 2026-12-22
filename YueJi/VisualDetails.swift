@@ -368,6 +368,7 @@ private struct TimeOfDaySpendingIcon: View {
 }
 
 struct TodaySpendingRow: View {
+    let day: Date
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     /// The Overview's eye hides this amount too.
@@ -375,8 +376,8 @@ struct TodaySpendingRow: View {
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {
         let calendar = Calendar.current
-        return model.overview(in: Date()).entries
-            .filter { calendar.isDateInToday($0.date) }
+        return model.overview(in: day).entries
+            .filter { calendar.isDate($0.date, inSameDayAs: day) }
             .reduce(0) { $0 + $1.personalSpending }
     }
     var body: some View {

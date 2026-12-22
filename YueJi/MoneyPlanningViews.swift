@@ -792,7 +792,7 @@ private struct TaxEstimateView: View {
         HStack {
             Text(title)
             Spacer()
-            Text(cents < 0 ? "− " + money(-cents) : money(cents)).monospacedDigit().foregroundStyle(.secondary)
+            Text(money(cents)).monospacedDigit().foregroundStyle(.secondary)
         }
     }
     private func load() {
