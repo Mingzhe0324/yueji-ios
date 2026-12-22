@@ -97,7 +97,7 @@ enum CarCosts {
         ]
         for item in items {
             guard let date = item.date else { continue }
-            let shown: String = date.formatted(date: .abbreviated, time: .omitted)
+            let shown: String = date.appFormatted(date: .abbreviated, time: .omitted)
             for lead in [30, 7] {
                 guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: date)),
                       let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
@@ -570,7 +570,7 @@ enum FriendTools {
         for item in items { total += item.balance }
         var lines: [String] = [tr("Hi \(name)，提醒一下这些分账：", LocalizedPhrase("Hi \(name), a quick reminder about these:"), "Hai \(name), peringatan ringkas tentang:")]
         for item in items.suffix(10) {
-            let day: String = item.expense.date.formatted(date: .abbreviated, time: .omitted)
+            let day: String = item.expense.date.appFormatted(date: .abbreviated, time: .omitted)
             lines.append("• \(day) \(item.expense.displayName) \(money(item.balance))")
         }
         if items.count > 10 { lines.append("…") }

@@ -241,7 +241,7 @@ struct MonthlyReview: Equatable {
     }
     /// Plain facts for the on-device model; its summary may use only these.
     var facts: String {
-        let monthName: String = month.formatted(.dateTime.year().month(.wide))
+        let monthName: String = month.appFormatted(.dateTime.year().month(.wide))
         var lines: [String] = ["Month: \(monthName)"]
         lines.append("Spent: \(money(spent)); month before: \(money(previous)); usual month: \(money(usual))")
         if budget > 0 { lines.append("Budget: \(money(budget)); spending counted toward it: \(money(budgetSpent))") }
@@ -383,7 +383,7 @@ struct MoneyWatchRows: View {
     let items: MoneyWatchItems
     var body: some View {
         if let month = items.reviewMonth {
-            let name: String = month.formatted(.dateTime.month(.wide))
+            let name: String = month.appFormatted(.dateTime.month(.wide))
             NavigationLink { MonthlyReviewView(month: month) } label: {
                 IslandRowLabel(title: tr("\(name)回顾", LocalizedPhrase("\(name) review"), "Ulasan \(name)"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky)
             }
@@ -471,7 +471,7 @@ private struct ChargeFindingRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
             }
         }
     }
@@ -498,7 +498,7 @@ struct MonthlyReviewView: View {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
                     Spacer()
-                    Text(review.month.formatted(.dateTime.year().month(.wide))).font(.headline)
+                    Text(review.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
                     Spacer()
                     Button { shift(1) } label: { Image(systemName: "chevron.right") }
                         .buttonStyle(.borderless).disabled(!canGoForward).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))

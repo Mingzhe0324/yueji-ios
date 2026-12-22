@@ -43,7 +43,7 @@ struct RatesView: View {
                     }
                 }.disabled(busy)
                 if busy { ProgressView() }
-                if let q = quote { Text(q.source + " · " + dateLabel(q.date)).font(.caption) }
+                if let q = quote { Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.caption) }
                 Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy)
             } footer: {
                 Text(tr("联网仅查询币种，不发送账目。Frankfurter 提供每日参考汇率，并非银行实时成交价。可手动填写实际汇率，断网可用已保存汇率。", "Only currency codes are sent online, never your ledger. Frankfurter provides daily reference rates, not live bank rates. You can enter actual rates manually and use saved rates offline.", "Hanya kod mata wang dihantar dalam talian, bukan lejar. Frankfurter menyediakan kadar rujukan harian, bukan kadar langsung bank. Isi kadar sebenar secara manual dan guna kadar disimpan di luar talian."))
@@ -53,7 +53,7 @@ struct RatesView: View {
                     if let q = model.ledger.rates[code] {
                         VStack(alignment: .leading) {
                             Text("1 \(code) = \(q.text) MYR")
-                            Text(q.source + " · " + dateLabel(q.date)).font(.caption).foregroundStyle(.secondary)
+                            Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.caption).foregroundStyle(.secondary)
                             if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.caption).foregroundStyle(.orange) }
                         }
                     }
@@ -345,7 +345,10 @@ struct HiddenSubscriptionsView: View {
         let hidden = model.ledger.subscriptionCandidates(includeHidden: true).filter { model.ledger.dismissedSubscriptions.contains($0.id) }
         List {
             Section {
-                if hidden.isEmpty {
+                if model.ledger.dismissedSubscriptions.isEmpty {
+                    Text(tr("没有隐藏的建议。", "No hidden suggestions.", "Tiada cadangan tersembunyi."))
+                        .font(.subheadline).foregroundStyle(.secondary)
+                } else if hidden.isEmpty {
                     Text(tr("隐藏的付款已不再像订阅，或已经很久没有付款。", "The hidden payments no longer look like a subscription, or haven't recurred for a long time.", "Bayaran tersembunyi tidak lagi kelihatan seperti langganan, atau sudah lama tidak berulang."))
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
@@ -365,8 +368,10 @@ struct HiddenSubscriptionsView: View {
             } footer: {
                 Text(tr("恢复后，它会重新出现在“可能的订阅”中。", "A restored suggestion shows in Possible subscriptions again.", "Cadangan yang dipulihkan muncul semula dalam Kemungkinan langganan."))
             }
-            Section {
-                Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
+            if !model.ledger.dismissedSubscriptions.isEmpty {
+                Section {
+                    Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
+                }
             }
         }
         .yuejiListSurface()

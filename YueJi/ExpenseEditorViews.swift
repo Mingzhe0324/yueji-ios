@@ -764,7 +764,11 @@ struct ExpenseEditor: View {
                     HStack {
                         TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
                         if !equal { TextField("MYR", text: p.amount).keyboardType(.decimalPad) }
-                        Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle") }.disabled(!person.repayments.isEmpty || people.count == 1)
+                        Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                            // Only the icon removes the friend, not a tap elsewhere in the row.
+                            .buttonStyle(.borderless)
+                            .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                            .disabled(!person.repayments.isEmpty || people.count == 1)
                     }
                 }
                 Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
@@ -974,6 +978,6 @@ private struct UsualPaymentChips: View {
     }
     private func timeText(_ minute: Int) -> String {
         let date: Date = Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
-        return date.formatted(date: .omitted, time: .shortened)
+        return date.appFormatted(date: .omitted, time: .shortened)
     }
 }

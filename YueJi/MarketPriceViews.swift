@@ -287,7 +287,7 @@ struct PriceHistoryChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
-                ChartReadout(title: point.shop + " · " + point.date.formatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
+                ChartReadout(title: point.shop + " · " + point.date.appFormatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
             } else {
                 ChartReadout(title: tr("按住图表查看每次价格", "Touch and hold to see each price", "Tekan dan tahan untuk melihat setiap harga"), value: "")
             }
@@ -322,7 +322,7 @@ struct PricePurchaseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(point.shop).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(point.date.formatted(date: .abbreviated, time: .omitted))
+                    Text(point.date.appFormatted(date: .abbreviated, time: .omitted))
                     if point.priceOnly {
                         Text(tr("只记价格", "Price only", "Harga sahaja"))
                             .padding(.horizontal, 6).padding(.vertical, 1)

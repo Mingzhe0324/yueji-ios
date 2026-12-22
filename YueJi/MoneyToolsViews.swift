@@ -463,7 +463,7 @@ private struct CarCostRow: View {
             IslandIconTile(symbol: cost.kind.symbol, color: cost.kind.color, size: 30, filled: true).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(cost.expense.displayName).lineLimit(1)
-                Text(cost.kind.title + " · " + cost.expense.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(cost.kind.title + " · " + cost.expense.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
             Text(money(cost.cents)).monospacedDigit()
@@ -492,7 +492,7 @@ private struct CarCostChart: View {
         let colors: [Color] = CarCostKind.allCases.map(\.color)
         VStack(alignment: .leading, spacing: 8) {
             if let month = selected {
-                ChartReadout(title: month.month.formatted(.dateTime.month(.wide).year()), value: money(month.total))
+                ChartReadout(title: month.month.appFormatted(.dateTime.month(.wide).year()), value: money(month.total))
             } else {
                 ChartReadout(title: tr("按住图表查看每月花费", "Touch and hold to see each month", "Tekan dan tahan untuk melihat setiap bulan"), value: "")
             }
@@ -799,7 +799,7 @@ private struct DebtResult: View {
     }
     static func interestLine(months: Int, interest: Int) -> String {
         let date: Date = Calendar.current.date(byAdding: .month, value: months, to: Date()) ?? Date()
-        let when: String = date.formatted(.dateTime.year().month(.wide))
+        let when: String = date.appFormatted(.dateTime.year().month(.wide))
         let label: String = tr("利息 ", "Interest ", "Faedah ")
         return "\(when) · \(label)\(money(interest))"
     }

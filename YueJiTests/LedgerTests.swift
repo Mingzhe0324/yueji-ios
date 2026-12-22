@@ -264,6 +264,21 @@ final class EverydayFlowTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(account), before)
     }
 
+    func testDatesFollowTheAppLanguage() throws {
+        let defaults = UserDefaults.standard
+        let previous = defaults.object(forKey: "appLanguage")
+        defer {
+            if let previous { defaults.set(previous, forKey: "appLanguage") }
+            else { defaults.removeObject(forKey: "appLanguage") }
+        }
+        let date: Date = try XCTUnwrap(Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23)))
+        defaults.set("ms", forKey: "appLanguage")
+        XCTAssertTrue(date.appFormatted(.dateTime.year().month(.wide)).contains("Disember"))
+        XCTAssertTrue(date.appFormatted(date: .long, time: .omitted).contains("Disember"))
+        defaults.set("en", forKey: "appLanguage")
+        XCTAssertTrue(date.appFormatted(date: .long, time: .omitted).contains("December"))
+    }
+
     @MainActor func testCachedFiguresNeverCarryOverToAnotherAccount() {
         // Signing in to another account makes a new model; its first revision must not match the old one's.
         let first = LedgerModel(previewLedger: Ledger(expenses: [Expense(merchant: "Lunch", cents: 1000, date: Date())]))

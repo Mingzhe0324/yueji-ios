@@ -197,6 +197,14 @@ struct ReimbursementsView: View {
             if !loaded {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
                     .accessibilityLabel(tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"))
+            } else if displayed.isEmpty, filter == "pending", !entries.isEmpty {
+                IslandEmptyState(title: tr("全部收齐了", "All received", "Semua diterima"),
+                    message: tr("没有待到账的报销。", "No claims are waiting for money.", "Tiada tuntutan yang menunggu wang."),
+                    mood: .happy).listRowBackground(Color.clear)
+            } else if displayed.isEmpty, filter == "received", !entries.isEmpty {
+                IslandEmptyState(title: tr("还没有收齐的报销", "None fully received yet", "Belum ada yang diterima penuh"),
+                    message: tr("全额到账的报销会出现在这里。", "Claims paid back in full appear here.", "Tuntutan yang dibayar penuh muncul di sini."),
+                    mood: .sleepy).listRowBackground(Color.clear)
             } else if displayed.isEmpty {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
                     message: tr("点右上角“新增报销”，选择已有账目或手动新增。已自动记账的付款直接选择即可。", "Tap Add claim at the top right to choose an existing entry or add one manually. Reuse automatically recorded payments.", "Ketik Tambah tuntutan di kanan atas untuk memilih rekod sedia ada atau menambah secara manual. Gunakan bayaran yang telah direkod automatik."),
@@ -280,7 +288,7 @@ private struct ReimbursementEntryPicker: View {
                             Spacer()
                             Text(money(entry.cents)).monospacedDigit()
                         }
-                        Text(dateLabel(entry.date) + " · " + entry.source)
+                        Text(dateLabel(entry.date) + " · " + sourceLabel(entry.source))
                             .font(.caption).foregroundStyle(.secondary)
                     }.padding(.vertical, 4)
                 }
@@ -471,6 +479,10 @@ private struct ReimbursementEditor: View {
                             .accessibilityIdentifier("reimbursement.received.account")
                         Button(tr("填入待到账金额", "Fill outstanding amount", "Isi baki belum diterima")) {
                             amount = Currency.input(expense.reimbursement?.outstanding ?? 0, "MYR")
+                        }
+                    } footer: {
+                        if accountID == nil {
+                            Text(tr("选择收到这笔钱的账户后才能保存。", "Choose the account that received the money to save.", "Pilih akaun yang menerima wang ini untuk menyimpan."))
                         }
                     }
                 } else {

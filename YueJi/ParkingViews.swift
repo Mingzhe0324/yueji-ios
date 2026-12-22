@@ -877,7 +877,7 @@ private struct ParkingStatus: View {
                         Label(tr("已确认的停车时间已到期", "Confirmed parking time expired", "Masa parkir disahkan telah tamat"), systemImage: "exclamationmark.clock")
                             .foregroundStyle(.red)
                     } else {
-                        Text(tr("已付费至", "Paid until", "Dibayar sehingga") + " " + end.formatted(date: .omitted, time: .shortened))
+                        Text(tr("已付费至", "Paid until", "Dibayar sehingga") + " " + end.appFormatted(date: .omitted, time: .shortened))
                             .foregroundStyle(.secondary)
                         Text(end, style: .relative).monospacedDigit()
                     }

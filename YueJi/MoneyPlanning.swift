@@ -701,7 +701,7 @@ extension Ledger {
                 lines.append("  · " + child.category.name + ": " + money(child.claimable))
             }
             for claim in taxReliefClaims(year: year).filter({ $0.category == line.category.id || TaxRelief.category($0.category)?.parent == line.category.id }) {
-                lines.append("    - " + claim.date.formatted(date: .numeric, time: .omitted) + " " + claim.title + " " + money(claim.cents))
+                lines.append("    - " + claim.date.appFormatted(date: .numeric, time: .omitted) + " " + claim.title + " " + money(claim.cents))
             }
         }
         lines.append("")
@@ -788,7 +788,7 @@ enum WarrantyReminders {
         let hidden = UserDefaults.standard.bool(forKey: "hideNotificationDetails")
         let items = ledger.warranties.compactMap { record -> Planned? in
             guard let fire = record.reminderDate(calendar: calendar), fire > now else { return nil }
-            let date = record.expiresAt.formatted(date: .abbreviated, time: .omitted)
+            let date = record.expiresAt.appFormatted(date: .abbreviated, time: .omitted)
             let item = record.item
             let body = hidden
                 ? tr("有一项保修将在 \(date) 到期。", LocalizedPhrase("A warranty ends on \(date)."), "Satu waranti tamat pada \(date).")

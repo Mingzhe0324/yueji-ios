@@ -521,7 +521,7 @@ struct FuelSubsidyView: View {
                     Button { shift(-1) } label: { Image(systemName: "chevron.left") }
                         .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
                     Spacer()
-                    Text(summary.month.formatted(.dateTime.year().month(.wide))).font(.headline)
+                    Text(summary.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
                     Spacer()
                     Button { shift(1) } label: { Image(systemName: "chevron.right") }
                         .buttonStyle(.borderless).disabled(isCurrentMonth).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
@@ -612,7 +612,7 @@ private struct FuelFillRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(fill.expense.displayName).lineLimit(1)
-                Text(fill.expense.date.formatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(fill.expense.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 2) {

@@ -353,7 +353,7 @@ func categoryLabel(_ key: String) -> String {
 // Keep persisted source keys unchanged; translate only their display labels.
 func sourceLabel(_ key: String) -> String {
     switch key {
-    case "手动": return tr("手动", "Manual", "Manual")
+    case "手动", "Manual": return tr("手动", "Manual", "Manual")
     case "交易截图": return tr("交易截图", "Transaction screenshot", "Tangkapan skrin transaksi")
     case "固定消费", "Recurring": return tr("固定消费", "Recurring", "Berulang")
     case "账单补录": return tr("账单补录", "Bill entry", "Rekod bil")
@@ -366,6 +366,15 @@ func dateLabel(_ date: Date, time: Bool = false) -> String {
     date.formatted(Date.FormatStyle(date: .abbreviated, time: time ? .shortened : .omitted)
         .weekday(.wide)
         .locale(Locale(identifier: AppLanguage.localeID)))
+}
+extension Date {
+    /// Like `formatted(date:time:)`, in the app's language rather than the phone's.
+    func appFormatted(date: Date.FormatStyle.DateStyle, time: Date.FormatStyle.TimeStyle) -> String {
+        appFormatted(Date.FormatStyle(date: date, time: time))
+    }
+    func appFormatted(_ style: Date.FormatStyle) -> String {
+        formatted(style.locale(Locale(identifier: AppLanguage.localeID)))
+    }
 }
 /// Messages thrown in English, as [English: (Chinese, Malay)], so nobody meets a sentence in the wrong language.
 private let englishErrorTranslations: [String: (String, String)] = [

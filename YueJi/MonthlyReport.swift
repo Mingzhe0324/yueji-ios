@@ -72,7 +72,7 @@ enum MonthlyReportPDF {
     static var contentWidth: CGFloat { width - margin * 2 }
 
     @MainActor static func make(review: MonthlyReview, extras: MonthlyReportExtras, ledger: Ledger, summary: String?, locale: Locale) -> URL? {
-        let monthName: String = review.month.formatted(.dateTime.year().month(.wide))
+        let monthName: String = review.month.appFormatted(.dateTime.year().month(.wide))
         let title: String = tr("月记月报 · ", "YueJi monthly report · ", "Laporan bulanan YueJi · ") + monthName
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Monthly-" + monthKey(review.month) + ".pdf")
         var box = CGRect(x: 0, y: 0, width: width, height: height)
@@ -155,10 +155,10 @@ private struct ReportPageHeader: View {
         HStack(alignment: .firstTextBaseline) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("月记 · 月报", "YueJi · Monthly report", "YueJi · Laporan bulanan")).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportStyle.accent)
-                Text(month.formatted(.dateTime.year().month(.wide))).font(.system(size: 24, weight: .bold)).foregroundStyle(ReportStyle.ink)
+                Text(month.appFormatted(.dateTime.year().month(.wide))).font(.system(size: 24, weight: .bold)).foregroundStyle(ReportStyle.ink)
             }
             Spacer()
-            Text(tr("生成于 ", "Made on ", "Dibuat pada ") + made.formatted(date: .abbreviated, time: .omitted))
+            Text(tr("生成于 ", "Made on ", "Dibuat pada ") + made.appFormatted(date: .abbreviated, time: .omitted))
                 .font(.system(size: 9)).foregroundStyle(ReportStyle.muted)
         }
     }

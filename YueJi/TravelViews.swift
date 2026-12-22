@@ -20,7 +20,9 @@ struct TravelBooksView: View {
             if model.ledger.trips.isEmpty {
                 IslandEmptyState(title: tr("第一趟旅行", "Your first trip", "Perjalanan pertama"),
                     message: tr("独立预算，账目与分账集中查看。", "A separate budget with expenses and splits in one place.", "Bajet berasingan dengan belanja dan pembahagian bersama."),
-                    mood: .happy).listRowBackground(Color.clear)
+                    mood: .happy) {
+                    Button(tr("新增旅行", "New trip", "Perjalanan baharu")) { creating = true }.yuejiActionButton()
+                }.listRowBackground(Color.clear)
             }
             ForEach(model.ledger.trips.sorted { $0.start > $1.start }) { trip in
                 NavigationLink { TravelBookDetail(id: trip.id) } label: {
@@ -73,14 +75,17 @@ struct TravelBookDetail: View {
                     Button(tr("批量添加／移出账目", "Add or remove entries", "Tambah atau keluarkan rekod")) { choosing = true }
                     NavigationLink(tr("消费地图", "Spending map", "Peta belanja")) { TravelSpendingMap(entries: entries) }
                 }
-                Section(tr("钱花在哪里", "Spending by category", "Belanja mengikut kategori")) {
-                    ForEach(model.ledger.categoryNames, id: \.self) { category in
-                        let amount = entries.reduce(0) { $0 + $1.personalAmount(category: category) }
-                        if amount != 0 { LabeledContent(categoryLabel(category), value: money(amount)) }
+                if !entries.isEmpty {
+                    Section(tr("钱花在哪里", "Spending by category", "Belanja mengikut kategori")) {
+                        ForEach(model.ledger.categoryNames, id: \.self) { category in
+                            let amount = entries.reduce(0) { $0 + $1.personalAmount(category: category) }
+                            if amount != 0 { LabeledContent(categoryLabel(category), value: money(amount)) }
+                        }
                     }
                 }
-                Section(tr("同行分账 · 未结清", "Outstanding splits", "Pembahagian belum selesai")) {
-                    ForEach(model.ledger.friendDebtItems.filter { $0.expense.tripID == id && $0.balance != 0 }) { debt in
+                let debts = model.ledger.friendDebtItems.filter { $0.expense.tripID == id && $0.balance != 0 }
+                if !debts.isEmpty { Section(tr("同行分账 · 未结清", "Outstanding splits", "Pembahagian belum selesai")) {
+                    ForEach(debts) { debt in
                         NavigationLink { ExpenseDetailView(id: debt.expense.id, embeddedInNavigation: true) } label: {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(debt.friend + " · " + debt.expense.displayName)
@@ -89,8 +94,12 @@ struct TravelBookDetail: View {
                             }
                         }
                     }
-                }
+                } }
                 Section(tr("旅行账目", "Trip entries", "Rekod perjalanan")) {
+                    if entries.isEmpty {
+                        Text(tr("还没有账目。记一笔，或把已有的账目加进来。", "No entries yet. Add an expense, or bring in ones you already have.", "Belum ada rekod. Tambah belanja, atau masukkan rekod sedia ada."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
                     ForEach(entries) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                             VStack(alignment: .leading, spacing: 4) {

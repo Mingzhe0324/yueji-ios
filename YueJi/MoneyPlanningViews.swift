@@ -34,7 +34,7 @@ private struct PlanningExpensePicker: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.displayName).foregroundStyle(.primary).lineLimit(1)
-                        Text(entry.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                        Text(entry.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(money(entry.cents)).monospacedDigit().foregroundStyle(.primary)
@@ -59,11 +59,12 @@ private struct PlanningAmountRow: View {
     let cents: Int
     var sign: String = ""
     var tint: Color = .primary
+    var hidden = false
     var body: some View {
         HStack {
             Text(title)
             Spacer()
-            Text(sign + money(cents)).monospacedDigit().foregroundStyle(tint)
+            Text(hidden ? "•••" : sign + money(cents)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }
@@ -89,7 +90,7 @@ struct NetWorthView: View {
                     Text(tr("净资产", "Net worth", "Nilai bersih")).font(.subheadline).foregroundStyle(.secondary)
                     Text(hideAmounts ? "RM •••" : money(snapshot.total))
                         .font(.largeTitle.bold()).monospacedDigit()
-                        .foregroundStyle(snapshot.total < 0 ? Color.red : Color.primary)
+                        .foregroundStyle(snapshot.total < 0 && !hideAmounts ? Color.red : Color.primary)
                         .contentTransition(.numericText())
                     HStack(spacing: 16) {
                         Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
@@ -106,13 +107,13 @@ struct NetWorthView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.accounts) { account in
-                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 ? .red : .primary)
+                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? .red : .primary, hidden: hideAmounts)
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 {
                 Section(tr("朋友往来", "Friends", "Rakan")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: .green) }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: .red) }
+                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: .green, hidden: hideAmounts) }
+                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: .red, hidden: hideAmounts) }
                 }
             }
             itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
@@ -121,7 +122,7 @@ struct NetWorthView: View {
                 Button { adding = true } label: { Label(tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), systemImage: "plus.circle.fill") }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if snapshot.setAside > 0 {
+                    if snapshot.setAside > 0 && !hideAmounts {
                         Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi."))
                     }
                     Text(tr("其他资产和负债由你手动更新，三个月未更新会提示。", "You update other assets and debts yourself. Values untouched for three months are marked.", "Anda mengemas kini aset dan hutang lain sendiri. Nilai yang tidak dikemas kini selama tiga bulan ditanda."))
@@ -270,12 +271,12 @@ struct CashForecastView: View {
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("预计 \(monthEnd.formatted(date: .abbreviated, time: .omitted)) 余额", LocalizedPhrase("Expected on \(monthEnd.formatted(date: .abbreviated, time: .omitted))"), "Dijangka pada \(monthEnd.formatted(date: .abbreviated, time: .omitted))"))
+                        Text(tr("预计 \(monthEnd.appFormatted(date: .abbreviated, time: .omitted)) 余额", LocalizedPhrase("Expected on \(monthEnd.appFormatted(date: .abbreviated, time: .omitted))"), "Dijangka pada \(monthEnd.appFormatted(date: .abbreviated, time: .omitted))"))
                             .font(.subheadline).foregroundStyle(.secondary)
                         Text(money(forecast.end)).font(.largeTitle.bold()).monospacedDigit()
                             .foregroundStyle(forecast.end < 0 ? Color.red : Color.primary)
                         if let lowest = forecast.lowest, lowest.balance < 0 {
-                            Label(tr("约 \(lowest.date.formatted(date: .abbreviated, time: .omitted)) 可能透支", LocalizedPhrase("May run short around \(lowest.date.formatted(date: .abbreviated, time: .omitted))"), "Mungkin tidak cukup sekitar \(lowest.date.formatted(date: .abbreviated, time: .omitted))"),
+                            Label(tr("约 \(lowest.date.appFormatted(date: .abbreviated, time: .omitted)) 可能透支", LocalizedPhrase("May run short around \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"), "Mungkin tidak cukup sekitar \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"),
                                   systemImage: "exclamationmark.triangle.fill")
                                 .font(.subheadline).foregroundStyle(.orange)
                         }
@@ -293,14 +294,20 @@ struct CashForecastView: View {
                 if !forecast.bills.isEmpty {
                     Section(tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
                         ForEach(forecast.bills) { bill in
-                            PlanningAmountRow(title: bill.date.formatted(.dateTime.day().month()) + " · " + bill.name, cents: bill.myr ?? 0)
+                            let title: String = bill.date.appFormatted(.dateTime.day().month()) + " · " + bill.name
+                            if let myr = bill.myr {
+                                PlanningAmountRow(title: title, cents: myr)
+                            } else {
+                                // No saved exchange rate: its own currency, as it isn't in the forecast.
+                                LabeledContent(title) { Text(Currency.display(bill.minor, bill.currency)).monospacedDigit() }
+                            }
                         }
                     }
                 }
                 if !forecast.income.isEmpty {
                     Section(tr("预计收入", "Expected income", "Pendapatan dijangka")) {
                         ForEach(forecast.income) { income in
-                            PlanningAmountRow(title: income.date.formatted(.dateTime.day().month()) + " · " + income.source, cents: income.cents, tint: .green)
+                            PlanningAmountRow(title: income.date.appFormatted(.dateTime.day().month()) + " · " + income.source, cents: income.cents, tint: .green)
                         }
                     }
                 }
@@ -334,7 +341,7 @@ private struct ForecastChart: View {
         let belowZero: Bool = (forecast.lowest?.balance ?? 0) < 0
         VStack(alignment: .leading, spacing: 8) {
             if let day = selected {
-                ChartReadout(title: day.date.formatted(date: .abbreviated, time: .omitted), value: money(day.balance))
+                ChartReadout(title: day.date.appFormatted(date: .abbreviated, time: .omitted), value: money(day.balance))
             }
             Chart {
                 ForEach(forecast.timeline) { day in
@@ -847,14 +854,14 @@ enum TaxReliefPDF {
             }
             context.beginPage()
             write(tr("月记 · YA \(year) 扣税整理", LocalizedPhrase("YueJi · Tax relief for YA \(year)"), "YueJi · Pelepasan cukai TT \(year)"), size: 20, weight: .bold, after: 6)
-            write(tr("生成于 ", "Made on ", "Dibuat pada ") + Date().formatted(date: .long, time: .shortened), size: 10, color: .darkGray, after: 14)
+            write(tr("生成于 ", "Made on ", "Dibuat pada ") + Date().appFormatted(date: .long, time: .shortened), size: 10, color: .darkGray, after: 14)
             for line in summary where line.recorded > 0 {
                 write(line.category.name + "   " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""), size: 13, weight: .semibold, after: 3)
                 for claim in claims where claim.category == line.category.id || TaxRelief.category(claim.category)?.parent == line.category.id {
                     let part = claim.category == line.category.id ? "" : TaxRelief.name(claim.category) + ": "
                     let receipt: String = TaxReceiptStore.has(claim.id) ? tr(" · 有收据", " · receipt attached", " · resit dilampirkan") : ""
                     let invoice: String = claim.eInvoice.flatMap(EInvoice.parse).map { " · e-Invoice " + $0.documentID } ?? ""
-                    let day: String = claim.date.formatted(date: .numeric, time: .omitted)
+                    let day: String = claim.date.appFormatted(date: .numeric, time: .omitted)
                     write("\(day)   \(part)\(claim.title)   \(money(claim.cents))\(receipt)\(invoice)", size: 10, color: .darkGray, indent: 12, after: 2)
                 }
                 y += 8
@@ -874,7 +881,7 @@ enum TaxReliefPDF {
             for claim in claims {
                 guard let image = TaxReceiptStore.image(for: claim.id) else { continue }
                 context.beginPage(); y = margin
-                write(claim.title + " · " + money(claim.cents) + " · " + claim.date.formatted(date: .abbreviated, time: .omitted), size: 12, weight: .semibold, after: 8)
+                write(claim.title + " · " + money(claim.cents) + " · " + claim.date.appFormatted(date: .abbreviated, time: .omitted), size: 12, weight: .semibold, after: 8)
                 let area = CGSize(width: width, height: page.height - margin - y)
                 let scale = min(area.width / max(image.size.width, 1), area.height / max(image.size.height, 1), 1)
                 image.draw(in: CGRect(x: margin, y: y, width: image.size.width * scale, height: image.size.height * scale))
@@ -1015,7 +1022,7 @@ private struct TaxReliefSuggestionRow: View {
                 if !suggestion.items.isEmpty {
                     Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
-                Text(suggestion.expense.date.formatted(date: .abbreviated, time: .omitted) + " · " + reason)
+                Text(suggestion.expense.date.appFormatted(date: .abbreviated, time: .omitted) + " · " + reason)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -1101,7 +1108,7 @@ private struct TaxReliefCategoryView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(claim.title).foregroundStyle(.primary).lineLimit(1)
-                            Text(claim.date.formatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                            Text(claim.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
                         if claim.eInvoice != nil { Image(systemName: "qrcode").font(.caption).foregroundStyle(.secondary) }
@@ -1485,7 +1492,7 @@ private struct WarrantySuggestionRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.item).foregroundStyle(.primary).lineLimit(1)
-                Text([suggestion.expense.displayName, suggestion.expense.date.formatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([suggestion.expense.displayName, suggestion.expense.date.appFormatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -1504,7 +1511,7 @@ private struct WarrantyRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(record.item).foregroundStyle(.primary).lineLimit(1)
-                Text([record.merchant, record.expiresAt.formatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([record.merchant, record.expiresAt.appFormatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -1565,7 +1572,7 @@ private struct WarrantyEditor: View {
                         HStack {
                             Text(tr("到期日", "Ends on", "Tamat pada"))
                             Spacer()
-                            Text(end.formatted(date: .abbreviated, time: .omitted)).foregroundStyle(.secondary)
+                            Text(end.appFormatted(date: .abbreviated, time: .omitted)).foregroundStyle(.secondary)
                         }
                     }
                 }
