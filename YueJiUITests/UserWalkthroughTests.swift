@@ -115,6 +115,8 @@ final class UserWalkthroughTests: XCTestCase {
         for item in ["Investments", "Parking assistant"] {
             let menu = app.buttons["bankAccount.tools"].firstMatch
             guard walkReveal(menu) else { walkNote("Accounts › " + item, "the account tools menu is missing"); continue }
+            // The screen to come back to, read before the open menu covers it.
+            let accounts: String = walkBars()
             menu.tap()
             let choice = app.buttons[item].firstMatch
             guard choice.waitForExistence(timeout: 3) else {
@@ -122,7 +124,7 @@ final class UserWalkthroughTests: XCTestCase {
                 walkRestart()
                 continue
             }
-            walkOpen("Accounts › " + item, choice)
+            walkOpen("Accounts › " + item, choice, back: accounts)
         }
     }
 
@@ -193,7 +195,7 @@ final class UserWalkthroughTests: XCTestCase {
     }
 
     /// Opens a screen, looks at it, runs `more` on it, then goes back to where it started.
-    private func walkOpen(_ name: String, _ element: XCUIElement, then more: (() -> Void)? = nil) {
+    private func walkOpen(_ name: String, _ element: XCUIElement, back: String? = nil, then more: (() -> Void)? = nil) {
         if app.state != .runningForeground { walkRestart() }
         guard walkReveal(element) else {
             walkNote(name, "not found")
@@ -216,7 +218,7 @@ final class UserWalkthroughTests: XCTestCase {
             return
         }
         more?()
-        walkClose(back: before)
+        walkClose(back: back ?? before)
     }
 
     /// Back, Cancel/Done/Close, or a drag on the sheet, until the screen it started from is showing again.

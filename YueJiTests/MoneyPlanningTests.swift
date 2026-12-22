@@ -1514,4 +1514,14 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(extras.goals.first?.balance, 7_000)
         XCTAssertEqual(extras.year, 2026)
     }
+
+    func testHealthSaysThisMonthsBudgetIsSetBeforeAFullMonthHasOne() throws {
+        var ledger = Ledger()
+        ledger.expenses = [Expense(merchant: "Lunch", cents: 1_000, date: day(2026, 11, 5))]
+        let without = try XCTUnwrap(ledger.moneyHealth(now: day(2026, 12, 10)).parts.first { $0.kind == .budget })
+        ledger.budgets["2026-12"] = 100_000
+        let with = try XCTUnwrap(ledger.moneyHealth(now: day(2026, 12, 10)).parts.first { $0.kind == .budget })
+        XCTAssertNil(with.score, "Only full months are scored")
+        XCTAssertNotEqual(with.summary, without.summary, "A budget that is set isn't reported as missing")
+    }
 }

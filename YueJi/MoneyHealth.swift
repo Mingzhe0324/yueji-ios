@@ -108,7 +108,7 @@ extension Ledger {
         let monthlySpending: Int = activeMonths == 0 ? 0 : spentTotal / activeMonths
         let monthlyIncome: Int = incomeTotal / recordedMonths
         return MoneyHealth(parts: [
-            budgetPart(months: budgetMonths, within: withinBudget),
+            budgetPart(months: budgetMonths, within: withinBudget, budgetNow: monthlyBudget(monthKey(thisMonth)).total > 0),
             savingPart(income: incomeTotal, spent: spentTotal),
             safetyNetPart(worth: worth, monthlySpending: monthlySpending),
             debtPart(worth: worth, monthlyIncome: monthlyIncome, monthlySpending: monthlySpending),
@@ -129,15 +129,21 @@ extension Ledger {
         let budgetMonths: Int = budget > 0 && spent > 0 ? 1 : 0
         let within: Int = budgetMonths == 1 && budgetSpent <= budget ? 1 : 0
         return MoneyHealth(parts: [
-            budgetPart(months: budgetMonths, within: within, early: true),
-            savingPart(income: income, spent: spent),
+            budgetPart(months: budgetMonths, within: within, early: true, budgetNow: budget > 0),
+            savingPart(income: income, spent: spent, early: true),
             safetyNetPart(worth: worth, monthlySpending: projected),
             debtPart(worth: worth, monthlyIncome: income, monthlySpending: projected),
         ], months: 0)
     }
 
-    private func budgetPart(months: Int, within: Int, early: Bool = false) -> MoneyHealth.Part {
+    private func budgetPart(months: Int, within: Int, early: Bool = false, budgetNow: Bool) -> MoneyHealth.Part {
         guard months > 0 else {
+            if budgetNow {
+                return MoneyHealth.Part(kind: .budget, score: nil, summary: tr("本月预算已设置", "This month's budget is set", "Bajet bulan ini sudah ditetapkan"),
+                                        tip: early
+                                            ? tr("记下本月的第一笔消费，就能看到会不会超支。", "Record this month's first expense to see whether you're on pace.", "Rekod belanja pertama bulan ini untuk melihat sama ada anda dalam bajet.")
+                                            : tr("评分只看完整的月份，这个月结束后就会计入。", "Only full months are scored, so this one counts once it ends.", "Hanya bulan penuh dinilai, jadi bulan ini dikira selepas tamat."))
+            }
             return MoneyHealth.Part(kind: .budget, score: nil, summary: tr("还没有设置每月预算", "No monthly budget set yet", "Belum ada bajet bulanan"),
                                     tip: tr("在概览设置预算，就能看到每个月有没有超支。", "Set a budget on the Overview to see whether each month stays within it.", "Tetapkan bajet di Ringkasan untuk melihat sama ada setiap bulan kekal dalam bajet."))
         }
@@ -158,9 +164,11 @@ extension Ledger {
         return MoneyHealth.Part(kind: .budget, score: within * 100 / months, summary: summary, tip: tip)
     }
 
-    private func savingPart(income: Int, spent: Int) -> MoneyHealth.Part {
+    private func savingPart(income: Int, spent: Int, early: Bool = false) -> MoneyHealth.Part {
         guard income > 0 else {
-            return MoneyHealth.Part(kind: .saving, score: nil, summary: tr("近三个月没有记录收入", "No income recorded in the last three months", "Tiada pendapatan direkod dalam tiga bulan lalu"),
+            return MoneyHealth.Part(kind: .saving, score: nil, summary: early
+                                        ? tr("本月还没有记录收入", "No income recorded this month yet", "Belum ada pendapatan direkod bulan ini")
+                                        : tr("前三个完整月份没有记录收入", "No income recorded in the last three full months", "Tiada pendapatan direkod dalam tiga bulan penuh lalu"),
                                     tip: tr("记下工资，就能看到每月存下多少。", "Record your salary to see how much of it you keep.", "Rekod gaji untuk melihat berapa banyak yang disimpan."))
         }
         let rate: Double = Double(income - spent) / Double(income)

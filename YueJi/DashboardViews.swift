@@ -23,6 +23,8 @@ struct DashboardView: View {
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 44
     @State private var path = NavigationPath()
+    /// Opened from Insights & plans, on top of it: adding to `path` there would replace it, and Back would skip it.
+    @State private var insightRoute: OverviewRoute?
     @State private var adding = false
     @State private var editingExpense: Expense?
     @State private var deletingExpense: Expense?
@@ -138,6 +140,16 @@ struct DashboardView: View {
         }
     }
     private func amountText(_ cents: Int) -> String { hideAmounts ? Self.maskedAmount : money(cents) }
+    @ViewBuilder private func screen(for route: OverviewRoute) -> some View {
+        switch route {
+        case .receipt: ReceiptScanView()
+        case .automation: AutomationSetupView()
+        case .savings: SavingsGoalsView()
+        case .travel: TravelBooksView()
+        case .comparison(let month): SpendingComparisonView(month: month)
+        case .year(let month): YearReviewView(month: month)
+        }
+    }
     /// Worked out once per ledger change, not on every redraw of the Overview.
     private var watchItems: MoneyWatchItems {
         let dismissed: String = UserDefaults.standard.string(forKey: ChargeWatch.dismissedKey) ?? ""
@@ -195,6 +207,7 @@ struct DashboardView: View {
                                 }.accessibilityIdentifier("overview.budgetSavings")
                             }
                         }.yuejiDashboardSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
+                            .navigationDestination(item: $insightRoute) { route in screen(for: route) }
                     } label: {
                         SimpleSettingsRow(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), subtitle: tr("分类、趋势与储蓄", "Categories, trends and savings", "Kategori, trend dan simpanan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
@@ -213,16 +226,7 @@ struct DashboardView: View {
                 }
                 focusedSave = model.restoredFeedback?.id
             }
-            .navigationDestination(for: OverviewRoute.self) { route in
-                switch route {
-                case .receipt: ReceiptScanView()
-                case .automation: AutomationSetupView()
-                case .savings: SavingsGoalsView()
-                case .travel: TravelBooksView()
-                case .comparison(let month): SpendingComparisonView(month: month)
-                case .year(let month): YearReviewView(month: month)
-                }
-            }
+            .navigationDestination(for: OverviewRoute.self) { route in screen(for: route) }
             .task(id: summaryQuery) {
                 guard loadedSummary != summaryQuery else { return }
                 do {
@@ -566,7 +570,7 @@ struct DashboardView: View {
         } header: {
             DashboardSectionHeader(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"),
                                    actionTitle: model.ledger.savingsGoals.count > 1 ? viewAllTitle : nil) {
-                path.append(OverviewRoute.savings)
+                insightRoute = .savings
             }
         }
     }
@@ -584,14 +588,14 @@ struct DashboardView: View {
                 .accessibilityLabel(tr("消费趋势", "Spending trend", "Trend perbelanjaan"))
                 .accessibilityValue(trendAccessibilityValue)
             }
-            Button { path.append(OverviewRoute.year(month)) } label: {
+            Button { insightRoute = .year(month) } label: {
                 Label(yearReviewTitle, systemImage: "calendar")
             }
             .accessibilityIdentifier("overview.yearReview")
         } header: {
             DashboardSectionHeader(title: tr("消费趋势", "Spending trend", "Trend perbelanjaan"),
                                    actionTitle: tr("对比", "Compare", "Banding")) {
-                path.append(OverviewRoute.comparison(month))
+                insightRoute = .comparison(month)
             }
         } footer: {
             Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))

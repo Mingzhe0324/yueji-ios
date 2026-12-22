@@ -64,7 +64,7 @@ private struct PlanningAmountRow: View {
         HStack {
             Text(title)
             Spacer()
-            Text(hidden ? "•••" : sign + money(cents)).monospacedDigit().foregroundStyle(tint)
+            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().foregroundStyle(tint)
         }
     }
 }
