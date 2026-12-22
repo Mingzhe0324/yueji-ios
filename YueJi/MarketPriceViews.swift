@@ -145,6 +145,7 @@ struct MarketLinkPicker: View {
                         ForEach(suggested) { item in row(item) }
                     }
                 }
+                if listed.isEmpty && !market.items.isEmpty { MarketNoMatches() }
                 if !listed.isEmpty {
                     Section(tr("全部官方商品", "All official items", "Semua item rasmi")) {
                         ForEach(listed) { item in row(item) }
@@ -211,6 +212,7 @@ struct MarketPricesView: View {
             } footer: {
                 Text(tr("来源：KPDN PriceCatcher（data.gov.my）。显示各商店价格的中位数，并和上个月月底比较。本周还没检查的商品显示上个月的价格和检查日期。", "Source: KPDN PriceCatcher (data.gov.my). Each price is the median across shops, compared with the end of last month. Items not checked this week show last month's price and the day it was checked.", "Sumber: KPDN PriceCatcher (data.gov.my). Setiap harga ialah median merentas kedai, berbanding hujung bulan lepas. Item yang belum disemak minggu ini menunjukkan harga bulan lepas dan tarikh ia disemak."))
             }
+            if shown.isEmpty && market.snapshot != nil { MarketNoMatches() }
             if !shown.isEmpty {
                 Section {
                     ForEach(shown) { item in
@@ -236,6 +238,16 @@ struct MarketPricesView: View {
             result.append(item)
         }
         return result
+    }
+}
+
+/// Nothing in the official list matches the search or the chosen category.
+private struct MarketNoMatches: View {
+    var body: some View {
+        IslandEmptyState(title: tr("没有符合的商品", "No matching items", "Tiada item sepadan"),
+                         message: tr("试试马来文名称，例如 telur（鸡蛋）或 beras（米），或换一个类别。", "Try the Malay name, such as telur (eggs) or beras (rice), or another category.", "Cuba nama lain, seperti telur atau beras, atau kategori lain."),
+                         mood: .worried)
+            .listRowBackground(Color.clear)
     }
 }
 

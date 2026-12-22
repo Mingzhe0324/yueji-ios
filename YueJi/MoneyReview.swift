@@ -495,12 +495,12 @@ struct MonthlyReviewView: View {
         List {
             Section {
                 HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
                     Spacer()
                     Text(review.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
                     Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.borderless).disabled(!canGoForward).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
                 }
             }
@@ -643,6 +643,7 @@ struct MonthlyReviewView: View {
     }
     private func write(_ review: MonthlyReview) async {
         summary = nil
+        writing = false
         guard review.entries > 0 else { return }
         let facts = review.facts
         let key = "monthlyReview.summary.v1." + monthKey(review.month) + "." + AppLanguage.code
@@ -652,8 +653,11 @@ struct MonthlyReviewView: View {
         }
         guard YueJiAI.appleModelReady else { return }
         writing = true
-        defer { writing = false }
-        guard let text = try? await YueJiAI.monthSummary(facts: facts), !Task.isCancelled else { return }
+        let written: String? = try? await YueJiAI.monthSummary(facts: facts)
+        // Another month is being written about now; its progress is not this one's to end.
+        guard !Task.isCancelled else { return }
+        writing = false
+        guard let text = written else { return }
         summary = text
         UserDefaults.standard.set(["facts": facts, "text": text], forKey: key)
     }

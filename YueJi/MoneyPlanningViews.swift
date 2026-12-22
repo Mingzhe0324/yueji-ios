@@ -359,7 +359,7 @@ private struct ForecastChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day()) } }
+            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().locale(Locale(identifier: AppLanguage.localeID))) } }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))

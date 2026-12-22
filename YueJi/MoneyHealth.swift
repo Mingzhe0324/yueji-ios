@@ -518,12 +518,12 @@ struct FuelSubsidyView: View {
         List {
             Section {
                 HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left") }
+                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
                     Spacer()
                     Text(summary.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
                     Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right") }
+                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .buttonStyle(.borderless).disabled(isCurrentMonth).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
                 }
             }

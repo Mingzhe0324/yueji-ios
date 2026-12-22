@@ -226,6 +226,8 @@ enum ToolBadges {
 /// car costs. Each opens its tool.
 struct ToolsGlance: View {
     @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    @AppStorage(FuelSubsidy.quotaKey) private var fuelQuota = FuelSubsidy.standardQuota
     @Environment(\.dynamicTypeSize) private var typeSize
     let open: (ToolRoute) -> Void
     var body: some View {
@@ -233,7 +235,7 @@ struct ToolsGlance: View {
         let cache = DerivedCache.shared
         let health: MoneyHealth = cache.value("glance.health|" + AppLanguage.localeID, revision: revision) { model.ledger.moneyHealth() }
         let streak: Int = cache.value("glance.streak", revision: revision) { SpendingChallenges.streak(model.ledger).current }
-        let fuelLeft: Double = cache.value("glance.fuel", revision: revision) { FuelSubsidy.month(model.ledger, month: Date()).left }
+        let fuelLeft: Double = cache.value("glance.fuel|" + String(fuelQuota), revision: revision) { FuelSubsidy.month(model.ledger, month: Date()).left }
         let car: Int = cache.value("glance.car", revision: revision) { CarCosts.months(model.ledger, count: 1).last?.total ?? 0 }
         let healthScore: Int? = health.score
         let healthText: String = healthScore.map { String($0) } ?? "\(health.ready)/\(health.parts.count)"
@@ -256,7 +258,7 @@ struct ToolsGlance: View {
                 GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuelLeft), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"))
             }
             Button { open(.carCosts) } label: {
-                GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"))
+                GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: hideAmounts ? DashboardView.maskedAmount : money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"))
             }
         }
         .buttonStyle(.plain)
@@ -507,7 +509,7 @@ private struct CarCostChart: View {
                 }
             }
             .chartForegroundStyleScale(domain: names, range: colors)
-            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated)) } }
+            .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))) } }
             .chartXSelection(value: $picked)
             .chartReveal(.vertical)
             .accessibilityLabel(tr("近六个月用车花费", "Car costs over six months", "Kos kereta enam bulan"))

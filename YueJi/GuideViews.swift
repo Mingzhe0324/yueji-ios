@@ -348,7 +348,7 @@ private enum GuideCue {
         case .newExpense: return tr("填写商家、金额和日期，这就是一笔消费。", "Enter the merchant, amount and date for this expense.", "Isi peniaga, amaun dan tarikh belanja.")
         case .ledger: return tr("在账本找到记录，可打开查看或筛选。", "Find an entry in Ledger to review or filter.", "Cari rekod dalam Lejar untuk semak atau tapis.")
         case .filter: return tr("用金额范围和分账状态缩小查找范围。", "Narrow the results by amount and split status.", "Tapis hasil mengikut amaun dan status pembahagian.")
-        case .receiptEntry: return tr("在概览的“更多工具”打开“收据分账”。", "Open Receipt split in Overview’s More tools.", "Buka Bahagi resit dalam Alat lain di Ringkasan.")
+        case .receiptEntry: return tr("打开“工具”标签，点“拍收据”。", "Open the Tools tab and tap Scan receipt.", "Buka tab Alat dan ketik Imbas resit.")
         case .receipt(0): return tr("选择一张完整的收据照片。", "Choose a photo of the full receipt.", "Pilih foto resit yang lengkap.")
         case .receipt(1): return tr("先核对日期、税费和实付总额。", "Check the date, charges and paid total first.", "Semak tarikh, caj dan jumlah akhir dahulu.")
         case .receipt(2): return tr("添加参与分账的人，选择按项目分账。", "Add the people sharing the cost and split by items.", "Tambah peserta dan bahagi kos mengikut item.")
@@ -470,7 +470,7 @@ private struct GuideDemoScene: View {
     private var title: String {
         switch screen {
         case .overview: return tr("概览", "Overview", "Ringkasan")
-        case .receiptEntry: return tr("更多工具", "More tools", "Alat lain")
+        case .tools, .receiptEntry: return tr("工具", "Tools", "Alat")
         case .expenseDetail: return tr("账目详情", "Entry details", "Butiran rekod")
         case .newExpense, .editExpense, .splitEditor: return tr("记账 / 分账", "Expense / split", "Belanja / pembahagian")
         case .ledger, .savedExpense, .filteredLedger: return tr("账本", "Ledger", "Lejar")
@@ -492,10 +492,9 @@ private struct GuideDemoScene: View {
         switch screen {
         case .overview: return 0
         case .ledger, .savedExpense, .filteredLedger: return 1
-        case .recurring: return 2
-        case .friends: return 3
-        case .settings: return 4
-        default: return nil
+        case .tools, .receiptEntry, .recurring: return 2
+        case .friends: return 4
+        default: return nil // Settings and its pages open over the tabs.
         }
     }
     var body: some View {
@@ -604,7 +603,7 @@ private struct GuideDemoScene: View {
                 divider(); row(tr("还债计划", "Debt payoff", "Bayar hutang"), icon: "creditcard.fill")
             }
         case .receiptEntry:
-            heading(tr("更多工具", "More tools", "Alat lain"))
+            heading(tr("工具", "Tools", "Alat"))
             section(tr("记账", "Spending", "Perbelanjaan")) {
                 row(tr("拍收据", "Scan receipt", "Imbas resit"), icon: "doc.viewfinder", target: "dashboard.receipt").id("demo.receipt")
                 divider(); row(tr("导入截图", "Import screenshot", "Import skrin"), icon: "photo.badge.plus")

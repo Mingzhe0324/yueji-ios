@@ -768,13 +768,13 @@ struct BudgetSavingsView: View {
         List {
             Section {
                 HStack {
-                    Button { year -= 1 } label: { Image(systemName: "chevron.left") }
+                    Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .disabled(year <= 1900)
                         .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
                     Spacer()
                     Text(String(year)).font(.title2.bold()).monospacedDigit()
                     Spacer()
-                    Button { year += 1 } label: { Image(systemName: "chevron.right") }
+                    Button { year += 1 } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                         .disabled(year >= 9998)
                         .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
                 }.buttonStyle(.borderless)

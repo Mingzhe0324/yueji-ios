@@ -145,7 +145,7 @@ struct TransactionScreenshotBatchView: View {
                     activeScreenshot = rows[index].id
                     do {
                         guard let data = try await rows[index].photo.loadTransferable(type: Data.self), data.count <= 25_000_000,
-                              let image = UIImage(data: data) else { throw CloudFailure.invalidResponse }
+                              let image = UIImage(data: data) else { throw unreadablePhoto() }
                         let thumbnail = image.preparingThumbnail(of: CGSize(width: 116, height: 152))
                         let text = try await ReceiptOCR.read(data)
                         try Task.checkCancellation()
@@ -273,7 +273,7 @@ struct TransactionScreenshotView: View {
                         Button(tr("继续编辑账目", "Continue to entry editor", "Teruskan ke editor rekod")) {
                             do {
                                 let cents = try toCents(amount)
-                                guard cents > 0 else { throw CloudFailure.invalidResponse }
+                                guard cents > 0 else { throw reviewError("请填写大于零的金额。", "Enter an amount above zero.", "Masukkan amaun melebihi sifar.") }
                                 var entry = Expense(bankAccountID: accountID, id: "screenshot-" + digest, merchant: merchant.trimmingCharacters(in: .whitespacesAndNewlines), cents: cents, date: date,
                                                     category: guessCategory(merchant, description: parking ? "parking" : ""), source: "交易截图")
                                 entry.entryDescription = paymentDescription.isEmpty ? (parking ? tr("停车费", "Parking fee", "Bayaran parkir") : nil) : paymentDescription
@@ -295,14 +295,14 @@ struct TransactionScreenshotView: View {
                 defer { busy = false }
                 do {
                     guard let data = try await photo.loadTransferable(type: Data.self), data.count <= 25_000_000,
-                          let decoded = UIImage(data: data) else { throw CloudFailure.invalidResponse }
+                          let decoded = UIImage(data: data) else { throw unreadablePhoto() }
                     try Task.checkCancellation()
                     image = decoded
                     digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
                     let recognized = try await ReceiptOCR.read(data)
                     try Task.checkCancellation()
                     guard store.isActive else { image = nil; return }
-                    guard !recognized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw CloudFailure.invalidResponse }
+                    guard !recognized.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw unreadablePhoto() }
                     let parsed = ScreenshotPaymentDraft.parse(recognized)
                     dateRecognized = parsed.date.map { $0 <= Date() } ?? false
                     digest = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
@@ -327,7 +327,7 @@ struct TransactionScreenshotView: View {
                         UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
                         image.draw(in: CGRect(origin: .zero, size: size))
                     }
-                    guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
+                    guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw unreadablePhoto() }
                     let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg, transaction: true)
                     let draft = try JSONDecoder().decode(ScreenshotAIDraft.self, from: response)
                     try Task.checkCancellation()

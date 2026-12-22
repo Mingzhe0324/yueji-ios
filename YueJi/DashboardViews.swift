@@ -551,11 +551,11 @@ struct DashboardView: View {
                             HStack(alignment: .firstTextBaseline) {
                                 Text(goal.name).font(.body.weight(.semibold)).lineLimit(1)
                                 Spacer(minLength: 8)
-                                Text(money(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                                Text(amountText(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
                             }
                             SpendingMeter(value: goal.balance, total: max(1, goal.target),
                                           color: goal.balance >= goal.target ? .green : ink)
-                            Text(tr("目标 ", "Target ", "Sasaran ") + money(goal.target))
+                            Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target))
                                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }
                     } else {
@@ -612,14 +612,14 @@ struct DashboardView: View {
     }
     private var balancesCard: some View {
         Section {
-            LabeledContent(tr("我付的本月消费款", "Purchases paid by me", "Belanja dibayar oleh saya"), value: money(summary.paid))
+            LabeledContent(tr("我付的本月消费款", "Purchases paid by me", "Belanja dibayar oleh saya"), value: amountText(summary.paid))
             if summary.refunded > 0 {
-                LabeledContent(tr("这些付款已退金额", "Refunded on these payments", "Bayaran ini dipulangkan"), value: money(summary.refunded))
+                LabeledContent(tr("这些付款已退金额", "Refunded on these payments", "Bayaran ini dipulangkan"), value: amountText(summary.refunded))
             }
             let incoming = summary.incoming
             if incoming > 0 {
                 NavigationLink { TNGInboxView() } label: {
-                    LabeledContent(tr("银行 / TNG 本月收到", "Bank / TNG received this month", "Bank / TNG diterima bulan ini"), value: "+" + money(incoming))
+                    LabeledContent(tr("银行 / TNG 本月收到", "Bank / TNG received this month", "Bank / TNG diterima bulan ini"), value: hideAmounts ? Self.maskedAmount : "+" + money(incoming))
                         .foregroundStyle(IncomeStyle.tint)
                 }
             }
@@ -630,7 +630,7 @@ struct DashboardView: View {
                         Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(.secondary)
                     }
                     Spacer()
-                    Text(money(owed)).monospacedDigit().fontWeight(.semibold)
+                    Text(amountText(owed)).monospacedDigit().fontWeight(.semibold)
                 }.foregroundStyle(.primary)
             }
         } header: {
@@ -736,7 +736,14 @@ private struct SpendingCategoryBreakdown: View {
                                 Text(share(value)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                             }
                             Spacer(minLength: 8)
-                            AnimatedMoney(cents: value).font(.body.weight(.semibold))
+                            Group {
+                                if hidden {
+                                    Text(DashboardView.maskedAmount)
+                                        .accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+                                } else {
+                                    AnimatedMoney(cents: value)
+                                }
+                            }.font(.body.weight(.semibold))
                         }.foregroundStyle(.primary).frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityIdentifier("overview.category.select." + category)

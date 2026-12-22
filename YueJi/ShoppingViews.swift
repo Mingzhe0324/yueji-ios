@@ -276,6 +276,7 @@ struct ShoppingListView: View {
 
 /// The estimated total and the saving from buying each thing where it's cheapest.
 private struct ShoppingTotalCard: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let plan: ShoppingPlan
     private var itemsLine: String {
         let count: Int = plan.remaining

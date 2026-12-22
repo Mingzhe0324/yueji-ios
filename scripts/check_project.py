@@ -158,6 +158,16 @@ system_motion_readers = {'ElegantStyle.swift', 'NotificationBanners.swift', 'Ope
 for source in (root / 'YueJi').glob('*.swift'):
     if source.name not in system_motion_readers:
         assert '\\.accessibilityReduceMotion' not in source.read_text(encoding='utf-8'), f'Use \\.yuejiReduceMotion in {source.name}'
+# A view that reads reduceMotion must declare it: only the Mac build would notice otherwise.
+for source in sorted((root / 'YueJi').glob('*.swift')):
+    lines = source.read_text(encoding='utf-8').split('\n')
+    starts = [i for i, line in enumerate(lines) if re.match(r'(?:@\w+(?:\([^)]*\))? )*(?:private |fileprivate |final )*(?:struct|class|enum|extension|actor) ', line)]
+    for start, end in zip(starts, starts[1:] + [len(lines)]):
+        block = '\n'.join(line.split('//')[0] for line in lines[start:end])
+        if lines[start].startswith('extension ') or not re.search(r'(?<![\w.\\$])reduceMotion\b(?!\s*:)', block):
+            continue
+        assert re.search(r'\b(?:var|let) reduceMotion\b|\breduceMotion: Bool\b', block), f'{source.name}:{start + 1} uses reduceMotion without declaring it'
+print('PASS: every view that reads reduceMotion declares it.')
 print('PASS: every screen follows both Reduce Motion and the Animations setting.')
 
 # Direction sounds must be standalone bundle resources, distinct and short PCM.

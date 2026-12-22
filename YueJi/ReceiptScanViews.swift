@@ -611,6 +611,11 @@ struct ReceiptOCR {
     }
 }
 
+/// A photo this iPhone couldn't open or find text in.
+func unreadablePhoto() -> Error {
+    reviewError("看不清这张图片，请换一张清晰、完整的图片。", "Couldn't read this image. Try a clearer, complete one.", "Imej ini tidak dapat dibaca. Cuba imej yang lebih jelas dan lengkap.")
+}
+
 /// Reads a receipt photo with the reader the person chose: Gemini, Apple's on-device AI, or on-device text
 /// recognition alone. Shared by receipt scanning and price-only scanning.
 enum ReceiptRecognizer {
@@ -644,7 +649,7 @@ enum ReceiptRecognizer {
         return local
     }
     @MainActor private static func gemini(_ data: Data) async throws -> ScannedReceipt {
-        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw CloudFailure.invalidResponse }
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { throw unreadablePhoto() }
         let scale = min(1, 2000 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat(); format.scale = 1; format.opaque = true
@@ -652,7 +657,7 @@ enum ReceiptRecognizer {
             UIColor.white.setFill(); context.fill(CGRect(origin: .zero, size: size))
             image.draw(in: CGRect(origin: .zero, size: size))
         }
-        guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw CloudFailure.invalidResponse }
+        guard let jpeg = resized.jpegData(compressionQuality: 0.85), jpeg.count <= 4_000_000 else { throw unreadablePhoto() }
         let response = try await CloudAccount.shared.recognizeReceipt(image: jpeg)
         return try JSONDecoder().decode(GeminiReceiptDraft.self, from: response).reviewedDraft()
     }
