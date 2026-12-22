@@ -836,6 +836,7 @@ struct BarcodeLookupView: View {
                             .focused($typing)
                             .accessibilityIdentifier("prices.barcode.number")
                         Button(tr("查找", "Look up", "Cari")) { look(typed) }
+                            .buttonStyle(.borderless)
                             .disabled(typed.filter(\.isNumber).count < 8)
                     }
                 } footer: {
@@ -887,6 +888,7 @@ struct BarcodeLookupView: View {
                     TextField(tr("商品名称，例如 Milo 1kg", "Product name, e.g. Milo 1kg", "Nama produk, cth. Milo 1kg"), text: $naming)
                         .accessibilityIdentifier("prices.barcode.name")
                     Button(tr("保存", "Save", "Simpan")) { nameIt(code) }
+                        .buttonStyle(.borderless)
                         .disabled(naming.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Text(code).font(.caption.monospacedDigit()).foregroundStyle(.secondary)

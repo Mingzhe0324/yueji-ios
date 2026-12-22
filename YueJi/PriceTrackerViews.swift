@@ -341,7 +341,7 @@ private struct PriceFilterBar: View {
                 ForEach(PriceFilter.allCases) { option in
                     let count: Int = counts[option] ?? 0
                     PriceChip(title: option.title + " \(count)", selected: active == option) {
-                        withAnimation(YueJiMotion.standard) { filter = option }
+                        withAnimation(ElegantMotion.allowed(YueJiMotion.standard)) { filter = option }
                     }
                 }
                 if shops.count > 1 {

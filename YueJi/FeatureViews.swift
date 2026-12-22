@@ -112,7 +112,7 @@ struct RefundsView: View {
                             HStack {
                                 Text(dateLabel(r.date)); Spacer()
                                 TransactionAmount(cents: r.cents, direction: e.paidByFriend == nil || r.receivedByMe == true ? .incoming : .neutral)
-                                Button(tr("撤销", "Undo", "Batal")) { undo = r }
+                                Button(tr("撤销", "Undo", "Batal")) { undo = r }.buttonStyle(.borderless)
                             }
                             Text(tr("我的退款：", "My refund: ", "Pulangan saya: ") + money(r.personalCents)).font(.caption)
                             Text(tr("退款收款人：", "Refund received by: ", "Bayaran balik diterima oleh: ") + (r.receivedByMe == true ? tr("我", "Me", "Saya") : e.payerLabel)).font(.caption)
@@ -301,9 +301,9 @@ struct FuelCalculatorView: View {
                 Section(tr("估算结果", "Estimated cost", "Kos anggaran")) {
                     LabeledContent(tr("合计", "Total", "Jumlah"), value: money(total))
                     ForEach(values.indices, id: \.self) { index in
-                        let title: String = tr("朋友 ", "Friend ", "Rakan ")
-                        let formattedAmount: String = money(values[index])
-                        Text("\(title)\(index + 1): \(formattedAmount)")
+                        let typed: String = names[index].trimmingCharacters(in: .whitespacesAndNewlines)
+                        let title: String = typed.isEmpty ? tr("朋友 ", "Friend ", "Rakan ") + String(index + 1) : typed
+                        LabeledContent(title, value: money(values[index]))
                     }
                     LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(total - values.reduce(0, +)))
                     Button {
@@ -345,13 +345,15 @@ struct FuelCalculatorView: View {
                 if let q = FuelPriceService.cached(type) {
                     price = NSDecimalNumber(decimal: q.price).stringValue
                     fuelStatus = "data.gov.my · " + q.effective + tr(" · 缓存", " · cached", " · cache")
-                } else { price = "" }
+                } else { price = ""; fuelStatus = "" }
                 do {
                     let q = try await FuelPriceService.fetch(type); try Task.checkCancellation()
                     price = NSDecimalNumber(decimal: q.price).stringValue
                     fuelStatus = "MOF / data.gov.my · " + q.effective
                 } catch {
-                    if !Task.isCancelled { fuelStatus += tr(" · 更新失败，请检查缓存日期", " · refresh failed; check cache date", " · kemas kini gagal; semak tarikh cache") }
+                    if !Task.isCancelled, fuelStatus.isEmpty {
+                        fuelStatus = tr("暂时查不到油价。请关闭自动获取，自己填写油价。", "Couldn't get the price just now. Turn off the automatic price and type it yourself.", "Harga tidak dapat diperoleh sekarang. Matikan harga automatik dan isi sendiri.")
+                    } else if !Task.isCancelled { fuelStatus += tr(" · 更新失败，请检查缓存日期", " · refresh failed; check cache date", " · kemas kini gagal; semak tarikh cache") }
                 }
             }
             .alert(tr("行程资料", "Trip defaults", "Tetapan perjalanan"), isPresented: Binding(get: { feedback != nil }, set: { if !$0 { feedback = nil } })) { Button("OK") {} } message: { Text(feedback ?? "") }
@@ -688,8 +690,8 @@ struct NotificationSettingsView: View {
             } header: {
                 Text(tr("异常消费", "Unusual spending", "Belanja luar biasa"))
             } footer: {
-                Text(tr("当本月某类消费明显高于前 3 个月同期时提醒，每天最多一次。概览的「值得留意」始终显示。",
-                        "When a category is well above the same days of the last 3 months. At most one a day. Worth a look on the Overview always shows them.",
+                Text(tr("当本月某类消费明显高于前 3 个月同期时提醒，每天最多一次。概览的「需要留意」始终显示。",
+                        "When a category is well above the same days of the last 3 months. At most one a day. Needs attention on the Overview always shows them.",
                         "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari. Perlu perhatian di Ringkasan sentiasa menunjukkannya."))
             }
             Section {

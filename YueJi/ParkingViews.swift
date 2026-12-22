@@ -1026,7 +1026,8 @@ private struct ParkingHome: View {
                                 vehicleEditor = ParkingVehicleEditorRoute(plate: plate, vehicle: store.vehicle(for: plate) ?? ParkingVehicle(), adding: false)
                             } label: {
                                 Image(systemName: "slider.horizontal.3").padding(10).background(.quaternary, in: Circle())
-                            }.accessibilityLabel(tr("编辑车辆", "Edit vehicle", "Ubah kenderaan"))
+                                    .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                            }.buttonStyle(.borderless).accessibilityLabel(tr("编辑车辆", "Edit vehicle", "Ubah kenderaan"))
                                 .disabled(ParkingStore.plateKey(plate).isEmpty)
                         }
                         Button {

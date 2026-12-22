@@ -1414,7 +1414,7 @@ private struct StockResearchView: View {
                     if imported != nil {
                         Button(tr("清除导入", "Clear import", "Kosongkan import")) { imported = nil; report = nil; error = ""; saveMessage = "" }
                     }
-                }.disabled(running)
+                }.buttonStyle(.borderless).disabled(running)
                 }
                 if imported != nil {
                     Text(tr("本次仅分析用户导入资料，不自动获取网页；资料未独立核实。", "This analysis uses only user imports, without fetching websites. Materials are not independently verified.", "Analisis ini hanya menggunakan import pengguna tanpa mendapatkan laman web. Bahan tidak disahkan secara bebas."))

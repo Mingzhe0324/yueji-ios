@@ -726,7 +726,7 @@ struct SplitHistoryView: View {
                                 Text(dateLabel(payment.date))
                                 TransactionAmount(cents: payment.cents, direction: .incoming)
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, false) }
+                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, false) }.buttonStyle(.borderless)
                             }.font(.caption)
                         }
                         ForEach(share.returns ?? []) { payment in
@@ -734,7 +734,7 @@ struct SplitHistoryView: View {
                                 Text(tr("已退回：", "Returned: ", "Dipulangkan: "))
                                 TransactionAmount(cents: payment.cents, direction: .outgoing)
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, true) }
+                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, true) }.buttonStyle(.borderless)
                             }.font(.caption)
                         }
                     }
