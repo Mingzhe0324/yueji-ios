@@ -175,6 +175,27 @@ final class EverydayFlowTests: XCTestCase {
         session.place = ExpensePlace(name: "Map pin", latitude: 3.1, longitude: 101.6)
         XCTAssertNil(session.reliablePin, "A pin placed by hand has no accuracy, so the timer is ended by hand")
     }
+    @MainActor func testParkingTimerLoadsWhenTheVehicleFileCannotBeRead() throws {
+        let store = ParkingStore(scope: "test-parking-" + UUID().uuidString)
+        var vehicle = ParkingVehicle(); vehicle.brand = "Perodua"
+        try store.saveVehicle(vehicle, plate: "ABC 1234")
+        let session = ParkingSession()
+        try store.save(session)
+        defer { try? store.delete(session); try? FileManager.default.removeItem(at: store.vehiclesURL) }
+        let saved: Data = try Data(contentsOf: store.vehiclesURL)
+        let damaged = Data("unreadable".utf8)
+        try damaged.write(to: store.vehiclesURL)
+        let restored = ParkingStore(scope: store.scope)
+        try restored.load()
+        XCTAssertTrue(restored.loaded)
+        XCTAssertEqual(restored.sessions.map(\.id), [session.id], "The running timer doesn't depend on the vehicle file")
+        XCTAssertThrowsError(try restored.saveVehicle(vehicle, plate: "XYZ 1"), "Unread vehicles are never written over")
+        XCTAssertEqual(try Data(contentsOf: store.vehiclesURL), damaged)
+        try saved.write(to: store.vehiclesURL)
+        try restored.saveVehicle(vehicle, plate: "XYZ 1")
+        XCTAssertNotNil(restored.vehicle(for: "ABC 1234"), "Once readable again, earlier vehicles are kept")
+        XCTAssertNotNil(restored.vehicle(for: "XYZ 1"))
+    }
     @MainActor func testAutomaticParkingPersistenceAndUndoCannotOverwriteAnotherTimer() throws {
         let store = ParkingStore(scope: "test-parking-" + UUID().uuidString)
         var session = ParkingSession(); session.automaticallyDetected = true
@@ -4437,6 +4458,39 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(ledger.expenses[0].cents, 3000)
     }
 
+    func testReceiptSavingsLineIsNotTheTotal() {
+        let receipt = ScannedReceipt.parse("LOTUS'S\nMILO 1KG 20.00\nBREAD 5.00\nTOTAL 25.00\nTOTAL SAVINGS 3.00")
+        XCTAssertEqual(receipt.total, "25.00")
+        XCTAssertEqual(receipt.items.map(\.amount), ["20.00", "5.00"])
+        let split = ScannedReceipt.parse("LOTUS'S\nMILO 1KG 20.00\nTOTAL 20.00\nTOTAL SAVED\n3.00")
+        XCTAssertEqual(split.total, "20.00", "The amount may be on the next line")
+    }
+    func testBankAmountsWithGroupingCommasMatchTheirTemplates() throws {
+        // (title, body with a plain amount, kind, sender or payee, account suffix, reference)
+        let samples: [(String, String, String, String, String?, String?)] = [
+            ("Maybank2u: Funds Received", "You've just received RM1500.00 in your account ending ***1234. REF: ABC123", "incoming", "", "1234", "ABC123"),
+            ("Maybank2u: Card Transaction", "You've just spent RM1500.00 at SHOP with your Maybank Debit Card MasterCard ending 1234. View your receipt now.", "payment", "SHOP", "1234", nil),
+            ("Transaction Notice", "HLB: You have received a transfer of RM1500.00 into your bank account ending 1234 @01/12/2026 09:00:00", "incoming", "", "1234", nil),
+            ("AmOnline", "AmBank/AmBank Islamic: EMPLOYER transferred MYR 1500.00 to your current/savings account ***1234 on 01/12/26 09:00", "incoming", "EMPLOYER", "1234", nil),
+            ("Your money is in!", "You've received RM1500.00 from EMPLOYER on 1/12/2026, 9:00 AM (GMT+8).", "incoming", "EMPLOYER", nil, nil),
+            ("Funds Received", "You've received MYR 1500.00 to your account 1234 on 2026-12-01 09:00:00.", "incoming", "", "1234", nil),
+            ("You've received money", "EMPLOYER has transferred RM 1500.00 to you.", "incoming", "EMPLOYER", nil, nil)
+        ]
+        for (title, body, kind, party, suffix, reference) in samples {
+            let grouped: String = body.replacingOccurrences(of: "1500.00", with: "1,500.00")
+            for text in [body, grouped] {
+                let parsed = try XCTUnwrap(parseFinancialNotification(text, title: title), text)
+                XCTAssertEqual(parsed.cents, 150_000, text)
+                XCTAssertEqual(parsed.kind, kind, text)
+                XCTAssertEqual(parsed.party, party, text)
+                XCTAssertEqual(parsed.accountSuffix, suffix, text)
+                XCTAssertEqual(parsed.reference, reference, text)
+            }
+            let broken: String = body.replacingOccurrences(of: "1500.00", with: "15,00.00")
+            XCTAssertNil(parseBankNotification(broken, title: title), broken)
+            XCTAssertNil(parseTNG(broken, title: title), broken)
+        }
+    }
     func testNotificationVariantsAndUncertainTextAreRetainedSafely() throws {
         XCTAssertEqual(parseTNG("You have paid RM1,234.50 to CAFE", title: "Payment")?.cents, 123450)
         XCTAssertEqual(parseTNG("You have paid RM11.00 for CAFE", title: "DuitNow Payment")?.party, "CAFE")

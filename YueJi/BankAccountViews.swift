@@ -305,7 +305,7 @@ private struct BankAccountDetail: View {
                             LabeledContent {
                                 TransactionAmount(cents: entry.cents, direction: .outgoing)
                             } label: {
-                                Text(entry.merchant).foregroundStyle(.primary)
+                                Text(entry.displayName).foregroundStyle(.primary)
                             }
                         }
                     }

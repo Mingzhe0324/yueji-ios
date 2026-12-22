@@ -201,7 +201,10 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         // Signed out: no account's timer may stay on the Lock Screen. A new account's load() syncs its own.
         if scope == nil { ParkingLiveActivity.endAll(); UserDefaults.standard.removeObject(forKey: Self.lastScopeKey) }
         store = scope.map { ParkingStore.shared(scope: $0) }
-        do { try store?.load() } catch { message = error.localizedDescription; enabled = false; return }
+        do { try store?.load() } catch {
+            // Forget the account so the next time the app opens reads it again, instead of leaving detection off.
+            message = error.localizedDescription; enabled = false; store = nil; return
+        }
         enabled = store != nil && UserDefaults.standard.bool(forKey: key)
         if let scope { UserDefaults.standard.set(scope, forKey: Self.lastScopeKey) }
         resume()
@@ -404,6 +407,7 @@ struct AutomaticParkingLifecycle: ViewModifier {
         content.onChange(of: account.researchHistoryScope, initial: true) { _, scope in AutomaticParking.shared.configure(scope: scope) }
             .onChange(of: phase) { _, next in
                 guard next == .active else { return }
+                AutomaticParking.shared.configure(scope: account.researchHistoryScope)
                 AutomaticParking.shared.resume()
                 // A timer detected in the background can only get its Live Activity in the foreground.
                 ParkingLiveActivity.refresh()
@@ -737,7 +741,7 @@ final class ParkingStore: ObservableObject {
     let scope: String
     private let url: URL
     private let platesKey: String
-    private var vehiclesURL: URL { url.deletingPathExtension().appendingPathExtension("vehicles.json") }
+    var vehiclesURL: URL { url.deletingPathExtension().appendingPathExtension("vehicles.json") }
     static func plateKey(_ raw: String) -> String {
         String(raw.uppercased().filter { !$0.isWhitespace }.prefix(20))
     }
@@ -745,9 +749,11 @@ final class ParkingStore: ObservableObject {
     func saveVehicle(_ vehicle: ParkingVehicle, plate: String) throws {
         let key = Self.plateKey(plate)
         guard !key.isEmpty else { throw LedgerError.invalid(tr("请先填写车牌", "Enter a plate first", "Isi plat dahulu")) }
+        // Never write over vehicles that couldn't be read.
+        if !vehiclesRead { try loadVehicles() }
         var updated = vehicles; updated[key] = vehicle
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        try JSONEncoder().encode(updated).write(to: vehiclesURL, options: [.atomic, .completeFileProtection])
+        try JSONEncoder().encode(updated).write(to: vehiclesURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
         vehicles = updated
         rememberPlate(plate)
     }
@@ -758,16 +764,27 @@ final class ParkingStore: ObservableObject {
         url = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("Parking").appendingPathComponent(hash + ".json")
     }
+    private var vehiclesRead = false
+    private func loadVehicles() throws {
+        if FileManager.default.fileExists(atPath: vehiclesURL.path) {
+            vehicles = try JSONDecoder().decode([String: ParkingVehicle].self, from: Data(contentsOf: vehiclesURL))
+            // Files from older versions can't be read while the iPhone is locked, when detection runs.
+            try? FileManager.default.setAttributes([.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+                                                   ofItemAtPath: vehiclesURL.path)
+        }
+        vehiclesRead = true
+    }
     /// False until load() has read the session file once.
     private(set) var loaded = false
     func load() throws {
-        defer { loaded = true; ParkingLiveActivity.sync(sessions, scope: scope) }
         rememberedPlates = UserDefaults.standard.stringArray(forKey: platesKey) ?? []
-        if FileManager.default.fileExists(atPath: vehiclesURL.path) {
-            vehicles = try JSONDecoder().decode([String: ParkingVehicle].self, from: Data(contentsOf: vehiclesURL))
+        // Vehicles are only details of the car: the timer still loads without them.
+        try? loadVehicles()
+        if FileManager.default.fileExists(atPath: url.path) {
+            sessions = try JSONDecoder().decode([ParkingSession].self, from: Data(contentsOf: url))
         }
-        guard FileManager.default.fileExists(atPath: url.path) else { return }
-        sessions = try JSONDecoder().decode([ParkingSession].self, from: Data(contentsOf: url))
+        loaded = true
+        ParkingLiveActivity.sync(sessions, scope: scope)
         if rememberedPlates.isEmpty {
             for session in sessions.reversed() { rememberPlate(session.plate) }
         }

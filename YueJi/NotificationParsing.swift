@@ -34,6 +34,11 @@ let tngNotificationTitles = ["duitnow payment", "payment", "auto-debit payment",
 
 let tngAppTitles = ["tng", "tng ewallet", "touch 'n go ewallet", "touch n go ewallet"]
 
+/// Banks write larger amounts with grouping commas ("1,500.00"). The templates only accept them in groups of three.
+func notificationCents<S: StringProtocol>(_ amount: S) throws -> Int {
+    try toCents(String(amount).replacingOccurrences(of: ",", with: ""))
+}
+
 func parseTNG(_ body: String, title: String = "") -> TNGParsed? {
     let suppliedTitle = notificationTitleKey(title)
     // A trigger may provide the app name instead of the notification heading.
@@ -42,11 +47,11 @@ func parseTNG(_ body: String, title: String = "") -> TNGParsed? {
     guard titleKey.isEmpty || tngNotificationTitles.contains(titleKey) else { return nil }
     let text = notificationText(body)
     if titleKey.isEmpty || titleKey == "ka-ching! incoming money" {
-        let pattern = #"\ARM\s*([0-9]+(?:\.[0-9]{2})?) received from (.{1,200}?) for (.{1,200})\.\z"#
+        let pattern = #"\ARM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) received from (.{1,200}?) for (.{1,200})\.\z"#
         if let regex = try? NSRegularExpression(pattern: pattern),
            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
            let a = Range(match.range(at: 1), in: text), let f = Range(match.range(at: 2), in: text),
-           let t = Range(match.range(at: 3), in: text), let cents = try? toCents(String(text[a])) {
+           let t = Range(match.range(at: 3), in: text), let cents = try? notificationCents(text[a]) {
             let sender = String(text[f]).trimmingCharacters(in: .whitespacesAndNewlines)
             let recipient = String(text[t]).trimmingCharacters(in: .whitespacesAndNewlines)
             if !sender.isEmpty && !recipient.isEmpty { return TNGParsed(kind: "incoming", cents: cents, party: sender, recipient: recipient) }
@@ -54,22 +59,22 @@ func parseTNG(_ body: String, title: String = "") -> TNGParsed? {
     }
     // Verified received-money template. A slash remains part of the sender name.
     if titleKey.isEmpty || titleKey == "you've received money" {
-        let pattern = #"\A(.{1,200}?) has transferred RM\s*([0-9]+(?:\.[0-9]{2})?) to you\.(?: Tap here to check the transaction details\.)?\z"#
+        let pattern = #"\A(.{1,200}?) has transferred RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to you\.(?: Tap here to check the transaction details\.)?\z"#
         if let regex = try? NSRegularExpression(pattern: pattern),
            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
            let senderRange = Range(match.range(at: 1), in: text),
            let amountRange = Range(match.range(at: 2), in: text),
-           let cents = try? toCents(String(text[amountRange])) {
+           let cents = try? notificationCents(text[amountRange]) {
             let sender = String(text[senderRange]).trimmingCharacters(in: .whitespacesAndNewlines)
             if !sender.isEmpty { return TNGParsed(kind: "incoming", cents: cents, party: sender) }
         }
     }
     if titleKey.isEmpty || titleKey == "successful toll payment" {
-        let pattern = #"\ARM\s*([0-9]+(?:\.[0-9]{2})?) was deducted via RFID for toll payment on ([0-9]{2}-[A-Za-z]{3}-[0-9]{4} [0-9]{2}:[0-9]{2})\z"#
+        let pattern = #"\ARM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) was deducted via RFID for toll payment on ([0-9]{2}-[A-Za-z]{3}-[0-9]{4} [0-9]{2}:[0-9]{2})\z"#
         if let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
            let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
            let a = Range(match.range(at: 1), in: text), let d = Range(match.range(at: 2), in: text),
-           let cents = try? toCents(String(text[a])), cents > 0 {
+           let cents = try? notificationCents(text[a]), cents > 0 {
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.calendar = Calendar(identifier: .gregorian)
@@ -93,7 +98,7 @@ func parseTNG(_ body: String, title: String = "") -> TNGParsed? {
         guard let regex = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
               let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
               let amountRange = Range(match.range(at: 1), in: text), let nameRange = Range(match.range(at: 2), in: text),
-              let cents = try? toCents(String(text[amountRange]).replacingOccurrences(of: ",", with: "")) else { continue }
+              let cents = try? notificationCents(text[amountRange]) else { continue }
         let party = String(text[nameRange]).trimmingCharacters(in: .whitespacesAndNewlines)
         if !party.isEmpty { return TNGParsed(kind: kind, cents: cents, party: party) }
     }
@@ -139,16 +144,16 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
         var format = ""
     }
     let rules: [Rule] = [
-        Rule(bank: "Maybank", title: "Maybank2u: Card Transaction", kind: "payment", pattern: #"\AYou've just spent (?:RM|MYR)\s*([0-9]+(?:\.[0-9]{2})?) at (.{1,200}?) with your Maybank Debit Card MasterCard ending ([0-9]{4})\. View your receipt now\.\z"#, amount: 1, party: 2, account: 3),
-        Rule(bank: "Maybank", title: "Maybank2u: Funds Received", kind: "incoming", pattern: #"\AYou've just received RM\s*([0-9]+(?:\.[0-9]{2})?) in your account ending \*{3}([0-9]{4})\. REF: ([A-Za-z0-9]+)\z"#, amount: 1, account: 2, reference: 3),
-        Rule(bank: "Maybank", title: "Maybank2u: Transfer", kind: "transfer", pattern: #"\ADuitNow of RM\s*([0-9]+(?:\.[0-9]{2})?) to (.{1,200}?)\. Mobile Number : \*{4}[0-9]{4}\. REF: ([A-Za-z0-9]+)\z"#, amount: 1, party: 2, reference: 3),
-        Rule(bank: "Hong Leong", title: "Transaction Notice", kind: "incoming", pattern: #"\AHLB: You have received a transfer of RM\s*([0-9]+(?:\.[0-9]{2})?) into your bank account ending ([0-9]{4}) @([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})\z"#, amount: 1, account: 2, date: 3, format: "dd/MM/yyyy HH:mm:ss"),
-        Rule(bank: "Hong Leong", title: "Transaction Notice", kind: "transfer", pattern: #"\AYour transfer of RM\s*([0-9]+(?:\.[0-9]{2})?) to (.{1,200}?) is SUCCESSFUL\.\z"#, amount: 1, party: 2),
-        Rule(bank: "AmBank", title: "AmOnline", kind: "incoming", pattern: #"\AAmBank/AmBank Islamic: (.{1,200}?) transferred MYR\s*([0-9]+(?:\.[0-9]{2})?) to your current/savings account \*{3}([0-9]{4}) on ([0-9]{2}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2})\z"#, amount: 2, party: 1, account: 3, date: 4, format: "dd/MM/yy HH:mm"),
-        Rule(bank: "AmBank", title: "AmOnline", kind: "transfer", pattern: #"\AAmBank: RM\s*([0-9]+(?:\.[0-9]{2})?) DuitNow Transfer to \*{3}[0-9]{4}/(.{1,200}?) on ([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2})\. For queries call AmBank\.\z"#, amount: 1, party: 2, date: 3, format: "dd/MM/yyyy HH:mm"),
-        Rule(bank: "Ryt Bank", title: "Your money is in!", kind: "incoming", pattern: #"\AYou've received RM\s*([0-9]+(?:\.[0-9]{2})?) from (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
-        Rule(bank: "Ryt Bank", title: "Nice! Transfer settled!", kind: "transfer", pattern: #"\AYou've sent RM\s*([0-9]+(?:\.[0-9]{2})?) to (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your Main Account\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
-        Rule(bank: "RHB", title: "Funds Received", kind: "incoming", pattern: #"\AYou've received MYR\s*([0-9]+(?:\.[0-9]{2})?) to your account ([0-9]{4}) on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\.\z"#, amount: 1, account: 2, date: 3, format: "yyyy-MM-dd HH:mm:ss")
+        Rule(bank: "Maybank", title: "Maybank2u: Card Transaction", kind: "payment", pattern: #"\AYou've just spent (?:RM|MYR)\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) at (.{1,200}?) with your Maybank Debit Card MasterCard ending ([0-9]{4})\. View your receipt now\.\z"#, amount: 1, party: 2, account: 3),
+        Rule(bank: "Maybank", title: "Maybank2u: Funds Received", kind: "incoming", pattern: #"\AYou've just received RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) in your account ending \*{3}([0-9]{4})\. REF: ([A-Za-z0-9]+)\z"#, amount: 1, account: 2, reference: 3),
+        Rule(bank: "Maybank", title: "Maybank2u: Transfer", kind: "transfer", pattern: #"\ADuitNow of RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?)\. Mobile Number : \*{4}[0-9]{4}\. REF: ([A-Za-z0-9]+)\z"#, amount: 1, party: 2, reference: 3),
+        Rule(bank: "Hong Leong", title: "Transaction Notice", kind: "incoming", pattern: #"\AHLB: You have received a transfer of RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) into your bank account ending ([0-9]{4}) @([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2}:[0-9]{2})\z"#, amount: 1, account: 2, date: 3, format: "dd/MM/yyyy HH:mm:ss"),
+        Rule(bank: "Hong Leong", title: "Transaction Notice", kind: "transfer", pattern: #"\AYour transfer of RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?) is SUCCESSFUL\.\z"#, amount: 1, party: 2),
+        Rule(bank: "AmBank", title: "AmOnline", kind: "incoming", pattern: #"\AAmBank/AmBank Islamic: (.{1,200}?) transferred MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to your current/savings account \*{3}([0-9]{4}) on ([0-9]{2}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2})\z"#, amount: 2, party: 1, account: 3, date: 4, format: "dd/MM/yy HH:mm"),
+        Rule(bank: "AmBank", title: "AmOnline", kind: "transfer", pattern: #"\AAmBank: RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) DuitNow Transfer to \*{3}[0-9]{4}/(.{1,200}?) on ([0-9]{2}/[0-9]{2}/[0-9]{4} [0-9]{2}:[0-9]{2})\. For queries call AmBank\.\z"#, amount: 1, party: 2, date: 3, format: "dd/MM/yyyy HH:mm"),
+        Rule(bank: "Ryt Bank", title: "Your money is in!", kind: "incoming", pattern: #"\AYou've received RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) from (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\)\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        Rule(bank: "Ryt Bank", title: "Nice! Transfer settled!", kind: "transfer", pattern: #"\AYou've sent RM\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to (.{1,200}?) on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}, [0-9]{1,2}:[0-9]{2} [AP]M) \(GMT\+8\) using your Main Account\.\z"#, amount: 1, party: 2, date: 3, format: "d/M/yyyy, h:mm a"),
+        Rule(bank: "RHB", title: "Funds Received", kind: "incoming", pattern: #"\AYou've received MYR\s*((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)(?:\.[0-9]{2})?) to your account ([0-9]{4}) on ([0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2})\.\z"#, amount: 1, account: 2, date: 3, format: "yyyy-MM-dd HH:mm:ss")
     ]
     for rule in rules {
         guard heading.isEmpty || heading == rule.title,
@@ -158,7 +163,7 @@ func parseBankNotification(_ body: String, title: String = "") -> TNGParsed? {
             guard index > 0, let range = Range(match.range(at: index), in: text) else { return nil }
             return String(text[range]).trimmingCharacters(in: .whitespacesAndNewlines)
         }
-        guard let amount = field(rule.amount), let cents = try? toCents(amount), cents > 0, cents <= 10_000_000_000 else { continue }
+        guard let amount = field(rule.amount), let cents = try? notificationCents(amount), cents > 0, cents <= 10_000_000_000 else { continue }
         var date: Date?
         if rule.date > 0 {
             let formatter = DateFormatter()
@@ -437,13 +442,13 @@ func parseGrabCardCharge(_ body: String, title: String, sourceApp: String?) -> T
           ["", "grab", "grab card"].contains(heading),
           !source.isEmpty || heading == "grab" else { return nil }
     let text = notificationText(body)
-    let pattern = #"\AYour Visa ([0-9]{4}) has been charged (?:MYR|RM) ([0-9]+\.[0-9]{2}) for booking ([A-Za-z0-9]{1,40}(?:-\s*[A-Za-z0-9]{1,40}){1,3})\.\z"#
+    let pattern = #"\AYour Visa ([0-9]{4}) has been charged (?:MYR|RM) ((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2}) for booking ([A-Za-z0-9]{1,40}(?:-\s*[A-Za-z0-9]{1,40}){1,3})\.\z"#
     guard let regex = try? NSRegularExpression(pattern: pattern),
           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
           let suffixRange = Range(match.range(at: 1), in: text),
           let amountRange = Range(match.range(at: 2), in: text),
           let referenceRange = Range(match.range(at: 3), in: text),
-          let cents = try? toCents(String(text[amountRange])), cents > 0, cents <= 10_000_000_000 else { return nil }
+          let cents = try? notificationCents(text[amountRange]), cents > 0, cents <= 10_000_000_000 else { return nil }
     let reference = text[referenceRange].filter { !$0.isWhitespace }
     return TNGParsed(kind: "payment", cents: cents, party: "Grab", sourceBank: "Grab Card", accountSuffix: String(text[suffixRange]), reference: reference)
 }
@@ -457,10 +462,10 @@ func parseGrabRefundNotice(_ body: String, title: String, sourceApp: String?) ->
           ["", "grab", "successful refund", "successful refund!"].contains(heading),
           !source.isEmpty || heading.hasPrefix("successful refund") else { return nil }
     let text = notificationText(body).replacingOccurrences(of: "’", with: "'")
-    let pattern = #"\AWe've reviewed your GrabFood report and issued you a refund of (?:MYR|RM) ([0-9]+\.[0-9]{2})\. Tap for more\.?\z"#
+    let pattern = #"\AWe've reviewed your GrabFood report and issued you a refund of (?:MYR|RM) ((?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2})\. Tap for more\.?\z"#
     guard let regex = try? NSRegularExpression(pattern: pattern),
           let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
-          let range = Range(match.range(at: 1), in: text), let cents = try? toCents(String(text[range])), cents > 0, cents <= 10_000_000_000 else { return nil }
+          let range = Range(match.range(at: 1), in: text), let cents = try? notificationCents(text[range]), cents > 0, cents <= 10_000_000_000 else { return nil }
     return TNGParsed(kind: "unknown", cents: cents, party: "Grab", sourceBank: "Grab Card")
 }
 
@@ -496,7 +501,7 @@ func parseGenericBankNotification(_ body: String, title: String, provider: Strin
     var date: Date?
     // Observed online-banking payment wording. The date is inside the sentence,
     // not part of the recipient. No bank name is implied by this shared wording.
-    let datedPayment = #"\AYour payment of (?:RM|MYR)\s*[0-9]+\.[0-9]{2} to .{1,200}? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) was successful\.\z"#
+    let datedPayment = #"\AYour payment of (?:RM|MYR)\s*(?:[0-9]{1,3}(?:,[0-9]{3})+|[0-9]+)\.[0-9]{2} to .{1,200}? on ([0-9]{1,2}/[0-9]{1,2}/[0-9]{4}) was successful\.\z"#
     if let regex = try? NSRegularExpression(pattern: datedPayment, options: .caseInsensitive),
        let match = regex.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)),
        let range = Range(match.range(at: 1), in: text) {

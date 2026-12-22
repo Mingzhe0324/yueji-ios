@@ -81,6 +81,8 @@ struct ScannedReceipt {
         var totalPriority = 0
         func field(_ line: String) -> String {
             let l = line.lowercased().replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+            // "TOTAL SAVINGS 5.00" under the total is what was saved, not what was paid.
+            if l.contains("total"), l.range(of: #"\b(?:savings?|saved|jimat|penjimatan)\b"#, options: .regularExpression) != nil { return "savings" }
             if l.contains("rounding") || l.contains("round off") { return "rounding" }
             if l.contains("sub total") || l.contains("subtotal") { return "subtotal" }
             if l.contains("net total") || l.contains("grand total") || l.contains("amt due") || l.contains("amount due") { return "final" }

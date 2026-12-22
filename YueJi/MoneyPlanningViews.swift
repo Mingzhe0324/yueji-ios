@@ -1485,7 +1485,7 @@ private struct WarrantySuggestionRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.item).foregroundStyle(.primary).lineLimit(1)
-                Text([suggestion.expense.merchant, suggestion.expense.date.formatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([suggestion.expense.displayName, suggestion.expense.date.formatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
