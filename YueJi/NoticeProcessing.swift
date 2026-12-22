@@ -57,7 +57,29 @@ struct FilteredNotification: Codable, Identifiable, Equatable {
 }
 
 extension Ledger {
+    /// From this many notices, old processed ones make room (the inbox holds 5,000).
+    static let noticeRoomThreshold = 4500
+    /// Keeps automatic recording from stopping at the 5,000-notice limit. Once 4,500 notices are kept, those older
+    /// than 180 days that only record an entry or were set aside (what Clear processed notices removes) are let go.
+    /// Entries, transfers, income, refunds, statement imports and anything still to review stay, and so do account
+    /// balances and duplicate checks, which `seenEvents` keeps for every processed event. When nothing can go, or
+    /// letting them go would change anything else, the ledger is left as it was.
+    mutating func makeRoomForNotices(now: Date = Date()) {
+        guard tngNotices.count >= Self.noticeRoomThreshold else { return }
+        let cutoff: Date = now.addingTimeInterval(-180 * 86_400)
+        var copy = self
+        copy.tngNotices.removeAll { notice in
+            notice.resolution == nil && (notice.status == "recorded" || notice.status == "ignored") && notice.date < cutoff
+                && (notice.creditUses ?? []).isEmpty && (notice.receiptParts ?? []).isEmpty && notice.statementImport == nil
+        }
+        guard copy.tngNotices.count < tngNotices.count else { return }
+        for account in bankAccounts where copy.bankBalance(account) != bankBalance(account) { return }
+        guard let checked = try? copy.validated() else { return }
+        self = checked
+    }
+
     mutating func restoreFilteredNotification(id: String) throws {
+        makeRoomForNotices()
         guard let item = filteredNotifications.first(where: { $0.id == id }), tngNotices.count < 5000 else { throw LedgerError.invalid("Notification changed") }
         var copy = self
         // An explicit recovery goes to review; it never posts spending automatically.
@@ -87,6 +109,7 @@ extension Ledger {
     /// Logs delivery independently from whether a supported transaction was recognized.
     /// Unknown transaction-like bodies are retained for review without posting expenses.
     mutating func processTNGNotification(body: String, title: String = "", date: Date?, eventID: String?, sourceApp: String? = nil, analysis: BankNotificationAnalysis? = nil, automaticBalances: Bool = false) throws -> (accepted: Bool, message: String, expenseID: String?, noticeID: String?) {
+        makeRoomForNotices()
         let previousCount = tngNotices.count
         var message = try receiveTNG(body: body, title: title, date: date, eventID: eventID, sourceApp: sourceApp, analysis: analysis, automaticBalances: automaticBalances)
         if tngNotices.count > previousCount, let notice = tngNotices.last, notice.status != "recorded" {

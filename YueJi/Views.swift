@@ -528,6 +528,12 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
+            if !model.loaded, let failure = model.launchFailure {
+                LedgerRecoveryView(failure: failure)
+                    .transition(.opacity)
+                    .zIndex(3)
+            }
         }
             .task(id: phase) {
                 if phase != .active { FeedbackSounds.shared.stop() }

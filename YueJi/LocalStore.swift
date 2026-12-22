@@ -243,6 +243,14 @@ actor AutomationRecovery {
     }
 }
 
+/// What the recovery screen found when the ledger wouldn't open at launch.
+struct LedgerRecoveryState {
+    /// The ledger opens now, so the failure was passing (a busy file, an iPhone not yet unlocked).
+    let opens: Bool
+    let snapshot: RestorePreview?
+    let unreadableCopy: URL?
+}
+
 /// Keep coordinated reads and entry/settlement writes off the UI actor.
 actor LedgerRefreshWorker {
     static var shared: LedgerRefreshWorker { LedgerRefreshWorker() }
@@ -269,6 +277,17 @@ actor LedgerRefreshWorker {
         return try result.get()
     }
     func restore(data: Data) throws { try Task.checkCancellation(); try store.restore(data) }
+    /// What the recovery screen offers: whether the ledger opens after all, the newest snapshot that does, and a copy
+    /// of the unreadable file to share.
+    func recoveryState() throws -> LedgerRecoveryState {
+        try Task.checkCancellation()
+        guard !store.storedLedgerOpens() else { return LedgerRecoveryState(opens: true, snapshot: nil, unreadableCopy: nil) }
+        let snapshot: RestorePreview? = try? store.newestOpeningSnapshot()
+        let shared: URL = FileManager.default.temporaryDirectory.appendingPathComponent("Recovery", isDirectory: true)
+        let copy: URL? = try? store.copyStoredLedger(to: shared)
+        return LedgerRecoveryState(opens: false, snapshot: snapshot, unreadableCopy: copy)
+    }
+    func replaceUnreadable(data: Data) throws { try Task.checkCancellation(); try store.replaceUnreadable(with: data) }
     func mutate<T>(postRecurring: Bool = true, _ action: @Sendable (inout Ledger) throws -> T) throws -> T {
         try Task.checkCancellation()
         return try store.change { ledger in
@@ -458,6 +477,80 @@ final class LocalStore {
         if let settings = imported.deviceSettings {
             DeviceSettingsStore.apply(settings, folder: folder.lastPathComponent)
             Task { await CarCosts.syncReminders() }
+        }
+    }
+
+    // MARK: Recovery when the ledger can't be read
+
+    /// Where a ledger that couldn't be read is kept once something else has taken its place. Never rotated.
+    var unreadableFolder: URL { folder.appendingPathComponent("Unreadable", isDirectory: true) }
+
+    /// Whether the stored ledger opens: true when there is none yet, false when its bytes fail to decode or validate.
+    func storedLedgerOpens() -> Bool {
+        guard FileManager.default.fileExists(atPath: file.path) else { return true }
+        return (try? readSnapshot()) != nil
+    }
+
+    /// A copy of the stored ledger exactly as it is, in `directory`, for sending when it can't be read.
+    func copyStoredLedger(to directory: URL) throws -> URL? {
+        guard FileManager.default.fileExists(atPath: file.path) else { return nil }
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let stamp: String = String(Int(Date().timeIntervalSince1970))
+        let copy: URL = directory.appendingPathComponent("YueJi-unreadable-ledger-" + stamp + ".json")
+        if FileManager.default.fileExists(atPath: copy.path) { try FileManager.default.removeItem(at: copy) }
+        try FileManager.default.copyItem(at: file, to: copy)
+        return copy
+    }
+
+    /// The newest automatic snapshot (one is kept before every change) that still opens, newest first.
+    func newestOpeningSnapshot() throws -> RestorePreview? {
+        for url in try backups() {
+            guard let data = try? Data(contentsOf: url), let preview = try? RestorePreview(data: data) else { continue }
+            return preview
+        }
+        return nil
+    }
+
+    /// Puts `data` in place of a ledger that can't be read. The unreadable file is moved to `unreadableFolder`, never
+    /// deleted, and a ledger that opens is never replaced here: that goes through `restore`, which keeps its own copy.
+    func replaceUnreadable(with data: Data) throws {
+        let imported = try Self.decode(data)
+        try prepare()
+        if managed, let link = try cloudLink() {
+            guard let credential = try CloudCredentials.read(), link.accepts(userID: credential.session.user.id, server: credential.server) else {
+                throw CloudFailure.session
+            }
+        }
+        var failure: Error?
+        var coordinationError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: file, options: .forReplacing, error: &coordinationError) { _ in
+            do {
+                let manager = FileManager.default
+                if manager.fileExists(atPath: self.file.path) {
+                    if (try? Self.decode(Data(contentsOf: self.file))) != nil {
+                        throw reviewError("账本已经可以打开，请到设置的“备份与导出”恢复。", "Your ledger opens again. To go back to a backup, use Backups & export in Settings.", "Lejar anda boleh dibuka semula. Untuk kembali ke sandaran, guna Sandaran & eksport dalam Tetapan.")
+                    }
+                    try manager.createDirectory(at: self.unreadableFolder, withIntermediateDirectories: true)
+                    let kept: URL = self.unreadableFolder.appendingPathComponent("ledger-" + String(Int(Date().timeIntervalSince1970 * 1000)) + ".json")
+                    try manager.copyItem(at: self.file, to: kept)
+                }
+                var next = imported
+                next.deviceSettings = nil
+                try Self.encode(next.validated()).write(to: self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            } catch { failure = error }
+        }
+        if let coordinationError { throw coordinationError }
+        if let failure { throw failure }
+        if let settings = imported.deviceSettings {
+            DeviceSettingsStore.apply(settings, folder: folder.lastPathComponent)
+            Task { await CarCosts.syncReminders() }
+        }
+        if managed {
+            // The same follow-up as any change: a fresh automatic backup, and cloud sync weighs the recovered ledger.
+            Task { @MainActor in
+                AutoBackup.ledgerDidChange()
+                CloudAccount.shared.ledgerDidChange()
+            }
         }
     }
 

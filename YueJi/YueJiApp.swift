@@ -281,9 +281,13 @@ struct RestoredLedgerFeedback {
         } catch is CancellationError { return }
         catch {
             guard !Task.isCancelled, revision == ledgerRevision, request == refreshRequest else { return }
-            self.error = error.localizedDescription
+            // Before the first read succeeds there is no app to show an alert over: the recovery screen takes its place.
+            if loaded { self.error = error.localizedDescription } else { launchFailure = error.localizedDescription }
         }
     }
+    /// Why the ledger couldn't be read when the app opened. While it is set and nothing has loaded, the recovery
+    /// screen stands in for the app instead of an endless loading screen.
+    @Published private(set) var launchFailure: String?
     private func publish(_ snapshot: (ledger: Ledger, signature: Data), index: LedgerNavigationIndex? = nil) {
         guard !loaded || refreshSignature != snapshot.signature else { return }
         let fresh = snapshot.ledger
@@ -299,6 +303,7 @@ struct RestoredLedgerFeedback {
         ledger = fresh
         navigationIndex = index
         refreshSignature = snapshot.signature
+        if launchFailure != nil { launchFailure = nil }
         if !loaded { loaded = true }
         Task { await BudgetAlertService.shared.check() }
         Task { await UnusualSpendingNotifier.shared.check() }

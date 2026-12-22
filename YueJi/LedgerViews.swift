@@ -249,6 +249,25 @@ private struct LedgerDayHeader: View {
     }
 }
 
+/// Heads a month of search matches from outside the month on screen; its button shows that month.
+private struct LedgerOtherMonthHeader: View {
+    let month: Date
+    let first: Bool
+    let show: () -> Void
+    var body: some View {
+        let name: String = month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        let title: String = first ? tr("其他月份 · ", "Other months · ", "Bulan lain · ") + name : name
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(title)
+            Spacer(minLength: 8)
+            Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
+                .font(.footnote.weight(.semibold))
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("前往 ", "Go to ", "Pergi ke ") + name)
+        }
+    }
+}
+
 // Scroll bookkeeping is not presentation state. Updating it must not invalidate
 // the entire ledger list while rows move through the viewport.
 private final class LedgerScrollAnchors {
@@ -338,7 +357,13 @@ struct ExpensesView: View {
                     ProgressView(tr("正在加载账本…", "Loading ledger…", "Memuatkan lejar…"))
                         .accessibilityIdentifier("ledger.loading")
                 }
-                if timeline.count == 0 && loadedQuery != nil {
+                if timeline.count == 0 && loadedQuery != nil && !timeline.otherMonths.isEmpty {
+                    Text(tr("这个月没有符合的记录，下面是其他月份的结果。", "Nothing this month. Matches from other months are below.", "Tiada padanan bulan ini. Padanan dari bulan lain di bawah."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+                        .accessibilityIdentifier("ledger.otherMonthsOnly")
+                }
+                if timeline.count == 0 && loadedQuery != nil && timeline.otherMonths.isEmpty {
                     let filtered = filter.active || !search.isEmpty || providerFilter != "all"
                     IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"),
                         message: filtered
@@ -418,6 +443,30 @@ struct ExpensesView: View {
                         }
                     } header: { LedgerDayHeader(day: day) }
                     .listRowBackground(Color.clear)
+                }
+                // A search also finds entries from other months, newest month first, each opening its own page.
+                ForEach(timeline.otherMonths) { group in
+                    Section {
+                        ForEach(group.entries) { entry in
+                            NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
+                                ExpenseRow(entry: entry).foregroundStyle(.primary)
+                                    .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
+                            }
+                            .modifier(ExpenseContextActions(entry: entry,
+                                edit: { if sheet == nil { sheet = .edit(entry) } },
+                                delete: { deleting = entry }))
+                        }
+                    } header: {
+                        LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
+                            month = group.month
+                        }
+                    }
+                    .listRowBackground(Color.clear)
+                }
+                if timeline.otherMonthsLimited {
+                    Text(tr("只列出其他月份最近的 50 笔。输入更多字词可缩小范围。", "Only the 50 newest matches from other months are listed. Type more to narrow it down.", "Hanya 50 padanan terbaru dari bulan lain disenaraikan. Taip lagi untuk mengecilkan carian."))
+                        .font(.footnote).foregroundStyle(.secondary)
+                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
             }
                 .coordinateSpace(name: "ledger-list")

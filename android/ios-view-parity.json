@@ -45,6 +45,13 @@
       "evidence": []
     },
     {
+      "id": "AutoBackup.swift:LedgerRecoveryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "AutoBackup.swift:BackupWelcomeView",
       "android": [],
       "behavior": "unreviewed",
@@ -1159,6 +1166,13 @@
     },
     {
       "id": "LedgerViews.swift:LedgerDayHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "LedgerViews.swift:LedgerOtherMonthHeader",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

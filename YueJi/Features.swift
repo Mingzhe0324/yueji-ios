@@ -362,8 +362,64 @@ extension Ledger {
                   filter.source.isEmpty || filter.source == e.source else { return false }
             if let low, e.cents < low { return false }
             if let high, e.cents > high { return false }
-            return query.isEmpty || e.merchant.localizedCaseInsensitiveContains(query) || (e.entryDescription ?? "").localizedCaseInsensitiveContains(query) || e.categorySummary.localizedCaseInsensitiveContains(query) || (e.items ?? []).contains(where: { $0.name.localizedCaseInsensitiveContains(query) }) || (e.note ?? "").localizedCaseInsensitiveContains(query) || (e.tags ?? []).contains(where: { $0.localizedCaseInsensitiveContains(query) })
+            return query.isEmpty || Self.searchMatches(e, query: query)
         }.sorted { $0.date > $1.date }
+    }
+
+    /// What a Ledger search looks at: merchant, description, category, item names, note and tags.
+    static func searchMatches(_ e: Expense, query: String) -> Bool {
+        e.merchant.localizedCaseInsensitiveContains(query) || (e.entryDescription ?? "").localizedCaseInsensitiveContains(query)
+            || e.categorySummary.localizedCaseInsensitiveContains(query)
+            || (e.items ?? []).contains(where: { $0.name.localizedCaseInsensitiveContains(query) })
+            || (e.note ?? "").localizedCaseInsensitiveContains(query)
+            || (e.tags ?? []).contains(where: { $0.localizedCaseInsensitiveContains(query) })
+    }
+
+    /// A search's matches outside the month on screen, newest first, so a payment is found whichever month it was
+    /// in. The category, source and amount filters still apply. A single Latin letter or digit would match almost
+    /// everything, so other months are searched from two characters, or one Chinese character.
+    func searchOtherMonths(excluding month: Date, search: String, filter: LedgerFilter, provider: String = "all", limit: Int = 50) throws -> [Expense] {
+        let query: String = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let wide: Bool = query.unicodeScalars.contains { !$0.isASCII }
+        guard query.count >= 2 || (wide && !query.isEmpty) else { return [] }
+        try filter.validate()
+        let low = try optionalMoney(filter.minimum), high = try optionalMoney(filter.maximum)
+        let period: String = monthKey(month)
+        var found: [Expense] = []
+        for e in expenses where monthKey(e.date) != period {
+            guard filter.category.isEmpty || e.hasCategory(filter.category),
+                  filter.source.isEmpty || filter.source == e.source,
+                  provider == "all" || e.source == provider else { continue }
+            if let low, e.cents < low { continue }
+            if let high, e.cents > high { continue }
+            if Self.searchMatches(e, query: query) { found.append(e) }
+        }
+        found.sort { $0.date > $1.date }
+        return Array(found.prefix(limit))
+    }
+}
+
+/// One month of a search's matches outside the month on screen.
+struct LedgerOtherMonth: Identifiable {
+    let id: String
+    let month: Date
+    let entries: [Expense]
+    /// Newest month first, entries newest first within each.
+    static func grouped(_ entries: [Expense]) -> [LedgerOtherMonth] {
+        var order: [String] = []
+        var byMonth: [String: [Expense]] = [:]
+        for entry in entries {
+            let key: String = monthKey(entry.date)
+            if byMonth[key] == nil { order.append(key) }
+            byMonth[key, default: []].append(entry)
+        }
+        var groups: [LedgerOtherMonth] = []
+        for key in order {
+            let list: [Expense] = byMonth[key] ?? []
+            guard let first = list.first else { continue }
+            groups.append(LedgerOtherMonth(id: key, month: first.date, entries: list))
+        }
+        return groups
     }
 }
 

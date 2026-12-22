@@ -614,6 +614,7 @@ struct Ledger: Codable {
             old.cents == value && abs(old.date.timeIntervalSince(date)) <= 120 &&
             merchantIdentity(old.merchant) == merchantIdentity(name)
         }) {
+            makeRoomForNotices()
             guard tngNotices.count < 5000 else { throw LedgerError.invalid("通知记录已达上限。") }
             var notice = TNGNotice(body: "Apple Pay: " + name + " " + money(value) + " " + description,
                                    title: "Apple Pay", date: date, usesReceivedDate: false, kind: "payment", status: "pending", cents: value, party: name, possibleDuplicate: true)

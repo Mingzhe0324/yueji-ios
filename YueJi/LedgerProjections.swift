@@ -31,6 +31,11 @@ struct LedgerTimelineSnapshot {
     var reimbursementOutstanding = 0
     var sources: [String] = []
     var repaymentPreviews: [String: RepaymentPurchasePreview] = [:]
+    /// A search's matches in other months, so an entry is found whichever month is on screen.
+    var otherMonths: [LedgerOtherMonth] = []
+    /// More matched in other months than are listed.
+    var otherMonthsLimited = false
+    static let otherMonthsShown = 50
     var count: Int { days.reduce(0) { $0 + $1.entries.count } }
 
     init() {}
@@ -88,6 +93,12 @@ struct LedgerTimelineSnapshot {
         personal = expenses.reduce(0) { $0 + $1.personalSpending }
         reimbursementOutstanding = expenses.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }
         sources = ledger.availableSources
+        if !query.search.isEmpty {
+            let shown: Int = Self.otherMonthsShown
+            let wider: [Expense] = try ledger.searchOtherMonths(excluding: month, search: query.search, filter: query.filter, provider: query.provider, limit: shown + 1)
+            otherMonthsLimited = wider.count > shown
+            otherMonths = LedgerOtherMonth.grouped(Array(wider.prefix(shown)))
+        }
     }
 }
 

@@ -567,6 +567,181 @@ struct BackupRecoverySection: View {
     }
 }
 
+/// Stands in for the app when the ledger can't be opened at launch, so the app is never stuck on its loading screen.
+/// Nothing is deleted: the person can try again, go back to the newest automatic snapshot that opens or to a backup
+/// file (the unreadable ledger is kept aside), or share the file as it is so it can be repaired.
+struct LedgerRecoveryView: View {
+    @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
+    let failure: String
+    @State private var checking = true
+    @State private var opens = false
+    @State private var snapshot: RestorePreview?
+    @State private var unreadableCopy: URL?
+    @State private var working = false
+    @State private var importing = false
+    /// The copy waiting for the person to confirm, with a line saying which one it is.
+    @State private var pending: (data: Data, label: String)?
+    @State private var error: String?
+
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            List {
+                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image(systemName: "lock.doc")
+                            .font(.largeTitle)
+                            .foregroundStyle(IslandPalette.pumpkin)
+                            .accessibilityHidden(true)
+                        Text(tr("月记暂时打不开账本", "YueJi can't open your ledger", "YueJi tidak dapat membuka lejar anda"))
+                            .font(.title3.bold())
+                        Text(tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
+                                "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
+                                "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    Text(failure)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
+                    Button { retry() } label: {
+                        Label(tr("再试一次", "Try again", "Cuba lagi"), systemImage: "arrow.clockwise")
+                    }
+                    .accessibilityIdentifier("recovery.retry")
+                }
+                if checking {
+                    Section {
+                        ProgressView(tr("正在检查本机的副本…", "Checking the copies on this iPhone…", "Menyemak salinan pada iPhone ini…"))
+                    }
+                } else if !opens {
+                    earlierCopies
+                    if let unreadableCopy {
+                        Section {
+                            ShareLink(item: unreadableCopy) {
+                                Label(tr("分享打不开的账本", "Share the ledger that won't open", "Kongsi lejar yang tidak dapat dibuka"), systemImage: "square.and.arrow.up")
+                            }
+                        } footer: {
+                            Text(tr("把这个文件交给开发者，就能在不丢失记录的情况下修好。", "Sending this file lets the problem be fixed without losing any records.", "Menghantar fail ini membolehkan masalah dibaiki tanpa kehilangan rekod."))
+                        }
+                    }
+                }
+            }
+            .yuejiListSurface()
+            .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
+            .navigationBarTitleDisplayMode(.inline)
+            .disabled(working)
+            .overlay {
+                if working { ProgressView().accessibilityLabel(tr("正在处理", "Working", "Sedang diproses")) }
+            }
+            .task { await check() }
+            .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+                do { read(try result.get()) } catch { self.error = error.localizedDescription }
+            }
+            .confirmationDialog(tr("用这一份替换打不开的账本？", "Use this copy in place of the ledger that won't open?", "Guna salinan ini menggantikan lejar yang tidak dapat dibuka?"),
+                                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
+                Button(tr("使用这一份", "Use this copy", "Guna salinan ini"), role: .destructive) {
+                    if let data = pending?.data { replace(with: data) }
+                }
+            } message: {
+                let which: String = pending?.label ?? ""
+                let kept: String = tr("打不开的账本会另外保留，不会删除。", "The ledger that won't open is kept aside, not deleted.", "Lejar yang tidak dapat dibuka disimpan berasingan, tidak dipadam.")
+                Text("\(which)\n\(kept)")
+            }
+            .alert(tr("无法恢复", "Couldn't recover", "Tidak dapat dipulihkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK") { error = nil }
+            } message: { Text(error ?? "") }
+        }
+    }
+
+    @ViewBuilder private var earlierCopies: some View {
+        Section {
+            if let snapshot {
+                let saved: String = snapshot.ledger.backupCreatedAt.map { dateLabel($0, time: true) } ?? "—"
+                LabeledContent(tr("最近能打开的一份", "Newest copy that opens", "Salinan terbaru yang boleh dibuka"), value: saved)
+                LabeledContent(tr("账目数量", "Entries", "Rekod"), value: String(snapshot.ledger.expenses.count))
+                Button {
+                    pending = (snapshot.data, tr("自动副本：", "Automatic copy: ", "Salinan automatik: ") + saved)
+                } label: {
+                    Label(tr("使用这一份", "Use this copy", "Guna salinan ini"), systemImage: "clock.arrow.circlepath")
+                }
+                .accessibilityIdentifier("recovery.snapshot")
+            } else {
+                Text(tr("本机自动保存的副本都打不开。", "None of the copies saved on this iPhone opens.", "Tiada salinan yang disimpan pada iPhone ini boleh dibuka."))
+                    .foregroundStyle(.secondary)
+            }
+            Button { importing = true } label: {
+                Label(tr("选择备份文件…", "Choose a backup file…", "Pilih fail sandaran…"), systemImage: "arrow.down.doc")
+            }
+        } header: {
+            Text(tr("回到较早的账本", "Go back to an earlier copy", "Kembali ke salinan terdahulu"))
+        } footer: {
+            Text(tr("每次更改前都会自动保存一份副本，所以最近的一份通常只少了最后一次更改。",
+                    "A copy is saved before every change, so the newest one usually misses only the last change.",
+                    "Salinan disimpan sebelum setiap perubahan, jadi yang terbaru biasanya hanya tertinggal perubahan terakhir."))
+        }
+    }
+
+    private func check() async {
+        checking = true
+        defer { checking = false }
+        do {
+            let state: LedgerRecoveryState = try await LedgerRefreshWorker.shared.recoveryState()
+            opens = state.opens
+            snapshot = state.snapshot
+            unreadableCopy = state.unreadableCopy
+            // It opens now (the file was busy, or the iPhone wasn't unlocked yet): carry on into the app.
+            if state.opens { await model.refresh() }
+        } catch is CancellationError {
+            return
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func retry() {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            await model.refresh()
+            if model.launchFailure != nil { await check() }
+        }
+    }
+
+    private func read(_ url: URL) {
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                let preview: RestorePreview = try await LedgerRefreshWorker.shared.preview(url: url)
+                let saved: String = preview.ledger.backupCreatedAt.map { dateLabel($0, time: true) } ?? url.lastPathComponent
+                let prefix: String = tr("备份：", "Backup: ", "Sandaran: ")
+                let entries: String = tr("\(preview.ledger.expenses.count) 笔账目", LocalizedPhrase("\(preview.ledger.expenses.count) entries"), "\(preview.ledger.expenses.count) rekod")
+                pending = (preview.data, "\(prefix)\(saved) · \(entries)")
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+
+    private func replace(with data: Data) {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await LedgerRefreshWorker.shared.replaceUnreadable(data: data)
+                await model.refresh()
+            } catch {
+                self.error = error.localizedDescription
+            }
+        }
+    }
+}
+
 struct BackupWelcomeView: View {
     let onContinue: () -> Void
     var body: some View {

@@ -2320,6 +2320,42 @@ final class EntryDescriptionTests: XCTestCase {
         XCTAssertEqual(restored.displayName, "Cafe")
     }
 
+    /// A search finds a payment whichever month it was in; the month on screen keeps its own list.
+    func testSearchAlsoFindsEntriesFromOtherMonths() throws {
+        let calendar = Calendar.current
+        let now: Date = date
+        let earlier: Date = calendar.date(byAdding: .month, value: -2, to: now) ?? now
+        let older: Date = calendar.date(byAdding: .month, value: -5, to: now) ?? now
+        let here = Expense(id: "here", merchant: "Sushi King KLCC", cents: 4000, date: now, category: "餐饮")
+        let before = Expense(id: "before", merchant: "Sushi King Mid Valley", cents: 3000, date: earlier, category: "餐饮")
+        let old = Expense(id: "old", merchant: "Sushi King Pavilion", cents: 9000, date: older, category: "餐饮")
+        var wallet = Expense(id: "wallet", merchant: "Sushi King Sunway", cents: 2500, date: older, category: "餐饮")
+        wallet.source = "TNG"
+        let stall = Expense(id: "stall", merchant: "大排档", cents: 1500, date: earlier)
+        let ledger = Ledger(expenses: [here, before, old, wallet, stall])
+        let found: [Expense] = try ledger.searchOtherMonths(excluding: now, search: "sushi", filter: LedgerFilter())
+        XCTAssertEqual(found.first?.id, "before")
+        XCTAssertEqual(Set(found.map(\.id)), Set(["before", "old", "wallet"]))
+        // The amount filter, the source picker and the limit still apply.
+        var dear = LedgerFilter()
+        dear.minimum = "50"
+        XCTAssertEqual(try ledger.searchOtherMonths(excluding: now, search: "sushi", filter: dear).map(\.id), ["old"])
+        XCTAssertEqual(try ledger.searchOtherMonths(excluding: now, search: "sushi", filter: LedgerFilter(), provider: "TNG").map(\.id), ["wallet"])
+        XCTAssertEqual(try ledger.searchOtherMonths(excluding: now, search: "sushi", filter: LedgerFilter(), limit: 1).map(\.id), ["before"])
+        // One Latin letter would match nearly everything; one Chinese character is a real word.
+        XCTAssertTrue(try ledger.searchOtherMonths(excluding: now, search: "s", filter: LedgerFilter()).isEmpty)
+        XCTAssertEqual(try ledger.searchOtherMonths(excluding: now, search: "排", filter: LedgerFilter()).map(\.id), ["stall"])
+        // Grouped by month, newest month first; the timeline carries them only while searching.
+        XCTAssertEqual(LedgerOtherMonth.grouped(found).map { $0.entries.count }, [1, 2])
+        let searching = LedgerTimelineQuery(revision: 1, month: now, search: "sushi", filter: LedgerFilter(), provider: "all")
+        let timeline = try LedgerTimelineSnapshot(ledger: ledger, month: now, query: searching)
+        XCTAssertEqual(timeline.expenses.map(\.id), ["here"])
+        XCTAssertEqual(timeline.otherMonths.count, 2)
+        XCTAssertFalse(timeline.otherMonthsLimited)
+        let browsing = LedgerTimelineQuery(revision: 1, month: now, search: "", filter: LedgerFilter(), provider: "all")
+        XCTAssertTrue(try LedgerTimelineSnapshot(ledger: ledger, month: now, query: browsing).otherMonths.isEmpty)
+    }
+
     func testDescriptionIsSearchableExportedAndLengthChecked() throws {
         var entry = Expense(merchant: "Cafe", cents: 500, date: date)
         entry.entryDescription = "Lunch with Amy"
@@ -5020,6 +5056,115 @@ final class ConvenienceFeatureTests: XCTestCase {
         XCTAssertThrowsError(try store.restore(Data("bad".utf8)))
         XCTAssertEqual(try Data(contentsOf: store.recoveryFile), recovery)
         XCTAssertEqual(try store.backups().count, 30)
+    }
+
+    /// A ledger that won't open never leaves the app stuck: the newest snapshot that opens can take its place, the
+    /// unreadable file is kept aside byte for byte, and a ledger that opens is never replaced this way.
+    func testUnreadableLedgerIsReplacedByTheNewestSnapshotThatOpensAndKeptAside() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        try store.change { $0.expenses.append(Expense(merchant: "Current", cents: 300)) }
+        XCTAssertTrue(store.storedLedgerOpens())
+        // A ledger that opens goes through restore, which keeps its own copy.
+        XCTAssertThrowsError(try store.replaceUnreadable(with: LocalStore.exportData(Ledger())))
+        XCTAssertEqual(try store.read().expenses.map(\.merchant), ["Current"])
+
+        // Two known snapshots, newest first by name: the newer one is damaged too.
+        let backups = folder.appendingPathComponent("Backups", isDirectory: true)
+        for url in try store.backups() { try FileManager.default.removeItem(at: url) }
+        let earlier = Ledger(expenses: [Expense(merchant: "Earlier", cents: 100)])
+        try LocalStore.exportData(earlier).write(to: backups.appendingPathComponent("1000-a.json"))
+        try Data(#"{"version":"#.utf8).write(to: backups.appendingPathComponent("2000-b.json"))
+
+        // The ledger itself is damaged: reading and changing it fail, so nothing is written over it.
+        let ledgerFile = folder.appendingPathComponent("ledger.json")
+        let damaged = Data(#"{"version": 6, "expenses": ["#.utf8)
+        try damaged.write(to: ledgerFile)
+        XCTAssertFalse(store.storedLedgerOpens())
+        XCTAssertThrowsError(try store.change { $0.budgets["2026-01"] = 1 })
+        XCTAssertEqual(try Data(contentsOf: ledgerFile), damaged)
+        let shared = try XCTUnwrap(try store.copyStoredLedger(to: folder.appendingPathComponent("Share", isDirectory: true)))
+        XCTAssertEqual(try Data(contentsOf: shared), damaged)
+
+        let snapshot = try XCTUnwrap(try store.newestOpeningSnapshot())
+        XCTAssertEqual(snapshot.ledger.expenses.map(\.merchant), ["Earlier"])
+        try store.replaceUnreadable(with: snapshot.data)
+        XCTAssertTrue(store.storedLedgerOpens())
+        XCTAssertEqual(try store.read().expenses.map(\.merchant), ["Earlier"])
+        let kept = try FileManager.default.contentsOfDirectory(at: store.unreadableFolder, includingPropertiesForKeys: nil)
+        XCTAssertEqual(kept.count, 1)
+        XCTAssertEqual(try Data(contentsOf: kept[0]), damaged)
+        // The recovered ledger takes changes again.
+        try store.change { $0.budgets["2026-01"] = 1 }
+        XCTAssertEqual(try store.read().budgets["2026-01"], 1)
+    }
+
+    /// The recovery screen carries on by itself when the ledger opens after all (a busy file, a locked iPhone).
+    func testRecoveryStateSeesALedgerThatOpensAfterAll() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        try store.change { $0.expenses.append(Expense(merchant: "Fine", cents: 100)) }
+        let state = try await LedgerRefreshWorker(store: store).recoveryState()
+        XCTAssertTrue(state.opens)
+        XCTAssertNil(state.snapshot)
+        XCTAssertNil(state.unreadableCopy)
+    }
+
+    /// Automatic recording keeps working at the 5,000-notice limit: old notices that only record an entry or were
+    /// set aside make room, while entries, income, anything to review and account balances stay as they were.
+    func testOldProcessedNoticesMakeRoomBeforeTheInboxLimit() throws {
+        let now = Date()
+        let old = now.addingTimeInterval(-200 * 86_400)
+        let recent = now.addingTimeInterval(-10 * 86_400)
+        var ledger = Ledger()
+        ledger.bankAccounts = [BankAccount(id: "wallet", name: "TNG eWallet", openingCents: 0, openingDate: old.addingTimeInterval(-86_400))]
+        let entry = Expense(merchant: "Old shop", cents: 500, date: old)
+        ledger.expenses = [entry]
+        var recorded = TNGNotice(body: "You have paid RM5.00 to Old shop.", title: "Payment", date: old, usesReceivedDate: false,
+                                 kind: "payment", status: "recorded", cents: 500, party: "Old shop")
+        recorded.expenseID = entry.id
+        let income = TNGNotice(bankAccountID: "wallet", body: "RM 20.00 received from Boss.", title: "Ka-ching! Incoming Money.", date: old,
+                               usesReceivedDate: false, kind: "incoming", status: "income", cents: 2000, party: "Boss")
+        let waiting = TNGNotice(body: "Unclear old notice RM3.00", title: "Bank", date: old, usesReceivedDate: true,
+                                kind: "unknown", status: "pending", cents: nil, party: nil)
+        for index in 0..<4400 {
+            ledger.tngNotices.append(TNGNotice(body: "Old promotion " + String(index), title: "Bank", date: old, usesReceivedDate: true,
+                                               kind: "unknown", status: "ignored", cents: nil, party: nil))
+        }
+        for index in 0..<120 {
+            ledger.tngNotices.append(TNGNotice(body: "Recent promotion " + String(index), title: "Bank", date: recent, usesReceivedDate: true,
+                                               kind: "unknown", status: "ignored", cents: nil, party: nil))
+        }
+        ledger.tngNotices += [recorded, income, waiting]
+        XCTAssertNoThrow(try ledger.validated())
+        let balance: Int = ledger.bankBalance(ledger.bankAccounts[0])
+
+        // Below the threshold nothing goes.
+        var quiet = ledger
+        quiet.tngNotices = Array(ledger.tngNotices.prefix(100))
+        quiet.makeRoomForNotices(now: now)
+        XCTAssertEqual(quiet.tngNotices.count, 100)
+
+        ledger.makeRoomForNotices(now: now)
+        XCTAssertEqual(ledger.tngNotices.count, 122)
+        XCTAssertFalse(ledger.tngNotices.contains { $0.id == recorded.id })
+        XCTAssertTrue(ledger.tngNotices.contains { $0.id == income.id })
+        XCTAssertTrue(ledger.tngNotices.contains { $0.id == waiting.id })
+        XCTAssertEqual(ledger.expenses.map(\.id), [entry.id])
+        XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), balance)
+
+        // At the very limit a new payment is still recorded.
+        var full = Ledger()
+        for index in 0..<4999 {
+            full.tngNotices.append(TNGNotice(body: "Old promotion " + String(index), title: "Bank", date: old, usesReceivedDate: true,
+                                             kind: "unknown", status: "ignored", cents: nil, party: nil))
+        }
+        let payment = try full.processTNGNotification(body: "You have paid RM11.00 to HOW HAN ENG.", title: "DuitNow Payment", date: now, eventID: nil)
+        XCTAssertTrue(payment.accepted)
+        XCTAssertNotNil(payment.expenseID)
+        XCTAssertLessThan(full.tngNotices.count, 100)
     }
 }
 
