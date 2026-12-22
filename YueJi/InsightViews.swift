@@ -224,7 +224,7 @@ struct YearReviewView: View {
                 if let change = snapshot.change {
                     comparison(change)
                 }
-                Text(String(snapshot.entries) + tr(" 笔消费", " expenses", " belanja"))
+                Text(tr("\(snapshot.entries) 笔消费", LocalizedPhrase("\(snapshot.entries) expenses"), "\(snapshot.entries) belanja"))
                     .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             }
         }

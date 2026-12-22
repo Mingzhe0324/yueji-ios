@@ -658,6 +658,8 @@ struct SavingsGoal: Codable, Identifiable, Equatable {
     var monthlyContribution: Int? = nil
     var balance: Int { entries.reduce(0) { $0 + $1.cents } }
     var progress: Double { min(1, Double(balance) / Double(max(1, target))) }
+    /// Whole percent saved, rounded down so 100% shows only once the goal is reached.
+    var percent: Int { min(100, max(0, balance) * 100 / max(1, target)) }
     func validate() throws {
         guard !id.isEmpty, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               name.count <= 80, target > 0, target <= 10_000_000_000, entries.count <= 10000,

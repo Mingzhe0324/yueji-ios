@@ -965,13 +965,18 @@ struct CashForecast {
 
 extension Ledger {
     /// Average personal spending per day over the `window` days before today. Recurring bills are left out
-    /// because they are forecast one by one; travel books and entries outside the budget are left out too.
+    /// because they are forecast one by one, whether the schedule added them or a real payment was matched to it;
+    /// travel books and entries outside the budget are left out too. Someone who started recording less than `window`
+    /// days ago is averaged over the days they have (at least a week), so the forecast isn't too rosy at first.
     func typicalDailySpending(now: Date = Date(), window: Int = 60, calendar: Calendar = .current) -> Int {
         let today = calendar.startOfDay(for: now)
         guard let from = calendar.date(byAdding: .day, value: -window, to: today) else { return 0 }
-        let total = expenses.filter { $0.date >= from && $0.date < today && $0.recurringKey == nil && $0.countsTowardDailyBudget && !$0.isLoan }
+        let total = expenses.filter { $0.date >= from && $0.date < today && $0.recurringKey == nil && $0.renewalOf == nil && $0.countsTowardDailyBudget && !$0.isLoan }
             .reduce(0) { $0 + max(0, $1.personalSpending) }
-        return total / window
+        let started: [Date] = expenses.map(\.date) + incomes.map(\.date) + bankAccounts.map(\.openingDate)
+        let first: Date = calendar.startOfDay(for: started.min() ?? from)
+        let recorded: Int = calendar.dateComponents([.day], from: first, to: today).day ?? window
+        return total / max(1, min(window, max(7, recorded)))
     }
     /// Income recorded by hand that came in at least two of the last three months and hasn't come this month.
     /// The expected day is last time's day; the amount is the smaller recent amount, to stay cautious.

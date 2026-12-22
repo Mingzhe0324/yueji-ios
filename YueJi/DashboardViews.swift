@@ -395,7 +395,7 @@ struct DashboardView: View {
                  ? tr("已扣除朋友份额、个人退款与报销金额", "After friends’ shares, your refunds and claims", "Selepas bahagian rakan, pulangan dan tuntutan anda")
                  : tr("已扣除朋友份额与个人退款", "After friends’ shares and your refunds", "Selepas bahagian rakan dan pulangan anda"))
                 .font(.footnote).foregroundStyle(.secondary)
-            Text(String(entries.count) + tr(" 笔消费", " expenses", " belanja"))
+            Text(tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja"))
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
             if Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) {
                 TodaySpendingRow().padding(.top, 12)
@@ -819,7 +819,7 @@ struct CategoryPaymentsView: View {
                         }
                         Text(tr("我的分类消费", "My category spending", "Belanja kategori saya"))
                             .font(.caption).foregroundStyle(.secondary)
-                        Text(String(entries.count) + tr(" 笔付款", " payments", " bayaran")).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran")).font(.caption).foregroundStyle(.secondary)
                     }
                     if !merchants.isEmpty {
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }

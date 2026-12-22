@@ -775,6 +775,27 @@ final class IncomeBudgetTests: XCTestCase {
         XCTAssertFalse(LanguagePacks.validTranslation(" ", for: "Save"))
     }
 
+    func testEnglishCountsOfOneTakeTheSingular() {
+        func english(_ phrase: LocalizedPhrase) -> String { phrase.render(phrase.template) }
+        for (count, expected) in [(1, "1 charge worth checking"), (2, "2 charges worth checking"), (0, "0 charges worth checking"), (11, "11 charges worth checking")] {
+            XCTAssertEqual(english("\(count) charges worth checking"), expected)
+        }
+        let one = 1
+        XCTAssertEqual(english("\(one) days left"), "1 day left")
+        XCTAssertEqual(english("\(one) entries need your review"), "1 entry needs your review")
+        XCTAssertEqual(english("\(one) entries · continue review"), "1 entry · continue review")
+        XCTAssertEqual(english("Includes \(one) months; overspending reduces savings."), "Includes 1 month; overspending reduces savings.")
+        XCTAssertEqual(english("Based on the last \(one) full months"), "Based on the last 1 full month")
+        XCTAssertEqual(english("\(one) items at \(3) shops"), "1 item at 3 shops")
+        XCTAssertEqual(english("\(3) items at \(one) shops"), "3 items at 1 shop")
+        // Only a count of exactly 1, and only words that are counted, change.
+        XCTAssertEqual(english("Cash covers \("1.0") months of spending"), "Cash covers 1.0 months of spending")
+        XCTAssertEqual(english("\(one) is due on \(one)."), "1 is due on 1.")
+        // A translated template is never touched.
+        let phrase: LocalizedPhrase = "\(one) days"
+        XCTAssertEqual(phrase.render("⟦0⟧ days de prueba"), "1 days de prueba")
+    }
+
     func testLanguagePackPersistsOnlyBundledTemplatesAndFallsBack() throws {
         XCTAssertGreaterThan(LanguagePacks.templates.count, 1800, "Language templates must be in the app bundle")
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

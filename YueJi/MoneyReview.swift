@@ -96,7 +96,7 @@ enum ChargeWatch {
         func recent(_ date: Date) -> Bool { date >= since && date <= now }
         var result: [ChargeFinding] = []
         // The duplicate review already pairs same-amount entries; a double charge is the same shop within half an hour.
-        for pair in ledger.duplicatePairs() where recent(pair.second.date) {
+        for pair in ledger.duplicatePairs(since: since) where recent(pair.second.date) {
             let first = pair.first, second = pair.second
             guard !friendKey(first.merchant).isEmpty, friendKey(first.merchant) == friendKey(second.merchant),
                   first.source != "固定消费", second.source != "固定消费",

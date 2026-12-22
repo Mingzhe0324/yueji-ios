@@ -4388,6 +4388,27 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(try store.read().expenses.count, 1)
     }
 
+    func testDamagedWaitingInputDoesNotHoldUpTheOthers() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        let inbox = AutomationInbox(folder: folder.appendingPathComponent("AutomationInbox"))
+        let delivery = AutomationDelivery(kind: "notification", body: "You have paid RM11.00 for Cafe.", title: "Payment")
+        try inbox.save(delivery)
+        let damaged = inbox.folder.appendingPathComponent(UUID().uuidString + ".json")
+        try Data("{ cut short".utf8).write(to: damaged)
+        XCTAssertEqual(try inbox.pending().map(\.id), [delivery.id])
+        XCTAssertEqual(try inbox.unreadableCount(), 1)
+        let recovery = AutomationRecovery(store: store, inbox: inbox, sendsNotifications: false)
+        let error = await recovery.retryPending()
+        XCTAssertNil(error)
+        XCTAssertEqual(try store.read().expenses.map(\.cents), [1100])
+        XCTAssertTrue(try inbox.pending().isEmpty)
+        // The damaged file is kept, never deleted.
+        XCTAssertTrue(FileManager.default.fileExists(atPath: damaged.path))
+        XCTAssertEqual(try inbox.unreadableCount(), 1)
+    }
+
     func testThreeSourcesUseSameIdempotentIntake() throws {
         var ledger = Ledger(); let now = Date()
         let inputs = [

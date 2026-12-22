@@ -340,7 +340,7 @@ struct ExpensesView: View {
                             Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                        Text(String(timeline.count) + tr(" 笔记录", " entries", " rekod")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("\(timeline.count) 笔记录", LocalizedPhrase("\(timeline.count) entries"), "\(timeline.count) rekod")).font(.footnote).foregroundStyle(.secondary)
                     }.padding(.vertical, 6)
                     .modifier(MonthSummaryMotion(month: loadedQuery?.month))
                     .listRowSeparator(.hidden)

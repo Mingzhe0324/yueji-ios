@@ -31,7 +31,15 @@ struct DuplicateReviewView: View {
             Button(tr("重新检查已忽略的项目", "Review dismissed pairs again", "Semak semula pasangan diabaikan")) { model.change { $0.dismissedDuplicates = [] } }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button(tr("确认删除", "Delete", "Padam"), role: .destructive) { if let e = deleting { model.change { [e] in $0.expenses.removeAll { $0.id == e.id } } }; deleting = nil }
+                Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
+                    guard let entry = deleting else { return }
+                    deleting = nil
+                    // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
+                    Task {
+                        do { try await model.deleteExpense(entry) }
+                        catch { model.error = error.localizedDescription }
+                    }
+                }
             }
     }
 }
@@ -357,6 +365,7 @@ struct AutomationStatusView: View {
     @EnvironmentObject var model: LedgerModel
     @State private var recoveryInputs: [AutomationDelivery] = []
     @State private var recoveryError: String?
+    @State private var unreadableInputs = 0
     @State private var retrying = false
     private func outcome(_ key: String, source: String) -> String {
         switch key {
@@ -373,11 +382,16 @@ struct AutomationStatusView: View {
         let _ = uiLocale.identifier
         List {
             PendingBookkeepingCard()
-            if !recoveryInputs.isEmpty || recoveryError != nil {
+            if !recoveryInputs.isEmpty || recoveryError != nil || unreadableInputs > 0 {
                 Section(tr("还没保存的账目", "Entries waiting to save", "Rekod menunggu untuk disimpan")) {
                     if !recoveryInputs.isEmpty {
                         LabeledContent(tr("等待保存", "Waiting to save", "Menunggu untuk disimpan"), value: String(recoveryInputs.count))
                         Text(tr("资料已保留，打开月记时会再次尝试。你也可以现在重试。", "The details are kept for another attempt when you open YueJi. You can also retry now.", "Butiran disimpan untuk dicuba semula apabila YueJi dibuka. Anda juga boleh cuba sekarang."))
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    if unreadableInputs > 0 {
+                        let count: Int = unreadableInputs
+                        Text(tr("有 \(count) 笔资料无法读取，请对照银行记录手动补上。其他账目不受影响。", LocalizedPhrase("Couldn't read \(count) saved payments. Check your bank and add anything missing by hand. Other entries aren't affected."), "\(count) bayaran tersimpan tidak dapat dibaca. Semak bank anda dan tambah yang tiada secara manual. Rekod lain tidak terjejas."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if let recoveryError {
@@ -436,7 +450,11 @@ struct AutomationStatusView: View {
             .refreshable { recoveryError = nil; await model.refresh(postRecurring: false); loadRecoveryInputs() }
     }
     private func loadRecoveryInputs() {
-        do { recoveryInputs = try AutomationInbox.shared.pending() }
+        do {
+            let inbox = AutomationInbox.shared
+            recoveryInputs = try inbox.pending()
+            unreadableInputs = try inbox.unreadableCount()
+        }
         catch { recoveryError = error.localizedDescription }
     }
 }

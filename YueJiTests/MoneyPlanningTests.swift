@@ -677,6 +677,46 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertTrue(ledger.cashForecast(now: day(2026, 6, 20)).income.isEmpty, "Already received this month")
     }
 
+    func testTypicalSpendingLeavesOutMatchedBillsAndUsesTheDaysRecorded() throws {
+        var ledger = Ledger()
+        ledger.expenses = [Expense(merchant: "Groceries", cents: 10_000, date: day(2026, 6, 10))]
+        XCTAssertEqual(ledger.typicalDailySpending(now: day(2026, 6, 20)), 1_000, "RM100 over the 10 days recorded, not 60")
+        XCTAssertEqual(ledger.typicalDailySpending(now: day(2026, 6, 11)), 10_000 / 7, "One busy day is spread over at least a week")
+        // A subscription paid by card and matched to its schedule is forecast as a bill, so it isn't everyday spending too.
+        var paid = Expense(merchant: "Netflix", cents: 5_500, date: day(2026, 6, 12))
+        paid.renewalOf = "rule:0"
+        ledger.expenses.append(paid)
+        XCTAssertEqual(ledger.typicalDailySpending(now: day(2026, 6, 20)), 1_000)
+    }
+
+    func testAChargeTwiceTodayIsFoundPastALongHistoryOfSimilarPairs() throws {
+        let now: Date = day(2026, 6, 20, hour: 12)
+        var entries: [Expense] = []
+        // Two rides a day at the same fare for 250 days: more pairs than the review lists, and a smaller key than RM90.
+        for back in 1...250 {
+            let ride: Date = now.addingTimeInterval(-Double(back) * 86_400)
+            entries.append(Expense(merchant: "Rapid", cents: 210, date: ride))
+            entries.append(Expense(merchant: "Rapid", cents: 210, date: ride.addingTimeInterval(9 * 3_600)))
+        }
+        entries.append(Expense(id: "shoes-1", merchant: "Shoe shop", cents: 9_000, date: now.addingTimeInterval(-900)))
+        entries.append(Expense(id: "shoes-2", merchant: "Shoe shop", cents: 9_000, date: now.addingTimeInterval(-600)))
+        let ledger = Ledger(expenses: entries)
+        let pairs: [DuplicatePair] = ledger.duplicatePairs()
+        XCTAssertEqual(pairs.count, 200)
+        XCTAssertEqual(pairs.first?.id, "shoes-1|shoes-2", "Newest first")
+        let doubles: [ChargeFinding] = ChargeWatch.findings(ledger, now: now).filter { $0.kind == .duplicate }
+        XCTAssertEqual(doubles.map(\.expenseID), ["shoes-2"])
+    }
+
+    func testSavingsPercentIsExactAndReaches100OnlyAtTheGoal() {
+        func percent(_ saved: Int, of target: Int) -> Int { SavingsGoal(name: "Trip", target: target, entries: [SavingsEntry(cents: saved)]).percent }
+        XCTAssertEqual(percent(2_900, of: 10_000), 29)
+        XCTAssertEqual(percent(5_700, of: 10_000), 57)
+        XCTAssertEqual(percent(9_999, of: 10_000), 99)
+        XCTAssertEqual(percent(10_000, of: 10_000), 100)
+        XCTAssertEqual(percent(12_000, of: 10_000), 100)
+    }
+
     // MARK: Parking Live Activity
 
     @MainActor func testParkingActivityShowsPlateAndSpotAndOnlyAValidPaidPeriod() {

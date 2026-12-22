@@ -308,7 +308,7 @@ struct CashForecastView: View {
                     EmptyView()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("日常消费按过去 60 天的平均值估算，不含固定消费和旅行账本。预计收入来自过去三个月中至少两个月手动记录的工资、生活费或兼职收入。", "Everyday spending is your average over the last 60 days, without bills and travel books. Expected income is salary, allowance or part-time income you recorded by hand in at least two of the last three months.", "Belanja harian ialah purata 60 hari lalu, tanpa bil dan buku perjalanan. Pendapatan dijangka ialah gaji, elaun atau kerja sambilan yang direkod sendiri dalam sekurang-kurangnya dua daripada tiga bulan lalu."))
+                        Text(tr("日常消费按过去 60 天（刚开始使用则按已记录的天数）的平均值估算，不含固定消费和旅行账本。预计收入来自过去三个月中至少两个月手动记录的工资、生活费或兼职收入。", "Everyday spending is your average over the last 60 days, or since you started, without bills and travel books. Expected income is salary, allowance or part-time income you recorded by hand in at least two of the last three months.", "Belanja harian ialah purata 60 hari lalu, atau sejak anda bermula, tanpa bil dan buku perjalanan. Pendapatan dijangka ialah gaji, elaun atau kerja sambilan yang direkod sendiri dalam sekurang-kurangnya dua daripada tiga bulan lalu."))
                         if forecast.unconvertedBills > 0 {
                             Text(tr("\(forecast.unconvertedBills) 项外币固定消费没有汇率，未计入。", LocalizedPhrase("\(forecast.unconvertedBills) foreign-currency bills have no saved rate and aren't counted."), "\(forecast.unconvertedBills) bil mata wang asing tiada kadar dan tidak dikira."))
                         }

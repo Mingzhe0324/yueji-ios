@@ -309,7 +309,7 @@ private struct SavingsGoalDetail: View {
                                     .foregroundStyle(reached ? IslandPalette.mint : IslandTheme.accent)
                                     .modifier(AttentionBounce(trigger: celebrated))
                                     .padding(.bottom, 4).accessibilityHidden(true)
-                                Text("\(Int(goal.progress * 100))%").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
+                                Text("\(goal.percent)%").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
                                     .contentTransition(.numericText())
                                 Text(reached ? tr("已达成", "Reached", "Tercapai") : tr("已存下", "Saved", "Disimpan")).font(.caption).foregroundStyle(.secondary)
                             }

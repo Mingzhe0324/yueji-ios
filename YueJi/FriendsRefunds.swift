@@ -200,9 +200,13 @@ extension Ledger {
             }
         }
     }
-    func duplicatePairs(limit: Int = 200) -> [DuplicatePair] {
+    /// Possible duplicates, the newest `limit` first, so a long history never hides a recent one. With `since`, only
+    /// pairs whose later entry is from then on.
+    func duplicatePairs(limit: Int = 200, since: Date? = nil) -> [DuplicatePair] {
+        // A pair is at most a day apart, so earlier entries can't be part of one that matters.
+        let earliest: Date = since.map { $0.addingTimeInterval(-86_400) } ?? .distantPast
         // Compare within same original-currency amount bucket; no O(n²) full-ledger scan.
-        let groups = Dictionary(grouping: expenses) { e in "\(e.foreign?.currency ?? "MYR")|\(e.foreign?.minor ?? e.cents)" }
+        let groups = Dictionary(grouping: expenses.filter { $0.date >= earliest }) { e in "\(e.foreign?.currency ?? "MYR")|\(e.foreign?.minor ?? e.cents)" }
         var pairs: [DuplicatePair] = []
         for key in groups.keys.sorted() {
             let items = groups[key]!.sorted { $0.date < $1.date }
@@ -215,7 +219,6 @@ extension Ledger {
                     guard sameName || crossSource else { continue }
                     let pair = DuplicatePair(first: a, second: b)
                     if !dismissedDuplicates.contains(pair.id) { pairs.append(pair) }
-                    if pairs.count >= limit { return pairs }
                 }
             }
         }
@@ -224,7 +227,7 @@ extension Ledger {
         for scheduled in expenses where scheduled.source == "固定消费" {
             guard let key = scheduled.recurringKey, let rule = recurring.first(where: { $0.owns(key) }) else { continue }
             for payment in expenses where payment.canRenew && rule.merchantMatch(payment) != .none {
-                guard pairs.count < limit, let amount = rule.paymentMinor(payment), rule.amountNear(amount) else { continue }
+                guard let amount = rule.paymentMinor(payment), rule.amountNear(amount) else { continue }
                 let c = rule.calendar
                 let days = c.dateComponents([.day], from: c.startOfDay(for: scheduled.date), to: c.startOfDay(for: payment.date)).day ?? .max
                 let pair = DuplicatePair(first: scheduled, second: payment)
@@ -233,7 +236,14 @@ extension Ledger {
                 }
             }
         }
-        return pairs
+        func latest(_ pair: DuplicatePair) -> Date { max(pair.first.date, pair.second.date) }
+        if let since { pairs.removeAll { latest($0) < since } }
+        pairs.sort { (a: DuplicatePair, b: DuplicatePair) -> Bool in
+            let left: Date = latest(a)
+            let right: Date = latest(b)
+            return left != right ? left > right : a.id < b.id
+        }
+        return Array(pairs.prefix(limit))
     }
     mutating func logAutomation(source: String, outcome: String, detail: String = "") {
         automationEvents.insert(AutomationEvent(source: source, outcome: outcome, detail: String(detail.prefix(2000))), at: 0)

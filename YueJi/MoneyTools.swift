@@ -774,7 +774,7 @@ enum UsualPayments {
     static func counts(_ entry: Expense) -> Bool {
         guard !entry.isLoan, entry.cents > 0, entry.shares.isEmpty else { return false }
         guard entry.paidByFriend == nil, entry.foreign == nil else { return false }
-        return entry.recurringKey == nil && entry.tripID == nil
+        return entry.recurringKey == nil && entry.renewalOf == nil && entry.tripID == nil
     }
     /// The amount paid most often; the latest one when none repeats.
     static func usualAmount(_ list: [Expense]) -> Int {

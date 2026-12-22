@@ -142,17 +142,28 @@ final class AutomationInbox {
         guard bytes.count <= 100_000 else { throw LedgerError.invalid("自动记账输入过长。") }
         try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
     }
-    func pending() throws -> [AutomationDelivery] {
-        guard FileManager.default.fileExists(atPath: folder.path) else { return [] }
-        let paths = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
-        return try paths.filter { $0.pathExtension == "json" }.map { path in
-            let bytes = try Data(contentsOf: path)
-            guard bytes.count <= 100_000 else { throw LedgerError.invalid("待重试文件异常，请保留文件并检查。") }
-            let delivery = try JSONDecoder().decode(AutomationDelivery.self, from: bytes)
-            try delivery.validate()
-            guard path.deletingPathExtension().lastPathComponent == delivery.id else { throw LedgerError.invalid("待重试文件标识不一致。") }
-            return delivery
-        }.sorted { $0.receivedAt < $1.receivedAt }
+    /// Transactions waiting to be retried, oldest first. A file that can't be read is left where it is and skipped, so
+    /// one damaged input never holds up the others; `unreadableCount` says how many there are.
+    func pending() throws -> [AutomationDelivery] { try contents().deliveries }
+    func unreadableCount() throws -> Int { try contents().unreadable }
+    private func contents() throws -> (deliveries: [AutomationDelivery], unreadable: Int) {
+        guard FileManager.default.fileExists(atPath: folder.path) else { return ([], 0) }
+        let paths: [URL] = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        var deliveries: [AutomationDelivery] = []
+        var unreadable = 0
+        for path in paths where path.pathExtension == "json" {
+            if let delivery = try? read(path) { deliveries.append(delivery) } else { unreadable += 1 }
+        }
+        deliveries.sort { (a: AutomationDelivery, b: AutomationDelivery) -> Bool in a.receivedAt < b.receivedAt }
+        return (deliveries, unreadable)
+    }
+    private func read(_ path: URL) throws -> AutomationDelivery {
+        let bytes = try Data(contentsOf: path)
+        guard bytes.count <= 100_000 else { throw LedgerError.invalid("待重试文件异常，请保留文件并检查。") }
+        let delivery = try JSONDecoder().decode(AutomationDelivery.self, from: bytes)
+        try delivery.validate()
+        guard path.deletingPathExtension().lastPathComponent == delivery.id else { throw LedgerError.invalid("待重试文件标识不一致。") }
+        return delivery
     }
     func remove(_ delivery: AutomationDelivery) throws {
         try delivery.validate()

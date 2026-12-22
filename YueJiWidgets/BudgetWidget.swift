@@ -99,7 +99,7 @@ struct BudgetWidgetView: View {
         guard let month else { return nil }
         let days: Int = BudgetSnapshot.daysLeft(at: entry.date)
         let prefix: String = label("本月剩 ", "Month left ", "Baki bulan ", language)
-        let remaining: String = label("\(days) 天", "\(days) days", "\(days) hari", language)
+        let remaining: String = label("\(days) 天", days == 1 ? "1 day" : "\(days) days", "\(days) hari", language)
         return "\(prefix)\(amount(month)) · \(remaining)"
     }
 

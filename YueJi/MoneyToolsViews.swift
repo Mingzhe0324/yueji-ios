@@ -199,7 +199,7 @@ enum ToolBadges {
             closest = goal
         }
         if let closest {
-            let percent: Int = Int((closest.progress * 100).rounded())
+            let percent: Int = closest.percent
             result[.savings] = "\(percent)% · \(closest.name)"
         }
         if calendar.component(.day, from: now) <= 7 {

@@ -77,15 +77,50 @@ struct LocalizedPhrase: ExpressibleByStringLiteral, ExpressibleByStringInterpola
         let source = LanguagePacks.validTranslation(translated, for: template) ? translated : template
         let pattern = try! NSRegularExpression(pattern: "⟦([0-9]+)⟧")
         let ns = source as NSString
+        // English templates are written for more than one; a count of exactly 1 takes the singular.
+        let english: Bool = source == template
+        var afterOne = false
+        func literal(_ text: String) -> String { afterOne ? Self.singular(text) : text }
         var result = "", offset = 0
         for match in pattern.matches(in: source, range: NSRange(location: 0, length: ns.length)) {
-            result += ns.substring(with: NSRange(location: offset, length: match.range.location - offset))
+            result += literal(ns.substring(with: NSRange(location: offset, length: match.range.location - offset)))
+            afterOne = false
             if let index = Int(ns.substring(with: match.range(at: 1))), arguments.indices.contains(index) {
                 result += isolate ? "\u{2068}" + arguments[index] + "\u{2069}" : arguments[index]
+                afterOne = english && arguments[index] == "1"
             }
             offset = NSMaxRange(match.range)
         }
-        return result + ns.substring(from: offset)
+        return result + literal(ns.substring(from: offset))
+    }
+    /// Wordings where the verb changes with the noun, as [plural, singular], checked before single nouns.
+    private static let singularPhrases: [[String]] = [
+        [" entries need your review", " entry needs your review"],
+        [" things on your list match ", " thing on your list matches "],
+        [" foreign-currency bills have no saved rate and aren't counted", " foreign-currency bill has no saved rate and isn't counted"],
+    ]
+    private static let singularNouns: [String: String] = [
+        "entries": "entry", "expenses": "expense", "deliveries": "delivery", "copies": "copy", "charges": "charge", "contributions": "contribution",
+        "days": "day", "items": "item", "months": "month", "payments": "payment", "records": "record", "shops": "shop",
+        "visits": "visit", "years": "year",
+    ]
+    /// Words that may stand between the number and its noun, as in "1 full month".
+    private static let countAdjectives: Set<String> = ["full", "new", "no-spend", "saved"]
+    /// The text that follows a count of 1: " days left" becomes " day left". Anything else is returned as it is.
+    static func singular(_ text: String) -> String {
+        for phrase in singularPhrases where text.hasPrefix(phrase[0]) {
+            return phrase[1] + String(text.dropFirst(phrase[0].count))
+        }
+        guard text.hasPrefix(" ") else { return text }
+        var words: [String] = text.components(separatedBy: " ")
+        // The first part is empty: the text starts with a space.
+        var position = 1
+        if words.count > 2 && countAdjectives.contains(words[1]) { position = 2 }
+        let word: String = words[position]
+        let noun: String = String(word.prefix(while: { $0.isLetter }))
+        guard let single = singularNouns[noun] else { return text }
+        words[position] = single + String(word.dropFirst(noun.count))
+        return words.joined(separator: " ")
     }
 }
 
