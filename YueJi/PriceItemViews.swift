@@ -7,7 +7,7 @@ import VisionKit
 struct PriceScanView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var scanningImage: UIImage?
     @EnvironmentObject private var model: LedgerModel
     @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
@@ -164,7 +164,7 @@ struct PriceScanView: View {
     }
     private func startManually() {
         drafts = [PriceDraft(name: "", price: "")]
-        withAnimation(.snappy) { scanned = true }
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { scanned = true }
     }
     private func read(_ data: Data) {
         reading?.cancel()
@@ -187,7 +187,7 @@ struct PriceScanView: View {
             var list: [PriceDraft] = []
             for draft in drafts where !(draft.name.trimmingCharacters(in: .whitespaces).isEmpty && draft.price.isEmpty) { list.append(draft) }
             list.append(found)
-            withAnimation(.snappy) {
+            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) {
                 drafts = list
                 scanned = true
             }
@@ -231,7 +231,7 @@ struct PriceScanView: View {
             }
             receiptImage = UIImage(data: data)
             drafts = []
-            withAnimation(.snappy) { scanned = true }
+            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { scanned = true }
             if found.isEmpty {
                 drafts = [PriceDraft(name: "", price: "")]
             } else if reduceMotion || !ElegantMotion.enabled || found.count > 20 {
@@ -241,7 +241,7 @@ struct PriceScanView: View {
                 for draft in found {
                     try? await Task.sleep(for: .milliseconds(70))
                     guard !Task.isCancelled else { return }
-                    withAnimation(.snappy) { drafts.append(draft) }
+                    withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { drafts.append(draft) }
                 }
             }
         } catch is CancellationError {
@@ -338,7 +338,7 @@ struct PriceHiddenView: View {
                 Section {
                     ForEach(shops, id: \.self) { name in
                         PriceHiddenRow(name: name, symbol: "storefront") {
-                            withAnimation { hiddenShops = PriceHidden.removing(name, from: hiddenShops) }
+                            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { hiddenShops = PriceHidden.removing(name, from: hiddenShops) }
                         }
                     }
                 } header: {
@@ -349,7 +349,7 @@ struct PriceHiddenView: View {
                 Section {
                     ForEach(items, id: \.self) { name in
                         PriceHiddenRow(name: name, symbol: "tag") {
-                            withAnimation { hiddenItems = PriceHidden.removing(name, from: hiddenItems) }
+                            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { hiddenItems = PriceHidden.removing(name, from: hiddenItems) }
                         }
                     }
                 } header: {

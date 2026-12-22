@@ -7,7 +7,7 @@ private struct BankWalletCard: View {
     let balance: Int
     var collapsed = false
     @ScaledMetric(relativeTo: .body) private var cardHeight = 220
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var appeared = true
     private var bank: String { account.institution ?? account.name }
     private var isWise: Bool { bank.caseInsensitiveCompare("Wise") == .orderedSame }
@@ -135,7 +135,7 @@ private struct BankBreathingBackground: View {
 }
 
 private struct BankCardPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
             .opacity(configuration.isPressed ? 0.9 : 1)
@@ -159,7 +159,7 @@ struct BankAccountPicker: View {
 
 struct BankAccountsView: View {
     @EnvironmentObject var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Namespace private var walletTransition
     @State private var adding = false
     private enum Tool: Hashable { case investment, parking }
@@ -836,7 +836,7 @@ private struct TransferBalancePreview: View {
     let from: String
     let to: String
     let cents: Int
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         VStack(spacing: 14) {
             movement(from, symbol: "arrow.up.right", direction: .outgoing)

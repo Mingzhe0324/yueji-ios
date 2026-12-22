@@ -78,7 +78,7 @@ private struct FilteredNotificationDetail: View {
 
 struct TNGInboxView: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     @State var pendingOnly = true
     @State var reviewFilter: BookkeepingReviewFilter = .all
@@ -801,7 +801,7 @@ struct TNGIncomingView: View {
 struct TNGStatusFeedback: View {
     @Environment(\.locale) private var uiLocale
     let notice: TNGNotice
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         let _ = uiLocale.identifier
         Label(tngStatus(notice), systemImage: notice.status == "pending" ? "clock" : "checkmark.circle.fill")

@@ -10,7 +10,7 @@ private enum OverviewRoute: Hashable { case receipt, automation, savings, travel
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.ambientActive) private var isActive
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     var guideFocus: String? = nil
     /// Shows Ledger on the given month; "View all" on the recent entries calls it.
@@ -271,7 +271,7 @@ struct DashboardView: View {
             .task(id: guideFocus) {
                 guard model.isPreview, let guideFocus else { return }
                 do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                withAnimation(.easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
             }
             .onChange(of: budgetStage) { old, new in
                 // Only a change within the month already shown: new spending, not navigation.
@@ -434,7 +434,7 @@ struct DashboardView: View {
                                 .foregroundStyle(budgetTint)
                                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                                 .modifier(AttentionWiggle(trigger: budgetAlertBeat))
-                                .sensoryFeedback(.warning, trigger: budgetAlertBeat)
+                                .yuejiHaptic(.warning, trigger: budgetAlertBeat)
                             Text(paceText(pace))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
@@ -645,7 +645,7 @@ struct DashboardView: View {
 private struct SpendingCategoryBreakdown: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let totals: [String: Int]
     let total: Int
@@ -776,7 +776,7 @@ private struct SpendingCategoryBreakdown: View {
 struct CategoryPaymentsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let category: String
     let month: Date
@@ -1024,7 +1024,7 @@ struct DashboardLinkLabel: View {
 
 struct ReceiptDetailsDisclosure: View {
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let summary: String
     @State private var expanded = false
     var body: some View {
@@ -1038,7 +1038,7 @@ struct ReceiptDetailsDisclosure: View {
 }
 
 private struct ReceiptPaper: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let summary: String
     @State private var revealed = false
     // Bound the number of text views while preserving every character of
@@ -1069,7 +1069,7 @@ private struct ReceiptPaper: View {
 /// The system progress bar, tinted per category or goal.
 struct SpendingMeter: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let value: Int
     let total: Int
     let color: Color

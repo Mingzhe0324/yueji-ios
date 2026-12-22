@@ -170,7 +170,7 @@ struct InvestmentWatchView: View {
     @ObservedObject private var account = CloudAccount.shared
     @State private var recentResearch: [ResearchHistoryEntry] = []
     @AppStorage("investment.watchlist.v1") private var watchlist = ""
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var search = ""
     @State private var market = "all"
     @AppStorage("investment.compactWatchlist") private var compactWatchlist = false
@@ -389,7 +389,7 @@ struct InvestmentWatchView: View {
 }
 
 private struct StockChartView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let stock: ObservedStock
     @AppStorage("investment.watchlist.v1") private var watchlist = ""
     @Environment(\.colorScheme) private var scheme
@@ -578,7 +578,7 @@ private struct ResearchSource: Decodable, Identifiable {
 }
 
 private struct InvestmentPressStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.98 : 1)
@@ -591,7 +591,7 @@ private struct InvestmentDisclosure<Content: View>: View {
     let title: String
     let content: Content
     @State private var expanded = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     init(_ title: String, @ViewBuilder content: () -> Content) {
         self.title = title
         self.content = content()
@@ -676,7 +676,7 @@ private struct ResearchComparisonCards: View {
 
 private struct ResearchCompanyCards: View {
     let company: ResearchAssessment
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var revealed = false
     private var complete: Bool {
         company.dimensions.count == 5 && Set(company.dimensions.map(\.key)) == Set(["growth", "profitability", "balanceSheet", "valuation", "risk"]) && company.dimensions.allSatisfy { (0...20).contains($0.score ?? -1) }
@@ -702,7 +702,7 @@ private struct ResearchCompanyCards: View {
         ZStack {
             Circle().stroke(.white.opacity(0.12), lineWidth: 10)
             if let total {
-                Circle().trim(from: 0, to: Double(total) / 100)
+                Circle().trim(from: 0, to: revealed ? Double(total) / 100 : 0)
                     .stroke(ratingColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
@@ -858,7 +858,7 @@ private struct StockAssistantMark: View {
 }
 
 private struct InvestmentAssistantOrb: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("investment.assistantOrb.right") private var onRight = true
     @AppStorage("investment.assistantOrb.height") private var heightFraction = 0.9
     @State private var translation = CGSize.zero
@@ -1344,7 +1344,7 @@ private struct StockResearchView: View {
     @State private var showingImport = false
     @State private var previousReport: ResearchHistoryEntry?
     @State private var previousScope: String?
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     private func startResearch() {
         guard !running else { return }
         report = nil; error = ""; saveMessage = ""; running = true

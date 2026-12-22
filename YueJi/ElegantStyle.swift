@@ -10,11 +10,36 @@ import Charts
 /// Settings as "Animations").
 enum ElegantMotion {
     static var enabled: Bool { UserDefaults.standard.object(forKey: "playfulAnimations") as? Bool ?? true }
+    /// The animation, or nil when Reduce Motion is on or Animations is off, for changes started by an action.
+    @MainActor static func allowed(_ animation: Animation) -> Animation? {
+        enabled && !UIAccessibility.isReduceMotionEnabled ? animation : nil
+    }
+}
+
+private struct AnimationsOnKey: EnvironmentKey { static var defaultValue: Bool { ElegantMotion.enabled } }
+extension EnvironmentValues {
+    /// The "Animations" setting, set once at the app's root so every screen follows it as soon as it changes.
+    var yuejiAnimationsOn: Bool {
+        get { self[AnimationsOnKey.self] }
+        set { self[AnimationsOnKey.self] = newValue }
+    }
+    /// True when the person wants less motion, through iOS (Reduce Motion) or the app's own Animations setting.
+    /// Screens read this rather than the system value alone, so the setting is never only partly obeyed.
+    var yuejiReduceMotion: Bool { accessibilityReduceMotion || !yuejiAnimationsOn }
+}
+
+extension View {
+    /// A tap of feedback when `trigger` changes, unless Haptics is off in Settings.
+    func yuejiHaptic<T: Equatable>(_ feedback: SensoryFeedback, trigger: T) -> some View {
+        sensoryFeedback(feedback, trigger: trigger) { _, _ in
+            UserDefaults.standard.object(forKey: "feedbackHaptics") as? Bool ?? true
+        }
+    }
 }
 
 /// Animate a changed monetary value in place; never count up from a fake opening balance.
 private struct LedgerAmountMotion: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     let cents: Int
     func body(content: Content) -> some View {
@@ -58,13 +83,14 @@ struct GlassIconButton: View {
     let symbol: String
     let action: () -> Void
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         if #available(iOS 26.0, *), !reduceTransparency {
             Button(action: action) {
                 Image(systemName: symbol).font(.subheadline.weight(.semibold))
                     .foregroundStyle(Color.primary)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                     .frame(width: 22, height: 22)
             }
             .buttonStyle(.glass).buttonBorderShape(.circle)
@@ -73,7 +99,7 @@ struct GlassIconButton: View {
             Button(action: action) {
                 Image(systemName: symbol).font(.subheadline.weight(.semibold))
                     .foregroundStyle(IslandTheme.accent)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                     .frame(width: 40, height: 40)
                     .background(Circle().fill(IslandTheme.accent.opacity(scheme == .dark ? 0.16 : 0.08)))
                     .frame(width: 44, height: 44).contentShape(Circle())
@@ -141,7 +167,7 @@ struct ElegantPressStyle: ButtonStyle {
 
 private struct ElegantPressBody: View {
     let configuration: ButtonStyleConfiguration
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         configuration.label
             .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
@@ -154,7 +180,7 @@ private struct ElegantPressBody: View {
 /// loading, with no looping decoration or layout animation on an entire Form.
 struct LedgerPrimaryActionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.body.weight(.semibold))
@@ -234,7 +260,7 @@ struct IslandRowLabel: View {
 
 /// A round monogram avatar with a stable palette colour per name and a check once settled.
 struct IslandAvatar: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let name: String
     var settled = false
     var size: CGFloat = 44
@@ -385,7 +411,7 @@ struct SpendingTrendChart: View {
     let selected: Date
     var hidden = false
     var onSelect: (Date) -> Void = { _ in }
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var grown = false
     /// The bar under the finger while scrubbing; it stands in for the selected month.
     @GestureState private var scrubbed: String?
@@ -508,7 +534,7 @@ struct CategorySlice: Identifiable, Equatable {
 /// clear): the others fade and the middle shows its share. Decorative for VoiceOver; the
 /// card's amount and the category rows carry the same figures.
 struct SpendingDonutChart: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let slices: [CategorySlice]
     var size: CGFloat = 116
     /// The picked category, if any.
@@ -647,7 +673,7 @@ struct MerchantSlice: Identifiable, Equatable {
 /// middle, to clear): the others fade and the middle shows its share. Decorative for
 /// VoiceOver; the merchant rows carry the same figures and the same selection.
 struct MerchantDonutChart: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let slices: [MerchantSlice]
     @Binding var selection: String?
     var size: CGFloat = 132
@@ -722,7 +748,7 @@ extension View {
 }
 
 private struct CelebrationModifier: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     let trigger: Int
     let message: String?
@@ -750,7 +776,7 @@ private struct CelebrationModifier: ViewModifier {
                     .allowsHitTesting(false)
                 }
             }
-            .sensoryFeedback(.success, trigger: trigger)
+            .yuejiHaptic(.success, trigger: trigger)
             .onChange(of: trigger) { _, _ in
                 token += 1
                 let current: Int = token
@@ -811,7 +837,7 @@ private struct BurstPiece: View {
 }
 
 private struct ChartReveal: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     let axis: Axis
     @State private var progress: CGFloat = 0
@@ -840,7 +866,7 @@ private struct ChartReveal: ViewModifier {
 
 /// The receipt being read, with a scan line passing over it, instead of a bare spinner.
 struct ReceiptScanningCard: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let image: UIImage
     let label: String
     @State private var sweep = false
@@ -1323,7 +1349,7 @@ struct FestivalBanner: View {
     let festival: Festival
     let name: String
     let date: Date
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     var body: some View {
         let colors: [Color] = festival.palette

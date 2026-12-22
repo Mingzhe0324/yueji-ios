@@ -117,7 +117,7 @@ enum CommonsMerchantPhotos {
 private struct CommonsMerchantPhotoCard: View {
     let place: ExpensePlace
     @AppStorage("commonsMerchantPhotos") private var enabled = true
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var image: UIImage?
     @State private var photo: CommonsMerchantPhotos.Photo?
     @State private var loading = false
@@ -541,7 +541,7 @@ private struct GooglePlaceImportSheet: View {
     private enum Field: Hashable { case input, name }
     let onSelect: (ExpensePlace) -> Void
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var input = ""
     @State private var name = ""
     @State private var preview: ExpensePlace?
@@ -629,7 +629,7 @@ struct ExpensePlaceMapSheet: View {
     var receiptPhone: String
     var onSave: ((ExpensePlace) -> Void)?
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var position: MapCameraPosition = .automatic
     @State private var center: CLLocationCoordinate2D?
     @State private var selected: ExpensePlace?

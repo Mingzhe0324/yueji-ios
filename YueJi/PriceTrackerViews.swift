@@ -75,7 +75,7 @@ struct PriceTrackerView: View {
                             NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
                                 .swipeActions {
                                     Button {
-                                        withAnimation { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
+                                        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
                                     } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
                                         .tint(.gray)
                                 }
@@ -200,12 +200,12 @@ struct PriceTrackerView: View {
     /// Takes an item out of the tracker; its payments stay.
     private func hideItem(_ name: String) {
         FeedbackHaptics.selection()
-        withAnimation { hiddenItems = PriceHidden.adding(name, to: hiddenItems) }
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { hiddenItems = PriceHidden.adding(name, to: hiddenItems) }
     }
     /// Takes every receipt from a shop out of the tracker, for a restaurant the rules missed.
     private func stopTracking(_ name: String) {
         FeedbackHaptics.selection()
-        withAnimation {
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) {
             hiddenShops = PriceHidden.adding(name, to: hiddenShops)
             shop = nil
         }

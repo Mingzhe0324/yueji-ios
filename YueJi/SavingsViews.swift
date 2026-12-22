@@ -15,7 +15,7 @@ import CryptoKit
 struct SavingsGoalsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var adding = false
     @State private var celebrate = 0
     @State private var goalText = ""
@@ -271,7 +271,7 @@ private struct SavingsGoalDetail: View {
     let id: String
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var editing = false
     @State private var deleting = false
     @State private var recording = false

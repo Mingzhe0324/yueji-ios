@@ -7,7 +7,7 @@ struct RepayTarget: Identifiable { var id: String { share.id }; let expense: Exp
 
 struct FriendsView: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     @State private var settled = false
     @State private var adding = false

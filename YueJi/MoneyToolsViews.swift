@@ -141,7 +141,7 @@ struct ToolGroup: Identifiable {
 
 /// A tool in the hub grid: its icon over its name.
 struct ToolTile: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let route: ToolRoute
     /// A short live figure under the name, such as "3 dearer".
     var badge: String? = nil
@@ -273,7 +273,7 @@ struct ToolsGlance: View {
 }
 
 private struct GlanceTile: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let symbol: String
     let color: Color
     let value: String
@@ -618,14 +618,16 @@ struct ChallengesView: View {
 }
 
 private struct StreakCard: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var flameSize: CGFloat = 40
     let current: Int
     let best: Int
     var body: some View {
         HStack(spacing: 16) {
             Image(systemName: current > 0 ? "flame.fill" : "flame")
-                .font(.system(size: 40))
+                .font(.system(size: flameSize))
                 .foregroundStyle(current > 0 ? Color.orange : Color.secondary)
-                .symbolEffect(.bounce, value: current)
+                .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(tr("连续 \(current) 天没有日常消费", LocalizedPhrase("\(current) days in a row without everyday spending"), "\(current) hari berturut-turut tanpa belanja harian")).font(.headline)

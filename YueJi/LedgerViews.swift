@@ -118,7 +118,7 @@ struct ExpenseRow: View {
 
 private struct RestoredRecordHighlight: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let recordID: String
     var notice = false
     @State private var highlighted = false
@@ -276,7 +276,7 @@ private final class LedgerScrollAnchors {
 
 struct ExpensesView: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     var isActive: Bool = true
     /// A month to show, from the Overview's "View all"; cleared once shown.

@@ -70,7 +70,7 @@ private struct ScreenshotQueueItem: Identifiable {
 }
 
 struct TransactionScreenshotBatchView: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var photos: [PhotosPickerItem] = []
     @State private var loadedPhotos: [PhotosPickerItem] = []
     @State private var rows: [ScreenshotQueueItem] = []
@@ -172,7 +172,7 @@ struct TransactionScreenshotView: View {
         self.onImported = onImported
     }
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var photo: PhotosPickerItem?
     @State private var image: UIImage?
     @State private var text = ""

@@ -8,7 +8,7 @@ struct ShortcutSetupGuide: View {
     @Environment(\.locale) private var uiLocale
     let provider: ShortcutSetupProvider
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.openURL) private var openURL
     @State private var step = 0
@@ -210,7 +210,7 @@ enum ScreenshotSample {
 struct UsageGuideView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var page = 0
@@ -419,7 +419,7 @@ private struct GuideScreenFrame: View {
     let action: GuideGesture?
     let gesturePhase: Int
     @State private var measuredTargets: [String: CGRect] = [:]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         let _ = uiLocale.identifier
         GeometryReader { geometry in
@@ -465,7 +465,7 @@ private struct GuideScreenFrame: View {
 private struct GuideDemoScene: View {
     @Environment(\.locale) private var uiLocale
     let screen: GuideScreen
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
 
     private var title: String {
         switch screen {

@@ -487,7 +487,7 @@ struct ParkingVehicle: Codable, Equatable {
 }
 
 private struct ParkingActionStyle: ButtonStyle {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.font(.headline)
             .frame(maxWidth: .infinity, minHeight: 52)
@@ -574,7 +574,7 @@ private struct ParkingMapCard: View {
 
 private struct ParkingTimerDial: View {
     let session: ParkingSession
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let elapsed = max(0, (session.endedAt ?? context.date).timeIntervalSince(session.startedAt))
@@ -592,14 +592,14 @@ private struct ParkingTimerDial: View {
                     Image(systemName: session.endedAt == nil ? "hourglass" : "checkmark")
                         .font(.title2).foregroundStyle(parkingAccent)
                     let minutes = session.durationMinutes(now: context.date)
-                    Text("\(minutes / 60) h \(minutes % 60) min").font(.title.bold().monospacedDigit())
+                    Text(parkingDuration(minutes)).font(.title.bold().monospacedDigit())
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
                     Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
                         .font(.caption).foregroundStyle(.secondary)
                     if session.endedAt == nil, let end = session.paidUntil {
                         let remaining = max(0, Int(ceil(end.timeIntervalSince(context.date) / 60)))
-                        Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " \(remaining) min" : tr("已到期", "Expired", "Tamat"))
+                        Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
                             .font(.headline).foregroundStyle(parkingAccent)
                     }
                 }
@@ -869,7 +869,7 @@ private struct ParkingStatus: View {
                 if !session.plate.isEmpty { Text(session.plate).font(.title3.monospaced().bold()) }
                 if !session.bay.isEmpty { Label(session.bay, systemImage: "mappin.and.ellipse") }
                 let minutes = session.durationMinutes(now: context.date)
-                Label("\(minutes / 60) h \(minutes % 60) min", systemImage: "timer").font(.title2.monospacedDigit())
+                Label(parkingDuration(minutes), systemImage: "timer").font(.title2.monospacedDigit())
                 if session.endedAt != nil {
                     Text(tr("已结束", "Ended", "Tamat")).foregroundStyle(.secondary)
                 } else if let end = session.paidUntil {
@@ -895,7 +895,7 @@ private struct ParkingHome: View {
     @StateObject private var store: ParkingStore
     @StateObject private var locator = ExpensePlaceLocator()
     @Environment(\.openURL) private var openURL
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var locatedAt: Date?
     @State private var automaticName = ""
     @State private var plate = ""
@@ -1351,8 +1351,8 @@ private struct ParkingVehicleEditor: View {
                     }
                     Picker(tr("车身类型", "Body type", "Jenis badan"), selection: Binding(get: { vehicle.displayBody }, set: { vehicle.body = $0; vehicle.bodyOverride = $0 })) {
                         Text(tr("通用车型（旧设置）", "Generic (legacy)", "Umum (lama)")).tag("car")
-                        Text("Hatchback · 掀背车").tag("hatchback")
-                        Text("Sedan · 三厢轿车").tag("sedan")
+                        Text(tr("掀背车", "Hatchback", "Hatchback")).tag("hatchback")
+                        Text(tr("三厢轿车", "Sedan", "Sedan")).tag("sedan")
                         Text("SUV").tag("suv")
                         Text("MPV").tag("mpv")
                         Text(tr("皮卡", "Pickup", "Pikap")).tag("pickup")
@@ -1393,6 +1393,16 @@ private struct ParkingVehicleEditor: View {
 
         }
     }
+}
+
+private func parkingMinutes(_ minutes: Int) -> String {
+    tr("\(minutes) 分钟", LocalizedPhrase("\(minutes) min"), "\(minutes) min")
+}
+/// Time parked, such as "1 h 20 min".
+private func parkingDuration(_ total: Int) -> String {
+    let hours: Int = total / 60
+    let rest: Int = total % 60
+    return tr("\(hours) 小时 \(rest) 分钟", LocalizedPhrase("\(hours) h \(rest) min"), "\(hours) j \(rest) min")
 }
 
 private struct ParkingDetail: View {
@@ -1512,7 +1522,9 @@ private struct ParkingDetail: View {
                     Text(session.startedAt, format: .dateTime.month().day().hour().minute())
                 }
                 if let end = session.endedAt {
-                    Text(tr("已结束", "Ended", "Tamat")); Text(end, style: .time)
+                    LabeledContent(tr("已结束", "Ended", "Tamat")) {
+                        Text(end, format: .dateTime.month().day().hour().minute())
+                    }
                 }
                 }
                 Text(session.paidUntil == nil ? tr("缴费待确认", "Payment awaiting confirmation", "Bayaran menunggu pengesahan") : tr("缴费由你确认，未与 TNG 同步", "Payment confirmed by you; not synced with TNG", "Bayaran disahkan oleh anda; tidak disegerak dengan TNG"))
@@ -1567,7 +1579,7 @@ private struct ParkingDetail: View {
                     Text(tr("续费后填写累计金额和新到期时间，再在下方更新原账目或记录续费差额。", "After renewal, enter the cumulative total and new expiry, then update an existing entry or record the difference below.", "Selepas lanjutan, isi jumlah terkumpul dan tamat baharu, kemudian kemas kini rekod atau rekod perbezaan di bawah."))
                         .font(.caption).foregroundStyle(.secondary)
                     Picker(tr("提前提醒", "Remind before", "Ingatkan sebelum"), selection: $session.reminderMinutes) {
-                        ForEach([5, 10, 15], id: \.self) { Text("\($0) min").tag($0) }
+                        ForEach([5, 10, 15], id: \.self) { Text(parkingMinutes($0)).tag($0) }
                     }
                     Button(tr("确认已付款并设置提醒", "Confirm payment and set reminder", "Sahkan bayaran dan tetapkan peringatan"), action: confirmPayment)
                         .buttonStyle(ParkingActionStyle()).disabled(busy)

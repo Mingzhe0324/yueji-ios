@@ -471,7 +471,7 @@ func moneyHealthColor(_ score: Int?) -> Color {
 }
 
 private struct MoneyHealthRing: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let score: Int?
     var ready: Int = 0
     var total: Int = 4

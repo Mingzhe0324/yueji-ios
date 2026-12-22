@@ -102,7 +102,7 @@ private struct ReimbursementMatchPicker: View {
 
 struct ReimbursementStatusBadge: View {
     @Environment(\.locale) private var locale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let claim: ReimbursementClaim
     private var complete: Bool { claim.outstanding == 0 }
     var body: some View {

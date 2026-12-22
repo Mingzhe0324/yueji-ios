@@ -70,7 +70,7 @@ struct MonthBudgetDial<Center: View>: View {
     let tint: Color
     var size: CGFloat
     let center: Center
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var shownUsed = 0.0
     @State private var shownThread = 0.0
     @State private var appeared = false
@@ -152,7 +152,7 @@ struct MonthBudgetDial<Center: View>: View {
 struct LedgerCategoryTabs: View {
     @Binding var selection: String
     let categories: [String]
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Namespace private var indicator
     var body: some View {
         ScrollView(.horizontal) {
@@ -186,7 +186,7 @@ struct LedgerCategoryTabs: View {
 struct DrawnCheckmark: View {
     var lineWidth: CGFloat = 2
     var color: Color = .white
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     @State private var progress: CGFloat = 0
     var body: some View {
@@ -206,7 +206,7 @@ struct DrawnCheckmark: View {
 /// Amounts and confirmation text stay readable throughout; this never delays saving.
 struct SettlementConfirmationMark: View {
     let animate: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     @State private var revealed = false
     @State private var played = false
@@ -275,7 +275,7 @@ struct RingSweep: Shape {
 /// such as a budget passing 80% or 100%. A bounce before iOS 18.
 struct AttentionWiggle<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @ViewBuilder func body(content: Content) -> some View {
         if reduceMotion || !ElegantMotion.enabled {
             content
@@ -290,7 +290,7 @@ struct AttentionWiggle<Trigger: Equatable>: ViewModifier {
 /// One bounce of the symbols inside when `trigger` changes.
 struct AttentionBounce<Trigger: Equatable>: ViewModifier {
     let trigger: Trigger
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @ViewBuilder func body(content: Content) -> some View {
         if reduceMotion || !ElegantMotion.enabled {
             content
@@ -327,7 +327,7 @@ extension Ledger {
 
 private struct TimeOfDaySpendingIcon: View {
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var playful = true
     @State private var visible = false
     private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion }

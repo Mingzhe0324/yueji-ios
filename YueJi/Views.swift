@@ -79,7 +79,7 @@ struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @Environment(\.ambientTab) private var tab
     @Environment(\.ambientActive) private var active
@@ -142,7 +142,7 @@ struct AmbientGlowBackdrop: View {
 /// touches, and runs only on the tab in view; never with Reduce Motion, Low Power Mode, or Animations or Festival
 /// themes off.
 struct FestivalMotionLayer: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
     @Environment(\.ambientActive) private var active
     @AppStorage("playfulAnimations") private var animateChanges = true
@@ -182,7 +182,7 @@ enum YueJiMotion {
 
 /// Move only the completed monthly summary, keeping navigation and row identity stable.
 struct MonthSummaryMotion: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let month: String?
     @State private var previousMonth: String?
     @State private var offset: CGFloat = 0
@@ -209,7 +209,7 @@ struct MonthSummaryMotion: ViewModifier {
 }
 
 struct EditorSaveLabel: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let saving: Bool
     var body: some View {
         // A checkmark, as sheets confirm in iOS 27 (Apple's UI kit); the accessibility
@@ -390,7 +390,7 @@ struct MainView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.scenePhase) private var phase
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("completedUsageGuide") private var completedGuide = false
     @AppStorage("openingAnimationEnabled") private var openingEnabled = true
     @AppStorage("playfulAnimations") private var playful = true
@@ -661,7 +661,7 @@ struct MainView: View {
 }
 struct MonthPicker: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Binding var month: Date
     @State private var direction = 1
@@ -826,7 +826,7 @@ private struct YueJiGlassSurface: ViewModifier {
 
 // Native matched navigation keeps source identity stable when returning to the list.
 private struct YueJiZoomDestination: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let id: String
     let namespace: Namespace.ID
     @ViewBuilder func body(content: Content) -> some View {
@@ -837,7 +837,7 @@ private struct YueJiZoomDestination: ViewModifier {
 }
 
 private struct YueJiZoomSource: ViewModifier {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let id: String
     let namespace: Namespace.ID
     @ViewBuilder func body(content: Content) -> some View {
@@ -944,7 +944,7 @@ private struct NotificationBannerCard: View {
 /// Exactly one presentation layer renders feedback: the top modal, or the main page.
 private struct LedgerFeedbackHost: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var owner = UUID()
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var modal = false

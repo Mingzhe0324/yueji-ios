@@ -923,7 +923,7 @@ struct CategoryEditor: View {
 struct SpendingComparisonView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State var month: Date
     @State private var currentSummary = OverviewSnapshot()
     @State private var priorSummary = OverviewSnapshot()

@@ -111,7 +111,7 @@ enum SubscriptionCoverage {
 struct RecurringView: View {
     @AppStorage(SubscriptionChangeNotifier.enabledKey) private var subscriptionAlerts = true
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     @State private var editor: RecurringEditorRoute?
     @State private var deleting: RecurringExpense?

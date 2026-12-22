@@ -26,7 +26,7 @@ struct ExpenseDetailView: View {
     var embeddedInNavigation = false
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @Namespace private var detailTransition
     @State private var editing: TransactionEditorRoute?
@@ -283,7 +283,7 @@ struct ExpenseDetailView: View {
 /// The entry's summary, Apple Card style: category icon, amount, name, category, date.
 private struct ExpenseDetailHero: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     @Binding var compact: Bool
@@ -332,7 +332,7 @@ private struct ExpenseDetailHero: View {
 
 private struct ExpenseDetailTitle: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: Expense?
     let compact: Bool

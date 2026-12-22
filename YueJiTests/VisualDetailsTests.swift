@@ -124,4 +124,12 @@ final class VisualDetailsTests: XCTestCase {
         // Every account balance is worked out from records that exist.
         for account in ledger.bankAccounts { XCTAssertGreaterThan(ledger.bankBalance(account), 0, account.name) }
     }
+
+    func testAnimationsSettingAloneReducesMotion() {
+        var values = EnvironmentValues()
+        values.yuejiAnimationsOn = false
+        XCTAssertTrue(values.yuejiReduceMotion)
+        values.yuejiAnimationsOn = true
+        XCTAssertEqual(values.yuejiReduceMotion, values.accessibilityReduceMotion)
+    }
 }

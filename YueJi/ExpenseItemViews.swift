@@ -248,7 +248,7 @@ enum ExpenseInputField: Hashable {
 struct ExpenseItemsFields: View {
     @State private var manualCategories = Set<String>()
     var aiDisabled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @FocusState private var localFocus: ExpenseInputField?
@@ -373,7 +373,7 @@ struct ExpenseItemsFields: View {
 
 struct ItemOwnershipPicker: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Namespace private var selectionMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss

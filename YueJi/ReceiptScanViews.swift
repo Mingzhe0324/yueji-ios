@@ -728,7 +728,7 @@ struct ReceiptScanView: View {
     @State private var merchantAddress = ""
     @State private var merchantPhone = ""
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var guideReduceMotion
+    @Environment(\.yuejiReduceMotion) private var guideReduceMotion
     var guideSection: Int? = nil
     @EnvironmentObject var model: LedgerModel
     @State private var photo: PhotosPickerItem?

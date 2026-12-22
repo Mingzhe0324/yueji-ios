@@ -320,7 +320,7 @@ struct IncomeAllocationSheet: View {
 /// The income's budget: where it went, what is left, and changes or removal per month.
 struct IncomeBudgetSection: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     let source: String
     @Binding var request: IncomeAllocationRequest?

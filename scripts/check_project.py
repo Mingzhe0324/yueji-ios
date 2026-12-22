@@ -152,6 +152,14 @@ for source in (root / 'YueJi').glob('*.swift'):
     assert not invalid, f'Read-only SwiftUI environment write in {source.name}: {sorted(invalid)}'
 print('PASS: no writes to read-only SwiftUI contrast or accessibility environment values.')
 
+# Screens read \.yuejiReduceMotion, which also follows the app's own Animations setting. Only these read the system
+# value alone: the shared value itself, the banner's UIKit bridge, and two files that check the setting themselves.
+system_motion_readers = {'ElegantStyle.swift', 'NotificationBanners.swift', 'OpeningAnimation.swift', 'CloudAccount.swift'}
+for source in (root / 'YueJi').glob('*.swift'):
+    if source.name not in system_motion_readers:
+        assert '\\.accessibilityReduceMotion' not in source.read_text(encoding='utf-8'), f'Use \\.yuejiReduceMotion in {source.name}'
+print('PASS: every screen follows both Reduce Motion and the Animations setting.')
+
 # Direction sounds must be standalone bundle resources, distinct and short PCM.
 direction_audio = []
 for stem in ('YueJiIncoming', 'YueJiOutgoing'):

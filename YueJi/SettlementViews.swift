@@ -1034,7 +1034,7 @@ struct RefundFriendPaymentView: View {
 struct SettlementReviewView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.finishEntry) private var finishEntry
     let plan: SettlementPlan
     var paymentNoticeID: String? = nil
@@ -1130,7 +1130,7 @@ struct SettlementDetailView: View {
     @EnvironmentObject var model: LedgerModel
     let id: String
     var celebrateConfirmation = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var animations = true
     @State private var calculationExpanded = false
     @Namespace private var expenseTransition

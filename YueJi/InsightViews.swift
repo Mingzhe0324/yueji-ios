@@ -48,7 +48,7 @@ private func heatDisplayCalendar() -> Calendar {
 /// highlights, and where the money went. Amounts follow the Overview's eye.
 struct YearReviewView: View {
     @Environment(\.locale) private var uiLocale
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 40
@@ -606,7 +606,7 @@ private struct YearMonthsChart: View {
     var hidden = false
     let calendar: Calendar
     var onSelect: (Int) -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// The month under the finger while scrubbing; it stands in for the chosen month.
     @GestureState private var scrubbed: Int?
 
@@ -804,7 +804,7 @@ struct YearStoryView: View {
     let story: YearStory
     let hidden: Bool
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @EnvironmentObject private var model: LedgerModel
     @State private var index = 0

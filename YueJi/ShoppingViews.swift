@@ -118,7 +118,7 @@ struct PriceAlertsView: View {
                     Button(tr("全部已看", "Mark all seen", "Tanda semua dilihat")) {
                         var stored: String = seenText
                         for alert in alerts { stored = PriceAlerts.adding(alert.id, to: stored) }
-                        seenText = stored
+                        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenText = stored }
                     }
                 }
             }
@@ -126,7 +126,7 @@ struct PriceAlertsView: View {
         .task(id: state) { market = await PriceAlertMarket.prices(state: state) }
     }
     private func markSeen(_ id: String) {
-        withAnimation { seenText = PriceAlerts.adding(id, to: seenText) }
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenText = PriceAlerts.adding(id, to: seenText) }
     }
     private func addToList(_ name: String) {
         model.change { try $0.addShoppingItem(name) }
@@ -140,6 +140,7 @@ struct PriceAlertsView: View {
 struct ShoppingListView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var draft = ""
     @FocusState private var typing: Bool
     var body: some View {
@@ -229,7 +230,7 @@ struct ShoppingListView: View {
         }
         .yuejiListSurface()
         .navigationTitle(tr("购物清单", "Shopping list", "Senarai beli-belah"))
-        .animation(.snappy, value: list)
+        .animation(reduceMotion ? nil : YueJiMotion.rows, value: list)
     }
     private func suggestions(_ items: [TrackedItem], list: [ShoppingItem]) -> [TrackedItem] {
         var waiting = Set<String>()
@@ -290,7 +291,7 @@ private struct ShoppingTotalCard: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(tr("预计花费", "Estimated cost", "Anggaran kos")).font(.subheadline).foregroundStyle(.secondary)
             Text(money(plan.total)).font(.title.bold()).monospacedDigit()
-                .contentTransition(.numericText(value: Double(plan.total)))
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(plan.total)))
             Text(itemsLine).font(.footnote).foregroundStyle(.secondary)
             if plan.saving > 0 {
                 let saving: String = money(plan.saving)
@@ -301,11 +302,12 @@ private struct ShoppingTotalCard: View {
             }
         }
         .padding(.vertical, 4)
-        .animation(.snappy, value: plan.total)
+        .animation(reduceMotion ? nil : YueJiMotion.content, value: plan.total)
     }
 }
 
 struct ShoppingLineRow: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let item: ShoppingItem
     var line: ShoppingLine? = nil
     let toggle: () -> Void
@@ -326,7 +328,7 @@ struct ShoppingLineRow: View {
                 Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
                     .foregroundStyle(item.done ? IslandPalette.mint : Color.secondary)
-                    .contentTransition(.symbolEffect(.replace))
+                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
                         .foregroundStyle(item.done ? Color.secondary : Color.primary)
@@ -341,7 +343,7 @@ struct ShoppingLineRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .sensoryFeedback(.selection, trigger: item.done)
+        .yuejiHaptic(.selection, trigger: item.done)
         .accessibilityAddTraits(item.done ? .isSelected : [])
     }
 }
@@ -353,17 +355,25 @@ struct ShoppingLineRow: View {
     @Published var snapshot: MarketShopSnapshot?
     @Published var loading = false
     @Published var failed = false
+    /// The latest request: a slow answer for a district picked before never replaces the one picked now.
+    private var request = 0
     func load(state: String, district: String, force: Bool = false) async {
-        guard !state.isEmpty, !district.isEmpty else { snapshot = nil; return }
+        request += 1
+        let current: Int = request
+        guard !state.isEmpty, !district.isEmpty else { snapshot = nil; loading = false; failed = false; return }
         if snapshot?.state != state || snapshot?.district != district {
-            snapshot = await MarketPriceStore.shared.savedNearby(state: state, district: district)
+            let saved: MarketShopSnapshot? = await MarketPriceStore.shared.savedNearby(state: state, district: district)
+            guard current == request else { return }
+            snapshot = saved
         }
         loading = true
         failed = false
         do {
             let fresh: MarketShopSnapshot = try await MarketPriceStore.shared.nearby(state: state, district: district, force: force)
+            guard current == request else { return }
             snapshot = fresh
         } catch {
+            guard current == request else { return }
             failed = snapshot == nil
         }
         loading = false

@@ -211,7 +211,7 @@ struct ExpenseEditor: View {
     private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
     var startWithSplit = false
     var onSaved: (() -> Void)? = nil
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var foreignExpanded = false
     @State private var moreDetails = false
     @FocusState private var focusedField: ExpenseInputField?
