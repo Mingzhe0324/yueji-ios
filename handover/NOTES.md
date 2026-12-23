@@ -102,3 +102,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 20:23 **1.85.0 candidate passed everything**: units, walkthrough 56 of 56, forms 7 of 7. App files of this branch = that candidate. Ship it (ship.py) once the full build of 1.84.0 (run 51419472526) has ended.
 - 20:29 Full build of **1.84.0 (129) passed** (run 51419472526): it can be installed.
 - 20:29 **1.85.0 (130) shipped** to ios-money-parking; its full build runs until about 21:30. No push there before 21:36.
+- 20:34 Tool page headlines (4ef5616) looked at in light, dark and accessibility size: good. Lane a: units plus a recording of the entry form with the keyboard (`testEntry` in motion.swift).
