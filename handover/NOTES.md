@@ -120,3 +120,5 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   confirming shows "Unable to save" ONLY because the sample ledger is read-only (`mutate` throws for isPreview); confirming in a real ledger was not tapped through, its saving code is unchanged and unit-tested.
   Fixed after it: the confirm label slid while saving; the Ledger's day jump stopped a little short. The 1.86.0 candidate (all rounds) is now this branch's app files: lane a units + walk, lane b forms.
 - 23:32 Waiting for units + walk (lane a, 88be598) and forms (lane b, a46fd63) of the 1.86.0 candidate.
+- 23:49 Candidate 1.86.0: 681 unit tests pass; walkthrough without a stop, 55 screens, "Budget savings" missed a third time. My earlier recording had November selected (a shorter page), so its cause is still open:
+  lane a (a415986, plan_settle.sh) settles in a real ledger and tries whether a drag that begins on the trend chart scrolls the page. Lane b: forms still running.
