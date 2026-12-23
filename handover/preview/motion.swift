@@ -67,4 +67,36 @@ final class MotionWalk: XCTestCase {
         tap(app.tabBars.buttons["Accounts"].firstMatch, "openAccounts")
         tap(app.tabBars.buttons["Friends"].firstMatch, "openFriends")
     }
+    /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
+    func testEntry() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO",
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-expense-draft-v1.new", "none", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES"]
+        app.terminate(); sleep(1)
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(2)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        for round in 1...2 {
+            tap(app.buttons["overview.manualEntry"].firstMatch, "entryOpen\(round)", wait: 3)
+            if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            if round == 1 { tap(app.navigationBars["New entry"].buttons["Save"].firstMatch, "entryMissing") }
+            let amount = app.textFields["transaction.amount"].firstMatch
+            if !app.keyboards.firstMatch.exists { print("MOTIONMISS|keyboard\(round)"); amount.tap() }
+            amount.typeText("12.50"); shot("entryAmount\(round)")
+            if round == 1 {
+                tap(app.buttons.matching(identifier: "transaction.category.tile").matching(NSPredicate(format: "label == %@", "Food")).firstMatch, "entryCategory")
+                let shop = app.textFields["transaction.merchant"].firstMatch
+                find(shop); shop.tap(); shop.typeText("Sushi King"); sleep(1); shot("entryShop1")
+            } else {
+                let shop = app.textFields["transaction.merchant"].firstMatch
+                find(shop); shop.tap(); shop.typeText("su"); sleep(1); shot("entryTyping")
+                tap(app.buttons["transaction.merchant.suggestion"].firstMatch, "entrySuggestion")
+                amount.tap(); sleep(1); shot("entryReady")
+            }
+            tap(app.buttons["transaction.keyboardSave"].firstMatch, "entrySave\(round)", wait: 3)
+        }
+    }
 }
