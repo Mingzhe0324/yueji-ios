@@ -48,19 +48,21 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   keep the plain background; deeper pages and sheets stay plain.
 - Headers on the page, like Mobile Banking's balance: Overview, Ledger and Friends open
   with an uppercase caption, the amount in large type (Overview at 44 pt, scaled with
-  Dynamic Type) and a line of context, on the page background rather than in a card. On
-  the Overview the eye that hides amounts is a glass circle where the kit keeps the
-  account photo.
-- Quick actions (`QuickActionButton`): round Liquid Glass buttons with a caption, as in
-  Mobile Banking and Messages' contact actions. Overview: Scan receipt, Automation,
-  Budget, Savings, over the hairline that ends the kit's header. A friend's page: Settle,
-  Repayment, Statement.
+  Dynamic Type) and a line of context, on the page background rather than in a card. The
+  figure is `HeroAmount`: the currency and the sen are smaller than the ringgit. Only a
+  lack of width may shrink it. The eye that hides amounts (`HideAmountsButton`) is a plain
+  symbol beside the caption, the same on every page that has it. Accounts, Monthly
+  review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
+- Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
+  buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
+  page: Settle, Repayment, Statement. An account's page: Transfer, Interest, Statement,
+  Correct balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
   Overview: Budget › Edit (with a budget), Recent entries › View all (opens Ledger on the
   same month), Travel books › View all (with trips), Savings goals › View all (with more
-  than one goal), Spending trend › Compare (Monthly comparison). Friends heads its list
-  Friends or Settled, and its tools Split tools. Settings keeps the system's small headers.
+  than one goal), Spending trend › Compare (Monthly comparison). Friends heads its
+  tools Split tools. Settings keeps the system's small headers.
 - Card rows as Mobile Banking's cards: `IslandIconTile` draws the symbol in the category's
   colour on a rounded-square tile tinted with it (stronger on dark cards and with Increase
   Contrast), then the name, a secondary line and the amount. Travel books and Savings
@@ -109,11 +111,23 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   the lit page (Ledger's rows are clear so the page shows through them). Summary
   headers sit on the page: an uppercase caption, the amount in large type and secondary
   detail text.
+- Records: one row everywhere (`RecordRow`): a 44 pt tinted tile, the name with its amount
+  on the same line, then quieter lines. Dates read Today, Yesterday, then "Tue, 22 Dec";
+  the year only when it is another one.
+- Months and years: one picker (`MonthPicker`, `YearPicker`): the period's name between two
+  flat round arrows, on the page itself. Glass is kept for the bars.
+- Explanations sit under a card as its footer, in footnote size, never in a row of it.
+- Accounts: `AccountsHeader` (the total, this month's change and a bar of who holds how
+  much), then an `AccountCard` for each in its bank's own colours (`BankCardLook`); words on
+  every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
+  quick actions, the balance of the last 90 days, and every movement with the balance it
+  left, as on a bank statement. Correct balance changes the opening balance only.
 - Navigation rows: `SimpleSettingsRow` and `IslandRowLabel` with Settings-style solid
   rounded-square icons; categories and transactions use tinted rounded-square tiles
   (`IslandIconTile`); people use monogram avatars.
-- Overview: month picker; the spending header with a glass eye button (SF Symbol replace
-  transition) that hides amounts; quick actions; the budget card with a native
+- Overview: month picker; the spending header with the month's moon (`MonthMoon`), lit for
+  the part of the month that has passed; the category ribbon (`CategoryRibbon`), which opens
+  Insights; Spent today; quick actions; the budget card with a native
   linear-capacity `Gauge`; recent entries; travel books (the current trip against its own
   budget; trips moved here from Ledger); where it went (the expenses card and category
   rows); the six-month spending trend (Swift Charts bars in the tint, the selected month
@@ -134,12 +148,12 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   open `RecurringDetailView`, which renewal reminders also open: next expected payment,
   possible payment or no-recent-payment prompts, the reminder, change next payment date,
   pause, and mark cancelled (YueJi only).
-- Progress: `SpendingMeter` is the system `ProgressView` tinted per category or goal.
+- Progress: `ThinMeter`, a 6 pt bar whose track is a lighter step of its fill. The older
+  `SpendingMeter` (the system `ProgressView`) remains where it has not been replaced yet.
 - Empty states: `IslandEmptyState` is `ContentUnavailableView`.
 - Liquid Glass on iOS 26+: system glass navigation and tab bars (MainView also applies
   the app's light/dark choice to the window so UIKit chrome follows it), `.glassProminent`
-  and `.glass` buttons, `GlassIconButton` circles (month arrows) inside a
-  `GlassEffectContainer`, and glass in-app notification banners that show the app logo
+  and `.glass` buttons, and glass in-app notification banners that show the app logo
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
@@ -150,8 +164,10 @@ glass press and morphing, list insertions and removals, tab selection and scroll
 Content appears immediately. The app animates only content changes, with short
 bounce-free springs (`YueJiMotion`): months sliding, amounts rolling (`numericText`),
 gauges, bars and charts filling, and banners dropping in from the top like system
-notifications. Matched zoom transitions stay off (see `overview-quick-return.md`).
-Everything is one-shot, so XCUITest's idle waits are never held up.
+notifications. A tile, card or row that opens a page zooms into it on iOS 18 and later
+(`yuejiZoom`). Continuous motion (snow, lanterns, stars, the light on the page) runs only on
+the tab in front while the app is active, and never with Reduce Motion, Animations off or
+Low Power Mode, so XCUITest's idle waits are never held up.
 
 Settings › Appearance & language › Motion & feedback › Animations (stored as
 `playfulAnimations`) turns these content animations off; Reduce Motion does the same.
