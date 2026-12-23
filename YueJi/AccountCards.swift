@@ -224,7 +224,7 @@ struct BankHistory {
         var id: BankRecord { record }
     }
     /// The balance at the end of a day.
-    struct Day: Identifiable, Equatable {
+    struct DayBalance: Identifiable, Equatable {
         let date: Date
         let balance: Int
         var id: Date { date }
@@ -235,7 +235,7 @@ struct BankHistory {
     /// This account's records from before its opening balance.
     let earlier: [Entry]
     /// The last days, or since the account was opened; empty when nothing moved in them.
-    let days: [Day]
+    let days: [DayBalance]
 
     init(ledger: Ledger, account: BankAccount, now: Date = Date(), span: Int = 90) {
         let calendar = Calendar.app
@@ -265,11 +265,11 @@ struct BankHistory {
         var moved: [Date: Int] = [:]
         for item in counted where item.date >= first { moved[calendar.startOfDay(for: item.date), default: 0] += item.cents }
         var level: Int = moved.values.reduce(balance) { $0 - $1 }
-        var shown: [Day] = []
+        var shown: [DayBalance] = []
         var day: Date = first
         while day <= today {
             level += moved[day] ?? 0
-            shown.append(Day(date: day, balance: level))
+            shown.append(DayBalance(date: day, balance: level))
             guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
             day = calendar.startOfDay(for: next)
         }
@@ -638,19 +638,19 @@ struct WaitingReceiptRow: View {
 
 /// An account's balance day by day. The lowest point is named until a finger picks another day.
 struct AccountBalanceChart: View {
-    let days: [BankHistory.Day]
+    let days: [BankHistory.DayBalance]
     let look: BankCardLook
     let hidden: Bool
     @State private var picked: Date?
     @Environment(\.locale) private var uiLocale
     @Environment(\.colorScheme) private var scheme
-    private var selected: BankHistory.Day? {
+    private var selected: BankHistory.DayBalance? {
         guard let picked else { return nil }
         let day: Date = Calendar.app.startOfDay(for: picked)
         return days.last { $0.date <= day } ?? days.first
     }
     /// The amounts shown, with room above and below; never past zero unless the balance was.
-    static func range(_ days: [BankHistory.Day]) -> ClosedRange<Double> {
+    static func range(_ days: [BankHistory.DayBalance]) -> ClosedRange<Double> {
         let low: Double = Double(days.map(\.balance).min() ?? 0) / 100
         let high: Double = Double(days.map(\.balance).max() ?? 0) / 100
         let room: Double = max((high - low) * 0.15, 1)
@@ -658,8 +658,8 @@ struct AccountBalanceChart: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let lowest: BankHistory.Day? = days.min { $0.balance < $1.balance }
-        let shown: BankHistory.Day? = selected ?? lowest
+        let lowest: BankHistory.DayBalance? = days.min { $0.balance < $1.balance }
+        let shown: BankHistory.DayBalance? = selected ?? lowest
         let tint: Color = look.line(dark: scheme == .dark).color
         let range: ClosedRange<Double> = Self.range(days)
         VStack(alignment: .leading, spacing: 10) {

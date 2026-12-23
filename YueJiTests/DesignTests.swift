@@ -171,6 +171,149 @@ final class DesignTests: XCTestCase {
         XCTAssertNotNil(recordTime(day(2026, 12, 23, hour: 1)))
     }
 
+    // MARK: Accounts
+
+    /// A bank and a wallet with one of everything that moves a balance, both opened on 13 November.
+    private func accounts() -> (ledger: Ledger, bank: BankAccount, wallet: BankAccount) {
+        let opened = day(2026, 11, 13)
+        let bank = BankAccount(id: "bank", name: "Maybank Savings", openingCents: 100_000, openingDate: opened, institution: "Maybank")
+        let wallet = BankAccount(id: "wallet", name: "TNG eWallet", openingCents: 5_000, openingDate: opened, institution: "TNG")
+        var ledger = Ledger()
+        ledger.bankAccounts = [bank, wallet]
+        ledger.expenses = [
+            Expense(bankAccountID: "bank", id: "old", merchant: "Before", cents: 7_000, date: day(2026, 11, 1), category: "餐饮"),
+            Expense(bankAccountID: "bank", id: "lunch", merchant: "Lunch", cents: 2_000, date: day(2026, 12, 20), category: "餐饮",
+                    refunds: [RefundRecord(id: "back", cents: 500, date: day(2026, 12, 21), personalCents: 500, shares: [:])]),
+            // Amy paid, so no account of mine moved.
+            Expense(bankAccountID: "bank", id: "friend", merchant: "Dinner", cents: 9_900, date: day(2026, 12, 19), category: "餐饮", paidByFriend: "Amy"),
+        ]
+        ledger.incomes = [IncomeEntry(bankAccountID: "bank", id: "pay", source: "Acme", cents: 300_000, date: day(2026, 12, 1))]
+        ledger.bankTransfers = [BankTransfer(id: "top", fromAccountID: "bank", toAccountID: "wallet", cents: 10_000, date: day(2026, 12, 10))]
+        ledger.tngNotices = [TNGNotice(bankAccountID: "wallet", id: "amy", body: "RM 32.00 received from Amy", title: "Money in", date: day(2026, 12, 22),
+                                       usesReceivedDate: false, kind: "incoming", status: "pending", cents: 3_200, party: "Amy")]
+        return (ledger, bank, wallet)
+    }
+
+    func testAccountHistoryAgreesWithItsBalance() {
+        let (ledger, bank, wallet) = accounts()
+        let now = day(2026, 12, 23)
+        XCTAssertEqual(ledger.bankBalance(bank), 388_500)
+        XCTAssertEqual(ledger.bankBalance(wallet), 18_200)
+        for account in [bank, wallet] {
+            let history = BankHistory(ledger: ledger, account: account, now: now)
+            XCTAssertEqual(history.balance, ledger.bankBalance(account))
+            XCTAssertEqual(ledger.accountSummary(account, now: now).balance, ledger.bankBalance(account))
+            XCTAssertEqual(history.entries.first?.after, history.balance)
+            // Each entry starts from what the one before it left, down to the opening balance.
+            for (newer, older) in zip(history.entries, history.entries.dropFirst()) {
+                XCTAssertEqual((newer.after ?? 0) - newer.cents, older.after)
+            }
+            let first: BankHistory.Entry? = history.entries.last
+            XCTAssertEqual((first?.after ?? 0) - (first?.cents ?? 0), account.openingCents)
+            XCTAssertEqual(history.days.last?.balance, history.balance)
+        }
+        let summary = ledger.accountSummary(bank, now: now)
+        XCTAssertEqual(summary.monthChange, 288_500)
+        XCTAssertEqual(summary.last, day(2026, 12, 21))
+        // Next month starts from no change.
+        XCTAssertEqual(ledger.accountSummary(bank, now: day(2027, 1, 2)).monthChange, 0)
+    }
+
+    func testAccountHistoryListsWhatCountedNewestFirst() {
+        let (ledger, bank, _) = accounts()
+        let history = BankHistory(ledger: ledger, account: bank, now: day(2026, 12, 23))
+        XCTAssertEqual(history.entries.map(\.record), [.refund(expense: "lunch", refund: "back"), .expense("lunch"), .transfer("top"), .income("pay")])
+        XCTAssertEqual(history.entries.map(\.cents), [500, -2_000, -10_000, 300_000])
+        // From before the opening balance: listed apart, and without a balance of its own.
+        XCTAssertEqual(history.earlier.map(\.record), [.expense("old")])
+        XCTAssertNil(history.earlier.first?.after)
+        XCTAssertTrue(history.counts(.expense("lunch")))
+        XCTAssertFalse(history.counts(.expense("friend")))
+        XCTAssertFalse(history.counts(.expense("old")))
+    }
+
+    func testAccountBalanceDayByDay() {
+        let (ledger, bank, _) = accounts()
+        let now = day(2026, 12, 23)
+        let days = BankHistory(ledger: ledger, account: bank, now: now).days
+        // Since it was opened, both days included.
+        XCTAssertEqual(days.count, 41)
+        func balance(_ month: Int, _ date: Int) -> Int? {
+            let start = Calendar.app.startOfDay(for: day(2026, month, date))
+            return days.first { $0.date == start }?.balance
+        }
+        XCTAssertEqual(balance(11, 13), 100_000)
+        XCTAssertEqual(balance(11, 30), 100_000)
+        XCTAssertEqual(balance(12, 1), 400_000)
+        XCTAssertEqual(balance(12, 10), 390_000)
+        XCTAssertEqual(balance(12, 20), 388_000)
+        XCTAssertEqual(balance(12, 23), 388_500)
+        // A shorter look back starts from the balance of that day.
+        let week = BankHistory(ledger: ledger, account: bank, now: now, span: 7).days
+        XCTAssertEqual(week.count, 7)
+        XCTAssertEqual(week.first?.balance, 390_000)
+        // Nothing moved: no chart.
+        let quiet = BankAccount(id: "quiet", name: "Quiet", openingCents: 900, openingDate: day(2026, 1, 1))
+        XCTAssertTrue(BankHistory(ledger: ledger, account: quiet, now: now).days.isEmpty)
+    }
+
+    func testCorrectingABalanceLeavesTheRecordsAlone() throws {
+        let (before, bank, wallet) = accounts()
+        var ledger = before
+        try ledger.correctBankBalance(id: "bank", to: 380_000)
+        let corrected = try XCTUnwrap(ledger.bankAccounts.first { $0.id == "bank" })
+        XCTAssertEqual(ledger.bankBalance(corrected), 380_000)
+        XCTAssertEqual(corrected.openingCents, bank.openingCents - 8_500)
+        XCTAssertEqual(ledger.bankBalance(wallet), before.bankBalance(wallet))
+        XCTAssertEqual(ledger.expenses, before.expenses)
+        XCTAssertEqual(ledger.incomes, before.incomes)
+        XCTAssertEqual(ledger.bankTransfers, before.bankTransfers)
+        XCTAssertThrowsError(try ledger.correctBankBalance(id: "gone", to: 1))
+    }
+
+    @MainActor func testBalanceChartKeepsRoomAndNeverInventsADebt() {
+        func days(_ balances: [Int]) -> [BankHistory.DayBalance] {
+            balances.enumerated().map { BankHistory.DayBalance(date: day(2026, 12, $0.offset + 1), balance: $0.element) }
+        }
+        let plain = AccountBalanceChart.range(days([10_000, 30_000]))
+        XCTAssertEqual(plain.lowerBound, 70, accuracy: 0.001)
+        XCTAssertEqual(plain.upperBound, 330, accuracy: 0.001)
+        XCTAssertEqual(AccountBalanceChart.range(days([500, 50_000])).lowerBound, 0)
+        XCTAssertLessThan(AccountBalanceChart.range(days([-5_000, 50_000])).lowerBound, -50)
+    }
+
+    func testEveryBankCardIsEasyToRead() {
+        var looks: [(String, BankCardLook)] = BankCardLook.banks.map { ($0.key, $0.value) }
+        looks.append(("cash", BankCardLook.cash))
+        for (index, look) in BankCardLook.plain.enumerated() { looks.append(("plain " + String(index), look)) }
+        let white = CardTone(0xFFFFFF)
+        let dark = CardTone(0x1C1C1E)
+        for (name, look) in looks {
+            for tone in [look.top, look.bottom, look.top.mixed(with: look.bottom, 0.5)] {
+                XCTAssertGreaterThanOrEqual(look.ink.contrast(with: tone), 4.5, name)
+            }
+            // The same colour as a line on the page's cards.
+            XCTAssertGreaterThanOrEqual(look.line(dark: false).contrast(with: white), 3, name)
+            XCTAssertGreaterThanOrEqual(look.line(dark: true).contrast(with: dark), 3, name)
+        }
+    }
+
+    func testAccountsFindTheirBanksColours() {
+        XCTAssertEqual(BankIdentity.named("Maybank").look, BankCardLook.banks["Maybank"])
+        XCTAssertEqual(BankIdentity.named("Maybank").logo, "BankMaybank")
+        XCTAssertEqual(BankIdentity.named("Alliance Islamic Bank").look, BankCardLook.banks["Alliance Bank"])
+        for name in ["Cash", "Tunai", "现金"] { XCTAssertEqual(BankIdentity.named(name).look, BankCardLook.cash, name) }
+        // An unknown bank keeps one look of its own.
+        let unknown = BankIdentity.named("Koperasi Kampung")
+        XCTAssertTrue(BankCardLook.plain.contains(unknown.look))
+        XCTAssertNil(unknown.logo)
+        XCTAssertEqual(unknown, BankIdentity.named("Koperasi Kampung"))
+        // Every logo named is in the app.
+        for name in BankCardLook.banks.keys {
+            if let logo = BankIdentity.named(name).logo { XCTAssertNotNil(UIImage(named: logo), logo) }
+        }
+    }
+
     // MARK: The cache
 
     @MainActor func testCacheWorksOutAnOptionalTheFirstTime() {

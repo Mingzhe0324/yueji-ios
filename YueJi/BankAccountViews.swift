@@ -186,7 +186,7 @@ struct BankAccountsPage: View {
 
 /// One account, like a bank's own page for it: its card, what people come here to do, how the balance went, and every
 /// movement behind it.
-private struct BankAccountDetail: View {
+struct BankAccountDetail: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
