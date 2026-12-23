@@ -51,7 +51,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   Dynamic Type) and a line of context, on the page background rather than in a card. The
   figure is `HeroAmount`: the currency and the sen are smaller than the ringgit. Only a
   lack of width may shrink it. The eye that hides amounts (`HideAmountsButton`) is a plain
-  symbol beside the caption, the same on every page that has it. Accounts, Monthly
+  symbol beside the caption, the same on every page that has it. Tool pages use
+  `PageHeadline` for the same thing: Net worth, forecast, Tax relief, Car costs. Accounts, Monthly
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
