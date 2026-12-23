@@ -113,6 +113,8 @@ struct PreviewScreens: View {
         case "forecast": NavigationStack { CashForecastView() }
         case "tax": NavigationStack { TaxReliefView() }
         case "friend": NavigationStack { FriendDetailView(key: "amy") }
+        case "detail2": NavigationStack { ExpenseDetailView(id: "tour-e6", embeddedInNavigation: true) }
+        case "loan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("loan")) } }
         case "ai": NavigationStack { AIFeaturesSettingsView() }
         case "notify": NavigationStack { NotificationSettingsView() }
         case "categories": NavigationStack { CategoriesView() }
