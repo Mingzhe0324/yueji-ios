@@ -15,9 +15,9 @@
 	<key>CFBundlePackageType</key>
 	<string>XPC!</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.85.0</string>
+	<string>1.86.0</string>
 	<key>CFBundleVersion</key>
-	<string>130</string>
+	<string>131</string>
 	<key>ALTAppGroups</key>
 	<array>
 		<string>group.com.yueji.personal.ledger</string>

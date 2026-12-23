@@ -788,19 +788,13 @@ struct UpcomingView: View {
     @State private var initialized = false
     @State private var upcoming: [PlannedCharge] = []
     @State private var loadedQuery: LedgerTimelineQuery?
-    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
         List {
             Section {
                 MonthPicker(month: $month).pageRow()
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    HeroAmount(cents: upcoming.compactMap(\.myr).reduce(0, +), size: totalSize)
-                        .minimumScaleFactor(0.5).lineLimit(1)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                PageHeadline(title: tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"), cents: upcoming.compactMap(\.myr).reduce(0, +))
                 .accessibilityElement(children: .combine)
                 .pageRow(top: 8, bottom: 12)
             }

@@ -985,14 +985,26 @@ struct ReceiptScanningCard: View {
 struct ChartReadout: View {
     let title: String
     let value: String
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        HStack(spacing: 6) {
+        let large: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
+        layout {
             Text(title).foregroundStyle(.secondary)
-            Spacer(minLength: 8)
-            Text(value).fontWeight(.semibold).monospacedDigit()
+            if !large { Spacer(minLength: 8) }
+            Text(value).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
         .font(.subheadline)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// A chart together with its readout: taller at the largest text sizes, where the words above and beside the bars grow.
+struct ChartHeight: ViewModifier {
+    let height: CGFloat
+    @Environment(\.dynamicTypeSize) private var typeSize
+    func body(content: Content) -> some View {
+        content.frame(height: typeSize.isAccessibilitySize ? height * 1.6 : height)
     }
 }
 

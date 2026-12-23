@@ -215,6 +215,32 @@ struct HeroAmount: View {
     }
 }
 
+/// A page's one figure that matters, on the page itself: what it is, the amount in large type, and a line about it.
+struct PageHeadline<Note: View>: View {
+    let title: String
+    /// Nil while amounts are hidden.
+    let cents: Int?
+    @ViewBuilder let note: () -> Note
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+    var body: some View {
+        // Below zero the sign and the unit turn red with the figure; in grey the minus would be missed.
+        let below: Bool = (cents ?? 0) < 0
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            HeroAmount(cents: cents, size: size, unit: below ? .red : .secondary)
+                .foregroundStyle(below ? Color.red : Color.primary)
+                .minimumScaleFactor(0.5).lineLimit(1)
+                .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            note()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+extension PageHeadline where Note == EmptyView {
+    init(title: String, cents: Int?) { self.init(title: title, cents: cents) { EmptyView() } }
+}
+
 // MARK: - Where the month went, in one bar
 
 /// A month's categories for the Overview's bar: the five largest in their own colours, then everything else together in
