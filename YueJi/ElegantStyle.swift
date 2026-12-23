@@ -76,85 +76,93 @@ extension View {
     }
 }
 
-/// A round icon button. On iOS 26 and later it is Apple's own Liquid Glass circle, so its
-/// press, glow and morphing are exactly the system's; otherwise a soft tinted circle. A
-/// changed symbol swaps with the system's replace effect.
-struct GlassIconButton: View {
+/// A round button on a page, such as the arrows beside the month: a solid circle, flat like the cards. Glass is kept
+/// for the bars, which float over the page; inside a list row its shadow was cut off at the row's edge.
+struct RoundIconButton: View {
     let symbol: String
     let action: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.isEnabled) private var enabled
     var body: some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            Button(action: action) {
-                Image(systemName: symbol).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(Color.primary)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                    .frame(width: 22, height: 22)
-            }
-            .buttonStyle(.glass).buttonBorderShape(.circle)
-            .frame(minWidth: 44, minHeight: 44)
-        } else {
-            Button(action: action) {
-                Image(systemName: symbol).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(IslandTheme.accent)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                    .frame(width: 40, height: 40)
-                    .background(Circle().fill(IslandTheme.accent.opacity(scheme == .dark ? 0.16 : 0.08)))
-                    .frame(width: 44, height: 44).contentShape(Circle())
-            }
-            .buttonStyle(ElegantPressStyle())
+        Button(action: action) {
+            Image(systemName: symbol).font(.subheadline.weight(.semibold))
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // The circle keeps its size, so the arrow stays inside it.
+                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.45))
+                .frame(width: 38, height: 38)
+                .background {
+                    Circle().fill(IslandTheme.card)
+                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5) }
+                }
+                .frame(width: 44, height: 44).contentShape(Circle())
         }
+        .buttonStyle(TilePressStyle())
     }
 }
 
-/// A round action with its name underneath, like the quick actions of the Mobile Banking
-/// app and the contact actions of Messages in the iOS 27 Builder kit: a Liquid Glass circle
-/// on iOS 26 and later, a soft tinted circle otherwise. VoiceOver reads it as one button
-/// named by its caption, and tapping the caption runs the action too.
+/// Round actions side by side. At the largest text sizes each gets a line of its own, so no word is broken in half.
+struct QuickActionBar<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        let layout: AnyLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
+        layout { content() }
+    }
+}
+
+/// A round action with its name underneath, like the quick actions of a banking app. The circle is solid and softly
+/// tinted with the action's colour, lit from above like the Tools icons, and flat: no glass, no shadow. VoiceOver reads
+/// it as one button named by its caption, and tapping the caption runs the action too.
 struct QuickActionButton: View {
     let title: String
     let symbol: String
     var tint: Color = IslandTheme.accent
+    var identifier: String? = nil
     let action: () -> Void
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var layout: AnyLayout {
+        large ? AnyLayout(HStackLayout(alignment: .center, spacing: 14)) : AnyLayout(VStackLayout(spacing: 7))
+    }
     var body: some View {
-        VStack(spacing: 7) {
+        layout {
             circle
             Text(title)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(enabled ? Color.primary : Color.secondary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(large ? .leading : .center)
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .accessibilityHidden(true)
                 .onTapGesture { if enabled { action() } }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: large ? .leading : .center)
     }
-    private var icon: some View {
-        Image(systemName: symbol)
-            .font(.title3.weight(.semibold))
-            .foregroundStyle(enabled ? tint : Color.secondary)
-            .frame(width: 30, height: 30)
+    private var ink: Color { enabled ? tint : Color.secondary }
+    private var tintOpacity: Double { (scheme == .dark ? 0.24 : 0.14) + (contrast == .increased ? 0.12 : 0) }
+    private var wash: LinearGradient {
+        LinearGradient(colors: [ink.opacity(tintOpacity * 1.3), ink.opacity(tintOpacity * 0.75)], startPoint: .top, endPoint: .bottom)
     }
     @ViewBuilder private var circle: some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            Button(action: action) { icon }
-                .buttonStyle(.glass).buttonBorderShape(.circle)
-                .controlSize(.large)
-                .accessibilityLabel(title)
-        } else {
-            Button(action: action) {
-                icon.frame(width: 54, height: 54)
-                    .background(Circle().fill(tint.opacity(scheme == .dark ? 0.22 : 0.12)))
-                    .contentShape(Circle())
-            }
-            .buttonStyle(ElegantPressStyle())
-            .accessibilityLabel(title)
+        if let identifier { button.accessibilityIdentifier(identifier) } else { button }
+    }
+    private var button: some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(ink)
+                .frame(width: 56, height: 56)
+                .background {
+                    Circle().fill(IslandTheme.card)
+                        .overlay { Circle().fill(wash) }
+                        .overlay { Circle().strokeBorder(ink.opacity(0.16), lineWidth: 0.5) }
+                }
+                .contentShape(Circle())
         }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(title)
     }
 }
 
@@ -173,6 +181,22 @@ private struct ElegantPressBody: View {
             .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
             .opacity(configuration.isPressed ? 0.88 : 1)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)
+    }
+}
+
+/// A springier press for small tiles, whose dip has to show around a finger.
+struct TilePressStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { TilePressBody(configuration: configuration) }
+}
+
+private struct TilePressBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.94 : 1)
+            .opacity(configuration.isPressed ? 0.86 : 1)
+            .animation(reduceMotion ? nil : YueJiMotion.pop, value: configuration.isPressed)
     }
 }
 
@@ -214,6 +238,44 @@ struct LedgerWorkflowHeading: View {
 
 // MARK: - Icons, rows and avatars
 
+/// A small symbol right before its words. In a list row the system's own style gives every symbol a wide column, which
+/// pulls a caption's symbol and words apart.
+struct TightLabelStyle: LabelStyle {
+    var spacing: CGFloat = 5
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: spacing) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+extension LabelStyle where Self == TightLabelStyle {
+    static var tight: TightLabelStyle { TightLabelStyle() }
+}
+
+extension View {
+    /// List buttons tint their label blue, and `.primary` and `.secondary` inside it follow that tint. A row that is
+    /// content rather than a command keeps the text inks with this.
+    func rowInk() -> some View {
+        foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
+    }
+    /// A switcher or a headline that sits on the page itself, in line with the title, above the cards.
+    func pageRow(top: CGFloat = 3, bottom: CGFloat = 4) -> some View {
+        listRowInsets(EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0))
+            .listRowBackground(Color.clear).listRowSeparator(.hidden)
+    }
+    /// A list under a small title starts close to it, instead of after the gap the system leaves for a heading.
+    func underInlineTitle() -> some View { contentMargins(.top, 10, for: .scrollContent) }
+}
+
+/// The arrow a button row draws itself when tapping it opens an editor, as a navigation row does.
+struct RowChevron: View {
+    var body: some View {
+        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold))
+            .foregroundStyle(Color(uiColor: .tertiaryLabel)).accessibilityHidden(true)
+    }
+}
+
 /// Category and transaction icons as the kit's Mobile Banking app draws its cards: the
 /// symbol in the category's colour on a rounded-square tile tinted with that colour.
 /// `filled` gives the solid tile with a white symbol of Settings rows instead.
@@ -228,6 +290,13 @@ struct IslandIconTile: View {
     private var tintOpacity: Double {
         (scheme == .dark ? 0.24 : 0.14) + (contrast == .increased ? 0.12 : 0)
     }
+    /// Lit from above: a little brighter at the top, with a hairline that catches the light. No shadow.
+    private var tintedFill: LinearGradient {
+        LinearGradient(colors: [color.opacity(tintOpacity * 1.3), color.opacity(tintOpacity * 0.8)], startPoint: .top, endPoint: .bottom)
+    }
+    private var litEdge: LinearGradient {
+        LinearGradient(colors: [Color.white.opacity(0.42), Color.white.opacity(0.04)], startPoint: .top, endPoint: .bottom)
+    }
     var body: some View {
         Image(systemName: symbol)
             .font(.system(size: size * (filled ? 0.44 : 0.42), weight: .semibold))
@@ -236,8 +305,10 @@ struct IslandIconTile: View {
             .background {
                 if filled {
                     RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).fill(color.gradient)
+                        .overlay { RoundedRectangle(cornerRadius: size * 0.24, style: .continuous).strokeBorder(litEdge, lineWidth: 0.75) }
                 } else {
-                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(color.opacity(tintOpacity))
+                    RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).fill(tintedFill)
+                        .overlay { RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).strokeBorder(color.opacity(0.14), lineWidth: 0.5) }
                 }
             }
     }
@@ -301,14 +372,15 @@ struct DashboardSectionHeader: View {
     var action: () -> Void = {}
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
+            // `Color.primary`, not `.primary`: a list header has its own grey ink, and `.primary` would only take that.
             Text(title)
                 .font(.title3.weight(.bold))
-                .foregroundStyle(.primary)
+                .foregroundStyle(Color.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
                 Button(action: action) {
-                    Text(actionTitle).font(.body).foregroundStyle(.secondary)
+                    Text(actionTitle).font(.body).foregroundStyle(IslandTheme.accent)
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -439,7 +511,7 @@ struct SpendingTrendChart: View {
                         if isSelected && !hidden && point.cents > 0 {
                             Text(money(point.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                     }
             }
@@ -1285,6 +1357,13 @@ struct FestivalParticles: View {
         }
         return path
     }
+    /// A round light that fades out to nothing, with no edge. `core` is how much of it stays bright.
+    private static func softDot(radius: Double, color: Color, core: Double, in layer: inout GraphicsContext) {
+        let fade = Gradient(stops: [Gradient.Stop(color: color, location: 0), Gradient.Stop(color: color.opacity(0.8), location: core),
+                                    Gradient.Stop(color: color.opacity(0), location: 1)])
+        let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
+        layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
+    }
     private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], in context: inout GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
@@ -1324,9 +1403,7 @@ struct FestivalParticles: View {
             let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)
             layer.fill(Path(roundedRect: rect, cornerRadius: side / 6), with: .color(color))
         case .sparks:
-            let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
-            layer.fill(Path(ellipseIn: rect.insetBy(dx: -side * 0.6, dy: -side * 0.6)), with: .color(color.opacity(0.25)))
-            layer.fill(Path(ellipseIn: rect), with: .color(color))
+            softDot(radius: side * 1.3, color: color, core: 0.32, in: &layer)
         case .snow:
             if side >= 10 {
                 // A nearer flake: a crystal turning slowly as it falls.
@@ -1334,10 +1411,8 @@ struct FestivalParticles: View {
                 layer.stroke(snowflake(radius: side / 2), with: .color(color),
                              style: StrokeStyle(lineWidth: max(1, side / 11), lineCap: .round))
             } else {
-                // A farther one: a soft round flake.
-                let rect = CGRect(x: -side / 2, y: -side / 2, width: side, height: side)
-                layer.fill(Path(ellipseIn: rect.insetBy(dx: -side * 0.35, dy: -side * 0.35)), with: .color(color.opacity(0.3)))
-                layer.fill(Path(ellipseIn: rect), with: .color(color))
+                // A farther one: a soft round flake, out of focus.
+                softDot(radius: side * 0.95, color: color, core: 0.2, in: &layer)
             }
         }
     }
@@ -1354,7 +1429,8 @@ struct FestivalBanner: View {
     var body: some View {
         let colors: [Color] = festival.palette
         let tone: (Int) -> Color = { colors.isEmpty ? Color.clear : colors[min($0, colors.count - 1)] }
-        let shape = RoundedRectangle(cornerRadius: YueJiShape.tile, style: .continuous)
+        // The list rounds its first row by the cards' radius, so the banner shares it.
+        let shape = RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous)
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(festival.greeting + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))

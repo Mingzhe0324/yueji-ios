@@ -309,7 +309,7 @@ struct ManualReceiptEntryView: View {
                     .disabled(accountID == nil || sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? toCents(amount)) == nil || model.isWorking("manual-receipt-" + draftID))
             }.yuejiListSurface().navigationTitle(EntryPurpose(rawValue: entryType)?.label ?? tr("别人转账给我", "Money received", "Wang diterima"))
                 .onAppear { if !initialized { date = min(initialDate, Date()); initialized = true } }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
         }
     }
 }
@@ -363,9 +363,9 @@ struct LendingEntryView: View {
                 accountID = original?.bankAccountID ?? seed?.bankAccountID ?? notice?.bankAccountID
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("保存", "Save", "Simpan")) { save() }
+                    Button(tr("保存", "Save", "Simpan"), systemImage: "checkmark") { save() }
                         .disabled(borrower.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? toCents(amount)) == nil || (notice?.possibleDuplicate == true && !distinct) || model.isWorking(workKey))
                 }
             }
@@ -441,25 +441,30 @@ struct ManualSettlementEntryView: View {
 struct SettlementPaymentRow: View {
     @Environment(\.locale) private var uiLocale
     let record: FriendSettlement
-    @Environment(\.dynamicTypeSize) private var textSize
+    /// In the Ledger the day is already above the row.
+    var timeOnly = false
+    /// What the settlement was, then when.
+    private var facts: String {
+        let kind: String = record.transfer == 0
+            ? tr("债务抵扣 · 我的账户无收支", "Debt offset · no account movement", "Tolakan hutang · tiada aliran akaun")
+            : tr("手动结算 · 不计消费或收入", "Manual settlement · no spending or income", "Penyelesaian manual · bukan belanja atau pendapatan")
+        var parts: [String] = [kind]
+        if !timeOnly { parts.append(recordDay(record.date)) }
+        if let time = recordTime(record.date) { parts.append(time) }
+        return parts.joined(separator: " · ")
+    }
     var body: some View {
         let _ = uiLocale.identifier
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        layout {
-            VStack(alignment: .leading, spacing: 5) {
-                Text(record.paymentTitle + " · " + record.name).font(.headline)
-                if let preview = RepaymentPurchasePreview.make(record.lines.filter { $0.applied != 0 }.map(\.expense)) {
-                    Text(tr("用于：", "For: ", "Untuk: ") + preview.label)
-                        .font(.subheadline).foregroundStyle(.secondary).lineLimit(3)
-                        .accessibilityIdentifier("ledger.repayment.purchases")
-                }
-                Text(dateLabel(record.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                Text(record.transfer == 0 ? tr("债务抵扣 · 我的账户无收支", "Debt offset · no account movement", "Tolakan hutang · tiada aliran akaun") : tr("手动结算 · 不计消费或收入", "Manual settlement · no spending or income", "Penyelesaian manual · bukan belanja atau pendapatan"))
-                    .font(.caption).foregroundStyle(.secondary)
+        RecordRow(symbol: "person.2.fill", color: IslandPalette.lavender, title: record.paymentTitle + " · " + record.name) {
+            TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection)
+        } details: {
+            Text(facts).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            if let preview = RepaymentPurchasePreview.make(record.lines.filter { $0.applied != 0 }.map(\.expense)) {
+                Text(tr("用于：", "For: ", "Untuk: ") + preview.label)
+                    .font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    .accessibilityIdentifier("ledger.repayment.purchases")
             }
-            if !textSize.isAccessibilitySize { Spacer(minLength: 8) }
-            TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection).font(.headline).layoutPriority(1)
-        }.padding(.vertical, 8)
+        }
     }
 }
 
@@ -555,7 +560,7 @@ struct FriendDetailView: View {
                         Text(settled ? tr("已结清", "Settled", "Selesai") : settlementDirection(net, name: friend.name) + " · " + money(abs(net)))
                             .font(.subheadline).foregroundStyle(.secondary)
                             .ledgerAmountMotion(net)
-                        HStack(alignment: .top, spacing: 8) {
+                        QuickActionBar {
                             QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "arrow.left.arrow.right") {
                                 route = .settle
                             }.disabled(settled).guideTarget("friend.repay")
@@ -572,10 +577,13 @@ struct FriendDetailView: View {
                     .padding(.vertical, 4)
                     .listRowBackground(Color.clear)
                 }
-                Section(tr("余额", "Balance", "Baki")) {
-                    LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya")) { AnimatedMoney(cents: friend.owed) }
-                    LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
-                    LabeledContent(settlementDirection(net, name: friend.name)) { AnimatedMoney(cents: abs(net)) }
+                // The line under the name already says who owes what; only debts both ways need their two sides.
+                if friend.owed > 0 && friend.payable > 0 {
+                    Section(tr("余额", "Balance", "Baki")) {
+                        LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya")) { AnimatedMoney(cents: friend.owed) }
+                        LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
+                        LabeledContent(settlementDirection(net, name: friend.name)) { AnimatedMoney(cents: abs(net)) }
+                    }
                 }
                 if net > 0 {
                     Section {
@@ -1000,7 +1008,7 @@ struct RefundFriendPaymentView: View {
     @ToolbarContentBuilder private var cancelToolbar: some ToolbarContent {
         if entryType != nil {
             ToolbarItem(placement: .cancellationAction) {
-                Button(tr("取消", "Cancel", "Batal")) { dismiss() }
+                Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }
             }
         }
     }
@@ -1146,7 +1154,7 @@ struct SettlementDetailView: View {
                             Text(tr("已确认", "Confirmed", "Disahkan"))
                         } icon: {
                             SettlementConfirmationMark(animate: celebrateConfirmation)
-                        }.font(.subheadline.weight(.medium))
+                        }.labelStyle(.tight).font(.subheadline.weight(.medium))
                     }
                     Text(settlementDirection(record.transfer, name: record.name)).font(.headline)
                     TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection).font(.largeTitle.bold())
@@ -1252,8 +1260,8 @@ struct SettlementPaymentLinkView: View {
                                 if let reference = notice.bankReference { Text(reference).font(.caption) }
                             }
                             Spacer()
-                            if selectedID == notice.id { Image(systemName: "checkmark.circle.fill") }
-                        }
+                            if selectedID == notice.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandTheme.accent) }
+                        }.rowInk()
                     }
                 }
                 if candidates.isEmpty { Text(tr("没有可关联的付款。可稍后从银行通知详情关联。", "No eligible payment yet. Link it later from the bank notification details.", "Belum ada bayaran layak. Pautkan kemudian daripada butiran notifikasi bank.")) }

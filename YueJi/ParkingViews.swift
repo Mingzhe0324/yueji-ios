@@ -558,7 +558,7 @@ private struct ParkingMapCard: View {
                         .background(parkingAccent.opacity(0.1), in: Circle())
                 }
                 if let name = session?.name, !name.isEmpty {
-                    Label(name, systemImage: "mappin.and.ellipse").font(.subheadline).foregroundStyle(.secondary)
+                    Label(name, systemImage: "mappin.and.ellipse").labelStyle(.tight).font(.subheadline).foregroundStyle(.secondary)
                 }
                 if let vehicle = shownVehicle {
                     HStack(spacing: 8) {
@@ -854,8 +854,21 @@ struct ParkingView: View {
     var body: some View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
-            else { ContentUnavailableView(tr("请先登录", "Sign in first", "Log masuk dahulu"), systemImage: "person.crop.circle") }
+            else { signedOut }
         }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+    }
+    /// Parking belongs to an account; without one, say why and open sign-in from here.
+    private var signedOut: some View {
+        ContentUnavailableView {
+            Label(tr("登录后使用停车助手", "Sign in to use Parking", "Log masuk untuk guna Parkir"), systemImage: "parkingsign.circle")
+        } description: {
+            Text(tr("记住车停在哪里，并在停车费到期前提醒你。停车记录按账号保存在这部 iPhone。", "Remembers where you parked and reminds you before the parking expires. Records are kept on this iPhone for your account.", "Mengingati tempat anda parkir dan memberi peringatan sebelum masa tamat. Rekod disimpan pada iPhone ini untuk akaun anda."))
+        } actions: {
+            NavigationLink { CloudAccountView() } label: { Text(tr("登录", "Sign in", "Log masuk")) }
+                .yuejiActionButton()
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .yuejiPageSurface()
     }
 }
 
@@ -975,7 +988,7 @@ private struct ParkingHome: View {
                 if let session = active {
                     VStack(spacing: 16) {
                         HStack {
-                            Label(tr("正在停车", "PARKED", "SEDANG PARKIR"), systemImage: "parkingsign.circle.fill")
+                            Label(tr("正在停车", "PARKED", "SEDANG PARKIR"), systemImage: "parkingsign.circle.fill").labelStyle(.tight)
                                 .font(.caption.weight(.bold)).foregroundStyle(parkingAccent)
                             Spacer()
                             Text(session.name.isEmpty ? tr("我的车位", "My parking spot", "Tempat kereta saya") : session.name)
@@ -1006,7 +1019,7 @@ private struct ParkingHome: View {
                         .overlay(RoundedRectangle(cornerRadius: 28).stroke(parkingAccent.opacity(0.2)))
                 } else {
                     VStack(alignment: .leading, spacing: 16) {
-                        Label(tr("第一步 · 选好这次开的车", "1 · Choose your car", "1 · Pilih kereta anda"), systemImage: "checkmark.circle.fill")
+                        Label(tr("第一步 · 选好这次开的车", "1 · Choose your car", "1 · Pilih kereta anda"), systemImage: "checkmark.circle.fill").labelStyle(.tight)
                             .font(.caption.weight(.bold)).foregroundStyle(parkingAccent)
                         HStack {
                             Label(tr("我的车辆", "My vehicle", "Kenderaan saya"), systemImage: "car.side.fill").font(.headline)
@@ -1036,7 +1049,7 @@ private struct ParkingHome: View {
                             Label(tr("添加车辆", "Add vehicle", "Tambah kenderaan"), systemImage: "plus.circle.fill")
                         }.buttonStyle(.bordered)
                         Divider()
-                        Label(tr("第二步 · 确认停在哪里", "2 · Confirm the location", "2 · Sahkan lokasi"), systemImage: "mappin.circle.fill")
+                        Label(tr("第二步 · 确认停在哪里", "2 · Confirm the location", "2 · Sahkan lokasi"), systemImage: "mappin.circle.fill").labelStyle(.tight)
                             .font(.caption.weight(.bold)).foregroundStyle(parkingAccent)
                         HStack(alignment: .top) {
                             Image(systemName: "location.fill").foregroundStyle(parkingAccent)
@@ -1290,7 +1303,7 @@ private struct VehicleChoiceList: View {
                         Text(value).foregroundStyle(.primary)
                         Spacer()
                         if selection == value { Image(systemName: "checkmark").foregroundStyle(parkingAccent) }
-                    }
+                    }.rowInk()
                 }
             }
             if matches.isEmpty {
@@ -1373,10 +1386,10 @@ private struct ParkingVehicleEditor: View {
             .navigationBarTitleDisplayMode(.inline).tint(parkingAccent)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("取消", "Cancel", "Batal")) { dismiss() }
+                    Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("保存", "Save", "Simpan")) {
+                    Button(tr("保存", "Save", "Simpan"), systemImage: "checkmark") {
                         let savedPlate = adding ? ParkingStore.plateKey(newPlate) : plate
                         guard !ParkingStore.plateKey(savedPlate).isEmpty else { return }
                         if adding && (store.vehicle(for: savedPlate) != nil || store.rememberedPlates.contains(where: { ParkingStore.plateKey($0) == savedPlate })) {
@@ -1500,7 +1513,7 @@ private struct ParkingDetail: View {
             Section {
                 ParkingTimerDial(session: session)
                 if session.automaticallyDetected == true || session.automaticDeparture == true {
-                    Label(tr("定位与运动识别 · 时间为估算", "Location and motion · estimated times", "Lokasi dan gerakan · anggaran masa"), systemImage: "location.circle")
+                    Label(tr("定位与运动识别 · 时间为估算", "Location and motion · estimated times", "Lokasi dan gerakan · anggaran masa"), systemImage: "location.circle").labelStyle(.tight)
                         .font(.caption).foregroundStyle(.secondary)
                     if session.automaticDeparture == true {
                         Button(tr("还没离开，继续计时", "Still parked — resume timer", "Masih parkir — sambung pemasa")) {

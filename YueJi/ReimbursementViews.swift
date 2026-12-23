@@ -94,7 +94,7 @@ private struct ReimbursementMatchPicker: View {
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
-                Button(tr("完成", "Done", "Selesai")) { dismiss() }
+                Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() }
                     .disabled((try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: model.ledger.reimbursementRounding(cents: cents, selected: selected))) == nil)
             } }
     }
@@ -107,7 +107,7 @@ struct ReimbursementStatusBadge: View {
     private var complete: Bool { claim.outstanding == 0 }
     var body: some View {
         let _ = locale.identifier
-        Label(claim.status, systemImage: complete ? "checkmark.circle.fill" : "clock")
+        Label(claim.status, systemImage: complete ? "checkmark.circle.fill" : "clock").labelStyle(.tight)
             .font(.caption.weight(.medium))
             .foregroundStyle(complete ? Color.green : Color.orange)
             .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
@@ -185,9 +185,13 @@ struct ReimbursementsView: View {
                     AnimatedMoney(cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) })
                         .font(.title2.weight(.semibold)).monospacedDigit()
                 }
-                LabeledContent(tr("已到账", "Received", "Diterima"), value: money(entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }))
-                SpendingMeter(value: entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) },
-                              total: entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }, color: IslandTheme.accent)
+                // Nothing claimed yet: no zero and no empty bar.
+                let claimed: Int = entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }
+                if claimed > 0 {
+                    let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
+                    LabeledContent(tr("已到账", "Received", "Diterima"), value: money(received))
+                    ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint)
+                }
                 Picker(tr("报销状态", "Reimbursement status", "Status tuntutan"), selection: $filter) {
                     Text(tr("待到账", "Pending", "Belum diterima")).tag("pending")
                     Text(tr("已收齐", "Received", "Diterima")).tag("received")

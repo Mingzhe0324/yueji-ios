@@ -42,7 +42,7 @@ struct SavingsGoalsView: View {
                             if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
                         }
                         Text(money(goal.balance) + " / " + money(goal.target)).font(.subheadline).ledgerAmountMotion(goal.balance)
-                        SpendingMeter(value: goal.balance, total: max(1, goal.target), color: reached ? .green : IslandTheme.accent)
+                        ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: reached ? IslandPalette.mint : IslandTheme.accent)
                     }.padding(.vertical, 8)
                 }
             }
@@ -53,11 +53,10 @@ struct SavingsGoalsView: View {
                 }
                 .accessibilityIdentifier("savings.budgetSavings")
             } footer: {
-                Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
-            }
-            Section {
-                Text(tr("这里记录你已存下的钱；不会移动资金，也不计入消费或收入。", "Track money you have set aside. No funds are moved and spending or income totals are unchanged.", "Jejak wang yang diasingkan. Tiada wang dipindahkan atau perubahan jumlah belanja dan pendapatan."))
-                    .font(.caption).foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
+                    Text(tr("这里记录你已存下的钱；不会移动资金，也不计入消费或收入。", "Track money you have set aside. No funds are moved and spending or income totals are unchanged.", "Jejak wang yang diasingkan. Tiada wang dipindahkan atau perubahan jumlah belanja dan pendapatan."))
+                }
             }
         }
         .yuejiListSurface().navigationTitle(tr("储蓄目标", "Savings goals", "Matlamat simpanan"))

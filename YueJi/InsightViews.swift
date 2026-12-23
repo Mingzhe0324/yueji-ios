@@ -34,11 +34,28 @@ struct HeatMonthLayout: Equatable {
 
 /// The insights' calendar for display: the same days as the counts, with the device's first
 /// weekday and the app's language for names.
-private func heatDisplayCalendar() -> Calendar {
-    var calendar = InsightCalendar.make()
-    calendar.locale = Locale(identifier: AppLanguage.localeID)
-    calendar.firstWeekday = Calendar.app.firstWeekday
-    return calendar
+/// Kept until one of these changes: the year's grids ask for it for every day they draw, and making one is slow.
+private func heatDisplayCalendar() -> Calendar { HeatCalendar.shared.calendar() }
+private final class HeatCalendar: @unchecked Sendable {
+    static let shared = HeatCalendar()
+    private let lock = NSLock()
+    private var key = ""
+    private var kept = Calendar(identifier: .gregorian)
+    func calendar() -> Calendar {
+        let language: String = AppLanguage.localeID
+        let firstWeekday: Int = Calendar.app.firstWeekday
+        let zone = TimeZone.current
+        let wanted: String = language + "|" + String(firstWeekday) + "|" + zone.identifier
+        lock.lock()
+        defer { lock.unlock() }
+        guard wanted != key else { return kept }
+        var fresh = InsightCalendar.make(timeZone: zone)
+        fresh.locale = Locale(identifier: language)
+        fresh.firstWeekday = firstWeekday
+        kept = fresh
+        key = wanted
+        return fresh
+    }
 }
 
 // MARK: - Year in review
@@ -102,11 +119,11 @@ struct YearReviewView: View {
                     yearPicker
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 8, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
                         Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
                             Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -114,7 +131,7 @@ struct YearReviewView: View {
                         .yuejiActionButton()
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                         .accessibilityIdentifier("year.story")
                     }
                 }
@@ -143,6 +160,7 @@ struct YearReviewView: View {
             }
             // Swipe left for the next year, right for the one before, anywhere but the months chart.
             .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
+            .underInlineTitle()
         }
         .yuejiListSurface()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
@@ -171,20 +189,7 @@ struct YearReviewView: View {
     // MARK: Header
 
     private var yearPicker: some View {
-        HStack(spacing: 0) {
-            GlassIconButton(symbol: "chevron.left") { shift(-1) }
-                .disabled(year <= earliestYear)
-                .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
-            Text(String(year))
-                .font(.headline).monospacedDigit()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(tr("左右滑动切换年份", "Swipe left or right to change year", "Leret kiri atau kanan untuk menukar tahun"))
-            GlassIconButton(symbol: "chevron.right") { shift(1) }
-                .disabled(year >= currentYear)
-                .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
-        }
+        YearPicker(year: year, years: min(earliestYear, currentYear)...currentYear) { shift($0 - year) }
     }
 
     /// A clear sideways swipe changes the year. Swipes from the screen's left edge go back a
@@ -211,15 +216,15 @@ struct YearReviewView: View {
             Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            Group {
-                if hidden {
-                    Text(DashboardView.maskedAmount).accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
-                } else {
-                    AnimatedMoney(cents: snapshot?.year == year ? (snapshot?.total ?? 0) : 0)
-                }
-            }
-            .font(.system(size: heroSize, weight: .bold))
-            .lineLimit(1).minimumScaleFactor(0.5)
+            let ready: Bool = snapshot?.year == year
+            let total: Int = ready ? (snapshot?.total ?? 0) : 0
+            // Its space is kept, but no figure shows until the year's own is known.
+            HeroAmount(cents: hidden ? nil : total, size: heroSize)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .opacity(ready || hidden ? 1 : 0).accessibilityHidden(!ready)
+                // A view of its own, so the total appears as it is and never rolls up from the empty zero.
+                .id(ready)
+                .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
             if let snapshot, snapshot.year == year {
                 if let change = snapshot.change {
                     comparison(change)
@@ -250,6 +255,7 @@ struct YearReviewView: View {
         let symbol = percent == 0 ? "equal.circle.fill" : (change > 0 ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
         let tint: Color = percent == 0 ? .secondary : (change > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
         return Label(text, systemImage: symbol)
+            .labelStyle(.tight)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(tint)
     }
@@ -259,6 +265,7 @@ struct YearReviewView: View {
     private func heatmapSection(_ snapshot: YearSnapshot) -> some View {
         let calendar = self.calendar
         let today = Date()
+        let spentDays: [Int] = Self.spendingDays(snapshot, calendar: calendar)
         return Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
                 ForEach(Array(1...12), id: \.self) { item in
@@ -276,7 +283,7 @@ struct YearReviewView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(miniMonthLabel(item, snapshot: snapshot))
+                    .accessibilityLabel(miniMonthLabel(item, spentDays: spentDays[item - 1], snapshot: snapshot))
                     .accessibilityHint(tr("显示这个月的每一天", "Shows this month's days", "Tunjukkan hari-hari bulan ini"))
                     .accessibilityAddTraits(item == month ? .isSelected : [])
                 }
@@ -290,8 +297,16 @@ struct YearReviewView: View {
         }
     }
 
-    private func miniMonthLabel(_ item: Int, snapshot: YearSnapshot) -> String {
-        let spentDays = snapshot.days.filter { calendar.component(.month, from: $0.key) == item && $0.value.cents > 0 }.count
+    /// The days with spending in each month, January first, counted in one pass.
+    private static func spendingDays(_ snapshot: YearSnapshot, calendar: Calendar) -> [Int] {
+        var counts = [Int](repeating: 0, count: 12)
+        for (day, cell) in snapshot.days where cell.cents > 0 {
+            let index: Int = calendar.component(.month, from: day) - 1
+            if counts.indices.contains(index) { counts[index] += 1 }
+        }
+        return counts
+    }
+    private func miniMonthLabel(_ item: Int, spentDays: Int, snapshot: YearSnapshot) -> String {
         let english = spentDays == 1 ? "1 day with spending" : "\(spentDays) days with spending"
         let days = tr("\(spentDays) 天有消费", english, "\(spentDays) hari berbelanja")
         var parts = [monthName(item)]
@@ -470,7 +485,7 @@ struct YearReviewView: View {
                     } label: {
                         Label(tr("花得最多的一天", "Biggest day", "Hari paling banyak"), systemImage: "star")
                     }
-                    .foregroundStyle(.primary)
+                    .rowInk()
                 }
                 .accessibilityHint(tr("在日历中显示这一天", "Shows this day in the calendar", "Tunjukkan hari ini dalam kalendar"))
             }
@@ -636,7 +651,7 @@ private struct YearMonthsChart: View {
                         if bar.month == emphasized && !hidden && bar.cents > 0 {
                             Text(money(bar.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                     }
             }

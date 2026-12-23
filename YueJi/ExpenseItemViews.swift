@@ -451,7 +451,7 @@ struct ItemOwnershipPicker: View {
             FeedbackHaptics.selection()
         } label: {
             HStack {
-                Text(name).foregroundStyle(.primary)
+                Text(name).foregroundStyle(Color.primary)
                 Spacer()
                 Image(systemName: "checkmark").foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
             }.padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
@@ -547,19 +547,19 @@ struct ExpenseItemsBreakdown: View {
                 LabeledContent {
                     TransactionAmount(cents: item.cents, direction: .outgoing).monospacedDigit()
                 } label: {
-                    Text(item.name).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
+                    Text(item.name).fontWeight(.medium).foregroundStyle(Color.primary).fixedSize(horizontal: false, vertical: true)
                 }
                 HStack(alignment: .firstTextBaseline) {
                     Text("\(item.count) × \(money(item.unitCents))").monospacedDigit()
                     Spacer(minLength: 8)
                     Text(categoryLabel(item.category))
-                }.font(.caption).foregroundStyle(.secondary)
+                }.font(.caption).foregroundStyle(Color.secondary)
                 if entry.charges != nil, let charged = chargedAmounts[item.id] {
                     LabeledContent(tr("税费分摊", "Allocated charges", "Caj diagihkan"), value: money(charged - item.cents))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(Color.secondary)
                 }
                 Label(item.ownership?.label ?? (entry.shares.isEmpty ? tr("我", "Me", "Saya") : tr("沿用整笔分账", "Uses transaction split", "Ikut pembahagian transaksi")), systemImage: "person")
-                    .font(.caption).foregroundStyle(.secondary)
+                    .labelStyle(.tight).font(.caption).foregroundStyle(Color.secondary)
                 if !entry.shares.isEmpty || entry.refunded > 0 {
                     LabeledContent(entry.reimbursement != nil ? tr("报销前我的净份额", "My net share before reimbursement", "Bahagian bersih sebelum tuntutan") : (entry.usesItemOwnership ? tr("我的净份额", "My net share", "Bahagian bersih saya") : tr("我的净份额（按比例）", "My net share (proportional)", "Bahagian bersih saya (berkadar)"))) {
                         TransactionAmount(cents: personalAmounts[item.id] ?? 0, direction: .outgoing)
@@ -614,16 +614,18 @@ struct BookkeepingReviewRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             IslandIconTile(symbol: item.reason.symbol, color: IslandPalette.pumpkin, size: 38).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
+            VStack(alignment: .leading, spacing: 4) {
                 let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
                 layout {
                     Text(item.title).fontWeight(.semibold).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     Text(item.cents.map { money($0) } ?? "—").monospacedDigit().fixedSize()
                 }
-                Label(item.reason.title, systemImage: item.reason.symbol).font(.subheadline).foregroundStyle(.secondary)
+                // The tile already shows the reason's symbol.
+                Text(item.reason.title).font(.subheadline).foregroundStyle(.secondary)
                 Text(dateLabel(item.date)).font(.caption).foregroundStyle(.secondary)
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }.padding(.vertical, 6).accessibilityElement(children: .combine)
     }
 }

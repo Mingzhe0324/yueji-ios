@@ -53,28 +53,8 @@ extension EnvironmentValues {
     }
 }
 
-/// Local wall-clock colours, smoothly interpolated across midnight as well.
-enum DaylightPalette {
-    static func rgb(hour: Double, tab: Int, layer: Int) -> (Double, Double, Double) {
-        let anchors: [(Double, Double, Double)] = [
-            (0.34, 0.30, 0.72), (0.96, 0.59, 0.43),
-            (0.36, 0.72, 0.88), (0.84, 0.42, 0.60), (0.34, 0.30, 0.72)
-        ]
-        let wrapped = (hour.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
-        let segment = Int(wrapped / 6)
-        let progress = wrapped / 6 - Double(segment)
-        let blend = progress * progress * (3 - 2 * progress)
-        let a = anchors[segment], b = anchors[segment + 1]
-        let red = a.0 + (b.0 - a.0) * blend
-        let green = a.1 + (b.1 - a.1) * blend
-        let blue = a.2 + (b.2 - a.2) * blend
-        // A restrained signature for each tab; financial semantic colours stay intact.
-        let shift = Double(min(max(tab, 0), 4)) * 0.025
-        return (min(1, red + shift), min(1, green + Double(layer) * 0.05), max(0, blue - shift))
-    }
-}
-
-/// Only the visible foreground tab ticks, once per minute. Text/cards retain system colours.
+/// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
+/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -87,60 +67,66 @@ struct AmbientGlowBackdrop: View {
     @AppStorage("playfulAnimations") private var animateChanges = true
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    /// False for an instant as a tab opens, so its light settles into place.
+    @State private var settled = true
+    @State private var opened = false
+    private var plain: Bool { reduceTransparency || contrast == .increased }
+    private var moving: Bool {
+        animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
     var body: some View {
         Group {
-            if daylight && active && phase == .active && !reduceTransparency && contrast != .increased {
+            if daylight && active && phase == .active && !plain {
+                // The colours follow the clock once a minute.
                 TimelineView(.periodic(from: .now, by: 60)) { context in surface(date: context.date) }
             } else { surface(date: Date()) }
         }
+        .task(id: active) {
+            // The Overview's first light is already there when the opening reveals it.
+            let settles: Bool = opened || tab != 0
+            if active { opened = true }
+            guard active, settles, moving, !plain else { return }
+            var start = Transaction(animation: nil)
+            start.disablesAnimations = true
+            withTransaction(start) { settled = false }
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { settled = true; return }
+            withAnimation(YueJiMotion.bloom) { settled = true }
+        }
     }
-    private func tone(_ date: Date, layer: Int) -> Color {
+    private func hour(_ date: Date) -> Double {
         let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-        let hour = Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
-        let rgb = DaylightPalette.rgb(hour: hour, tab: tab, layer: layer)
-        return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
     }
-    /// A glow's colour: the festival's during one, otherwise the time of day's (or the fixed trio when that's off).
-    private func glowColor(_ layer: Int, date: Date, festive: [Color]?) -> Color {
-        if let festive, layer < festive.count { return festive[layer] }
-        if daylight { return tone(date, layer: layer) }
-        let fixed: [Color] = [Color(uiColor: .systemRed), Color(uiColor: .systemGreen), Color(uiColor: .systemYellow)]
-        return fixed[min(layer, fixed.count - 1)]
+    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
+    private func colors(at date: Date, festive: [Color]?) -> [Color] {
+        if let festive, !festive.isEmpty { return festive }
+        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
+        let now: Double = hour(date)
+        return (0..<3).map { layer in
+            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
+            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+        }
     }
     private func surface(date: Date) -> some View {
         let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
+        let dark: Bool = scheme == .dark
+        // Stars belong to a night sky; a festival brings its own.
+        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: hour(date))
         return IslandTheme.paper
             .overlay {
-                if !reduceTransparency && contrast != .increased {
-                    GeometryReader { proxy in
-                        let width = proxy.size.width, height = proxy.size.height
-                        let dark = scheme == .dark
-                        // A festival's colours glow a little stronger on a light page, where they'd otherwise fade out.
-                        let lift: Double = festive != nil && !dark ? 1.5 : 1
-                        glow(glowColor(0, date: date, festive: festive), strength: dark ? 0.42 : 0.16 * lift, diameter: width)
-                            .position(x: width * 0.92, y: height * 0.06)
-                        glow(glowColor(1, date: date, festive: festive), strength: dark ? 0.26 : 0.12 * lift, diameter: width * 0.9)
-                            .position(x: width * 0.02, y: height * 0.34)
-                        glow(glowColor(2, date: date, festive: festive), strength: dark ? 0.24 : 0.14 * lift, diameter: width * 0.9)
-                            .position(x: width, y: height * 0.7)
-                    }
+                if !plain {
+                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
+                        .opacity(settled ? 1 : 0.45)
+                        .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                 }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-            .animation(reduceMotion || !animateChanges || !active || phase != .active ? nil : .easeInOut(duration: 3), value: Calendar.autoupdatingCurrent.component(.minute, from: date))
-    }
-    private func glow(_ color: Color, strength: Double, diameter: CGFloat) -> some View {
-        Circle()
-            .fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)],
-                                 center: .center, startRadius: 0, endRadius: diameter / 2))
-            .frame(width: diameter, height: diameter)
     }
 }
 
 /// During a festival (or one previewed in Settings), its gentle motion over a tab's page: snow falling at Christmas,
-/// lanterns rising at Mid-Autumn. It drifts in front of the cards so it can be seen, under the bars, takes no
-/// touches, and runs only on the tab in view; never with Reduce Motion, Low Power Mode, or Animations or Festival
-/// themes off.
+/// lanterns rising at Mid-Autumn. It takes no touches and runs only on the tab in view; never with Reduce Motion,
+/// Low Power Mode, or Animations or Festival themes off.
 struct FestivalMotionLayer: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -154,6 +140,14 @@ struct FestivalMotionLayer: View {
             FestivalParticles(effect: festival.effect)
                 .ignoresSafeArea()
         }
+    }
+}
+
+/// The page of the five tabs: its light, then the festival's motion. Snow and lanterns drift behind the cards and the
+/// words, so nothing ever crosses a figure.
+private struct FestivePage: View {
+    var body: some View {
+        AmbientGlowBackdrop().overlay { FestivalMotionLayer() }
     }
 }
 
@@ -177,7 +171,14 @@ enum YueJiMotion {
     static let entrance = Animation.spring(duration: 0.55, bounce: 0.1)
     static let banner = Animation.spring(duration: 0.45, bounce: 0.12)
     /// Gauges, bars and charts filling.
-    static let meter = Animation.smooth(duration: 0.3)
+    static let meter = Animation.smooth(duration: 0.55)
+    /// Longer fills that are worth following: the month's bar, rings, and the parts of a bar trading places.
+    static let flow = Animation.smooth(duration: 0.75)
+    /// The moon of the month waxing the first time it is seen, and moving to another month's phase.
+    static let wax = Animation.smooth(duration: 1.1)
+    static let phase = Animation.smooth(duration: 0.6)
+    /// A tab's light settling as the tab opens.
+    static let bloom = Animation.smooth(duration: 1.1)
 }
 
 /// Move only the completed monthly summary, keeping navigation and row identity stable.
@@ -283,8 +284,7 @@ private struct YueJiListSurface: ViewModifier {
         content.listStyle(.insetGrouped)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background { if glow { AmbientGlowBackdrop() } else { IslandBackdrop() } }
-            .overlay { if glow { FestivalMotionLayer() } }
+            .background { if glow { FestivePage() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -298,8 +298,7 @@ private struct YueJiPlainListSurface: ViewModifier {
         content.listStyle(.plain)
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background { AmbientGlowBackdrop() }
-            .overlay { FestivalMotionLayer() }
+            .background { FestivePage() }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -328,17 +327,27 @@ extension View {
             .modifier(YueJiScrollEdge())
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
-        overlay(alignment: .topTrailing) {
-            if updating {
-                WaxingMoonIndicator(size: 18).padding(12)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(tr("正在更新", "Updating", "Mengemas kini"))
-                    .allowsHitTesting(false)
-            }
-        }
+        overlay(alignment: .top) { if updating { UpdatingMoon() } }
     }
     func yuejiSheetSurface() -> some View {
         modifier(YueJiSheetSurface())
+    }
+}
+/// A page's small moon while its figures load. Most loads end before it shows, so it never flickers past.
+private struct UpdatingMoon: View {
+    @State private var visible = false
+    var body: some View {
+        ZStack {
+            if visible { WaxingMoonIndicator(size: 18).transition(.opacity) }
+        }
+        .frame(width: 18, height: 18).padding(12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在更新", "Updating", "Mengemas kini"))
+        .allowsHitTesting(false)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            withAnimation(ElegantMotion.allowed(YueJiMotion.tone)) { visible = true }
+        }
     }
 }
 private struct YueJiSheetSurface: ViewModifier {
@@ -619,8 +628,8 @@ struct MainView: View {
                 NotificationDestinationView(target: target).environmentObject(model)
             }
             .sheet(isPresented: $showingNewTNG, onDismiss: { openPendingNotification() }) {
-                NavigationStack { TNGInboxView().toolbar { ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { showingNewTNG = false }
+                NavigationStack { TNGInboxView().toolbar { ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { showingNewTNG = false }
                 } } }.yuejiSheetSurface().ledgerFeedback(modal: true)
             }
             .task(id: undoExpirationPaused) { model.pauseUndoExpiry(undoExpirationPaused) }
@@ -686,35 +695,24 @@ struct MonthPicker: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @Binding var month: Date
+    /// The last month that can be chosen, for pages about what has already happened.
+    var latest: Date? = nil
     @State private var direction = 1
     @State private var choosingMonth = false
     @State private var selectedDate = Date()
+    private var atLatest: Bool { latest.map { monthKey(month) >= monthKey($0) } ?? false }
     private var monthLabel: String { month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
-    private var labelTransition: AnyTransition {
-        reduceMotion ? .identity : .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: CGFloat(direction) * 16)),
-            removal: .opacity.combined(with: .offset(x: CGFloat(direction) * -16)))
-    }
-    @ViewBuilder var body: some View {
+    var body: some View {
         let _ = uiLocale.identifier
-        // Glass chevrons either side of the month; on iOS 26 and later they share one
-        // glass container, so they blend and morph like the system's own controls.
-        if #available(iOS 26.0, *) {
-            GlassEffectContainer(spacing: 12) { controls }
-        } else {
-            controls
-        }
-    }
-    private var controls: some View {
         HStack(spacing: 0) {
-            GlassIconButton(symbol: "chevron.left") { shift(-1) }
+            RoundIconButton(symbol: "chevron.left") { shift(-1) }
                 .accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
-            ZStack {
-                Text(monthLabel).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .id(monthKey(month)).transition(labelTransition)
-            }.animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
+            // One text for every month: only the letters that change roll over, so two names never overlap.
+            Text(monthLabel).font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: direction < 0))
+                .animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
                 .frame(maxWidth: .infinity, minHeight: 44).clipped().contentShape(Rectangle())
                 .accessibilityElement(children: .ignore).accessibilityLabel(monthLabel)
                 .onTapGesture { selectedDate = month; choosingMonth = true }
@@ -726,13 +724,16 @@ struct MonthPicker: View {
                     shift(dx < 0 ? 1 : -1)
                 })
                 .accessibilityHint(tr("左右滑动切换月份", "Swipe left or right to change month", "Leret kiri atau kanan untuk menukar bulan"))
-            GlassIconButton(symbol: "chevron.right") { shift(1) }
+            RoundIconButton(symbol: "chevron.right") { shift(1) }
+                .disabled(atLatest)
                 .accessibilityLabel(tr("下个月", "Next month", "Bulan seterusnya"))
         }
+        // The circles, not their touch areas, line up with the title and the cards.
+        .padding(.horizontal, -3)
         .sheet(isPresented: $choosingMonth) {
             NavigationStack {
                 Form {
-                    DatePicker(tr("选择月份", "Choose month", "Pilih bulan"), selection: $selectedDate, displayedComponents: .date)
+                    DatePicker(tr("选择月份", "Choose month", "Pilih bulan"), selection: $selectedDate, in: Date.distantPast...(latest ?? Date.distantFuture), displayedComponents: .date)
                         .datePickerStyle(.graphical)
                     Button(tr("回到本月", "Back to this month", "Kembali ke bulan ini")) { choose(Date()) }
                 }.yuejiListSurface()
@@ -750,10 +751,35 @@ struct MonthPicker: View {
         FeedbackHaptics.selection()
     }
     private func shift(_ n: Int) {
+        guard n < 0 || !atLatest else { return }
         direction = n
         FeedbackHaptics.selection()
         // Animate the label, amounts and bars locally; keep page/keyboard layout stable.
         withTransaction(Transaction(animation: nil)) { month = shiftedMonth(month, by: n) }
+    }
+}
+
+/// The year at the top of a page: the same round buttons as the month, for the years that have something to show.
+struct YearPicker: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let year: Int
+    let years: ClosedRange<Int>
+    let choose: (Int) -> Void
+    var body: some View {
+        HStack(spacing: 0) {
+            RoundIconButton(symbol: "chevron.left") { choose(year - 1) }
+                .disabled(year <= years.lowerBound)
+                .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
+            Text(String(year))
+                .font(.headline).monospacedDigit()
+                .frame(maxWidth: .infinity, minHeight: 44)
+                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
+                .accessibilityAddTraits(.isHeader)
+            RoundIconButton(symbol: "chevron.right") { choose(year + 1) }
+                .disabled(year >= years.upperBound)
+                .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
+        }
+        .padding(.horizontal, -3)
     }
 }
 
@@ -862,9 +888,17 @@ private struct YueJiZoomSource: ViewModifier {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let id: String
     let namespace: Namespace.ID
+    /// The source's own corners, for a tile or card, so the page keeps its shape as it grows out of it.
+    let cornerRadius: CGFloat?
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 18.0, *), !reduceMotion, ElegantMotion.enabled {
-            content.matchedTransitionSource(id: id, in: namespace)
+            if let cornerRadius {
+                content.matchedTransitionSource(id: id, in: namespace) { source in
+                    source.clipShape(RoundedRectangle(cornerRadius: cornerRadius, style: .continuous))
+                }
+            } else {
+                content.matchedTransitionSource(id: id, in: namespace)
+            }
         } else { content }
     }
 }
@@ -873,8 +907,8 @@ extension View {
     func yuejiZoom(id: String, namespace: Namespace.ID) -> some View {
         modifier(YueJiZoomDestination(id: id, namespace: namespace))
     }
-    func yuejiZoomSource(id: String, namespace: Namespace.ID) -> some View {
-        modifier(YueJiZoomSource(id: id, namespace: namespace))
+    func yuejiZoomSource(id: String, namespace: Namespace.ID, cornerRadius: CGFloat? = nil) -> some View {
+        modifier(YueJiZoomSource(id: id, namespace: namespace, cornerRadius: cornerRadius))
     }
 }
 
@@ -1193,7 +1227,7 @@ struct NotificationDestinationView: View {
                             }
                         }
                     }.navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "add" {
                 // The budget widget and the Control Center button open a new expense.
@@ -1201,25 +1235,25 @@ struct NotificationDestinationView: View {
             } else if target.kind == "review" {
                 NavigationStack {
                     MonthlyReviewView(month: MonthlyReviewReminder.previousMonth())
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "friend" {
                 // A follow-up reminder opens that friend's balance.
                 NavigationStack {
                     FriendDetailView(key: target.recordID)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "shopping" {
                 // The weekly cheaper-nearby note opens the shopping list.
                 NavigationStack {
                     ShoppingListView()
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.
                 NavigationStack {
                     RecurringDetailView(ruleID: target.recordID)
-                        .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if let id = target.expenseID(in: model.ledger), let entry = model.expense(id: id) {
                 ExpenseEditor(original: entry)
@@ -1231,7 +1265,7 @@ struct NotificationDestinationView: View {
                             else if ["pending", "transfer"].contains(notice.status) { FinancialNoticeReviewView(id: notice.id) }
                             else { TNGNoticeView(id: notice.id) }
                         } else { Text(tr("这笔记录已删除或清理。", "This record has been deleted or cleared.", "Rekod ini telah dipadam atau dikosongkan.")) }
-                    }.toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
+                    }.toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             }
         }.yuejiSheetSurface().ledgerFeedback(modal: true)

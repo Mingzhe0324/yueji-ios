@@ -168,7 +168,7 @@ struct ShoppingListView: View {
                             Text(item.name).foregroundStyle(.primary).lineLimit(1)
                             Spacer()
                             Text(money(item.shopPrices.first?.cents ?? item.latest)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                        }
+                        }.rowInk()
                     }
                 }
             } footer: {
@@ -196,7 +196,7 @@ struct ShoppingListView: View {
                     }
                 } header: {
                     HStack {
-                        Label(stop.shop, systemImage: "storefront")
+                        Label(stop.shop, systemImage: "storefront").labelStyle(.tight)
                         Spacer()
                         Text(money(stop.total)).monospacedDigit()
                     }
@@ -297,7 +297,7 @@ private struct ShoppingTotalCard: View {
             if plan.saving > 0 {
                 let saving: String = money(plan.saving)
                 Label(tr("比第二便宜的店省约 \(saving)", LocalizedPhrase("Saves about \(saving) against the next cheapest shops"), "Jimat kira-kira \(saving) berbanding kedai kedua termurah"),
-                      systemImage: "leaf.fill")
+                      systemImage: "leaf.fill").labelStyle(.tight)
                     .font(.footnote.weight(.medium))
                     .foregroundStyle(IslandPalette.mint)
             }
@@ -482,7 +482,7 @@ struct MarketLinkRows: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(tr("看起来是：\(match.displayName)", LocalizedPhrase("Looks like: \(match.displayName)"), "Nampaknya: \(match.displayName)"))
                     Text(tr("点一下用它比较", "Tap to compare with it", "Ketik untuk membanding dengannya")).font(.caption).foregroundStyle(.secondary)
-                }
+                }.rowInk()
             }
             .accessibilityIdentifier("prices.item.suggestedMatch")
         }

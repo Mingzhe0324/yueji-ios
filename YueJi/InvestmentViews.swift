@@ -186,8 +186,8 @@ struct InvestmentWatchView: View {
         List {
             Section {
                 VStack(alignment: .leading, spacing: 16) {
-                    Label(tr("看懂一家公司", "Understand a company", "Fahami syarikat"), systemImage: "sparkles")
-                        .font(.largeTitle.bold())
+                    Text(tr("看懂一家公司", "Understand a company", "Fahami syarikat"))
+                        .font(.title.bold())
                     Text(tr("先看评分，再看理由。", "See the rating. Understand why.", "Lihat skor. Fahami sebabnya."))
                         .foregroundStyle(.white.opacity(0.8))
                     HStack(spacing: 12) {
@@ -196,7 +196,7 @@ struct InvestmentWatchView: View {
                         Label(tr("看评分", "Review", "Semak"), systemImage: "2.circle.fill")
                         Image(systemName: "chevron.right").font(.caption2)
                         Label(tr("再决定", "Decide", "Putuskan"), systemImage: "3.circle.fill")
-                    }.font(.caption.weight(.semibold)).foregroundStyle(.mint)
+                    }.labelStyle(.tight).font(.caption.weight(.semibold)).foregroundStyle(.mint)
                     Picker(tr("自选布局", "Watchlist layout", "Susun atur senarai pantau"), selection: $compactWatchlist) {
                         Text(tr("卡片", "Cards", "Kad")).tag(false)
                         Text(tr("列表", "List", "Senarai")).tag(true)
@@ -240,6 +240,7 @@ struct InvestmentWatchView: View {
                     }
                 }.padding(18).foregroundStyle(.white)
                     .background(LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.27), Color(red: 0.03, green: 0.07, blue: 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
+                    .environment(\.colorScheme, .dark)
                     .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0)).listRowBackground(Color.clear)
             }
             Section(tr("研究工具", "Research tools", "Alat penyelidikan")) {
@@ -355,9 +356,7 @@ struct InvestmentWatchView: View {
     private var beginnerEntrance: some View {
         NavigationLink { BeginnerInvestmentView() } label: {
             Label(tr("新手起步", "Get started", "Mula belajar"), systemImage: "leaf")
-                .frame(maxWidth: .infinity).padding(12)
-                .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(InvestmentPressStyle())
+        }
     }
     private func loadRecentResearch() {
         recentResearch = []
@@ -967,7 +966,7 @@ private struct StockImportForm: View {
                     }.disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 }
             }.navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
                 .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                     do {
                         let url = try result.get()
@@ -1284,7 +1283,7 @@ private struct StockChatView: View {
                 }
                 ForEach(messages) { message in
                     VStack(alignment: .leading, spacing: 8) {
-                        Label(message.role == "user" ? tr("你", "You", "Anda") : tr("AI · 知识解答", "AI · Explanation", "AI · Penjelasan"), systemImage: message.role == "user" ? "person" : "sparkles").font(.caption.bold()).foregroundStyle(.secondary)
+                        Label(message.role == "user" ? tr("你", "You", "Anda") : tr("AI · 知识解答", "AI · Explanation", "AI · Penjelasan"), systemImage: message.role == "user" ? "person" : "sparkles").labelStyle(.tight).font(.caption.bold()).foregroundStyle(.secondary)
                         Text(message.text).textSelection(.enabled)
                     }
                     .padding(14)
@@ -1638,7 +1637,8 @@ private struct StockComparisonPicker: View {
                         VStack(alignment: .leading) { Text(stock.name); Text(stock.symbol).font(.caption).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selected.contains(stock.symbol) ? "checkmark.circle.fill" : "circle")
-                    }
+                            .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : Color.secondary)
+                    }.rowInk()
                 }.disabled(selected.count == 3 && !selected.contains(stock.symbol))
             }
         }.navigationTitle(tr("股票对比", "Compare stocks", "Banding saham"))

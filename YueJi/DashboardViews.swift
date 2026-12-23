@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, comparison(Date), year(Date) }
+enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date) }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -22,11 +22,18 @@ struct DashboardView: View {
     @State private var today = Date()
     /// Hides the spending summary's amounts and the trend values.
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    private var festive: Bool { festivals && Festival.showing(on: today, preview: festivalPreview) != nil }
+    /// On iOS 26 and later the greeting sits under the title. A festival's card, and earlier systems, keep a row for it.
+    private var greetsInRow: Bool {
+        if #available(iOS 26.0, *) { return festive }
+        return true
+    }
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
     @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 44
+    /// Every page the Overview opens by route, Insights & plans included, so Back always returns one step.
     @State private var path = NavigationPath()
-    /// Opened from Insights & plans, on top of it: adding to `path` there would replace it, and Back would skip it.
-    @State private var insightRoute: OverviewRoute?
     @State private var adding = false
     @State private var editingExpense: Expense?
     @State private var deletingExpense: Expense?
@@ -52,7 +59,6 @@ struct DashboardView: View {
     /// What is unusual about the month's spending, and the month it was found for.
     @State private var alerts: [SpendingAlert] = []
     @State private var alertsMonth: String?
-    /// The total while it counts up as the app opens; nil the rest of the time.
     /// Bumped when this month's budget passes 80%, is reached or is exceeded, so the status
     /// symbol wiggles once. Not on a month change or the first load.
     @State private var budgetAlertBeat = 0
@@ -149,6 +155,7 @@ struct DashboardView: View {
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
         case .protection: LedgerProtectionView()
+        case .insights: insightsPage
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
         }
@@ -163,34 +170,10 @@ struct DashboardView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let _ = today
-        let requestedMonth = month
-        let summaryQuery = model.overviewQuery(month: requestedMonth)
-        let trendMonth = trendEnd
-        let trendQuery = model.overviewQuery(month: trendMonth)
-        NavigationStack(path: $path) {
+        loadingFigures(NavigationStack(path: $path) {
             ScrollViewReader { guideScroll in
             List {
-                // The header sits on the page itself, like a banking app's balance: month,
-                // amount and quick actions, then the cards.
-                Section {
-                    OverviewGreeting()
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
-                    MonthPicker(month: monthBinding)
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
-                    overviewHero
-                        .modifier(MonthSummaryMotion(month: loadedSummary?.month))
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                    quickActions
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 6, trailing: 8))
-                }
+                headerSection
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
@@ -200,20 +183,7 @@ struct DashboardView: View {
                 recentCard
                 travelSection
                 Section {
-                    NavigationLink {
-                        List {
-                            categoriesCard
-                            trendSection
-                            savingsSection
-                            balancesCard
-                            Section {
-                                NavigationLink { BudgetSavingsView(initialMonth: month, hidden: hideAmounts) } label: {
-                                    Label(tr("每月与全年预算结余", "Monthly & annual budget savings", "Baki bajet bulanan & tahunan"), systemImage: "chart.bar.xaxis")
-                                }.accessibilityIdentifier("overview.budgetSavings")
-                            }
-                        }.yuejiDashboardSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
-                            .navigationDestination(item: $insightRoute) { route in screen(for: route) }
-                    } label: {
+                    NavigationLink(value: OverviewRoute.insights) {
                         SimpleSettingsRow(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), subtitle: tr("分类、趋势与储蓄", "Categories, trends and savings", "Kategori, trend dan simpanan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
                 }
@@ -232,6 +202,63 @@ struct DashboardView: View {
                 focusedSave = model.restoredFeedback?.id
             }
             .navigationDestination(for: OverviewRoute.self) { route in screen(for: route) }
+            .task(id: guideFocus) {
+                guard model.isPreview, let guideFocus else { return }
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
+            }
+            .onChange(of: budgetStage) { old, new in
+                // Only a change within the month already shown: new spending, not navigation.
+                if old.month == new.month, old.loaded, new.loaded, new.level > old.level { budgetAlertBeat += 1 }
+            }
+            .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
+            .modifier(OverviewSubtitle(festive: festive, settingsOpen: showingSettings))
+            .toolbar {
+                // Tools has its own tab; Settings opens from here.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button { showingSettings = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
+                        .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
+                        .accessibilityIdentifier("overview.settings")
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { guard !adding else { return }; adding = true } label: {
+                        Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+                    }
+                    .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+                    .accessibilityIdentifier("overview.manualEntry")
+                    .guideTarget("dashboard.add")
+                }
+            }
+            .toolbar(.hidden, for: .bottomBar)
+            .sheet(isPresented: $adding) {
+                ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
+            }
+            .sheet(isPresented: $showingSettings) { settingsSheet }
+            .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
+            .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
+            .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
+                TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
+                Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
+                Button(tr("移除预算", "Remove budget", "Buang bajet"), role: .destructive) { let key = monthKey(month); model.change { $0.budgets.removeValue(forKey: key) } }
+                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+            } message: {
+                if monthBudget.income > 0 {
+                    Text(tr("这是基本预算。本月加入的收入 " + money(monthBudget.income) + " 另外计算，不受影响。", "This is the base budget. Income added this month (" + money(monthBudget.income) + ") stays on top of it.", "Ini bajet asas. Pendapatan yang ditambah bulan ini (" + money(monthBudget.income) + ") kekal di atasnya."))
+                }
+            }
+            .sheet(isPresented: $recordingIncome) { IncomeEditor() }
+            }
+        })
+        .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
+    }
+    /// Loads the month's figures. The tasks belong to the whole stack, not to the Overview's list: Insights & plans changes
+    /// the month too, and while it covers the list, the list's own tasks don't run.
+    private func loadingFigures(_ stack: some View) -> some View {
+        let requestedMonth = month
+        let summaryQuery = model.overviewQuery(month: requestedMonth)
+        let trendMonth = trendEnd
+        let trendQuery = model.overviewQuery(month: trendMonth)
+        return stack
             .task(id: summaryQuery) {
                 guard loadedSummary != summaryQuery else { return }
                 do {
@@ -277,55 +304,55 @@ struct DashboardView: View {
                     return
                 }
             }
-            .task(id: guideFocus) {
-                guard model.isPreview, let guideFocus else { return }
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
-            }
-            .onChange(of: budgetStage) { old, new in
-                // Only a change within the month already shown: new spending, not navigation.
-                if old.month == new.month, old.loaded, new.loaded, new.level > old.level { budgetAlertBeat += 1 }
-            }
-            .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
-            .yuejiSubtitle(Date().formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
-            .toolbar {
-                // Tools has its own tab; Settings opens from here.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showingSettings = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
-                        .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
-                        .accessibilityIdentifier("overview.settings")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { guard !adding else { return }; adding = true } label: {
-                        Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
-                    .accessibilityIdentifier("overview.manualEntry")
-                    .guideTarget("dashboard.add")
-                }
-            }
-            .toolbar(.hidden, for: .bottomBar)
-            .sheet(isPresented: $adding) {
-                ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
-            }
-            .sheet(isPresented: $showingSettings) { settingsSheet }
-            .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
-            .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
-            .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
-                TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
-                Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
-                Button(tr("移除预算", "Remove budget", "Buang bajet"), role: .destructive) { let key = monthKey(month); model.change { $0.budgets.removeValue(forKey: key) } }
-                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-            } message: {
-                if monthBudget.income > 0 {
-                    Text(tr("这是基本预算。本月加入的收入 " + money(monthBudget.income) + " 另外计算，不受影响。", "This is the base budget. Income added this month (" + money(monthBudget.income) + ") stays on top of it.", "Ini bajet asas. Pendapatan yang ditambah bulan ini (" + money(monthBudget.income) + ") kekal di atasnya."))
-                }
-            }
-            .sheet(isPresented: $recordingIncome) { IncomeEditor() }
-            }
-        }
-        .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
     }
+    /// Insights & plans: where the month went, the trend, savings and payment details. The Overview's bar of
+    /// categories and the last row both open it.
+    private var insightsPage: some View {
+        List {
+            Section { MonthPicker(month: monthBinding).pageRow() }.listSectionSpacing(8)
+            categoriesCard
+            trendSection
+            savingsSection
+            balancesCard
+            Section {
+                NavigationLink { BudgetSavingsView(initialMonth: month, hidden: hideAmounts) } label: {
+                    Label(tr("每月与全年预算结余", "Monthly & annual budget savings", "Baki bajet bulanan & tahunan"), systemImage: "chart.bar.xaxis")
+                }.accessibilityIdentifier("overview.budgetSavings")
+            }
+        }.yuejiDashboardSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
+    }
+    /// The header sits on the page itself, like a banking app's balance: the month, its total beside the moon, where
+    /// it went, today, then the quick actions. The cards follow. Its words line up with the title and the cards; the
+    /// list rounds the section's corners, so the first and last rows keep a little clear of them.
+    private var headerSection: some View {
+        Section {
+            Group {
+                if greetsInRow {
+                    OverviewGreeting()
+                        .listRowInsets(EdgeInsets(top: festive ? 0 : 12, leading: 0, bottom: 8, trailing: 0))
+                }
+                MonthPicker(month: monthBinding)
+                    .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
+                overviewHero
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+                if personal > 0 {
+                    CategoryRibbonRow(content: CategoryRibbonParts(totals: summary.categoryTotals), color: model.ledger.categoryTint) {
+                        path.append(OverviewRoute.insights)
+                    }
+                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                }
+                if showsThisMonth {
+                    TodaySpendingRow(day: today)
+                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
+                }
+                quickActions
+                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 12, trailing: 0))
+            }
+            .listRowBackground(Color.clear)
+            .listRowSeparator(.hidden)
+        }
+    }
+    private var showsThisMonth: Bool { Calendar.app.isDate(month, equalTo: today, toGranularity: .month) }
     private var recentEntries: [Expense] { summary.recent }
     private var recentCard: some View {
         Section {
@@ -352,10 +379,9 @@ struct DashboardView: View {
         }
     }
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
-    /// Shortcuts as round glass buttons, like the quick actions of the kit's Mobile Banking
-    /// app, over the hairline that ends its header.
+    /// Shortcuts as round buttons, like the quick actions of a banking app. They end the page's header.
     private var quickActions: some View {
-        HStack(alignment: .top, spacing: 4) {
+        QuickActionBar {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
                 path.append(OverviewRoute.receipt)
             }.guideTarget("dashboard.receipt")
@@ -370,8 +396,6 @@ struct DashboardView: View {
                 path.append(OverviewRoute.savings)
             }
         }
-        .padding(.bottom, 16)
-        .overlay(alignment: .bottom) { Divider().padding(.horizontal, 12).accessibilityHidden(true) }
     }
     private func editBudget() {
         // Only the base is edited here; income added to the month stays as allocated.
@@ -379,42 +403,61 @@ struct DashboardView: View {
         budgetText = base > 0 ? Currency.input(base, "MYR") : ""
         budgeting = true
     }
-    /// The month's personal spending as a banking app shows a balance (the kit's Mobile
-    /// Banking): a caption, the amount in large type with the eye that hides it where the
-    /// kit keeps the account photo, and what the amount already leaves out.
+    /// The month's personal spending as a banking app shows a balance: a caption with the eye that hides amounts, the
+    /// amount in large type, and what it already leaves out. The moon beside it says how much of the month is left.
     private var overviewHero: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .center, spacing: 12) {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(tr("本月个人消费", "Personal spending", "Belanja peribadi"))
-                        .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                        .textCase(.uppercase)
+        VStack(alignment: .leading, spacing: 4) {
+            heroLayout {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 0) {
+                        Text(tr("本月个人消费", "Personal spending", "Belanja peribadi"))
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HideAmountsButton()
+                    }
                     heroAmount
-                        .font(.system(size: heroSize, weight: .bold))
-                        .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
+                        .modifier(MonthSummaryMotion(month: loadedSummary?.month))
                 }
-                Spacer(minLength: 8)
-                GlassIconButton(symbol: hideAmounts ? "eye.slash" : "eye") {
-                    withAnimation(reduceMotion ? nil : YueJiMotion.content) { hideAmounts.toggle() }
-                    FeedbackHaptics.selection()
-                }
-                .modifier(AttentionBounce(trigger: hideAmounts))
-                .accessibilityLabel(hideAmounts ? tr("显示金额", "Show amounts", "Tunjuk amaun") : tr("隐藏金额", "Hide amounts", "Sembunyi amaun"))
+                // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                MonthMoonColumn(month: month, today: today) { returnToThisMonth() }
             }
-            Text(summary.reimbursementClaimed > 0
-                 ? tr("已扣除朋友份额、个人退款与报销金额", "After friends’ shares, your refunds and claims", "Selepas bahagian rakan, pulangan dan tuntutan anda")
-                 : tr("已扣除朋友份额与个人退款", "After friends’ shares and your refunds", "Selepas bahagian rakan dan pulangan anda"))
+            Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)
-            Text(tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja"))
-                .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
-                TodaySpendingRow(day: today).padding(.top, 12)
-            }
+                .contentTransition(.opacity)
+                .modifier(MonthSummaryMotion(month: loadedSummary?.month))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+    /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
+    private var heroLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    }
+    /// How many expenses make up the total, and what it leaves out, in one line.
+    private var heroFootnote: String {
+        let count: String = tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja")
+        let without: String = summary.reimbursementClaimed > 0
+            ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")
+            : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
+        return count + " · " + without
+    }
+    private func returnToThisMonth() {
+        FeedbackHaptics.selection()
+        // As the month picker does: the figures move by themselves, the page stays put.
+        withTransaction(Transaction(animation: nil)) { monthTimestamp = ShownMonth.followsCalendar }
+    }
     /// Show the actual total immediately, including on first launch.
-    private var heroAmount: some View { amount(personal) }
+    private var heroAmount: some View {
+        HeroAmount(cents: hideAmounts ? nil : personal, size: heroSize)
+            // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
+            .id(loadedSummary == nil)
+            .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
+            .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
+            .accessibilityLabel(hideAmounts ? hiddenAmountLabel : money(personal))
+    }
     /// The month's budget as the month dial: the budget used inside, the month's days around
     /// it, so it shows at a glance whether the money is going faster than the month. Travel
     /// is kept apart and claims still to come back are listed.
@@ -440,6 +483,7 @@ struct DashboardView: View {
                             amount(abs(budget - budgetSpent))
                                 .font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
                             Label(budgetStatus, systemImage: budgetSymbol)
+                                .labelStyle(.tight)
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(budgetTint)
                                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
@@ -458,6 +502,7 @@ struct DashboardView: View {
                     }
                 }
                 .padding(.vertical, 6)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 .animation(reduceMotion ? nil : YueJiMotion.tone, value: budgetTint)
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: monthBudget)
             } else {
@@ -576,7 +621,7 @@ struct DashboardView: View {
         } header: {
             DashboardSectionHeader(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"),
                                    actionTitle: model.ledger.savingsGoals.count > 1 ? viewAllTitle : nil) {
-                insightRoute = .savings
+                path.append(OverviewRoute.savings)
             }
         }
     }
@@ -594,14 +639,14 @@ struct DashboardView: View {
                 .accessibilityLabel(tr("消费趋势", "Spending trend", "Trend perbelanjaan"))
                 .accessibilityValue(trendAccessibilityValue)
             }
-            Button { insightRoute = .year(month) } label: {
+            Button { path.append(OverviewRoute.year(month)) } label: {
                 Label(yearReviewTitle, systemImage: "calendar")
             }
             .accessibilityIdentifier("overview.yearReview")
         } header: {
             DashboardSectionHeader(title: tr("消费趋势", "Spending trend", "Trend perbelanjaan"),
                                    actionTitle: tr("对比", "Compare", "Banding")) {
-                insightRoute = .comparison(month)
+                path.append(OverviewRoute.comparison(month))
             }
         } footer: {
             Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))
@@ -669,6 +714,16 @@ private struct SpendingCategoryBreakdown: View {
         guard let selectedCategory, slices.contains(where: { $0.category == selectedCategory }) else { return nil }
         return selectedCategory
     }
+    /// Largest first, as the chips above; equal amounts keep the app's order.
+    private var rankedCategories: [String] {
+        let names: [String] = model.ledger.categoryNames
+        let ranked = names.enumerated().sorted { a, b in
+            let left: Int = totals[a.element] ?? 0
+            let right: Int = totals[b.element] ?? 0
+            return left == right ? a.offset < b.offset : left > right
+        }
+        return ranked.map(\.element)
+    }
     private func pick(_ category: String?) {
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedCategory = category }
     }
@@ -732,7 +787,7 @@ private struct SpendingCategoryBreakdown: View {
             }
             // One row per category, as Messages lists conversations: the category's tinted
             // icon, its name and share of the month, and the amount.
-            ForEach(model.ledger.categoryNames, id: \.self) { category in
+            ForEach(rankedCategories, id: \.self) { category in
                 let value = totals[category] ?? 0
                 if value > 0 {
                     NavigationLink {
@@ -743,8 +798,9 @@ private struct SpendingCategoryBreakdown: View {
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(categoryLabel(category)).font(.body.weight(.semibold))
-                                Text(share(value)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                                Text(share(value)).font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
                             }
+                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                             Spacer(minLength: 8)
                             Group {
                                 if hidden {
@@ -754,7 +810,7 @@ private struct SpendingCategoryBreakdown: View {
                                     AnimatedMoney(cents: value)
                                 }
                             }.font(.body.weight(.semibold))
-                        }.foregroundStyle(.primary).frame(minHeight: 44).contentShape(Rectangle())
+                        }.foregroundStyle(Color.primary).frame(minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless)
                         .accessibilityIdentifier("overview.category.select." + category)
                         .transition(reduceMotion ? .identity : .opacity)
@@ -797,6 +853,7 @@ struct CategoryPaymentsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let category: String
     let month: Date
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 32
     private var tint: Color { model.ledger.categoryTint(category) }
     @State private var summary = OverviewSnapshot()
     @State private var entries: [Expense] = []
@@ -826,17 +883,21 @@ struct CategoryPaymentsView: View {
                         CategoryBadge(name: category).font(.headline)
                         Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
                             .font(.subheadline).foregroundStyle(.secondary)
-                        AnimatedMoney(cents: summary.categoryTotals[category] ?? 0)
-                            .font(.largeTitle.bold()).foregroundStyle(tint)
+                        // Its space is kept, but no figure shows until the month's own is known.
+                        HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
                             .lineLimit(1).minimumScaleFactor(0.5)
+                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
+                            .id(loadedQuery == nil)
+                            .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
                         if loadedQuery == query {
                             Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
-                                .font(.headline).monospacedDigit().foregroundStyle(tint)
+                                .font(.headline).monospacedDigit()
                                 .accessibilityIdentifier("category.spending.percent")
                         }
                         Text(tr("我的分类消费", "My category spending", "Belanja kategori saya"))
                             .font(.caption).foregroundStyle(.secondary)
                         Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran")).font(.caption).foregroundStyle(.secondary)
+                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                     }
                     if !merchants.isEmpty {
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
@@ -848,8 +909,10 @@ struct CategoryPaymentsView: View {
             }
             if !merchants.isEmpty {
                 // The donut's legend and its figures: one row per merchant, largest first.
-                Section(tr("按商户", "By merchant", "Mengikut peniaga")) {
+                Section {
                     ForEach(merchants) { slice in merchantRow(slice) }
+                } header: {
+                    DashboardSectionHeader(title: tr("按商户", "By merchant", "Mengikut peniaga"))
                 }
             }
             Section {
@@ -867,9 +930,11 @@ struct CategoryPaymentsView: View {
                     }.foregroundStyle(.primary)
                 }
             } header: {
-                Text(selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
+                DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             }
-        }.yuejiListSurface()
+        }
+            .underInlineTitle()
+            .yuejiListSurface()
             .tint(tint)
             .navigationTitle(categoryLabel(category)).navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refresh(postRecurring: false) }
@@ -915,8 +980,9 @@ struct CategoryPaymentsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(slice.name).font(.body.weight(.semibold)).lineLimit(2)
                     Text(payments + " · " + share(slice.cents))
-                        .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Spacer(minLength: 8)
                 Text(money(slice.cents)).font(.body.weight(.semibold)).monospacedDigit()
                 if selected {
@@ -924,7 +990,7 @@ struct CategoryPaymentsView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .foregroundStyle(.primary).frame(minHeight: 44).contentShape(Rectangle())
+            .foregroundStyle(Color.primary).frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .accessibilityAddTraits(selected ? .isSelected : [])
@@ -950,8 +1016,9 @@ struct OverviewToolsView: View {
         }
     }
     var month: Date = Date()
-    @State private var selected: ToolRoute?
+    @State private var selected: ToolOpening?
     @State private var showingRecurring = false
+    @Namespace private var tiles
     /// Three tools a row; two at the largest text sizes so names stay readable.
     private var columns: [GridItem] {
         let count: Int = typeSize.isAccessibilitySize ? 2 : 3
@@ -961,7 +1028,7 @@ struct OverviewToolsView: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                ToolsGlance { route in open(route) }
+                ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             } header: {
@@ -981,20 +1048,35 @@ struct OverviewToolsView: View {
         }
         // The same softly lit page as the other tabs, with the festival's colours and motion.
         .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
-        .navigationDestination(item: $selected) { route in destination(route) }
+        .navigationDestination(item: $selected) { opening in
+            destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
+        }
+        .task {
+            guard !ToolArrival.played else { return }
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            ToolArrival.played = true
+        }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
     }
     @ViewBuilder private func tile(_ route: ToolRoute, badge: String?) -> some View {
-        let button = Button { open(route) } label: { ToolTile(route: route, badge: badge) }
-            .buttonStyle(.plain)
+        let button = Button { open(ToolOpening(route: route)) } label: {
+            ToolTile(route: route, badge: badge, namespace: tiles, order: Self.order[route] ?? 0)
+        }
+            .buttonStyle(TilePressStyle())
             .accessibilityIdentifier(route.identifier)
         // The usage guide points at the receipt tool.
         if route == .receipt { button.guideTarget("dashboard.receipt") } else { button }
     }
-    private func open(_ route: ToolRoute) {
-        if route == .recurring { showingRecurring = true } else { selected = route }
+    /// Each tool's place on the page.
+    private static let order: [ToolRoute: Int] = {
+        var places: [ToolRoute: Int] = [:]
+        for route in ToolRoute.groups.flatMap(\.routes) { places[route] = places.count }
+        return places
+    }()
+    private func open(_ opening: ToolOpening) {
+        if opening.route == .recurring { showingRecurring = true } else { selected = opening }
     }
     private func destination(_ route: ToolRoute) -> AnyView {
         switch route {

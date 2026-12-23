@@ -154,7 +154,7 @@ struct MarketLinkPicker: View {
             }
             .searchable(text: $search, prompt: tr("搜索（马来文名称，例如 telur、beras）", "Search (Malay names, e.g. telur, beras)", "Cari (nama Melayu, cth. telur, beras)"))
             .navigationTitle(tr("选择对比商品", "Choose an item to compare", "Pilih item untuk dibanding")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
             .task { await market.load(state: nil) }
         }
     }
@@ -166,7 +166,7 @@ struct MarketLinkPicker: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).foregroundStyle(.primary)
                 Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
-            }
+            }.rowInk()
         }
     }
 }
@@ -300,8 +300,8 @@ struct PriceHistoryChart: View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
                 ChartReadout(title: point.shop + " · " + point.date.appFormatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
-            } else {
-                ChartReadout(title: tr("按住图表查看每次价格", "Touch and hold to see each price", "Tekan dan tahan untuk melihat setiap harga"), value: "")
+            } else if let latest = points.max(by: { $0.date < $1.date }) {
+                ChartReadout(title: latest.shop + " · " + latest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(latest.unitCents))
             }
             Chart {
                 ForEach(points) { point in

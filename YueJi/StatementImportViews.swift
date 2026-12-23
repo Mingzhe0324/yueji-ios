@@ -123,7 +123,7 @@ struct StatementImportView: View {
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }
                 if let error {
                     Section {
-                        Label(tr("暂时无法完成核对", "Could not complete the check", "Semakan belum dapat diselesaikan"), systemImage: "exclamationmark.circle")
+                        Label(tr("暂时无法完成核对", "Could not complete the check", "Semakan belum dapat diselesaikan"), systemImage: "exclamationmark.circle").labelStyle(.tight)
                             .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
                         DisclosureGroup(tr("查看原因", "View reason", "Lihat sebab")) {
                             Text(error).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
@@ -146,7 +146,7 @@ struct StatementImportView: View {
                                 VStack(alignment: .leading) {
                                     Text(notice.party ?? sourceLabel(notice.provider))
                                     if notice.possibleDuplicate == true {
-                                        Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc")
+                                        Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc").labelStyle(.tight)
                                             .font(.caption).foregroundStyle(.orange)
                                     }
                                     if let reason = notice.reviewReason { Text(reason).font(.caption).foregroundStyle(.secondary) }

@@ -83,7 +83,6 @@ struct TransactionScreenshotBatchView: View {
                 PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) {
                     Label(tr("选择交易截图（最多 10 张）", "Choose screenshots (up to 10)", "Pilih tangkapan skrin (hingga 10)"), systemImage: "photo.stack")
                 }.disabled(processing)
-                Text(tr("按顺序识别，逐笔核对并保存。Gemini 识别可在每张截图的详情中选择。重新选择照片会替换当前清单，已保存账目不受影响。", "Read in order, then review and save each payment. Gemini is optional in each screenshot's details. Selecting photos again replaces this list; saved entries remain.", "Baca mengikut urutan, semak dan simpan setiap bayaran. Gemini tersedia dalam butiran setiap imej. Pemilihan semula menggantikan senarai; rekod disimpan kekal.")).font(.footnote).foregroundStyle(.secondary)
                 if !rows.isEmpty {
                     HStack {
                         Text(tr("已识别", "Read", "Dibaca") + " \(rows.filter { !$0.loading && !$0.failed }.count)/\(rows.count)")
@@ -97,10 +96,12 @@ struct TransactionScreenshotBatchView: View {
                     }
                     let failures = rows.filter(\.failed).count
                     if failures > 0 {
-                        Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle")
+                        Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
                             .font(.caption).foregroundStyle(.orange)
                     }
                 }
+            } footer: {
+                Text(tr("按顺序识别，逐笔核对并保存。Gemini 识别可在每张截图的详情中选择。重新选择照片会替换当前清单，已保存账目不受影响。", "Read in order, then review and save each payment. Gemini is optional in each screenshot's details. Selecting photos again replaces this list; saved entries remain.", "Baca mengikut urutan, semak dan simpan setiap bayaran. Gemini tersedia dalam butiran setiap imej. Pemilihan semula menggantikan senarai; rekod disimpan kekal."))
             }
             ForEach(rows) { row in
                 NavigationLink {
@@ -120,11 +121,11 @@ struct TransactionScreenshotBatchView: View {
                                 if row.id == activeScreenshot {
                                     ProgressView(tr("本机识别中", "Reading on device", "Membaca setempat"))
                                 } else {
-                                    Label(tr("等待处理", "Queued", "Dalam giliran"), systemImage: "clock").font(.caption).foregroundStyle(.secondary)
+                                    Label(tr("等待处理", "Queued", "Dalam giliran"), systemImage: "clock").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
                             else {
-                                Label(row.saved ? tr("已保存", "Saved", "Disimpan") : (row.failed ? tr("识别失败，点击重试", "Reading failed; tap to retry", "Gagal membaca; ketik untuk cuba lagi") : tr("待核对", "Review needed", "Perlu semakan")), systemImage: row.saved ? "checkmark.circle.fill" : "doc.text.magnifyingglass")
+                                Label(row.saved ? tr("已保存", "Saved", "Disimpan") : (row.failed ? tr("识别失败，点击重试", "Reading failed; tap to retry", "Gagal membaca; ketik untuk cuba lagi") : tr("待核对", "Review needed", "Perlu semakan")), systemImage: row.saved ? "checkmark.circle.fill" : "doc.text.magnifyingglass").labelStyle(.tight)
                                     .font(.caption).foregroundStyle(row.saved ? IncomeStyle.tint : .secondary)
                             }
                             if let cents = try? toCents(row.amount), cents > 0 {
@@ -135,7 +136,7 @@ struct TransactionScreenshotBatchView: View {
                 }.disabled(processing || row.saved)
             }
         }.yuejiListSurface()
-            .navigationTitle(tr("导入交易截图", "Import transaction screenshots", "Import tangkapan skrin transaksi"))
+            .navigationTitle(tr("导入截图", "Import screenshots", "Import tangkapan skrin"))
             .task(id: photos) {
                 guard photos != loadedPhotos else { return }
                 rows = photos.map { ScreenshotQueueItem(photo: $0) }
@@ -195,8 +196,6 @@ struct TransactionScreenshotView: View {
     var body: some View {
         Form {
             Section {
-                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
-                    .font(.footnote)
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label(tr("选择交易截图", "Choose transaction screenshot", "Pilih tangkapan skrin transaksi"), systemImage: "photo")
                 }.disabled(busy).accessibilityIdentifier("screenshot.choose")
@@ -204,6 +203,8 @@ struct TransactionScreenshotView: View {
                     ProgressView(tr("正在识别截图…", "Reading screenshot…", "Membaca tangkapan skrin…"))
                         .accessibilityIdentifier("screenshot.recognizing")
                 }
+            } footer: {
+                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
             }
             if let image {
                 Section {
@@ -242,7 +243,7 @@ struct TransactionScreenshotView: View {
                 } else {
                     Section(tr("核对付款", "Review payment", "Semak bayaran")) {
                         VStack(alignment: .leading, spacing: 8) {
-                            Label(tr("保存前请核对", "Review before saving", "Semak sebelum simpan"), systemImage: "checklist")
+                            Label(tr("保存前请核对", "Review before saving", "Semak sebelum simpan"), systemImage: "checklist").labelStyle(.tight)
                                 .font(.subheadline.weight(.semibold))
                             if !dateConfirmed {
                                 Label(tr("日期待确认", "Confirm the date", "Sahkan tarikh"), systemImage: "calendar")
@@ -256,11 +257,11 @@ struct TransactionScreenshotView: View {
                         }.font(.caption).foregroundStyle(.secondary)
                         TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant)
                         if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                            Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
                         }
                         TextField("MYR", text: $amount).keyboardType(.decimalPad)
                         if (try? toCents(amount)).map({ $0 > 0 }) != true {
-                            Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").font(.caption).foregroundStyle(.orange)
+                            Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
                         }
                         Text(tr("金额留空表示未找到唯一的马币金额，请按原图填写。", "An empty amount means no unique MYR amount was found. Enter it from the image.", "Amaun kosong bermakna tiada amaun MYR unik ditemui. Isi berdasarkan imej.")) .font(.caption)
                         DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, in: ...Date(), displayedComponents: .date)

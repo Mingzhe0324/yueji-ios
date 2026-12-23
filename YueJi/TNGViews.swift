@@ -264,7 +264,7 @@ struct NoticeAccountSection: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 if model.ledger.bankAccounts.isEmpty {
-                    NavigationLink { BankAccountsView() } label: {
+                    NavigationLink { BankAccountsPage() } label: {
                         Text(tr("添加账户", "Add account", "Tambah akaun"))
                     }
                 }

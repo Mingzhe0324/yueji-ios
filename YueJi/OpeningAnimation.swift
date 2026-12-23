@@ -406,7 +406,7 @@ private struct OpeningStar: Identifiable {
 }
 
 /// A four-pointed sparkle with softly curved sides.
-private struct OpeningSparkle: Shape {
+struct OpeningSparkle: Shape {
     func path(in rect: CGRect) -> Path {
         let c = CGPoint(x: rect.midX, y: rect.midY)
         let r = min(rect.width, rect.height) / 2

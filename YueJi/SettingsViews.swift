@@ -46,12 +46,12 @@ struct SettingsView: View {
                 Section {
                     AccountSettingsCard()
                     NavigationLink { AccountSecurityView() } label: {
-                        Label(tr("账号安全", "Account security", "Keselamatan akaun"), systemImage: "lock.shield")
+                        SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
                     }.accessibilityIdentifier("settings.accountSecurity")
                 }
                 Section {
                     NavigationLink { AIFeaturesSettingsView() } label: {
-                        Label(tr("AI 功能", "AI features", "Ciri AI"), systemImage: "sparkles")
+                        SettingsLinkLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf)
                     }
                 }
 
@@ -83,14 +83,14 @@ struct SettingsView: View {
                         SimpleSettingsRow(title: tr("关于月记", "About YueJi", "Tentang YueJi"), subtitle: installedVersionLabel, symbol: "info.circle.fill", color: IslandPalette.pebble)
                     }
                     Button { showingUsageGuide = true } label: {
-                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint)
+                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint).rowInk()
                     }
                 } header: { Text(tr("备份与帮助", "Backups & help", "Sandaran & bantuan")) }
             }.yuejiDashboardSurface().navigationTitle(tr("设置", "Settings", "Tetapan")).navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     if let onClose {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { onClose() }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
                         }
                     }
                 }
@@ -157,8 +157,7 @@ struct SettingsView: View {
         Form {
                 BackupRecoverySection { loadBackups() }
                 AutoBackupSection()
-                Section(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat")) {
-                    Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang.")).font(.footnote)
+                Section {
                     NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
                     Button(tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap")) { exportBackup() }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
@@ -171,6 +170,10 @@ struct SettingsView: View {
                         Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
                     } }
                     }
+                } header: {
+                    Text(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat"))
+                } footer: {
+                    Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }
 
         }.yuejiListSurface().disabled(backupBusy)
@@ -180,8 +183,11 @@ struct SettingsView: View {
     }
     private var aboutPage: some View {
         List {
-            Text(installedVersionLabel)
-            Text(tr("如果通过 AltStore 安装，请按时刷新月记，以免无法打开或中断自动记账。", "If installed with AltStore, refresh YueJi on time to keep the app and automatic recording available.", "Jika dipasang melalui AltStore, segarkan YueJi tepat pada masanya supaya aplikasi dan rekod automatik terus tersedia."))
+            Section {
+                Text(installedVersionLabel)
+            } footer: {
+                Text(tr("如果通过 AltStore 安装，请按时刷新月记，以免无法打开或中断自动记账。", "If installed with AltStore, refresh YueJi on time to keep the app and automatic recording available.", "Jika dipasang melalui AltStore, segarkan YueJi tepat pada masanya supaya aplikasi dan rekod automatik terus tersedia."))
+            }
             Section {
                 let group: String? = SharedStore.connectedGroup
                 LabeledContent(tr("小组件", "Widget", "Widget"), value: group == nil ? tr("未连接", "Not connected", "Tidak bersambung") : tr("已连接", "Connected", "Bersambung"))
@@ -268,6 +274,19 @@ struct SimpleSettingsRow: View {
     }
 }
 
+/// A Settings row with one line of text, its icon as wide as the two-line rows' so all titles line up.
+struct SettingsLinkLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    var body: some View {
+        HStack(spacing: 14) {
+            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true).accessibilityHidden(true)
+            Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+        }.padding(.vertical, 4)
+    }
+}
+
 struct AutomationSetupView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -278,7 +297,7 @@ struct AutomationSetupView: View {
                 NavigationLink { LedgerReviewQueue() } label: {
                     LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
                 }
-                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsView() }
+                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
             }
             IncomeAutoAllocationSection()
             Section {

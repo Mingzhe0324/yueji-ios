@@ -197,8 +197,8 @@ struct AppLanguageSettings: View {
                     HStack {
                         Text(tr("跟随系统", "System default", "Ikut sistem"))
                         Spacer()
-                        if language == "system" { Image(systemName: "checkmark") }
-                    }
+                        if language == "system" { Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent) }
+                    }.rowInk()
                 }
                 ForEach(AppLanguage.options.filter(\.bundled)) { option in
                     languageRow(option)
@@ -240,9 +240,9 @@ struct AppLanguageSettings: View {
                     }
                 }
                 Spacer()
-                if language == option.id { Image(systemName: "checkmark") }
-                else if !option.bundled { Image(systemName: "chevron.right").font(.caption) }
-            }
+                if language == option.id { Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent) }
+                else if !option.bundled { RowChevron() }
+            }.rowInk()
         }
         .accessibilityIdentifier("language." + option.id)
     }
@@ -361,11 +361,14 @@ func sourceLabel(_ key: String) -> String {
     default: return key
     }
 }
-func dateLabel(_ date: Date, time: Bool = false) -> String {
+/// "Wed, 23 Dec", with the year only when it isn't this one, so a date shares a row's line with what it belongs to.
+func dateLabel(_ date: Date, time: Bool = false, now: Date = Date()) -> String {
+    let calendar = Calendar.app
     // Foundation reuses the formatter behind a value-based FormatStyle.
-    date.formatted(Date.FormatStyle(date: .abbreviated, time: time ? .shortened : .omitted)
-        .weekday(.wide)
-        .locale(Locale(identifier: AppLanguage.localeID)))
+    var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
+    if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
+    if time { style = style.hour().minute() }
+    return date.formatted(style.locale(Locale(identifier: AppLanguage.localeID)))
 }
 extension Date {
     /// Like `formatted(date:time:)`, in the app's language rather than the phone's.

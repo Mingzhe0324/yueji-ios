@@ -15,6 +15,7 @@ struct FriendsView: View {
     @State private var splitEntry: Expense?
     @State private var reminder: FriendReminder?
     @Namespace private var friendTransition
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 44
     @AppStorage(FriendTools.dismissedSplitsKey) private var dismissedSplits = ""
     private var balances: [FriendBalance] { model.friends }
     /// Cached per ledger change, language and day; the preview ledger never shares the real one's figures.
@@ -67,9 +68,10 @@ struct FriendsView: View {
                                 }.accessibilityHidden(true)
                             }
                         }
-                        AnimatedMoney(cents: balances.reduce(0) { $0 + $1.owed })
-                            .font(.largeTitle.bold()).foregroundStyle(.primary)
-                            .minimumScaleFactor(0.6).lineLimit(1)
+                        let owed: Int = balances.reduce(0) { $0 + $1.owed }
+                        HeroAmount(cents: owed, size: totalSize)
+                            .minimumScaleFactor(0.5).lineLimit(1)
+                            .accessibilityLabel(money(owed))
                         let payable = balances.reduce(0) { $0 + $1.payable }
                         if payable > 0 {
                             Text(tr("我欠对方：", "I owe friends: ", "Saya berhutang kepada rakan: ") + money(payable))
@@ -78,14 +80,13 @@ struct FriendsView: View {
                         Text(tr("全部月份 · 点朋友查看明细和记录还款", "All months · tap a friend to settle up", "Semua bulan · ketik rakan untuk bayar balik"))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 4, trailing: 20))
-                }
-                Section {
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .pageRow(top: 12, bottom: 12)
+                    // Right above the list it filters; the section's round corners need the room below.
                     Picker(tr("显示", "Show", "Papar"), selection: $settled) {
                         Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
                         Text(tr("已结清", "Settled", "Selesai")).tag(true)
-                    }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
                 }
                 Section {
                     if visible.isEmpty {
@@ -117,8 +118,6 @@ struct FriendsView: View {
                                 }
                             }
                     }
-                } header: {
-                    DashboardSectionHeader(title: settled ? tr("已结清", "Settled", "Selesai") : tr("朋友", "Friends", "Rakan"))
                 } footer: {
                     if !settled && balances.contains(where: { $0.owed > $0.payable }) {
                         Text(tr("向左滑动朋友可以发送还款提醒。", "Swipe left on a friend to send a reminder.", "Leret ke kiri pada rakan untuk hantar peringatan."))
@@ -161,7 +160,7 @@ struct FriendsView: View {
                 }
             }.yuejiDashboardSurface()
                 .animation(reduceMotion ? nil : YueJiMotion.rows, value: settled)
-                .navigationTitle(tr("分账与往来", "Shared expenses", "Belanja dikongsi")).navigationBarTitleDisplayMode(.large)
+                .navigationTitle(tr("分账", "Friends", "Rakan")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
@@ -216,7 +215,7 @@ struct FriendBalanceRow: View {
                 }
                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
                 if let overdueDays {
-                    Label(tr("已等 \(overdueDays) 天", LocalizedPhrase("Waiting \(overdueDays) days"), "Menunggu \(overdueDays) hari"), systemImage: "clock.badge.exclamationmark")
+                    Label(tr("已等 \(overdueDays) 天", LocalizedPhrase("Waiting \(overdueDays) days"), "Menunggu \(overdueDays) hari"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         .font(.caption.weight(.semibold)).foregroundStyle(.orange)
                         .padding(.horizontal, 8).padding(.vertical, 3)
                         .background(Capsule().fill(Color.orange.opacity(0.14)))
@@ -243,7 +242,7 @@ struct SplitSuggestionRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
                 Text(entry.displayName).font(.headline).lineLimit(1)
-                Text(dateLabel(entry.date) + " · " + money(entry.cents)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                Text(recordDay(entry.date) + " · " + money(entry.cents)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 8)
             Button(action: split) { Text(tr("分账", "Split", "Bahagi")) }
@@ -282,7 +281,7 @@ struct FriendActivityRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.subheadline.weight(.semibold)).lineLimit(1)
                 Text(event.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Text(dateLabel(event.date)).font(.caption2).foregroundStyle(.secondary)
+                Text(recordDay(event.date)).font(.caption2).foregroundStyle(.secondary)
             }
             Spacer(minLength: 8)
             Text(money(event.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
@@ -333,8 +332,7 @@ struct PaymentQRView: View {
                         } description: {
                             Text(tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik."))
                         } actions: {
-                            Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }
-                                .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(IslandPalette.lagoon)
+                            Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.yuejiActionButton()
                         }
                     }
                     if let amount, amount > 0 {
@@ -347,13 +345,14 @@ struct PaymentQRView: View {
                 .frame(maxWidth: .infinity)
                 .padding()
             }
+            .yuejiPageSurface()
             .navigationTitle(tr("扫码还款", "Scan to pay me", "Imbas untuk bayar")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button(tr("编辑", "Edit", "Sunting")) { editing = true }
+                    Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() }
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("完成", "Done", "Selesai")) { dismiss() }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button(tr("编辑", "Edit", "Sunting"), systemImage: "pencil") { editing = true }
                 }
             }
             .sheet(isPresented: $editing, onDismiss: { qr = PaymentDetails.qrImage() }) { PaymentDetailsView() }
@@ -403,7 +402,7 @@ struct PaymentDetailsView: View {
                 }
             }
             .navigationTitle(tr("我的收款资料", "My payment details", "Butiran bayaran saya")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
             .onChange(of: payTo) { _, value in
                 if value.count > 300 { payTo = String(value.prefix(300)) }
             }

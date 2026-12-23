@@ -838,6 +838,38 @@ private struct MoonWelcomeArtwork: View {
     }
 }
 
+/// "Good evening", by the hour.
+private func dayGreeting(at date: Date) -> String {
+    switch Calendar.app.component(.hour, from: date) {
+    case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
+    case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")
+    default: return tr("晚上好", "Good evening", "Selamat malam")
+    }
+}
+
+/// The line under the Overview's title on iOS 26 and later: a greeting by name, then the day. While a festival's card
+/// does the greeting, the day stands alone.
+struct OverviewSubtitle: ViewModifier {
+    let festive: Bool
+    /// The name can change in Settings, so it is read again once Settings closes.
+    let settingsOpen: Bool
+    @ObservedObject private var cloud = CloudAccount.shared
+    @Environment(\.scenePhase) private var scenePhase
+    private var text: String {
+        let now = Date()
+        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        guard !festive else { return day }
+        let accountID: String = cloud.link?.userID.uuidString ?? cloud.email
+        let stored: String = cloud.signedIn ? (UserDefaults.standard.string(forKey: "accountProfile.name." + accountID) ?? "") : ""
+        let name: String = stored.trimmingCharacters(in: .whitespacesAndNewlines)
+        return dayGreeting(at: now) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name) + " · " + day
+    }
+    func body(content: Content) -> some View {
+        let _ = scenePhase
+        content.yuejiSubtitle(text)
+    }
+}
+
 /// Uses the same account-scoped nickname as Settings; refreshes on returning to the app.
 struct OverviewGreeting: View {
     @ObservedObject private var cloud = CloudAccount.shared
@@ -862,14 +894,6 @@ private struct OverviewProfileGreeting: View {
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
 
-    private func greeting(at date: Date) -> String {
-        switch Calendar.app.component(.hour, from: date) {
-        case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
-        case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")
-        default: return tr("晚上好", "Good evening", "Selamat malam")
-        }
-    }
-
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let name = signedIn ? nickname.trimmingCharacters(in: .whitespacesAndNewlines) : ""
@@ -878,7 +902,7 @@ private struct OverviewProfileGreeting: View {
                 FestivalBanner(festival: festival, name: name, date: context.date)
                     .accessibilityIdentifier("overview.greeting")
             } else {
-                Text(greeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
+                Text(dayGreeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
                     .font(.subheadline).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("overview.greeting")
@@ -924,7 +948,7 @@ private struct AccountSettingsSummary: View {
                 Text(signedIn ? email : tr("登录并同步，让账本随你同行", "Sign in and take your ledger with you", "Log masuk dan bawa lejar bersama"))
                     .font(.subheadline).foregroundStyle(.secondary)
                     .lineLimit(2)
-                Label(status, systemImage: attention ? "exclamationmark.icloud" : signedIn ? "icloud" : "person.crop.circle")
+                Label(status, systemImage: attention ? "exclamationmark.icloud" : signedIn ? "icloud" : "person.crop.circle").labelStyle(.tight)
                     .font(.caption).foregroundStyle(attention ? Color.orange : Color.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.vertical, 10)
@@ -1039,10 +1063,10 @@ private struct AccountProfileHeader: View {
                 .navigationTitle(tr("个人资料", "Profile", "Profil"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("取消", "Cancel", "Batal")) { editing = false }
+                        Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { editing = false }
                     }
                     ToolbarItem(placement: .confirmationAction) {
-                        Button(tr("保存", "Save", "Simpan")) {
+                        Button(tr("保存", "Save", "Simpan"), systemImage: "checkmark") {
                             nickname = draft.trimmingCharacters(in: .whitespacesAndNewlines)
                             editing = false
                         }

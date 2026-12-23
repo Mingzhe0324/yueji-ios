@@ -15,7 +15,7 @@ import CryptoKit
 struct AIFeaturesSettingsView: View {
     var body: some View {
         List {
-            Section { AICategorySettings() }
+            Section { AICategorySettings(explains: false) } footer: { AICategorySettings.Explanation() }
             Section {
                 NavigationLink { TNGSetupView() } label: {
                     Label(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank"), systemImage: "building.columns")
@@ -115,7 +115,7 @@ struct AIProviderPicker: View {
         Label(YueJiAI.usesApple(provider)
               ? tr("本机处理", "On device", "Setempat")
               : tr("云端处理", "Cloud", "Awan"),
-              systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud")
+              systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud").labelStyle(.tight)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.quaternary, in: Capsule())
@@ -131,15 +131,28 @@ struct AIProviderPicker: View {
 }
 
 struct AICategorySettings: View {
+    /// What it does, in a card's footer where it has a page of its own; otherwise among the rows.
+    struct Explanation: View {
+        var body: some View {
+            Text(AICategorySettings.uses + "\n\n" + AICategorySettings.order)
+        }
+    }
+    var explains = true
     @AppStorage("aiAutomaticCategories") private var enabled = false
     var body: some View {
         AIProviderPicker()
         Toggle(isOn: $enabled) {
             Label(tr("AI 自动分类", "AI auto-categorization", "Pengkategorian AI"), systemImage: "sparkles")
         }
-        Text(tr("使用所选 AI 根据商户和描述建议分类。具体物品描述优先，手动选择不会被覆盖；无法判断时由你选择。", "The selected AI suggests categories from merchant and description. Specific items take priority; manual choices are never overwritten. Choose manually when uncertain.", "AI pilihan mencadangkan kategori berdasarkan peniaga dan penerangan. Item khusus diutamakan; pilihan manual tidak ditimpa. Pilih sendiri jika tidak pasti."))
-            .font(.footnote).foregroundStyle(.secondary)
-        Text(tr("自动记账优先使用商户记忆与本机规则，仍为“其他”才使用所选 AI。失败保留原账目。", "Automatic entries use merchant memory and local rules first; only Other asks the selected AI. Failures leave entries intact.", "Rekod automatik menggunakan ingatan peniaga dan peraturan setempat dahulu; hanya Lain-lain menggunakan AI pilihan. Kegagalan tidak mengubah rekod."))
-            .font(.footnote).foregroundStyle(.secondary)
+        if explains {
+            Text(Self.uses).font(.footnote).foregroundStyle(.secondary)
+            Text(Self.order).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+    private static var uses: String {
+        tr("使用所选 AI 根据商户和描述建议分类。具体物品描述优先，手动选择不会被覆盖；无法判断时由你选择。", "The selected AI suggests categories from merchant and description. Specific items take priority; manual choices are never overwritten. Choose manually when uncertain.", "AI pilihan mencadangkan kategori berdasarkan peniaga dan penerangan. Item khusus diutamakan; pilihan manual tidak ditimpa. Pilih sendiri jika tidak pasti.")
+    }
+    private static var order: String {
+        tr("自动记账优先使用商户记忆与本机规则，仍为“其他”才使用所选 AI。失败保留原账目。", "Automatic entries use merchant memory and local rules first; only Other asks the selected AI. Failures leave entries intact.", "Rekod automatik menggunakan ingatan peniaga dan peraturan setempat dahulu; hanya Lain-lain menggunakan AI pilihan. Kegagalan tidak mengubah rekod.")
     }
 }
