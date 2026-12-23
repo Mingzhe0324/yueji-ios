@@ -566,6 +566,41 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:EntryTypeMenu",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:EntryAmountRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:CategoryTileGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:CategoryListPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:MerchantSuggestionChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseChargeViews.swift:CommonsMerchantPhotoCard",
       "android": [],
       "behavior": "unreviewed",

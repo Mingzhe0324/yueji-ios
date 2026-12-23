@@ -53,10 +53,12 @@
 		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
 		"D8C00000000000000000001E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerSafety.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000028" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "EntryFormViews.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000026" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "AccountCards.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000022" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LivingSky.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000020" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MonthMoon.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001E"; };
+		"D8C000000000000000000029" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000028"; };
 		"D8C000000000000000000027" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000026"; };
 		"D8C000000000000000000023" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000022"; };
 		"D8C000000000000000000021" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000020"; };
@@ -411,6 +413,7 @@
 				"D8C000000000000000000018",
 				"D8C00000000000000000001A",
 				"D8C00000000000000000001E",
+				"D8C000000000000000000028",
 				"D8C000000000000000000026",
 				"D8C000000000000000000022",
 				"D8C000000000000000000020",
@@ -527,6 +530,7 @@
 				"D8C000000000000000000019",
 				"D8C00000000000000000001B",
 				"D8C00000000000000000001F",
+				"D8C000000000000000000029",
 				"D8C000000000000000000027",
 				"D8C000000000000000000023",
 				"D8C000000000000000000021",

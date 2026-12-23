@@ -942,17 +942,11 @@ struct ReceiptScanView: View {
                 .accessibilityLabel(title)
         }
     }
-    private var captureSection: some View {
+    @ViewBuilder private var captureSection: some View {
         Section {
-            AIProviderPicker(feature: .receipt).disabled(busy)
-            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
-            if useGemini {
-                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat.")).font(.caption).foregroundStyle(.secondary)
-            }
             Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
                 .disabled(!VNDocumentCameraViewController.isSupported || busy)
             PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
-            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja.")).font(.caption).foregroundStyle(.secondary)
             if busy {
                 if let scanningImage {
                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
@@ -964,6 +958,17 @@ struct ReceiptScanView: View {
                 DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
                     Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
                 }
+            }
+        } footer: {
+            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja."))
+        }
+        // How it is read comes after the scan itself.
+        Section {
+            AIProviderPicker(feature: .receipt).disabled(busy)
+            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+        } footer: {
+            if useGemini {
+                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat."))
             }
         }
     }

@@ -469,15 +469,14 @@ struct IncomeEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack {
+                    EntryAmountRow(amount: amount, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad)
-                            .font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(IncomeStyle.tint)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
-                        Picker(tr("币种", "Currency", "Mata wang"), selection: $currency) {
-                            ForEach(Currency.codes, id: \.self) { Text($0).tag($0) }
-                        }.labelsHidden().pickerStyle(.menu).fixedSize()
                     }
-                    if currency != "MYR" {
+                    .pageRow(top: 0, bottom: 12)
+                }
+                if currency != "MYR" {
+                    Section {
                         HStack {
                             Text("1 \(currency) =").foregroundStyle(.secondary)
                             TextField(tr("汇率", "Rate", "Kadar"), text: $rate).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
@@ -487,11 +486,7 @@ struct IncomeEditor: View {
                         if let entry = try? draft() {
                             LabeledContent(tr("折合", "Counts as", "Bersamaan"), value: money(entry.cents))
                         }
-                    }
-                } header: {
-                    Text(tr("金额", "Amount", "Amaun"))
-                } footer: {
-                    if currency != "MYR" {
+                    } footer: {
                         Text(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
                     }
                 }
@@ -499,7 +494,7 @@ struct IncomeEditor: View {
                     TextField(kind == .interest ? tr("银行或利息说明", "Bank or interest description", "Bank atau penerangan faedah") : tr("雇主、客户或说明", "Employer, client or description", "Majikan, pelanggan atau penerangan"), text: $source)
                         .accessibilityIdentifier("income.source")
                     Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
-                        ForEach(IncomeKind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                        ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
                     }
                     BankAccountPicker(selection: $bankAccountID)
                     if kind == .interest {

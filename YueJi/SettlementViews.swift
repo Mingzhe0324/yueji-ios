@@ -253,22 +253,27 @@ enum EntryPurpose: String, CaseIterable {
     static let receiptTypes: Set<String> = ["receipt", "repayment", "income", "allowance", "refund", "reimbursement"]
 }
 
-struct ManualEntryTypeSection: View {
+/// The kind of entry and, in the forms that have one, its amount: the top of the page, outside the cards.
+struct ManualEntryTypeSection<Amount: View>: View {
     @Environment(\.locale) private var uiLocale
     @Binding var selection: String
+    var showsType = true
+    @ViewBuilder let amount: () -> Amount
+    init(selection: Binding<String>, showsType: Bool = true, @ViewBuilder amount: @escaping () -> Amount) {
+        _selection = selection
+        self.showsType = showsType
+        self.amount = amount
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Section {
-            Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
-                Text(EntryPurpose.expense.label).tag("expense")
-                Text(tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")).tag("friendPaid")
-                Text(tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")).tag("receipt")
-                ForEach(EntryPurpose.allCases.filter { $0 != .expense }, id: \.self) { purpose in
-                    Text(purpose.label).tag(purpose.rawValue)
-                }
-            }
+            if showsType { EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 0) }
+            amount().pageRow(top: 0, bottom: 12)
         }
     }
+}
+extension ManualEntryTypeSection where Amount == EmptyView {
+    init(selection: Binding<String>) { self.init(selection: selection, showsType: true) { EmptyView() } }
 }
 
 struct ManualReceiptEntryView: View {
@@ -290,10 +295,14 @@ struct ManualReceiptEntryView: View {
         }
         else {
             Form {
-                ManualEntryTypeSection(selection: $entryType)
+                ManualEntryTypeSection(selection: $entryType) {
+                    EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                            .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                    }
+                }
                 Section {
                     TextField(tr("转账人", "Sender", "Pengirim"), text: $sender)
-                    TextField("MYR", text: $amount).keyboardType(.decimalPad)
                     BankAccountPicker(selection: $accountID)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
@@ -334,7 +343,12 @@ struct LendingEntryView: View {
     private var workKey: String { notice.map { "notice-" + $0.id } ?? original.map { "loan-" + $0.id } ?? "new-loan" }
     var body: some View {
         Form {
-            if showsTypePicker { ManualEntryTypeSection(selection: $entryType) }
+            ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker) {
+                EntryAmountRow(amount: amount, currency: "MYR") {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("loan.amount")
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                }
+            }
             Section {
                 TextField(tr("借款人", "Borrower", "Peminjam"), text: $borrower)
                     .accessibilityIdentifier("loan.borrower")
@@ -343,7 +357,6 @@ struct LendingEntryView: View {
                         ForEach(model.friends) { friend in Button(friend.name) { borrower = friend.name } }
                     }
                 }
-                TextField("MYR", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("loan.amount")
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
                 BankAccountPicker(selection: $accountID)
             } footer: {

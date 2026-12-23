@@ -268,6 +268,10 @@ struct ExpenseEditor: View {
     @State private var draftSeed: Expense?
     @State private var resumedDraft = false
     @State private var draftFinished = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var choosingCategory = false
+    /// Counts the tries to save without an amount: each one shakes the empty amount.
+    @State private var missingAmount = 0
     private var snapshot: ExpenseEditorSnapshot {
         ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
@@ -350,21 +354,22 @@ struct ExpenseEditor: View {
                         }
                     }
                 }
-                if original == nil && initialDraft == nil { ManualEntryTypeSection(selection: $entryType) }
-                paymentSection
+                amountSection
+                categorySection
                 merchantSection
+                suggestedTripSection
                 Section {
+                    if !friendPays {
+                        BankAccountPicker(selection: $bankAccountID).disabled((original?.refunded ?? 0) > 0)
+                    }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
-                }
-                suggestedTripSection
-                if tripID == nil {
-                    Section {
+                    if tripID == nil {
                         Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
                             .accessibilityIdentifier("transaction.excludeBudget")
-                    } footer: {
-                        if excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
                     }
+                } footer: {
+                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
                 }
                 if screenshotImport {
                     Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
@@ -398,8 +403,8 @@ struct ExpenseEditor: View {
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Image(systemName: moreDetails ? "chevron.up" : "chevron.down")
-                        }.padding(.vertical, 4)
+                            Image(systemName: moreDetails ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                        }.padding(.vertical, 4).rowInk()
                     }.accessibilityIdentifier("transaction.moreOptions")
                         .accessibilityValue(moreDetails ? tr("已展开", "Expanded", "Dikembangkan") : tr("已收起", "Collapsed", "Diringkaskan"))
                 }
@@ -459,6 +464,12 @@ struct ExpenseEditor: View {
                 }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil) } }
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
+                        // Saving without reaching for the top of the sheet.
+                        if original == nil, recoverable == nil, let cents = try? total(), cents > 0 {
+                            Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) { beginSave() }
+                                .fontWeight(.semibold).disabled(rateLoading || saving)
+                                .accessibilityIdentifier("transaction.keyboardSave")
+                        }
                         Spacer()
                         Button(tr("完成", "Done", "Selesai")) { finishKeyboard() }
                     }
@@ -469,6 +480,18 @@ struct ExpenseEditor: View {
                     if firstLoad {
                         moreDetails = startWithSplit || friendPays || splitting || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
                     }
+                }
+                .navigationDestination(isPresented: $choosingCategory) {
+                    CategoryListPage(selection: category) { chooseCategory($0) }
+                }
+                // A shop typed in a blank new entry brings its category at once, until one is picked by hand.
+                .onChange(of: name) { _, value in suggestCategory(merchant: value, description: entryDescription) }
+                .onChange(of: entryDescription) { _, value in suggestCategory(merchant: name, description: value) }
+                .task {
+                    // The amount is what a new entry starts with. After the sheet has risen, so both don't move at once.
+                    guard blankEntry, amount.isEmpty, !UIAccessibility.isVoiceOverRunning else { return }
+                    do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                    if recoverable == nil, amount.isEmpty, focusedField == nil { focusedField = .amount }
                 }
                 .onChange(of: snapshot) { _, _ in
                     screenshotAcknowledged.removeAll()
@@ -579,16 +602,78 @@ struct ExpenseEditor: View {
         rateDate = draft.rateDate; rateSource = draft.rateSource; foreignExpanded = currency != "MYR"
         draftSeed = draft.seed; resumedDraft = true; recoverable = nil
     }
-    private var paymentSection: some View {
-        Section(tr("实际付款", "Payment", "Bayaran")) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                Text(currency).font(.headline).foregroundStyle(.secondary)
-                TextField("0.00", text: $amount)
-                    .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
-                    .accessibilityIdentifier("transaction.amount")
-                    .font(.system(.largeTitle, weight: .semibold))
-                    .monospacedDigit().padding(.vertical, 12)
-                    .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
+    /// A new expense started from nothing: not an edit, a draft, a notice or an import.
+    private var blankEntry: Bool {
+        original == nil && initialDraft == nil && pendingNotice == nil && !startsReimbursement && !startWithSplit && !model.isPreview
+    }
+    private var locked: Bool { (original?.refunded ?? 0) > 0 }
+    private var amountSection: some View {
+        Section {
+            if original == nil && initialDraft == nil {
+                EntryTypeMenu(selection: $entryType).pageRow(top: 3, bottom: 0)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
+                    TextField("0.00", text: $amount)
+                        .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
+                        .accessibilityIdentifier("transaction.amount")
+                        .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
+                }
+                .modifier(MissingShake(progress: reduceMotion ? 0 : CGFloat(missingAmount)))
+                .animation(reduceMotion ? nil : .linear(duration: 0.4), value: missingAmount)
+                if currency != "MYR", let converted = try? total() {
+                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                }
+            }
+            .pageRow(top: 0, bottom: 12)
+        }.disabled(locked)
+    }
+    private func chooseCurrency(_ code: String) {
+        currency = code
+        if let q = model.ledger.rates[code] { rate = q.text; rateDate = q.date; rateSource = q.source }
+        else { rate = ""; rateSource = "Manual"; rateDate = Date() }
+        // The rate is among the options below.
+        if code != "MYR" { foreignExpanded = true; moreDetails = true }
+    }
+    private func chooseCategory(_ name: String) {
+        manualCategory = true
+        category = name
+    }
+    private func suggestCategory(merchant: String, description: String) {
+        guard initialized, blankEntry, recoverable == nil, !resumedDraft, !manualCategory, !fuel, itemDrafts.isEmpty else { return }
+        let suggested: String = model.ledger.purchaseCategory(merchant: merchant, description: description)
+        if model.ledger.categoryNames.contains(suggested), suggested != category { category = suggested }
+    }
+    private var knownShops: [KnownMerchant] {
+        let ledger: Ledger = model.ledger
+        return DerivedCache.shared.value("entry.shops" + (model.isPreview ? "|preview" : ""), revision: model.ledgerRevision) { MerchantSuggestions.known(ledger) }
+    }
+    private func useShop(_ shop: KnownMerchant) {
+        name = shop.name
+        if itemDrafts.isEmpty, model.ledger.categoryNames.contains(shop.category) { chooseCategory(shop.category) }
+        FeedbackHaptics.selection()
+        finishKeyboard()
+    }
+    private var categoryTiles: [String] {
+        let ledger: Ledger = model.ledger
+        let uses: [String: Int] = DerivedCache.shared.value("entry.categoryUses" + (model.isPreview ? "|preview" : ""), revision: model.ledgerRevision) { CategoryTiles.uses(ledger.expenses) }
+        return CategoryTiles.shown(ledger.categoryNames, uses: uses, selected: category)
+    }
+    private var categorySection: some View {
+        Section {
+            if typeSize.isAccessibilitySize {
+                Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { chooseCategory($0) })) {
+                    ForEach(model.ledger.categoryNames, id: \.self) { item in
+                        model.ledger.categoryChoice(item).tag(item)
+                    }
+                }.pickerStyle(.navigationLink).disabled(!itemDrafts.isEmpty)
+                    .accessibilityIdentifier("transaction.category")
+            } else {
+                CategoryTileGrid(names: categoryTiles, selection: category, pick: { chooseCategory($0) }, showAll: {
+                    finishKeyboard(); choosingCategory = true
+                })
+                .padding(.vertical, 8)
+                .disabled(!itemDrafts.isEmpty).opacity(itemDrafts.isEmpty ? 1 : 0.45)
             }
             if showsUsual {
                 let usual: [UsualPayment] = usualPayments
@@ -597,12 +682,11 @@ struct ExpenseEditor: View {
                         .transition(.opacity)
                 }
             }
-            if !friendPays { BankAccountPicker(selection: $bankAccountID) }
-            if currency != "MYR", let converted = try? total() {
-                LabeledContent(tr("折合 MYR", "Equivalent in MYR", "Nilai dalam MYR"), value: money(converted))
-                    .font(.subheadline)
+        } footer: {
+            if !itemDrafts.isEmpty {
+                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
             }
-        }.disabled((original?.refunded ?? 0) > 0)
+        }.disabled(locked)
     }
     /// Usual payments are offered only for a blank new expense in ringgit.
     private var showsUsual: Bool {
@@ -674,49 +758,53 @@ struct ExpenseEditor: View {
             .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
     }
     private var merchantSection: some View {
-        Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("商户 · 选填", "Merchant · optional", "Peniaga · pilihan")).font(.caption).foregroundStyle(.secondary)
+        Section {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 12) {
+                if !typeSize.isAccessibilitySize { Image(systemName: "storefront").foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true) }
                 TextField(tr("商户（选填）", "Merchant (optional)", "Peniaga (pilihan)"), text: $name)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("transaction.merchant")
                     .focused($focusedField, equals: .merchant).submitLabel(.done)
                     .onSubmit { finishKeyboard() }
+                }
+                if focusedField == .merchant {
+                    let shops: [KnownMerchant] = MerchantSuggestions.matching(name, in: knownShops)
+                    if !shops.isEmpty { MerchantSuggestionChips(shops: shops) { useShop($0) } }
+                }
             }.padding(.vertical, 4)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(tr("账目名称／描述 · 选填", "Name / description · optional", "Nama / penerangan · pilihan")).font(.caption).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 8) {
+                // By their tops: a field that grows line by line reports no usable baseline.
+                HStack(alignment: .top, spacing: 12) {
+                if !typeSize.isAccessibilitySize { Image(systemName: "text.alignleft").foregroundStyle(.secondary).frame(width: 24).padding(.top, 3).accessibilityHidden(true) }
                 TextField(tr("账目名称／描述（选填）", "Name / description (optional)", "Nama / penerangan (pilihan)"), text: $entryDescription, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($focusedField, equals: .entryDescription)
                     .accessibilityIdentifier("transaction.description")
-            }.padding(.vertical, 4)
-            // Keep this navigation row mounted when the first item is inserted.
-            // Removing it in the same Form update can invalidate native navigation.
+                }
+            // Inside the description's row, so it takes no room of its own until it has something to say.
             if itemDrafts.isEmpty && (original == nil || moreDetails) {
                 AIClassificationRow(text: entryDescription, merchant: name, rememberedCategory: model.ledger.merchantCategories[friendKey(name)], categories: model.ledger.categoryNames, category: $category, manuallySelected: manualCategory || fuel || saving || draftFinished || resumedDraft || recoverable != nil || (original != nil && name == original?.merchant && entryDescription == (original?.entryDescription ?? "")) || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
             }
-            Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { manualCategory = true; category = $0 })) {
-                ForEach(model.ledger.categoryNames, id: \.self) { item in
-                    model.ledger.categoryChoice(item).tag(item)
-                }
-            }.pickerStyle(.navigationLink).disabled(!itemDrafts.isEmpty)
-                .accessibilityIdentifier("transaction.category")
-            Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $rememberCategory)
-                .disabled(!itemDrafts.isEmpty || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            if !itemDrafts.isEmpty { Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
-                .font(.footnote).foregroundStyle(.secondary)
+            }.padding(.vertical, 4)
+            if offersToRemember {
+                let shop: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+                let label: String = categoryLabel(category)
+                Toggle(tr("下次「\(shop)」也用「\(label)」", LocalizedPhrase("Use \(label) for \(shop) next time"), "Guna \(label) untuk \(shop) lain kali"), isOn: $rememberCategory)
+                    .accessibilityIdentifier("transaction.rememberCategory")
             }
-        }.disabled((original?.refunded ?? 0) > 0)
+        }.disabled(locked)
+    }
+    /// Only when it would change something: a shop is named, and this isn't already the category kept for it.
+    private var offersToRemember: Bool {
+        let key: String = friendKey(name)
+        return itemDrafts.isEmpty && !key.isEmpty && model.ledger.merchantCategories[key] != category
     }
     private var currencySection: some View {
         Section {
             AICategorySettings()
             DisclosureGroup(isExpanded: $foreignExpanded.animation(reduceMotion ? nil : YueJiMotion.standard)) {
-                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { code in
-                    currency = code
-                    if let q = model.ledger.rates[code] { rate = q.text; rateDate = q.date; rateSource = q.source }
-                    else { rate = ""; rateSource = "Manual"; rateDate = Date() }
-                })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
+                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
                 if currency != "MYR" {
                     if rateLoading { ProgressView() }
                     if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(.secondary) }
@@ -848,6 +936,14 @@ struct ExpenseEditor: View {
     }
     private func beginSave() {
         guard !saving else { return }
+        if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            // Shown where it is missing rather than in an alert.
+            missingAmount += 1
+            FeedbackHaptics.error()
+            UIAccessibility.post(notification: .announcement, argument: tr("请填写金额", "Enter the amount", "Masukkan amaun"))
+            focusedField = .amount
+            return
+        }
         finishKeyboard()
         saving = true
         Task { @MainActor in

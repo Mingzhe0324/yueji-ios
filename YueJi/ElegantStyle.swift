@@ -210,9 +210,14 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
             .font(.body.weight(.semibold))
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .foregroundStyle(enabled ? Color.white : Color.secondary)
-            .background(enabled ? Color.accentColor : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+            // The same soft wash as the app's other buttons, as wide as its row.
+            .foregroundStyle(enabled ? IslandTheme.accent : Color.secondary)
+            .background {
+                Capsule().fill(IslandTheme.card)
+                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : Color.secondary).opacity(enabled ? 0.13 : 0.06)))
+                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : Color.secondary).opacity(0.3), lineWidth: 1))
+            }
+            .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.9 : 1)
             .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)

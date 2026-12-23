@@ -122,6 +122,13 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
   left, as on a bank statement. Correct balance changes the opening balance only.
+- Entry forms (`EntryFormViews.swift`): the kind of entry is a capsule (`EntryTypeMenu`) and the amount
+  is typed on the page itself at 52 pt (`EntryAmountRow`); its unit opens the currencies. A
+  blank new expense starts with the keyboard on the amount, its category is one tap on a
+  tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
+  Shops paid before are offered while typing and bring their category. Saving without an
+  amount shakes the amount instead of showing an alert.
+- Entry details: the amount in ink on the page; fields left empty are not listed.
 - Navigation rows: `SimpleSettingsRow` and `IslandRowLabel` with Settings-style solid
   rounded-square icons; categories and transactions use tinted rounded-square tiles
   (`IslandIconTile`); people use monogram avatars.
