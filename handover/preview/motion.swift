@@ -40,6 +40,9 @@ final class MotionWalk: XCTestCase {
         app.launch()
         _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
         sleep(2)
+        // The system's "Would Like to Send You Notifications" covers the page and swallows the first tap.
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
         tap(app.buttons["Previous month"].firstMatch, "previousMonth")
         tap(app.buttons["overview.moon"].firstMatch, "backToThisMonth")
         tap(app.buttons["Hide amounts"].firstMatch, "hide")

@@ -53,7 +53,7 @@ class defaults to TransactionFormTests -> forms.txt), `walk` (the app's walkthro
 `motion` (taps through the app with animations on -> m_*.jpg), `bash preview/publish.sh` (publish what there is so far; more follows).
 Arguments for `still`: `-previewTab N` (0 Overview, 1 Ledger, 6 Tools, 5 Accounts, 3 Friends), `-previewScreen NAME`
 (editor, category, year, savings, health, detail, settings, opening, moons; add more in `preview/driver.swift`),
-`-previewScroll POINTS`, `-festivalThemes NO` (always, unless the festival look is what you check), `-appLanguage ms|zh-Hans`.
+`-previewScreen account -previewAccount ID` (tour-maybank, tour-tng, more-cimb, more-cash, more-wise, more-koop), `-hideOverviewAmounts YES`, `-previewScroll POINTS`, `-festivalThemes NO` (always, unless the festival look is what you check), `-appLanguage ms|zh-Hans`.
 The lane patches a few lines of the app for its own use (see push_preview.py); if you edit one of those lines, fix the patch.
 
 **The full build** (`.github/workflows/build-ios.yml`, 43-64 minutes) runs on every push to `ios-money-parking`: unit tests, UI tests,

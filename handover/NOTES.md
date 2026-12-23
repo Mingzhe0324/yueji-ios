@@ -60,3 +60,27 @@ Still to fix (seen in the pictures):
 - 16:08 lane build f456ccd: 18 motion sheets made (every tap found its target). Not looked at yet.
 - 16:20 Accounts redesign (PLAN part A) written into the app: `YueJi/AccountCards.swift` (in the project), new `BankAccountsPage`, account page, balance correction, account form footers,
   `eachBankMovement` / `correctBankBalance` in IncomeBudget.swift. Syntax is clean; **not compiled yet**, unit tests for it not written yet.
+- 16:14 Unit tests for the accounts added to `YueJiTests/DesignTests.swift` (balances, history, day by day, correction, chart range, card contrast, bank colours). `BankHistory.Day` renamed `DayBalance`.
+- 16:15 **Accounts build started in the LAPTOP's lane**: commit 3e78e66 on branch `design-preview`, plan = `handover/preview/plan_accounts.sh` (18 pictures, then `units`). Its pictures arrive on branch
+  `design-preview-shots` as soon as its head is no longer d8aac5f (about 16:28, unit tests a few minutes later). Read them with:
+      git fetch origin design-preview-shots && rm -rf /tmp/acc && mkdir /tmp/acc && git archive FETCH_HEAD shots | tar -x -C /tmp/acc && cat /tmp/acc/shots/status.txt /tmp/acc/shots/errors.txt
+  **First job for whoever works next:** read them, fix compile errors if any, look at every picture, read units.txt.
+- 16:18 **The cloud can save**: a real push of code and of a file under .github/workflows/ to `claude/cloud-check` was accepted. A push to `ios-money-parking` from the cloud is not tested; if refused use `claude/design-ready`
+  (the full build runs there too, and its IPA can be installed). Leave `claude/cloud-check` alone; the laptop deletes it at the end.
+
+## Seen in the motion recordings of f456ccd (all 18 sheets looked at, 16:17)
+Good: tile-to-page zoom, digits rolling between months, hiding amounts, the category ribbon.
+- **M1 Bug, important.** Insights & plans does not follow a month tapped on its own chart: the bar moves, but "Where it went" and "Payment details" stay on the old month until you go back. Cause: the three
+  loading tasks (`summaryQuery` twice, `trendQuery`) hang on the List inside DashboardView's NavigationStack, which is off screen while Insights is on top, so they do not run. Fix: put them on the NavigationStack
+  itself (own ViewModifier or function, the body is already long), and give the page the usual `MonthPicker(month: monthBinding)` on top so it says which month it shows and can be stepped.
+- **M2 Year in review freezes while it opens** (about a second in the simulator), first says "RM 0.00", and a blue dot sits on the next-year arrow.
+  Freeze: `calendar` in YearReviewView is a computed property that builds a new Calendar each time, and `miniMonthLabel` uses it inside a filter over every day, for 12 months (over 4,000 calendars per draw).
+  Fix: build one calendar per draw (or cache it by language + first weekday + time zone), count the spending days per month in one pass, format each day's name once.
+  RM 0.00: keep the figure invisible (same space) until the year is loaded, never a wrong amount. Same check for CategoryPaymentsView (`summary.categoryTotals[category] ?? 0` before loading).
+  Dot: it is `yuejiUpdating`'s small moon (Views.swift:329). Show it only when loading takes longer than about 0.45 s, and at the top centre where nothing is underneath.
+- **M3** Month title: old and new name overlap while they cross-fade ("Nov/December 2026"). Use the text's own `.contentTransition(.numericText())`: only the changed letters roll.
+- **M4** Trend chart: the picked bar's amount is cut ("RM 128....") for two frames: `.fixedSize()` on the annotation text (also in YearMonthsChart).
+- **M5** The first visit to each tab takes about a second in the simulator (unoptimised build on a small shared Mac, so no proof for the phone). Worth measuring with an optimised build before changing anything.
+- **M6** The moon's caption: "9 days left" and the "This month" pill overlap for three frames; let the old one go at once.
+- The recording helper now answers the system's notification question; before, it swallowed the first tap (launch and previousMonth were useless).
+Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N list (PLAN B) -> all checks -> ship 1.84.0 -> round 2.

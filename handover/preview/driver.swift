@@ -39,6 +39,23 @@ enum PreviewExtras {
             Expense(id: "more-" + String(index), merchant: row.0, cents: row.1, date: day(row.2), category: row.3)
         }
     }
+    /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
+    static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        ledger.bankAccounts += [
+            BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
+            BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
+            BankAccount(id: "more-wise", name: "Wise", openingCents: 90_000, openingDate: day(60), institution: "Wise"),
+            BankAccount(id: "more-koop", name: "Koperasi Guru", openingCents: 210_000, openingDate: day(60))]
+        ledger.bankTransfers += [
+            BankTransfer(id: "more-cash1", fromAccountID: "tour-maybank", toAccountID: "more-cash", cents: 20_000, date: day(27)),
+            BankTransfer(id: "more-cash2", fromAccountID: "tour-maybank", toAccountID: "more-cash", cents: 15_000, date: day(7)),
+            BankTransfer(id: "more-save", fromAccountID: "tour-maybank", toAccountID: "more-cimb", cents: 60_000, date: day(18))]
+        ledger.incomes += [
+            IncomeEntry(bankAccountID: "tour-maybank", id: "more-pay", source: "Acme Sdn Bhd", cents: 480_000, date: day(51)),
+            IncomeEntry(bankAccountID: "more-cimb", id: "more-interest", source: "CIMB Bank", cents: 2_140, date: day(22), kind: .interest)]
+        let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
+        for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
+    }
 }
 struct PreviewDriverRoot<Content: View>: View {
     @StateObject private var model = LedgerModel.starting()
@@ -83,6 +100,7 @@ struct PreviewScreens: View {
         case "settings": SettingsView(onClose: {})
         case "opening": OpeningAnimationView(sound: false, ready: true) {}
         case "moons": PreviewMoons()
+        case "account": NavigationStack { BankAccountDetail(accountID: UserDefaults.standard.string(forKey: "previewAccount") ?? "tour-maybank") }
         default: Text(name)
         }
     }

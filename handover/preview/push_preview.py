@@ -44,6 +44,7 @@ patch('YueJi/VisualDetails.swift', [('visible && scenePhase == .active && playfu
 patch('YueJi/GuideViews.swift', [
     ('func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }',
      'func day(_ back: Int) -> Date { calendar.date(byAdding: .minute, value: PreviewExtras.minutes(back), to: calendar.date(byAdding: .day, value: -back, to: today) ?? today) ?? today }'),
+    ('category: "lifestyle", cents: 8990, date: day(18), title: "Shopee", expenseID: "tour-e6")]\n        return ledger', 'category: "lifestyle", cents: 8990, date: day(18), title: "Shopee", expenseID: "tour-e6")]\n        PreviewExtras.accounts(&ledger, day)\n        return ledger'),
     ('        var ledger = Ledger(expenses: expenses)\n        ledger.budgets[monthKey(today)] = 150_000', '        expenses += PreviewExtras.expenses(day)\n        var ledger = Ledger(expenses: expenses)\n        ledger.budgets[monthKey(today)] = 150_000')])
 # The sample always shows this month; the motion walk needs the month to change.
 patch('YueJi/DashboardViews.swift', [('private var month: Date { model.isPreview ? Date() : ShownMonth', 'private var month: Date { ShownMonth')])
