@@ -80,7 +80,7 @@ extension Ledger {
         return total
     }
 
-    func moneyHealth(now: Date = Date(), calendar: Calendar = .current) -> MoneyHealth {
+    func moneyHealth(now: Date = Date(), calendar: Calendar = .app) -> MoneyHealth {
         let thisMonth: Date = calendar.dateInterval(of: .month, for: now)?.start ?? now
         var spentTotal = 0
         var activeMonths = 0
@@ -292,7 +292,7 @@ enum FuelSubsidy {
     static let otherFuels = ["ron97", "ron 97", "v power", "vpower", "primax 97", "blaze 100", "diesel"]
 
     /// The person's chosen quota. The standard quota was cut to 200 litres from April to August 2026.
-    static func quota(for month: Date, setting: Double, calendar: Calendar = .current) -> Double {
+    static func quota(for month: Date, setting: Double, calendar: Calendar = .app) -> Double {
         guard setting == standardQuota else { return setting }
         let parts = calendar.dateComponents([.year, .month], from: month)
         if parts.year == 2026, let value = parts.month, (4...8).contains(value) { return 200 }
@@ -325,7 +325,7 @@ enum FuelSubsidy {
 
     /// Payments in date order: litres at the subsidised price until the quota is reached, then at the market price.
     static func month(_ ledger: Ledger, month: Date, now: Date = Date(), quota setting: Double? = nil, subsidisedPrice: Double? = nil,
-                      marketPrice: Double?? = nil, calendar: Calendar = .current) -> FuelQuotaMonth {
+                      marketPrice: Double?? = nil, calendar: Calendar = .app) -> FuelQuotaMonth {
         let start: Date = calendar.dateInterval(of: .month, for: month)?.start ?? month
         let end: Date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
         let quota: Double = Self.quota(for: start, setting: setting ?? Self.setting, calendar: calendar)
@@ -519,7 +519,7 @@ struct FuelSubsidyView: View {
     @State private var month = Date()
     @State private var subsidisedPrice = FuelSubsidy.subsidisedPrice
     @State private var marketPrice = FuelSubsidy.marketPrice
-    private var isCurrentMonth: Bool { Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) }
+    private var isCurrentMonth: Bool { Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) }
     var body: some View {
         let _ = uiLocale.identifier
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
@@ -581,7 +581,7 @@ struct FuelSubsidyView: View {
         .onChange(of: alerts) { _, on in if on { Task { await FuelSubsidyNotifier.shared.check() } } }
     }
     private func shift(_ months: Int) {
-        month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+        month = Calendar.app.date(byAdding: .month, value: months, to: month) ?? month
     }
     private func statusLine(_ summary: FuelQuotaMonth) -> String {
         if summary.share >= 1 {

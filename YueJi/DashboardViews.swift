@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-private enum OverviewRoute: Hashable { case receipt, automation, savings, travel, comparison(Date), year(Date) }
+enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, comparison(Date), year(Date) }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -125,7 +125,7 @@ struct DashboardView: View {
     /// The trend shows the latest six months while the selected month is among them, so
     /// tapping a bar keeps the bars in place; older months show the six ending there.
     private var trendEnd: Date {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let now = Date()
         guard let selected = calendar.dateInterval(of: .month, for: month)?.start,
               let current = calendar.dateInterval(of: .month, for: now)?.start,
@@ -148,6 +148,7 @@ struct DashboardView: View {
         case .automation: AutomationSetupView()
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
+        case .protection: LedgerProtectionView()
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
         }
@@ -190,6 +191,7 @@ struct DashboardView: View {
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 10, leading: 8, bottom: 6, trailing: 8))
                 }
+                LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
                 // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
@@ -405,7 +407,7 @@ struct DashboardView: View {
                 .font(.footnote).foregroundStyle(.secondary)
             Text(tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja"))
                 .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-            if Calendar.current.isDate(month, equalTo: Date(), toGranularity: .month) {
+            if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
                 TodaySpendingRow(day: today).padding(.top, 12)
             }
         }
@@ -535,7 +537,7 @@ struct DashboardView: View {
     }
     /// The trip under way today, else the next one to start, else the one that ended last.
     private var featuredTrip: TravelBook? {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let today = calendar.startOfDay(for: Date())
         let trips = model.ledger.trips
         if let current = trips.first(where: { calendar.startOfDay(for: $0.start) <= today && today <= calendar.startOfDay(for: $0.end) }) {
@@ -770,7 +772,7 @@ private struct SpendingCategoryBreakdown: View {
     }
     /// The month's dates, as the kit's card shows its period: the current month runs to today.
     private var monthRange: String {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         guard let interval = calendar.dateInterval(of: .month, for: month) else { return "" }
         let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.start
         let end = min(last, max(interval.start, Date()))

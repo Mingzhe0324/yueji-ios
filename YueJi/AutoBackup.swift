@@ -40,6 +40,8 @@ enum AutoBackupKeys {
     /// SHA-256 of the ledger file the newest copy was made from.
     static let lastHash = "autoBackupLastHash"
     static let lastError = "autoBackupLastError"
+    /// When the backup began to fail; absent while it works.
+    static let failingSince = "autoBackupFailingSince"
     static let defaultKeep = 14
     static let keepChoices = [7, 14, 30]
 }
@@ -70,11 +72,16 @@ enum AutoBackupFiles {
         return name
     }
     /// The folder entries holding automatic copies older than the newest `keep`. Nothing
-    /// else in the folder is ever included.
-    static func expired(_ entries: [String], keep: Int) -> [String] {
+    /// else in the folder is ever included. Copies dated in the future, made while the clock was
+    /// wrong, are counted on their own: otherwise every correct copy would look older and go.
+    static func expired(_ entries: [String], keep: Int, now: Date = Date()) -> [String] {
         let copies = entries.compactMap { entry in backupName(of: entry).map { (entry: entry, name: $0) } }
             .sorted { $0.name > $1.name }
-        return copies.dropFirst(max(1, keep)).map { $0.entry }
+        let limit: String = name(for: now.addingTimeInterval(LedgerSnapshots.clockTolerance))
+        let current = copies.filter { $0.name <= limit }
+        let ahead = copies.filter { $0.name > limit }
+        let count: Int = max(1, keep)
+        return current.dropFirst(count).map { $0.entry } + ahead.dropFirst(count).map { $0.entry }
     }
 }
 
@@ -172,7 +179,7 @@ actor AutoBackupWriter {
             try data.write(to: url, options: .atomic)
         }
         let entries = try FileManager.default.contentsOfDirectory(atPath: folder.path)
-        for entry in AutoBackupFiles.expired(entries, keep: keep) where entry != name {
+        for entry in AutoBackupFiles.expired(entries, keep: keep, now: now) where entry != name {
             // A copy that can't be removed now is tried again next time.
             try? coordinate(writing: folder.appendingPathComponent(entry), options: .forDeleting) { url in
                 try FileManager.default.removeItem(at: url)
@@ -293,11 +300,16 @@ actor AutoBackupWriter {
             defaults.set(file, forKey: AutoBackupKeys.lastFile)
             defaults.set(result.hash, forKey: AutoBackupKeys.lastHash)
             defaults.removeObject(forKey: AutoBackupKeys.lastError)
+            defaults.removeObject(forKey: AutoBackupKeys.failingSince)
         case .unchanged:
             defaults.set(now.timeIntervalSince1970, forKey: AutoBackupKeys.lastChecked)
             defaults.removeObject(forKey: AutoBackupKeys.lastError)
+            defaults.removeObject(forKey: AutoBackupKeys.failingSince)
         case .failed(let message):
             defaults.set(message, forKey: AutoBackupKeys.lastError)
+            // Starts again if the clock has since moved back past it.
+            let since: Double = defaults.double(forKey: AutoBackupKeys.failingSince)
+            if since <= 0 || since > now.timeIntervalSince1970 { defaults.set(now.timeIntervalSince1970, forKey: AutoBackupKeys.failingSince) }
         case .notConfigured, .notDue, .busy:
             break
         }
@@ -331,7 +343,7 @@ actor AutoBackupWriter {
 
     private static func clearStatus() {
         let defaults = UserDefaults.standard
-        for key in [AutoBackupKeys.lastDate, AutoBackupKeys.lastChecked, AutoBackupKeys.lastFile, AutoBackupKeys.lastHash, AutoBackupKeys.lastError] {
+        for key in [AutoBackupKeys.lastDate, AutoBackupKeys.lastChecked, AutoBackupKeys.lastFile, AutoBackupKeys.lastHash, AutoBackupKeys.lastError, AutoBackupKeys.failingSince] {
             defaults.removeObject(forKey: key)
         }
     }

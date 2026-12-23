@@ -122,7 +122,7 @@ private struct SavingsGoalEditor: View {
     @State private var amount = ""
     @State private var monthly = ""
     @State private var hasDeadline = false
-    @State private var deadline = Calendar.current.date(byAdding: .month, value: 6, to: Date()) ?? Date()
+    @State private var deadline = Calendar.app.date(byAdding: .month, value: 6, to: Date()) ?? Date()
     @State private var prompt = ""
     @State private var requesting = false
     @State private var requestTask: Task<Void, Never>?
@@ -136,7 +136,7 @@ private struct SavingsGoalEditor: View {
     private var projected: Date? {
         let months = SavingsPlanMath.months(remaining: remaining, contribution: contribution)
         guard months > 0, months <= 1200 else { return nil }
-        return Calendar.current.date(byAdding: .month, value: months, to: Date())
+        return Calendar.app.date(byAdding: .month, value: months, to: Date())
     }
     var body: some View {
         let _ = uiLocale.identifier
@@ -220,7 +220,7 @@ private struct SavingsGoalEditor: View {
                 if !draft.amount.isEmpty { amount = draft.amount }
                 if !draft.monthly.isEmpty { monthly = draft.monthly }
                 if draft.months > 0 { hasDeadline = true }
-                if draft.months > 0, let date = Calendar.current.date(byAdding: .month, value: draft.months, to: Date()) { deadline = date }
+                if draft.months > 0, let date = Calendar.app.date(byAdding: .month, value: draft.months, to: Date()) { deadline = date }
                 notice = tr("AI 草稿已填入，请核对金额和日期；缺少的资料请补充。", "AI draft filled. Check amounts and dates, and complete missing fields.", "Draf AI diisi. Semak amaun dan tarikh serta lengkapkan maklumat.")
             } catch is CancellationError {
                 notice = tr("已取消生成，可以修改描述后重试。", "Generation cancelled. Edit your description and try again.", "Penjanaan dibatalkan. Ubah penerangan dan cuba lagi.")
@@ -241,7 +241,7 @@ private struct SavingsGoalEditor: View {
         if name.isEmpty { name = draft.name }
         if !draft.amount.isEmpty { amount = draft.amount }
         if !draft.monthly.isEmpty { monthly = draft.monthly }
-        if draft.months > 0, let date = Calendar.current.date(byAdding: .month, value: draft.months, to: Date()) {
+        if draft.months > 0, let date = Calendar.app.date(byAdding: .month, value: draft.months, to: Date()) {
             hasDeadline = true; deadline = date
         }
         notice = tr("本地规则草稿（非 AI）：仅提取明确的 RM/MYR 金额及月数；未识别的栏位保留原值，请逐项核对。", "Local-rule draft (not AI): extracts explicit RM/MYR amounts and durations. Unrecognized fields keep their values; review every field.", "Draf peraturan tempatan (bukan AI): amaun RM/MYR dan tempoh jelas sahaja. Medan lain kekal; semak semuanya.")

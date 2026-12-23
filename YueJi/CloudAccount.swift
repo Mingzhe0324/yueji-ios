@@ -64,7 +64,8 @@ import ImageIO
                link == nil || link!.accepts(userID: credential.session.user.id, server: credential.server) {
                 session = credential.session; signedIn = true; email = credential.session.user.email ?? ""
                 service = SupabaseCloudService(configuration: config, session: credential.session)
-                if let link { dirty = try await synchronizer.needsUpload(comparedTo: link) }
+                // A ledger that won't open is not an account problem: the app still opens, on its recovery screen.
+                if let link { dirty = (try? await synchronizer.needsUpload(comparedTo: link)) ?? true }
             }
         } catch { initializationFailed = true; message = error.localizedDescription }
         loaded = true
@@ -862,7 +863,7 @@ private struct OverviewProfileGreeting: View {
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
 
     private func greeting(at date: Date) -> String {
-        switch Calendar.current.component(.hour, from: date) {
+        switch Calendar.app.component(.hour, from: date) {
         case 5..<12: return tr("早上好", "Good morning", "Selamat pagi")
         case 12..<18: return tr("下午好", "Good afternoon", "Selamat petang")
         default: return tr("晚上好", "Good evening", "Selamat malam")

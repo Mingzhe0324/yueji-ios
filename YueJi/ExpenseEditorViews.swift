@@ -297,7 +297,7 @@ struct ExpenseEditor: View {
         return try? ExpenseCharges.draft(currency: currency, subtotal: chargeSubtotal, sst: sstPercent, service: servicePercent, rounding: chargeRounding)
     }
     private var suggestedTrips: [TravelBook] {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let day = calendar.startOfDay(for: date)
         return model.ledger.trips.filter { trip in
             day >= calendar.startOfDay(for: trip.start) && day <= calendar.startOfDay(for: trip.end)
@@ -893,7 +893,7 @@ struct ExpenseEditor: View {
                 if equal { values = equalShares(total: n, count: people.count, includeMe: includeMe) }
                 else { values = try people.map { p in if p.amount == "0" || p.amount == "0.00" { return 0 }; return try toCents(p.amount) } }
                 entry.shares = zip(people, values).map { p, v in Share(id: p.id, name: p.name.trimmingCharacters(in: .whitespacesAndNewlines), cents: v, repayments: p.repayments) }
-                guard !entry.shares.contains(where: { $0.repayments.contains { $0.date < Calendar.current.startOfDay(for: date) } }) else { throw LedgerError.invalid(tr("付款日期不能晚于还款。", "Payment date cannot be after repayment.", "Tarikh bayaran tidak boleh selepas bayaran balik.")) }
+                guard !entry.shares.contains(where: { $0.repayments.contains { $0.date < Calendar.app.startOfDay(for: date) } }) else { throw LedgerError.invalid(tr("付款日期不能晚于还款。", "Payment date cannot be after repayment.", "Tarikh bayaran tidak boleh selepas bayaran balik.")) }
             } else { entry.shares = [] }
             }
             entry = try entry.replacingItems(savedItems, allowedCategories: model.ledger.categoryNames)
@@ -977,7 +977,7 @@ private struct UsualPaymentChips: View {
         return tr("通常 \(time)", LocalizedPhrase("Usually \(time)"), "Biasanya \(time)")
     }
     private func timeText(_ minute: Int) -> String {
-        let date: Date = Calendar.current.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
+        let date: Date = Calendar.app.date(bySettingHour: minute / 60, minute: minute % 60, second: 0, of: Date()) ?? Date()
         return date.appFormatted(date: .omitted, time: .shortened)
     }
 }

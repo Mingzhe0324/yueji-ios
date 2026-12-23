@@ -1343,10 +1343,10 @@ private struct ParkingVehicleEditor: View {
                     }.disabled(vehicle.brand.isEmpty)
                     Picker(tr("年份（可选）", "Year (optional)", "Tahun (pilihan)"), selection: $vehicle.year) {
                         Text(tr("未选择", "Not selected", "Belum dipilih")).tag("")
-                        if !vehicle.year.isEmpty, !(1950...Calendar.current.component(.year, from: Date())).contains(Int(vehicle.year) ?? 0) {
+                        if !vehicle.year.isEmpty, !(1950...Calendar.app.component(.year, from: Date())).contains(Int(vehicle.year) ?? 0) {
                             Text(vehicle.year).tag(vehicle.year)
                         }
-                        ForEach((1950...Calendar.current.component(.year, from: Date())).reversed(), id: \.self) { year in
+                        ForEach((1950...Calendar.app.component(.year, from: Date())).reversed(), id: \.self) { year in
                             Text(String(year)).tag(String(year))
                         }
                     }

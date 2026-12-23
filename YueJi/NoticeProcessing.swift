@@ -102,7 +102,7 @@ extension Ledger {
         return tngNotices.filter { notice in
             (notice.kind == "incoming" || notice.kind == "transfer" || notice.settlementID != nil || notice.status == "transfer" || notice.status == "creditReturn") &&
             ["income", "repayment", "reimbursement", "settlement", "ownTransfer", "creditReturn"].contains(notice.status) && notice.expenseID == nil &&
-            Calendar.current.isDate(notice.date, equalTo: month, toGranularity: .month) &&
+            Calendar.app.isDate(notice.date, equalTo: month, toGranularity: .month) &&
             (query.isEmpty || ((notice.party ?? "") + " " + (notice.recipient ?? "") + " " + notice.provider + " " + tngSignedAmount(notice)).localizedCaseInsensitiveContains(query))
         }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
     }

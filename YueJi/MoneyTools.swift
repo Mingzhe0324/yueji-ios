@@ -69,7 +69,7 @@ enum CarCosts {
         return result.sorted { (a: CarCost, b: CarCost) -> Bool in a.expense.date > b.expense.date }
     }
     /// The last `count` months, oldest first, this month included.
-    static func months(_ ledger: Ledger, count: Int = 6, now: Date = Date(), calendar: Calendar = .current) -> [CarCostMonth] {
+    static func months(_ ledger: Ledger, count: Int = 6, now: Date = Date(), calendar: Calendar = .app) -> [CarCostMonth] {
         let thisMonth: Date = calendar.dateInterval(of: .month, for: now)?.start ?? now
         var result: [CarCostMonth] = []
         for offset in stride(from: count - 1, through: 0, by: -1) {
@@ -87,7 +87,7 @@ enum CarCosts {
         if let date { UserDefaults.standard.set(date, forKey: key) } else { UserDefaults.standard.removeObject(forKey: key) }
     }
     /// Reminders 30 and 7 days before road tax and insurance are due, at 9:00.
-    static func syncReminders(now: Date = Date(), calendar: Calendar = .current) async {
+    static func syncReminders(now: Date = Date(), calendar: Calendar = .app) async {
         let center = UNUserNotificationCenter.current()
         let pending: [String] = await center.pendingNotificationRequests().map(\.identifier).filter { $0.hasPrefix(reminderPrefix) }
         center.removePendingNotificationRequests(withIdentifiers: pending)
@@ -106,7 +106,7 @@ enum CarCosts {
                 let name = item.name
                 content.body = tr("\(name)将在 \(shown) 到期。", LocalizedPhrase("\(name) is due on \(shown)."), "\(name) tamat pada \(shown).")
                 content.sound = .default
-                let parts = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire)
+                let parts = calendar.triggerComponents(for: fire)
                 try? await center.add(UNNotificationRequest(identifier: reminderPrefix + item.id + "." + String(lead), content: content,
                                                             trigger: UNCalendarNotificationTrigger(dateMatching: parts, repeats: false)))
             }
@@ -217,7 +217,7 @@ enum SpendingChallenges {
         if let data = try? JSONEncoder().encode(value) { UserDefaults.standard.set(data, forKey: settingsKey) }
     }
     /// Weeks start on Monday.
-    static func weekCalendar(_ base: Calendar = .current) -> Calendar {
+    static func weekCalendar(_ base: Calendar = .app) -> Calendar {
         var calendar = base
         calendar.firstWeekday = 2
         return calendar
@@ -238,7 +238,7 @@ enum SpendingChallenges {
         return days
     }
     /// No-spend days in the month of `now`, up to today.
-    static func noSpendDays(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .current) -> [Date] {
+    static func noSpendDays(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .app) -> [Date] {
         let spent = spendingDays(ledger, calendar: calendar)
         guard let start = calendar.dateInterval(of: .month, for: now)?.start else { return [] }
         let today = calendar.startOfDay(for: now)
@@ -252,7 +252,7 @@ enum SpendingChallenges {
         return result
     }
     /// Days in a row without everyday spending, ending today, and the longest run since the first entry (at most a year).
-    static func streak(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .current) -> (current: Int, best: Int) {
+    static func streak(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .app) -> (current: Int, best: Int) {
         let spent = spendingDays(ledger, calendar: calendar)
         let today = calendar.startOfDay(for: now)
         var firstDay = today
@@ -276,7 +276,7 @@ enum SpendingChallenges {
         return (current, best)
     }
     /// The week (Monday to Sunday) that `offset` weeks before the one with `now`.
-    static func week(_ ledger: Ledger, settings: ChallengeSettings, offset: Int = 0, now: Date = Date(), calendar base: Calendar = .current) -> ChallengeWeek {
+    static func week(_ ledger: Ledger, settings: ChallengeSettings, offset: Int = 0, now: Date = Date(), calendar base: Calendar = .app) -> ChallengeWeek {
         let calendar = weekCalendar(base)
         let thisWeek: Date = calendar.dateInterval(of: .weekOfYear, for: now)?.start ?? calendar.startOfDay(for: now)
         let start: Date = calendar.date(byAdding: .weekOfYear, value: -offset, to: thisWeek) ?? thisWeek
@@ -292,7 +292,7 @@ enum SpendingChallenges {
         return ChallengeWeek(start: start, deliveries: deliveries, coffees: coffees, capped: capped)
     }
     /// Of the eight weeks before this one: weeks with no delivery, within the coffee limit and within the cap.
-    static func record(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), calendar: Calendar = .current) -> (delivery: Int, coffee: Int, cap: Int) {
+    static func record(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), calendar: Calendar = .app) -> (delivery: Int, coffee: Int, cap: Int) {
         var delivery = 0
         var coffee = 0
         var cap = 0
@@ -556,7 +556,7 @@ enum FriendTools {
         return result
     }
     /// Whole days since a date, at least 0.
-    static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .current) -> Int {
+    static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .app) -> Int {
         max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
     }
     /// A friendly message listing what a friend owes, to send through WhatsApp or any other app.
@@ -639,7 +639,7 @@ enum FriendTools {
         }
         return Array(sorted.prefix(limit))
     }
-    static func insight(_ ledger: Ledger, friend key: String, now: Date = Date(), calendar: Calendar = .current) -> FriendInsight {
+    static func insight(_ ledger: Ledger, friend key: String, now: Date = Date(), calendar: Calendar = .app) -> FriendInsight {
         let year: Int = calendar.component(.year, from: now)
         var shared = 0
         var youPaid = 0
@@ -670,7 +670,7 @@ enum FriendFollowUp {
     static let prefix = "yueji.friend.followup."
     static func identifier(_ key: String) -> String { prefix + key }
     /// 9:00 in the morning, a few days from now.
-    static func date(after days: Int = 3, now: Date = Date(), calendar: Calendar = .current) -> Date {
+    static func date(after days: Int = 3, now: Date = Date(), calendar: Calendar = .app) -> Date {
         let day: Date = calendar.date(byAdding: .day, value: days, to: calendar.startOfDay(for: now)) ?? now
         return calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) ?? day
     }
@@ -790,7 +790,7 @@ enum UsualPayments {
     }
     /// Up to `limit` payments made at least twice that fit now: near here first, then around this time of day.
     static func make(_ ledger: Ledger, now: Date = Date(), latitude: Double? = nil, longitude: Double? = nil, limit: Int = 3,
-                     calendar: Calendar = .current) -> [UsualPayment] {
+                     calendar: Calendar = .app) -> [UsualPayment] {
         let since: Date = calendar.date(byAdding: .day, value: -lookback, to: now) ?? now
         let recent: Date = calendar.date(byAdding: .day, value: -14, to: now) ?? now
         let current: Int = minuteOfDay(now, calendar: calendar)

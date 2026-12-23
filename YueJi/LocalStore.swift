@@ -140,7 +140,9 @@ final class AutomationInbox {
         }
         let bytes = try JSONEncoder().encode(delivery)
         guard bytes.count <= 100_000 else { throw LedgerError.invalid("自动记账输入过长。") }
-        try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        try StorageSpace.writing(freeing: [{ StorageSpace.clearCaches() }]) {
+            try bytes.write(to: path, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        }
     }
     /// Transactions waiting to be retried, oldest first. A file that can't be read is left where it is and skipped, so
     /// one damaged input never holds up the others; `unreadableCount` says how many there are.
@@ -279,7 +281,7 @@ actor LedgerRefreshWorker {
         NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) { actual in
             result = Result {
                 let size = try actual.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
-                guard size <= 20_000_000 else { throw reviewError("备份不能超过 20 MB。", "Backup must not exceed 20 MB.", "Sandaran tidak boleh melebihi 20 MB.") }
+                guard size <= LocalStore.maximumBackupBytes else { throw LocalStore.backupTooLarge() }
                 return try RestorePreview(data: Data(contentsOf: actual))
             }
         }
@@ -389,18 +391,36 @@ final class LocalStore {
     }
     private var file: URL { folder.appendingPathComponent("ledger.json") }
     private var backupFolder: URL { folder.appendingPathComponent("Backups", isDirectory: true) }
-    static func encode(_ ledger: Ledger) throws -> Data { let encoder = JSONEncoder(); encoder.outputFormatting = [.prettyPrinted, .sortedKeys]; encoder.dateEncodingStrategy = .iso8601; return try encoder.encode(ledger) }
+    /// The largest ledger that is saved. Without indentation it holds about a third more entries than it used to.
+    static let maximumLedgerBytes = 20_000_000
+    /// A backup also carries settings and a payment QR, so a ledger that can be saved always has backups that open.
+    static let maximumBackupBytes = 26_000_000
+    static func encode(_ ledger: Ledger) throws -> Data { let encoder = JSONEncoder(); encoder.outputFormatting = [.sortedKeys]; encoder.dateEncodingStrategy = .iso8601; return try encoder.encode(ledger) }
     static func exportData(_ ledger: Ledger) throws -> Data {
         var copy = try ledger.validated(); copy.backupCreatedAt = Date()
         // Settings kept on the iPhone (tax estimate, challenges, car renewals…) travel inside every backup.
         copy.deviceSettings = DeviceSettingsStore.capture(folder: LocalStore.shared.folder.lastPathComponent)
         return try encode(copy)
     }
+    static func backupTooLarge() -> LedgerError {
+        reviewError("备份不能超过 26 MB。", "Backup must not exceed 26 MB.", "Sandaran tidak boleh melebihi 26 MB.")
+    }
     var recoveryFile: URL { folder.appendingPathComponent("before-last-restore.json") }
-    static func decode(_ data: Data) throws -> Ledger { guard data.count <= 20_000_000 else { throw LedgerError.invalid("备份不能超过 20 MB。") }; let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601; return try decoder.decode(Ledger.self, from: data).validated() }
+    static func decode(_ data: Data) throws -> Ledger { guard data.count <= maximumBackupBytes else { throw backupTooLarge() }; let decoder = JSONDecoder(); decoder.dateDecodingStrategy = .iso8601; return try decoder.decode(Ledger.self, from: data).validated() }
     private func prepare() throws { try FileManager.default.createDirectory(at: backupFolder, withIntermediateDirectories: true) }
+    /// No ledger file means a new installation, unless a snapshot with records says there was one: a snapshot is only
+    /// made from a ledger that existed. Then the recovery screen offers it, rather than an empty app hiding the loss.
+    private func emptyWhenNew() throws -> Ledger {
+        guard let snapshot = try newestOpeningSnapshot() else { return Ledger() }
+        let ledger: Ledger = snapshot.ledger
+        guard ledger.expenses.isEmpty, ledger.incomes.isEmpty, ledger.bankAccounts.isEmpty, ledger.savingsGoals.isEmpty,
+              ledger.recurring.isEmpty, ledger.budgets.isEmpty else {
+            throw reviewError("账本文件不见了，但本机还有自动保存的副本。", "The ledger file is missing, but this iPhone still has automatic copies of it.", "Fail lejar tiada, tetapi iPhone ini masih mempunyai salinan automatiknya.")
+        }
+        return Ledger()
+    }
     private func readUnlocked() throws -> Ledger {
-        guard FileManager.default.fileExists(atPath: file.path) else { return Ledger() }
+        guard FileManager.default.fileExists(atPath: file.path) else { return try emptyWhenNew() }
         return try Self.decode(Data(contentsOf: file)) // Corrupt data is never silently replaced with an empty ledger.
     }
     func read() throws -> Ledger {
@@ -409,7 +429,7 @@ final class LocalStore {
     // Compare the actual stored bytes; re-encoding Set values need not preserve their order.
     func readSnapshot() throws -> (ledger: Ledger, signature: Data) {
         try prepare()
-        if !FileManager.default.fileExists(atPath: file.path) { return (Ledger(), Data()) }
+        if !FileManager.default.fileExists(atPath: file.path) { return (try emptyWhenNew(), Data()) }
         var output: Result<(ledger: Ledger, signature: Data), Error> = .failure(LedgerError.invalid("无法读取账本。"))
         var error: NSError?
         NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { _ in
@@ -460,15 +480,21 @@ final class LocalStore {
                 ledger.deviceSettings = nil
                 _ = try ledger.validated()
                 let next = try Self.encode(ledger.validated())
-                guard next.count <= 20_000_000 else { throw LedgerError.invalid("备份不能超过 20 MB。") }
+                guard next.count <= Self.maximumLedgerBytes else {
+                    throw reviewError("账本已达 20 MB 上限，这次更改没有保存。请先删除不再需要的旧记录。", "Your ledger has reached its 20 MB limit, so this change wasn't saved. Delete old records you no longer need first.", "Lejar anda telah mencapai had 20 MB, jadi perubahan ini tidak disimpan. Padam rekod lama yang tidak diperlukan dahulu.")
+                }
                 if previous != next {
-                    let name = "\(Int(Date().timeIntervalSince1970 * 1000))-\(UUID().uuidString).json"
-                    try Self.exportData(try Self.decode(previous)).write(to: self.backupFolder.appendingPathComponent(name), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
-                    try next.write(to: self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    let copy: Data = try Self.exportData(try Self.decode(previous))
+                    let copyURL: URL = self.backupFolder.appendingPathComponent(LedgerSnapshots.name(at: Date()))
+                    // On a full iPhone, downloaded price files make way first, then the oldest snapshots.
+                    try StorageSpace.writing(freeing: [{ StorageSpace.clearCaches() }, { self.trimSnapshots(to: 10) }]) {
+                        try copy.write(to: copyURL, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                        try next.write(to: self.file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                    }
                     committed = true
                     saved = ledger
-                    let backups = try self.backups()
-                    for old in backups.dropFirst(30) { try? FileManager.default.removeItem(at: old) }
+                    // The money is saved: tidying up must never report it as a failure, or it would be entered twice.
+                    self.rotateSnapshots()
                 }
                 return result
             }
@@ -476,7 +502,23 @@ final class LocalStore {
         if let error { throw error }
         return try output.get()
     }
-    func backups() throws -> [URL] { try prepare(); return try FileManager.default.contentsOfDirectory(at: backupFolder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "json" }.sorted { $0.lastPathComponent > $1.lastPathComponent } }
+    /// The snapshots on this iPhone, newest first.
+    func backups() throws -> [URL] {
+        LedgerSnapshots.ordered(try snapshotNames(), now: Date()).map { backupFolder.appendingPathComponent($0) }
+    }
+    private func snapshotNames() throws -> [String] {
+        try prepare()
+        return try FileManager.default.contentsOfDirectory(atPath: backupFolder.path).filter { $0.hasSuffix(".json") }
+    }
+    private func rotateSnapshots() {
+        let names: [String] = (try? snapshotNames()) ?? []
+        for name in LedgerSnapshots.expired(names, now: Date()) {
+            try? FileManager.default.removeItem(at: backupFolder.appendingPathComponent(name))
+        }
+    }
+    private func trimSnapshots(to count: Int) {
+        for url in ((try? backups()) ?? []).dropFirst(count) { try? FileManager.default.removeItem(at: url) }
+    }
     func restore(_ data: Data) throws {
         let imported = try Self.decode(data)
         try change { ledger in
@@ -496,11 +538,9 @@ final class LocalStore {
     /// Where a ledger that couldn't be read is kept once something else has taken its place. Never rotated.
     var unreadableFolder: URL { folder.appendingPathComponent("Unreadable", isDirectory: true) }
 
-    /// Whether the stored ledger opens: true when there is none yet, false when its bytes fail to decode or validate.
-    func storedLedgerOpens() -> Bool {
-        guard FileManager.default.fileExists(atPath: file.path) else { return true }
-        return (try? readSnapshot()) != nil
-    }
+    /// Whether the stored ledger opens: true when there is none yet, false when its bytes fail to decode or validate,
+    /// or when the file has gone but its snapshots have not.
+    func storedLedgerOpens() -> Bool { (try? readSnapshot()) != nil }
 
     /// A copy of the stored ledger exactly as it is, in `directory`, for sending when it can't be read.
     func copyStoredLedger(to directory: URL) throws -> URL? {
@@ -531,6 +571,12 @@ final class LocalStore {
             guard let credential = try CloudCredentials.read(), link.accepts(userID: credential.session.user.id, server: credential.server) else {
                 throw CloudFailure.session
             }
+        }
+        // The cloud may hold changes this copy doesn't. Without a synced fingerprint, the next sync asks which ledger to
+        // keep instead of uploading the older one over it.
+        if !storedLedgerOpens(), var link = try cloudLink(), link.fingerprint != nil {
+            link.fingerprint = nil
+            try writeCloudLink(link)
         }
         var failure: Error?
         var coordinationError: NSError?

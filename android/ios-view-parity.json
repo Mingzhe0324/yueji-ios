@@ -1137,6 +1137,20 @@
       "evidence": []
     },
     {
+      "id": "LedgerSafety.swift:LedgerProtectionCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "LedgerSafety.swift:LedgerProtectionView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:TransactionAmount",
       "android": [],
       "behavior": "unreviewed",
@@ -1215,6 +1229,13 @@
     },
     {
       "id": "MarketPriceViews.swift:MarketPricesView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MarketPriceViews.swift:MarketNoMatches",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

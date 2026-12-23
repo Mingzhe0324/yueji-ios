@@ -37,7 +37,7 @@ struct HeatMonthLayout: Equatable {
 private func heatDisplayCalendar() -> Calendar {
     var calendar = InsightCalendar.make()
     calendar.locale = Locale(identifier: AppLanguage.localeID)
-    calendar.firstWeekday = Calendar.current.firstWeekday
+    calendar.firstWeekday = Calendar.app.firstWeekday
     return calendar
 }
 

@@ -292,7 +292,7 @@ struct TaxReliefSuggestion: Identifiable, Equatable {
     }
     /// A new claim for exactly this suggestion, in the year the money was spent.
     func makeClaim() -> TaxReliefClaim {
-        TaxReliefClaim(year: Calendar.current.component(.year, from: expense.date), category: category, cents: cents,
+        TaxReliefClaim(year: Calendar.app.component(.year, from: expense.date), category: category, cents: cents,
                        date: expense.date, title: title, expenseID: expense.id)
     }
 }
@@ -579,7 +579,7 @@ extension Ledger {
     }
     /// The year's payments the relief checks look at: the person's own spending, not loans.
     private func taxReliefPayments(year: Int) -> [Expense] {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         return expenses.filter { calendar.component(.year, from: $0.date) == year && !$0.isLoan && $0.personalSpending > 0 }
     }
 
@@ -735,10 +735,10 @@ struct WarrantyRecord: Codable, Identifiable, Equatable {
             throw reviewError("请检查物品名称和保修日期（到期日不能早于购买日）。", "Check the item name and warranty dates. The end date can't be before the purchase date.", "Semak nama barang dan tarikh waranti. Tarikh tamat tidak boleh sebelum tarikh beli.")
         }
     }
-    func daysLeft(now: Date = Date(), calendar: Calendar = .current) -> Int {
+    func daysLeft(now: Date = Date(), calendar: Calendar = .app) -> Int {
         calendar.dateComponents([.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: expiresAt)).day ?? 0
     }
-    func reminderDate(calendar: Calendar = .current) -> Date? {
+    func reminderDate(calendar: Calendar = .app) -> Date? {
         guard let lead = remindDaysBefore,
               let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: expiresAt)) else { return nil }
         return calendar.date(bySettingHour: WarrantyReminders.hour, minute: 0, second: 0, of: day)
@@ -784,7 +784,7 @@ enum WarrantyReminders {
         let title: String
         let body: String
     }
-    static func plan(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .current) -> [Planned] {
+    static func plan(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .app) -> [Planned] {
         let hidden = UserDefaults.standard.bool(forKey: "hideNotificationDetails")
         let items = ledger.warranties.compactMap { record -> Planned? in
             guard let fire = record.reminderDate(calendar: calendar), fire > now else { return nil }
@@ -794,7 +794,7 @@ enum WarrantyReminders {
                 ? tr("有一项保修将在 \(date) 到期。", LocalizedPhrase("A warranty ends on \(date)."), "Satu waranti tamat pada \(date).")
                 : tr("\(item) 的保修将在 \(date) 到期，如有问题请尽早联系商家。", LocalizedPhrase("The warranty for \(item) ends on \(date). Contact the seller soon if anything is wrong."), "Waranti untuk \(item) tamat pada \(date). Hubungi penjual segera jika ada masalah.")
             return Planned(identifier: prefix + record.id, fire: fire,
-                           components: calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fire),
+                           components: calendar.triggerComponents(for: fire),
                            title: tr("月记 · 保修提醒", "YueJi · Warranty reminder", "YueJi · Peringatan waranti"), body: body)
         }
         return Array(items.sorted { $0.fire < $1.fire }.prefix(limit))
@@ -968,7 +968,7 @@ extension Ledger {
     /// because they are forecast one by one, whether the schedule added them or a real payment was matched to it;
     /// travel books and entries outside the budget are left out too. Someone who started recording less than `window`
     /// days ago is averaged over the days they have (at least a week), so the forecast isn't too rosy at first.
-    func typicalDailySpending(now: Date = Date(), window: Int = 60, calendar: Calendar = .current) -> Int {
+    func typicalDailySpending(now: Date = Date(), window: Int = 60, calendar: Calendar = .app) -> Int {
         let today = calendar.startOfDay(for: now)
         guard let from = calendar.date(byAdding: .day, value: -window, to: today) else { return 0 }
         let total = expenses.filter { $0.date >= from && $0.date < today && $0.recurringKey == nil && $0.renewalOf == nil && $0.countsTowardDailyBudget && !$0.isLoan }
@@ -980,7 +980,7 @@ extension Ledger {
     }
     /// Income recorded by hand that came in at least two of the last three months and hasn't come this month.
     /// The expected day is last time's day; the amount is the smaller recent amount, to stay cautious.
-    func expectedIncome(now: Date = Date(), calendar: Calendar = .current) -> [CashForecast.Income] {
+    func expectedIncome(now: Date = Date(), calendar: Calendar = .app) -> [CashForecast.Income] {
         guard let month = calendar.dateInterval(of: .month, for: now) else { return [] }
         let today = calendar.startOfDay(for: now)
         var result: [CashForecast.Income] = []
@@ -1001,7 +1001,7 @@ extension Ledger {
         }
         return result.sorted { $0.date < $1.date }
     }
-    func cashForecast(now: Date = Date(), calendar: Calendar = .current) -> CashForecast {
+    func cashForecast(now: Date = Date(), calendar: Calendar = .app) -> CashForecast {
         var forecast = CashForecast()
         forecast.start = bankAccounts.reduce(0) { $0 + bankBalance($1) }
         let bills = upcoming(in: now, now: now)
@@ -1128,7 +1128,7 @@ extension Ledger {
     /// It is what reached the bank, so salary is after EPF, SOCSO and PCB.
     func recordedTaxableIncome(year: Int) -> Int {
         let kinds: Set<IncomeKind> = [.salary, .freelance, .partTime, .bonus]
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let manual = incomes.filter { kinds.contains($0.kind) && calendar.component(.year, from: $0.date) == year }.reduce(0) { $0 + $1.cents }
         let confirmed = tngNotices.filter { $0.isConfirmedIncome && kinds.contains($0.confirmedIncomeKind) && calendar.component(.year, from: $0.date) == year }
             .reduce(0) { $0 + $1.confirmedIncomeCents }
@@ -1191,7 +1191,7 @@ extension Ledger {
     /// Recent phone, computer and appliance purchases without a warranty record, newest first.
     func warrantySuggestions(now: Date = Date(), dismissed: Set<String> = []) -> [WarrantySuggestion] {
         let linked = Set(warranties.compactMap(\.expenseID))
-        let since = Calendar.current.date(byAdding: .month, value: -13, to: now) ?? now
+        let since = Calendar.app.date(byAdding: .month, value: -13, to: now) ?? now
         var result: [WarrantySuggestion] = []
         for entry in expenses where entry.date >= since && entry.date <= now && !entry.isLoan && !linked.contains(entry.id) && !dismissed.contains(entry.id) {
             guard guessCategory(entry.merchant) != "餐饮" else { continue }
@@ -1220,7 +1220,7 @@ enum TaxFilingReminders {
         let components: DateComponents
         let body: String
     }
-    static func plan(now: Date = Date(), calendar: Calendar = .current) -> [Planned] {
+    static func plan(now: Date = Date(), calendar: Calendar = .app) -> [Planned] {
         let year = calendar.component(.year, from: now)
         var result: [Planned] = []
         for assessment in [year - 1, year] {
@@ -1228,11 +1228,11 @@ enum TaxFilingReminders {
             let closing = DateComponents(year: assessment + 1, month: 5, day: 1, hour: 9, minute: 0)
             let ya = String(assessment)
             if let date = calendar.date(from: opens), date > now {
-                result.append(Planned(identifier: prefix + ya + ".open", components: opens,
+                result.append(Planned(identifier: prefix + ya + ".open", components: calendar.triggerComponents(for: date),
                                       body: tr("YA \(ya) 的 e-Filing 已开放。扣税整理和收据可以导出了。", LocalizedPhrase("e-Filing for YA \(ya) is open. Your relief summary and receipts are ready to export."), "e-Filing untuk TT \(ya) telah dibuka. Ringkasan pelepasan dan resit sedia untuk dieksport.")))
             }
             if let date = calendar.date(from: closing), date > now {
-                result.append(Planned(identifier: prefix + ya + ".due", components: closing,
+                result.append(Planned(identifier: prefix + ya + ".due", components: calendar.triggerComponents(for: date),
                                       body: tr("YA \(ya) 的 BE 表格 e-Filing 截止日为 5 月 15 日。报税前请导出扣税整理。", LocalizedPhrase("Form BE e-Filing for YA \(ya) closes on 15 May. Export your relief summary before you file."), "e-Filing Borang BE untuk TT \(ya) tutup pada 15 Mei. Eksport ringkasan pelepasan sebelum memfail.")))
             }
         }

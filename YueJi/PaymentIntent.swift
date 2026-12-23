@@ -314,7 +314,7 @@ enum YueJiAI {
         guard ReceiptOCR.quality(result) == 4 else { throw CloudFailure.invalidResponse }
         if !draft.date.isEmpty {
             guard let date = result.date, let printedDate = ScannedReceipt.receiptDate(text),
-                  Calendar.current.isDate(date, inSameDayAs: printedDate) else { throw CloudFailure.invalidResponse }
+                  Calendar.app.isDate(date, inSameDayAs: printedDate) else { throw CloudFailure.invalidResponse }
         }
         result.scanNotice = tr("Apple 本机 AI 草稿：请对照照片核对商品、日期和金额，确认后才保存。", "Apple on-device AI draft: check items, date and amounts against the photo before saving.", "Draf AI Apple setempat: semak item, tarikh dan amaun dengan foto sebelum simpan.")
         return result

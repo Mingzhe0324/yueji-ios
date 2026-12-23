@@ -375,7 +375,7 @@ struct TodaySpendingRow: View {
     @AppStorage("hideOverviewAmounts") private var hidden = false
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         return model.overview(in: day).entries
             .filter { calendar.isDate($0.date, inSameDayAs: day) }
             .reduce(0) { $0 + $1.personalSpending }

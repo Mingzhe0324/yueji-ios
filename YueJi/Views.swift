@@ -673,7 +673,7 @@ struct CalendarFollower: ViewModifier {
     }
     private func check() {
         let now = Date()
-        if !Calendar.current.isDate(today, inSameDayAs: now) { today = now }
+        if !Calendar.app.isDate(today, inSameDayAs: now) { today = now }
         if storedMonth != ShownMonth.followsCalendar,
            ShownMonth.stored(ShownMonth.date(storedMonth), now: now) == ShownMonth.followsCalendar {
             storedMonth = ShownMonth.followsCalendar

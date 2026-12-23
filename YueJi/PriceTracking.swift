@@ -46,7 +46,7 @@ struct TrackedItem: Identifiable, Equatable {
     /// Seen on one day only, so there's nothing to compare yet.
     var seenOnce: Bool {
         var days = Set<Date>()
-        for point in points { days.insert(Calendar.current.startOfDay(for: point.date)) }
+        for point in points { days.insert(Calendar.app.startOfDay(for: point.date)) }
         return days.count < 2
     }
     /// The price before the latest one.
@@ -344,7 +344,7 @@ enum PriceTracker {
     /// Items from receipt lines. By default only those seen on two or more days, which have a price change to show.
     /// Meals out (restaurants, cafés, stalls and food delivery) are left out: only things bought are followed.
     /// Shops and items hidden by hand are left out too; `hidden` defaults to the lists saved on this iPhone.
-    static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .current, hidden: PriceHidden.Lists? = nil) -> [TrackedItem] {
+    static func items(_ ledger: Ledger, minimumDays: Int = 2, calendar: Calendar = .app, hidden: PriceHidden.Lists? = nil) -> [TrackedItem] {
         let skip: PriceHidden.Lists = hidden ?? PriceHidden.stored()
         var groups: [String: [PricePoint]] = [:]
         for entry in ledger.expenses where !entry.isLoan {
@@ -539,7 +539,7 @@ enum PriceAlerts {
     /// One alert per item at most: a rise first, then a cheaper shop, then a lower market price. Biggest gap first.
     /// `market` is the latest official price by item code; `links` the official item each tracked item is compared with.
     static func make(_ items: [TrackedItem], market: [Int: Int] = [:], links: [String: Int] = [:], seen: Set<String> = [],
-                     now: Date = Date(), calendar: Calendar = .current) -> [PriceAlert] {
+                     now: Date = Date(), calendar: Calendar = .app) -> [PriceAlert] {
         let since: Date = calendar.date(byAdding: .day, value: -recentDays, to: now) ?? now
         var result: [PriceAlert] = []
         for item in items where item.lastDate >= since && item.latest > 0 {

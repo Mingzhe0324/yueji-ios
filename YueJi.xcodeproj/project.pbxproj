@@ -52,6 +52,8 @@
 		"D8C00000000000000000001B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001A"; };
 		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
+		"D8C00000000000000000001E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerSafety.swift"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000001F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001E"; };
 		"D4D000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanningTests.swift"; "sourceTree" = "<group>"; };
 		"D4D000000000000000000002" = { "isa" = "PBXBuildFile"; "fileRef" = "D4D000000000000000000001"; };
 		"D3C000000000000000000001" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MoneyPlanning.swift"; "sourceTree" = "<group>"; };
@@ -400,6 +402,7 @@
 				"D8C000000000000000000016",
 				"D8C000000000000000000018",
 				"D8C00000000000000000001A",
+				"D8C00000000000000000001E",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -511,6 +514,7 @@
 				"D8C000000000000000000017",
 				"D8C000000000000000000019",
 				"D8C00000000000000000001B",
+				"D8C00000000000000000001F",
 			);
 			"runOnlyForDeploymentPostprocessing" = 0;
 		};

@@ -496,7 +496,7 @@ struct TNGIncomingView: View {
     private var laterRepaymentItems: [FriendDebtItem] {
         model.ledger.friendDebtItems.filter {
             friendKey($0.friend) == friendKey(friend) && $0.balance > 0 && $0.expense.paidByFriend == nil
-            && Calendar.current.startOfDay(for: $0.expense.date) > date
+            && Calendar.app.startOfDay(for: $0.expense.date) > date
         }
     }
     private var selectedBalance: Int {

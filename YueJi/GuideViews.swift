@@ -122,7 +122,7 @@ private struct GuideChapter: Identifiable {
 
 enum GuideSample {
     static func ledger() -> Ledger {
-        let date = Calendar.current.startOfDay(for: Date())
+        let date = Calendar.app.startOfDay(for: Date())
         let lunch = Expense(id: "guide-lunch", merchant: "Lunch Cafe", cents: 4664, date: date, category: "餐饮", shares: [Share(id: "guide-amy", name: "Amy", cents: 1749)])
         var ledger = Ledger(expenses: [lunch, Expense(id: "guide-shop", merchant: "Shopee", cents: 5667, date: date, category: "购物")])
         ledger.budgets[monthKey(date)] = 100000
@@ -153,7 +153,7 @@ enum ScreenshotSample {
         return entry
     }
     static func ledger() -> Ledger {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let today: Date = calendar.startOfDay(for: Date())
         func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }
         var expenses: [Expense] = []

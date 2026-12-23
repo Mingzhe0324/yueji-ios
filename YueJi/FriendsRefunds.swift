@@ -46,7 +46,7 @@ extension Ledger {
         return friendDebtItems.filter {
             friendKey($0.friend) == key && $0.expense.paidByFriend == nil
             && (includeRefunded ? incomingRepaymentCapacity($0) > 0 : $0.balance > 0)
-            && Calendar.current.startOfDay(for: $0.expense.date) <= date
+            && Calendar.app.startOfDay(for: $0.expense.date) <= date
         }
     }
     func incomingRepaymentRounding(friend: String, cents: Int, date: Date, selected: Set<String>) throws -> Int {
@@ -95,7 +95,7 @@ func validateRefunds(_ e: Expense) throws {
         guard r.cents > 0, r.cents <= e.cents, r.personalCents >= 0, r.personalCents <= r.cents,
               r.shares.count <= e.shares.count, r.shares.allSatisfy({ key, value in value >= 0 && value <= r.cents && e.shares.contains(where: { $0.id == key }) }),
               r.personalCents + r.shares.values.reduce(0, +) == r.cents,
-              r.date >= Calendar.current.startOfDay(for: e.date), r.date.timeIntervalSince1970.isFinite else { throw reviewError("退款资料无效。", "Invalid refund details.", "Butiran bayaran balik tidak sah.") }
+              r.date >= Calendar.app.startOfDay(for: e.date), r.date.timeIntervalSince1970.isFinite else { throw reviewError("退款资料无效。", "Invalid refund details.", "Butiran bayaran balik tidak sah.") }
     }
     guard e.refunded <= e.cents else { throw LedgerError.invalid("付款或分账数据无效。") }
     for s in e.shares {
@@ -106,10 +106,10 @@ func validateRefunds(_ e: Expense) throws {
 extension Ledger {
     mutating func addRefund(expenseID: String, cents: Int, date: Date, custom: [String: Int]? = nil, receivedByMe: Bool? = nil, bankAccountID: String? = nil) throws {
         guard settlements.filter({ $0.active && $0.lines.contains { $0.expense.id == expenseID && $0.applied != 0 } })
-            .allSatisfy({ Calendar.current.startOfDay(for: $0.date) <= date }) else {
+            .allSatisfy({ Calendar.app.startOfDay(for: $0.date) <= date }) else {
             throw reviewError("退款日期不能早于已有结算。", "Refund date cannot precede existing settlements.", "Tarikh pulangan tidak boleh mendahului penyelesaian sedia ada.")
         }
-        guard let i = expenses.firstIndex(where: { $0.id == expenseID }), date <= Date(), date >= Calendar.current.startOfDay(for: expenses[i].date) else { throw LedgerError.invalid("交易金额或日期无效。") }
+        guard let i = expenses.firstIndex(where: { $0.id == expenseID }), date <= Date(), date >= Calendar.app.startOfDay(for: expenses[i].date) else { throw LedgerError.invalid("交易金额或日期无效。") }
         let e = expenses[i]
         guard bankAccountID == nil || (bankAccounts.contains { $0.id == bankAccountID } && (e.paidByFriend == nil || receivedByMe == true)) else {
             throw reviewError("请核对退款收款人和收款账户。", "Check the refund recipient and receiving account.", "Semak penerima dan akaun penerima bayaran balik.")
@@ -163,7 +163,7 @@ extension Ledger {
     mutating func batchRepay(friend: String, cents: Int, date: Date, selectedExpenseIDs: Set<String>? = nil) throws {
         let key = friendKey(friend)
         guard cents > 0 else { throw reviewError("请输入大于零的还款金额。", "Enter a positive repayment amount.", "Masukkan amaun bayaran balik positif.") }
-        guard Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: Date()) else { throw reviewError("收款日期不能在未来。", "Receipt date cannot be in the future.", "Tarikh penerimaan tidak boleh pada masa depan.") }
+        guard Calendar.app.startOfDay(for: date) <= Calendar.app.startOfDay(for: Date()) else { throw reviewError("收款日期不能在未来。", "Receipt date cannot be in the future.", "Tarikh penerimaan tidak boleh pada masa depan.") }
         let indices = expenses.indices.sorted { expenses[$0].date == expenses[$1].date ? expenses[$0].id < expenses[$1].id : expenses[$0].date < expenses[$1].date }
         let eligibleItems = incomingRepaymentItems(friend: key, date: date, includeRefunded: selectedExpenseIDs != nil)
         let eligibleIDs = Set(eligibleItems.map(\.id))
@@ -172,7 +172,7 @@ extension Ledger {
             (selectedExpenseIDs == nil || selectedExpenseIDs!.contains(expenses[i].id)) && eligibleIDs.contains(FriendDebtItem.key(expenses[i].id, expenses[i].shares[j].id)) ? (i, j) : nil
         } }
         if let selectedExpenseIDs {
-            if expenses.contains(where: { selectedExpenseIDs.contains($0.id) && Calendar.current.startOfDay(for: $0.date) > date }) {
+            if expenses.contains(where: { selectedExpenseIDs.contains($0.id) && Calendar.app.startOfDay(for: $0.date) > date }) {
                 throw reviewError("所选账目晚于收款日期，请核对实际收款日期或取消选择该账目。", "A selected expense is after the receipt date. Check the actual receipt date or deselect that expense.", "Belanja dipilih selepas tarikh penerimaan. Semak tarikh sebenar atau nyahpilih belanja itu.")
             }
             guard !selectedExpenseIDs.isEmpty, selectedExpenseIDs == Set(eligible.map { expenses[$0.0].id }) else {
@@ -215,7 +215,7 @@ extension Ledger {
                     let a = items[i], b = items[j]
                     if b.date.timeIntervalSince(a.date) > 86400 { break }
                     let sameName = friendKey(a.merchant) == friendKey(b.merchant)
-                    let crossSource = a.source != b.source && Calendar.current.isDate(a.date, inSameDayAs: b.date)
+                    let crossSource = a.source != b.source && Calendar.app.isDate(a.date, inSameDayAs: b.date)
                     guard sameName || crossSource else { continue }
                     let pair = DuplicatePair(first: a, second: b)
                     if !dismissedDuplicates.contains(pair.id) { pairs.append(pair) }

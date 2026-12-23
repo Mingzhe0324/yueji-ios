@@ -1118,3 +1118,180 @@ final class AutomaticCategoryTests: XCTestCase {
         XCTAssertEqual(ledger.expenses[0].category, "购物")
     }
 }
+
+/// What happens to the ledger when something around it goes wrong: a wrong clock, a full iPhone, a file that has gone,
+/// an iPhone on another calendar, or a backup that quietly stopped.
+final class LedgerSafetyTests: XCTestCase {
+    private let now = Date(timeIntervalSince1970: 1_790_000_000)
+    private func snapshot(_ date: Date, _ tag: String) -> String {
+        String(Int(date.timeIntervalSince1970 * 1000)) + "-" + tag + ".json"
+    }
+    private func temporaryFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    }
+    private var utc: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0) ?? .current
+        return calendar
+    }
+
+    func testABusyDayNeverPushesOutEarlierDays() {
+        var names: [String] = []
+        for index in 0..<50 { names.append(snapshot(now.addingTimeInterval(Double(-index) * 60), "today" + String(index))) }
+        for day in 1...20 {
+            let noon: Date = utc.startOfDay(for: now).addingTimeInterval(Double(-day) * 86_400 + 43_200)
+            names.append(snapshot(noon, "late" + String(day)))
+            names.append(snapshot(noon.addingTimeInterval(-3600), "early" + String(day)))
+        }
+        let expired = Set(LedgerSnapshots.expired(names, now: now, calendar: utc))
+        let kept: [String] = names.filter { !expired.contains($0) }
+        XCTAssertEqual(kept.filter { $0.contains("today") }.count, LedgerSnapshots.recent)
+        // The last snapshot of each of the 14 days before, and nothing else.
+        XCTAssertEqual(kept.filter { $0.contains("late") }.count, LedgerSnapshots.days)
+        XCTAssertTrue(kept.contains { $0.contains("late14.") })
+        XCTAssertFalse(kept.contains { $0.contains("late15.") })
+        XCTAssertFalse(kept.contains { $0.contains("early") })
+    }
+
+    func testSnapshotsFromAClockSetAheadNeverReplaceCurrentOnes() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        try store.change { $0.budgets["2026-01"] = 1 }
+        let backups = folder.appendingPathComponent("Backups", isDirectory: true)
+        let ahead = Date().addingTimeInterval(4 * 365 * 86_400)
+        let old = try LocalStore.exportData(Ledger(expenses: [Expense(merchant: "Wrong clock", cents: 100)]))
+        for index in 0..<35 {
+            try old.write(to: backups.appendingPathComponent(snapshot(ahead.addingTimeInterval(Double(index)), "ahead")))
+        }
+        try store.change { $0.budgets["2026-01"] = 2 }
+        try store.change { $0.budgets["2026-01"] = 3 }
+        let names: [String] = try store.backups().map(\.lastPathComponent)
+        XCTAssertEqual(names.filter { !$0.contains("ahead") }.count, 3, "Every snapshot made with the right clock is kept")
+        XCTAssertEqual(names.filter { $0.contains("ahead") }.count, LedgerSnapshots.recent)
+        // The newest one offered for recovery is the one just made, not the one with the latest date in its name.
+        XCTAssertEqual(try store.newestOpeningSnapshot()?.ledger.budgets["2026-01"], 2)
+    }
+
+    func testExternalCopiesFromAClockSetAheadNeverReplaceCurrentOnes() {
+        let ahead: [String] = ["YueJi-auto-2031-01-01-090000.json", "YueJi-auto-2031-01-02-090000.json", "YueJi-auto-2031-01-03-090000.json"]
+        let current: [String] = ["YueJi-auto-2026-09-01-090000.json", "YueJi-auto-2026-09-02-090000.json", "YueJi-auto-2026-09-03-090000.json"]
+        let expired: [String] = AutoBackupFiles.expired(ahead + current, keep: 2, now: now)
+        XCTAssertEqual(Set(expired), [ahead[0], current[0]])
+    }
+
+    func testAMissingLedgerFileIsRecoveredInsteadOfOpeningEmpty() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        let file = folder.appendingPathComponent("ledger.json")
+        // Only an empty ledger was ever replaced: this is still a new installation.
+        try store.change { $0.expenses.append(Expense(merchant: "Lunch", cents: 1200)) }
+        try FileManager.default.removeItem(at: file)
+        XCTAssertTrue(store.storedLedgerOpens())
+        XCTAssertTrue(try store.read().expenses.isEmpty)
+
+        try store.change { $0.expenses.append(Expense(merchant: "Lunch", cents: 1200)) }
+        try store.change { $0.expenses.append(Expense(merchant: "Dinner", cents: 2400)) }
+        try FileManager.default.removeItem(at: file)
+        XCTAssertFalse(store.storedLedgerOpens())
+        XCTAssertThrowsError(try store.read())
+        XCTAssertThrowsError(try store.change { $0.budgets["2026-01"] = 1 })
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path), "Nothing is written over the loss")
+        let copy = try XCTUnwrap(try store.newestOpeningSnapshot())
+        try store.replaceUnreadable(with: copy.data)
+        XCTAssertEqual(try store.read().expenses.map(\.merchant), ["Lunch"])
+    }
+
+    func testARecoveredLedgerIsNeverUploadedOverTheCloudWithoutAsking() throws {
+        let folder = temporaryFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        try store.change { $0.expenses.append(Expense(merchant: "Earlier", cents: 100)) }
+        let earlier = try LocalStore.exportData(store.read())
+        try store.change { $0.expenses.append(Expense(merchant: "Synced", cents: 200)) }
+        let synced = try CloudFingerprint.make(store.read())
+        try store.writeCloudLink(CloudLink(userID: UUID(), server: "https://example.test", revision: 4, fingerprint: synced))
+        try Data("damaged".utf8).write(to: folder.appendingPathComponent("ledger.json"))
+        try store.replaceUnreadable(with: earlier)
+        let link = try XCTUnwrap(try store.cloudLink())
+        XCTAssertNil(link.fingerprint)
+        let local = try CloudFingerprint.make(store.read())
+        XCTAssertEqual(CloudSyncDecision.decide(local: local, hasLocalFile: true, remote: synced, revision: 4, link: link), .conflict)
+    }
+
+    func testAFullIPhoneMakesRoomBeforeGivingUp() throws {
+        let full = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteOutOfSpaceError)
+        let wrapped = NSError(domain: NSCocoaErrorDomain, code: NSFileWriteUnknownError,
+                              userInfo: [NSUnderlyingErrorKey: NSError(domain: NSPOSIXErrorDomain, code: Int(ENOSPC))])
+        XCTAssertTrue(StorageSpace.isFull(full))
+        XCTAssertTrue(StorageSpace.isFull(wrapped))
+        XCTAssertFalse(StorageSpace.isFull(NSError(domain: NSCocoaErrorDomain, code: NSFileWriteNoPermissionError)))
+
+        var freed: [String] = []
+        var attempts = 0
+        try StorageSpace.writing(freeing: [{ freed.append("caches") }, { freed.append("snapshots") }]) {
+            attempts += 1
+            if attempts < 3 { throw full }
+        }
+        XCTAssertEqual(freed, ["caches", "snapshots"])
+        XCTAssertEqual(attempts, 3)
+
+        // Still full after everything: a message that says what to do. Any other error is passed on, freeing nothing.
+        freed = []
+        XCTAssertThrowsError(try StorageSpace.writing(freeing: [{ freed.append("caches") }]) { throw full }) { error in
+            XCTAssertTrue(error is LedgerError)
+        }
+        XCTAssertEqual(freed, ["caches"])
+        freed = []
+        XCTAssertThrowsError(try StorageSpace.writing(freeing: [{ freed.append("caches") }]) { throw CocoaError(.fileWriteNoPermission) }) { error in
+            XCTAssertFalse(error is LedgerError)
+        }
+        XCTAssertTrue(freed.isEmpty)
+    }
+
+    func testAPhoneOnTheBuddhistCalendarCountsTheSameYears() {
+        var phone = Calendar(identifier: .buddhist)
+        phone.timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
+        phone.firstWeekday = 2
+        XCTAssertEqual(phone.component(.year, from: now), 2569)
+        let app = Calendar.app(from: phone)
+        XCTAssertEqual(app.component(.year, from: now), 2026)
+        XCTAssertEqual(app.timeZone, phone.timeZone)
+        XCTAssertEqual(app.firstWeekday, 2)
+        XCTAssertEqual(BudgetSnapshot.monthKey(now, calendar: app), monthKey(now, timeZone: phone.timeZone))
+        // A reminder's year is written the way the iPhone reads it, and comes out as the same moment.
+        let parts = app.triggerComponents(for: now, phone: phone)
+        XCTAssertEqual(parts.year, 2569)
+        let fires = phone.date(from: parts)
+        XCTAssertEqual(fires.map { app.component(.year, from: $0) }, 2026)
+        XCTAssertEqual(app.triggerComponents(for: now, phone: app).year, 2026)
+    }
+
+    func testProtectionSpeaksUpOnlyWhenTheLedgerHasNoOtherCopy() {
+        func issue(entries: Int = 100, on: Bool = false, failing: Double? = nil, cloud: Bool = false, snoozed: Double? = nil) -> LedgerProtection.Issue? {
+            LedgerProtection.issue(entries: entries, backupOn: on, failingSince: failing.map { now.addingTimeInterval($0 * 86_400) }, cloudSynced: cloud,
+                                   snoozedUntil: snoozed.map { now.addingTimeInterval($0 * 86_400) }, now: now)
+        }
+        XCTAssertEqual(issue(), .noCopyElsewhere)
+        XCTAssertNil(issue(entries: 5))
+        XCTAssertNil(issue(cloud: true))
+        XCTAssertNil(issue(on: true))
+        XCTAssertNil(issue(on: true, failing: -1))
+        XCTAssertEqual(issue(on: true, failing: -3), .backupFailing(since: now.addingTimeInterval(-3 * 86_400)))
+        XCTAssertNil(issue(snoozed: 10))
+        XCTAssertEqual(issue(snoozed: -1), .noCopyElsewhere)
+        // Set while the clock was years ahead: it doesn't count.
+        XCTAssertEqual(issue(snoozed: 900), .noCopyElsewhere)
+    }
+
+    func testLedgersSavedWithIndentationStillOpenAndSaveSmaller() throws {
+        let ledger = Ledger(expenses: (0..<50).map { Expense(id: "entry-" + String($0), merchant: "Shop", cents: 100, date: now) })
+        let compact = try LocalStore.encode(ledger)
+        let object = try JSONSerialization.jsonObject(with: compact)
+        let indented = try JSONSerialization.data(withJSONObject: object, options: [.prettyPrinted, .sortedKeys])
+        XCTAssertLessThan(compact.count, indented.count)
+        XCTAssertEqual(try LocalStore.decode(indented).expenses, ledger.expenses)
+        XCTAssertEqual(try LocalStore.decode(compact).expenses, ledger.expenses)
+    }
+}

@@ -298,7 +298,7 @@ struct ExpensesView: View {
     /// Heads the total; only the current month is called "this month".
     private var totalTitle: String {
         if filtering || !search.isEmpty { return tr("筛选结果 · 我的消费", "Filtered · my spending", "Ditapis · belanja saya") }
-        if Calendar.current.isDate(month, equalTo: today, toGranularity: .month) {
+        if Calendar.app.isDate(month, equalTo: today, toGranularity: .month) {
             return tr("本月 · 我的消费", "This month · my spending", "Bulan ini · belanja saya")
         }
         return tr("我的消费", "My spending", "Belanja saya")

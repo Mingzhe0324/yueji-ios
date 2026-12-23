@@ -621,7 +621,7 @@ enum SubscriptionDetector {
 extension Ledger {
     /// Possible subscriptions in the recorded payments that no schedule follows yet, latest
     /// charge first; hidden ones only when asked for.
-    func subscriptionCandidates(now: Date = Date(), includeHidden: Bool = false, calendar: Calendar = .current) -> [SubscriptionCandidate] {
+    func subscriptionCandidates(now: Date = Date(), includeHidden: Bool = false, calendar: Calendar = .app) -> [SubscriptionCandidate] {
         let transfers = Set(tngNotices.filter { $0.kind == "transfer" }.compactMap(\.expenseID))
         let groups = Dictionary(grouping: expenses.filter { SubscriptionDetector.eligible($0, transfers: transfers) }) {
             $0.merchantKey + "|" + $0.chargedCurrency
@@ -630,7 +630,7 @@ extension Ledger {
             .sorted { $0.lastDate > $1.lastDate }
     }
     /// The possible subscription a payment is part of.
-    func subscriptionCandidate(forExpense id: String, now: Date = Date(), calendar: Calendar = .current) -> SubscriptionCandidate? {
+    func subscriptionCandidate(forExpense id: String, now: Date = Date(), calendar: Calendar = .app) -> SubscriptionCandidate? {
         let transfers = Set(tngNotices.filter { $0.kind == "transfer" }.compactMap(\.expenseID))
         guard let entry = expenses.first(where: { $0.id == id }), SubscriptionDetector.eligible(entry, transfers: transfers) else { return nil }
         let charges = expenses.filter {
@@ -750,12 +750,12 @@ struct PlannedCharge: Identifiable {
 
 extension Ledger {
     func upcoming(in month: Date, now: Date = Date()) -> [PlannedCharge] {
-        guard let range = Calendar.current.dateInterval(of: .month, for: month) else { return [] }
+        guard let range = Calendar.app.dateInterval(of: .month, for: month) else { return [] }
         var result: [PlannedCharge] = []
         for r in recurring where r.isTracking {
             var index = r.nextIndex
             while let d = r.occurrence(index), d < range.end {
-                if d >= max(Calendar.current.startOfDay(for: now), range.start), !postedRecurring.contains(r.occurrenceKey(index)) {
+                if d >= max(Calendar.app.startOfDay(for: now), range.start), !postedRecurring.contains(r.occurrenceKey(index)) {
                     let converted: Int? = r.currency == "MYR" ? r.minor : (try? foreignAmount(minor: r.minor, code: r.currency)?.myrCents())
                     result.append(PlannedCharge(id: "\(r.id):\(index)", name: r.name, date: d, currency: r.currency, minor: r.minor, myr: converted))
                 }
@@ -800,7 +800,7 @@ enum RenewalReminders {
                 if let day = c.date(byAdding: .day, value: -lead, to: c.startOfDay(for: expected)),
                    let fire = c.date(bySettingHour: hour, minute: 0, second: 0, of: day), fire > now {
                     result.append(Planned(identifier: prefix + rule.occurrenceKey(index), ruleID: rule.id, fire: fire,
-                                          components: c.dateComponents([.year, .month, .day, .hour, .minute], from: fire),
+                                          components: c.triggerComponents(for: fire),
                                           title: title(rule), body: body(rule, expected: expected, lead: lead)))
                     added += 1
                 }

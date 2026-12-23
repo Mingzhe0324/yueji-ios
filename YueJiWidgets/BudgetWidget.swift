@@ -28,7 +28,7 @@ private func ringgit(_ cents: Int) -> String {
 
 extension BudgetSnapshot {
     static var sample: BudgetSnapshot {
-        BudgetSnapshot(month: monthKey(Date()), day: Calendar.current.startOfDay(for: Date()), budget: 150_000, spent: 62_000,
+        BudgetSnapshot(month: monthKey(Date()), day: Calendar.app.startOfDay(for: Date()), budget: 150_000, spent: 62_000,
                        todaySpent: 1_850, language: deviceLanguage, hidden: false, updatedAt: Date())
     }
 }
@@ -51,7 +51,7 @@ struct BudgetProvider: TimelineProvider {
         let now = Date()
         let snapshot = SharedStore.read()
         let linked: Bool = SharedStore.folder != nil
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         var entries = [BudgetEntry(date: now, snapshot: snapshot, linked: linked)]
         // Today's share changes at midnight even when nothing new is recorded; the app reloads on every change.
         var day = calendar.startOfDay(for: now)

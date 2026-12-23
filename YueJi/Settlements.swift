@@ -61,7 +61,7 @@ extension Ledger {
     mutating func returnReceiptCreditManually(receiptID: String, partID: String, cents: Int, date: Date, accountID: String) throws {
         guard bankAccounts.contains(where: { $0.id == accountID }), let receipt = tngNotices.first(where: { $0.id == receiptID }),
               let part = receipt.receiptParts?.first(where: { $0.id == partID }) else { throw LedgerError.invalid("Choose an account and credit") }
-        guard !tngNotices.contains(where: { $0.accountDirection == .outgoing && $0.bankAccountID == accountID && $0.cents == cents && Calendar.current.isDate($0.date, inSameDayAs: date) && $0.status != "ignored" }) else {
+        guard !tngNotices.contains(where: { $0.accountDirection == .outgoing && $0.bankAccountID == accountID && $0.cents == cents && Calendar.app.isDate($0.date, inSameDayAs: date) && $0.status != "ignored" }) else {
             throw LedgerError.invalid(tr("当天已有同额转出，请关联原付款，避免重复扣款。", "A same-day outgoing payment has this amount. Link that payment to avoid a second debit.", "Bayaran keluar sama amaun wujud pada hari ini. Pautkan bayaran asal."))
         }
         var copy = self
@@ -276,7 +276,7 @@ extension Expense {
     func atSettlementRefunds(_ snapshot: Expense, date: Date) -> Expense? {
         let old = snapshot.refunds ?? [], current = refunds ?? []
         guard current.count >= old.count, Array(current.prefix(old.count)) == old,
-              current.dropFirst(old.count).allSatisfy({ $0.date >= Calendar.current.startOfDay(for: date) }) else { return nil }
+              current.dropFirst(old.count).allSatisfy({ $0.date >= Calendar.app.startOfDay(for: date) }) else { return nil }
         var copy = self
         copy.refunds = snapshot.refunds
         for i in copy.shares.indices {
@@ -419,7 +419,7 @@ extension Ledger {
         }
         let selected = Set(friendDebtItems.filter {
             friendKey($0.friend) == friendKey(friend) && $0.balance != 0 &&
-            Calendar.current.startOfDay(for: $0.expense.date) <= notice.date
+            Calendar.app.startOfDay(for: $0.expense.date) <= notice.date
         }.map(\.id))
         guard (0...100).contains(roundingCents), cents > roundingCents else { throw LedgerError.invalid("Invalid settlement rounding") }
         let plan = try settlementPlan(friend: friend, selected: selected, payment: cents - roundingCents, date: notice.date)
@@ -433,7 +433,7 @@ extension Ledger {
     func noticeSettlementRounding(noticeID: String, friend: String) -> Int {
         guard let notice = tngNotices.first(where: { $0.id == noticeID }), let cents = notice.cents else { return 0 }
         let net = friendDebtItems.filter {
-            friendKey($0.friend) == friendKey(friend) && Calendar.current.startOfDay(for: $0.expense.date) <= notice.date
+            friendKey($0.friend) == friendKey(friend) && Calendar.app.startOfDay(for: $0.expense.date) <= notice.date
         }.reduce(0) { $0 + $1.balance }
         let difference = cents - abs(net)
         guard (1...100).contains(difference), (try? noticeSettlementPlan(noticeID: noticeID, friend: friend, roundingCents: difference)) != nil else { return 0 }
@@ -602,7 +602,7 @@ extension Ledger {
             dates += share.repayments.map(\.date) + (share.returns ?? []).map(\.date)
         }
         dates += settlements.filter { $0.active && $0.lines.contains { $0.id == item.id && $0.applied != 0 } }.map(\.date)
-        return Calendar.current.startOfDay(for: dates.max() ?? item.expense.date)
+        return Calendar.app.startOfDay(for: dates.max() ?? item.expense.date)
     }
     @discardableResult mutating func confirmSettlement(_ plan: SettlementPlan, id: String = UUID().uuidString) throws -> String {
         let fresh = try settlementPlan(friend: plan.friend, selected: Set(plan.lines.map(\.id)), payment: abs(plan.transfer), date: plan.date)
@@ -652,7 +652,7 @@ extension Ledger {
               (record.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)),
               !notice.possibleDuplicate || distinctConfirmed,
               notice.date <= Date(),
-              notice.date >= Calendar.current.startOfDay(for: record.date) else {
+              notice.date >= Calendar.app.startOfDay(for: record.date) else {
             throw settlementError("请核对付款金额、方向、日期及是否重复。只能关联尚未使用的付款。", "Check amount, direction, date and duplicates. Only an unused payment can be linked.", "Semak amaun, arah, tarikh dan pendua. Hanya bayaran belum digunakan boleh dipautkan.")
         }
         try requireUnusedPaymentReference(notice)
@@ -681,8 +681,8 @@ extension Ledger {
         // Dates have day precision in the editor. Preserve confirmation order
         // within a day, including notices recorded later with an earlier time.
         let ordered = settlements.enumerated().sorted {
-            let lhs = Calendar.current.startOfDay(for: $0.element.date)
-            let rhs = Calendar.current.startOfDay(for: $1.element.date)
+            let lhs = Calendar.app.startOfDay(for: $0.element.date)
+            let rhs = Calendar.app.startOfDay(for: $1.element.date)
             return lhs == rhs ? $0.offset < $1.offset : lhs < rhs
         }.map(\.element)
         for record in ordered {
@@ -717,7 +717,7 @@ extension Ledger {
                       let expense = current.atSettlementRefunds(line.expense, date: record.date) else {
                     throw settlementError("已结算账目的金额、日期、分类、物品、付款人、分账或退款发生改变。请先撤销相关结算。", "A settled expense's amount, date, category, items, payer, shares or refunds changed. Undo its settlements first.", "Amaun, tarikh, kategori, item, pembayar, bahagian atau pulangan belanja diselesaikan berubah. Batalkan penyelesaian dahulu.")
                 }
-                guard record.date >= Calendar.current.startOfDay(for: expense.date) else { throw invalidSettlementData() }
+                guard record.date >= Calendar.app.startOfDay(for: expense.date) else { throw invalidSettlementData() }
                 let base: Int
                 if let shareID = line.shareID {
                     guard expense.paidByFriend == nil, let share = expense.shares.first(where: { $0.id == shareID }), friendKey(share.name) == record.friend else { throw invalidSettlementData() }
@@ -736,7 +736,7 @@ extension Ledger {
                       notice.resolution == nil, (notice.repaymentIDs ?? []).isEmpty,
                       record.transfer != 0, notice.cents == abs(record.transfer) + (notice.settlementRoundingCents ?? 0),
                       notice.settlementRoundingCents == nil || abs(record.transfer) == abs(net),
-                      notice.date >= Calendar.current.startOfDay(for: record.date),
+                      notice.date >= Calendar.app.startOfDay(for: record.date),
                       (record.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)) else { throw invalidSettlementData() }
                 if let identity = paymentIdentity(notice) { guard identities.insert(identity).inserted else { throw invalidSettlementData() } }
                 try requireUnusedPaymentReference(notice)

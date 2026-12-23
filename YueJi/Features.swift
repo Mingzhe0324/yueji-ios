@@ -64,12 +64,12 @@ struct FXService {
 }
 
 // Calendar month navigation must not drift from Jan 31 to Feb 28 to Mar 28.
-func shiftedMonth(_ month: Date, by offset: Int, calendar: Calendar = .current) -> Date {
+func shiftedMonth(_ month: Date, by offset: Int, calendar: Calendar = .app) -> Date {
     guard let anchor = calendar.dateInterval(of: .month, for: month)?.start else { return month }
     return calendar.date(byAdding: .month, value: offset, to: anchor) ?? month
 }
 // New entries inherit the viewed month; existing entries always retain their own date.
-func dateForNewExpense(in month: Date, now: Date = Date(), calendar: Calendar = .current) -> Date {
+func dateForNewExpense(in month: Date, now: Date = Date(), calendar: Calendar = .app) -> Date {
     if calendar.isDate(month, equalTo: now, toGranularity: .month) { return now }
     guard let interval = calendar.dateInterval(of: .month, for: month),
           let days = calendar.range(of: .day, in: .month, for: month) else { return month }
@@ -85,7 +85,7 @@ enum ShownMonth {
     static func date(_ stored: Double, now: Date = Date()) -> Date {
         stored == followsCalendar ? now : Date(timeIntervalSince1970: stored)
     }
-    static func stored(_ month: Date, now: Date = Date(), calendar: Calendar = .current) -> Double {
+    static func stored(_ month: Date, now: Date = Date(), calendar: Calendar = .app) -> Double {
         calendar.isDate(month, equalTo: now, toGranularity: .month) ? followsCalendar : month.timeIntervalSince1970
     }
 }
@@ -104,9 +104,9 @@ struct DuplicatePair: Identifiable {
 extension Ledger {
     func screenshotMatches(cents: Int, date: Date) -> Set<String> {
         guard cents > 0 else { return [] }
-        let entries = expenses.filter { $0.cents == cents && Calendar.current.isDate($0.date, inSameDayAs: date) }.map { "expense:" + $0.id }
+        let entries = expenses.filter { $0.cents == cents && Calendar.app.isDate($0.date, inSameDayAs: date) }.map { "expense:" + $0.id }
         let notices = tngNotices.filter {
-            $0.cents == cents && Calendar.current.isDate($0.date, inSameDayAs: date) && $0.status != "ignored"
+            $0.cents == cents && Calendar.app.isDate($0.date, inSameDayAs: date) && $0.status != "ignored"
         }.map { "notice:" + $0.id }
         return Set(entries + notices)
     }

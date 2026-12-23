@@ -369,7 +369,7 @@ struct SpendingCalendarDay: Identifiable {
 }
 
 extension Ledger {
-    func spendingCalendar(month: Date, calendar: Calendar = .autoupdatingCurrent) -> [SpendingCalendarDay] {
+    func spendingCalendar(month: Date, calendar: Calendar = .app) -> [SpendingCalendarDay] {
         guard let interval = calendar.dateInterval(of: .month, for: month),
               let days = calendar.range(of: .day, in: .month, for: month) else { return [] }
         let grouped = Dictionary(grouping: expenses.filter { $0.date >= interval.start && $0.date < interval.end }, by: { calendar.startOfDay(for: $0.date) })
@@ -638,8 +638,8 @@ struct Ledger: Codable {
     mutating func repay(expenseID: String, shareID: String, cents: Int, date: Date) throws {
         guard let ei = expenses.firstIndex(where: { $0.id == expenseID }), let si = expenses[ei].shares.firstIndex(where: { $0.id == shareID }) else { throw LedgerError.invalid("找不到这笔分账，请重新打开。") }
         guard expenses[ei].paidByFriend == nil, cents > 0, cents <= outstanding(expense: expenses[ei], share: expenses[ei].shares[si]) else { throw reviewError("还款须大于零且不能超过尚欠金额。", "Repayment must be positive and no more than the balance.", "Bayaran balik mesti positif dan tidak melebihi baki.") }
-        guard Calendar.current.startOfDay(for: date) <= Calendar.current.startOfDay(for: Date()) else { throw reviewError("收款日期不能在未来。", "Receipt date cannot be in the future.", "Tarikh penerimaan tidak boleh pada masa depan.") }
-        guard date >= Calendar.current.startOfDay(for: expenses[ei].date) else { throw reviewError("还款日期早于消费日期，请检查并编辑原账目的日期。", "Repayment precedes the expense. Check and edit the original expense date.", "Bayaran balik mendahului belanja. Semak dan edit tarikh belanja asal.") }
+        guard Calendar.app.startOfDay(for: date) <= Calendar.app.startOfDay(for: Date()) else { throw reviewError("收款日期不能在未来。", "Receipt date cannot be in the future.", "Tarikh penerimaan tidak boleh pada masa depan.") }
+        guard date >= Calendar.app.startOfDay(for: expenses[ei].date) else { throw reviewError("还款日期早于消费日期，请检查并编辑原账目的日期。", "Repayment precedes the expense. Check and edit the original expense date.", "Bayaran balik mendahului belanja. Semak dan edit tarikh belanja asal.") }
         expenses[ei].shares[si].repayments.append(Repayment(cents: cents, date: date))
     }
 }
@@ -694,7 +694,7 @@ struct SavingsGoal: Codable, Identifiable, Equatable {
 
 // Integer cents; first contribution is one month after the preview date.
 enum SavingsPlanMath {
-    static func installments(until deadline: Date, from now: Date, calendar: Calendar = .current) -> Int {
+    static func installments(until deadline: Date, from now: Date, calendar: Calendar = .app) -> Int {
         let start = calendar.startOfDay(for: now)
         let end = calendar.startOfDay(for: deadline)
         guard end > start else { return 0 }
@@ -734,7 +734,7 @@ extension LedgerTimelineItem {
         let manual = settlements.filter { $0.active && $0.paymentNoticeID == nil }
         let linked = Set(accountTransfers.flatMap { $0.noticeIDs ?? [] })
         let items = expenses.map(Self.expense) + transfers.filter { !linked.contains($0.id) }.map(Self.transfer) + manual.map(Self.settlement) + incomes.map(Self.income) + accountTransfers.map(Self.accountTransfer)
-        return Dictionary(grouping: items, by: { Calendar.current.startOfDay(for: $0.date) })
+        return Dictionary(grouping: items, by: { Calendar.app.startOfDay(for: $0.date) })
             .map { LedgerDayGroup(date: $0.key, entries: $0.value.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }) }
             .sorted { $0.date > $1.date }
     }

@@ -831,7 +831,7 @@ struct ReceiptScanView: View {
         if currency != "MYR" && minor == nil { return [] }
         let found: [Expense] = model.ledger.expenses.filter { (entry: Expense) -> Bool in
             guard entry.shares.isEmpty, entry.refunded == 0, entry.paidByFriend == nil else { return false }
-            guard !model.ledger.hasActiveSettlement(expenseID: entry.id), Calendar.current.isDate(entry.date, inSameDayAs: date) else { return false }
+            guard !model.ledger.hasActiveSettlement(expenseID: entry.id), Calendar.app.isDate(entry.date, inSameDayAs: date) else { return false }
             if let minor {
                 guard let foreign = entry.foreign else { return false }
                 return foreign.currency == currency && foreign.minor == minor

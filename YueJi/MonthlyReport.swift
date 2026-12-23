@@ -28,7 +28,7 @@ struct MonthlyReportExtras: Equatable {
 }
 
 extension Ledger {
-    func monthlyReportExtras(_ month: Date, calendar: Calendar = .current) -> MonthlyReportExtras {
+    func monthlyReportExtras(_ month: Date, calendar: Calendar = .app) -> MonthlyReportExtras {
         let start: Date = calendar.dateInterval(of: .month, for: month)?.start ?? calendar.startOfDay(for: month)
         let end: Date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
         let days: Int = calendar.range(of: .day, in: .month, for: start)?.count ?? 30

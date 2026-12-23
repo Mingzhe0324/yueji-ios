@@ -742,13 +742,13 @@ struct NotificationSettingsView: View {
     private static func savedReminderTime() -> Date {
         let defaults = UserDefaults.standard
         let minutes = defaults.object(forKey: "reminderMinutes") == nil ? 21 * 60 : defaults.integer(forKey: "reminderMinutes")
-        return Calendar.current.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
+        return Calendar.app.date(bySettingHour: minutes / 60, minute: minutes % 60, second: 0, of: Date()) ?? Date()
     }
     private func saveReminders() {
         guard !busy else { return }
         busy = true
         let requestedDaily = daily, requestedResults = results
-        let components = Calendar.current.dateComponents([.hour, .minute], from: time)
+        let components = Calendar.app.dateComponents([.hour, .minute], from: time)
         let requestedBudget = budgetAlerts
         // An unstructured task finishes saving even if the user leaves this screen.
         Task { @MainActor in
@@ -1189,8 +1189,8 @@ struct LedgerMonthStory: View {
                     let remaining = budget.total - summary.entries.filter { $0.countsTowardDailyBudget }.reduce(0) { $0 + $1.personalSpending }
                     if model.ledger.budgets[monthKey(month)] != nil || budget.income > 0 {
                         LabeledContent(tr("日常预算余额", "Daily budget balance", "Baki bajet harian"), value: money(remaining))
-                        if monthKey(month) == monthKey(Date()), let range = Calendar.current.range(of: .day, in: .month, for: Date()) {
-                            let days = max(1, range.count - Calendar.current.component(.day, from: Date()) + 1)
+                        if monthKey(month) == monthKey(Date()), let range = Calendar.app.range(of: .day, in: .month, for: Date()) {
+                            let days = max(1, range.count - Calendar.app.component(.day, from: Date()) + 1)
                             Text(remaining >= 0 ? tr("从今天起平均每天约 ", "Average per day from today: ", "Purata sehari mulai hari ini: ") + money(remaining / days) : tr("已超出预算，先核对本月消费。", "Over budget. Review this month's spending first.", "Melebihi bajet. Semak belanja bulan ini dahulu."))
                         }
                         NavigationLink { LedgerStoryEntries(entries: summary.entries.filter { $0.countsTowardDailyBudget }) } label: { Text(tr("查看预算内支出", "View budget spending", "Lihat belanja dalam bajet")) }

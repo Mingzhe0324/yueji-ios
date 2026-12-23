@@ -1,5 +1,30 @@
 import Foundation
 
+extension Calendar {
+    /// The calendar the app counts days, months and years with. An iPhone set to the Buddhist or Japanese calendar
+    /// numbers this year 2569 or 8, which would move tax years, budgets and the widget's month; the app always uses
+    /// Gregorian years, with the iPhone's own time zone and first day of the week.
+    static var app: Calendar { app(from: .current) }
+    static func app(from phone: Calendar) -> Calendar {
+        guard phone.identifier != .gregorian else { return phone }
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = phone.locale
+        calendar.timeZone = phone.timeZone
+        calendar.firstWeekday = phone.firstWeekday
+        return calendar
+    }
+    /// A moment as a notification trigger needs it. iOS reads a trigger's year in the iPhone's own calendar, so a
+    /// Gregorian 2026 on a Buddhist-calendar iPhone would be centuries ago and the reminder would never come.
+    func triggerComponents(for date: Date, phone: Calendar = .current) -> DateComponents {
+        var reader: Calendar = self
+        if phone.identifier != identifier {
+            reader = phone
+            reader.timeZone = timeZone
+        }
+        return reader.dateComponents([.year, .month, .day, .hour, .minute], from: date)
+    }
+}
+
 /// What the Home Screen, Lock Screen and Control Center pieces show. The app writes it whenever the ledger changes and
 /// the widget extension reads it from the shared App Group. It holds totals only, never entries or account details.
 /// This file is compiled into both the app and the widget extension.
@@ -20,30 +45,30 @@ struct BudgetSnapshot: Codable, Equatable {
     var hidden: Bool
     var updatedAt: Date
 
-    static func monthKey(_ date: Date, calendar: Calendar = .current) -> String {
+    static func monthKey(_ date: Date, calendar: Calendar = .app) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
         return String(format: "%04d-%02d", parts.year ?? 0, parts.month ?? 0)
     }
     /// Days left in the month of `now`, today included.
-    static func daysLeft(at now: Date, calendar: Calendar = .current) -> Int {
+    static func daysLeft(at now: Date, calendar: Calendar = .app) -> Int {
         guard let days = calendar.range(of: .day, in: .month, for: now)?.count else { return 1 }
         return max(1, days - calendar.component(.day, from: now) + 1)
     }
     /// Whether the totals still describe the month of `now`.
-    func isCurrent(at now: Date, calendar: Calendar = .current) -> Bool { Self.monthKey(now, calendar: calendar) == month }
+    func isCurrent(at now: Date, calendar: Calendar = .app) -> Bool { Self.monthKey(now, calendar: calendar) == month }
     /// Spending today as of `now`: nothing yet once the day the snapshot was written has passed.
-    func spentToday(at now: Date, calendar: Calendar = .current) -> Int {
+    func spentToday(at now: Date, calendar: Calendar = .app) -> Int {
         calendar.isDate(now, inSameDayAs: day) ? todaySpent : 0
     }
     /// What can still be spent today if the budget left this morning were spread evenly over the days left, today
     /// included. Negative once today's spending passes that share. Nil without a budget or in another month.
-    func todayLeft(at now: Date, calendar: Calendar = .current) -> Int? {
+    func todayLeft(at now: Date, calendar: Calendar = .app) -> Int? {
         guard budget > 0, isCurrent(at: now, calendar: calendar) else { return nil }
         let today = spentToday(at: now, calendar: calendar)
         let morning = budget - (spent - today)
         return morning / Self.daysLeft(at: now, calendar: calendar) - today
     }
-    func monthLeft(at now: Date, calendar: Calendar = .current) -> Int? {
+    func monthLeft(at now: Date, calendar: Calendar = .app) -> Int? {
         guard budget > 0, isCurrent(at: now, calendar: calendar) else { return nil }
         return budget - spent
     }

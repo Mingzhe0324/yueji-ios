@@ -324,7 +324,7 @@ enum MarketPrices {
         }
         return dates.count
     }
-    static func monthFile(_ date: Date, calendar: Calendar = .current) -> String {
+    static func monthFile(_ date: Date, calendar: Calendar = .app) -> String {
         "pricecatcher_" + BudgetSnapshot.monthKey(date, calendar: calendar) + ".csv"
     }
     /// English words on receipts and the Malay words PriceCatcher uses.
@@ -553,14 +553,14 @@ actor MarketPriceStore {
         }
     }
     private func previousMonthFile() -> String {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         let before: Date = calendar.date(byAdding: .month, value: -1, to: Date()) ?? Date()
         return MarketPrices.monthFile(before, calendar: calendar)
     }
     /// About the last week of check dates: this month's rows, with the end of last month in front while this month
     /// is still short. Both are kept on the iPhone and topped up, so a refresh downloads only what's new.
     private func recentRows() async throws -> String? {
-        let currentFile: String = MarketPrices.monthFile(Date(), calendar: .current)
+        let currentFile: String = MarketPrices.monthFile(Date(), calendar: .app)
         let previousFile: String = previousMonthFile()
         removeOldTails(keeping: [currentFile, previousFile])
         let current: String? = try await monthTail(currentFile)
@@ -573,7 +573,7 @@ actor MarketPriceStore {
     func nearby(state: String, district: String, force: Bool = false) async throws -> MarketShopSnapshot {
         let name: String = nearbyName(state, district)
         if !force, let saved = cached(name, as: MarketShopSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
-        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .current))
+        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .app))
         if !force, var saved = cached(name, as: MarketShopSnapshot.self, maxAge: 14 * 86_400),
            stillCurrent(source: saved.source, fetchedAt: saved.fetchedAt, published: published) {
             // Nothing new from KPDN: keep these prices and check again later. Only a real answer resets the clock.
@@ -609,7 +609,7 @@ actor MarketPriceStore {
     func snapshot(state: String?, force: Bool = false) async throws -> MarketSnapshot {
         let name: String = snapshotName(state)
         if !force, let saved = cached(name, as: MarketSnapshot.self, maxAge: MarketPrices.checkInterval) { return saved }
-        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .current))
+        let published: String? = await version(MarketPrices.monthFile(Date(), calendar: .app))
         if !force, var saved = cached(name, as: MarketSnapshot.self, maxAge: 14 * 86_400),
            stillCurrent(source: saved.source, fetchedAt: saved.fetchedAt, published: published) {
             // Nothing new from KPDN: keep these prices and check again later. Only a real answer resets the clock.
@@ -725,7 +725,7 @@ enum NearbyDeals {
     }
 
     /// The next Saturday at 9:00 after a moment.
-    static func nextAlert(after now: Date, calendar: Calendar = .current) -> Date? {
+    static func nextAlert(after now: Date, calendar: Calendar = .app) -> Date? {
         calendar.nextDate(after: now, matching: DateComponents(hour: 9, minute: 0, weekday: 7), matchingPolicy: .nextTime)
     }
 

@@ -431,7 +431,7 @@ struct RecurringEditor: View {
     private var isNew: Bool { original == nil }
     /// The last day of a month shorter than 31 days: it may bill at month ends.
     private var onShortMonthEnd: Bool {
-        let c = Calendar.current, day = c.component(.day, from: start)
+        let c = Calendar.app, day = c.component(.day, from: start)
         return day < 31 && c.range(of: .day, in: .month, for: start)?.count == day
     }
     private var billingFootnote: String {
@@ -469,7 +469,7 @@ struct RecurringEditor: View {
                     if isNew {
                         DatePicker(tr("下次付款日（预计）", "Next payment (expected)", "Bayaran seterusnya (dijangka)"),
                                    selection: Binding(get: { start }, set: { start = $0; startEdited = true }),
-                                   in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                                   in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
                         if cycle != .weekly, onShortMonthEnd {
                             Toggle(tr("每月最后一天付款", "Bills on the last day of each month", "Dibilkan pada hari terakhir setiap bulan"), isOn: $lastDayOfMonth)
                         }
@@ -547,7 +547,7 @@ struct RecurringEditor: View {
             r.autoPost = autoPost; r.kind = kind; r.reminderDays = reminderDays
             if original == nil {
                 r.cycle = cycle; r.start = start
-                let day = Calendar.current.component(.day, from: start)
+                let day = Calendar.app.component(.day, from: start)
                 r.billingDay = cycle == .weekly ? nil : (lastDayOfMonth && onShortMonthEnd ? 31 : day)
                 r.merchantKey = candidate?.merchantKey
             }
@@ -747,7 +747,7 @@ struct NextPaymentSheet: View {
         NavigationStack {
             Form {
                 DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
-                           in: Calendar.current.startOfDay(for: Date())..., displayedComponents: .date)
+                           in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
                     .datePickerStyle(.graphical)
                 Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
                     .font(.footnote)

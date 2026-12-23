@@ -372,7 +372,7 @@ private struct OpeningMonth {
     let days: Int
     /// Today's day of the month, from 1.
     let today: Int
-    init(date: Date = Date(), calendar: Calendar = .current) {
+    init(date: Date = Date(), calendar: Calendar = .app) {
         let count = calendar.range(of: .day, in: .month, for: date)?.count ?? 30
         days = max(count, 1)
         today = min(max(calendar.component(.day, from: date), 1), days)

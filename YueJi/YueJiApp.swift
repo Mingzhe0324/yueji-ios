@@ -19,7 +19,7 @@ struct YueJiApp: App {
         // A background relaunch for parking has no screen yet, so detection is restored here rather than by a view.
         Task { @MainActor in AutomaticParking.shared.restoreAfterLaunch() } }
     // Typography is the system's SF Pro throughout: clean and elegant, with no overrides.
-    var body: some Scene { WindowGroup { CloudEntryView().id(language + ":" + String(languagePackRevision)).font(.body).tint(IslandTheme.accent).environment(\.defaultMinListRowHeight, 50).environmentObject(model).environment(\.locale, selectedLocale).environment(\.yuejiAnimationsOn, animationsOn).environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight).preferredColorScheme(colorScheme).modifier(AutomaticParkingLifecycle()) } }
+    var body: some Scene { WindowGroup { CloudEntryView().id(language + ":" + String(languagePackRevision)).font(.body).tint(IslandTheme.accent).environment(\.defaultMinListRowHeight, 50).environmentObject(model).environment(\.locale, selectedLocale).environment(\.calendar, .app).environment(\.yuejiAnimationsOn, animationsOn).environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight).preferredColorScheme(colorScheme).modifier(AutomaticParkingLifecycle()) } }
 }
 struct RestoredLedgerFeedback {
     let id = UUID()

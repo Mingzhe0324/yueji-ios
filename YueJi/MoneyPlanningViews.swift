@@ -16,7 +16,7 @@ private struct PlanningExpensePicker: View {
     let onPick: (Expense) -> Void
     @State private var search = ""
     private var entries: [Expense] {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         return model.ledger.expenses
             .filter { entry in
                 (year == nil || calendar.component(.year, from: entry.date) == year) && !entry.isLoan
@@ -261,7 +261,7 @@ struct CashForecastView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let forecast = model.ledger.cashForecast()
-        let monthEnd = Calendar.current.dateInterval(of: .month, for: Date()).map { $0.end.addingTimeInterval(-1) } ?? Date()
+        let monthEnd = Calendar.app.dateInterval(of: .month, for: Date()).map { $0.end.addingTimeInterval(-1) } ?? Date()
         List {
             if model.ledger.bankAccounts.isEmpty {
                 IslandEmptyState(title: tr("先添加账户", "Add an account first", "Tambah akaun dahulu"),
@@ -334,7 +334,7 @@ private struct ForecastChart: View {
     @State private var picked: Date?
     private var selected: CashForecast.Day? {
         guard let picked else { return nil }
-        for day in forecast.timeline where Calendar.current.isDate(day.date, inSameDayAs: picked) { return day }
+        for day in forecast.timeline where Calendar.app.isDate(day.date, inSameDayAs: picked) { return day }
         return nil
     }
     var body: some View {
@@ -388,7 +388,7 @@ struct TaxReliefView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("taxRelief.dismissedSuggestions") private var dismissedText = ""
-    @State private var year = Calendar.current.component(.year, from: Date())
+    @State private var year = Calendar.app.component(.year, from: Date())
     @State private var adding: TaxReliefClaimDraft?
     @State private var addingAll: TaxReliefAddAllRequest?
     @State private var lastAdded: [String] = []
@@ -397,7 +397,7 @@ struct TaxReliefView: View {
     @State private var exported: ExportedFile?
     @ObservedObject private var scan = TaxReliefScan.shared
     @AppStorage(TaxFilingReminders.enabledKey) private var filingReminders = false
-    private var years: [Int] { Array((2025...max(2026, Calendar.current.component(.year, from: Date()))).reversed()) }
+    private var years: [Int] { Array((2025...max(2026, Calendar.app.component(.year, from: Date()))).reversed()) }
     private var dismissed: Set<String> { Set(dismissedText.split(separator: ",").map(String.init)) }
     var body: some View {
         let _ = uiLocale.identifier
@@ -1205,7 +1205,7 @@ struct TaxReliefClaimDraft: Identifiable {
     var eInvoice: String? = nil
     init(category: String, year: Int) {
         self.category = category
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         // Adding to a past year starts on its last day rather than today.
         if calendar.component(.year, from: Date()) != year, let last = calendar.date(from: DateComponents(year: year, month: 12, day: 31)) { date = last }
     }
@@ -1240,7 +1240,7 @@ private struct TaxReliefClaimEditor: View {
     @State private var scanning = false
     @State private var eInvoice: String?
     @State private var scanningInvoice = false
-    private var year: Int { Calendar.current.component(.year, from: date) }
+    private var year: Int { Calendar.app.component(.year, from: date) }
     private var linked: Expense? { expenseID.flatMap { id in model.ledger.expenses.first { $0.id == id } } }
     var body: some View {
         let _ = uiLocale.identifier
@@ -1432,7 +1432,7 @@ struct WarrantiesView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let suggestions = model.ledger.warrantySuggestions(dismissed: Set(dismissedText.split(separator: ",").map(String.init)))
-        let today = Calendar.current.startOfDay(for: Date())
+        let today = Calendar.app.startOfDay(for: Date())
         let active = model.ledger.warranties.filter { $0.expiresAt >= today }.sorted { $0.expiresAt < $1.expiresAt }
         let expired = model.ledger.warranties.filter { $0.expiresAt < today }.sorted { $0.expiresAt > $1.expiresAt }
         List {
@@ -1533,7 +1533,7 @@ private struct WarrantyEditor: View {
     @State private var purchasedAt = Date()
     /// Months of cover; 0 means a specific end date.
     @State private var months = 12
-    @State private var expiresAt = Calendar.current.date(byAdding: .year, value: 1, to: Date()) ?? Date()
+    @State private var expiresAt = Calendar.app.date(byAdding: .year, value: 1, to: Date()) ?? Date()
     @State private var expenseID: String?
     @State private var serial = ""
     @State private var note = ""
@@ -1549,7 +1549,7 @@ private struct WarrantyEditor: View {
         return years == 1 ? tr("1 年", "1 year", "1 tahun") : tr("\(years) 年", LocalizedPhrase("\(years) years"), "\(years) tahun")
     }
     private var linked: Expense? { expenseID.flatMap { id in model.ledger.expenses.first { $0.id == id } } }
-    private var end: Date { months > 0 ? (Calendar.current.date(byAdding: .month, value: months, to: purchasedAt) ?? purchasedAt) : expiresAt }
+    private var end: Date { months > 0 ? (Calendar.app.date(byAdding: .month, value: months, to: purchasedAt) ?? purchasedAt) : expiresAt }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {

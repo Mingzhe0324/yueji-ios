@@ -8,7 +8,7 @@ import UserNotifications
 /// widgets only when a number changed.
 @MainActor enum WidgetBridge {
     static func publish(_ ledger: Ledger, now: Date = Date()) {
-        let calendar = Calendar.current
+        let calendar = Calendar.app
         var todaySpent = 0
         for entry in ledger.expenses where entry.countsTowardDailyBudget && calendar.isDate(entry.date, inSameDayAs: now) {
             todaySpent += entry.personalSpending
@@ -266,7 +266,7 @@ struct MonthlyReview: Equatable {
 }
 
 extension Ledger {
-    func monthlyReview(_ month: Date, now: Date = Date(), calendar: Calendar = .current, dismissed: Set<String> = []) -> MonthlyReview {
+    func monthlyReview(_ month: Date, now: Date = Date(), calendar: Calendar = .app, dismissed: Set<String> = []) -> MonthlyReview {
         let start = calendar.dateInterval(of: .month, for: month)?.start ?? calendar.startOfDay(for: month)
         let end = calendar.date(byAdding: .month, value: 1, to: start) ?? start
         func monthStart(_ offset: Int) -> Date { calendar.date(byAdding: .month, value: offset, to: start) ?? start }
@@ -352,7 +352,7 @@ enum MonthlyReviewReminder {
         try? await center.add(UNNotificationRequest(identifier: identifier, content: content, trigger: trigger))
     }
     /// The month a review opens on: the one before today's.
-    static func previousMonth(now: Date = Date(), calendar: Calendar = .current) -> Date {
+    static func previousMonth(now: Date = Date(), calendar: Calendar = .app) -> Date {
         let start = calendar.dateInterval(of: .month, for: now)?.start ?? now
         return calendar.date(byAdding: .month, value: -1, to: start) ?? start
     }
@@ -370,7 +370,7 @@ struct MoneyWatchItems: Equatable {
     init(ledger: Ledger, dismissed: Set<String>, now: Date = Date()) {
         let lastMonth: Date = MonthlyReviewReminder.previousMonth(now: now)
         let lastKey: String = monthKey(lastMonth)
-        let firstWeek: Bool = Calendar.current.component(.day, from: now) <= 7
+        let firstWeek: Bool = Calendar.app.component(.day, from: now) <= 7
         reviewMonth = firstWeek && ledger.expenses.contains(where: { monthKey($0.date) == lastKey }) ? lastMonth : nil
         let fuel: FuelQuotaMonth = FuelSubsidy.month(ledger, month: now, now: now)
         fuelPercent = fuel.share >= 0.8 ? Int((min(fuel.share, 9.99) * 100).rounded()) : nil
@@ -486,8 +486,8 @@ struct MonthlyReviewView: View {
     @State private var writing = false
     @State private var report: MonthlyReportFile?
     private var canGoForward: Bool {
-        let next = Calendar.current.date(byAdding: .month, value: 1, to: month) ?? month
-        return (Calendar.current.dateInterval(of: .month, for: next)?.start ?? next) <= Date()
+        let next = Calendar.app.date(byAdding: .month, value: 1, to: month) ?? month
+        return (Calendar.app.dateInterval(of: .month, for: next)?.start ?? next) <= Date()
     }
     var body: some View {
         let _ = uiLocale.identifier
@@ -612,7 +612,7 @@ struct MonthlyReviewView: View {
         report = MonthlyReportFile(url: url)
     }
     private func shift(_ months: Int) {
-        month = Calendar.current.date(byAdding: .month, value: months, to: month) ?? month
+        month = Calendar.app.date(byAdding: .month, value: months, to: month) ?? month
     }
     private func comparison(_ review: MonthlyReview) -> String {
         var parts: [String] = []

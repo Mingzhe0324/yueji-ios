@@ -12,7 +12,7 @@ import VisionKit
     private var values: [String: Any] = [:]
     func value<T>(_ key: String, revision: Int, compute: () -> T) -> T {
         let now = Date()
-        let today: String = BudgetSnapshot.monthKey(now) + "-" + String(Calendar.current.component(.day, from: now))
+        let today: String = BudgetSnapshot.monthKey(now) + "-" + String(Calendar.app.component(.day, from: now))
         if revision != self.revision || today != day {
             values.removeAll(keepingCapacity: true)
             self.revision = revision
@@ -176,7 +176,7 @@ struct ToolTile: View {
 /// One short live figure under some tools' names in the Tools tab. Tools already shown at a glance (money health,
 /// challenges, BUDI95, car costs) are left out, and amounts are left out while the Overview hides them.
 enum ToolBadges {
-    static func compute(_ ledger: Ledger, now: Date = Date(), chargeDismissed: Set<String>, hideAmounts: Bool, calendar: Calendar = .current) -> [ToolRoute: String] {
+    static func compute(_ ledger: Ledger, now: Date = Date(), chargeDismissed: Set<String>, hideAmounts: Bool, calendar: Calendar = .app) -> [ToolRoute: String] {
         var result: [ToolRoute: String] = [:]
         let tracked: [TrackedItem] = PriceTracker.items(ledger)
         var dearer = 0
@@ -367,7 +367,7 @@ struct CarCostsView: View {
         let earlierTotal: Int = earlier.reduce(0) { $0 + $1.total }
         let average: Int = earlier.isEmpty ? 0 : earlierTotal / earlier.count
         let start: Date = current?.month ?? Date()
-        let end: Date = Calendar.current.date(byAdding: .month, value: 1, to: start) ?? start
+        let end: Date = Calendar.app.date(byAdding: .month, value: 1, to: start) ?? start
         let recent: [CarCost] = CarCosts.costs(model.ledger, from: start, to: end)
         let total: Int = current?.total ?? 0
         List {
@@ -439,7 +439,7 @@ private struct RenewalRow: View {
     var body: some View {
         let on = Binding<Bool>(get: { date != nil }, set: { isOn in
             if isOn {
-                if date == nil { date = Calendar.current.date(byAdding: .month, value: 1, to: Date()) ?? Date() }
+                if date == nil { date = Calendar.app.date(byAdding: .month, value: 1, to: Date()) ?? Date() }
             } else {
                 date = nil
             }
@@ -447,7 +447,7 @@ private struct RenewalRow: View {
         Toggle(title, isOn: on)
         if let value = date {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
-            let days: Int = Calendar.current.dateComponents([.day], from: Calendar.current.startOfDay(for: Date()), to: Calendar.current.startOfDay(for: value)).day ?? 0
+            let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: Date()), to: Calendar.app.startOfDay(for: value)).day ?? 0
             Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? Color.orange : Color.secondary)
         }
     }
@@ -485,7 +485,7 @@ private struct CarCostChart: View {
     @State private var picked: Date?
     private var selected: CarCostMonth? {
         guard let picked else { return nil }
-        for month in months where Calendar.current.isDate(month.month, equalTo: picked, toGranularity: .month) { return month }
+        for month in months where Calendar.app.isDate(month.month, equalTo: picked, toGranularity: .month) { return month }
         return nil
     }
     var body: some View {
@@ -800,7 +800,7 @@ private struct DebtResult: View {
         .padding(.vertical, 6)
     }
     static func interestLine(months: Int, interest: Int) -> String {
-        let date: Date = Calendar.current.date(byAdding: .month, value: months, to: Date()) ?? Date()
+        let date: Date = Calendar.app.date(byAdding: .month, value: months, to: Date()) ?? Date()
         let when: String = date.appFormatted(.dateTime.year().month(.wide))
         let label: String = tr("利息 ", "Interest ", "Faedah ")
         return "\(when) · \(label)\(money(interest))"
