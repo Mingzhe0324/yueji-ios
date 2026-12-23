@@ -72,9 +72,26 @@ index 3d79cc5..3e993f5 100644
                      category = result.category
                      status = tr("AI 已建议分类，可随时修改", "AI category suggested. You can change it.", "Kategori AI dicadangkan. Anda boleh menukarnya.")
                  } else { status = tr("描述不够明确，请选择分类", "Please choose a category for this description.", "Sila pilih kategori untuk penerangan ini.") }
+diff --git a/YueJi/CloudAccount.swift b/YueJi/CloudAccount.swift
+index 4685e88..48f2878 100644
+--- a/YueJi/CloudAccount.swift
++++ b/YueJi/CloudAccount.swift
+@@ -468,7 +468,11 @@ struct CloudEntryView: View {
+     @AppStorage("playfulAnimations") private var playful = true
+     var body: some View {
+         Group {
+-            if !cloud.loaded || cloud.changingAccount { ProgressView() }
++            if !cloud.loaded || cloud.changingAccount {
++                // On the launch screen's own colour, so opening the app doesn't flash white.
++                ProgressView().tint(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
++                    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
++            }
+             else if cloud.canEnter {
+                 AccountLedgerContent().id(cloud.link?.userID.uuidString ?? "guest").transition(.opacity)
+             }
 diff --git a/YueJi/EntryFormViews.swift b/YueJi/EntryFormViews.swift
 new file mode 100644
-index 0000000..c0fcf83
+index 0000000..7cde087
 --- /dev/null
 +++ b/YueJi/EntryFormViews.swift
 @@ -0,0 +1,298 @@
@@ -150,7 +167,7 @@ index 0000000..c0fcf83
 +    let currency: String
 +    var tint: Color = .primary
 +    /// Nil where the currency can't be changed.
-+    var pickCurrency: ((String) -> Void)?
++    var pickCurrency: ((String) -> Void)? = nil
 +    @ViewBuilder let field: () -> Field
 +    @ScaledMetric(relativeTo: .largeTitle) private var base: CGFloat = 52
 +    /// Shrinks as digits are added, so the whole amount stays in view.
@@ -376,6 +393,99 @@ index 0000000..c0fcf83
 +        .scrollClipDisabled()
 +    }
 +}
+diff --git a/YueJi/ExpenseDetailViews.swift b/YueJi/ExpenseDetailViews.swift
+index f1f0abe..8db2c1d 100644
+--- a/YueJi/ExpenseDetailViews.swift
++++ b/YueJi/ExpenseDetailViews.swift
+@@ -5,13 +5,16 @@ import UIKit
+ struct ExpenseDescriptionDetails: View {
+     let entry: Expense
+     var identifier = "transaction.description.detail"
++    private static func trimmed(_ text: String?) -> String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
++    /// Whether there is a description or a note to show.
++    static func hasWords(_ entry: Expense) -> Bool { !trimmed(entry.entryDescription).isEmpty || !trimmed(entry.note).isEmpty }
+     var body: some View {
+         VStack(alignment: .leading, spacing: 8) {
+-            Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
+-            let description = (entry.entryDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+-            Text(description.isEmpty ? tr("未填写", "Not entered", "Belum diisi") : description)
+-                .foregroundStyle(description.isEmpty ? Color.secondary : Color.primary)
+-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
++            let description: String = Self.trimmed(entry.entryDescription)
++            if !description.isEmpty {
++                Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
++                Text(description).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
++            }
+             if let note = entry.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                 Text(tr("备注", "Note", "Nota")).font(.caption).foregroundStyle(.secondary)
+                 Text(note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+@@ -57,7 +60,7 @@ struct ExpenseDetailView: View {
+                 if let detail {
+                     let entry = detail.entry
+                     Section {
+-                        ExpenseDetailHero(entry: entry, compact: $compactTitle)
++                        ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
+                     }
+                     // Where a payment's notification about a subscription leads: the schedule it
+                     // renewed, or the possible subscription it may be part of.
+@@ -89,8 +92,17 @@ struct ExpenseDetailView: View {
+                             }
+                         }
+                     }
+-                    Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
+-                        ExpenseDescriptionDetails(entry: entry)
++                    let account: BankAccount? = model.ledger.bankAccounts.first { $0.id == entry.bankAccountID }
++                    // What was written about it and where it was paid from; nothing for what was left empty.
++                    if account != nil || ExpenseDescriptionDetails.hasWords(entry) {
++                        Section {
++                            if ExpenseDescriptionDetails.hasWords(entry) { ExpenseDescriptionDetails(entry: entry) }
++                            if let account {
++                                NavigationLink { BankAccountDetail(accountID: account.id) } label: {
++                                    LabeledContent(tr("资金账户", "Money account", "Akaun wang"), value: account.name)
++                                }
++                            }
++                        }
+                     }
+                     SavedTransactionItemsSection(entry: entry, presentationAllowed: !editorPresented && deleting == nil) { selectedID in
+                         guard !editorPresented, editing == nil, deleting == nil else { return }
+@@ -287,6 +299,7 @@ private struct ExpenseDetailHero: View {
+     @EnvironmentObject private var model: LedgerModel
+     let entry: Expense
+     @Binding var compact: Bool
++    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 44
+     private var symbol: String {
+         if entry.fuel { return "fuelpump.fill" }
+         if entry.recurringKey != nil { return "repeat" }
+@@ -295,19 +308,22 @@ private struct ExpenseDetailHero: View {
+     var body: some View {
+         let _ = uiLocale.identifier
+         let motion = !reduceMotion
+-        VStack(spacing: 12) {
++        VStack(spacing: 6) {
+             // Large, in the contact photo's place in the kit's Messages details.
+             IslandIconTile(symbol: symbol, color: model.ledger.categoryTint(entry.category), size: 72)
+-                .accessibilityHidden(true)
+-            Text(entry.paidByFriend == nil ? tr("实付总额", "Payment total", "Jumlah bayaran") : tr("我的份额", "My share", "Bahagian saya"))
+-                .font(.caption).foregroundStyle(.secondary)
+-            TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+-                .font(.largeTitle.bold()).minimumScaleFactor(0.6).lineLimit(1)
++                .accessibilityHidden(true).padding(.bottom, 6)
++            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
++            // In ink: the page is about one payment, so its colour would say nothing new.
++            HeroAmount(cents: entry.purchaseDisplayCents, size: amountSize).minimumScaleFactor(0.5).lineLimit(1)
++                .accessibilityLabel(entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
++            // A plain payment needs no caption; a share does.
++            if entry.paidByFriend != nil {
++                Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(.secondary)
++            }
+             if entry.paidByFriend != nil {
+                 Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
+                     .font(.caption).foregroundStyle(.secondary)
+             }
+-            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+             Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+             if entry.tripID == nil && entry.excludedFromBudget == true {
+                 Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)
 diff --git a/YueJi/ExpenseEditorViews.swift b/YueJi/ExpenseEditorViews.swift
 index 4d6333d..96ea7fb 100644
 --- a/YueJi/ExpenseEditorViews.swift
@@ -699,11 +809,67 @@ index a306369..eef9517 100644
                      }
                      BankAccountPicker(selection: $bankAccountID)
                      if kind == .interest {
+diff --git a/YueJi/ReceiptScanViews.swift b/YueJi/ReceiptScanViews.swift
+index 9915917..f063b81 100644
+--- a/YueJi/ReceiptScanViews.swift
++++ b/YueJi/ReceiptScanViews.swift
+@@ -942,17 +942,11 @@ struct ReceiptScanView: View {
+                 .accessibilityLabel(title)
+         }
+     }
+-    private var captureSection: some View {
++    @ViewBuilder private var captureSection: some View {
+         Section {
+-            AIProviderPicker(feature: .receipt).disabled(busy)
+-            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+-            if useGemini {
+-                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat.")).font(.caption).foregroundStyle(.secondary)
+-            }
+             Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                 .disabled(!VNDocumentCameraViewController.isSupported || busy)
+             PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
+-            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja.")).font(.caption).foregroundStyle(.secondary)
+             if busy {
+                 if let scanningImage {
+                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
+@@ -965,6 +959,17 @@ struct ReceiptScanView: View {
+                     Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
+                 }
+             }
++        } footer: {
++            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja."))
++        }
++        // How it is read comes after the scan itself.
++        Section {
++            AIProviderPicker(feature: .receipt).disabled(busy)
++            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
++        } footer: {
++            if useGemini {
++                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat."))
++            }
+         }
+     }
+     private var reviewSection: some View {
 diff --git a/YueJi/SettlementViews.swift b/YueJi/SettlementViews.swift
-index 0ffe36f..cc20726 100644
+index 0ffe36f..c1bd782 100644
 --- a/YueJi/SettlementViews.swift
 +++ b/YueJi/SettlementViews.swift
-@@ -259,14 +259,7 @@ struct ManualEntryTypeSection: View {
+@@ -253,23 +253,28 @@ enum EntryPurpose: String, CaseIterable {
+     static let receiptTypes: Set<String> = ["receipt", "repayment", "income", "allowance", "refund", "reimbursement"]
+ }
+ 
+-struct ManualEntryTypeSection: View {
++/// The kind of entry and, in the forms that have one, its amount: the top of the page, outside the cards.
++struct ManualEntryTypeSection<Amount: View>: View {
+     @Environment(\.locale) private var uiLocale
+     @Binding var selection: String
++    var showsType = true
++    @ViewBuilder let amount: () -> Amount
++    init(selection: Binding<String>, showsType: Bool = true, @ViewBuilder amount: @escaping () -> Amount) {
++        _selection = selection
++        self.showsType = showsType
++        self.amount = amount
++    }
      var body: some View {
          let _ = uiLocale.identifier
          Section {
@@ -715,10 +881,69 @@ index 0ffe36f..cc20726 100644
 -                    Text(purpose.label).tag(purpose.rawValue)
 -                }
 -            }
-+            EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 6)
++            if showsType { EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 0) }
++            amount().pageRow(top: 0, bottom: 12)
          }
      }
  }
++extension ManualEntryTypeSection where Amount == EmptyView {
++    init(selection: Binding<String>) { self.init(selection: selection, showsType: true) { EmptyView() } }
++}
+ 
+ struct ManualReceiptEntryView: View {
+     @EnvironmentObject private var model: LedgerModel
+@@ -290,10 +295,14 @@ struct ManualReceiptEntryView: View {
+         }
+         else {
+             Form {
+-                ManualEntryTypeSection(selection: $entryType)
++                ManualEntryTypeSection(selection: $entryType) {
++                    EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
++                        TextField("0.00", text: $amount).keyboardType(.decimalPad)
++                            .accessibilityLabel(tr("金额", "Amount", "Amaun"))
++                    }
++                }
+                 Section {
+                     TextField(tr("转账人", "Sender", "Pengirim"), text: $sender)
+-                    TextField("MYR", text: $amount).keyboardType(.decimalPad)
+                     BankAccountPicker(selection: $accountID)
+                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
+                 } footer: {
+@@ -334,7 +343,12 @@ struct LendingEntryView: View {
+     private var workKey: String { notice.map { "notice-" + $0.id } ?? original.map { "loan-" + $0.id } ?? "new-loan" }
+     var body: some View {
+         Form {
+-            if showsTypePicker { ManualEntryTypeSection(selection: $entryType) }
++            ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker) {
++                EntryAmountRow(amount: amount, currency: "MYR") {
++                    TextField("0.00", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("loan.amount")
++                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
++                }
++            }
+             Section {
+                 TextField(tr("借款人", "Borrower", "Peminjam"), text: $borrower)
+                     .accessibilityIdentifier("loan.borrower")
+@@ -343,7 +357,6 @@ struct LendingEntryView: View {
+                         ForEach(model.friends) { friend in Button(friend.name) { borrower = friend.name } }
+                     }
+                 }
+-                TextField("MYR", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("loan.amount")
+                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
+                 BankAccountPicker(selection: $accountID)
+             } footer: {
+diff --git a/YueJi/TNGViews.swift b/YueJi/TNGViews.swift
+index d8d3ec2..2043517 100644
+--- a/YueJi/TNGViews.swift
++++ b/YueJi/TNGViews.swift
+@@ -382,7 +382,7 @@ struct TNGNoticeView: View {
+                 if let expenseID = notice.expenseID {
+                     if let entry = model.expense(id: expenseID) {
+                         ExpenseRow(entry: entry)
+-                        ExpenseDescriptionDetails(entry: entry, identifier: "notice.description.detail")
++                        if ExpenseDescriptionDetails.hasWords(entry) { ExpenseDescriptionDetails(entry: entry, identifier: "notice.description.detail") }
+                         NavigationLink(tr("查看消费及物品", "View expense and items", "Lihat belanja dan item")) { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) }
+                     } else { Text(tr("关联消费已删除或排除，不会自动重新入账。", "Linked expense was deleted or excluded; it will not be recreated automatically.", "Belanja berkaitan dipadam atau dikecualikan; tidak dicipta semula secara automatik.")) }
+                 }
 diff --git a/YueJiTests/DesignTests.swift b/YueJiTests/DesignTests.swift
 index c303549..a62c9ea 100644
 --- a/YueJiTests/DesignTests.swift
