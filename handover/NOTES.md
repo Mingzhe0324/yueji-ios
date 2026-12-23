@@ -86,3 +86,4 @@ Good: tile-to-page zoom, digits rolling between months, hiding amounts, the cate
 Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N list (PLAN B) -> all checks -> ship 1.84.0 -> round 2.
 - 18:32 Accounts pictures looked at and small flaws fixed; motion fixes M1-M4, M6 compile (653d4a1). N list written: all but the forms (N1, N2, N4, N5). Lane b builds it with plan_flaws.sh.
 - 18:33 Version set to 1.84.0 (129), docs, templates and the parity file brought up to date (three views replaced in this batch taken out of it: BankWalletCard, BankBreathingBackground, GlassIconButton). Not shipped yet.
+- 18:45 Lane build 653d4a1: all unit tests pass; motion M1, M3, M6 confirmed in the recordings. Year in review still rolled up from RM 0.00: fixed after that build (.id on the figure).

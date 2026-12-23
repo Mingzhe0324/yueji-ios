@@ -222,6 +222,8 @@ struct YearReviewView: View {
             HeroAmount(cents: hidden ? nil : total, size: heroSize)
                 .lineLimit(1).minimumScaleFactor(0.5)
                 .opacity(ready || hidden ? 1 : 0).accessibilityHidden(!ready)
+                // A view of its own, so the total appears as it is and never rolls up from the empty zero.
+                .id(ready)
                 .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
             if let snapshot, snapshot.year == year {
                 if let change = snapshot.change {

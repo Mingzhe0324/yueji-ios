@@ -884,6 +884,7 @@ struct CategoryPaymentsView: View {
                         HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
+                            .id(loadedQuery == nil)
                             .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
                         if loadedQuery == query {
                             Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
