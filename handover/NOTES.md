@@ -119,3 +119,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 23:13 Recordings (760ebfb): the end of Insights & plans can be reached and its last row tapped, so the walkthrough's "not found" is the test helper's, cause not found. Settling runs through to the review;
   confirming shows "Unable to save" ONLY because the sample ledger is read-only (`mutate` throws for isPreview); confirming in a real ledger was not tapped through, its saving code is unchanged and unit-tested.
   Fixed after it: the confirm label slid while saving; the Ledger's day jump stopped a little short. The 1.86.0 candidate (all rounds) is now this branch's app files: lane a units + walk, lane b forms.
+- 23:32 Waiting for units + walk (lane a, 88be598) and forms (lane b, a46fd63) of the 1.86.0 candidate.
