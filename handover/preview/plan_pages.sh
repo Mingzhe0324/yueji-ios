@@ -2,6 +2,11 @@
 look light
 clock 13
 N="-festivalThemes NO"
+still a1_friends 5 -previewTab 3 $N
+still a4_chong 5 -previewScreen chong $N
+still a7_settle 5 -previewScreen settle $N
+still a9_review 5 -previewScreen settlereview $N
+still a12_ai 5 -previewScreen ai $N
 still d1_review 5 -previewScreen review $N
 still d2_year 6 -previewScreen year $N
 still d3_savings 5 -previewScreen savings $N
