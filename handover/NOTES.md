@@ -113,3 +113,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 
 - 22:27 Took over. Forms pass on the 1.86.0 files (8af4b88, 7 of 7). Lane a runs the walkthrough of 1.86.0 again. Round 3 (Friends, settling) is written as `handover/drafts/friends.patch`
   (git apply after 1.86.0 has shipped), for 1.87.0; lane b builds it with plan_friends.sh.
+- 22:48 Friends compiles, pictures good in light, dark and accessibility size. Lane b builds rounds 3 and 4 with the Ledger's day strip; the draft patch holds all of it. Lane a: the walkthrough of 1.86.0 is still running.
