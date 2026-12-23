@@ -58,6 +58,16 @@ final class MotionWalk: XCTestCase {
             shot("insights_other_month")
         } else { print("MOTIONMISS|chart") }
         if tap(app.buttons["overview.yearReview"].firstMatch, "openYear", scroll: true) { back("closeYear") }
+        // Can the last row be reached? Counts the walkthrough's own kind of swipe.
+        let last = app.buttons["overview.budgetSavings"].firstMatch
+        for _ in 0..<8 { app.swipeDown() }
+        sleep(1)
+        for swipe in 0...9 {
+            print("MOTION-END|\(swipe) swipes: exists \(last.exists), hittable \(last.exists && last.isHittable), frame \(last.exists ? last.frame : .zero)")
+            if last.exists && last.isHittable { break }
+            app.swipeUp()
+        }
+        shot("insights_end")
         back("closeInsights")
         tap(app.tabBars.buttons["Tools"].firstMatch, "openTools")
         if tap(app.buttons["tools.warranties"].firstMatch, "openTile", scroll: true) { back("closeTile") }

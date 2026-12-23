@@ -640,10 +640,10 @@ index 8690473..e0aabf1 100644
                      Button { chooseMonth(item) } label: {
                          VStack(alignment: .leading, spacing: 5) {
 diff --git a/YueJi/LedgerViews.swift b/YueJi/LedgerViews.swift
-index a6563b3..2f57a44 100644
+index a6563b3..213e2a5 100644
 --- a/YueJi/LedgerViews.swift
 +++ b/YueJi/LedgerViews.swift
-@@ -305,6 +305,85 @@ private struct LedgerDayHeader: View {
+@@ -305,6 +305,86 @@ private struct LedgerDayHeader: View {
      }
  }
  
@@ -676,6 +676,7 @@ index a6563b3..2f57a44 100644
 +    let open: (LedgerDayGroup) -> Void
 +    @Environment(\.yuejiReduceMotion) private var reduceMotion
 +    @Environment(\.dynamicTypeSize) private var typeSize
++    @ScaledMetric(relativeTo: .caption2) private var markHeight: CGFloat = 14
 +    private let height: CGFloat = 30
 +    var body: some View {
 +        let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
@@ -704,7 +705,7 @@ index a6563b3..2f57a44 100644
 +                }
 +            }
 +            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
-+            .frame(height: 14, alignment: .top)
++            .frame(height: markHeight, alignment: .top)
 +        }
 +        .overlay {
 +            GeometryReader { proxy in
@@ -729,7 +730,7 @@ index a6563b3..2f57a44 100644
  /// "Today · 23 Dec", "Yesterday · 22 Dec", then "Monday 21 Dec". The month above the list gives the year.
  func ledgerDayTitle(_ date: Date, today: Date) -> String {
      let calendar = Calendar.app
-@@ -440,6 +519,17 @@ struct ExpensesView: View {
+@@ -440,6 +520,17 @@ struct ExpensesView: View {
                          .modifier(MonthSummaryMotion(month: loadedQuery?.month))
                          .listRowSeparator(.hidden)
                          .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
@@ -748,7 +749,7 @@ index a6563b3..2f57a44 100644
                          .listRowSeparator(.hidden)
                      LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
 diff --git a/YueJi/MoneyHealth.swift b/YueJi/MoneyHealth.swift
-index ff045b9..60ce5c3 100644
+index ff045b9..7482802 100644
 --- a/YueJi/MoneyHealth.swift
 +++ b/YueJi/MoneyHealth.swift
 @@ -416,6 +416,8 @@ struct MoneyHealthView: View {
@@ -816,6 +817,15 @@ index ff045b9..60ce5c3 100644
  /// What the score is based on, under the ring.
  func healthBasis(_ health: MoneyHealth) -> String {
      if health.early { return tr("初步估算：根据本月到目前为止", "Early estimate from this month so far", "Anggaran awal daripada bulan ini setakat ini") }
+@@ -506,6 +517,8 @@ private struct MoneyHealthRing: View {
+             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.5)) { shown = value }
+         }
+         .frame(width: 92, height: 92)
++        // The stroke is drawn on the circle's edge, half of it outside; the list would cut that half off.
++        .padding(5)
+         .accessibilityElement(children: .ignore)
+         .accessibilityLabel(tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
+         .accessibilityValue(score.map { String($0) } ?? "\(ready)/\(total)")
 diff --git a/YueJi/MoneyReview.swift b/YueJi/MoneyReview.swift
 index 9bc7900..0bd8488 100644
 --- a/YueJi/MoneyReview.swift
@@ -895,7 +905,7 @@ index 048c54a..5a0557b 100644
      static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .app) -> Int {
          max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
 diff --git a/YueJi/RecurringViews.swift b/YueJi/RecurringViews.swift
-index 583a29d..94da758 100644
+index 583a29d..5432033 100644
 --- a/YueJi/RecurringViews.swift
 +++ b/YueJi/RecurringViews.swift
 @@ -122,6 +122,13 @@ struct RecurringView: View {
@@ -912,11 +922,12 @@ index 583a29d..94da758 100644
      private var rules: [RecurringExpense] {
          model.ledger.recurring.filter { $0.isTracking != paused }
              .sorted { ($0.upcomingDate() ?? $0.nextDate) < ($1.upcomingDate() ?? $1.nextDate) }
-@@ -133,15 +140,26 @@ struct RecurringView: View {
+@@ -133,15 +140,27 @@ struct RecurringView: View {
          let hiddenCount = model.ledger.dismissedSubscriptions.count
          NavigationStack {
              List {
-+                if let ahead, activeCount > 0 {
++                // Only with something ahead: "RM 0.00" above a payment that was missed would read as all paid.
++                if let ahead, !ahead.isEmpty {
 +                    Section {
 +                        PageHeadline(title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"), cents: ahead.compactMap(\.myr).reduce(0, +)) {
 +                            if ahead.contains(where: { $0.myr == nil }) {
@@ -944,7 +955,7 @@ index 583a29d..94da758 100644
                          VStack(alignment: .leading, spacing: 6) {
                              Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(.orange)
                              Text(alert.detail).font(.subheadline)
-@@ -150,9 +168,8 @@ struct RecurringView: View {
+@@ -150,9 +169,8 @@ struct RecurringView: View {
                              }
                          }
                      }
@@ -956,7 +967,7 @@ index 583a29d..94da758 100644
                  if !suggestions.isEmpty || hidden != nil {
                      Section {
                          if let hidden {
-@@ -177,8 +194,8 @@ struct RecurringView: View {
+@@ -177,8 +195,8 @@ struct RecurringView: View {
                      Picker(tr("显示", "Show", "Papar"), selection: $paused) {
                          Text(tr("进行中", "Active", "Aktif")).tag(false)
                          Text(tr("暂停或取消", "Paused or cancelled", "Dijeda atau dibatalkan")).tag(true)
@@ -967,7 +978,7 @@ index 583a29d..94da758 100644
                  if rules.isEmpty {
                      IslandEmptyState(title: paused ? tr("没有暂停或取消的项目", "Nothing paused or cancelled", "Tiada yang dijeda atau dibatalkan") : tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
                          message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
-@@ -186,11 +203,18 @@ struct RecurringView: View {
+@@ -186,11 +204,18 @@ struct RecurringView: View {
                          Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
                      }.listRowBackground(Color.clear)
                  }
@@ -988,7 +999,7 @@ index 583a29d..94da758 100644
                  if hiddenCount > 0 {
                      Section {
                          NavigationLink(tr("已隐藏的建议（\(hiddenCount)）", LocalizedPhrase("Hidden suggestions (\(hiddenCount))"), "Cadangan tersembunyi (\(hiddenCount))")) { HiddenSubscriptionsView() }
-@@ -208,6 +232,9 @@ struct RecurringView: View {
+@@ -208,6 +233,9 @@ struct RecurringView: View {
                              .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
                      }
                  }
@@ -1071,7 +1082,7 @@ index 9d6a8ff..70a03c6 100644
                  }
              }
 diff --git a/YueJi/SavingsViews.swift b/YueJi/SavingsViews.swift
-index 6532a08..62c6daf 100644
+index 6532a08..cf5bf60 100644
 --- a/YueJi/SavingsViews.swift
 +++ b/YueJi/SavingsViews.swift
 @@ -30,6 +30,12 @@ struct SavingsGoalsView: View {
@@ -1096,7 +1107,7 @@ index 6532a08..62c6daf 100644
 +                        let share: Double = Double(goal.balance) / Double(max(1, goal.target))
 +                        HStack(alignment: .firstTextBaseline) {
 +                            Text(money(goal.balance)).font(.title3.weight(.semibold)).monospacedDigit().ledgerAmountMotion(goal.balance)
-+                            Spacer(minLength: 8)
++                                .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
 +                            // Rounded down, so it says 100% only when it is.
 +                            Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
 +                        }
