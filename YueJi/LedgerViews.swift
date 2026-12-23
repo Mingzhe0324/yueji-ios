@@ -406,6 +406,8 @@ struct ExpensesView: View {
                 Text(count).font(.footnote).foregroundStyle(.secondary)
             }
             HeroAmount(cents: timeline.personal, size: totalSize)
+                .id(loadedQuery == nil)
+                .opacity(loadedQuery == nil ? 0 : 1)
                 .minimumScaleFactor(0.6).lineLimit(1)
                 .accessibilityLabel(money(timeline.personal))
             if timeline.reimbursementOutstanding > 0 {

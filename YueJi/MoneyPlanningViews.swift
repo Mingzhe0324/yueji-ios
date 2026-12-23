@@ -968,7 +968,7 @@ private struct TaxReliefSuggestionGroupRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(TaxRelief.name(group.category)).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary).lineLimit(1)
+                Text(detail).font(.caption).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary).lineLimit(2)
             }
             Spacer(minLength: 8)
             Text(money(group.cents)).monospacedDigit()
@@ -1030,7 +1030,7 @@ private struct TaxReliefSuggestionRow: View {
                     Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
                 Text(dateLabel(suggestion.expense.date) + " · " + reason)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
             }
             Spacer()
             Text(money(suggestion.cents)).monospacedDigit()

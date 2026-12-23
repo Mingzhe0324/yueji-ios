@@ -1003,7 +1003,7 @@ private struct ComparisonRow: View {
             ThinMeter(value: Double(previous) / Double(max(1, current, previous)), tint: IslandPalette.pebble)
             // Spending less than last month is good news; more is a gentle caution.
             Text(change).font(.caption.weight(.semibold))
-                .foregroundStyle(current < previous ? IslandPalette.mint : (current > previous ? IslandPalette.pumpkin : Color.secondary))
+                .foregroundStyle(current < previous ? IslandPalette.mint : (current > previous && previous > 0 ? IslandPalette.pumpkin : Color.secondary))
         }.padding(.vertical, 6)
     }
 }

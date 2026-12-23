@@ -452,6 +452,9 @@ struct DashboardView: View {
     /// Show the actual total immediately, including on first launch.
     private var heroAmount: some View {
         HeroAmount(cents: hideAmounts ? nil : personal, size: heroSize)
+            // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
+            .id(loadedSummary == nil)
+            .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
             .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
             .accessibilityLabel(hideAmounts ? hiddenAmountLabel : money(personal))
     }

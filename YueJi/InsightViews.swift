@@ -123,7 +123,7 @@ struct YearReviewView: View {
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 8, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
                         Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
                             Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)
