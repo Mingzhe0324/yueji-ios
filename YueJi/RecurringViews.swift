@@ -122,6 +122,13 @@ struct RecurringView: View {
     @State private var paused = false
     /// The suggestion just hidden, offered back for a few seconds.
     @State private var hidden: SubscriptionCandidate?
+    /// What this month still brings; nil until it is known, so no wrong figure shows first.
+    @State private var ahead: [PlannedCharge]?
+    /// The next payment by name and day, which is what the plan is opened for.
+    private var planLine: String {
+        guard let next = ahead?.min(by: { $0.date < $1.date }) else { return tr("房租、账单与订阅", "Rent, bills and subscriptions", "Sewa, bil dan langganan") }
+        return tr("接下来：", "Next: ", "Seterusnya: ") + next.name + " · " + recordDay(next.date)
+    }
     private var rules: [RecurringExpense] {
         model.ledger.recurring.filter { $0.isTracking != paused }
             .sorted { ($0.upcomingDate() ?? $0.nextDate) < ($1.upcomingDate() ?? $1.nextDate) }
@@ -133,15 +140,27 @@ struct RecurringView: View {
         let hiddenCount = model.ledger.dismissedSubscriptions.count
         NavigationStack {
             List {
+                // Only with something ahead: "RM 0.00" above a payment that was missed would read as all paid.
+                if let ahead, !ahead.isEmpty {
+                    Section {
+                        PageHeadline(title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"), cents: ahead.compactMap(\.myr).reduce(0, +)) {
+                            if ahead.contains(where: { $0.myr == nil }) {
+                                Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah."))
+                                    .font(.footnote).foregroundStyle(.orange)
+                            }
+                        }
+                        .accessibilityElement(children: .combine)
+                        .pageRow(top: 12, bottom: 12)
+                    }.listSectionSpacing(8)
+                }
                 Section {
                     NavigationLink { UpcomingView(initialMonth: Date()) } label: {
-                        SimpleSettingsRow(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), subtitle: tr("房租、账单与订阅", "Rent, bills and subscriptions", "Sewa, bil dan langganan"), symbol: "calendar", color: IslandPalette.coral)
+                        SimpleSettingsRow(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), subtitle: planLine, symbol: "calendar", color: IslandPalette.coral)
                     }
                 } footer: { Text(tr("这里只记账，不会替你付款。", "Records expenses; never makes payments.", "Merekod belanja; tidak membuat bayaran.")) }
-                // Possible subscriptions: only when there's something to show.
-                Section {
-                    Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
-                    ForEach(model.ledger.subscriptionChangeAlerts().filter { $0.previous != nil }) { alert in
+                let rises: [SubscriptionChangeAlert] = model.ledger.subscriptionChangeAlerts().filter { $0.previous != nil }
+                if !rises.isEmpty { Section {
+                    ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
                             Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(.orange)
                             Text(alert.detail).font(.subheadline)
@@ -150,9 +169,8 @@ struct RecurringView: View {
                             }
                         }
                     }
-                } footer: {
-                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
-                }
+                } }
+                // Possible subscriptions: only when there's something to show.
                 if !suggestions.isEmpty || hidden != nil {
                     Section {
                         if let hidden {
@@ -177,8 +195,8 @@ struct RecurringView: View {
                     Picker(tr("显示", "Show", "Papar"), selection: $paused) {
                         Text(tr("进行中", "Active", "Aktif")).tag(false)
                         Text(tr("暂停或取消", "Paused or cancelled", "Dijeda atau dibatalkan")).tag(true)
-                    }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
-                }
+                    }.pickerStyle(.segmented).pageRow(top: 4, bottom: 8)
+                }.listSectionSpacing(8)
                 if rules.isEmpty {
                     IslandEmptyState(title: paused ? tr("没有暂停或取消的项目", "Nothing paused or cancelled", "Tiada yang dijeda atau dibatalkan") : tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
                         message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
@@ -186,10 +204,17 @@ struct RecurringView: View {
                         Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
                     }.listRowBackground(Color.clear)
                 }
-                ForEach(rules) { rule in
+                if !rules.isEmpty {
                     Section {
-                        RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                        ForEach(rules) { rule in
+                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                        }
                     }
+                }
+                Section {
+                    Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
+                } footer: {
+                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
                 }
                 if hiddenCount > 0 {
                     Section {
@@ -207,6 +232,9 @@ struct RecurringView: View {
                         Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add")
                             .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
                     }
+                }
+                .task(id: model.ledgerRevision) {
+                    if let fresh = try? await model.preparedUpcoming(month: Date()), !Task.isCancelled { ahead = fresh }
                 }
                 .task(id: hidden?.id) {
                     guard hidden != nil else { return }

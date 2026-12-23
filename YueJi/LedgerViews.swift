@@ -305,6 +305,86 @@ private struct LedgerDayHeader: View {
     }
 }
 
+/// What the strip of days needs from a month: what each day cost, and which day a tap means.
+enum LedgerDayStripPlan {
+    /// The month's spending, one figure a day from the 1st.
+    static func amounts(_ days: [LedgerDayGroup], month: Date, calendar: Calendar = .app) -> [Int] {
+        let length: Int = calendar.range(of: .day, in: .month, for: month)?.count ?? 31
+        var result = [Int](repeating: 0, count: length)
+        for day in days where calendar.isDate(day.date, equalTo: month, toGranularity: .month) {
+            let index: Int = calendar.component(.day, from: day.date) - 1
+            if result.indices.contains(index) { result[index] += max(0, day.spending) }
+        }
+        return result
+    }
+    /// The day with records nearest to the one under the finger: a bar is narrower than a fingertip. Two equally near:
+    /// the later one, which is higher in the list.
+    static func nearest(_ day: Int, among days: [Int]) -> Int? {
+        days.min { (a: Int, b: Int) -> Bool in
+            abs(a - day) == abs(b - day) ? a > b : abs(a - day) < abs(b - day)
+        }
+    }
+}
+
+/// The month as a row of thin bars, one a day. It shows where the expensive days are, and a tap goes to that day.
+private struct LedgerDayStrip: View {
+    let days: [LedgerDayGroup]
+    let month: Date
+    let today: Date
+    let open: (LedgerDayGroup) -> Void
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ScaledMetric(relativeTo: .caption2) private var markHeight: CGFloat = 14
+    private let height: CGFloat = 30
+    var body: some View {
+        let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
+        let largest: Int = max(1, amounts.max() ?? 1)
+        let current: Int = Calendar.app.isDate(month, equalTo: today, toGranularity: .month) ? Calendar.app.component(.day, from: today) : 0
+        let marks: [Int] = typeSize.isAccessibilitySize ? [1, 15] : [1, 8, 15, 22, 29]
+        VStack(spacing: 4) {
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(amounts.indices, id: \.self) { index in
+                    let cents: Int = amounts[index]
+                    Capsule()
+                        .fill(cents == 0 ? Color.secondary.opacity(0.22) : IslandTheme.accent.opacity(index + 1 == current ? 1 : 0.5))
+                        .frame(height: cents == 0 ? 3 : max(5, height * CGFloat(cents) / CGFloat(largest)))
+                        .frame(maxWidth: .infinity)
+                }
+            }
+            .frame(height: height, alignment: .bottom)
+            .animation(reduceMotion ? nil : YueJiMotion.meter, value: amounts)
+            HStack(spacing: 3) {
+                ForEach(amounts.indices, id: \.self) { index in
+                    // Only a few days are named; each name is centred under its own bar.
+                    Color.clear.frame(maxWidth: .infinity).frame(height: 1)
+                        .overlay(alignment: .top) {
+                            if marks.contains(index + 1) { Text(String(index + 1)).fixedSize() }
+                        }
+                }
+            }
+            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            .frame(height: markHeight, alignment: .top)
+        }
+        .overlay {
+            GeometryReader { proxy in
+                Color.clear.contentShape(Rectangle())
+                    .onTapGesture { location in tap(at: location.x, width: proxy.size.width, count: amounts.count) }
+            }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("每天的消费", "Spending by day", "Belanja mengikut hari"))
+        .accessibilityIdentifier("ledger.days")
+    }
+    private func tap(at x: CGFloat, width: CGFloat, count: Int) {
+        guard width > 0, count > 0 else { return }
+        let day: Int = min(count, max(1, Int(x / width * CGFloat(count)) + 1))
+        let numbers: [Int] = days.map { Calendar.app.component(.day, from: $0.date) }
+        guard let wanted = LedgerDayStripPlan.nearest(day, among: numbers), let index = numbers.firstIndex(of: wanted) else { return }
+        FeedbackHaptics.selection()
+        open(days[index])
+    }
+}
+
 /// "Today · 23 Dec", "Yesterday · 22 Dec", then "Monday 21 Dec". The month above the list gives the year.
 func ledgerDayTitle(_ date: Date, today: Date) -> String {
     let calendar = Calendar.app
@@ -440,6 +520,17 @@ struct ExpensesView: View {
                         .modifier(MonthSummaryMotion(month: loadedQuery?.month))
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+                    if days.count > 2 && search.isEmpty {
+                        LedgerDayStrip(days: days, month: days.first?.date ?? month, today: today) { day in
+                            guard let first = day.entries.first else { return }
+                            // Just under the day's heading, which stays pinned at the top.
+                            withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
+                                listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.015))
+                            }
+                        }
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
+                    }
                     LedgerActiveFilters(filter: $filter, provider: $providerFilter)
                         .listRowSeparator(.hidden)
                     LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)

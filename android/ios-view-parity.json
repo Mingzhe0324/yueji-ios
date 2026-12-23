@@ -952,6 +952,13 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:OverdueChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:SplitSuggestionRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1352,6 +1359,13 @@
       "evidence": []
     },
     {
+      "id": "LedgerViews.swift:LedgerDayStrip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:LedgerOtherMonthHeader",
       "android": [],
       "behavior": "unreviewed",
@@ -1444,6 +1458,13 @@
     },
     {
       "id": "MoneyHealth.swift:MoneyHealthView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyHealth.swift:MoneyHealthPartRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

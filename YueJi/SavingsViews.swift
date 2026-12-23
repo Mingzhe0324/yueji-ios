@@ -30,6 +30,12 @@ struct SavingsGoalsView: View {
                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
+            if model.ledger.savingsGoals.count > 1 {
+                Section {
+                    PageHeadline(title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), cents: model.ledger.savingsGoals.reduce(0) { $0 + $1.balance })
+                        .pageRow(top: 12, bottom: 12)
+                }.listSectionSpacing(8)
+            }
             ForEach(model.ledger.savingsGoals) { goal in
                 NavigationLink { SavingsGoalDetail(id: goal.id) } label: {
                     let reached = goal.balance >= goal.target
@@ -41,8 +47,15 @@ struct SavingsGoalsView: View {
                             Spacer()
                             if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
                         }
-                        Text(money(goal.balance) + " / " + money(goal.target)).font(.subheadline).ledgerAmountMotion(goal.balance)
-                        ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: reached ? IslandPalette.mint : IslandTheme.accent)
+                        let share: Double = Double(goal.balance) / Double(max(1, goal.target))
+                        HStack(alignment: .firstTextBaseline) {
+                            Text(money(goal.balance)).font(.title3.weight(.semibold)).monospacedDigit().ledgerAmountMotion(goal.balance)
+                                .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
+                            // Rounded down, so it says 100% only when it is.
+                            Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
+                        Text(goalLine(goal)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                     }.padding(.vertical, 8)
                 }
             }
@@ -69,6 +82,14 @@ struct SavingsGoalsView: View {
             goalText = tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
             celebrate += 1
         }
+    }
+    /// What is missing, of how much, and by when.
+    private func goalLine(_ goal: SavingsGoal) -> String {
+        let target: String = tr("目标 ", "Target ", "Sasaran ") + money(goal.target)
+        guard goal.balance < goal.target else { return target }
+        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance), target]
+        if let deadline = goal.deadline { parts.append(dateLabel(deadline)) }
+        return parts.joined(separator: " · ")
     }
 }
 

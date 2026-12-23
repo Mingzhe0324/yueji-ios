@@ -567,6 +567,19 @@ enum FriendTools {
         }
         return result
     }
+    /// The account a settlement with a friend most likely goes through: the only one there is, or the one the latest
+    /// settlement with them used. Only a suggestion on the review page; nil when there is nothing to go by.
+    static func settlementAccount(_ ledger: Ledger, friend key: String) -> String? {
+        if ledger.bankAccounts.count == 1 { return ledger.bankAccounts[0].id }
+        let known: Set<String> = Set(ledger.bankAccounts.map(\.id))
+        let past: [FriendSettlement] = ledger.settlements
+            .filter { $0.active && $0.transfer != 0 && friendKey($0.friend) == friendKey(key) }
+            .sorted { $0.date > $1.date }
+        for record in past {
+            if let id = ledger.tngNotices.first(where: { $0.settlementID == record.id })?.bankAccountID, known.contains(id) { return id }
+        }
+        return nil
+    }
     /// Whole days since a date, at least 0.
     static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .app) -> Int {
         max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)

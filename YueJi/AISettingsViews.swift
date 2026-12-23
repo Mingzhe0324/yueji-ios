@@ -122,13 +122,13 @@ struct AIProviderPicker: View {
             .task { availability = YueJiAI.availabilityText }
             .onChange(of: phase) { _, value in if value == .active { availability = YueJiAI.availabilityText } }
             .onChange(of: provider) { _, _ in availability = YueJiAI.availabilityText }
+        // Where it runs and what that means, in one row: it is about the choice above, not three more settings.
+        VStack(alignment: .leading, spacing: 6) {
         Label(YueJiAI.usesApple(provider)
               ? tr("本机处理", "On device", "Setempat")
               : tr("云端处理", "Cloud", "Awan"),
               systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud").labelStyle(.tight)
-            .font(.caption.weight(.semibold))
-            .padding(.horizontal, 10).padding(.vertical, 5)
-            .background(.quaternary, in: Capsule())
+            .font(.subheadline.weight(.medium))
             .accessibilityIdentifier("ai.processing.location")
         Text(YueJiAI.usesApple(provider)
              ? tr("仅此功能使用 Apple 本机处理，不会自动转用 Gemini；其他功能的 AI 选择不变。", "Only this feature uses Apple on-device processing. No automatic Gemini fallback; other AI choices stay unchanged.", "Hanya fungsi ini menggunakan Apple setempat. Tiada sandaran Gemini automatik; pilihan AI lain kekal.")
@@ -137,6 +137,8 @@ struct AIProviderPicker: View {
         if YueJiAI.usesApple(provider) {
             Text(availability).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("ai.availability")
         }
+        }
+        .padding(.vertical, 4)
     }
 }
 

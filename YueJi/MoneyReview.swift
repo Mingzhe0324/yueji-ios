@@ -549,14 +549,14 @@ struct MonthlyReviewView: View {
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
                     ForEach(review.categories) { part in
-                        HStack {
-                            Text(part.name)
-                            Spacer()
-                            VStack(alignment: .trailing, spacing: 2) {
-                                Text(money(part.cents)).monospacedDigit()
-                                Text(change(part)).font(.caption).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
-                            }
+                        let tint: Color = model.ledger.categoryTint(part.id)
+                        RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: part.name) {
+                            Text(money(part.cents))
+                        } details: {
+                            ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
+                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
                 if !review.merchants.isEmpty {
@@ -564,8 +564,9 @@ struct MonthlyReviewView: View {
                         ForEach(review.merchants) { part in
                             HStack {
                                 Text(part.name).lineLimit(1)
-                                Spacer()
-                                Text("\(money(part.cents)) · \(part.count)×").monospacedDigit().foregroundStyle(.secondary)
+                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+                                Spacer(minLength: 12)
+                                Text(money(part.cents)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
                             }
                         }
                     }
@@ -574,9 +575,12 @@ struct MonthlyReviewView: View {
                     ForEach(review.largest) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                             HStack {
-                                Text(entry.displayName).lineLimit(1)
-                                Spacer()
-                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(entry.displayName).lineLimit(1)
+                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 12)
+                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
                             }
                         }
                     }

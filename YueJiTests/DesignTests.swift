@@ -378,4 +378,52 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
         XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
     }
+
+    func testSettlementSuggestsTheAccountUsedLast() throws {
+        let start = Date(timeIntervalSince1970: 1_780_000_000)
+        let lent = Expense(merchant: "Dinner", cents: 6_000, date: start.addingTimeInterval(86_400), shares: [Share(name: "Amy", cents: 3_000)])
+        var ledger = Ledger(expenses: [lent])
+        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "amy"), "No account, nothing to suggest")
+        ledger.bankAccounts = [BankAccount(id: "a", name: "First", openingCents: 0, openingDate: start)]
+        XCTAssertEqual(FriendTools.settlementAccount(ledger, friend: "amy"), "a", "The only account there is")
+        ledger.bankAccounts.append(BankAccount(id: "b", name: "Second", openingCents: 0, openingDate: start))
+        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "amy"), "Two accounts and no settlement yet: ask")
+        let plan = try ledger.settlementPlan(friend: "amy", selected: Set(ledger.friendDebtItems.map(\.id)), payment: 1_000, date: start.addingTimeInterval(200_000))
+        let settlement = try ledger.confirmManualSettlement(plan, id: "part", accountID: "b")
+        XCTAssertEqual(FriendTools.settlementAccount(ledger, friend: "Amy "), "b")
+        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "ben"), "Another friend's settlement says nothing about this one")
+        try ledger.undoSettlement(id: settlement)
+        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "amy"), "An undone settlement is not a habit")
+    }
+
+    func testFriendWordsSayWhoOwes() {
+        XCTAssertNotEqual(FriendWords.owes(100), FriendWords.owes(-100))
+        XCTAssertNotEqual(FriendWords.owes(0), FriendWords.owes(100))
+    }
+
+    func testYearDrawsOnlyMonthsThatSaySomething() {
+        func days(_ months: Int...) -> [Int] { (1...12).map { months.contains($0) ? 3 : 0 } }
+        XCTAssertEqual(HeatMonthRange.months(spentDays: days(11, 12), through: 12), 11...12)
+        XCTAssertEqual(HeatMonthRange.months(spentDays: days(1, 6), through: 9), 1...9, "Up to the month that has begun, quiet or not")
+        XCTAssertEqual(HeatMonthRange.months(spentDays: days(4), through: 2), 4...4, "An entry dated ahead still shows")
+        XCTAssertEqual(HeatMonthRange.months(spentDays: days(), through: 3), 1...3)
+        XCTAssertEqual(HeatMonthRange.months(spentDays: [], through: 0), 1...1)
+    }
+
+    func testDayStripFollowsTheMonth() throws {
+        let calendar = Calendar.app
+        let month = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 10, hour: 12)))
+        func on(_ day: Int) throws -> Date { try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: day, hour: 12))) }
+        let days = LedgerTimelineItem.grouped(expenses: [
+            Expense(merchant: "A", cents: 500, date: try on(3)), Expense(merchant: "B", cents: 700, date: try on(3)),
+            Expense(merchant: "C", cents: 900, date: try on(28))], transfers: [])
+        let amounts = LedgerDayStripPlan.amounts(days, month: month)
+        XCTAssertEqual(amounts.count, 28)
+        XCTAssertEqual(amounts[2], 1_200)
+        XCTAssertEqual(amounts[27], 900)
+        XCTAssertEqual(amounts.reduce(0, +), 2_100, "The bars add up to the month")
+        XCTAssertEqual(LedgerDayStripPlan.nearest(5, among: [28, 3]), 3)
+        XCTAssertEqual(LedgerDayStripPlan.nearest(4, among: [5, 3]), 5, "Equally near: the later day")
+        XCTAssertNil(LedgerDayStripPlan.nearest(4, among: []))
+    }
 }

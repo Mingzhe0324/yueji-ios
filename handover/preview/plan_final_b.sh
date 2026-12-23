@@ -7,6 +7,5 @@ size accessibility-extra-large
 still f4_savings 5 -previewScreen savings $N
 still f5_ledger 5 -previewTab 1 $N
 size large
-units
 bash preview/publish.sh
 forms
