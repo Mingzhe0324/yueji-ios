@@ -48,12 +48,19 @@ struct AIClassificationRow: View {
     @State private var loading = false
     private var inputKey: String { String(merchant.count) + ":" + merchant + text }
     private var requestKey: String { aiProvider + String(enabled) + String(manuallySelected) + inputKey + categories.joined(separator: "\u{1F}") + (rememberedCategory ?? "") }
+    private var speaks: Bool { enabled && (!status.isEmpty || manuallySelected || loading) }
     var body: some View {
-        HStack(spacing: 8) {
-            if loading { ProgressView().controlSize(.small) }
-            else { Image(systemName: "sparkles").foregroundStyle(.tint) }
-            Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
-                .font(.caption).foregroundStyle(.secondary)
+        // The empty base keeps the request alive without taking any room while there is nothing to say.
+        ZStack(alignment: .leading) {
+            Color.clear.frame(height: 0)
+            if speaks {
+                HStack(spacing: 8) {
+                    if loading { ProgressView().controlSize(.small) }
+                    else { Image(systemName: "sparkles").foregroundStyle(.tint) }
+                    Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
         }
         .accessibilityElement(children: .combine)
         .task(id: requestKey) {
@@ -81,7 +88,10 @@ struct AIClassificationRow: View {
                 let result = try JSONDecoder().decode(AssistantResult.self, from: data)
                 try Task.checkCancellation()
                 guard enabled, !manuallySelected, text == submitted, merchant == submittedMerchant, category == previous else { return }
-                if categories.contains(result.category) {
+                if result.category == "其他", previous != "其他" {
+                    // "Other" says less than the category already there.
+                    status = ""
+                } else if categories.contains(result.category) {
                     category = result.category
                     status = tr("AI 已建议分类，可随时修改", "AI category suggested. You can change it.", "Kategori AI dicadangkan. Anda boleh menukarnya.")
                 } else { status = tr("描述不够明确，请选择分类", "Please choose a category for this description.", "Sila pilih kategori untuk penerangan ini.") }

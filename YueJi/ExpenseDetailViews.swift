@@ -5,13 +5,16 @@ import UIKit
 struct ExpenseDescriptionDetails: View {
     let entry: Expense
     var identifier = "transaction.description.detail"
+    private static func trimmed(_ text: String?) -> String { (text ?? "").trimmingCharacters(in: .whitespacesAndNewlines) }
+    /// Whether there is a description or a note to show.
+    static func hasWords(_ entry: Expense) -> Bool { !trimmed(entry.entryDescription).isEmpty || !trimmed(entry.note).isEmpty }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
-            let description = (entry.entryDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            Text(description.isEmpty ? tr("未填写", "Not entered", "Belum diisi") : description)
-                .foregroundStyle(description.isEmpty ? Color.secondary : Color.primary)
-                .fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            let description: String = Self.trimmed(entry.entryDescription)
+            if !description.isEmpty {
+                Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
+                Text(description).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
+            }
             if let note = entry.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                 Text(tr("备注", "Note", "Nota")).font(.caption).foregroundStyle(.secondary)
                 Text(note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
@@ -57,7 +60,7 @@ struct ExpenseDetailView: View {
                 if let detail {
                     let entry = detail.entry
                     Section {
-                        ExpenseDetailHero(entry: entry, compact: $compactTitle)
+                        ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
                     }
                     // Where a payment's notification about a subscription leads: the schedule it
                     // renewed, or the possible subscription it may be part of.
@@ -89,8 +92,17 @@ struct ExpenseDetailView: View {
                             }
                         }
                     }
-                    Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
-                        ExpenseDescriptionDetails(entry: entry)
+                    let account: BankAccount? = model.ledger.bankAccounts.first { $0.id == entry.bankAccountID }
+                    // What was written about it and where it was paid from; nothing for what was left empty.
+                    if account != nil || ExpenseDescriptionDetails.hasWords(entry) {
+                        Section {
+                            if ExpenseDescriptionDetails.hasWords(entry) { ExpenseDescriptionDetails(entry: entry) }
+                            if let account {
+                                NavigationLink { BankAccountDetail(accountID: account.id) } label: {
+                                    LabeledContent(tr("资金账户", "Money account", "Akaun wang"), value: account.name)
+                                }
+                            }
+                        }
                     }
                     SavedTransactionItemsSection(entry: entry, presentationAllowed: !editorPresented && deleting == nil) { selectedID in
                         guard !editorPresented, editing == nil, deleting == nil else { return }
@@ -287,6 +299,7 @@ private struct ExpenseDetailHero: View {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     @Binding var compact: Bool
+    @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 44
     private var symbol: String {
         if entry.fuel { return "fuelpump.fill" }
         if entry.recurringKey != nil { return "repeat" }
@@ -295,19 +308,22 @@ private struct ExpenseDetailHero: View {
     var body: some View {
         let _ = uiLocale.identifier
         let motion = !reduceMotion
-        VStack(spacing: 12) {
+        VStack(spacing: 6) {
             // Large, in the contact photo's place in the kit's Messages details.
             IslandIconTile(symbol: symbol, color: model.ledger.categoryTint(entry.category), size: 72)
-                .accessibilityHidden(true)
-            Text(entry.paidByFriend == nil ? tr("实付总额", "Payment total", "Jumlah bayaran") : tr("我的份额", "My share", "Bahagian saya"))
-                .font(.caption).foregroundStyle(.secondary)
-            TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
-                .font(.largeTitle.bold()).minimumScaleFactor(0.6).lineLimit(1)
+                .accessibilityHidden(true).padding(.bottom, 6)
+            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
+            // In ink: the page is about one payment, so its colour would say nothing new.
+            HeroAmount(cents: entry.purchaseDisplayCents, size: amountSize).minimumScaleFactor(0.5).lineLimit(1)
+                .accessibilityLabel(entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
+            // A plain payment needs no caption; a share does.
+            if entry.paidByFriend != nil {
+                Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(.secondary)
+            }
             if entry.paidByFriend != nil {
                 Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
             if entry.tripID == nil && entry.excludedFromBudget == true {
                 Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)

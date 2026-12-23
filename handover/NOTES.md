@@ -92,3 +92,5 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 19:11 Candidate 1.84.0 (6049257): BUILD OK, no warnings, all unit tests pass, walkthrough 56 of 56; pictures looked at. Only `forms` (lane b) still running. Lane a now builds round 2.
 - 19:23 Round 2 compiles (abcf7ae, no warnings); pictures good, five small flaws fixed after them. Waiting: forms of the 1.84.0 candidate (lane b), units of round 2 (lane a).
 - 19:28 Round 2: all unit tests pass on abcf7ae; its forms are running in lane a. Draft patch now also has soft primary buttons, the friend row at large text, and version 1.85.0 (130).
+- 19:30 **1.84.0 (129) shipped** to ios-money-parking (bd62783); all checks, units, walkthrough and forms passed first. Its full build runs until about 20:30; do not push there before 20:36.
+- 19:30 Round 2 (1.85.0, 130) is in this branch now; lane b: pictures and forms on exactly these files.

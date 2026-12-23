@@ -1,0 +1,298 @@
+import SwiftUI
+
+/// What the entry forms share: the amount in large type at the top, the category as tiles, and shops offered while
+/// their name is typed. An everyday payment is an amount, one tap on a tile, and Save above the keyboard.
+
+// MARK: - What is being recorded
+
+/// The kind of entry, as a quiet capsule on the page: nearly every entry is an expense, so it takes little room.
+struct EntryTypeMenu: View {
+    @Binding var selection: String
+    @Environment(\.locale) private var uiLocale
+    static func title(_ type: String) -> String {
+        switch type {
+        case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
+        case "receipt": return tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")
+        default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
+        }
+    }
+    static func symbol(_ type: String) -> String {
+        switch type {
+        case "friendPaid": return "person.crop.circle.badge.checkmark"
+        case "loan": return "hand.raised"
+        case "receipt", "repayment", "income", "allowance", "reimbursement": return "arrow.down.left"
+        case "refund": return "arrow.uturn.backward"
+        case "ownTransfer": return "arrow.left.arrow.right"
+        case "settlement", "friendRefund": return "person.2"
+        default: return "cart"
+        }
+    }
+    /// Money out, money in, and what neither spends nor earns.
+    private static let groups: [[String]] = [
+        ["expense", "friendPaid", "loan"],
+        ["receipt", "income", "allowance", "repayment", "refund", "reimbursement"],
+        ["ownTransfer", "settlement", "friendRefund"]]
+    var body: some View {
+        let _ = uiLocale.identifier
+        Menu {
+            Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
+                ForEach(Self.groups, id: \.self) { group in
+                    Section {
+                        ForEach(group, id: \.self) { type in
+                            Label(Self.title(type), systemImage: Self.symbol(type)).tag(type)
+                        }
+                    }
+                }
+            }
+            .pickerStyle(.inline).labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: Self.symbol(selection)).imageScale(.small).foregroundStyle(Color.secondary)
+                Text(Self.title(selection)).foregroundStyle(Color.primary)
+                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
+            }
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(IslandTheme.card, in: Capsule())
+            .frame(minHeight: 44).contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("记录类型", "Entry type", "Jenis rekod"))
+        .accessibilityValue(Self.title(selection))
+        .accessibilityIdentifier("entry.type")
+    }
+}
+
+// MARK: - The amount
+
+/// The amount on the page itself, as large as a total: the currency in small grey type opens the list of currencies.
+struct EntryAmountRow<Field: View>: View {
+    let amount: String
+    let currency: String
+    var tint: Color = .primary
+    /// Nil where the currency can't be changed.
+    var pickCurrency: ((String) -> Void)? = nil
+    @ViewBuilder let field: () -> Field
+    @ScaledMetric(relativeTo: .largeTitle) private var base: CGFloat = 52
+    /// Shrinks as digits are added, so the whole amount stays in view.
+    static func size(_ base: CGFloat, characters: Int) -> CGFloat {
+        let largest: CGFloat = min(base, 68)
+        guard characters > 0 else { return largest }
+        return max(24, min(largest, 270 / (0.6 * CGFloat(characters))))
+    }
+    private var unit: String { currency == "MYR" ? "RM" : currency }
+    @ViewBuilder private var unitLabel: some View {
+        if let pickCurrency {
+            Menu {
+                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { pickCurrency($0) })) {
+                    ForEach(Currency.codes, id: \.self) { Text($0).tag($0) }
+                }
+            } label: {
+                HStack(spacing: 4) {
+                    Text(unit).font(.title2.weight(.semibold))
+                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                }
+                .foregroundStyle(Color.secondary)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            }
+            .accessibilityLabel(tr("币种", "Currency", "Mata wang")).accessibilityValue(currency)
+        } else {
+            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(Color.secondary)
+        }
+    }
+    var body: some View {
+        HStack(alignment: .center, spacing: 8) {
+            unitLabel
+            field()
+                .font(.system(size: Self.size(base, characters: amount.count), weight: .bold))
+                .monospacedDigit().foregroundStyle(tint)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
+/// A short sideways shake that says "this is still missing".
+struct MissingShake: GeometryEffect {
+    var progress: CGFloat
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+    func effectValue(size: CGSize) -> ProjectionTransform {
+        ProjectionTransform(CGAffineTransform(translationX: sin(progress * .pi * 6) * 7, y: 0))
+    }
+}
+
+// MARK: - The category
+
+/// Which categories get a tile: the ones used most lately, in the ledger's own order so a tile keeps its place, and
+/// always the one that is chosen.
+enum CategoryTiles {
+    static let room = 7
+    static func shown(_ names: [String], uses: [String: Int], selected: String, room: Int = CategoryTiles.room) -> [String] {
+        guard names.count > room else { return names }
+        let ranked: [String] = names.enumerated().sorted { a, b in
+            let left: Int = uses[a.element] ?? 0
+            let right: Int = uses[b.element] ?? 0
+            return left == right ? a.offset < b.offset : left > right
+        }.map(\.element)
+        var kept: Set<String> = Set(ranked.prefix(room))
+        if names.contains(selected), !kept.contains(selected) {
+            if let last = ranked.prefix(room).last { kept.remove(last) }
+            kept.insert(selected)
+        }
+        return names.filter { kept.contains($0) }
+    }
+    /// Payments in each category over the last months.
+    static func uses(_ expenses: [Expense], now: Date = Date()) -> [String: Int] {
+        let since: Date = Calendar.app.date(byAdding: .month, value: -4, to: now) ?? .distantPast
+        var counts: [String: Int] = [:]
+        for expense in expenses where expense.date >= since { counts[expense.category, default: 0] += 1 }
+        return counts
+    }
+}
+
+/// The category, one tap away. The last tile opens the whole list.
+struct CategoryTileGrid: View {
+    let names: [String]
+    let selection: String
+    let pick: (String) -> Void
+    let showAll: () -> Void
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 4)
+    var body: some View {
+        let _ = uiLocale.identifier
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(names, id: \.self) { name in
+                let chosen: Bool = name == selection
+                Button { pick(name) } label: {
+                    tile(title: categoryLabel(name), symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name), chosen: chosen)
+                }
+                .accessibilityLabel(categoryLabel(name))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("transaction.category.tile")
+            }
+            Button(action: showAll) {
+                tile(title: tr("全部", "All", "Semua"), symbol: "ellipsis", color: IslandPalette.pebble, chosen: false)
+            }
+            .accessibilityLabel(tr("全部分类", "All categories", "Semua kategori"))
+            .accessibilityValue(categoryLabel(selection))
+            .accessibilityIdentifier("transaction.category")
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
+    }
+    private func tile(title: String, symbol: String, color: Color, chosen: Bool) -> some View {
+        VStack(spacing: 5) {
+            IslandIconTile(symbol: symbol, color: color, size: 46, filled: chosen)
+            Text(title).font(.caption.weight(chosen ? .semibold : .medium))
+                .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                .lineLimit(1).minimumScaleFactor(0.75)
+        }
+        .frame(maxWidth: .infinity).contentShape(Rectangle())
+    }
+}
+
+/// Every category, with the chosen one marked, and the way to add another.
+struct CategoryListPage: View {
+    let selection: String
+    let pick: (String) -> Void
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let _ = uiLocale.identifier
+        List {
+            Section {
+                ForEach(model.ledger.categoryNames, id: \.self) { name in
+                    Button { pick(name); dismiss() } label: {
+                        HStack(spacing: 12) {
+                            IslandIconTile(symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name), size: 32)
+                                .accessibilityHidden(true)
+                            Text(categoryLabel(name)).foregroundStyle(Color.primary)
+                            Spacer(minLength: 8)
+                            if name == selection { Image(systemName: "checkmark").fontWeight(.semibold).accessibilityHidden(true) }
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityLabel(categoryLabel(name))
+                    .accessibilityAddTraits(name == selection ? .isSelected : [])
+                }
+            }
+            Section {
+                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
+            }
+        }
+        .yuejiListSurface().underInlineTitle()
+        .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+// MARK: - Shops offered while typing
+
+/// A shop paid before, with the category it had.
+struct KnownMerchant: Equatable, Identifiable {
+    let name: String
+    let category: String
+    let payments: Int
+    var id: String { friendKey(name) }
+}
+
+enum MerchantSuggestions {
+    /// Every shop in the ledger once, the most often paid first, as it was last written.
+    static func known(_ ledger: Ledger) -> [KnownMerchant] {
+        var latest: [String: Expense] = [:]
+        var counts: [String: Int] = [:]
+        for expense in ledger.expenses {
+            let key: String = friendKey(expense.merchant)
+            if key.isEmpty { continue }
+            counts[key, default: 0] += 1
+            if let other = latest[key], other.date >= expense.date { continue }
+            latest[key] = expense
+        }
+        let shops: [KnownMerchant] = latest.map { key, expense in
+            let saved: String? = ledger.merchantCategories[key]
+            return KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
+                                 category: saved ?? expense.category, payments: counts[key] ?? 1)
+        }
+        return shops.sorted { $0.payments == $1.payments ? $0.name < $1.name : $0.payments > $1.payments }
+    }
+    /// Up to three shops for what is typed so far: names that begin with it first, then names with a word that does.
+    static func matching(_ typed: String, in shops: [KnownMerchant], limit: Int = 3) -> [KnownMerchant] {
+        let wanted: String = friendKey(typed)
+        guard !wanted.isEmpty, !shops.contains(where: { $0.id == wanted }) else { return [] }
+        let first: [KnownMerchant] = shops.filter { $0.id.hasPrefix(wanted) }
+        let inside: [KnownMerchant] = shops.filter { !$0.id.hasPrefix(wanted) && $0.id.contains(" " + wanted) }
+        return Array((first + inside).prefix(limit))
+    }
+}
+
+struct MerchantSuggestionChips: View {
+    let shops: [KnownMerchant]
+    let pick: (KnownMerchant) -> Void
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shops) { shop in
+                    Button { pick(shop) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
+                                .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
+                            Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入商户和分类", "Fills in the merchant and category", "Isi peniaga dan kategori"))
+                    .accessibilityIdentifier("transaction.merchant.suggestion")
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+}

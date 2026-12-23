@@ -468,7 +468,11 @@ struct CloudEntryView: View {
     @AppStorage("playfulAnimations") private var playful = true
     var body: some View {
         Group {
-            if !cloud.loaded || cloud.changingAccount { ProgressView() }
+            if !cloud.loaded || cloud.changingAccount {
+                // On the launch screen's own colour, so opening the app doesn't flash white.
+                ProgressView().tint(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+            }
             else if cloud.canEnter {
                 AccountLedgerContent().id(cloud.link?.userID.uuidString ?? "guest").transition(.opacity)
             }

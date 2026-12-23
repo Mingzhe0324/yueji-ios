@@ -382,7 +382,7 @@ struct TNGNoticeView: View {
                 if let expenseID = notice.expenseID {
                     if let entry = model.expense(id: expenseID) {
                         ExpenseRow(entry: entry)
-                        ExpenseDescriptionDetails(entry: entry, identifier: "notice.description.detail")
+                        if ExpenseDescriptionDetails.hasWords(entry) { ExpenseDescriptionDetails(entry: entry, identifier: "notice.description.detail") }
                         NavigationLink(tr("查看消费及物品", "View expense and items", "Lihat belanja dan item")) { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) }
                     } else { Text(tr("关联消费已删除或排除，不会自动重新入账。", "Linked expense was deleted or excluded; it will not be recreated automatically.", "Belanja berkaitan dipadam atau dikecualikan; tidak dicipta semula secara automatik.")) }
                 }

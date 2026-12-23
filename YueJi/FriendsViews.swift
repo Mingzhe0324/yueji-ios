@@ -191,6 +191,10 @@ struct FriendBalanceRow: View {
     let friend: FriendBalance
     /// Days the oldest amount has been waiting, once it counts as overdue.
     var overdueDays: Int? = nil
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var heading: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    }
     private var net: Int { friend.owed - friend.payable }
     private var settled: Bool { friend.owed == 0 && friend.payable == 0 }
     private var netColor: Color { settled || net == 0 ? .secondary : (net > 0 ? .green : .orange) }
@@ -208,9 +212,9 @@ struct FriendBalanceRow: View {
             IslandAvatar(name: friend.name, settled: settled)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                heading {
                     Text(friend.name).font(.headline).lineLimit(1)
-                    Spacer(minLength: 8)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     AnimatedMoney(cents: abs(net)).font(.subheadline.weight(.semibold)).foregroundStyle(netColor)
                 }
                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)

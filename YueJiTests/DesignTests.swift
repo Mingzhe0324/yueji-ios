@@ -328,4 +328,54 @@ final class DesignTests: XCTestCase {
         XCTAssertNil(again)
         XCTAssertEqual(worked, 1)
     }
+
+    // MARK: - The entry form
+
+    func testCategoryTilesKeepTheChosenOneAndTheLedgersOrder() {
+        let names: [String] = ["a", "b", "c", "d", "e"]
+        XCTAssertEqual(CategoryTiles.shown(names, uses: [:], selected: "a", room: 5), names)
+        // The three used most, in the ledger's order.
+        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2, "a": 1], selected: "b", room: 3), ["b", "d", "e"])
+        // One that is hardly used still has its tile while it is chosen.
+        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2, "a": 1], selected: "c", room: 3), ["b", "c", "e"])
+        // A category that no longer exists takes nobody's place.
+        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2], selected: "gone", room: 3), ["b", "d", "e"])
+    }
+
+    func testCategoryUsesCountOnlyTheLastMonths() {
+        let now = Date()
+        let old: Date = Calendar.app.date(byAdding: .month, value: -8, to: now) ?? now
+        let expenses: [Expense] = [
+            Expense(merchant: "A", cents: 100, date: now, category: "餐饮"), Expense(merchant: "B", cents: 100, date: now, category: "餐饮"),
+            Expense(merchant: "C", cents: 100, date: old, category: "交通")]
+        XCTAssertEqual(CategoryTiles.uses(expenses, now: now), ["餐饮": 2])
+    }
+
+    func testShopsOfferedWhileTyping() {
+        let now = Date()
+        let before: Date = now.addingTimeInterval(-86_400)
+        var ledger = Ledger(expenses: [
+            Expense(merchant: "Sushi King", cents: 100, date: before, category: "餐饮"), Expense(merchant: "sushi  king", cents: 100, date: now, category: "购物"),
+            Expense(merchant: "Sushi Zanmai", cents: 100, date: now, category: "餐饮"), Expense(merchant: "Burger King", cents: 100, date: now, category: "餐饮"),
+            Expense(merchant: "", cents: 100, date: now, category: "其他")])
+        ledger.merchantCategories = ["burger king": "娱乐"]
+        let shops: [KnownMerchant] = MerchantSuggestions.known(ledger)
+        XCTAssertEqual(shops.count, 3, "One shop however it was typed, and none without a name")
+        XCTAssertEqual(shops.first?.payments, 2)
+        XCTAssertEqual(shops.first?.category, "购物", "Its latest category")
+        XCTAssertEqual(shops.first { $0.id == "burger king" }?.category, "娱乐", "A remembered category comes first")
+        // Beginning with it before a word inside; the most often paid first.
+        XCTAssertEqual(MerchantSuggestions.matching("su", in: shops).map(\.id), ["sushi king", "sushi zanmai"])
+        XCTAssertEqual(MerchantSuggestions.matching("king", in: shops).map(\.id), ["sushi king", "burger king"])
+        XCTAssertTrue(MerchantSuggestions.matching("Burger King", in: shops).isEmpty, "Nothing to offer once it is complete")
+        XCTAssertTrue(MerchantSuggestions.matching("  ", in: shops).isEmpty)
+    }
+
+    func testAmountShrinksToStayInView() {
+        XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 0), 52)
+        XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 5), 52)
+        XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 11), 45)
+        XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
+        XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
+    }
 }

@@ -452,8 +452,9 @@ final class TransactionFormTests: XCTestCase {
         }
 
         let category = app.descendants(matching: .any)["transaction.category"].firstMatch
-        // Location is below Category; offscreen Form rows may be unmounted.
-        reveal(category, in: app, above: !opening); category.tap()
+        // The category tiles sit above the merchant, and their last tile opens the whole list. Everything
+        // touched so far is below them; offscreen Form rows may be unmounted.
+        reveal(category, in: app, above: true); category.tap()
         // Navigation-style Picker choices are buttons in the native iOS hierarchy.
         let food = app.buttons["Food"].firstMatch
         XCTAssertTrue(food.waitForExistence(timeout: 5), "Food category choice is absent from the native picker"); food.tap()
