@@ -60,11 +60,15 @@ private struct PlanningAmountRow: View {
     var sign: String = ""
     var tint: Color = .primary
     var hidden = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        HStack {
+        let large: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
+        layout {
             Text(title)
-            Spacer()
-            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit()
+            if !large { Spacer() }
+            // An amount is never broken over two lines.
+            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
                 .foregroundStyle(cents == 0 && !sign.isEmpty ? Color.secondary : tint)
         }
     }
@@ -82,25 +86,22 @@ struct NetWorthView: View {
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @State private var editing: NetWorthItem?
     @State private var adding = false
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let _ = uiLocale.identifier
         let snapshot = model.ledger.netWorth()
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("净资产", "Net worth", "Nilai bersih")).font(.subheadline).foregroundStyle(.secondary)
-                    Text(hideAmounts ? "RM •••" : money(snapshot.total))
-                        .font(.largeTitle.bold()).monospacedDigit()
-                        .foregroundStyle(snapshot.total < 0 && !hideAmounts ? Color.red : Color.primary)
-                        .contentTransition(.numericText())
-                    HStack(spacing: 16) {
+                PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
+                    let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
+                    sides {
                         Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
                         Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(.red)
                     }
                     .labelStyle(.tight).font(.subheadline.monospacedDigit())
                     .accessibilityElement(children: .combine)
                 }
-                .padding(.vertical, 6)
+                .pageRow(top: 12, bottom: 12)
             }
             Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
                 if snapshot.accounts.isEmpty {
@@ -272,12 +273,8 @@ struct CashForecastView: View {
                     .listRowBackground(Color.clear)
             } else {
                 Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        let end: String = dateLabel(monthEnd)
-                        Text(tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                        Text(money(forecast.end)).font(.largeTitle.bold()).monospacedDigit()
-                            .foregroundStyle(forecast.end < 0 ? Color.red : Color.primary)
+                    let end: String = dateLabel(monthEnd)
+                    PageHeadline(title: tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"), cents: forecast.end) {
                         if let lowest = forecast.lowest, lowest.balance < 0 {
                             let day: String = dateLabel(lowest.date)
                             Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
@@ -285,8 +282,10 @@ struct CashForecastView: View {
                                 .font(.subheadline).foregroundStyle(.orange)
                         }
                     }
-                    .padding(.vertical, 6)
-                    if forecast.timeline.count > 1 { ForecastChart(forecast: forecast).frame(height: 190) }
+                    .pageRow(top: 12, bottom: 12)
+                }
+                if forecast.timeline.count > 1 {
+                    Section { ForecastChart(forecast: forecast).modifier(ChartHeight(height: 190)).padding(.vertical, 6) }
                 }
                 Section {
                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
@@ -425,18 +424,15 @@ struct TaxReliefView: View {
                     ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
                 }
                 .pickerStyle(.segmented)
-                .listRowBackground(Color.clear)
-                .listRowInsets(EdgeInsets())
-            }
-            Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini")).font(.subheadline).foregroundStyle(.secondary)
-                    let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
-                    Text(money(claimedTotal)).font(.largeTitle.bold()).ledgerAmountMotion(claimedTotal)
+                .pageRow(top: 3, bottom: 8)
+                let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
+                PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 6)
+                .pageRow(top: 4, bottom: 12)
+            }
+            Section {
                 NavigationLink { TaxEstimateView(year: year) } label: {
                     HStack(spacing: 12) {
                         Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")

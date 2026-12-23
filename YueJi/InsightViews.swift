@@ -58,6 +58,16 @@ private final class HeatCalendar: @unchecked Sendable {
     }
 }
 
+/// The months worth drawing day by day: from the first with spending to the last that has begun. Someone who started in
+/// November sees November, not ten empty months above it.
+enum HeatMonthRange {
+    static func months(spentDays: [Int], through last: Int) -> ClosedRange<Int> {
+        let used: [Int] = spentDays.indices.filter { spentDays[$0] > 0 }.map { $0 + 1 }
+        let end: Int = min(12, max(1, last, used.last ?? 1))
+        return min(used.first ?? 1, end)...end
+    }
+}
+
 // MARK: - Year in review
 
 /// The year's spending at a glance: the total against the year before, a calendar heatmap
@@ -266,9 +276,11 @@ struct YearReviewView: View {
         let calendar = self.calendar
         let today = Date()
         let spentDays: [Int] = Self.spendingDays(snapshot, calendar: calendar)
+        let now: Int = year == currentYear ? calendar.component(.month, from: today) : 12
+        let months: [Int] = Array(HeatMonthRange.months(spentDays: spentDays, through: now))
         return Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
-                ForEach(Array(1...12), id: \.self) { item in
+                ForEach(months, id: \.self) { item in
                     let layout = HeatMonthLayout(year: year, month: item, calendar: calendar)
                     Button { chooseMonth(item) } label: {
                         VStack(alignment: .leading, spacing: 5) {

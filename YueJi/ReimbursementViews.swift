@@ -180,24 +180,25 @@ struct ReimbursementsView: View {
     var body: some View {
         let _ = locale.identifier
         List {
-            Section {
-                LabeledContent(tr("待到账垫付款", "Outstanding advances", "Pendahuluan belum diterima")) {
-                    AnimatedMoney(cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) })
-                        .font(.title2.weight(.semibold)).monospacedDigit()
-                }
-                // Nothing claimed yet: no zero and no empty bar.
+            // Nothing claimed yet: no zero, no empty bar and nothing to filter.
+            if !entries.isEmpty { Section {
                 let claimed: Int = entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }
-                if claimed > 0 {
-                    let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
-                    LabeledContent(tr("已到账", "Received", "Diterima"), value: money(received))
-                    ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint)
+                let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
+                PageHeadline(title: tr("待到账垫付款", "Outstanding advances", "Pendahuluan belum diterima"),
+                             cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }) {
+                    if claimed > 0 {
+                        ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
+                        Text(tr("已到账 ", "Received ", "Diterima ") + money(received) + " / " + money(claimed))
+                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
                 }
+                .pageRow(top: 12, bottom: 12)
                 Picker(tr("报销状态", "Reimbursement status", "Status tuntutan"), selection: $filter) {
                     Text(tr("待到账", "Pending", "Belum diterima")).tag("pending")
                     Text(tr("已收齐", "Received", "Diterima")).tag("received")
                     Text(tr("全部", "All", "Semua")).tag("all")
-                }.pickerStyle(.segmented)
-            }
+                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
+            }.listSectionSpacing(8) }
             if !loaded {
                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
                     .accessibilityLabel(tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"))
@@ -217,20 +218,17 @@ struct ReimbursementsView: View {
             ForEach(displayed) { entry in
                 NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
                     if let claim = entry.reimbursement {
-                        VStack(alignment: .leading, spacing: 6) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(entry.displayName).fontWeight(.semibold)
-                                Spacer(minLength: 12)
-                                Text(money(claim.cents)).monospacedDigit()
-                            }
-                            Text(claim.recipient).font(.subheadline).foregroundStyle(.secondary)
-                            ReimbursementStatusBadge(claim: claim)
-                            Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
-                            if claim.outstanding > 0 {
+                        RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                            Text(money(claim.cents))
+                        } details: {
+                            Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                            // Only a claim paid in part has more to say than its amount and its state.
+                            if claim.outstanding > 0 && claim.received > 0 {
                                 Text(tr("待到账：", "Outstanding: ", "Belum diterima: ") + money(claim.outstanding))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                             }
-                        }.padding(.vertical, 6)
+                            ReimbursementStatusBadge(claim: claim)
+                        }
                     }
                 }
             }

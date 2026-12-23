@@ -51,11 +51,12 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   Dynamic Type) and a line of context, on the page background rather than in a card. The
   figure is `HeroAmount`: the currency and the sen are smaller than the ringgit. Only a
   lack of width may shrink it. The eye that hides amounts (`HideAmountsButton`) is a plain
-  symbol beside the caption, the same on every page that has it. Accounts, Monthly
+  symbol beside the caption, the same on every page that has it. Tool pages use
+  `PageHeadline` for the same thing: Net worth, forecast, Tax relief, Car costs. Accounts, Monthly
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
-  page: Settle, Repayment, Statement. An account's page: Transfer, Interest, Statement,
+  page: Settle, Remind, My QR, Statement, and only those that apply. An account's page: Transfer, Interest, Statement,
   Correct balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
@@ -129,6 +130,17 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   Shops paid before are offered while typing and bring their category. Saving without an
   amount shakes the amount instead of showing an alert.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
+- Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
+  to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is
+  open on it, who owes it and who paid. Settling (`SettlementSelectionView`) opens with
+  everything open ticked and the amount typed on the page; a smaller amount says what stays
+  open. The review suggests the account the last settlement with that friend used
+  (`FriendTools.settlementAccount`) and always shows it before anything is confirmed.
+- Ledger days (`LedgerDayStrip`): the month as thin bars, one a day, today in full colour. A
+  tap goes to the nearest day with records.
+- Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
+  still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
+  review draws only the months from the first with spending.
 - Navigation rows: `SimpleSettingsRow` and `IslandRowLabel` with Settings-style solid
   rounded-square icons; categories and transactions use tinted rounded-square tiles
   (`IslandIconTile`); people use monogram avatars.

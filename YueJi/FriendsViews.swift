@@ -14,6 +14,7 @@ struct FriendsView: View {
     @State private var showingPayment = false
     @State private var splitEntry: Expense?
     @State private var reminder: FriendReminder?
+    @State private var settling: FriendBalance?
     @Namespace private var friendTransition
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 44
     @AppStorage(FriendTools.dismissedSplitsKey) private var dismissedSplits = ""
@@ -44,17 +45,29 @@ struct FriendsView: View {
         ids.append(id)
         dismissedSplits = ids.suffix(60).joined(separator: ",")
     }
-    private var visible: [FriendBalance] { balances.filter { ($0.owed == 0 && $0.payable == 0) == settled } }
+    /// The largest amount first, so the list answers "who first" by itself; settled friends by name.
+    private var visible: [FriendBalance] {
+        balances.filter { ($0.owed == 0 && $0.payable == 0) == settled }.sorted { (a: FriendBalance, b: FriendBalance) -> Bool in
+            let left: Int = abs(a.owed - a.payable)
+            let right: Int = abs(b.owed - b.payable)
+            return left == right ? a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending : left > right
+        }
+    }
     private var unsettled: Int { balances.filter { $0.owed > 0 || $0.payable > 0 }.count }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
             List {
-                // What friends owe, on the page itself like a balance (the kit's Mobile Banking).
-                Section {
+                // What is still open, on the page itself like a balance (the kit's Mobile Banking).
+                if !balances.isEmpty { Section {
+                    let owed: Int = balances.reduce(0) { $0 + $1.owed }
+                    let payable: Int = balances.reduce(0) { $0 + $1.payable }
+                    // Nobody owes you anything: what you owe is the figure that matters.
+                    let onlyPayable: Bool = owed == 0 && payable > 0
                     VStack(alignment: .leading, spacing: 6) {
                         HStack(alignment: .center, spacing: 12) {
-                            Text(tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
+                            Text(onlyPayable ? tr("你还欠朋友", "You owe friends", "Anda berhutang kepada rakan")
+                                 : tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
                                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                                 .textCase(.uppercase)
                             Spacer(minLength: 8)
@@ -68,17 +81,16 @@ struct FriendsView: View {
                                 }.accessibilityHidden(true)
                             }
                         }
-                        let owed: Int = balances.reduce(0) { $0 + $1.owed }
-                        HeroAmount(cents: owed, size: totalSize)
+                        HeroAmount(cents: onlyPayable ? payable : owed, size: totalSize)
                             .minimumScaleFactor(0.5).lineLimit(1)
-                            .accessibilityLabel(money(owed))
-                        let payable = balances.reduce(0) { $0 + $1.payable }
-                        if payable > 0 {
-                            Text(tr("我欠对方：", "I owe friends: ", "Saya berhutang kepada rakan: ") + money(payable))
-                                .font(.subheadline).foregroundStyle(.orange)
+                            .accessibilityLabel(money(onlyPayable ? payable : owed))
+                        if owed == 0 && payable == 0 {
+                            Label(tr("都结清了", "All settled up", "Semua sudah selesai"), systemImage: "checkmark.circle.fill").labelStyle(.tight)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.green)
+                        } else if payable > 0 && !onlyPayable {
+                            Text(tr("你欠朋友：", "You owe friends: ", "Anda berhutang kepada rakan: ") + money(payable))
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
                         }
-                        Text(tr("全部月份 · 点朋友查看明细和记录还款", "All months · tap a friend to settle up", "Semua bulan · ketik rakan untuk bayar balik"))
-                            .font(.footnote).foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .pageRow(top: 12, bottom: 12)
@@ -87,7 +99,7 @@ struct FriendsView: View {
                         Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
                         Text(tr("已结清", "Settled", "Selesai")).tag(true)
                     }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
-                }
+                }.listSectionSpacing(8) }
                 Section {
                     if visible.isEmpty {
                         IslandEmptyState(title: settled ? tr("还没有结清记录", "No settled balances", "Tiada baki selesai") : tr("目前没有待收款", "Nothing outstanding", "Tiada baki tertunggak"),
@@ -106,6 +118,12 @@ struct FriendsView: View {
                         } label: { FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest)) }
                             .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
                             .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
+                            .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                                if !settled {
+                                    Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }
+                                        .tint(IslandPalette.mint)
+                                }
+                            }
                             .swipeActions(edge: .trailing) {
                                 if friend.owed > friend.payable {
                                     Button { remind(friend) } label: { Label(tr("提醒", "Remind", "Ingatkan"), systemImage: "bell") }
@@ -113,6 +131,9 @@ struct FriendsView: View {
                                 }
                             }
                             .contextMenu {
+                                if !settled {
+                                    Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }
+                                }
                                 if friend.owed > friend.payable {
                                     Button { remind(friend) } label: { Label(tr("发送提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bell") }
                                 }
@@ -120,7 +141,7 @@ struct FriendsView: View {
                     }
                 } footer: {
                     if !settled && balances.contains(where: { $0.owed > $0.payable }) {
-                        Text(tr("向左滑动朋友可以发送还款提醒。", "Swipe left on a friend to send a reminder.", "Leret ke kiri pada rakan untuk hantar peringatan."))
+                        Text(tr("向右滑动朋友可以结算，向左滑动可以发送提醒。", "Swipe right on a friend to settle, left to send a reminder.", "Leret rakan ke kanan untuk selesaikan, ke kiri untuk hantar peringatan."))
                     }
                 }
                 if !settled {
@@ -174,6 +195,14 @@ struct FriendsView: View {
                 .sheet(isPresented: $adding) { ExpenseEditor(original: nil, startWithSplit: true) }
                 .sheet(item: $splitEntry) { entry in ExpenseEditor(original: entry, startWithSplit: true) }
                 .sheet(isPresented: $showingPayment) { PaymentQRView(amount: nil) }
+                .sheet(item: $settling) { friend in
+                    NavigationStack {
+                        SettlementSelectionView(friend: friend.id)
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { settling = nil } } }
+                    }
+                    .environment(\.finishEntry, { settling = nil })
+                    .ledgerFeedback(modal: true)
+                }
                 .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
                 .task(id: model.ledgerRevision) {
                     guard !model.isPreview else { return }
@@ -202,9 +231,9 @@ struct FriendBalanceRow: View {
         if settled { return tr("已结清", "Settled", "Selesai") }
         if friend.owed > 0 && friend.payable > 0 {
             if net == 0 { return tr("双方欠款相同 · 可抵扣结清", "Equal debts · ready to offset", "Hutang sama · sedia ditolak") }
-            return net > 0 ? tr("抵扣后，朋友付给我", "After offset, they pay me", "Selepas tolakan, rakan bayar saya") : tr("抵扣后，我付给朋友", "After offset, I pay them", "Selepas tolakan, saya bayar rakan")
+            return FriendWords.owes(net) + tr(" · 抵扣后", " · after offsetting", " · selepas tolakan")
         }
-        return settlementDirection(net, name: friend.name)
+        return FriendWords.owes(net)
     }
     var body: some View {
         let _ = uiLocale.identifier
@@ -218,14 +247,30 @@ struct FriendBalanceRow: View {
                     AnimatedMoney(cents: abs(net)).font(.subheadline.weight(.semibold)).foregroundStyle(netColor)
                 }
                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                if let overdueDays {
-                    Label(tr("已等 \(overdueDays) 天", LocalizedPhrase("Waiting \(overdueDays) days"), "Menunggu \(overdueDays) hari"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
-                        .font(.caption.weight(.semibold)).foregroundStyle(.orange)
-                        .padding(.horizontal, 8).padding(.vertical, 3)
-                        .background(Capsule().fill(Color.orange.opacity(0.14)))
-                }
+                if let overdueDays { OverdueChip(days: overdueDays) }
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }.padding(.vertical, 4)
+    }
+}
+
+/// How long the oldest amount has been waiting, once that is long enough to ask about.
+struct OverdueChip: View {
+    let days: Int
+    var body: some View {
+        Label(tr("已等 \(days) 天", LocalizedPhrase("Waiting \(days) days"), "Menunggu \(days) hari"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
+            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(Capsule().fill(Color.orange.opacity(0.14)))
+    }
+}
+
+enum FriendWords {
+    /// Who owes whom, beside a name or an amount that already says the rest.
+    static func owes(_ cents: Int) -> String {
+        if cents > 0 { return tr("欠你", "Owes you", "Berhutang kepada anda") }
+        if cents < 0 { return tr("你欠对方", "You owe", "Anda berhutang") }
+        return tr("已结清", "Settled", "Selesai")
     }
 }
 
@@ -267,8 +312,8 @@ struct FriendActivityRow: View {
     private var symbol: String {
         switch event.kind {
         case .split: return "person.2.fill"
-        case .repaid: return "arrow.down.left.circle.fill"
-        case .friendPaid: return "arrow.up.right.circle.fill"
+        case .repaid: return "arrow.down.left"
+        case .friendPaid: return "arrow.up.right"
         }
     }
     private var color: Color {
@@ -280,16 +325,10 @@ struct FriendActivityRow: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        HStack(spacing: 12) {
-            Image(systemName: symbol).font(.title3).foregroundStyle(color).frame(width: 30).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(event.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(event.detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-                Text(recordDay(event.date)).font(.caption2).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Text(money(event.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(event.kind == .repaid ? Color.green : Color.primary)
+        RecordRow(symbol: symbol, color: color, title: event.title) {
+            Text(money(event.cents)).foregroundStyle(event.kind == .repaid ? Color.green : Color.primary)
+        } details: {
+            Text(event.detail + " · " + recordDay(event.date)).font(.footnote).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }
@@ -447,11 +486,25 @@ struct RepaymentView: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                LabeledContent(target.share.name, value: money(abs(balance)))
-                TextField(balance < 0 ? tr("退回金额 · MYR", "Amount returned · MYR", "Amaun dipulangkan · MYR") : tr("收到金额 · MYR", "Amount received · MYR", "Amaun diterima · MYR"), text: $amount).keyboardType(.decimalPad)
-                DatePicker(tr("还款日期", "Repayment date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
-                Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
-            }.yuejiListSurface().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                Section {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(balance < 0 ? tr("退回金额", "Amount returned", "Amaun dipulangkan") : tr("收到金额", "Amount received", "Amaun diterima"))
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        EntryAmountRow(amount: amount, currency: "MYR") {
+                            TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                                .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                        }
+                    }
+                    .pageRow(top: 12, bottom: 12)
+                }
+                Section {
+                    LabeledContent(target.share.name, value: FriendWords.owes(balance) + " " + money(abs(balance)))
+                    LabeledContent(tr("账目", "Expense", "Belanja"), value: target.expense.displayName)
+                    DatePicker(tr("还款日期", "Repayment date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
+                } footer: {
+                    Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
+                }
+            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; amount = Currency.input(abs(balance), "MYR") } }
                 .toolbar {

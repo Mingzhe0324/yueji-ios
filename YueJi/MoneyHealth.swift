@@ -416,6 +416,8 @@ struct MoneyHealthView: View {
         let _ = uiLocale.identifier
         let health = model.ledger.moneyHealth()
         List {
+            let scored: [MoneyHealth.Part] = health.parts.filter { $0.score != nil }.sorted { ($0.score ?? 0) < ($1.score ?? 0) }
+            let waiting: [MoneyHealth.Part] = health.parts.filter { $0.score == nil }
             Section {
                 HStack(spacing: 18) {
                     MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
@@ -428,23 +430,17 @@ struct MoneyHealthView: View {
                         }
                     }
                 }
-                .padding(.vertical, 6)
+                .pageRow(top: 12, bottom: 12)
             }
-            ForEach(health.parts) { part in
-                Section {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Label(part.kind.title, systemImage: part.kind.symbol).labelStyle(.tight).font(.headline)
-                            Spacer()
-                            Text(part.score.map { String($0) } ?? "—").font(.headline.monospacedDigit()).foregroundStyle(moneyHealthColor(part.score))
-                        }
-                        if let score = part.score {
-                            ProgressView(value: Double(score), total: 100).tint(moneyHealthColor(score))
-                        }
-                        Text(part.summary).font(.subheadline)
-                        Text(part.tip).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 4)
+            // The weakest first: that is where a change helps most.
+            if !scored.isEmpty {
+                Section(tr("分数怎么来的", "What makes the score", "Asas skor")) {
+                    ForEach(scored) { part in MoneyHealthPartRow(part: part) }
+                }
+            }
+            if !waiting.isEmpty {
+                Section(tr("还没有评分", "Not scored yet", "Belum dinilai")) {
+                    ForEach(waiting) { part in MoneyHealthPartRow(part: part) }
                 }
             }
             Section {
@@ -460,6 +456,21 @@ struct MoneyHealthView: View {
         }
         .yuejiListSurface()
         .navigationTitle(tr("财务健康", "Money health", "Kesihatan kewangan"))
+    }
+}
+
+/// One part of the score: how it is doing, then what would help.
+private struct MoneyHealthPartRow: View {
+    let part: MoneyHealth.Part
+    var body: some View {
+        RecordRow(symbol: part.kind.symbol, color: part.score == nil ? IslandPalette.pebble : moneyHealthColor(part.score), title: part.kind.title) {
+            if let score = part.score { Text(String(score)).foregroundStyle(moneyHealthColor(score)) }
+        } details: {
+            if let score = part.score { ThinMeter(value: Double(score) / 100, tint: moneyHealthColor(score)).padding(.vertical, 2) }
+            Text(part.summary).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+            Text(part.tip).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -506,6 +517,8 @@ private struct MoneyHealthRing: View {
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.5)) { shown = value }
         }
         .frame(width: 92, height: 92)
+        // The stroke is drawn on the circle's edge, half of it outside; the list would cut that half off.
+        .padding(5)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
         .accessibilityValue(score.map { String($0) } ?? "\(ready)/\(total)")

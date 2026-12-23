@@ -464,16 +464,14 @@ struct CarCostsView: View {
         let total: Int = current?.total ?? 0
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("本月用车花费", "Car costs this month", "Kos kereta bulan ini")).font(.subheadline).foregroundStyle(.secondary)
-                    Text(money(total)).font(.largeTitle.bold()).monospacedDigit()
+                PageHeadline(title: tr("本月用车花费", "Car costs this month", "Kos kereta bulan ini"), cents: total) {
                     if average > 0 {
                         Text(tr("前几个月平均 ", "Earlier months average ", "Purata bulan sebelumnya ") + money(average)).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-                .padding(.vertical, 6)
-                CarCostChart(months: months).frame(height: 210)
+                .pageRow(top: 12, bottom: 12)
             }
+            Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
             Section(tr("本月明细", "This month", "Bulan ini")) {
                 if total == 0 {
                     Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
@@ -871,7 +869,7 @@ struct DebtPlannerView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms)
+                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms).pageRow(top: 12, bottom: 12)
                 }
                 Section {
                     Picker(tr("还款顺序", "Order", "Susunan"), selection: $strategyRaw) {
@@ -902,7 +900,7 @@ struct DebtPlannerView: View {
                 }
                 if plan.balances.count > 1 {
                     Section(tr("余额走势", "Balance over time", "Baki dari masa ke masa")) {
-                        DebtChart(plan: plan, baseline: baseline).frame(height: 210)
+                        DebtChart(plan: plan, baseline: baseline).modifier(ChartHeight(height: 210))
                     }
                 }
             }
@@ -929,7 +927,7 @@ private struct DebtResult: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             if let months = plan.months {
-                Text(tr("还清需要", "Debt-free in", "Bebas hutang dalam")).font(.subheadline).foregroundStyle(.secondary)
+                Text(tr("还清需要", "Debt-free in", "Bebas hutang dalam")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 Text(tr("\(months) 个月", LocalizedPhrase("\(months) months"), "\(months) bulan")).font(.largeTitle.bold()).monospacedDigit()
                 Text(Self.interestLine(months: months, interest: plan.interest)).font(.footnote).foregroundStyle(.secondary)
                 if extra > 0 { Text(Self.comparison(plan: plan, baseline: baseline)).font(.footnote).foregroundStyle(IslandPalette.mint) }
@@ -942,7 +940,7 @@ private struct DebtResult: View {
                     .font(.footnote).foregroundStyle(Color.orange)
             }
         }
-        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
     static func interestLine(months: Int, interest: Int) -> String {
         let date: Date = Calendar.app.date(byAdding: .month, value: months, to: Date()) ?? Date()
