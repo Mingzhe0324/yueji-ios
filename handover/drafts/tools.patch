@@ -1,8 +1,70 @@
+diff --git a/YueJi/ElegantStyle.swift b/YueJi/ElegantStyle.swift
+index 9c15e6c..ce1c920 100644
+--- a/YueJi/ElegantStyle.swift
++++ b/YueJi/ElegantStyle.swift
+@@ -985,17 +985,29 @@ struct ReceiptScanningCard: View {
+ struct ChartReadout: View {
+     let title: String
+     let value: String
++    @Environment(\.dynamicTypeSize) private var typeSize
+     var body: some View {
+-        HStack(spacing: 6) {
++        let large: Bool = typeSize.isAccessibilitySize
++        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
++        layout {
+             Text(title).foregroundStyle(.secondary)
+-            Spacer(minLength: 8)
+-            Text(value).fontWeight(.semibold).monospacedDigit()
++            if !large { Spacer(minLength: 8) }
++            Text(value).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
+         }
+         .font(.subheadline)
+         .accessibilityElement(children: .combine)
+     }
+ }
+ 
++/// A chart together with its readout: taller at the largest text sizes, where the words above and beside the bars grow.
++struct ChartHeight: ViewModifier {
++    let height: CGFloat
++    @Environment(\.dynamicTypeSize) private var typeSize
++    func body(content: Content) -> some View {
++        content.frame(height: typeSize.isAccessibilitySize ? height * 1.6 : height)
++    }
++}
++
+ // MARK: - Festival themes
+ 
+ /// Malaysia's main festivals. During each one the app's soft background glows take on its colours and the Overview
 diff --git a/YueJi/MoneyPlanningViews.swift b/YueJi/MoneyPlanningViews.swift
-index 9a75bf7..34b3842 100644
+index 9a75bf7..d664518 100644
 --- a/YueJi/MoneyPlanningViews.swift
 +++ b/YueJi/MoneyPlanningViews.swift
-@@ -87,12 +87,7 @@ struct NetWorthView: View {
+@@ -60,11 +60,15 @@ private struct PlanningAmountRow: View {
+     var sign: String = ""
+     var tint: Color = .primary
+     var hidden = false
++    @Environment(\.dynamicTypeSize) private var typeSize
+     var body: some View {
+-        HStack {
++        let large: Bool = typeSize.isAccessibilitySize
++        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
++        layout {
+             Text(title)
+-            Spacer()
+-            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit()
++            if !large { Spacer() }
++            // An amount is never broken over two lines.
++            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
+                 .foregroundStyle(cents == 0 && !sign.isEmpty ? Color.secondary : tint)
+         }
+     }
+@@ -82,25 +86,22 @@ struct NetWorthView: View {
+     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+     @State private var editing: NetWorthItem?
+     @State private var adding = false
++    @Environment(\.dynamicTypeSize) private var typeSize
+     var body: some View {
+         let _ = uiLocale.identifier
          let snapshot = model.ledger.netWorth()
          List {
              Section {
@@ -12,20 +74,22 @@ index 9a75bf7..34b3842 100644
 -                        .font(.largeTitle.bold()).monospacedDigit()
 -                        .foregroundStyle(snapshot.total < 0 && !hideAmounts ? Color.red : Color.primary)
 -                        .contentTransition(.numericText())
+-                    HStack(spacing: 16) {
 +                PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
-                     HStack(spacing: 16) {
++                    let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
++                    sides {
                          Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
                          Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(.red)
-@@ -100,7 +95,7 @@ struct NetWorthView: View {
+                     }
                      .labelStyle(.tight).font(.subheadline.monospacedDigit())
                      .accessibilityElement(children: .combine)
                  }
 -                .padding(.vertical, 6)
-+                .pageRow(top: 4, bottom: 12)
++                .pageRow(top: 12, bottom: 12)
              }
              Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
                  if snapshot.accounts.isEmpty {
-@@ -272,12 +267,8 @@ struct CashForecastView: View {
+@@ -272,12 +273,8 @@ struct CashForecastView: View {
                      .listRowBackground(Color.clear)
              } else {
                  Section {
@@ -40,20 +104,20 @@ index 9a75bf7..34b3842 100644
                          if let lowest = forecast.lowest, lowest.balance < 0 {
                              let day: String = dateLabel(lowest.date)
                              Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
-@@ -285,8 +276,10 @@ struct CashForecastView: View {
+@@ -285,8 +282,10 @@ struct CashForecastView: View {
                                  .font(.subheadline).foregroundStyle(.orange)
                          }
                      }
 -                    .padding(.vertical, 6)
 -                    if forecast.timeline.count > 1 { ForecastChart(forecast: forecast).frame(height: 190) }
-+                    .pageRow(top: 4, bottom: 12)
++                    .pageRow(top: 12, bottom: 12)
 +                }
 +                if forecast.timeline.count > 1 {
-+                    Section { ForecastChart(forecast: forecast).frame(height: 190).padding(.vertical, 6) }
++                    Section { ForecastChart(forecast: forecast).modifier(ChartHeight(height: 190)).padding(.vertical, 6) }
                  }
                  Section {
                      PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
-@@ -425,18 +418,15 @@ struct TaxReliefView: View {
+@@ -425,18 +424,15 @@ struct TaxReliefView: View {
                      ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
                  }
                  .pickerStyle(.segmented)
@@ -79,7 +143,7 @@ index 9a75bf7..34b3842 100644
                      HStack(spacing: 12) {
                          Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")
 diff --git a/YueJi/MoneyToolsViews.swift b/YueJi/MoneyToolsViews.swift
-index 4de2f7c..9be2c3e 100644
+index 4de2f7c..b426418 100644
 --- a/YueJi/MoneyToolsViews.swift
 +++ b/YueJi/MoneyToolsViews.swift
 @@ -464,16 +464,14 @@ struct CarCostsView: View {
@@ -96,9 +160,9 @@ index 4de2f7c..9be2c3e 100644
                  }
 -                .padding(.vertical, 6)
 -                CarCostChart(months: months).frame(height: 210)
-+                .pageRow(top: 4, bottom: 12)
++                .pageRow(top: 12, bottom: 12)
              }
-+            Section { CarCostChart(months: months).frame(height: 210).padding(.vertical, 6) }
++            Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
              Section(tr("本月明细", "This month", "Bulan ini")) {
                  if total == 0 {
                      Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
@@ -107,10 +171,19 @@ index 4de2f7c..9be2c3e 100644
              } else {
                  Section {
 -                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms)
-+                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms).pageRow(top: 4, bottom: 12)
++                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms).pageRow(top: 12, bottom: 12)
                  }
                  Section {
                      Picker(tr("还款顺序", "Order", "Susunan"), selection: $strategyRaw) {
+@@ -902,7 +900,7 @@ struct DebtPlannerView: View {
+                 }
+                 if plan.balances.count > 1 {
+                     Section(tr("余额走势", "Balance over time", "Baki dari masa ke masa")) {
+-                        DebtChart(plan: plan, baseline: baseline).frame(height: 210)
++                        DebtChart(plan: plan, baseline: baseline).modifier(ChartHeight(height: 210))
+                     }
+                 }
+             }
 @@ -929,7 +927,7 @@ private struct DebtResult: View {
      var body: some View {
          VStack(alignment: .leading, spacing: 6) {
@@ -191,6 +264,256 @@ index 92f7c53..583a29d 100644
                  .accessibilityElement(children: .combine)
                  .pageRow(top: 8, bottom: 12)
              }
+diff --git a/handover/NOTES.md b/handover/NOTES.md
+index aabfc16..3f948b9 100644
+--- a/handover/NOTES.md
++++ b/handover/NOTES.md
+@@ -97,4 +97,3 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
+ - 19:43 1.85.0 candidate (e37912e) compiles; pictures in.
+ - 19:43 The "Build Android preview" job fails on 1.84.0 as it did on 1.83.0 and 1.82.0 (one device test, `nativeRecordingActionStaysUniqueAndWorksWithoutAnimations`): not from this run, android/ is hands off.
+ - 19:57 Forms pass on round 2 (abcf7ae, 7 of 7). Lane a: units and walk of the 1.85.0 candidate; lane b: forms on the same files.
+-- 20:10 Forms pass on the 1.85.0 candidate (e37912e). Lane b now builds `handover/drafts/tools.patch` (headline on the page for Net worth, Forecast, Tax relief, Car costs, Debt payoff), meant for 1.86.0.
+diff --git a/handover/drafts/tools.patch b/handover/drafts/tools.patch
+deleted file mode 100644
+index bc47532..0000000
+--- a/handover/drafts/tools.patch
++++ /dev/null
+@@ -1,235 +0,0 @@
+-diff --git a/YueJi/MoneyPlanningViews.swift b/YueJi/MoneyPlanningViews.swift
+-index 9a75bf7..34b3842 100644
+---- a/YueJi/MoneyPlanningViews.swift
+-+++ b/YueJi/MoneyPlanningViews.swift
+-@@ -87,12 +87,7 @@ struct NetWorthView: View {
+-         let snapshot = model.ledger.netWorth()
+-         List {
+-             Section {
+--                VStack(alignment: .leading, spacing: 6) {
+--                    Text(tr("净资产", "Net worth", "Nilai bersih")).font(.subheadline).foregroundStyle(.secondary)
+--                    Text(hideAmounts ? "RM •••" : money(snapshot.total))
+--                        .font(.largeTitle.bold()).monospacedDigit()
+--                        .foregroundStyle(snapshot.total < 0 && !hideAmounts ? Color.red : Color.primary)
+--                        .contentTransition(.numericText())
+-+                PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
+-                     HStack(spacing: 16) {
+-                         Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
+-                         Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(.red)
+-@@ -100,7 +95,7 @@ struct NetWorthView: View {
+-                     .labelStyle(.tight).font(.subheadline.monospacedDigit())
+-                     .accessibilityElement(children: .combine)
+-                 }
+--                .padding(.vertical, 6)
+-+                .pageRow(top: 4, bottom: 12)
+-             }
+-             Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
+-                 if snapshot.accounts.isEmpty {
+-@@ -272,12 +267,8 @@ struct CashForecastView: View {
+-                     .listRowBackground(Color.clear)
+-             } else {
+-                 Section {
+--                    VStack(alignment: .leading, spacing: 6) {
+--                        let end: String = dateLabel(monthEnd)
+--                        Text(tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"))
+--                            .font(.subheadline).foregroundStyle(.secondary)
+--                        Text(money(forecast.end)).font(.largeTitle.bold()).monospacedDigit()
+--                            .foregroundStyle(forecast.end < 0 ? Color.red : Color.primary)
+-+                    let end: String = dateLabel(monthEnd)
+-+                    PageHeadline(title: tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"), cents: forecast.end) {
+-                         if let lowest = forecast.lowest, lowest.balance < 0 {
+-                             let day: String = dateLabel(lowest.date)
+-                             Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
+-@@ -285,8 +276,10 @@ struct CashForecastView: View {
+-                                 .font(.subheadline).foregroundStyle(.orange)
+-                         }
+-                     }
+--                    .padding(.vertical, 6)
+--                    if forecast.timeline.count > 1 { ForecastChart(forecast: forecast).frame(height: 190) }
+-+                    .pageRow(top: 4, bottom: 12)
+-+                }
+-+                if forecast.timeline.count > 1 {
+-+                    Section { ForecastChart(forecast: forecast).frame(height: 190).padding(.vertical, 6) }
+-                 }
+-                 Section {
+-                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
+-@@ -425,18 +418,15 @@ struct TaxReliefView: View {
+-                     ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
+-                 }
+-                 .pickerStyle(.segmented)
+--                .listRowBackground(Color.clear)
+--                .listRowInsets(EdgeInsets())
+--            }
+--            Section {
+--                VStack(alignment: .leading, spacing: 6) {
+--                    Text(tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini")).font(.subheadline).foregroundStyle(.secondary)
+--                    let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
+--                    Text(money(claimedTotal)).font(.largeTitle.bold()).ledgerAmountMotion(claimedTotal)
+-+                .pageRow(top: 3, bottom: 8)
+-+                let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
+-+                PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
+-                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
+-                         .font(.footnote).foregroundStyle(.secondary)
+-                 }
+--                .padding(.vertical, 6)
+-+                .pageRow(top: 4, bottom: 12)
+-+            }
+-+            Section {
+-                 NavigationLink { TaxEstimateView(year: year) } label: {
+-                     HStack(spacing: 12) {
+-                         Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")
+-diff --git a/YueJi/MoneyToolsViews.swift b/YueJi/MoneyToolsViews.swift
+-index 4de2f7c..9be2c3e 100644
+---- a/YueJi/MoneyToolsViews.swift
+-+++ b/YueJi/MoneyToolsViews.swift
+-@@ -464,16 +464,14 @@ struct CarCostsView: View {
+-         let total: Int = current?.total ?? 0
+-         List {
+-             Section {
+--                VStack(alignment: .leading, spacing: 6) {
+--                    Text(tr("本月用车花费", "Car costs this month", "Kos kereta bulan ini")).font(.subheadline).foregroundStyle(.secondary)
+--                    Text(money(total)).font(.largeTitle.bold()).monospacedDigit()
+-+                PageHeadline(title: tr("本月用车花费", "Car costs this month", "Kos kereta bulan ini"), cents: total) {
+-                     if average > 0 {
+-                         Text(tr("前几个月平均 ", "Earlier months average ", "Purata bulan sebelumnya ") + money(average)).font(.footnote).foregroundStyle(.secondary)
+-                     }
+-                 }
+--                .padding(.vertical, 6)
+--                CarCostChart(months: months).frame(height: 210)
+-+                .pageRow(top: 4, bottom: 12)
+-             }
+-+            Section { CarCostChart(months: months).frame(height: 210).padding(.vertical, 6) }
+-             Section(tr("本月明细", "This month", "Bulan ini")) {
+-                 if total == 0 {
+-                     Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
+-@@ -871,7 +869,7 @@ struct DebtPlannerView: View {
+-                 .listRowBackground(Color.clear)
+-             } else {
+-                 Section {
+--                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms)
+-+                    DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms).pageRow(top: 4, bottom: 12)
+-                 }
+-                 Section {
+-                     Picker(tr("还款顺序", "Order", "Susunan"), selection: $strategyRaw) {
+-@@ -929,7 +927,7 @@ private struct DebtResult: View {
+-     var body: some View {
+-         VStack(alignment: .leading, spacing: 6) {
+-             if let months = plan.months {
+--                Text(tr("还清需要", "Debt-free in", "Bebas hutang dalam")).font(.subheadline).foregroundStyle(.secondary)
+-+                Text(tr("还清需要", "Debt-free in", "Bebas hutang dalam")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+-                 Text(tr("\(months) 个月", LocalizedPhrase("\(months) months"), "\(months) bulan")).font(.largeTitle.bold()).monospacedDigit()
+-                 Text(Self.interestLine(months: months, interest: plan.interest)).font(.footnote).foregroundStyle(.secondary)
+-                 if extra > 0 { Text(Self.comparison(plan: plan, baseline: baseline)).font(.footnote).foregroundStyle(IslandPalette.mint) }
+-@@ -942,7 +940,7 @@ private struct DebtResult: View {
+-                     .font(.footnote).foregroundStyle(Color.orange)
+-             }
+-         }
+--        .padding(.vertical, 6)
+-+        .frame(maxWidth: .infinity, alignment: .leading)
+-     }
+-     static func interestLine(months: Int, interest: Int) -> String {
+-         let date: Date = Calendar.app.date(byAdding: .month, value: months, to: Date()) ?? Date()
+-diff --git a/YueJi/MonthMoon.swift b/YueJi/MonthMoon.swift
+-index f474832..e5cbcef 100644
+---- a/YueJi/MonthMoon.swift
+-+++ b/YueJi/MonthMoon.swift
+-@@ -215,6 +215,32 @@ struct HeroAmount: View {
+-     }
+- }
+- 
+-+/// A page's one figure that matters, on the page itself: what it is, the amount in large type, and a line about it.
+-+struct PageHeadline<Note: View>: View {
+-+    let title: String
+-+    /// Nil while amounts are hidden.
+-+    let cents: Int?
+-+    @ViewBuilder let note: () -> Note
+-+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+-+    var body: some View {
+-+        // Below zero the sign and the unit turn red with the figure; in grey the minus would be missed.
+-+        let below: Bool = (cents ?? 0) < 0
+-+        VStack(alignment: .leading, spacing: 4) {
+-+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+-+                .fixedSize(horizontal: false, vertical: true)
+-+            HeroAmount(cents: cents, size: size, unit: below ? .red : .secondary)
+-+                .foregroundStyle(below ? Color.red : Color.primary)
+-+                .minimumScaleFactor(0.5).lineLimit(1)
+-+                .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+-+            note()
+-+        }
+-+        .frame(maxWidth: .infinity, alignment: .leading)
+-+    }
+-+}
+-+extension PageHeadline where Note == EmptyView {
+-+    init(title: String, cents: Int?) { self.init(title: title, cents: cents) { EmptyView() } }
+-+}
+-+
+- // MARK: - Where the month went, in one bar
+- 
+- /// A month's categories for the Overview's bar: the five largest in their own colours, then everything else together in
+-diff --git a/YueJi/RecurringViews.swift b/YueJi/RecurringViews.swift
+-index 92f7c53..583a29d 100644
+---- a/YueJi/RecurringViews.swift
+-+++ b/YueJi/RecurringViews.swift
+-@@ -788,19 +788,13 @@ struct UpcomingView: View {
+-     @State private var initialized = false
+-     @State private var upcoming: [PlannedCharge] = []
+-     @State private var loadedQuery: LedgerTimelineQuery?
+--    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
+-     var body: some View {
+-         let _ = uiLocale.identifier
+-         let requestedMonth = month, query = model.overviewQuery(month: month)
+-         List {
+-             Section {
+-                 MonthPicker(month: $month).pageRow()
+--                VStack(alignment: .leading, spacing: 4) {
+--                    Text(tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+--                    HeroAmount(cents: upcoming.compactMap(\.myr).reduce(0, +), size: totalSize)
+--                        .minimumScaleFactor(0.5).lineLimit(1)
+--                }
+--                .frame(maxWidth: .infinity, alignment: .leading)
+-+                PageHeadline(title: tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"), cents: upcoming.compactMap(\.myr).reduce(0, +))
+-                 .accessibilityElement(children: .combine)
+-                 .pageRow(top: 8, bottom: 12)
+-             }
+-diff --git a/handover/preview/driver.swift b/handover/preview/driver.swift
+-index 0de75c4..2f39d3b 100644
+---- a/handover/preview/driver.swift
+-+++ b/handover/preview/driver.swift
+-@@ -116,6 +116,8 @@ struct PreviewScreens: View {
+-         case "detail2": NavigationStack { ExpenseDetailView(id: "tour-e6", embeddedInNavigation: true) }
+-         case "loan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("loan")) } }
+-         case "scan": NavigationStack { ReceiptScanView() }
+-+        case "networth": NavigationStack { NetWorthView() }
+-+        case "car": NavigationStack { CarCostsView() }
+-         case "ai": NavigationStack { AIFeaturesSettingsView() }
+-         case "notify": NavigationStack { NotificationSettingsView() }
+-         case "categories": NavigationStack { CategoriesView() }
+-diff --git a/handover/preview/plan_tools.sh b/handover/preview/plan_tools.sh
+-new file mode 100644
+-index 0000000..fb8fc95
+---- /dev/null
+-+++ b/handover/preview/plan_tools.sh
+-@@ -0,0 +1,20 @@
+-+# Tool pages with their headline on the page.
+-+look light
+-+clock 13
+-+still a1_networth 5 -previewScreen networth
+-+still a2_forecast 5 -previewScreen forecast
+-+still a3_tax 5 -previewScreen tax
+-+still a4_car 5 -previewScreen car
+-+still a5_debts 5 -previewScreen debts
+-+still a6_upcoming 5 -previewScreen upcoming
+-+look dark
+-+still b1_networth 5 -previewScreen networth
+-+still b2_car 5 -previewScreen car
+-+look light
+-+size accessibility-extra-large
+-+still c1_networth 5 -previewScreen networth
+-+still c2_forecast 5 -previewScreen forecast
+-+still c3_friends 5 -previewTab 3 -festivalThemes NO
+-+size large
+-+bash preview/publish.sh
+-+units
+-diff --git a/handover/tools/__pycache__/edit.cpython-313.pyc b/handover/tools/__pycache__/edit.cpython-313.pyc
+-index 201a553..4b6a885 100644
+-Binary files a/handover/tools/__pycache__/edit.cpython-313.pyc and b/handover/tools/__pycache__/edit.cpython-313.pyc differ
 diff --git a/handover/preview/driver.swift b/handover/preview/driver.swift
 index 0de75c4..2f39d3b 100644
 --- a/handover/preview/driver.swift
