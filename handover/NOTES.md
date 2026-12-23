@@ -122,3 +122,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 23:32 Waiting for units + walk (lane a, 88be598) and forms (lane b, a46fd63) of the 1.86.0 candidate.
 - 23:49 Candidate 1.86.0: 681 unit tests pass; walkthrough without a stop, 55 screens, "Budget savings" missed a third time. My earlier recording had November selected (a shorter page), so its cause is still open:
   lane a (a415986, plan_settle.sh) settles in a real ledger and tries whether a drag that begins on the trend chart scrolls the page. Lane b: forms still running.
+- 23:59 Forms pass (7 of 7). Settling in a REAL ledger recorded from swipe to end (a415986): one swipe, Next, Confirm; the account rose by the amount, the sheet closed by itself, no alert. All checks of 1.86.0 passed; shipping.
+- **Chart bug found** (older than this run): a slow drag that begins on the trend chart in Insights & plans does not scroll the page (moved 0 points); a quick swipe does, sometimes. Most likely why the walkthrough misses the last row.
+  Fix for 1.87.0: `DragGesture(minimumDistance: 0)` in SpendingTrendChart and YearMonthsChart -> a tap plus a sideways drag; check with `motion testInsightsEnd` (plan_settle.sh).
+  Also for 1.87.0: settlement details say "Linked: 手动" in every language (use sourceLabel).
