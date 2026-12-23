@@ -176,11 +176,13 @@ struct HeroAmount: View {
     /// Nil while amounts are hidden.
     let cents: Int?
     let size: CGFloat
+    /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
+    var unit: Color = .secondary
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         let _ = uiLocale.identifier
-        Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size))
+        Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size, ink: unit))
             .contentTransition(reduceMotion ? .identity : .numericText(value: Double(cents ?? 0)))
             .animation(reduceMotion ? nil : YueJiMotion.content, value: cents)
     }
@@ -192,11 +194,11 @@ struct HeroAmount: View {
         guard let point = figure.lastIndex(of: ".") else { return (unit, String(figure), "") }
         return (unit, String(figure[..<point]), String(figure[point...]))
     }
-    static func styled(_ text: String, size: CGFloat) -> AttributedString {
+    static func styled(_ text: String, size: CGFloat, ink: Color = .secondary) -> AttributedString {
         let split = parts(text)
         var unit = AttributedString(split.unit)
         unit.font = .system(size: size * 0.52, weight: .semibold)
-        unit.foregroundColor = .secondary
+        unit.foregroundColor = ink
         var whole = AttributedString(split.whole)
         whole.font = .system(size: size, weight: .bold)
         var fraction = AttributedString(split.fraction)

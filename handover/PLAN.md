@@ -7,9 +7,7 @@ The walkthrough passed on the version before the last fixes.
 
 Left in round 1, in this order:
 ### A. Accounts redesign
-`draft/AccountCards.swift` is a first draft (not in the project, never compiled): `CardTone`, `BankCardLook`, `BankIdentity`, `BankMark`, `BankCardSurface`, `AccountSummary`,
-`Ledger.accountSummary`, `BankHistory`, `HideAmountsButton`, `BalanceChange`, `AccountsHeader`, `AccountCard`, `AccountHeroCard`, `AccountBalanceChart`.
-It becomes `YueJi/AccountCards.swift` (ids ...26 and ...27) and needs these edits:
+Written and in the project (`YueJi/AccountCards.swift`, `YueJi/BankAccountViews.swift`); see the log in NOTES.md for what is compiled and tested. What it is meant to be:
 - `IncomeBudget.swift`, at `bankBalance`:
       /// The record behind a change to an account's balance.
       enum BankRecord: Hashable { case transfer(String), expense(String), income(String), receipt(String), refund(expense: String, refund: String) }
@@ -42,7 +40,7 @@ Also: at accessibility sizes the title "Shared expenses" is cut ("Shared expen..
 ### C. Ship 1.84.0 (README part 4). Tell the owner that snow now falls behind the figures.
 
 ## Round 2 -> 1.85.0 (130): the New entry form
-Goal: adding an expense takes fewer taps and the amount is the hero. New file `YueJi/EntryFormViews.swift` (ids 28, 29).
+Goal: adding an expense takes fewer taps and the amount is the hero. New file `YueJi/EntryFormViews.swift` (ids ...28 and ...29).
 - `EntryTypeMenu(selection:)`: a capsule opening a Menu in three groups; `ManualEntryTypeSection` (SettlementViews.swift, used by 6 forms) becomes a page row that holds it.
 - `EntryAmountRow`: small grey unit and the caller's own `TextField` (keep id `transaction.amount`), base size 52 (at most 68), size `min(base, 300 / (0.6 x characters))`.
   `EntryCurrencyMenu`: a clear Menu over the unit; disabled for screenshot imports and refunded entries.

@@ -14,7 +14,7 @@ for folder in ('YueJi', 'YueJiWidgets', 'YueJiTests', 'YueJiUITests'):
             # Lower-case members (vars, funcs) are often reused names; only types matter across files.
             if name[0].isupper():
                 private_names.setdefault(name, set()).add(path.as_posix())
-diff = subprocess.run(['git', 'diff', '-U0', base, '--', '*.swift'], capture_output=True, text=True, encoding='utf-8').stdout
+diff = subprocess.run(['git', 'diff', '-U0', base, '--', '*.swift', ':!handover'], capture_output=True, text=True, encoding='utf-8').stdout
 current, problems = None, []
 for line in diff.splitlines():
     if line.startswith('+++ '):

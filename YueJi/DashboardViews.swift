@@ -408,7 +408,7 @@ struct DashboardView: View {
                             .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                             .textCase(.uppercase)
                             .fixedSize(horizontal: false, vertical: true)
-                        eyeButton
+                        HideAmountsButton()
                     }
                     heroAmount
                         .modifier(MonthSummaryMotion(month: loadedSummary?.month))
@@ -437,23 +437,6 @@ struct DashboardView: View {
             ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")
             : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
         return count + " · " + without
-    }
-    /// Beside the caption, so the amount keeps the width: a small symbol with a full-size touch area.
-    private var eyeButton: some View {
-        Button {
-            withAnimation(reduceMotion ? nil : YueJiMotion.content) { hideAmounts.toggle() }
-            FeedbackHaptics.selection()
-        } label: {
-            // `Color.secondary`: in a borderless button `.secondary` would be a pale blue.
-            Image(systemName: hideAmounts ? "eye.slash" : "eye")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
-                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                .frame(width: 44, height: 44).contentShape(Rectangle())
-        }
-        .buttonStyle(.borderless)
-        .modifier(AttentionBounce(trigger: hideAmounts))
-        .padding(.vertical, -13)
-        .accessibilityLabel(hideAmounts ? tr("显示金额", "Show amounts", "Tunjuk amaun") : tr("隐藏金额", "Hide amounts", "Sembunyi amaun"))
     }
     private func returnToThisMonth() {
         FeedbackHaptics.selection()

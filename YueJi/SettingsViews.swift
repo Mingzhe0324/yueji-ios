@@ -291,7 +291,7 @@ struct AutomationSetupView: View {
                 NavigationLink { LedgerReviewQueue() } label: {
                     LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
                 }
-                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsView() }
+                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
             }
             IncomeAutoAllocationSection()
             Section {

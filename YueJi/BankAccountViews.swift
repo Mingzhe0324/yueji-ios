@@ -2,147 +2,6 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-private struct BankWalletCard: View {
-    let account: BankAccount
-    let balance: Int
-    var collapsed = false
-    @ScaledMetric(relativeTo: .body) private var cardHeight = 220
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    var appeared = true
-    private var bank: String { account.institution ?? account.name }
-    private var isWise: Bool { bank.caseInsensitiveCompare("Wise") == .orderedSame }
-    private var brandColor: Color {
-        if isWise { return Color(red: 0.48, green: 0.72, blue: 0.18) }
-        if bank == "GrabPay" { return Color(red: 0.02, green: 0.55, blue: 0.28) }
-        if bank == "ShopeePay" { return Color(red: 0.93, green: 0.29, blue: 0.15) }
-        switch logo {
-        case "BankMaybank": return Color(red: 1, green: 0.76, blue: 0.08)
-        case "BankPublic", "BankCIMB", "BankHSBC", "BankOCBC", "BankBoost", "BankBankIslam":
-            return Color(red: 0.94, green: 0.10, blue: 0.20)
-        case "BankAmBank": return Color(red: 0.98, green: 0.39, blue: 0.09)
-        case "BankAEON", "BankGX": return Color(red: 0.68, green: 0.30, blue: 0.95)
-        case "BankStandardChartered", "BankKAF": return Color(red: 0.10, green: 0.76, blue: 0.47)
-        case "BankRyt": return Color(red: 0.68, green: 0.84, blue: 0.16)
-        case "BankTNG": return Color(red: 0.06, green: 0.57, blue: 1)
-        case "BankYouTrip": return Color(red: 0.43, green: 0.22, blue: 0.67)
-        case "BankRHB", "BankHongLeong", "BankUOB", "BankAffin", "BankAlliance", "BankAlRajhi":
-            return Color(red: 0.12, green: 0.43, blue: 0.90)
-        default: return Color(red: 0.27, green: 0.49, blue: 0.65)
-        }
-    }
-    private var logo: String? {
-        if bank.hasPrefix("Public") { return "BankPublic" }
-        if account.institution?.hasPrefix("Alliance") == true { return "BankAlliance" }
-        switch financialProvider(account.institution ?? "") {
-        case "Maybank": return "BankMaybank"
-        case "CIMB": return "BankCIMB"
-        case "Hong Leong": return "BankHongLeong"
-        case "GXBank": return "BankGX"
-        case "RHB": return "BankRHB"
-        case "AmBank": return "BankAmBank"
-        case "Affin Bank": return "BankAffin"
-        case "Alliance Bank": return "BankAlliance"
-        case "HSBC": return "BankHSBC"
-        case "OCBC": return "BankOCBC"
-        case "UOB": return "BankUOB"
-        case "Standard Chartered": return "BankStandardChartered"
-        case "Bank Islam": return "BankBankIslam"
-        case "Al Rajhi": return "BankAlRajhi"
-        case "Boost Bank": return "BankBoost"
-        case "AEON Bank": return "BankAEON"
-        case "Ryt Bank": return "BankRyt"
-        case "KAF Digital Bank": return "BankKAF"
-        case "TNG": return "BankTNG"
-        case "YouTrip": return "BankYouTrip"
-        default: return nil
-        }
-    }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Text(account.name).font(.headline).lineLimit(1).minimumScaleFactor(0.75)
-                Spacer(minLength: 0)
-                if let logo {
-                    Image(logo).resizable().scaledToFit().frame(width: 44, height: 26)
-                        .padding(4).background(.white, in: RoundedRectangle(cornerRadius: 6))
-                        .accessibilityHidden(true)
-                } else if isWise {
-                    Text("Wise").font(.title3.bold()).accessibilityHidden(true)
-                } else if MalaysianBanks.walletsAndPayments.contains(bank) {
-                    Image(systemName: "wallet.pass.fill").font(.title3).accessibilityHidden(true)
-                } else {
-                    Image(systemName: "building.columns.fill").font(.title3).accessibilityHidden(true)
-                }
-            }.frame(minHeight: 34)
-            if !collapsed {
-                Spacer(minLength: 20)
-                Text(bank).font(.caption).foregroundStyle(.white.opacity(0.85))
-                Text(money(appeared || reduceMotion ? balance : 0)).font(.system(.largeTitle, design: .rounded, weight: .semibold))
-                    .monospacedDigit().contentTransition(.numericText())
-                    .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: balance)
-                    .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.entrance, value: appeared)
-                    .accessibilityLabel(money(balance))
-                    .minimumScaleFactor(0.65).lineLimit(1)
-                Spacer(minLength: 20)
-                HStack {
-                    Text(tr("账面余额 · MYR", "Recorded balance · MYR", "Baki direkod · MYR"))
-                    Spacer()
-                    if let suffix = account.automaticSuffix, !suffix.isEmpty {
-                        Text("•••• " + suffix).monospacedDigit()
-                    }
-                }.font(.caption).foregroundStyle(.white.opacity(0.85))
-            }
-        }
-        .foregroundStyle(.white)
-        .padding(.horizontal, 20).padding(.top, 14).padding(.bottom, collapsed ? 26 : 20)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: collapsed ? nil : cardHeight)
-        .background(BankBreathingBackground(brand: brandColor))
-        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20).strokeBorder(.white.opacity(0.25), lineWidth: 0.75))
-        .opacity(appeared || reduceMotion ? 1 : 0)
-        .offset(y: appeared || reduceMotion ? 0 : 14)
-        .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.entrance, value: appeared)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-private struct BankBreathingBackground: View {
-    let brand: Color
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.colorSchemeContrast) private var contrast
-
-    var body: some View {
-        // Static lighting keeps card lists idle during tab transitions and UI interaction.
-        let breath = 0.5
-            GeometryReader { geometry in
-                ZStack {
-                    Color(red: 0.025, green: 0.035, blue: 0.055)
-                    LinearGradient(colors: [brand.opacity(0.48), brand.opacity(0.10)],
-                                   startPoint: .topLeading, endPoint: .bottomTrailing)
-                    if !reduceTransparency && contrast != .increased {
-                        RadialGradient(colors: [brand.opacity(0.25 + breath * 0.14), .clear],
-                                       center: UnitPoint(x: 0.88, y: 0.12), startRadius: 0,
-                                       endRadius: geometry.size.width * (0.65 + breath * 0.20))
-                        RadialGradient(colors: [brand.opacity(0.12 + breath * 0.08), .clear],
-                                       center: .bottomLeading, startRadius: 0,
-                                       endRadius: geometry.size.width * 0.65)
-                    }
-                }
-            }
-        .allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-private struct BankCardPressStyle: ButtonStyle {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
-            .opacity(configuration.isPressed ? 0.9 : 1)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)
-    }
-}
-
 struct BankAccountPicker: View {
     @EnvironmentObject var model: LedgerModel
     @Binding var selection: String?
@@ -157,13 +16,29 @@ struct BankAccountPicker: View {
     }
 }
 
+/// The Accounts tab.
 struct BankAccountsView: View {
+    var body: some View { NavigationStack { BankAccountsPage(root: true) } }
+}
+
+/// Every account: what they hold together, then a card for each in its bank's own colours. Settings and a record that
+/// waits for an account open this page too, inside their own navigation, so it brings none.
+struct BankAccountsPage: View {
+    @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Namespace private var walletTransition
-    @State private var adding = false
-    private enum Tool: Hashable { case investment, parking }
-    @State private var tool: Tool?
+    @Environment(\.colorScheme) private var scheme
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @Namespace private var cards
+    /// The tab itself, which also leads to the account tools.
+    var root = false
+    private enum Route: Hashable { case account(String), investment, parking }
+    private enum Editor: String, Identifiable {
+        case account, transfer
+        var id: String { rawValue }
+    }
+    @State private var route: Route?
+    @State private var editor: Editor?
 
     private func moveAccount(_ id: String, by offset: Int) {
         model.perform(key: "account-order", action: { ledger in
@@ -172,238 +47,283 @@ struct BankAccountsView: View {
             ledger.bankAccounts.swapAt(index, index + offset)
         })
     }
-
-    private func cardLink(_ account: BankAccount, balance: Int, collapsed: Bool = false) -> some View {
-        NavigationLink {
-            if #available(iOS 18.0, *), !reduceMotion {
-                BankAccountDetail(accountID: account.id)
-                    .navigationTransition(.zoom(sourceID: account.id, in: walletTransition))
-            } else {
-                BankAccountDetail(accountID: account.id)
+    private func reorder(_ offsets: IndexSet, _ destination: Int) {
+        let originalIDs = model.ledger.bankAccounts.map(\.id)
+        var orderedIDs = originalIDs
+        orderedIDs.move(fromOffsets: offsets, toOffset: destination)
+        let savedIDs = orderedIDs
+        model.perform(key: "account-order", action: { ledger in
+            guard ledger.bankAccounts.map(\.id) == originalIDs else {
+                throw LedgerError.invalid(tr("账户已变化，请重试排序。", "Accounts changed; reorder again.", "Akaun berubah; susun semula."))
             }
-        } label: {
-            if #available(iOS 18.0, *), !reduceMotion {
-                BankWalletCard(account: account, balance: balance, collapsed: collapsed)
-                    .matchedTransitionSource(id: account.id, in: walletTransition)
-            } else {
-                BankWalletCard(account: account, balance: balance, collapsed: collapsed)
-            }
-        }
-        .buttonStyle(BankCardPressStyle())
-        .accessibilityLabel(account.name + ", " + money(balance))
-        .accessibilityHint(tr("查看账户详情", "View account details", "Lihat butiran akaun"))
-        .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) {
-            moveAccount(account.id, by: -1)
-        }
-        .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) {
-            moveAccount(account.id, by: 1)
+            let byID = Dictionary(uniqueKeysWithValues: ledger.bankAccounts.map { ($0.id, $0) })
+            ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
+        })
+    }
+    private var summaries: [String: AccountSummary] {
+        let ledger: Ledger = model.ledger
+        return DerivedCache.shared.value("accounts.summary", revision: model.ledgerRevision) {
+            var result: [String: AccountSummary] = [:]
+            for account in ledger.bankAccounts { result[account.id] = ledger.accountSummary(account) }
+            return result
         }
     }
+
+    private func header(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> some View {
+        var totals: [String: Int] = [:]
+        var total = 0
+        var change = 0
+        var colours: [String: Color] = [:]
+        for account in accounts {
+            guard let summary = summaries[account.id] else { continue }
+            totals[account.id] = summary.balance
+            total += summary.balance
+            change += summary.monthChange
+            colours[account.id] = BankIdentity.of(account).look.line(dark: scheme == .dark).color
+        }
+        let shades: [String: Color] = colours
+        let transfer: (() -> Void)? = accounts.count > 1 ? { editor = .transfer } : nil
+        return AccountsHeader(total: total, monthChange: change, shares: CategoryRibbonParts(totals: totals, others: ""),
+                              color: { shades[$0] ?? IslandPalette.pebble }, transfer: transfer)
+            .pageRow(top: 12, bottom: 12)
+    }
+    private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
+        let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
+        return Button { route = .account(account.id) } label: {
+            AccountCard(account: account, summary: summary, hidden: hidden)
+                .yuejiZoomSource(id: "account|" + account.id, namespace: cards, cornerRadius: BankCardSurface.radius)
+        }
+        .buttonStyle(ElegantPressStyle())
+        .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+        .listRowBackground(Color.clear).listRowSeparator(.hidden)
+        .accessibilityLabel(account.name + ", " + amount)
+        .accessibilityHint(tr("查看账户详情", "View account details", "Lihat butiran akaun"))
+        .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) { moveAccount(account.id, by: -1) }
+        .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) { moveAccount(account.id, by: 1) }
+    }
+    @ViewBuilder private var links: some View {
+        let waiting: Int = model.readIndex.reviewItems.filter { $0.reason == .account }.count
+        Section {
+            NavigationLink { BankTransfersView() } label: {
+                IslandRowLabel(title: tr("转账／TNG 充值", "Transfers / TNG top-ups", "Pindahan / tambah nilai TNG"),
+                               symbol: "arrow.left.arrow.right", color: IslandPalette.sky)
+            }.accessibilityIdentifier("bankAccount.transfers")
+            // Only while something waits for an account.
+            if waiting > 0 {
+                NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
+                    LabeledContent {
+                        Text(String(waiting)).monospacedDigit()
+                    } label: {
+                        IslandRowLabel(title: tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"),
+                                       symbol: "arrow.triangle.branch", color: IslandPalette.pumpkin)
+                    }
+                }
+            }
+        }
+    }
+    private var tools: some View {
+        Menu {
+            Button { route = .investment } label: {
+                Label(tr("投资", "Investments", "Pelaburan"), systemImage: "chart.line.uptrend.xyaxis")
+            }
+            Button { route = .parking } label: {
+                Label(tr("停车助手", "Parking assistant", "Pembantu parkir"), systemImage: "parkingsign.circle")
+            }
+        } label: { Image(systemName: "square.grid.2x2") }
+        .accessibilityLabel(tr("账户工具", "Account tools", "Alat akaun"))
+        .accessibilityIdentifier("bankAccount.tools")
+    }
+
     var body: some View {
-        let balances = Dictionary(uniqueKeysWithValues: model.ledger.bankAccounts.map { ($0.id, model.ledger.bankBalance($0)) })
-        NavigationStack {
-            List {
+        let _ = uiLocale.identifier
+        let accounts: [BankAccount] = model.ledger.bankAccounts
+        let summaries: [String: AccountSummary] = self.summaries
+        List {
+            if accounts.isEmpty {
+                IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
+                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
+                    Button(tr("添加账户", "Add account", "Tambah akaun")) { editor = .account }.yuejiActionButton()
+                }
+                .listRowBackground(Color.clear)
+            } else {
                 Section {
-                    LabeledContent(tr("账面总余额", "Recorded balance", "Baki direkod"),
-                                   value: money(balances.values.reduce(0, +)))
-                        .font(.headline).monospacedDigit()
-                }
-                if model.ledger.bankAccounts.isEmpty {
-                    IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
-                                     message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
-                        Button(tr("添加账户", "Add account", "Tambah akaun")) { adding = true }.yuejiActionButton()
+                    header(accounts, summaries)
+                    ForEach(accounts) { account in
+                        card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
                     }
-                    .listRowBackground(Color.clear)
-                } else {
-                Section(tr("我的账户", "My accounts", "Akaun saya")) {
-                    ForEach(model.ledger.bankAccounts) { account in
-                        cardLink(account, balance: balances[account.id] ?? account.openingCents)
-                        .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                        .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                    }.onMove { offsets, destination in
-                        let originalIDs = model.ledger.bankAccounts.map(\.id)
-                        var orderedIDs = originalIDs
-                        orderedIDs.move(fromOffsets: offsets, toOffset: destination)
-                        let savedIDs = orderedIDs
-                        model.perform(key: "account-order", action: { ledger in
-                            guard ledger.bankAccounts.map(\.id) == originalIDs else {
-                                throw LedgerError.invalid(tr("账户已变化，请重试排序。", "Accounts changed; reorder again.", "Akaun berubah; susun semula."))
-                            }
-                            let byID = Dictionary(uniqueKeysWithValues: ledger.bankAccounts.map { ($0.id, $0) })
-                            ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
-                        })
-                    }.moveDisabled(model.isWorking("account-order"))
-                }
-                }
-                Section {
-                    NavigationLink { BankTransfersView() } label: {
-                        Label(tr("转账／TNG 充值", "Transfers / TNG top-ups", "Pindahan / tambah nilai TNG"), systemImage: "arrow.left.arrow.right")
-                    }.accessibilityIdentifier("bankAccount.transfers")
-                    NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
-                        Label(tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"), systemImage: "arrow.triangle.branch")
-                    }
+                    .onMove(perform: reorder)
+                    .moveDisabled(model.isWorking("account-order"))
                 }
             }
-            .yuejiDashboardSurface()
-            .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: model.ledger.bankAccounts.map(\.id))
-            .navigationTitle(tr("账户", "Accounts", "Akaun"))
-            .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Menu {
-                    Button { tool = .investment } label: {
-                        Label(tr("投资", "Investments", "Pelaburan"), systemImage: "chart.line.uptrend.xyaxis")
-                    }
-                    Button { tool = .parking } label: {
-                        Label(tr("停车助手", "Parking assistant", "Pembantu parkir"), systemImage: "parkingsign.circle")
-                    }
-                    } label: { Image(systemName: "square.grid.2x2") }
-                    .accessibilityLabel(tr("账户工具", "Account tools", "Alat akaun"))
-                    .accessibilityIdentifier("bankAccount.tools")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button { adding = true } label: { Image(systemName: "plus") }
-                        .accessibilityLabel(tr("添加账户", "Add account", "Tambah akaun"))
-                        .accessibilityIdentifier("bankAccount.add")
-                }
+            links
+        }
+        .yuejiDashboardSurface()
+        .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
+        .navigationTitle(tr("账户", "Accounts", "Akaun"))
+        .toolbar {
+            if root { ToolbarItem(placement: .topBarLeading) { tools } }
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { editor = .account } label: { Image(systemName: "plus") }
+                    .accessibilityLabel(tr("添加账户", "Add account", "Tambah akaun"))
+                    .accessibilityIdentifier("bankAccount.add")
             }
-            .sheet(isPresented: $adding) { BankAccountEditor() }
-            .navigationDestination(item: $tool) { destination in
-                switch destination {
-                case .investment: InvestmentWatchView()
-                case .parking: ParkingView()
-                }
+        }
+        .sheet(item: $editor) { form in
+            switch form {
+            case .account: BankAccountEditor()
+            case .transfer: BankTransferEditor()
+            }
+        }
+        .navigationDestination(item: $route) { destination in
+            switch destination {
+            case .account(let id): BankAccountDetail(accountID: id).yuejiZoom(id: "account|" + id, namespace: cards)
+            case .investment: InvestmentWatchView()
+            case .parking: ParkingView()
             }
         }
     }
 }
 
+/// One account, like a bank's own page for it: its card, what people come here to do, how the balance went, and every
+/// movement behind it.
 private struct BankAccountDetail: View {
+    @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let accountID: String
-    private enum Editor: String, Identifiable {
-        case account, interest
-        var id: String { rawValue }
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    private enum Editor: Identifiable {
+        case account, interest, transfer, balance, record(BankTransfer)
+        var id: String {
+            switch self {
+            case .account: return "account"
+            case .interest: return "interest"
+            case .transfer: return "transfer"
+            case .balance: return "balance"
+            case .record(let transfer): return "record-" + transfer.id
+            }
+        }
     }
     @State private var editor: Editor?
+    @State private var reconciling = false
+    @State private var showingAll = false
     @State private var deleting = false
     @State private var deletionError: String?
-    var body: some View {
-        List {
-            if let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
-                BankWalletCard(account: account, balance: model.ledger.bankBalance(account))
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0))
-                    .listRowBackground(Color.clear).listRowSeparator(.hidden)
-                Section {
-                    LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(model.ledger.bankBalance(account)))
-                        .font(.title3).monospacedDigit()
-                    LabeledContent(tr("期初余额", "Opening balance", "Baki awal"), value: money(account.openingCents))
-                    LabeledContent(tr("期初时间", "Opening date", "Tarikh awal")) { Text(account.openingDate, format: .dateTime.year().month().day().hour().minute()) }
-                    Button(tr("编辑账户", "Edit account", "Edit akaun")) { editor = .account }
-                    Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
-                        .accessibilityIdentifier("bankAccount.delete")
-                } footer: {
-                    Text(tr("期初余额指此时间之前的余额；更早的收支不会重复计入。", "Opening balance is the balance just before this time; earlier entries are not counted again.", "Baki awal ialah baki sebelum masa ini; rekod lebih awal tidak dikira semula."))
+    /// The newest movements shown at first; the rest are one tap away.
+    private static let first = 30
+
+    private var account: BankAccount? { model.ledger.bankAccounts.first { $0.id == accountID } }
+    private func history(_ account: BankAccount) -> BankHistory {
+        let ledger: Ledger = model.ledger
+        return DerivedCache.shared.value("account.history|" + account.id, revision: model.ledgerRevision) { BankHistory(ledger: ledger, account: account) }
+    }
+    private func summary(_ account: BankAccount) -> AccountSummary {
+        let ledger: Ledger = model.ledger
+        return DerivedCache.shared.value("account.summary|" + account.id, revision: model.ledgerRevision) { ledger.accountSummary(account) }
+    }
+
+    @ViewBuilder private func top(_ account: BankAccount) -> some View {
+        Section {
+            AccountHeroCard(account: account, summary: summary(account), hidden: hidden)
+                .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
+                .listRowBackground(Color.clear).listRowSeparator(.hidden)
+            HStack(alignment: .top, spacing: 4) {
+                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky) { editor = .transfer }
+                // Cash earns no interest.
+                if BankIdentity.of(account).look != BankCardLook.cash {
+                    QuickActionButton(title: tr("利息", "Interest", "Faedah"), symbol: "percent", tint: IslandPalette.mint,
+                                      identifier: "bankAccount.interest") { editor = .interest }
                 }
-                Section(tr("已分配的支出", "Assigned spending", "Belanja ditetapkan")) {
-                    let spending: [Expense] = model.ledger.expenses.filter { $0.bankAccountID == accountID }.sorted { $0.date > $1.date }
-                    if spending.isEmpty {
-                        Text(tr("还没有支出", "No spending yet", "Belum ada belanja")).foregroundStyle(.secondary)
+                QuickActionButton(title: tr("导入月结单", "Statement", "Penyata"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.lavender,
+                                  identifier: "bankAccount.statement") { reconciling = true }
+                QuickActionButton(title: tr("更正余额", "Correct balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
+            }
+            .pageRow(top: 10, bottom: 10)
+        }
+    }
+    @ViewBuilder private func trend(_ history: BankHistory, _ account: BankAccount) -> some View {
+        if !history.days.isEmpty {
+            let count: Int = history.days.count
+            Section {
+                AccountBalanceChart(days: history.days, look: BankIdentity.of(account).look, hidden: hidden).padding(.vertical, 6)
+            } header: {
+                DashboardSectionHeader(title: tr("最近 \(count) 天", LocalizedPhrase("Last \(count) days"), "\(count) hari lalu"))
+            }
+        }
+    }
+    @ViewBuilder private func waiting(_ history: BankHistory) -> some View {
+        let notices: [TNGNotice] = model.ledger.tngNotices.filter {
+            $0.bankAccountID == accountID && $0.kind == "incoming" && $0.status == "pending" && $0.resolution == nil
+        }.sorted { $0.date > $1.date }
+        if !notices.isEmpty {
+            Section {
+                ForEach(notices) { notice in
+                    NavigationLink { TNGIncomingView(id: notice.id) } label: {
+                        WaitingReceiptRow(notice: notice, counted: history.counts(.receipt(notice.id)), hidden: hidden)
                     }
-                    ForEach(spending) { entry in
-                        NavigationLink {
-                            ExpenseDetailView(id: entry.id, embeddedInNavigation: true)
-                        } label: {
-                            LabeledContent {
-                                TransactionAmount(cents: entry.cents, direction: .outgoing)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.displayName).foregroundStyle(.primary)
-                                    Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
+                }
+            } header: {
+                DashboardSectionHeader(title: tr("需要核对", "Needs review", "Perlu semakan"))
+            }
+        }
+    }
+    @ViewBuilder private func activity(_ history: BankHistory, _ account: BankAccount) -> some View {
+        let all: [BankHistory.Entry] = history.entries
+        let rows: [BankHistory.Entry] = showingAll ? all : Array(all.prefix(Self.first))
+        Section {
+            ForEach(rows) { entry in BankMovementLink(entry: entry, hidden: hidden) { editor = .record($0) } }
+            if rows.count < all.count {
+                Button(tr("显示全部 \(all.count) 笔", LocalizedPhrase("Show all \(all.count) entries"), "Tunjuk semua \(all.count) rekod")) { showingAll = true }
+            } else {
+                Button { editor = .account } label: {
+                    HStack(spacing: 8) {
+                        RecordRow(symbol: "flag.fill", color: IslandPalette.pebble, title: tr("期初余额", "Opening balance", "Baki awal")) {
+                            Text(hidden ? DashboardView.maskedAmount : money(account.openingCents))
+                        } details: {
+                            Text(recordDay(account.openingDate)).font(.footnote).foregroundStyle(.secondary)
                         }
-                    }
-                }
-                Section(tr("已分配的收入", "Assigned income", "Pendapatan ditetapkan")) {
-                    Button { editor = .interest } label: {
-                        Label(tr("记录银行利息", "Record bank interest", "Rekod faedah bank"), systemImage: "percent")
-                    }.accessibilityIdentifier("bankAccount.interest")
-                    ForEach(model.ledger.incomes.filter { $0.bankAccountID == accountID }.sorted { $0.date > $1.date }) { entry in
-                        NavigationLink {
-                            IncomeDetailView(id: entry.id)
-                        } label: {
-                            LabeledContent {
-                                TransactionAmount(cents: entry.cents, direction: .incoming)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.source).foregroundStyle(.primary)
-                                    Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
-                if model.ledger.tngNotices.contains(where: { $0.bankAccountID == accountID && $0.status == "creditReturn" }) {
-                    Section(tr("退回多收款", "Excess receipts returned", "Lebihan penerimaan dipulangkan")) {
-                        ForEach(model.ledger.tngNotices.filter { $0.bankAccountID == accountID && $0.status == "creditReturn" }.sorted { $0.date > $1.date }) { payment in
-                            NavigationLink { TNGNoticeView(id: payment.id) } label: {
-                                LabeledContent {
-                                    TransactionAmount(cents: payment.cents ?? 0, direction: .outgoing)
-                                } label: {
-                                    VStack(alignment: .leading) {
-                                        Text(payment.party ?? payment.provider)
-                                        Text(dateLabel(payment.date)).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-                let refunds = model.ledger.expenses.flatMap { entry in
-                    (entry.refunds ?? []).filter { entry.refundAccountID($0) == accountID }.map { (entry: entry, refund: $0) }
-                }.sorted { $0.refund.date > $1.refund.date }
-                if !refunds.isEmpty {
-                    Section(tr("退款到账", "Refunds received", "Bayaran balik diterima")) {
-                        ForEach(refunds, id: \.refund.id) { item in
-                            NavigationLink { RefundsView(expenseID: item.entry.id) } label: {
-                                LabeledContent(item.entry.displayName, value: "+" + money(item.refund.cents))
-                            }
-                        }
-                    }
-                }
-                Section {
-                    ForEach(model.ledger.tngNotices.filter {
-                        $0.bankAccountID == accountID && $0.kind == "incoming" && $0.status != "ignored" && $0.resolution == nil
-                    }.sorted { $0.date > $1.date }) { notice in
-                        NavigationLink { TNGIncomingView(id: notice.id) } label: {
-                            VStack(alignment: .leading, spacing: 4) {
-                                LabeledContent(notice.party ?? notice.provider, value: money(notice.cents ?? 0))
-                                Text(dateLabel(notice.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                                Text(notice.status == "pending" && (notice.possibleDuplicate || notice.balanceHeldForReview == true)
-                                     ? tr("需复核，未自动加余额", "Review required; not automatically credited", "Perlu semakan; baki belum ditambah automatik")
-                                     : (notice.verifiedIncomingBalance == true || notice.provider == "TNG" || notice.isConfirmedIncome || ["reimbursement", "repayment", "settlement"].contains(notice.status)
-                                        ? tr("已计入余额，用途见详情", "Included in balance; see details for purpose", "Termasuk dalam baki; lihat tujuan dalam butiran")
-                                        : tr("待确认，尚未计入余额", "Awaiting review; not included in balance", "Menunggu semakan; belum termasuk dalam baki")))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                    }
-                } header: {
-                    Text(tr("到账通知", "Received money", "Wang diterima"))
-                } footer: {
-                    Text(tr("到账与收入不同：本人互转不计收入。早于期初时间的款项不重复计入余额。", "Receipts are not necessarily income: own transfers are excluded from income. Amounts before the opening date are not counted again.", "Penerimaan tidak semestinya pendapatan: pindahan sendiri dikecualikan. Amaun sebelum tarikh awal tidak dikira semula.")).font(.caption)
-                }
-                Section {
-                    NavigationLink { StatementImportView(accountID: accountID) } label: {
-                        Label(tr("导入月结单核对", "Reconcile statement", "Semak penyata"), systemImage: "doc.text.magnifyingglass")
-                    }.accessibilityIdentifier("bankAccount.statement")
-                    NavigationLink { BankTransfersView(accountID: accountID) } label: {
-                        Label(tr("转账／充值记录", "Transfer history", "Sejarah pindahan"), systemImage: "arrow.left.arrow.right")
-                    }
+                        RowChevron()
+                    }.rowInk()
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("账户详情", "Account details", "Butiran akaun"))
+            if !history.earlier.isEmpty {
+                NavigationLink { EarlierMovementsView(entries: history.earlier) } label: {
+                    LabeledContent(tr("期初之前的记录", "Entries before that", "Rekod sebelum itu"), value: String(history.earlier.count))
+                }
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("明细", "Activity", "Aktiviti"))
+        } footer: {
+            Text(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
+                    "The smaller figure is the balance after each entry. The opening balance already includes everything before its date, so nothing is counted twice.",
+                    "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali."))
+        }
+    }
+
+    var body: some View {
+        let _ = uiLocale.identifier
+        List {
+            if let account {
+                let history: BankHistory = self.history(account)
+                top(account)
+                waiting(history)
+                trend(history, account)
+                activity(history, account)
+                Section {
+                    Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
+                        .accessibilityIdentifier("bankAccount.delete")
+                }
+            }
+        }
+        .yuejiListSurface().underInlineTitle()
+        .navigationTitle(tr("账户详情", "Account details", "Butiran akaun")).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button { editor = .account } label: { Image(systemName: "pencil") }
+                    .accessibilityLabel(tr("编辑账户", "Edit account", "Edit akaun"))
+            }
+        }
+        .navigationDestination(isPresented: $reconciling) { StatementImportView(accountID: accountID) }
         .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
             Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
                 model.perform(key: "delete-account-" + accountID, action: { ledger in
@@ -417,16 +337,103 @@ private struct BankAccountDetail: View {
             Button("OK") {}
         } message: { Text(deletionError ?? "") }
         // Present from the stable screen, not a lazily hosted List section.
-        .sheet(item: $editor) { destination in
+        .sheet(item: $editor) { form in
             if let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
-                switch destination {
-                case .account:
-                    BankAccountEditor(original: account).environmentObject(model)
-                case .interest:
-                    IncomeEditor(initialKind: .interest, initialAccountID: account.id).environmentObject(model)
+                switch form {
+                case .account: BankAccountEditor(original: account).environmentObject(model)
+                case .interest: IncomeEditor(initialKind: .interest, initialAccountID: account.id).environmentObject(model)
+                case .transfer: BankTransferEditor(initialAccountID: account.id).environmentObject(model)
+                case .balance: BalanceCorrectionView(account: account).environmentObject(model)
+                case .record(let transfer): BankTransferEditor(original: transfer).environmentObject(model)
                 }
             }
         }
+    }
+}
+
+/// An account's entries from before its opening balance, which already includes them.
+private struct EarlierMovementsView: View {
+    let entries: [BankHistory.Entry]
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @State private var editing: BankTransfer?
+    var body: some View {
+        List {
+            Section {
+                ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
+            } footer: {
+                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+            }
+        }
+        .yuejiListSurface().underInlineTitle()
+        .navigationTitle(tr("期初之前", "Before the opening balance", "Sebelum baki awal")).navigationBarTitleDisplayMode(.inline)
+        .sheet(item: $editing) { BankTransferEditor(original: $0) }
+    }
+}
+
+/// Brings an account's balance in line with the bank's. The difference goes into the opening balance: no income or
+/// expense is made up, and every record stays as it is.
+private struct BalanceCorrectionView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    let account: BankAccount
+    @State private var text = ""
+    @State private var error: String?
+    @FocusState private var focused: Bool
+    private var key: String { "bank-account-" + account.id }
+    private var saving: Bool { model.isWorking(key) }
+
+    var body: some View {
+        let _ = uiLocale.identifier
+        let balance: Int = model.ledger.bankBalance(account)
+        let target: Int? = try? BankAccountEditor.signedCents(text)
+        NavigationStack {
+            Form {
+                Section {
+                    LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(balance))
+                    LabeledContent(tr("现在的余额 MYR", "Balance now MYR", "Baki sekarang MYR")) {
+                        TextField("0.00", text: $text).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
+                            .focused($focused).submitLabel(.done)
+                            .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
+                    }
+                    if let target, target != balance {
+                        LabeledContent(tr("相差", "Difference", "Perbezaan")) {
+                            Text((target > balance ? "+" : "\u{2212}") + money(abs(target - balance))).monospacedDigit()
+                        }
+                    }
+                } footer: {
+                    Text(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
+                            "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
+                            "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
+                }
+            }
+            .yuejiListSurface().disabled(saving)
+            .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button { save(target) } label: { EditorSaveLabel(saving: saving) }.disabled(saving || target == nil || target == balance)
+                }
+            }
+            .interactiveDismissDisabled(saving)
+            .onAppear { focused = true }
+            .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK") {}
+            } message: { Text(error ?? "") }
+        }
+        .ledgerFeedback(modal: true)
+    }
+    private func save(_ target: Int?) {
+        guard let target else { return }
+        let before: BankAccount = account
+        model.perform(key: key, action: { ledger in
+            guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == before.id }), ledger.bankAccounts[index] == before else {
+                throw LedgerError.invalid("Account changed; reopen and try again")
+            }
+            try ledger.correctBankBalance(id: before.id, to: target)
+        }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
     }
 }
 
@@ -564,6 +571,7 @@ struct BankTransferEditor: View {
     @State private var pairedID = ""
     @State private var existingID = ""
     @State private var distinct = false
+    @State private var addingAccount = false
     /// Which way the linked notice moved money, as the person confirms it. It starts from the
     /// notice's wording (blank when unknown) and can be corrected, e.g. a reload worded as a payment.
     @State private var noticeIsIncoming: Bool? = nil
@@ -712,10 +720,8 @@ struct BankTransferEditor: View {
                     Text(tr("同步记下两边余额变化，不计收入或消费。", "Records both balance changes, not income or spending.", "Merekod perubahan kedua-dua baki, bukan pendapatan atau belanja."))
                 }.disabled(!existingID.isEmpty)
                 // A TNG card is its own account: a reload moves money onto it, spending comes later.
-                NavigationLink { BankAccountsView() } label: {
-                    Text(model.ledger.bankAccounts.count < 2 ? tr("添加账户", "Add account", "Tambah akaun")
-                         : tr("添加账户（如 TNG 实体卡）", "Add an account (e.g. a TNG card)", "Tambah akaun (cth. kad TNG)"))
-                }
+                Button(model.ledger.bankAccounts.count < 2 ? tr("添加账户", "Add account", "Tambah akaun")
+                       : tr("添加账户（如 TNG 实体卡）", "Add an account (e.g. a TNG card)", "Tambah akaun (cth. kad TNG)")) { addingAccount = true }
                 if notice != nil, existingID.isEmpty, !pairedNotices.isEmpty {
                     Section {
                         Picker(requiredPairedID == nil
@@ -757,6 +763,7 @@ struct BankTransferEditor: View {
                 }
             }
             .interactiveDismissDisabled(saving)
+            .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
             .onChange(of: noticeIsIncoming) { _, incoming in
                 var existing = ""
@@ -901,6 +908,7 @@ private struct BankAccountEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
                 Picker(tr("选择银行／钱包", "Choose bank / wallet", "Pilih bank / dompet"), selection: $institution) {
                     Text(tr("其他银行／钱包（自定义）", "Other bank / wallet (custom)", "Bank / dompet lain (tersuai)")).tag("")
                     Section(tr("商业银行", "Conventional banks", "Bank konvensional")) {
@@ -933,9 +941,13 @@ private struct BankAccountEditor: View {
                 TextField(tr("期初余额 MYR", "Opening balance MYR", "Baki awal MYR"), text: $amount).keyboardType(.numbersAndPunctuation)
                     .accessibilityIdentifier("bankAccount.openingBalance")
                 DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
-                if institution == "TNG Card" {
-                    Text(tr("TNG 实体卡与 eWallet 分开记录。填写卡内余额；充值请用账户转账，消费选择这张卡。不会读取 NFC 或自动同步卡内余额。", "Track your TNG physical card separately from eWallet. Enter its stored balance; record reloads as account transfers and select this card for spending. NFC and live card balance sync are not supported.", "Rekod kad fizikal TNG berasingan daripada eWallet. Isi baki kad; rekod tambah nilai sebagai pindahan akaun dan pilih kad ini untuk belanja. NFC dan penyegerakan baki kad tidak disokong."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
+                        if institution == "TNG Card" {
+                            Text(tr("TNG 实体卡与 eWallet 分开记录。填写卡内余额；充值请用账户转账，消费选择这张卡。不会读取 NFC 或自动同步卡内余额。", "Track your TNG physical card separately from eWallet. Enter its stored balance; record reloads as account transfers and select this card for spending. NFC and live card balance sync are not supported.", "Rekod kad fizikal TNG berasingan daripada eWallet. Isi baki kad; rekod tambah nilai sebagai pindahan akaun dan pilih kad ini untuk belanja. NFC dan penyegerakan baki kad tidak disokong."))
+                        }
+                    }
                 }
                 Section {
                     Picker(tr("自动记账来源", "Automatic entry source", "Sumber rekod automatik"), selection: $automaticSource) {
@@ -946,17 +958,14 @@ private struct BankAccountEditor: View {
                         }
                     }.pickerStyle(.navigationLink).disabled(institution == "TNG Card")
                     if !automaticSource.isEmpty {
-                        if automaticSource == "Grab Card" {
-                            Text(tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")).font(.footnote).foregroundStyle(.secondary)
-                        }
                         TextField(automaticSource == "Grab Card" ? tr("银行卡尾号（必填，4 位）", "Card's last four digits (required)", "Empat digit akhir kad (wajib)") : tr("账号尾号（可选，4 位）", "Last four digits (optional)", "Empat digit akhir (pilihan)"), text: $automaticSuffix)
                             .keyboardType(.numberPad)
                     }
                 } footer: {
-                    Text(tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
+                    Text(automaticSource == "Grab Card"
+                         ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
+                         : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
                 }
-                Text(tr("填写这个时间点之前的余额，可填 0 或负数。修改期初余额或时间会重新计算账面余额。无需银行卡号或银行密码。", "Enter the balance just before this time, including zero or a negative amount. Changing the opening balance or date recalculates your recorded balance. No bank number or password needed.", "Masukkan baki sebelum masa ini, termasuk sifar atau negatif. Perubahan baki atau tarikh awal mengira semula baki. Tidak perlu nombor atau kata laluan bank."))
-                    .font(.footnote).foregroundStyle(.secondary)
             }.yuejiListSurface()
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
@@ -980,14 +989,18 @@ private struct BankAccountEditor: View {
             } message: { Text(error ?? "") }
         }.ledgerFeedback(modal: true)
     }
+    /// Ringgit as typed, with an optional minus sign; zero is a balance too, and a bank app's commas may stay.
+    static func signedCents(_ text: String) throws -> Int {
+        let raw = text.replacingOccurrences(of: ",", with: "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let negative = raw.hasPrefix("-") || raw.hasPrefix("\u{2212}")
+        let magnitude = negative ? String(raw.dropFirst()) : raw
+        let cents = ["0", "0.0", "0.00"].contains(magnitude) ? 0 : try Currency.parse(magnitude, code: "MYR")
+        return negative ? -cents : cents
+    }
     private func save() {
         do {
-            let raw = amount.trimmingCharacters(in: .whitespacesAndNewlines)
-            let negative = raw.hasPrefix("-")
-            let magnitude = negative ? String(raw.dropFirst()) : raw
-            let cents = ["0", "0.0", "0.00"].contains(magnitude) ? 0 : try Currency.parse(magnitude, code: "MYR")
             let account = BankAccount(id: original?.id ?? draftID, name: name.trimmingCharacters(in: .whitespacesAndNewlines),
-                                      openingCents: negative ? -cents : cents, openingDate: openingDate,
+                                      openingCents: try Self.signedCents(amount), openingDate: openingDate,
                                       institution: institution.isEmpty ? nil : institution,
                                       automaticSource: institution == "TNG Card" || automaticSource.isEmpty ? nil : automaticSource,
                                       automaticSuffix: institution == "TNG Card" || automaticSource.isEmpty || automaticSuffix.isEmpty ? nil : automaticSuffix)

@@ -36,6 +36,12 @@ struct BankAccount: Codable, Identifiable, Equatable {
     var transferRuleSince: Date? = nil
 }
 
+/// The record behind a change to an account's balance.
+enum BankRecord: Hashable {
+    case transfer(String), expense(String), income(String), receipt(String)
+    case refund(expense: String, refund: String)
+}
+
 struct BankTransfer: Codable, Identifiable, Equatable {
     var id = UUID().uuidString
     var fromAccountID: String
@@ -378,33 +384,50 @@ extension Ledger {
         }
     }
 
-    func bankBalance(_ account: BankAccount) -> Int {
-        var total = account.openingCents
-        for transfer in bankTransfers where transfer.date >= account.openingDate {
-            if transfer.fromAccountID == account.id { total -= transfer.cents }
-            if transfer.toAccountID == account.id { total += transfer.cents }
+    /// Every change to an account's balance since its opening date, or since `since`, with the record behind it. The one
+    /// place that decides what counts, so a balance, its history and its chart can never disagree.
+    func eachBankMovement(_ account: BankAccount, since: Date? = nil, _ visit: (Date, Int, BankRecord) -> Void) {
+        let start: Date = since ?? account.openingDate
+        for transfer in bankTransfers where transfer.date >= start {
+            if transfer.fromAccountID == account.id { visit(transfer.date, -transfer.cents, .transfer(transfer.id)) }
+            if transfer.toAccountID == account.id { visit(transfer.date, transfer.cents, .transfer(transfer.id)) }
         }
         for entry in expenses {
-            if entry.bankAccountID == account.id && entry.paidByFriend == nil && entry.date >= account.openingDate { total -= entry.cents }
+            if entry.bankAccountID == account.id && entry.paidByFriend == nil && entry.date >= start { visit(entry.date, -entry.cents, .expense(entry.id)) }
             // The actual refund destination may differ from the purchase account/payer.
-            for refund in entry.refunds ?? [] where refund.date >= account.openingDate && entry.refundAccountID(refund) == account.id {
-                total += refund.cents
+            for refund in entry.refunds ?? [] where refund.date >= start && entry.refundAccountID(refund) == account.id {
+                visit(refund.date, refund.cents, .refund(expense: entry.id, refund: refund.id))
             }
         }
-        for entry in incomes where entry.bankAccountID == account.id && entry.date >= account.openingDate {
-            total += entry.cents
+        for entry in incomes where entry.bankAccountID == account.id && entry.date >= start {
+            visit(entry.date, entry.cents, .income(entry.id))
         }
-        for notice in tngNotices where notice.bankAccountID == account.id && notice.date >= account.openingDate && notice.expenseID == nil {
-            if notice.status == "creditReturn" { total -= notice.cents ?? 0; continue }
+        for notice in tngNotices where notice.bankAccountID == account.id && notice.date >= start && notice.expenseID == nil {
+            guard let cents = notice.cents, cents != 0 else { continue }
+            if notice.status == "creditReturn" { visit(notice.date, -cents, .receipt(notice.id)); continue }
             if notice.status == "settlement", notice.settlementID != nil, notice.resolution == nil {
-                total += notice.kind == "incoming" ? (notice.cents ?? 0) : -(notice.cents ?? 0)
+                visit(notice.date, notice.kind == "incoming" ? cents : -cents, .receipt(notice.id))
                 continue
             }
             let tngReceipt = (notice.provider == "TNG" || notice.verifiedIncomingBalance == true || ["reimbursement", "repayment"].contains(notice.status)) && notice.kind == "incoming" &&
                 ((notice.status == "pending" && !notice.possibleDuplicate && notice.balanceHeldForReview != true) || ["income", "repayment", "reimbursement", "settlement", "ownTransfer"].contains(notice.status)) && notice.resolution == nil
-            if notice.isConfirmedIncome || tngReceipt { total += notice.cents ?? 0 }
+            if notice.isConfirmedIncome || tngReceipt { visit(notice.date, cents, .receipt(notice.id)) }
         }
+    }
+
+    func bankBalance(_ account: BankAccount) -> Int {
+        var total = account.openingCents
+        eachBankMovement(account) { _, cents, _ in total += cents }
         return total
+    }
+
+    /// Brings a balance in line with the bank's through the opening balance; every record stays as it is.
+    mutating func correctBankBalance(id: String, to target: Int) throws {
+        guard let index = bankAccounts.firstIndex(where: { $0.id == id }) else { throw LedgerError.invalid("Payment account no longer exists") }
+        var copy = self
+        copy.bankAccounts[index].openingCents += target - bankBalance(bankAccounts[index])
+        try copy.validateBankAccounts()
+        self = copy
     }
 
     func validateBankAccounts() throws {

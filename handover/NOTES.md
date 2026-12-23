@@ -55,3 +55,8 @@ Still to fix (seen in the pictures):
 - 15:24 lane build 26ed215: BUILD OK, walkthrough passed (56 screens), 662 of 663 unit tests (one test point sat on a joint of the moon's outline; test corrected).
 - 15:58 lane build f456ccd (all fixes so far): BUILD OK, no warnings; pictures of Overview, Ledger, Friends, Year, Category in light, dark and accessibility size look right. Unit tests and motion sheets still running.
   Seen: "Shared expen..." cut at accessibility size; tall gap above Outstanding / Settled in Friends; "28 expenses" sits close under the headline.
+- 16:01 lane build f456ccd: all unit tests pass (the moon test too).
+- 16:05 cloud test run: cloning, pip, checks.sh and `gh` work; pushing is refused (403) until the owner gives the Claude GitHub App access to the repository. The owner knows.
+- 16:08 lane build f456ccd: 18 motion sheets made (every tap found its target). Not looked at yet.
+- 16:20 Accounts redesign (PLAN part A) written into the app: `YueJi/AccountCards.swift` (in the project), new `BankAccountsPage`, account page, balance correction, account form footers,
+  `eachBankMovement` / `correctBankBalance` in IncomeBudget.swift. Syntax is clean; **not compiled yet**, unit tests for it not written yet.

@@ -105,6 +105,7 @@ struct QuickActionButton: View {
     let title: String
     let symbol: String
     var tint: Color = IslandTheme.accent
+    var identifier: String? = nil
     let action: () -> Void
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -127,7 +128,10 @@ struct QuickActionButton: View {
     private var wash: LinearGradient {
         LinearGradient(colors: [ink.opacity(tintOpacity * 1.3), ink.opacity(tintOpacity * 0.75)], startPoint: .top, endPoint: .bottom)
     }
-    private var circle: some View {
+    @ViewBuilder private var circle: some View {
+        if let identifier { button.accessibilityIdentifier(identifier) } else { button }
+    }
+    private var button: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.title3.weight(.semibold))

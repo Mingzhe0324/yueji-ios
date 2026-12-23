@@ -276,6 +276,8 @@ struct BankHistory {
         let flat: Bool = shown.allSatisfy { $0.balance == shown.first?.balance }
         days = flat ? [] : shown
     }
+    /// Whether the balance includes this record.
+    func counts(_ record: BankRecord) -> Bool { entries.contains { $0.record == record } }
 }
 
 // MARK: - The page's header
@@ -480,6 +482,154 @@ struct AccountHeroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background { BankCardSurface(look: identity.look) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - What moved the balance
+
+/// One movement, as on a bank statement: what it was and its day, the amount, and the balance it left.
+struct BankMovementRow: View {
+    private struct Look {
+        var symbol: String
+        var color: Color
+        var title: String
+        /// Between my own accounts: neither spent nor earned, so it stays in ink.
+        var own = false
+    }
+    let entry: BankHistory.Entry
+    let hidden: Bool
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    private var look: Look {
+        switch entry.record {
+        case .transfer(let id):
+            let transfer: BankTransfer? = model.ledger.bankTransfers.first { $0.id == id }
+            let other: String? = entry.cents < 0 ? transfer?.toAccountID : transfer?.fromAccountID
+            let name: String = model.ledger.bankAccounts.first { $0.id == other }?.name ?? "—"
+            let title: String = entry.cents < 0 ? tr("转到 \(name)", LocalizedPhrase("To \(name)"), "Ke \(name)")
+                : tr("来自 \(name)", LocalizedPhrase("From \(name)"), "Dari \(name)")
+            return Look(symbol: "arrow.left.arrow.right", color: IslandPalette.pebble, title: title, own: true)
+        case .expense(let id):
+            guard let expense = model.expense(id: id) else { break }
+            var symbol: String = model.ledger.categorySymbol(expense.category)
+            if expense.fuel { symbol = "fuelpump.fill" } else if expense.recurringKey != nil { symbol = "repeat" }
+            return Look(symbol: symbol, color: model.ledger.categoryTint(expense.category), title: expense.displayName)
+        case .refund(expense: let id, refund: _):
+            let name: String = model.expense(id: id)?.displayName ?? ""
+            return Look(symbol: "arrow.uturn.backward", color: IncomeStyle.tint, title: tr("退款", "Refund", "Bayaran balik") + (name.isEmpty ? "" : " · " + name))
+        case .income(let id):
+            guard let income = model.ledger.incomes.first(where: { $0.id == id }) else { break }
+            return Look(symbol: income.kind.symbol, color: IncomeStyle.tint, title: income.source)
+        case .receipt(let id):
+            let party: String = (model.notice(id: id)?.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            if entry.cents < 0 { return Look(symbol: "arrow.up.right", color: IslandPalette.sky, title: party.isEmpty ? tr("转出", "Money out", "Wang keluar") : party) }
+            return Look(symbol: "arrow.down.left", color: IncomeStyle.tint, title: party.isEmpty ? tr("到账", "Money in", "Wang masuk") : party)
+        }
+        return Look(symbol: "doc.text", color: IslandPalette.pebble, title: "—")
+    }
+    @ViewBuilder private func amount(_ look: Look) -> some View {
+        let direction: AccountDirection = entry.cents < 0 ? .outgoing : .incoming
+        if hidden {
+            Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+        } else if look.own {
+            Text(direction.formattedAmount(abs(entry.cents))).foregroundStyle(Color.primary)
+        } else {
+            TransactionAmount(cents: abs(entry.cents), direction: direction)
+        }
+    }
+    @ViewBuilder private var facts: some View {
+        let day: String = recordDay(entry.date)
+        if let after = entry.after, !hidden {
+            let spoken: String = tr("之后余额 ", "Balance after ", "Baki selepas ") + money(after)
+            if typeSize.isAccessibilitySize {
+                Text(day)
+                Text(spoken)
+            } else {
+                HStack(spacing: 8) {
+                    Text(day)
+                    Spacer(minLength: 8)
+                    Text(money(after)).monospacedDigit().accessibilityLabel(spoken)
+                }
+            }
+        } else {
+            Text(day)
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let look: Look = self.look
+        RecordRow(symbol: look.symbol, color: look.color, title: look.title) {
+            amount(look)
+        } details: {
+            facts.font(.footnote).foregroundStyle(Color.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The same row, opening the record behind it.
+struct BankMovementLink: View {
+    let entry: BankHistory.Entry
+    let hidden: Bool
+    /// A transfer opens in its form, over the page.
+    let openTransfer: (BankTransfer) -> Void
+    @EnvironmentObject private var model: LedgerModel
+    private var row: BankMovementRow { BankMovementRow(entry: entry, hidden: hidden) }
+    var body: some View {
+        switch entry.record {
+        case .transfer(let id):
+            Button {
+                if let transfer = model.ledger.bankTransfers.first(where: { $0.id == id }) { openTransfer(transfer) }
+            } label: {
+                HStack(spacing: 8) {
+                    row
+                    RowChevron()
+                }.rowInk()
+            }
+        case .expense(let id):
+            NavigationLink { ExpenseDetailView(id: id, embeddedInNavigation: true) } label: { row }
+        case .refund(expense: let id, refund: _):
+            NavigationLink { RefundsView(expenseID: id) } label: { row }
+        case .income(let id):
+            NavigationLink { IncomeDetailView(id: id) } label: { row }
+        case .receipt(let id):
+            NavigationLink {
+                if model.notice(id: id)?.kind == "incoming" { TNGIncomingView(id: id) } else { TNGNoticeView(id: id) }
+            } label: { row }
+        }
+    }
+}
+
+/// Money that arrived and still needs a word from the person, and whether the balance already has it.
+struct WaitingReceiptRow: View {
+    let notice: TNGNotice
+    let counted: Bool
+    let hidden: Bool
+    @Environment(\.locale) private var uiLocale
+    private var state: String {
+        if notice.possibleDuplicate || notice.balanceHeldForReview == true {
+            return tr("可能重复，未计入余额", "Possible duplicate · not in the balance", "Mungkin pendua · belum dalam baki")
+        }
+        return counted ? tr("已计入余额 · 请选择用途", "In the balance · choose what it's for", "Dalam baki · pilih tujuannya")
+            : tr("尚未计入余额", "Not in the balance yet", "Belum dalam baki")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let party: String = (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let when: String = [recordDay(notice.date), recordTime(notice.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: party.isEmpty ? sourceLabel(notice.provider) : party) {
+            if hidden {
+                Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+            } else {
+                TransactionAmount(cents: notice.cents ?? 0, direction: .incoming)
+            }
+        } details: {
+            Text(when).font(.footnote).foregroundStyle(.secondary)
+            Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(Color.orange)
+        }
         .accessibilityElement(children: .combine)
     }
 }
