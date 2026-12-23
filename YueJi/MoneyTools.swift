@@ -251,6 +251,18 @@ enum SpendingChallenges {
         }
         return result
     }
+    /// The last `count` days, oldest first and today last: true where nothing everyday was spent. Days before the first
+    /// entry don't count as kept.
+    static func recentDays(_ ledger: Ledger, count: Int = 7, now: Date = Date(), calendar: Calendar = .app) -> [Bool] {
+        let spent: Set<Date> = spendingDays(ledger, calendar: calendar)
+        let today: Date = calendar.startOfDay(for: now)
+        var first: Date = today
+        for entry in ledger.expenses where entry.date < first { first = calendar.startOfDay(for: entry.date) }
+        return (0..<count).reversed().map { back in
+            guard let day = calendar.date(byAdding: .day, value: -back, to: today), day >= first else { return false }
+            return !spent.contains(day)
+        }
+    }
     /// Days in a row without everyday spending, ending today, and the longest run since the first entry (at most a year).
     static func streak(_ ledger: Ledger, now: Date = Date(), calendar: Calendar = .app) -> (current: Int, best: Int) {
         let spent = spendingDays(ledger, calendar: calendar)

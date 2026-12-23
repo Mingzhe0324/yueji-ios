@@ -310,7 +310,7 @@ private struct ExpenseDetailHero: View {
             Text(entry.displayName).font(.title3.weight(.semibold)).multilineTextAlignment(.center)
             Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
             if entry.tripID == nil && entry.excludedFromBudget == true {
-                Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
+                Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)
                     .font(.caption).foregroundStyle(.secondary)
             }
             Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(.secondary)

@@ -1,0 +1,25 @@
+name: Design preview
+# Temporary helper for checking the design by eye: builds the app for a simulator with the made-up sample ledger,
+# takes screenshots and keeps them on the design-preview-shots branch. Never part of the app or its release build.
+on:
+  push:
+    branches: ['design-preview', 'design-preview-b', 'claude/design-preview', 'claude/design-preview-b']
+permissions:
+  contents: write
+concurrency:
+  group: ${{ github.ref_name }}
+  cancel-in-progress: true
+jobs:
+  shots:
+    runs-on: macos-26
+    timeout-minutes: 60
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - name: Build and take screenshots
+        continue-on-error: true
+        run: bash preview/run.sh
+      - name: Keep the screenshots
+        if: always()
+        continue-on-error: true
+        run: bash preview/publish.sh

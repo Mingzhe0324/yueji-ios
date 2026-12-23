@@ -1,0 +1,560 @@
+import SwiftUI
+import Charts
+
+/// The Accounts tab's cards and what is behind them. An account wears its bank's own colours, so it is found by colour
+/// before its name is read; its page shows what moved the balance, newest first, like a bank statement.
+
+// MARK: - A bank's colours
+
+/// A colour as numbers, so a test can measure how clearly words read on it.
+struct CardTone: Equatable {
+    let red: Double
+    let green: Double
+    let blue: Double
+    init(red: Double, green: Double, blue: Double) {
+        self.red = red
+        self.green = green
+        self.blue = blue
+    }
+    init(_ hex: Int) {
+        self.init(red: Double((hex >> 16) & 0xFF) / 255, green: Double((hex >> 8) & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
+    }
+    var color: Color { Color(red: red, green: green, blue: blue) }
+    /// How light it looks, 0–1, as the contrast rules measure it.
+    var luminance: Double {
+        func linear(_ value: Double) -> Double { value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4) }
+        let r: Double = linear(red) * 0.2126
+        let g: Double = linear(green) * 0.7152
+        let b: Double = linear(blue) * 0.0722
+        return r + g + b
+    }
+    func contrast(with other: CardTone) -> Double {
+        let one: Double = luminance
+        let two: Double = other.luminance
+        return (max(one, two) + 0.05) / (min(one, two) + 0.05)
+    }
+    func mixed(with other: CardTone, _ share: Double) -> CardTone {
+        CardTone(red: red + (other.red - red) * share, green: green + (other.green - green) * share, blue: blue + (other.blue - blue) * share)
+    }
+}
+
+/// A bank's card: its colours from one corner to the other, and the ink of the words on it. A test keeps every pair at
+/// 4.5:1 or better, so a balance is never hard to read for the sake of a brand colour.
+struct BankCardLook: Equatable {
+    let top: CardTone
+    let bottom: CardTone
+    let ink: CardTone
+    init(_ top: Int, _ bottom: Int, ink: Int = 0xFFFFFF) {
+        self.top = CardTone(top)
+        self.bottom = CardTone(bottom)
+        self.ink = CardTone(ink)
+    }
+    var darkInk: Bool { ink.luminance < 0.5 }
+
+    /// The bank's colour for a line on the page's own cards: darkened on white, or lightened on black, until it stands out.
+    func line(dark: Bool) -> CardTone {
+        let page = CardTone(dark ? 0x1C1C1E : 0xFFFFFF)
+        let goal = CardTone(dark ? 0xFFFFFF : 0x000000)
+        var tone: CardTone = top
+        for _ in 0..<20 where tone.contrast(with: page) < 3 { tone = tone.mixed(with: goal, 0.08) }
+        return tone
+    }
+
+    static let banks: [String: BankCardLook] = [
+        "Maybank": BankCardLook(0xFFCB3A, 0xF7AC10, ink: 0x1F1A10),
+        "CIMB": BankCardLook(0xC20E1F, 0x7A0A14),
+        "Public Bank": BankCardLook(0xD0202B, 0x8E1519),
+        "RHB": BankCardLook(0x0067B1, 0x003F7D),
+        "Hong Leong": BankCardLook(0x0B4E96, 0x062B59),
+        "AmBank": BankCardLook(0xD3142A, 0x8F0F1E),
+        "Affin Bank": BankCardLook(0x0A68B3, 0x06417A),
+        "Alliance Bank": BankCardLook(0x0F4480, 0x072747),
+        "HSBC": BankCardLook(0xC9101A, 0x560C11),
+        "OCBC": BankCardLook(0xD62A1C, 0x9C1C10),
+        "UOB": BankCardLook(0x0B3F91, 0x062556),
+        "Standard Chartered": BankCardLook(0x0A63C9, 0x0E7A4E),
+        "Bank Islam": BankCardLook(0xA80F3F, 0x6B0828),
+        "Al Rajhi": BankCardLook(0x2A27E0, 0x1B1A94),
+        "GXBank": BankCardLook(0x7A22E6, 0xB3206E),
+        "Boost Bank": BankCardLook(0x2B2B31, 0x101013),
+        "AEON Bank": BankCardLook(0xCC1399, 0x8A0E73),
+        "Ryt Bank": BankCardLook(0x1D17D9, 0x0E0B8C),
+        "KAF Digital Bank": BankCardLook(0x8E1F2B, 0x5A1018),
+        "BSN": BankCardLook(0x007C8A, 0x00525C),
+        "Bank Rakyat": BankCardLook(0x0B5CA8, 0x073A6C),
+        "Bank of China": BankCardLook(0xA71E32, 0x6B1320),
+        "ICBC": BankCardLook(0xC00713, 0x7A050C),
+        "TNG": BankCardLook(0x0B62CC, 0x083F8C),
+        "YouTrip": BankCardLook(0x6C35AB, 0x45217D),
+        "GrabPay": BankCardLook(0x007F3B, 0x00572A),
+        "Grab Card": BankCardLook(0x007F3B, 0x00572A),
+        "ShopeePay": BankCardLook(0xD03A1B, 0x9C2A11),
+        "Wise": BankCardLook(0x9FE870, 0x7BD24C, ink: 0x143306),
+    ]
+    static let cash = BankCardLook(0x2F7D4F, 0x1D5334)
+    /// For any other account: one of these, always the same one for the same name.
+    static let plain: [BankCardLook] = [
+        BankCardLook(0x4E6A8A, 0x33485F), BankCardLook(0x1F7A78, 0x125250), BankCardLook(0x7B4B94, 0x533065),
+        BankCardLook(0xA0522D, 0x71371C), BankCardLook(0x5A6B2E, 0x3D491E),
+    ]
+}
+
+/// How an account is drawn: its card's colours, and the bank's logo, or a symbol when there is none.
+struct BankIdentity: Equatable {
+    let look: BankCardLook
+    let logo: String?
+    let symbol: String
+
+    private static let logos: [String: String] = [
+        "Maybank": "BankMaybank", "CIMB": "BankCIMB", "Public Bank": "BankPublic", "RHB": "BankRHB", "Hong Leong": "BankHongLeong",
+        "AmBank": "BankAmBank", "Affin Bank": "BankAffin", "Alliance Bank": "BankAlliance", "HSBC": "BankHSBC", "OCBC": "BankOCBC",
+        "UOB": "BankUOB", "Standard Chartered": "BankStandardChartered", "Bank Islam": "BankBankIslam", "Al Rajhi": "BankAlRajhi",
+        "GXBank": "BankGX", "Boost Bank": "BankBoost", "AEON Bank": "BankAEON", "Ryt Bank": "BankRyt", "KAF Digital Bank": "BankKAF",
+        "TNG": "BankTNG", "YouTrip": "BankYouTrip",
+    ]
+    /// Finding the bank in a name tries every known spelling, so each name is looked up once.
+    @MainActor private static var known: [String: BankIdentity] = [:]
+    @MainActor static func of(_ account: BankAccount) -> BankIdentity {
+        let name: String = account.institution ?? account.name
+        if let found = known[name] { return found }
+        let made: BankIdentity = named(name)
+        known[name] = made
+        return made
+    }
+    static func named(_ name: String) -> BankIdentity {
+        // "Alliance Islamic" has no spelling of its own in the list of banks.
+        let provider: String? = name.hasPrefix("Alliance") ? "Alliance Bank" : financialProvider(name)
+        let wallet: Bool = MalaysianBanks.walletsAndPayments.contains(name)
+        let symbol: String = wallet ? "wallet.pass.fill" : "building.columns.fill"
+        if let provider, let look = BankCardLook.banks[provider] {
+            return BankIdentity(look: look, logo: logos[provider], symbol: symbol)
+        }
+        if name.range(of: #"(?i)\b(cash|tunai)\b|现金"#, options: .regularExpression) != nil {
+            return BankIdentity(look: BankCardLook.cash, logo: nil, symbol: "banknote.fill")
+        }
+        let hash: Int = name.unicodeScalars.reduce(0) { ($0 &* 31 &+ Int($1.value)) & 0xFFFF }
+        return BankIdentity(look: BankCardLook.plain[hash % BankCardLook.plain.count], logo: nil, symbol: symbol)
+    }
+}
+
+/// The bank's logo on white, or a symbol in the card's colour, all one size so the names beside them line up.
+struct BankMark: View {
+    let identity: BankIdentity
+    var size: CGFloat = 44
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.white)
+            if let logo = identity.logo {
+                Image(logo).resizable().scaledToFit().frame(width: size * 0.78, height: size * 0.62)
+            } else {
+                Image(systemName: identity.symbol).font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(identity.look.line(dark: false).color)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The card itself: the bank's colours lit from one corner, a crescent at the far end like the one on the app's icon, and
+/// a fine edge. Flat, like every other card. The crescent only ever moves the colour away from the ink.
+struct BankCardSurface: View {
+    static let radius: CGFloat = 22
+    let look: BankCardLook
+    @Environment(\.colorScheme) private var scheme
+    private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.radius, style: .continuous) }
+    private var colours: LinearGradient {
+        LinearGradient(colors: [look.top.color, look.bottom.color], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+    var body: some View {
+        shape.fill(colours)
+            .overlay {
+                GeometryReader { proxy in
+                    let size: CGFloat = max(proxy.size.height * 2.1, 170)
+                    MoonLitSide(fraction: 0.3)
+                        .fill(look.darkInk ? Color.white.opacity(0.24) : Color.black.opacity(0.12))
+                        .rotationEffect(.degrees(142))
+                        .frame(width: size, height: size)
+                        .position(x: proxy.size.width - size * 0.14, y: proxy.size.height * 0.28)
+                }
+                .clipShape(shape)
+            }
+            // A little quieter on a dark page.
+            .overlay { if scheme == .dark { shape.fill(Color.black.opacity(0.12)) } }
+            .overlay { shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75) }
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
+// MARK: - Balances and their history
+
+/// What the Accounts page says about one account.
+struct AccountSummary: Equatable {
+    var balance: Int
+    /// Money in less money out since the month began.
+    var monthChange = 0
+    /// When the balance last moved.
+    var last: Date?
+}
+
+extension Ledger {
+    func accountSummary(_ account: BankAccount, now: Date = Date()) -> AccountSummary {
+        let month: Date = Calendar.app.dateInterval(of: .month, for: now)?.start ?? now
+        var summary = AccountSummary(balance: account.openingCents)
+        eachBankMovement(account) { date, cents, _ in
+            summary.balance += cents
+            if date >= month { summary.monthChange += cents }
+            if summary.last.map({ date > $0 }) ?? true { summary.last = date }
+        }
+        return summary
+    }
+}
+
+/// An account's past, worked out from its records.
+struct BankHistory {
+    /// One movement, with the balance it left, as on a bank statement.
+    struct Entry: Identifiable {
+        let record: BankRecord
+        let date: Date
+        /// Money in is positive, money out negative.
+        let cents: Int
+        /// Nil for a record from before the opening balance, which already includes it.
+        let after: Int?
+        var id: BankRecord { record }
+    }
+    /// The balance at the end of a day.
+    struct Day: Identifiable, Equatable {
+        let date: Date
+        let balance: Int
+        var id: Date { date }
+    }
+    let balance: Int
+    /// Newest first.
+    let entries: [Entry]
+    /// This account's records from before its opening balance.
+    let earlier: [Entry]
+    /// The last days, or since the account was opened; empty when nothing moved in them.
+    let days: [Day]
+
+    init(ledger: Ledger, account: BankAccount, now: Date = Date(), span: Int = 90) {
+        let calendar = Calendar.app
+        var all: [(date: Date, cents: Int, record: BankRecord)] = []
+        ledger.eachBankMovement(account, since: .distantPast) { date, cents, record in all.append((date, cents, record)) }
+        // Records of the same moment keep the order they were saved in, the latest on top.
+        let newest = all.enumerated().sorted {
+            $0.element.date == $1.element.date ? $0.offset > $1.offset : $0.element.date > $1.element.date
+        }.map(\.element)
+        let counted = newest.filter { $0.date >= account.openingDate }
+        balance = counted.reduce(account.openingCents) { $0 + $1.cents }
+
+        var running: Int = balance
+        var rows: [Entry] = []
+        rows.reserveCapacity(counted.count)
+        for item in counted {
+            rows.append(Entry(record: item.record, date: item.date, cents: item.cents, after: running))
+            running -= item.cents
+        }
+        entries = rows
+        earlier = newest.filter { $0.date < account.openingDate }
+            .map { Entry(record: $0.record, date: $0.date, cents: $0.cents, after: nil) }
+
+        let today: Date = calendar.startOfDay(for: now)
+        let window: Date = calendar.date(byAdding: .day, value: 1 - span, to: today) ?? today
+        let first: Date = max(window, calendar.startOfDay(for: account.openingDate))
+        var moved: [Date: Int] = [:]
+        for item in counted where item.date >= first { moved[calendar.startOfDay(for: item.date), default: 0] += item.cents }
+        var level: Int = moved.values.reduce(balance) { $0 - $1 }
+        var shown: [Day] = []
+        var day: Date = first
+        while day <= today {
+            level += moved[day] ?? 0
+            shown.append(Day(date: day, balance: level))
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            day = calendar.startOfDay(for: next)
+        }
+        let flat: Bool = shown.allSatisfy { $0.balance == shown.first?.balance }
+        days = flat ? [] : shown
+    }
+}
+
+// MARK: - The page's header
+
+/// The eye that hides amounts, in one place for every page that has it: they all follow the same switch.
+struct HideAmountsButton: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    var body: some View {
+        let _ = uiLocale.identifier
+        Button {
+            withAnimation(reduceMotion ? nil : YueJiMotion.content) { hidden.toggle() }
+            FeedbackHaptics.selection()
+        } label: {
+            // `Color.secondary`: in a borderless button `.secondary` would be a pale blue.
+            Image(systemName: hidden ? "eye.slash" : "eye")
+                .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
+                .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .modifier(AttentionBounce(trigger: hidden))
+        .padding(.vertical, -13)
+        .accessibilityLabel(hidden ? tr("显示金额", "Show amounts", "Tunjuk amaun") : tr("隐藏金额", "Hide amounts", "Sembunyi amaun"))
+    }
+}
+
+/// How the money changed this month, in and out together.
+struct BalanceChange: View {
+    let cents: Int
+    let hidden: Bool
+    /// On a bank's card the arrow keeps the card's ink.
+    var plain = false
+    @Environment(\.locale) private var uiLocale
+    private var symbol: String { cents > 0 ? "arrow.up.right" : (cents < 0 ? "arrow.down.right" : "equal") }
+    static func text(_ cents: Int) -> String {
+        guard cents != 0 else { return tr("本月没有变动", "No change this month", "Tiada perubahan bulan ini") }
+        let amount: String = (cents > 0 ? "+" : "\u{2212}") + money(abs(cents))
+        return tr("本月 \(amount)", LocalizedPhrase("\(amount) this month"), "\(amount) bulan ini")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        if !hidden {
+            Label {
+                Text(Self.text(cents)).monospacedDigit().contentTransition(.numericText())
+            } icon: {
+                Image(systemName: symbol).imageScale(.small)
+                    .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? Color.green : Color.secondary))
+            }
+            .labelStyle(.tight).font(.footnote.weight(.medium))
+        }
+    }
+}
+
+/// Everything the accounts hold together, how it moved this month, and which account holds how much. Moving money between
+/// accounts is the page's everyday job, so it is one tap here.
+struct AccountsHeader: View {
+    let total: Int
+    let monthChange: Int
+    let shares: CategoryRibbonParts
+    let color: (String) -> Color
+    /// Nil with fewer than two accounts.
+    let transfer: (() -> Void)?
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 44
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        VStack(alignment: .leading, spacing: 16) {
+            layout {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 0) {
+                        Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
+                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                            .textCase(.uppercase)
+                            .fixedSize(horizontal: false, vertical: true)
+                        HideAmountsButton()
+                    }
+                    HeroAmount(cents: hidden ? nil : total, size: size)
+                        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.5)
+                        .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
+                    BalanceChange(cents: monthChange, hidden: hidden)
+                        .foregroundStyle(.secondary).padding(.top, 2)
+                }
+                // The words take all the room the button leaves.
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let transfer {
+                    QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
+                                      identifier: "bankAccount.transfer", action: transfer)
+                        .frame(width: 88)
+                }
+            }
+            if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+// MARK: - The cards
+
+/// An account in the list: its mark and name on the left, its balance on the right, in line with the cards above and
+/// below, so balances compare at a glance.
+struct AccountCard: View {
+    let account: BankAccount
+    let summary: AccountSummary
+    let hidden: Bool
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    }
+    /// How fresh the balance is: "Updated today", "Updated yesterday", then the date.
+    static func updated(_ date: Date?, now: Date = Date()) -> String {
+        guard let date else { return tr("还没有记录", "No entries yet", "Belum ada rekod") }
+        let calendar = Calendar.app
+        if calendar.isDate(date, inSameDayAs: now) { return tr("今天更新", "Updated today", "Dikemas kini hari ini") }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now), calendar.isDate(date, inSameDayAs: yesterday) {
+            return tr("昨天更新", "Updated yesterday", "Dikemas kini semalam")
+        }
+        let day: String = dateLabel(date, now: now)
+        return tr("\(day)更新", LocalizedPhrase("Updated \(day)"), "Dikemas kini \(day)")
+    }
+    @ViewBuilder private var note: some View {
+        let fresh: String = Self.updated(summary.last)
+        if let suffix = account.automaticSuffix, !suffix.isEmpty {
+            let digits: String = "•••• " + suffix
+            ViewThatFits(in: .horizontal) {
+                Text(digits + " · " + fresh)
+                Text(digits)
+            }
+        } else {
+            Text(fresh)
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let identity: BankIdentity = BankIdentity.of(account)
+        layout {
+            HStack(spacing: 12) {
+                BankMark(identity: identity)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
+                    note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Text(hidden ? DashboardView.maskedAmount : money(summary.balance))
+                .font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+                .ledgerAmountMotion(summary.balance)
+                .layoutPriority(1)
+        }
+        .foregroundStyle(identity.look.ink.color)
+        .padding(.horizontal, 16).padding(.vertical, 18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background { BankCardSurface(look: identity.look) }
+        .contentShape(RoundedRectangle(cornerRadius: BankCardSurface.radius, style: .continuous))
+    }
+}
+
+/// The same card grown to the top of the account's own page.
+struct AccountHeroCard: View {
+    let account: BankAccount
+    let summary: AccountSummary
+    let hidden: Bool
+    @Environment(\.locale) private var uiLocale
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+    /// The bank and the last digits, without repeating the account's own name.
+    private var place: String {
+        var parts: [String] = []
+        if let bank = account.institution, !account.name.localizedCaseInsensitiveContains(bank) { parts.append(bank) }
+        if let suffix = account.automaticSuffix, !suffix.isEmpty { parts.append("•••• " + suffix) }
+        if parts.isEmpty { parts.append(AccountCard.updated(summary.last)) }
+        return parts.joined(separator: " · ")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let identity: BankIdentity = BankIdentity.of(account)
+        let ink: Color = identity.look.ink.color
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                BankMark(identity: identity)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(account.name).font(.headline).lineLimit(2)
+                    Text(place).font(.footnote.weight(.medium))
+                }
+            }
+            Text(tr("账面余额", "Recorded balance", "Baki direkod")).font(.footnote.weight(.semibold)).padding(.top, 24)
+            HeroAmount(cents: hidden ? nil : summary.balance, size: size, unit: ink)
+                .lineLimit(1).minimumScaleFactor(0.5)
+            BalanceChange(cents: summary.monthChange, hidden: hidden, plain: true).padding(.top, 4)
+        }
+        .foregroundStyle(ink)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(20)
+        .background { BankCardSurface(look: identity.look) }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+// MARK: - The balance over time
+
+/// An account's balance day by day. The lowest point is named until a finger picks another day.
+struct AccountBalanceChart: View {
+    let days: [BankHistory.Day]
+    let look: BankCardLook
+    let hidden: Bool
+    @State private var picked: Date?
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.colorScheme) private var scheme
+    private var selected: BankHistory.Day? {
+        guard let picked else { return nil }
+        let day: Date = Calendar.app.startOfDay(for: picked)
+        return days.last { $0.date <= day } ?? days.first
+    }
+    /// The amounts shown, with room above and below; never past zero unless the balance was.
+    static func range(_ days: [BankHistory.Day]) -> ClosedRange<Double> {
+        let low: Double = Double(days.map(\.balance).min() ?? 0) / 100
+        let high: Double = Double(days.map(\.balance).max() ?? 0) / 100
+        let room: Double = max((high - low) * 0.15, 1)
+        return (low >= 0 ? max(0, low - room) : low - room)...(high + room)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let lowest: BankHistory.Day? = days.min { $0.balance < $1.balance }
+        let shown: BankHistory.Day? = selected ?? lowest
+        let tint: Color = look.line(dark: scheme == .dark).color
+        let range: ClosedRange<Double> = Self.range(days)
+        VStack(alignment: .leading, spacing: 10) {
+            if let shown {
+                let day: String = dateLabel(shown.date)
+                ChartReadout(title: selected == nil ? tr("最低 · ", "Lowest · ", "Terendah · ") + day : day,
+                             value: hidden ? DashboardView.maskedAmount : money(shown.balance))
+            }
+            Chart {
+                ForEach(days) { day in
+                    AreaMark(x: .value("Day", day.date), yStart: .value("Floor", range.lowerBound), yEnd: .value("Balance", Double(day.balance) / 100))
+                        .foregroundStyle(LinearGradient(colors: [tint.opacity(0.24), tint.opacity(0.02)], startPoint: .top, endPoint: .bottom))
+                        .interpolationMethod(.stepEnd)
+                    LineMark(x: .value("Day", day.date), y: .value("Balance", Double(day.balance) / 100))
+                        .foregroundStyle(tint)
+                        .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round))
+                        .interpolationMethod(.stepEnd)
+                }
+                if let selected {
+                    RuleMark(x: .value("Day", selected.date)).foregroundStyle(Color.secondary.opacity(0.35))
+                }
+                if let shown {
+                    PointMark(x: .value("Day", shown.date), y: .value("Balance", Double(shown.balance) / 100))
+                        .foregroundStyle(tint).symbolSize(54)
+                }
+            }
+            .chartYScale(domain: range)
+            .chartYAxis {
+                AxisMarks(values: .automatic(desiredCount: 3)) { value in
+                    AxisGridLine()
+                    if !hidden, let amount = value.as(Double.self) {
+                        AxisValueLabel { Text(amount, format: .number.notation(.compactName).locale(Locale(identifier: AppLanguage.localeID))) }
+                    }
+                }
+            }
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
+                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
+                }
+            }
+            .chartXSelection(value: $picked)
+            .chartReveal()
+            .frame(height: 150)
+            .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
+        }
+        .yuejiHaptic(.selection, trigger: selected?.date)
+    }
+}

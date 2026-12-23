@@ -46,12 +46,12 @@ struct SettingsView: View {
                 Section {
                     AccountSettingsCard()
                     NavigationLink { AccountSecurityView() } label: {
-                        Label(tr("账号安全", "Account security", "Keselamatan akaun"), systemImage: "lock.shield")
+                        SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
                     }.accessibilityIdentifier("settings.accountSecurity")
                 }
                 Section {
                     NavigationLink { AIFeaturesSettingsView() } label: {
-                        Label(tr("AI 功能", "AI features", "Ciri AI"), systemImage: "sparkles")
+                        SettingsLinkLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf)
                     }
                 }
 
@@ -83,14 +83,14 @@ struct SettingsView: View {
                         SimpleSettingsRow(title: tr("关于月记", "About YueJi", "Tentang YueJi"), subtitle: installedVersionLabel, symbol: "info.circle.fill", color: IslandPalette.pebble)
                     }
                     Button { showingUsageGuide = true } label: {
-                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint)
+                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint).rowInk()
                     }
                 } header: { Text(tr("备份与帮助", "Backups & help", "Sandaran & bantuan")) }
             }.yuejiDashboardSurface().navigationTitle(tr("设置", "Settings", "Tetapan")).navigationBarTitleDisplayMode(.large)
                 .toolbar {
                     if let onClose {
-                        ToolbarItem(placement: .confirmationAction) {
-                            Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { onClose() }
+                        ToolbarItem(placement: .cancellationAction) {
+                            Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { onClose() }
                         }
                     }
                 }
@@ -265,6 +265,19 @@ struct SimpleSettingsRow: View {
                 Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
             }
         }.padding(.vertical, 6)
+    }
+}
+
+/// A Settings row with one line of text, its icon as wide as the two-line rows' so all titles line up.
+struct SettingsLinkLabel: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    var body: some View {
+        HStack(spacing: 14) {
+            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true).accessibilityHidden(true)
+            Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
+        }.padding(.vertical, 4)
     }
 }
 

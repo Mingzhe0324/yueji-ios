@@ -97,11 +97,7 @@ struct MonthBudgetDial<Center: View>: View {
             Circle()
                 .stroke(tint.opacity(0.16), lineWidth: lineWidth)
                 .frame(width: ringRadius * 2, height: ringRadius * 2)
-            Circle()
-                .trim(from: 0, to: min(shownUsed, 1))
-                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .frame(width: ringRadius * 2, height: ringRadius * 2)
-                .rotationEffect(.degrees(-90))
+            usedArc
             center
                 .frame(width: (ringRadius - lineWidth) * 2)
         }
@@ -118,7 +114,7 @@ struct MonthBudgetDial<Center: View>: View {
                 appeared = true
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
             }
-            withAnimation(.smooth(duration: 0.5)) { shownUsed = used; shownThread = thread }
+            withAnimation(YueJiMotion.flow) { shownUsed = used; shownThread = thread }
         }
         .onChange(of: reduceMotion) { _, reduced in
             if reduced {
@@ -126,6 +122,34 @@ struct MonthBudgetDial<Center: View>: View {
                 withTransaction(transaction) { shownUsed = pace.used; shownThread = pace.thread }
             }
         }
+    }
+
+    /// The budget used: brighter towards its head, which a small light dot marks so it can be compared with today's bead
+    /// on the ring of days. Past the budget, a darker second lap shows how far over.
+    private var usedArc: some View {
+        let lap: Double = min(shownUsed, 1)
+        let extra: Double = min(max(shownUsed - 1, 0), 1)
+        let sweep = AngularGradient(colors: [tint.opacity(0.6), tint], center: .center,
+                                    startAngle: .degrees(-12), endAngle: .degrees(max(1, lap * 360)))
+        return ZStack {
+            Circle()
+                .trim(from: 0, to: lap)
+                .stroke(sweep, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+            Circle()
+                .trim(from: 0, to: extra)
+                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
+                .brightness(-0.2)
+                .rotationEffect(.degrees(-90))
+                .opacity(extra > 0 ? 1 : 0)
+            Circle()
+                .fill(Color.white.opacity(0.92))
+                .frame(width: lineWidth * 0.42, height: lineWidth * 0.42)
+                .offset(y: -ringRadius)
+                .rotationEffect(.degrees((extra > 0 ? extra : lap) * 360))
+                .opacity(lap > 0.02 ? 1 : 0)
+        }
+        .frame(width: ringRadius * 2, height: ringRadius * 2)
     }
 
     /// The month's days, drawn in one Canvas.
@@ -367,9 +391,12 @@ private struct TimeOfDaySpendingIcon: View {
     }
 }
 
+/// Today on the Overview: what has been spent and, with a budget, what is left to spend today, so whether something is
+/// still affordable needs no working out. The widget shows the same figure.
 struct TodaySpendingRow: View {
     let day: Date
     @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var model: LedgerModel
     /// The Overview's eye hides this amount too.
     @AppStorage("hideOverviewAmounts") private var hidden = false
@@ -380,26 +407,72 @@ struct TodaySpendingRow: View {
             .filter { calendar.isDate($0.date, inSameDayAs: day) }
             .reduce(0) { $0 + $1.personalSpending }
     }
+    /// Worked out once per ledger change and day.
+    private var budget: TodayBudget? {
+        let ledger: Ledger = model.ledger
+        let moment: Date = day
+        return DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
+            TodayBudget(BudgetSnapshot(ledger: ledger, now: moment), now: moment)
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
-        let spent = today
-            HStack(spacing: 8) {
-                TimeOfDaySpendingIcon()
-                Text(tr("今日消费", "Spent today", "Belanja hari ini")).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-                Group {
-                    if hidden { Text(DashboardView.maskedAmount) } else { AnimatedMoney(cents: spent) }
+        let spent: Int = today
+        let budget: TodayBudget? = self.budget
+        VStack(alignment: .leading, spacing: 12) {
+            if let budget {
+                layout {
+                    figure(spentTitle, cents: spent, sun: true)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
+                    figure(Self.leftTitle(budget), cents: abs(budget.left), alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
-                .fontWeight(.semibold)
-                .lineLimit(1).minimumScaleFactor(0.7)
+                ThinMeter(value: budget.used, tint: budget.over ? .orange : IslandPalette.mint)
+            } else {
+                // Without a budget there is nothing to compare with: one quiet line.
+                HStack(spacing: 8) {
+                    TimeOfDaySpendingIcon()
+                    Text(spentTitle).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    amount(spent).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
+                }
+                .font(.subheadline)
             }
-            .font(.subheadline)
-            .padding(14)
-            .background(IslandTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 16))
+        }
+        .padding(.horizontal, 20).padding(.vertical, 16)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tr("今日消费", "Spent today", "Belanja hari ini"))
-        .accessibilityValue(hidden ? tr("今天的金额已隐藏", "Today's amount hidden", "Amaun hari ini disembunyikan")
-            : tr("今天 ", "Today ", "Hari ini ") + money(spent))
+        .accessibilityLabel(spentTitle)
+        .accessibilityValue(hidden ? tr("今天的金额已隐藏", "Today's amount hidden", "Amaun hari ini disembunyikan") : Self.spoken(spent, budget))
         .accessibilityIdentifier("overview.todaySpending")
+    }
+    private var spentTitle: String { tr("今日消费", "Spent today", "Belanja hari ini") }
+    static func leftTitle(_ budget: TodayBudget) -> String {
+        budget.over ? tr("今天超出", "Over for today", "Lebih hari ini") : tr("今天还可花", "Left today", "Baki hari ini")
+    }
+    static func spoken(_ spent: Int, _ budget: TodayBudget?) -> String {
+        let today: String = tr("今天 ", "Today ", "Hari ini ") + money(spent)
+        guard let budget else { return today }
+        return today + tr("，", ", ", ", ") + leftTitle(budget) + " " + money(abs(budget.left))
+    }
+    /// The two figures side by side; one above the other at accessibility text sizes.
+    private var layout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
+    }
+    @ViewBuilder private func amount(_ cents: Int) -> some View {
+        if hidden { Text(DashboardView.maskedAmount) } else { AnimatedMoney(cents: cents) }
+    }
+    private func figure(_ title: String, cents: Int, alignment: HorizontalAlignment = .leading, sun: Bool = false) -> some View {
+        VStack(alignment: alignment, spacing: 3) {
+            HStack(spacing: 5) {
+                // Drawn a little smaller and no taller than its words, so both captions share a line.
+                if sun { TimeOfDaySpendingIcon().scaleEffect(0.82).frame(width: 20, height: 18) }
+                Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+            }
+            .frame(minHeight: 20)
+            amount(cents).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+        }
     }
 }

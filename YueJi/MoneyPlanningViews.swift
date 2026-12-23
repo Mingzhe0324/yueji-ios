@@ -38,7 +38,7 @@ private struct PlanningExpensePicker: View {
                     }
                     Spacer()
                     Text(money(entry.cents)).monospacedDigit().foregroundStyle(.primary)
-                }
+                }.rowInk()
             }
         }
         .overlay {
@@ -64,7 +64,8 @@ private struct PlanningAmountRow: View {
         HStack {
             Text(title)
             Spacer()
-            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().foregroundStyle(tint)
+            Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit()
+                .foregroundStyle(cents == 0 && !sign.isEmpty ? Color.secondary : tint)
         }
     }
 }
@@ -96,7 +97,7 @@ struct NetWorthView: View {
                         Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
                         Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(.red)
                     }
-                    .font(.subheadline.monospacedDigit())
+                    .labelStyle(.tight).font(.subheadline.monospacedDigit())
                     .accessibilityElement(children: .combine)
                 }
                 .padding(.vertical, 6)
@@ -142,7 +143,7 @@ struct NetWorthView: View {
         if !items.isEmpty {
             Section(title) {
                 ForEach(items) { item in
-                    Button { editing = item } label: { NetWorthItemRow(item: item, hidden: hideAmounts) }
+                    Button { editing = item } label: { NetWorthItemRow(item: item, hidden: hideAmounts).rowInk() }
                 }
             }
         }
@@ -159,7 +160,7 @@ private struct NetWorthItemRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name).foregroundStyle(.primary)
                 if item.isStale() {
-                    Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark")
+                    Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         .font(.caption).foregroundStyle(.orange)
                 } else {
                     Text(item.group.label).font(.caption).foregroundStyle(.secondary)
@@ -168,6 +169,7 @@ private struct NetWorthItemRow: View {
             Spacer()
             Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
                 .monospacedDigit().foregroundStyle(item.group.isLiability ? Color.red : Color.primary)
+            RowChevron()
         }
     }
 }
@@ -277,7 +279,7 @@ struct CashForecastView: View {
                             .foregroundStyle(forecast.end < 0 ? Color.red : Color.primary)
                         if let lowest = forecast.lowest, lowest.balance < 0 {
                             Label(tr("约 \(lowest.date.appFormatted(date: .abbreviated, time: .omitted)) 可能透支", LocalizedPhrase("May run short around \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"), "Mungkin tidak cukup sekitar \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"),
-                                  systemImage: "exclamationmark.triangle.fill")
+                                  systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                                 .font(.subheadline).foregroundStyle(.orange)
                         }
                     }
@@ -342,11 +344,13 @@ private struct ForecastChart: View {
         VStack(alignment: .leading, spacing: 8) {
             if let day = selected {
                 ChartReadout(title: day.date.appFormatted(date: .abbreviated, time: .omitted), value: money(day.balance))
+            } else if let lowest = forecast.lowest {
+                ChartReadout(title: tr("最低 · ", "Lowest · ", "Terendah · ") + lowest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(lowest.balance))
             }
             Chart {
                 ForEach(forecast.timeline) { day in
                     AreaMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
-                        .foregroundStyle(IslandTheme.accent.opacity(0.15))
+                        .foregroundStyle(LinearGradient(colors: [IslandTheme.accent.opacity(0.22), IslandTheme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom))
                     LineMark(x: .value("Day", day.date, unit: .day), y: .value("Balance", Double(day.balance) / 100))
                         .foregroundStyle(IslandTheme.accent)
                         .interpolationMethod(.monotone)
@@ -359,7 +363,7 @@ private struct ForecastChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().locale(Locale(identifier: AppLanguage.localeID))) } }
+            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))) } }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
@@ -1095,8 +1099,8 @@ private struct TaxReliefCategoryView: View {
                 Text(tr("上限", "Limit", "Had"))
                 Spacer()
                 Text(limit.map(money) ?? "—").monospacedDigit().foregroundStyle(.secondary)
-                Image(systemName: "pencil").foregroundStyle(.secondary)
-            }
+                Image(systemName: "pencil").foregroundStyle(IslandTheme.accent)
+            }.rowInk()
         }
     }
     @ViewBuilder private func claimSection(_ part: TaxRelief.Category, isMain: Bool, line: TaxReliefLine?) -> some View {
@@ -1115,7 +1119,8 @@ private struct TaxReliefCategoryView: View {
                         if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
                         if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary) }
                         Text(money(claim.cents)).monospacedDigit().foregroundStyle(.primary)
-                    }
+                        RowChevron()
+                    }.rowInk()
                 }
             }
             if claims.isEmpty && isMain {
@@ -1188,6 +1193,7 @@ private struct TaxReliefCategoryPicker: View {
                     .opacity(selection == item.id ? 1 : 0)
             }
             .padding(.leading, isPart ? 20 : 0)
+            .rowInk()
         }
         .accessibilityAddTraits(selection == item.id ? .isSelected : [])
     }
@@ -1376,7 +1382,7 @@ private struct TaxReliefClaimEditor: View {
                     }
                     .navigationTitle(tr("扫描电子发票", "Scan e-Invoice", "Imbas e-Invois"))
                     .navigationBarTitleDisplayMode(.inline)
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { scanningInvoice = false } } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { scanningInvoice = false } } }
                 }
             }
             .fullScreenCover(isPresented: $scanning) {
@@ -1447,7 +1453,7 @@ struct WarrantiesView: View {
             if !suggestions.isEmpty {
                 Section {
                     ForEach(suggestions.prefix(10)) { suggestion in
-                        Button { suggesting = suggestion } label: { WarrantySuggestionRow(suggestion: suggestion) }
+                        Button { suggesting = suggestion } label: { WarrantySuggestionRow(suggestion: suggestion).rowInk() }
                             .swipeActions {
                                 Button(tr("不需要", "Not needed", "Tidak perlu")) { hide(suggestion) }.tint(.gray)
                             }
@@ -1460,12 +1466,12 @@ struct WarrantiesView: View {
             }
             if !active.isEmpty {
                 Section(tr("保修中", "Covered", "Dilindungi")) {
-                    ForEach(active) { record in Button { editing = record } label: { WarrantyRow(record: record) } }
+                    ForEach(active) { record in Button { editing = record } label: { WarrantyRow(record: record).rowInk() } }
                 }
             }
             if !expired.isEmpty {
                 Section(tr("已过期", "Ended", "Tamat")) {
-                    ForEach(expired) { record in Button { editing = record } label: { WarrantyRow(record: record) } }
+                    ForEach(expired) { record in Button { editing = record } label: { WarrantyRow(record: record).rowInk() } }
                 }
             }
         }
@@ -1517,6 +1523,7 @@ private struct WarrantyRow: View {
             Spacer()
             Text(days < 0 ? tr("已过期", "Ended", "Tamat") : days == 0 ? tr("今天到期", "Ends today", "Tamat hari ini") : tr("剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi"))
                 .font(.subheadline.monospacedDigit()).foregroundStyle(tint)
+            RowChevron()
         }
     }
 }

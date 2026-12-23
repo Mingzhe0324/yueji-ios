@@ -386,7 +386,7 @@ struct ReminderPermissionNotice: View {
     var body: some View {
         if status == .denied {
             VStack(alignment: .leading, spacing: 8) {
-                Label(tr("月记的通知已关闭，提醒无法送达。", "Notifications are off for YueJi, so reminders can't be delivered.", "Notifikasi YueJi dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash")
+                Label(tr("月记的通知已关闭，提醒无法送达。", "Notifications are off for YueJi, so reminders can't be delivered.", "Notifikasi YueJi dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(.orange)
                 Button(tr("打开通知设置", "Open notification settings", "Buka tetapan notifikasi")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -622,11 +622,11 @@ struct RecurringDetailView: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                     Text(Currency.display(rule.minor, rule.currency)).font(.largeTitle.bold()).monospacedDigit()
                     if rule.isTracking, let next = rule.upcomingDate() {
-                        Label(tr("下次预计付款：", "Next payment expected: ", "Bayaran seterusnya dijangka: ") + dateLabel(next), systemImage: "calendar")
+                        Label(tr("下次预计付款：", "Next payment expected: ", "Bayaran seterusnya dijangka: ") + dateLabel(next), systemImage: "calendar").labelStyle(.tight)
                             .font(.subheadline)
                     }
                     if let last {
-                        Label(tr("上次付款：", "Last payment: ", "Bayaran terakhir: ") + dateLabel(last.date) + " · " + sourceLabel(last.source), systemImage: "checkmark.circle")
+                        Label(tr("上次付款：", "Last payment: ", "Bayaran terakhir: ") + dateLabel(last.date) + " · " + sourceLabel(last.source), systemImage: "checkmark.circle").labelStyle(.tight)
                             .font(.subheadline).foregroundStyle(.secondary)
                     }
                 }

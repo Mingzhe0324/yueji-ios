@@ -1,4 +1,5 @@
 import SwiftUI
+import Charts
 import UniformTypeIdentifiers
 
 import UIKit
@@ -198,7 +199,7 @@ struct IncomeAllocationSheet: View {
                             Label(tr("这笔收入日期为 " + dateLabel(income.date) + "，将计入" + budgetMonthLabel(month) + "的预算。",
                                      "This income is dated " + dateLabel(income.date) + ". It will count towards the " + budgetMonthLabel(month) + " budget.",
                                      "Pendapatan ini bertarikh " + dateLabel(income.date) + ". Ia dikira dalam bajet " + budgetMonthLabel(month) + "."),
-                                  systemImage: "calendar.badge.exclamationmark")
+                                  systemImage: "calendar.badge.exclamationmark").labelStyle(.tight)
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                     } header: { Text(tr("目标预算", "Destination", "Destinasi")) }
@@ -671,29 +672,26 @@ func incomeDeletionMessage(_ ledger: Ledger, source: String) -> String {
 struct IncomeRow: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
-    @Environment(\.dynamicTypeSize) private var typeSize
     let entry: IncomeEntry
+    /// In the Ledger the day is already above the row.
+    var timeOnly = false
+    private var facts: String {
+        var parts: [String] = [entry.kind.label, sourceLabel("手动")]
+        if !timeOnly { parts.append(recordDay(entry.date)) } else if let time = recordTime(entry.date) { parts.append(time) }
+        return parts.joined(separator: " · ")
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let allocated = model.ledger.allocatedTotal(for: entry.sourceKey)
-        HStack(alignment: .top, spacing: 12) {
-            IslandIconTile(symbol: entry.kind.symbol, color: IncomeStyle.tint, size: 44).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(alignment: .firstTextBaseline, spacing: 12) {
-                    Text(entry.source).font(.body.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    Spacer(minLength: 0)
-                    TransactionAmount(cents: entry.cents, direction: .incoming).font(.body.weight(.semibold)).fixedSize()
-                }
-                Text(entry.kind.label + " · " + sourceLabel("手动") + " · " + dateLabel(entry.date))
-                    .font(.caption).foregroundStyle(.secondary)
-                if allocated > 0 {
-                    Label(tr("已加入预算 ", "In budget ", "Dalam bajet ") + money(allocated), systemImage: "gauge.with.dots.needle.33percent")
-                        .font(.caption2.weight(.medium)).foregroundStyle(IncomeStyle.tint)
-                        .padding(.horizontal, 7).padding(.vertical, 3).background(IncomeStyle.tint.opacity(0.12), in: Capsule())
-                }
+        RecordRow(symbol: entry.kind.symbol, color: IncomeStyle.tint, title: entry.source) {
+            TransactionAmount(cents: entry.cents, direction: .incoming)
+        } details: {
+            Text(facts).font(.footnote).foregroundStyle(.secondary)
+            if allocated > 0 {
+                Label(tr("已加入预算 ", "In budget ", "Dalam bajet ") + money(allocated), systemImage: "gauge.with.dots.needle.33percent")
+                    .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 10)
         .accessibilityElement(children: .combine)
     }
 }
@@ -749,8 +747,12 @@ struct MonthlyBudgetBreakdown: View {
     }
 }
 
+/// What each month left over from its budget. The year's result comes first in words, then every month as a bar above
+/// or below the line, then the months that count, newest first. Months without a budget aren't listed.
 struct BudgetSavingsView: View {
     @EnvironmentObject private var model: LedgerModel
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     @State private var year: Int
     let hidden: Bool
 
@@ -758,70 +760,140 @@ struct BudgetSavingsView: View {
         _year = State(initialValue: Calendar(identifier: .gregorian).component(.year, from: initialMonth))
         self.hidden = hidden
     }
-    private func amount(_ cents: Int) -> String {
-        hidden ? "••••" : (cents < 0 ? "−" : "+") + money(abs(cents))
+    /// From the first year with a budget up to this one.
+    private var years: ClosedRange<Int> {
+        let now: Int = Calendar(identifier: .gregorian).component(.year, from: Date())
+        let months: [String] = Array(model.ledger.budgets.keys) + model.ledger.budgetAllocations.map(\.month)
+        let first: Int = months.compactMap { Int($0.prefix(4)) }.min() ?? now
+        return min(first, now, year)...max(now, year)
+    }
+    @ViewBuilder private func headline(_ counted: [BudgetSavingsMonth]) -> some View {
+        let total: Int = counted.reduce(0) { $0 + $1.remaining }
+        let name = String(year)
+        VStack(alignment: .leading, spacing: 4) {
+            Text(total < 0
+                 ? tr("\(name) 年比预算多花了", LocalizedPhrase("Over your \(name) budgets by"), "Melebihi bajet \(name) sebanyak")
+                 : tr("\(name) 年预算省下", LocalizedPhrase("Left over from your \(name) budgets"), "Baki daripada bajet \(name)"))
+                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            HeroAmount(cents: hidden ? nil : abs(total), size: totalSize)
+                .minimumScaleFactor(0.5).lineLimit(1)
+            Text(counted.contains(where: \.isCurrent)
+                 ? tr("共 \(counted.count) 个月，本月还会变动", LocalizedPhrase("\(counted.count) months, this one still changing"), "\(counted.count) bulan, bulan ini masih berubah")
+                 : tr("共 \(counted.count) 个月", LocalizedPhrase("\(counted.count) months"), "\(counted.count) bulan"))
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
     var body: some View {
-        let rows = model.ledger.budgetSavings(year: year)
-        let counted = rows.filter(\.included)
-        let total = counted.reduce(0) { $0 + $1.remaining }
+        let rows: [BudgetSavingsMonth] = model.ledger.budgetSavings(year: year)
+        let counted: [BudgetSavingsMonth] = rows.filter(\.included)
         List {
             Section {
-                HStack {
-                    Button { year -= 1 } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .disabled(year <= 1900)
-                        .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
-                    Spacer()
-                    Text(String(year)).font(.title2.bold()).monospacedDigit()
-                    Spacer()
-                    Button { year += 1 } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .disabled(year >= 9998)
-                        .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
-                }.buttonStyle(.borderless)
-                VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("全年预算净结余", "Annual net budget savings", "Baki bersih bajet tahunan")).font(.headline)
-                    Text(counted.isEmpty ? "—" : amount(total))
-                        .font(.largeTitle.bold()).monospacedDigit()
-                        .foregroundStyle(total < 0 ? Color.red : IncomeStyle.tint)
-                    Text(tr("已计入 \(counted.count) 个月；超支会抵扣结余。", LocalizedPhrase("Includes \(counted.count) months; overspending reduces savings."), "Termasuk \(counted.count) bulan; lebihan belanja mengurangkan baki."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if counted.contains(where: \.isCurrent) {
-                        Text(tr("包含本月未结算余额，会随记账变化。", "Includes this month's provisional balance, which changes with entries.", "Termasuk baki sementara bulan ini yang berubah mengikut rekod."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                }.padding(.vertical, 8)
+                YearPicker(year: year, years: years) { next in
+                    FeedbackHaptics.selection()
+                    withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
+                }.pageRow()
+                if !counted.isEmpty { headline(counted).pageRow(top: 4, bottom: 12) }
             }
-            Section(tr("每月结余", "Monthly savings", "Baki bulanan")) {
-                ForEach(rows) { row in
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(row.date, format: .dateTime.month(.wide))
-                            if row.isCurrent {
-                                Text(tr("未结算", "Provisional", "Sementara")).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer()
-                            if row.included {
-                                Text(amount(row.remaining)).monospacedDigit().fontWeight(.semibold)
-                                    .foregroundStyle(row.remaining < 0 ? Color.red : IncomeStyle.tint)
-                            } else {
-                                Text(row.isFuture ? tr("尚未到来", "Upcoming", "Akan datang") : tr("未设预算", "No budget", "Tiada bajet"))
-                                    .font(.caption).foregroundStyle(.secondary)
-                            }
-                        }
-                        if row.included {
-                            Text(tr("预算 \(hidden ? "••••" : money(row.budget.total)) · 消费 \(hidden ? "••••" : money(row.spent))", LocalizedPhrase("Budget \(hidden ? "••••" : money(row.budget.total)) · Spent \(hidden ? "••••" : money(row.spent))"), "Bajet \(hidden ? "••••" : money(row.budget.total)) · Belanja \(hidden ? "••••" : money(row.spent))"))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                    }.padding(.vertical, 4).accessibilityElement(children: .combine)
+            if counted.isEmpty {
+                IslandEmptyState(title: tr("\(String(year)) 年没有预算", LocalizedPhrase("No budgets in \(String(year))"), "Tiada bajet pada \(String(year))"),
+                                 message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section { BudgetSavingsChart(rows: rows, hidden: hidden).padding(.vertical, 6) }
+                Section(tr("每月结余", "Monthly savings", "Baki bulanan")) {
+                    ForEach(counted.reversed()) { row in BudgetSavingsRow(row: row, hidden: hidden) }
                 }
             }
             Section {
+                EmptyView()
+            } footer: {
                 Text(tr("结余 = 基本预算 + 加入预算的收入 − 计入预算的消费。旅行消费另计；未设预算和未来月份不计入。这是预算结余，不代表银行存款；修改历史账目或预算时会重新计算。", "Savings = base budget + allocated income − eligible spending. Travel, unbudgeted and future months are excluded. This is budget savings, not bank deposits; historical edits recalculate the totals.", "Baki = bajet asas + pendapatan diperuntukkan − belanja dikira. Perjalanan, bulan tanpa bajet dan bulan akan datang tidak dikira. Ini baki bajet, bukan deposit bank; suntingan mengira semula jumlah."))
-                    .font(.caption).foregroundStyle(.secondary)
             }
         }
+        .yuejiListSurface()
         .navigationTitle(tr("预算结余", "Budget savings", "Baki bajet"))
         .navigationBarTitleDisplayMode(.inline)
+    }
+}
+
+/// The year's twelve months against their budgets: what was left stands above the line, what went over hangs below it.
+private struct BudgetSavingsChart: View {
+    let rows: [BudgetSavingsMonth]
+    let hidden: Bool
+    @State private var picked: String?
+    private var selected: BudgetSavingsMonth? { rows.first { $0.id == picked && $0.included } }
+    private func signed(_ cents: Int) -> String { hidden ? "••••" : (cents < 0 ? "−" : "+") + money(abs(cents)) }
+    /// One letter for each month, in the app's language.
+    private var letters: [String] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = Locale(identifier: AppLanguage.localeID)
+        return calendar.veryShortStandaloneMonthSymbols
+    }
+    var body: some View {
+        let counted: [BudgetSavingsMonth] = rows.filter(\.included)
+        let average: Int = counted.reduce(0) { $0 + $1.remaining } / max(counted.count, 1)
+        let letters: [String] = self.letters
+        VStack(alignment: .leading, spacing: 10) {
+            if let month = selected {
+                ChartReadout(title: month.date.appFormatted(.dateTime.month(.wide)), value: signed(month.remaining))
+            } else {
+                ChartReadout(title: tr("平均每月", "Average a month", "Purata sebulan"), value: signed(average))
+            }
+            Chart {
+                ForEach(rows) { row in
+                    BarMark(x: .value("Month", row.id), y: .value("RM", row.included ? Double(row.remaining) / 100 : 0), width: .ratio(0.56))
+                        .cornerRadius(4)
+                        .foregroundStyle(row.remaining < 0 ? IslandPalette.coral : IslandPalette.mint)
+                        .opacity(selected == nil || selected?.id == row.id ? 1 : 0.35)
+                }
+                RuleMark(y: .value("RM", 0.0))
+                    .lineStyle(StrokeStyle(lineWidth: 1)).foregroundStyle(Color.secondary.opacity(0.4))
+            }
+            .chartXAxis {
+                AxisMarks(values: rows.map(\.id)) { value in
+                    AxisValueLabel {
+                        if let id = value.as(String.self), let month = Int(id.suffix(2)), letters.indices.contains(month - 1) {
+                            Text(letters[month - 1])
+                        }
+                    }
+                }
+            }
+            .chartYAxis(hidden ? .hidden : .automatic)
+            .chartXSelection(value: $picked)
+            .chartReveal(.vertical)
+            .frame(height: 150)
+            .accessibilityLabel(tr("每月预算结余", "Budget savings by month", "Baki bajet mengikut bulan"))
+        }
+    }
+}
+
+/// One month: what it left over, and how much of its budget was spent.
+private struct BudgetSavingsRow: View {
+    let row: BudgetSavingsMonth
+    let hidden: Bool
+    var body: some View {
+        let over: Bool = row.remaining < 0
+        let budget: Int = row.budget.total
+        let share: Double = budget > 0 ? Double(row.spent) / Double(budget) : (row.spent > 0 ? 1 : 0)
+        let spentText: String = hidden ? "••••" : money(row.spent)
+        let budgetText: String = hidden ? "••••" : money(budget)
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(row.date.appFormatted(.dateTime.month(.wide))).fontWeight(.semibold)
+                if row.isCurrent {
+                    Text(tr("至今", "so far", "setakat ini")).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 8)
+                Text(hidden ? "••••" : (over ? "−" : "+") + money(abs(row.remaining))).monospacedDigit().fontWeight(.semibold)
+            }
+            ThinMeter(value: share, tint: over ? IslandPalette.coral : IslandPalette.mint)
+            Text(tr("花了 \(spentText)，预算 \(budgetText)", LocalizedPhrase("Spent \(spentText) of \(budgetText)"), "Belanja \(spentText) daripada \(budgetText)"))
+                .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

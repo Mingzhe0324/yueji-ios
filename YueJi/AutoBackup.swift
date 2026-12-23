@@ -435,7 +435,7 @@ struct AutoBackupSection: View {
                 }
                 LabeledContent(tr("上次备份", "Last backup", "Sandaran terakhir"), value: lastLabel)
                 if !lastError.isEmpty {
-                    Label(lastError, systemImage: "exclamationmark.triangle.fill")
+                    Label(lastError, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                         .font(.footnote).foregroundStyle(.orange)
                 }
                 Button(action: backUpNow) {

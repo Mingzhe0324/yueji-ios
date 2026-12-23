@@ -18,7 +18,8 @@ import VisionKit
             self.revision = revision
             day = today
         }
-        if let cached = values[key] as? T { return cached }
+        // Found first, then cast: a missing value cast straight to an optional type would read as a cached nil.
+        if let stored = values[key], let cached = stored as? T { return cached }
         let fresh: T = compute()
         values[key] = fresh
         return fresh
@@ -139,15 +140,30 @@ struct ToolGroup: Identifiable {
     let routes: [ToolRoute]
 }
 
+/// The tile a tool was opened from, so its page grows out of that tile and returns to it. The same tool can be both at
+/// a glance and in the grid.
+struct ToolOpening: Hashable, Identifiable {
+    enum Tile: String { case glance, grid }
+    let route: ToolRoute
+    var tile: Tile = .grid
+    var id: String { tile.rawValue + "." + route.rawValue }
+}
+
 /// A tool in the hub grid: its icon over its name.
 struct ToolTile: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let route: ToolRoute
     /// A short live figure under the name, such as "3 dearer".
     var badge: String? = nil
+    /// The page opens out of the icon.
+    let namespace: Namespace.ID
+    /// Its place on the page, for the icons landing one after another the first time Tools opens.
+    var order = 0
     var body: some View {
         VStack(spacing: 6) {
-            IslandIconTile(symbol: route.symbol, color: route.color, size: 46, filled: true)
+            IslandIconTile(symbol: route.symbol, color: route.color, size: 48, filled: true)
+                .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 48 * 0.24)
+                .modifier(ToolArrival(order: order))
                 .accessibilityHidden(true)
             Text(route.title)
                 .font(.caption)
@@ -170,6 +186,27 @@ struct ToolTile: View {
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The first time the Tools tab opens, its icons land one after another; the names are there from the first frame, so
+/// nothing waits. Later visits show everything at once.
+struct ToolArrival: ViewModifier {
+    let order: Int
+    @State private var landed: Bool
+    @MainActor static var played = false
+    @MainActor init(order: Int) {
+        self.order = order
+        _landed = State(initialValue: Self.played || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
+    }
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(landed ? 1 : 0.62)
+            .opacity(landed ? 1 : 0)
+            .onAppear {
+                guard !landed else { return }
+                withAnimation(YueJiMotion.entrance.delay(Double(min(order, 16)) * 0.024)) { landed = true }
+            }
     }
 }
 
@@ -223,20 +260,29 @@ enum ToolBadges {
 }
 
 /// Four live tiles at the top of More tools: money health, the no-spend streak, BUDI95 litres left and this month's
-/// car costs. Each opens its tool.
+/// car costs. Each has a small picture of its figure (how good, which days, how much is left, against earlier months)
+/// and opens its tool.
 struct ToolsGlance: View {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @AppStorage(FuelSubsidy.quotaKey) private var fuelQuota = FuelSubsidy.standardQuota
     @Environment(\.dynamicTypeSize) private var typeSize
+    let namespace: Namespace.ID
     let open: (ToolRoute) -> Void
+    /// Each tile is where its tool's page opens from.
+    private func source(_ route: ToolRoute, _ tile: GlanceTile) -> some View {
+        tile.yuejiZoomSource(id: ToolOpening(route: route, tile: .glance).id, namespace: namespace, cornerRadius: YueJiShape.tile)
+    }
     var body: some View {
         let revision: Int = model.ledgerRevision
         let cache = DerivedCache.shared
         let health: MoneyHealth = cache.value("glance.health|" + AppLanguage.localeID, revision: revision) { model.ledger.moneyHealth() }
         let streak: Int = cache.value("glance.streak", revision: revision) { SpendingChallenges.streak(model.ledger).current }
-        let fuelLeft: Double = cache.value("glance.fuel|" + String(fuelQuota), revision: revision) { FuelSubsidy.month(model.ledger, month: Date()).left }
-        let car: Int = cache.value("glance.car", revision: revision) { CarCosts.months(model.ledger, count: 1).last?.total ?? 0 }
+        let week: [Bool] = cache.value("glance.week", revision: revision) { SpendingChallenges.recentDays(model.ledger) }
+        let fuel: FuelQuotaMonth = cache.value("glance.fuel|" + String(fuelQuota), revision: revision) { FuelSubsidy.month(model.ledger, month: Date()) }
+        let fuelShare: Double = fuel.quota > 0 ? fuel.left / fuel.quota : 0
+        let carMonths: [Int] = cache.value("glance.car", revision: revision) { CarCosts.months(model.ledger).map(\.total) }
+        let car: Int = carMonths.last ?? 0
         let healthScore: Int? = health.score
         let healthText: String = healthScore.map { String($0) } ?? "\(health.ready)/\(health.parts.count)"
         let healthCaption: String = Self.healthCaption(healthScore)
@@ -247,21 +293,24 @@ struct ToolsGlance: View {
             : [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)]
         LazyVGrid(columns: columns, spacing: 12) {
             Button { open(.health) } label: {
-                GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText,
+                source(.health, GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText,
                            caption: tr("财务健康", "Money health", "Kesihatan kewangan") + " · " + healthCaption,
-                           progress: healthProgress, progressColor: healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))
+                           picture: .ring(healthProgress, healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))))
             }
             Button { open(.challenges) } label: {
-                GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"))
+                source(.challenges, GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
+                                              picture: .week(week)))
             }
             Button { open(.fuel) } label: {
-                GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuelLeft), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"))
+                source(.fuel, GlanceTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, value: FuelSubsidy.litres(fuel.left), caption: tr("BUDI95 剩余", "BUDI95 left", "Baki BUDI95"),
+                                        picture: .ring(fuelShare, IslandPalette.pumpkin)))
             }
             Button { open(.carCosts) } label: {
-                GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: hideAmounts ? DashboardView.maskedAmount : money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"))
+                source(.carCosts, GlanceTile(symbol: "car.fill", color: IslandPalette.sky, value: hideAmounts ? DashboardView.maskedAmount : money(car), caption: tr("本月用车", "Car this month", "Kereta bulan ini"),
+                                            picture: .months(carMonths)))
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TilePressStyle())
     }
     private static func healthCaption(_ score: Int?) -> String {
         if let score { return MoneyHealth.grade(score) }
@@ -274,37 +323,80 @@ struct ToolsGlance: View {
     }
 }
 
+/// The small picture in a glance tile's corner. Decorative: the figure beside it says the same in words.
+private enum GlancePicture: Equatable {
+    /// 0–1, with its colour.
+    case ring(Double, Color)
+    /// Days, oldest first and today last: true for one kept.
+    case week([Bool])
+    /// Months, oldest first and this month last.
+    case months([Int])
+}
+
+private struct GlancePictureView: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let picture: GlancePicture
+    let color: Color
+    /// 0 until the picture is first seen, then 1: rings run round and bars grow once.
+    @State private var drawn: Double = 0
+    var body: some View {
+        content
+            .frame(height: 30)
+            .animation(reduceMotion ? nil : YueJiMotion.flow, value: picture)
+            .onAppear {
+                guard drawn < 1 else { return }
+                guard !reduceMotion, ElegantMotion.enabled else { drawn = 1; return }
+                withAnimation(YueJiMotion.flow.delay(0.12)) { drawn = 1 }
+            }
+            .accessibilityHidden(true)
+    }
+    @ViewBuilder private var content: some View {
+        switch picture {
+        case .ring(let value, let tint):
+            let share: Double = min(max(value, 0), 1)
+            ZStack {
+                Circle().stroke(tint.opacity(0.18), lineWidth: 5)
+                Circle().trim(from: 0, to: share * drawn)
+                    .stroke(tint, style: StrokeStyle(lineWidth: 5, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+            }
+            .frame(width: 25, height: 25).padding(2.5)
+        case .week(let days):
+            HStack(spacing: 3) {
+                ForEach(Array(days.enumerated()), id: \.offset) { index, kept in
+                    Capsule()
+                        .fill(color.opacity(kept ? 1 : 0.2))
+                        .frame(width: 5, height: kept ? 8 + 12 * drawn : 8)
+                        .animation(reduceMotion ? nil : YueJiMotion.pop.delay(0.1 + Double(index) * 0.035), value: drawn)
+                }
+            }
+        case .months(let totals):
+            let top: Double = Double(max(totals.max() ?? 0, 1))
+            HStack(alignment: .bottom, spacing: 3) {
+                ForEach(Array(totals.enumerated()), id: \.offset) { index, cents in
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(color.opacity(index == totals.count - 1 ? 1 : 0.3))
+                        .frame(width: 5, height: 3 + 23 * (Double(max(cents, 0)) / top) * drawn)
+                }
+            }
+            .frame(height: 26, alignment: .bottom)
+        }
+    }
+}
+
 private struct GlanceTile: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let symbol: String
     let color: Color
     let value: String
     let caption: String
-    /// 0–1 for a small ring in the corner; nil for none.
-    var progress: Double? = nil
-    var progressColor: Color = .accentColor
-    @State private var shown: Double = 0
+    let picture: GlancePicture
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top) {
+            HStack(alignment: .center) {
                 Image(systemName: symbol).font(.title3).foregroundStyle(color)
                 Spacer(minLength: 4)
-                if let progress {
-                    ZStack {
-                        Circle().stroke(Color.secondary.opacity(0.18), lineWidth: 4)
-                        Circle().trim(from: 0, to: shown)
-                            .stroke(progressColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                            .rotationEffect(.degrees(-90))
-                    }
-                    .frame(width: 24, height: 24)
-                    .accessibilityHidden(true)
-                    .onAppear {
-                        if reduceMotion { shown = progress } else { withAnimation(.easeOut(duration: 0.8)) { shown = progress } }
-                    }
-                    .onChange(of: progress) { _, value in
-                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.4)) { shown = value }
-                    }
-                }
+                GlancePictureView(picture: picture, color: color)
             }
             Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
                 .contentTransition(reduceMotion ? .identity : .numericText())
@@ -488,26 +580,35 @@ private struct CarCostChart: View {
         for month in months where Calendar.app.isDate(month.month, equalTo: picked, toGranularity: .month) { return month }
         return nil
     }
+    /// All the months on the axis, spent in or not, so one busy month is a bar and not a block.
+    private var span: ClosedRange<Date> {
+        let first: Date = months.first?.month ?? Date()
+        let last: Date = months.last?.month ?? first
+        return first...(Calendar.app.date(byAdding: .month, value: 1, to: last) ?? last)
+    }
     var body: some View {
         let bars: [CarCostBar] = Self.bars(months)
-        let names: [String] = CarCostKind.allCases.map(\.title)
-        let colors: [Color] = CarCostKind.allCases.map(\.color)
+        // Only the kinds that were paid for, always in the same order and colour.
+        let kinds: [CarCostKind] = CarCostKind.allCases.filter { kind in months.contains { ($0.totals[kind] ?? 0) > 0 } }
+        let names: [String] = kinds.map(\.title)
+        let colors: [Color] = kinds.map(\.color)
+        let total: Int = months.reduce(0) { $0 + $1.total }
         VStack(alignment: .leading, spacing: 8) {
             if let month = selected {
                 ChartReadout(title: month.month.appFormatted(.dateTime.month(.wide).year()), value: money(month.total))
             } else {
-                ChartReadout(title: tr("按住图表查看每月花费", "Touch and hold to see each month", "Tekan dan tahan untuk melihat setiap bulan"), value: "")
+                ChartReadout(title: tr("最近 \(months.count) 个月", LocalizedPhrase("Last \(months.count) months"), "\(months.count) bulan lalu"), value: money(total))
             }
             Chart {
                 ForEach(bars) { bar in
-                    BarMark(x: .value("Month", bar.month, unit: .month), y: .value("RM", bar.ringgit))
+                    BarMark(x: .value("Month", bar.month, unit: .month), y: .value("RM", bar.ringgit), width: .ratio(0.5))
+                        .cornerRadius(3)
                         .foregroundStyle(by: .value("Kind", bar.kind))
-                }
-                if let month = selected {
-                    RuleMark(x: .value("Month", month.month, unit: .month))
-                        .foregroundStyle(Color.secondary.opacity(0.25))
+                        .opacity(selected == nil || selected?.month == bar.month ? 1 : 0.35)
                 }
             }
+            .chartXScale(domain: span)
+            .chartLegend(kinds.count > 1 ? .visible : .hidden)
             .chartForegroundStyleScale(domain: names, range: colors)
             .chartXAxis { AxisMarks(values: .stride(by: .month)) { _ in AxisValueLabel(format: .dateTime.month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))) } }
             .chartXSelection(value: $picked)
@@ -547,10 +648,13 @@ struct ChallengesView: View {
         List {
             Section { StreakCard(current: streak.current, best: streak.best) }
             Section {
-                NoSpendCalendar(month: now, noSpendDays: Set(noSpend))
-                ProgressView(value: Double(min(noSpend.count, goal)), total: Double(goal)).tint(IslandPalette.mint)
+                VStack(alignment: .leading, spacing: 14) {
+                    NoSpendCalendar(month: now, noSpendDays: Set(noSpend))
+                    NoSpendProgress(kept: noSpend.count, goal: goal)
+                }
+                .padding(.vertical, 6)
                 Stepper(value: $settings.noSpendGoal, in: 1...31) {
-                    LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(noSpend.count) / \(goal) 天", LocalizedPhrase("\(noSpend.count) of \(goal) days"), "\(noSpend.count) / \(goal) hari"))
+                    LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                 }
             } header: {
                 Text(tr("无消费日", "No-spend days", "Hari tanpa belanja"))
@@ -632,7 +736,11 @@ private struct StreakCard: View {
                 .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
-                Text(tr("连续 \(current) 天没有日常消费", LocalizedPhrase("\(current) days in a row without everyday spending"), "\(current) hari berturut-turut tanpa belanja harian")).font(.headline)
+                // Today's spending ended the run, so say when the next one can start instead of showing a zero.
+                Text(current > 0
+                     ? tr("连续 \(current) 天没有日常消费", LocalizedPhrase("\(current) days in a row without everyday spending"), "\(current) hari berturut-turut tanpa belanja harian")
+                     : tr("今天花过了，明天重新开始", "You spent today. A new run can start tomorrow.", "Anda berbelanja hari ini. Rentetan baharu boleh bermula esok."))
+                    .font(.headline)
                 Text(tr("最长纪录 \(best) 天", LocalizedPhrase("Best: \(best) days"), "Terbaik: \(best) hari")).font(.subheadline).foregroundStyle(.secondary)
             }
         }
@@ -656,6 +764,31 @@ private struct ChallengeStatus: View {
     }
 }
 
+/// How many no-spend days the month has so far against its goal, in words and a bar.
+private struct NoSpendProgress: View {
+    let kept: Int
+    let goal: Int
+    var body: some View {
+        let reached: Bool = kept >= goal
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(tr("本月 \(kept) 天没有消费", LocalizedPhrase("\(kept) no-spend days so far"), "\(kept) hari tanpa belanja setakat ini"))
+                    .font(.subheadline.weight(.semibold))
+                Spacer(minLength: 0)
+                if reached {
+                    Label(tr("已达标", "Goal reached", "Matlamat dicapai"), systemImage: "checkmark.circle.fill")
+                        .labelStyle(.tight).font(.footnote.weight(.medium)).foregroundStyle(IslandPalette.mint)
+                } else {
+                    Text(tr("还差 \(goal - kept) 天", LocalizedPhrase("\(goal - kept) more to go"), "\(goal - kept) lagi"))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            ThinMeter(value: Double(kept) / Double(max(goal, 1)), tint: IslandPalette.mint)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 private struct NoSpendCalendar: View {
     let month: Date
     let noSpendDays: Set<Date>
@@ -665,14 +798,17 @@ private struct NoSpendCalendar: View {
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
         let today: Date = calendar.startOfDay(for: Date())
         LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
+            ForEach(Array(Self.weekdays(calendar).enumerated()), id: \.offset) { pair in
+                Text(pair.element).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+            }
             ForEach(Array(cells.enumerated()), id: \.offset) { pair in
                 if let day = pair.element {
                     let kept: Bool = noSpendDays.contains(day)
                     Text(String(calendar.component(.day, from: day)))
-                        .font(.caption.monospacedDigit())
+                        .font(.caption.weight(kept ? .semibold : .regular).monospacedDigit())
                         .minimumScaleFactor(0.6)
                         .frame(width: cell, height: cell)
-                        .background(Circle().fill(kept ? IslandPalette.mint.opacity(0.85) : Color.clear))
+                        .background(Circle().fill(kept ? IslandPalette.mint.opacity(0.26) : Color.clear))
                         .overlay(Circle().stroke(calendar.isDate(day, inSameDayAs: today) ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
                         .foregroundStyle(Self.textColor(kept: kept, future: day > today))
                 } else {
@@ -684,10 +820,19 @@ private struct NoSpendCalendar: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("本月无消费日 \(noSpendDays.count) 天", LocalizedPhrase("\(noSpendDays.count) no-spend days this month"), "\(noSpendDays.count) hari tanpa belanja bulan ini"))
     }
+    /// Ink on the tinted circle of a kept day; days with spending step back.
     static func textColor(kept: Bool, future: Bool) -> Color {
-        if kept { return Color.white }
-        if future { return Color.secondary.opacity(0.5) }
-        return Color.primary
+        if kept { return Color.primary }
+        return future ? Color.secondary.opacity(0.5) : Color.secondary
+    }
+    /// One letter for each weekday, Monday first, in the app's language.
+    static func weekdays(_ calendar: Calendar) -> [String] {
+        var named = calendar
+        named.locale = Locale(identifier: AppLanguage.localeID)
+        let letters: [String] = named.veryShortStandaloneWeekdaySymbols
+        let first: Int = calendar.firstWeekday - 1
+        guard letters.indices.contains(first) else { return letters }
+        return Array(letters[first...]) + Array(letters[..<first])
     }
     static func cells(month: Date, calendar: Calendar) -> [Date?] {
         guard let start = calendar.dateInterval(of: .month, for: month)?.start,
@@ -747,7 +892,7 @@ struct DebtPlannerView: View {
                 Section {
                     ForEach(debts) { debt in
                         Button { editing = model.ledger.netWorthItems.first(where: { $0.id == debt.id }) } label: {
-                            DebtRow(debt: debt, payoff: plan.payoffMonth[debt.id])
+                            DebtRow(debt: debt, payoff: plan.payoffMonth[debt.id]).rowInk()
                         }
                     }
                 } header: {
@@ -793,7 +938,7 @@ private struct DebtResult: View {
                 Text(tr("每月还款低于利息。提高还款或额外还款。", "Payments don't cover the interest. Raise a payment or the extra.", "Bayaran tidak menampung faedah. Naikkan bayaran atau tambahan.")).font(.footnote).foregroundStyle(.secondary)
             }
             if missingTerms {
-                Label(tr("有债务还没填每月还款。", "Some debts have no monthly payment yet.", "Sesetengah hutang belum ada bayaran bulanan."), systemImage: "exclamationmark.triangle.fill")
+                Label(tr("有债务还没填每月还款。", "Some debts have no monthly payment yet.", "Sesetengah hutang belum ada bayaran bulanan."), systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                     .font(.footnote).foregroundStyle(Color.orange)
             }
         }
@@ -832,6 +977,7 @@ private struct DebtRow: View {
                     Text(tr("第 \(payoff) 个月还清", LocalizedPhrase("Paid in month \(payoff)"), "Selesai bulan \(payoff)")).font(.caption).foregroundStyle(.secondary)
                 }
             }
+            RowChevron()
         }
     }
     private var terms: String {
@@ -867,7 +1013,7 @@ private struct DebtChart: View {
             if let month = picked {
                 ChartReadout(title: readoutTitle(max(0, month)), value: money(balance(plan, at: max(0, month))))
             } else {
-                ChartReadout(title: tr("按住图表查看每月余额", "Touch and hold to see each month's balance", "Tekan dan tahan untuk melihat baki setiap bulan"), value: "")
+                ChartReadout(title: tr("现在", "Now", "Sekarang"), value: money(balance(plan, at: 0)))
             }
             Chart {
                 ForEach(points) { point in

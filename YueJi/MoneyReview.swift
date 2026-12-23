@@ -4,19 +4,29 @@ import UserNotifications
 
 // MARK: - Widget data
 
-/// Keeps the widget's totals in step with the ledger. It runs after every save and refresh, and writes and reloads the
-/// widgets only when a number changed.
-@MainActor enum WidgetBridge {
-    static func publish(_ ledger: Ledger, now: Date = Date()) {
+/// The ledger's key for a month. Inside `BudgetSnapshot`, `monthKey` means the snapshot's own.
+private func ledgerMonth(_ date: Date) -> String { monthKey(date) }
+
+extension BudgetSnapshot {
+    /// The month's budget and today's part of it, as the widget and the Overview both show them.
+    @MainActor init(ledger: Ledger, now: Date = Date()) {
         let calendar = Calendar.app
         var todaySpent = 0
         for entry in ledger.expenses where entry.countsTowardDailyBudget && calendar.isDate(entry.date, inSameDayAs: now) {
             todaySpent += entry.personalSpending
         }
-        let snapshot = BudgetSnapshot(month: BudgetSnapshot.monthKey(now, calendar: calendar), day: calendar.startOfDay(for: now),
-                                      budget: ledger.monthlyBudget(monthKey(now)).total, spent: ledger.dailyBudgetSpending(in: now),
-                                      todaySpent: todaySpent, language: AppLanguage.code,
-                                      hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now)
+        self.init(month: BudgetSnapshot.monthKey(now, calendar: calendar), day: calendar.startOfDay(for: now),
+                  budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
+                  todaySpent: todaySpent, language: AppLanguage.code,
+                  hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now)
+    }
+}
+
+/// Keeps the widget's totals in step with the ledger. It runs after every save and refresh, and writes and reloads the
+/// widgets only when a number changed.
+@MainActor enum WidgetBridge {
+    static func publish(_ ledger: Ledger, now: Date = Date()) {
+        let snapshot = BudgetSnapshot(ledger: ledger, now: now)
         if var saved = SharedStore.read() {
             saved.updatedAt = snapshot.updatedAt
             if saved == snapshot { return }
@@ -485,25 +495,11 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
-    private var canGoForward: Bool {
-        let next = Calendar.app.date(byAdding: .month, value: 1, to: month) ?? month
-        return (Calendar.app.dateInterval(of: .month, for: next)?.start ?? next) <= Date()
-    }
     var body: some View {
         let _ = uiLocale.identifier
         let review = model.ledger.monthlyReview(month, dismissed: ChargeWatch.parse(dismissedText))
         List {
-            Section {
-                HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
-                    Spacer()
-                    Text(review.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
-                    Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).disabled(!canGoForward).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
-                }
-            }
+            Section { MonthPicker(month: $month, latest: Date()).pageRow() }
             if review.entries == 0 {
                 IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
                     .listRowBackground(Color.clear)
@@ -610,9 +606,6 @@ struct MonthlyReviewView: View {
             return
         }
         report = MonthlyReportFile(url: url)
-    }
-    private func shift(_ months: Int) {
-        month = Calendar.app.date(byAdding: .month, value: months, to: month) ?? month
     }
     private func comparison(_ review: MonthlyReview) -> String {
         var parts: [String] = []

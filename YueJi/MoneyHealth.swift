@@ -434,7 +434,7 @@ struct MoneyHealthView: View {
                 Section {
                     VStack(alignment: .leading, spacing: 8) {
                         HStack {
-                            Label(part.kind.title, systemImage: part.kind.symbol).font(.headline)
+                            Label(part.kind.title, systemImage: part.kind.symbol).labelStyle(.tight).font(.headline)
                             Spacer()
                             Text(part.score.map { String($0) } ?? "—").font(.headline.monospacedDigit()).foregroundStyle(moneyHealthColor(part.score))
                         }
@@ -467,6 +467,7 @@ struct MoneyHealthView: View {
 func healthBasis(_ health: MoneyHealth) -> String {
     if health.early { return tr("初步估算：根据本月到目前为止", "Early estimate from this month so far", "Anggaran awal daripada bulan ini setakat ini") }
     let months: Int = health.months
+    if months == 1 { return tr("根据最近一个完整月份", "Based on the last full month", "Berdasarkan bulan penuh terakhir") }
     return tr("根据最近 \(months) 个完整月份", LocalizedPhrase("Based on the last \(months) full months"), "Berdasarkan \(months) bulan penuh terakhir")
 }
 
@@ -519,22 +520,11 @@ struct FuelSubsidyView: View {
     @State private var month = Date()
     @State private var subsidisedPrice = FuelSubsidy.subsidisedPrice
     @State private var marketPrice = FuelSubsidy.marketPrice
-    private var isCurrentMonth: Bool { Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) }
     var body: some View {
         let _ = uiLocale.identifier
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
         List {
-            Section {
-                HStack {
-                    Button { shift(-1) } label: { Image(systemName: "chevron.left").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
-                    Spacer()
-                    Text(summary.month.appFormatted(.dateTime.year().month(.wide))).font(.headline)
-                    Spacer()
-                    Button { shift(1) } label: { Image(systemName: "chevron.right").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                        .buttonStyle(.borderless).disabled(isCurrentMonth).accessibilityLabel(tr("下个月", "Next month", "Bulan berikutnya"))
-                }
-            }
+            Section { MonthPicker(month: $month, latest: Date()).pageRow() }
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline).foregroundStyle(.secondary)
@@ -579,9 +569,6 @@ struct FuelSubsidyView: View {
         .navigationTitle(tr("油价补贴 BUDI95", "Fuel subsidy (BUDI95)", "Subsidi minyak (BUDI95)"))
         .task { await refreshPrices() }
         .onChange(of: alerts) { _, on in if on { Task { await FuelSubsidyNotifier.shared.check() } } }
-    }
-    private func shift(_ months: Int) {
-        month = Calendar.app.date(byAdding: .month, value: months, to: month) ?? month
     }
     private func statusLine(_ summary: FuelQuotaMonth) -> String {
         if summary.share >= 1 {

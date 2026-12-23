@@ -115,7 +115,7 @@ struct AIProviderPicker: View {
         Label(YueJiAI.usesApple(provider)
               ? tr("本机处理", "On device", "Setempat")
               : tr("云端处理", "Cloud", "Awan"),
-              systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud")
+              systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud").labelStyle(.tight)
             .font(.caption.weight(.semibold))
             .padding(.horizontal, 10).padding(.vertical, 5)
             .background(.quaternary, in: Capsule())

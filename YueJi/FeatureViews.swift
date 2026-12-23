@@ -10,9 +10,8 @@ struct DuplicateReviewView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Text(tr("相同原币金额、24 小时内同商户，或同日不同来源的记录会列为疑似重复；固定项目自动记的预计账目与同一期间的真实付款也会列出。这里只提示，不自动合并或删除。最多显示 200 组。", "Same original amount and merchant within 24 hours, or different sources on the same day, are flagged, as is a scheduled entry beside a real payment for the same billing period. Nothing is merged or deleted automatically. Up to 200 pairs.", "Amaun asal dan peniaga sama dalam 24 jam, atau sumber berbeza pada hari sama, ditandakan, begitu juga rekod berjadual di sebelah bayaran sebenar bagi tempoh bil yang sama. Tiada gabungan atau pemadaman automatik. Sehingga 200 pasangan.")).font(.footnote)
             let pairs = model.ledger.duplicatePairs()
-            if pairs.isEmpty { IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"), mood: .excited).listRowBackground(Color.clear) }
+            if pairs.isEmpty { Section { IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"), mood: .excited).listRowBackground(Color.clear) } }
             ForEach(pairs) { pair in
                 Section {
                     ExpenseRow(entry: pair.first)
@@ -28,7 +27,13 @@ struct DuplicateReviewView: View {
                     Button(tr("这是两笔不同消费", "These are separate payments", "Ini dua bayaran berbeza")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
-            Button(tr("重新检查已忽略的项目", "Review dismissed pairs again", "Semak semula pasangan diabaikan")) { model.change { $0.dismissedDuplicates = [] } }
+            Section {
+                if !model.ledger.dismissedDuplicates.isEmpty {
+                    Button(tr("重新检查已忽略的项目", "Review dismissed pairs again", "Semak semula pasangan diabaikan")) { model.change { $0.dismissedDuplicates = [] } }
+                }
+            } footer: {
+                Text(tr("相同原币金额、24 小时内同商户，或同日不同来源的记录会列为疑似重复；固定项目自动记的预计账目与同一期间的真实付款也会列出。这里只提示，不自动合并或删除。最多显示 200 组。", "Same original amount and merchant within 24 hours, or different sources on the same day, are flagged, as is a scheduled entry beside a real payment for the same billing period. Nothing is merged or deleted automatically. Up to 200 pairs.", "Amaun asal dan peniaga sama dalam 24 jam, atau sumber berbeza pada hari sama, ditandakan, begitu juga rekod berjadual di sebelah bayaran sebenar bagi tempoh bil yang sama. Tiada gabungan atau pemadaman automatik. Sehingga 200 pasangan."))
+            }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
@@ -117,7 +122,7 @@ struct RefundsView: View {
                             Text(tr("我的退款：", "My refund: ", "Pulangan saya: ") + money(r.personalCents)).font(.caption)
                             Text(tr("退款收款人：", "Refund received by: ", "Bayaran balik diterima oleh: ") + (r.receivedByMe == true ? tr("我", "Me", "Saya") : e.payerLabel)).font(.caption)
                             if let accountID = e.refundAccountID(r), let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
-                                Label(account.name, systemImage: "creditcard").font(.caption).foregroundStyle(.secondary)
+                                Label(account.name, systemImage: "creditcard").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
                             }
                             ForEach(e.shares) { share in
                                 if let cents = r.shares[share.id], cents > 0 { Text("\(share.name): \(money(cents))").font(.caption) }
@@ -832,7 +837,8 @@ extension Ledger {
         case "购物": return IslandPalette.lavender
         case "账单": return IslandPalette.lagoon
         case "娱乐": return IslandPalette.berry
-        default: return IslandPalette.coral
+        // Grey for "Others": red means over budget, and it could hardly be told from Entertainment's pink.
+        default: return IslandPalette.pebble
         }
     }
 }
@@ -1133,7 +1139,7 @@ struct LedgerCategoryBatch: View {
             }.yuejiListSurface().navigationTitle(tr("修改分类", "Change category", "Ubah kategori"))
                 .disabled(model.isWorking("batch-category"))
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() }.disabled(model.isWorking("batch-category")) }
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(model.isWorking("batch-category")) }
                     ToolbarItem(placement: .confirmationAction) {
                         Button(tr("保存", "Save", "Simpan") + " (\(selected.count))") {
                             let expected = entries.filter { selected.contains($0.id) }, value = category, learn = remember

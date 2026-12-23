@@ -331,7 +331,7 @@ struct ExpenseEditor: View {
                     ManualEntryTypeSection(selection: $entryType)
                     NavigationLink(EntryPurpose.ownTransfer.label) { BankTransferEditor(onSaved: { finishDraft(); dismiss() }) }
                 }.yuejiListSurface()
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
             } else if original == nil && initialDraft == nil && EntryPurpose.receiptTypes.contains(entryType) {
                 ManualReceiptEntryView(entryType: $entryType, initialDate: initialDate)
             } else {
@@ -937,7 +937,7 @@ private struct UsualPaymentChips: View {
     let pick: (UsualPayment) -> Void
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles")
+            Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles").labelStyle(.tight)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
             ScrollView(.horizontal, showsIndicators: false) {

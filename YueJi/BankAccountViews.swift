@@ -242,7 +242,7 @@ struct BankAccountsView: View {
                     NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
                         Label(tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"), systemImage: "arrow.triangle.branch")
                     }
-                }.font(.footnote).foregroundStyle(.secondary)
+                }
             }
             .yuejiDashboardSurface()
             .animation(reduceMotion ? nil : .spring(response: 0.35, dampingFraction: 0.85), value: model.ledger.bankAccounts.map(\.id))
@@ -261,7 +261,7 @@ struct BankAccountsView: View {
                     .accessibilityIdentifier("bankAccount.tools")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { adding = true } label: { Image(systemName: "plus.circle.fill") }
+                    Button { adding = true } label: { Image(systemName: "plus") }
                         .accessibilityLabel(tr("添加账户", "Add account", "Tambah akaun"))
                         .accessibilityIdentifier("bankAccount.add")
                 }
@@ -451,20 +451,19 @@ private struct BankTransfersView: View {
             }
             ForEach(transfers) { transfer in
                 Button { editing = transfer } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(name(transfer.fromAccountID) + " → " + name(transfer.toAccountID)).font(.headline)
-                        HStack {
-                            Text(dateLabel(transfer.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                            Spacer()
-                            if let accountID {
-                                TransactionAmount(cents: transfer.cents, direction: transfer.toAccountID == accountID ? .incoming : .outgoing)
-                            } else {
-                                // Both sides of an own-account transfer; no net income.
-                                TransactionAmount(cents: transfer.cents, direction: .neutral)
-                            }
+                    RecordRow(symbol: "arrow.left.arrow.right", color: IslandPalette.pebble,
+                              title: name(transfer.fromAccountID) + " → " + name(transfer.toAccountID)) {
+                        if let accountID {
+                            TransactionAmount(cents: transfer.cents, direction: transfer.toAccountID == accountID ? .incoming : .outgoing)
+                        } else {
+                            // Both sides of an own-account transfer; no net income.
+                            TransactionAmount(cents: transfer.cents, direction: .neutral)
                         }
-                        if !transfer.note.isEmpty { Text(transfer.note).font(.caption).foregroundStyle(.secondary) }
-                    }.foregroundStyle(.primary)
+                    } details: {
+                        Text([dateLabel(transfer.date), recordTime(transfer.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                            .font(.footnote).foregroundStyle(.secondary)
+                        if !transfer.note.isEmpty { Text(transfer.note).font(.footnote).foregroundStyle(.secondary) }
+                    }.rowInk()
                 }
             }
         }.yuejiListSurface()
@@ -499,12 +498,15 @@ struct LedgerAccountTransferRow: View {
     private func name(_ id: String) -> String { model.ledger.bankAccounts.first { $0.id == id }?.name ?? "—" }
     var body: some View {
         Button { editing = true } label: {
-            VStack(alignment: .leading, spacing: 8) {
-                Label(tr("账户转账", "Account transfer", "Pindahan akaun"), systemImage: "arrow.left.arrow.right").font(.headline)
-                HStack { Text(name(transfer.fromAccountID)); Spacer(); TransactionAmount(cents: transfer.cents, direction: .outgoing) }
-                HStack { Text(name(transfer.toAccountID)); Spacer(); TransactionAmount(cents: transfer.cents, direction: .incoming) }
-                Text(tr("不计收入或消费", "Excluded from income and spending", "Tidak dikira sebagai pendapatan atau belanja")).font(.caption).foregroundStyle(.secondary)
-            }.foregroundStyle(.primary).padding(.vertical, 6)
+            RecordRow(symbol: "arrow.left.arrow.right", color: IslandPalette.pebble,
+                      title: name(transfer.fromAccountID) + " → " + name(transfer.toAccountID)) {
+                // My own money moving house: no sign and no colour.
+                Text(money(transfer.cents))
+            } details: {
+                Text(tr("账户转账", "Account transfer", "Pindahan akaun") + " · "
+                     + tr("不计收入或消费", "Excluded from income and spending", "Tidak dikira sebagai pendapatan atau belanja"))
+                    .font(.footnote).foregroundStyle(Color.secondary)
+            }.foregroundStyle(Color.primary)
         }.sheet(isPresented: $editing) { BankTransferEditor(original: transfer) }
     }
 }
@@ -703,7 +705,7 @@ struct BankTransferEditor: View {
                         TransferBalancePreview(from: accountName(fromID), to: accountName(toID), cents: cents)
                     }
                     if let accountMismatch {
-                        Label(accountMismatch, systemImage: "exclamationmark.triangle.fill")
+                        Label(accountMismatch, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                             .font(.footnote).foregroundStyle(.orange)
                     }
                 } footer: {
@@ -748,7 +750,7 @@ struct BankTransferEditor: View {
             }.yuejiListSurface().disabled(saving)
             .navigationTitle(tr("记录转账", "Record transfer", "Rekod pindahan"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() }.disabled(saving) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }
                         .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice != nil && noticeIsIncoming == nil))
@@ -958,7 +960,7 @@ private struct BankAccountEditor: View {
             }.yuejiListSurface()
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amount.isEmpty)

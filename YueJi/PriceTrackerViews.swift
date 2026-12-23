@@ -511,7 +511,7 @@ private struct ReceiptPhotoViewer: View {
                     .accessibilityLabel(tr("收据照片", "Receipt photo", "Foto resit"))
             }
             .navigationTitle(tr("收据照片", "Receipt photo", "Foto resit")).navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
         }
     }
 }

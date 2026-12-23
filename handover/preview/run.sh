@@ -1,0 +1,111 @@
+#!/bin/bash
+# Builds the sample app, then runs preview/plan.sh, which calls the helpers below.
+set -o pipefail
+OUT="$PWD/shots"; mkdir -p "$OUT"
+APPID=com.yueji.personal.ledger
+START=$(date +%s)
+stamp() { echo "$(( $(date +%s) - START ))s $*" | tee -a "$OUT/status.txt"; }
+xcodebuild -version | tr '\n' ' ' >> "$OUT/status.txt"; echo >> "$OUT/status.txt"
+xcrun simctl list devices available --json > /tmp/devices.json
+ID=$(python3 - <<'PY'
+import json
+data=json.load(open('/tmp/devices.json'))
+phones=[(r,d) for r,ds in data['devices'].items() if 'iOS-26-' in r for d in ds if d.get('isAvailable') and 'iPhone' in d['name']]
+phones.sort(key=lambda i:(i[1]['name']!='iPhone 17', i[0], i[1]['name']))
+print(phones[0][1]['udid'])
+PY
+)
+stamp "simulator $ID"
+( xcrun simctl boot "$ID" 2>/dev/null; xcrun simctl bootstatus "$ID" -b >/dev/null 2>&1; echo booted > /tmp/booted ) &
+ACTION=build; grep -q '^walk' preview/plan.sh && ACTION=build-for-testing
+grep -q -E '^(gallery|motion|units|forms)' preview/plan.sh && ACTION=build-for-testing
+xcodebuild $ACTION -project YueJi.xcodeproj -scheme YueJi -configuration Debug -destination "platform=iOS Simulator,id=$ID" \
+  -derivedDataPath dd ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
+RESULT=$?
+stamp "build exit $RESULT"
+grep -E '(error:|warning: unre)' build.log | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/errors.txt"
+grep -E 'warning:' build.log | grep -E '/YueJi/|/YueJiWidgets/' | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/warnings.txt"
+if [ $RESULT -ne 0 ]; then echo "BUILD FAILED" >> "$OUT/status.txt"; tail -40 build.log > "$OUT/tail.txt"; exit 0; fi
+echo "BUILD OK" >> "$OUT/status.txt"
+APP=$(find dd/Build/Products -maxdepth 2 -name YueJi.app | head -1)
+for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
+stamp "booted"
+# A fresh copy of the app: nothing saved, no permission question left on the screen.
+fresh() { xcrun simctl uninstall "$ID" $APPID >/dev/null 2>&1; xcrun simctl install "$ID" "$APP"; for p in location camera photos; do xcrun simctl privacy "$ID" grant $p $APPID 2>/dev/null; done; }
+fresh
+xcrun simctl status_bar "$ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+COMMON=(-appLanguage en -completedUsageGuide YES -openingAnimationEnabled NO -automaticSystemAlertsBuild65 YES -automationNotifications NO -screenshotSample YES -expense-draft-v1.new none -feedbackSounds NO)
+# clock HOUR: the app's own clock reads about that hour, through its time zone; clock off: the machine's.
+clock() { if [ "$1" = off ]; then unset SIMCTL_CHILD_TZ; return; fi; local o=$(( ($1 - 10#$(date -u +%H) + 36) % 24 - 12 )); if [ $o -ge 0 ]; then export SIMCTL_CHILD_TZ="Etc/GMT-$o"; else export SIMCTL_CHILD_TZ="Etc/GMT+$((-o))"; fi; stamp "clock $1 $SIMCTL_CHILD_TZ"; }
+launch() { xcrun simctl launch --terminate-running-process "$ID" $APPID "${COMMON[@]}" "$@" >/dev/null 2>&1; }
+jpg() { sips -Z "${2:-1050}" -s format jpeg -s formatOptions 72 "$1" --out "${1%.png}.jpg" >/dev/null 2>&1 && rm -f "$1"; }
+# still NAME SECONDS ARGS...: launch, wait, one screenshot.
+still() { local n=$1 w=$2; shift 2; launch "$@"; sleep "$w"; xcrun simctl io "$ID" screenshot "$OUT/$n.png" >/dev/null 2>&1; jpg "$OUT/$n.png"; stamp "$n"; }
+# film NAME SECONDS FPS ARGS...: launch while recording, then a contact sheet of the frames.
+film() { local n=$1 w=$2 f=$3; shift 3; xcrun simctl io "$ID" recordVideo --codec h264 --force "/tmp/$n.mp4" >/dev/null 2>&1 & local rec=$!; sleep 1.5; launch "$@"; sleep "$w"; kill -INT $rec; wait $rec 2>/dev/null; swift preview/sheet.swift "/tmp/$n.mp4" "$OUT/$n.jpg" "$f" "${FROM:-0}" "${TO:-99}" >> "$OUT/status.txt" 2>&1; stamp "$n film"; }
+look() { xcrun simctl ui "$ID" appearance "$1"; }
+size() { xcrun simctl ui "$ID" content_size "$1"; }
+# walk: the app's own walkthrough test, every screen.
+walk() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Walk.xcresult -only-testing:YueJiUITests/UserWalkthroughTests > walk.log 2>&1; stamp "walk exit $?"
+  grep -h 'WALK|' walk.log | sort -u | head -90 > "$OUT/walk.txt"; mkdir -p wk; xcrun xcresulttool export attachments --path Walk.xcresult --output-path wk >/dev/null 2>&1
+  python3 - "$OUT" <<'PY'
+import json,os,re,subprocess,sys
+out=sys.argv[1]; m='wk/manifest.json'
+for t in (json.load(open(m)) if os.path.exists(m) else []):
+    for a in t.get('attachments',[]):
+        s=os.path.join('wk',a.get('exportedFileName',''))
+        if not s.lower().endswith(('.png','.jpg','.jpeg','.heic')): continue
+        n=re.sub(r'[^A-Za-z0-9._-]+','_',os.path.splitext(a.get('suggestedHumanReadableName') or 'x')[0])[:60]
+        subprocess.run(['sips','-Z','900','-s','format','jpeg','-s','formatOptions','65',s,'--out',os.path.join(out,'walk_'+n+'.jpg')],stdout=subprocess.DEVNULL)
+PY
+}
+# gallery: the unit tests that draw single components.
+gallery() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Gallery.xcresult -only-testing:YueJiTests/"${1:-DesignGalleryTests}" > gallery.log 2>&1; stamp "gallery exit $?"
+  grep -E "error:|Test Case .*(passed|failed)" gallery.log | sed "s#$PWD/##" | head -60 > "$OUT/gallery.txt"; mkdir -p gl; xcrun xcresulttool export attachments --path Gallery.xcresult --output-path gl >/dev/null 2>&1
+  python3 - "$OUT" <<'PY'
+import json,os,re,shutil,sys
+out=sys.argv[1]; m='gl/manifest.json'
+for t in (json.load(open(m)) if os.path.exists(m) else []):
+    for a in t.get('attachments',[]):
+        s=os.path.join('gl',a.get('exportedFileName',''))
+        n=re.sub(r'[^A-Za-z0-9._-]+','_',os.path.splitext(a.get('suggestedHumanReadableName') or 'x')[0])[:60]
+        if os.path.isfile(s): shutil.copy(s,os.path.join(out,'gallery_'+n+os.path.splitext(s)[1]))
+PY
+}
+# units: every unit test. forms: the entry form's UI tests.
+units() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiTests > units.log 2>&1; stamp "units exit $?"
+  grep -E "error:|Executed [0-9]+ tests|Test Case .*failed|Test case .*failed|Restarting after" units.log | sed "s#$PWD/##" | sort -u | head -90 > "$OUT/units.txt"; fresh; }
+forms() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Forms.xcresult -only-testing:YueJiUITests/"${1:-TransactionFormTests}" > forms.log 2>&1; stamp "forms exit $?"
+  grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ tests" forms.log | sed "s#$PWD/##" | head -120 > "$OUT/forms.txt"; }
+# motion: taps through the app with animations on while recording, then one sheet of frames per tap.
+motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp4 > /tmp/rec.log 2>&1 & local rec=$!
+  for i in $(seq 1 60); do grep -q "Recording started" /tmp/rec.log && break; sleep 0.2; done
+  local t0; t0=$(python3 -c 'import time; print(time.time())')
+  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion.xcresult -only-testing:YueJiUITests/MotionWalk > motion.log 2>&1; stamp "motion exit $?"
+  kill -INT $rec; wait $rec 2>/dev/null
+  grep -h -E "MOTION|error:" motion.log | sort -u | head -80 > "$OUT/motion.txt"
+  xcrun swiftc -O preview/sheet.swift -o /tmp/sheet >/dev/null 2>&1
+  grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
+    [ -n "$at" ] || continue
+    # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; esac
+    read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
+    echo -n "$name: " >> "$OUT/status.txt"; /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" >> "$OUT/status.txt" 2>&1
+  done
+  mkdir -p mo; xcrun xcresulttool export attachments --path Motion.xcresult --output-path mo >/dev/null 2>&1
+  python3 - "$OUT" <<'PY'
+import json,os,re,subprocess,sys
+out=sys.argv[1]; m='mo/manifest.json'
+for t in (json.load(open(m)) if os.path.exists(m) else []):
+    for a in t.get('attachments',[]):
+        s=os.path.join('mo',a.get('exportedFileName',''))
+        if not s.lower().endswith(('.png','.jpg','.jpeg','.heic')): continue
+        n=re.sub(r'[^A-Za-z0-9._-]+','_',os.path.splitext(a.get('suggestedHumanReadableName') or 'x')[0])[:60]
+        if n.startswith('motion_'): subprocess.run(['sips','-Z','900','-s','format','jpeg','-s','formatOptions','65',s,'--out',os.path.join(out,n+'.jpg')],stdout=subprocess.DEVNULL)
+PY
+  stamp "motion sheets"; }
+crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i yueji | head; }
+source preview/plan.sh
+crashes > "$OUT/crashes.txt"
+for f in $(ls ~/Library/Logs/DiagnosticReports/*.ips 2>/dev/null | grep -i yueji | head -3); do head -c 6000 "$f" > "$OUT/$(basename "$f").txt"; done
+stamp done

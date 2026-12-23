@@ -102,11 +102,11 @@ struct YearReviewView: View {
                     yearPicker
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 20, bottom: 8, trailing: 20))
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 8, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
                         Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
                             Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)
@@ -114,7 +114,7 @@ struct YearReviewView: View {
                         .yuejiActionButton()
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 10, trailing: 20))
+                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
                         .accessibilityIdentifier("year.story")
                     }
                 }
@@ -143,6 +143,7 @@ struct YearReviewView: View {
             }
             // Swipe left for the next year, right for the one before, anywhere but the months chart.
             .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
+            .underInlineTitle()
         }
         .yuejiListSurface()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
@@ -171,20 +172,7 @@ struct YearReviewView: View {
     // MARK: Header
 
     private var yearPicker: some View {
-        HStack(spacing: 0) {
-            GlassIconButton(symbol: "chevron.left") { shift(-1) }
-                .disabled(year <= earliestYear)
-                .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
-            Text(String(year))
-                .font(.headline).monospacedDigit()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityHint(tr("左右滑动切换年份", "Swipe left or right to change year", "Leret kiri atau kanan untuk menukar tahun"))
-            GlassIconButton(symbol: "chevron.right") { shift(1) }
-                .disabled(year >= currentYear)
-                .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
-        }
+        YearPicker(year: year, years: min(earliestYear, currentYear)...currentYear) { shift($0 - year) }
     }
 
     /// A clear sideways swipe changes the year. Swipes from the screen's left edge go back a
@@ -211,15 +199,10 @@ struct YearReviewView: View {
             Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            Group {
-                if hidden {
-                    Text(DashboardView.maskedAmount).accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
-                } else {
-                    AnimatedMoney(cents: snapshot?.year == year ? (snapshot?.total ?? 0) : 0)
-                }
-            }
-            .font(.system(size: heroSize, weight: .bold))
-            .lineLimit(1).minimumScaleFactor(0.5)
+            let total: Int = snapshot?.year == year ? (snapshot?.total ?? 0) : 0
+            HeroAmount(cents: hidden ? nil : total, size: heroSize)
+                .lineLimit(1).minimumScaleFactor(0.5)
+                .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
             if let snapshot, snapshot.year == year {
                 if let change = snapshot.change {
                     comparison(change)
@@ -250,6 +233,7 @@ struct YearReviewView: View {
         let symbol = percent == 0 ? "equal.circle.fill" : (change > 0 ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
         let tint: Color = percent == 0 ? .secondary : (change > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
         return Label(text, systemImage: symbol)
+            .labelStyle(.tight)
             .font(.subheadline.weight(.medium))
             .foregroundStyle(tint)
     }
@@ -470,7 +454,7 @@ struct YearReviewView: View {
                     } label: {
                         Label(tr("花得最多的一天", "Biggest day", "Hari paling banyak"), systemImage: "star")
                     }
-                    .foregroundStyle(.primary)
+                    .rowInk()
                 }
                 .accessibilityHint(tr("在日历中显示这一天", "Shows this day in the calendar", "Tunjukkan hari ini dalam kalendar"))
             }

@@ -94,7 +94,7 @@ private struct ReimbursementMatchPicker: View {
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
-                Button(tr("完成", "Done", "Selesai")) { dismiss() }
+                Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() }
                     .disabled((try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: model.ledger.reimbursementRounding(cents: cents, selected: selected))) == nil)
             } }
     }
@@ -107,7 +107,7 @@ struct ReimbursementStatusBadge: View {
     private var complete: Bool { claim.outstanding == 0 }
     var body: some View {
         let _ = locale.identifier
-        Label(claim.status, systemImage: complete ? "checkmark.circle.fill" : "clock")
+        Label(claim.status, systemImage: complete ? "checkmark.circle.fill" : "clock").labelStyle(.tight)
             .font(.caption.weight(.medium))
             .foregroundStyle(complete ? Color.green : Color.orange)
             .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))

@@ -596,7 +596,7 @@ private struct GooglePlaceImportSheet: View {
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: preview != nil)
             .navigationTitle(tr("导入 Google 地点", "Import Google place", "Import tempat Google"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal")) { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(tr("完成", "Done", "Selesai")) { focused = nil } } }
             .onChange(of: input) { _, _ in cancel(); preview = nil; error = nil }
             .onDisappear { cancel() }
@@ -848,7 +848,7 @@ struct ExpensePlaceMapSheet: View {
             : !receiptAddress.isEmpty ? tr("地址待核对", "Address needs review", "Alamat perlu disemak")
             : tr("待选分店", "Choose a branch", "Pilih cawangan")
         let tint: Color = confirmed ? IncomeStyle.tint : matched ? .blue : .orange
-        return Label(title, systemImage: confirmed ? "checkmark.seal.fill" : matched ? "mappin.circle.fill" : "magnifyingglass")
+        return Label(title, systemImage: confirmed ? "checkmark.seal.fill" : matched ? "mappin.circle.fill" : "magnifyingglass").labelStyle(.tight)
             .font(.subheadline.weight(.medium)).foregroundStyle(tint)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .background(tint.opacity(0.12), in: Capsule())
@@ -1044,7 +1044,7 @@ private struct AppleMerchantCard: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.plain).disabled(loading).accessibilityIdentifier("place.appleDetails")
             } else {
-                Label(tr("搜索并选择具体店铺，可查看 Apple 提供的资料与可用照片。", "Search and choose a specific place to view Apple's details and available photos.", "Cari dan pilih tempat untuk melihat butiran Apple dan foto yang tersedia."), systemImage: "storefront")
+                Label(tr("搜索并选择具体店铺，可查看 Apple 提供的资料与可用照片。", "Search and choose a specific place to view Apple's details and available photos.", "Cari dan pilih tempat untuk melihat butiran Apple dan foto yang tersedia."), systemImage: "storefront").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }

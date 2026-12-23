@@ -15,11 +15,15 @@ struct YueJiApp: App {
     private var selectedLocale: Locale {
         Locale(identifier: AppLanguage.localeID)
     }
-    init() { UserDefaults.standard.register(defaults: ["automationNotifications": true]); UNUserNotificationCenter.current().delegate = LedgerNotifications.shared; LedgerNotifications.registerActions(); YueJiShortcuts.updateAppShortcutParameters()
+    init() {
+        // The dots under a paged guide: the current one in ink, so it can be seen on a light page.
+        UIPageControl.appearance().currentPageIndicatorTintColor = .label
+        UIPageControl.appearance().pageIndicatorTintColor = .tertiaryLabel
+        UserDefaults.standard.register(defaults: ["automationNotifications": true]); UNUserNotificationCenter.current().delegate = LedgerNotifications.shared; LedgerNotifications.registerActions(); YueJiShortcuts.updateAppShortcutParameters()
         // A background relaunch for parking has no screen yet, so detection is restored here rather than by a view.
         Task { @MainActor in AutomaticParking.shared.restoreAfterLaunch() } }
     // Typography is the system's SF Pro throughout: clean and elegant, with no overrides.
-    var body: some Scene { WindowGroup { CloudEntryView().id(language + ":" + String(languagePackRevision)).font(.body).tint(IslandTheme.accent).environment(\.defaultMinListRowHeight, 50).environmentObject(model).environment(\.locale, selectedLocale).environment(\.calendar, .app).environment(\.yuejiAnimationsOn, animationsOn).environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight).preferredColorScheme(colorScheme).modifier(AutomaticParkingLifecycle()) } }
+    var body: some Scene { WindowGroup { CloudEntryView().id(language + ":" + String(languagePackRevision)).tint(IslandTheme.accent).environment(\.defaultMinListRowHeight, 50).environmentObject(model).environment(\.locale, selectedLocale).environment(\.calendar, .app).environment(\.yuejiAnimationsOn, animationsOn).environment(\.layoutDirection, AppLanguage.code == "ar" ? .rightToLeft : .leftToRight).preferredColorScheme(colorScheme).modifier(AutomaticParkingLifecycle()) } }
 }
 struct RestoredLedgerFeedback {
     let id = UUID()
