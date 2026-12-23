@@ -99,3 +99,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 19:57 Forms pass on round 2 (abcf7ae, 7 of 7). Lane a: units and walk of the 1.85.0 candidate; lane b: forms on the same files.
 - 20:10 Forms pass on the 1.85.0 candidate (e37912e). Lane b now builds `handover/drafts/tools.patch` (headline on the page for Net worth, Forecast, Tax relief, Car costs, Debt payoff), meant for 1.86.0.
 - 20:22 Tool pages compile (7437c70). Seen: a first row's text is clipped by the section's corner unless its top inset is 12; fixed in the draft patch, with amounts and charts at accessibility sizes.
+- 20:23 **1.85.0 candidate passed everything**: units, walkthrough 56 of 56, forms 7 of 7. App files of this branch = that candidate. Ship it (ship.py) once the full build of 1.84.0 (run 51419472526) has ended.
