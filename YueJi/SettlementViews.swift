@@ -560,7 +560,7 @@ struct FriendDetailView: View {
                         Text(settled ? tr("已结清", "Settled", "Selesai") : settlementDirection(net, name: friend.name) + " · " + money(abs(net)))
                             .font(.subheadline).foregroundStyle(.secondary)
                             .ledgerAmountMotion(net)
-                        HStack(alignment: .top, spacing: 8) {
+                        QuickActionBar {
                             QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "arrow.left.arrow.right") {
                                 route = .settle
                             }.disabled(settled).guideTarget("friend.repay")

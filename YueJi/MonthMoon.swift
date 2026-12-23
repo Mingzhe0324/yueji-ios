@@ -200,10 +200,16 @@ struct HeroAmount: View {
         unit.font = .system(size: size * 0.52, weight: .semibold)
         unit.foregroundColor = ink
         var whole = AttributedString(split.whole)
-        whole.font = .system(size: size, weight: .bold)
+        // Hidden figures are smaller dots, level with the unit beside them.
+        let masked: Bool = split.whole.hasPrefix("•")
+        whole.font = .system(size: masked ? size * 0.62 : size, weight: .bold)
         var fraction = AttributedString(split.fraction)
         fraction.font = .system(size: size * 0.58, weight: .bold)
-        return unit + whole + fraction
+        guard masked else { return unit + whole + fraction }
+        // No width, but the line keeps the height it has with a figure in it.
+        var strut = AttributedString("\u{200B}")
+        strut.font = .system(size: size, weight: .bold)
+        return unit + whole + strut
     }
 }
 

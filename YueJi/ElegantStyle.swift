@@ -98,6 +98,18 @@ struct RoundIconButton: View {
     }
 }
 
+/// Round actions side by side. At the largest text sizes each gets a line of its own, so no word is broken in half.
+struct QuickActionBar<Content: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        let layout: AnyLayout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
+        layout { content() }
+    }
+}
+
 /// A round action with its name underneath, like the quick actions of a banking app. The circle is solid and softly
 /// tinted with the action's colour, lit from above like the Tools icons, and flat: no glass, no shadow. VoiceOver reads
 /// it as one button named by its caption, and tapping the caption runs the action too.
@@ -110,18 +122,23 @@ struct QuickActionButton: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var layout: AnyLayout {
+        large ? AnyLayout(HStackLayout(alignment: .center, spacing: 14)) : AnyLayout(VStackLayout(spacing: 7))
+    }
     var body: some View {
-        VStack(spacing: 7) {
+        layout {
             circle
             Text(title)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(enabled ? Color.primary : Color.secondary)
-                .multilineTextAlignment(.center)
+                .multilineTextAlignment(large ? .leading : .center)
                 .lineLimit(2).minimumScaleFactor(0.8)
                 .accessibilityHidden(true)
                 .onTapGesture { if enabled { action() } }
         }
-        .frame(maxWidth: .infinity)
+        .frame(maxWidth: .infinity, alignment: large ? .leading : .center)
     }
     private var ink: Color { enabled ? tint : Color.secondary }
     private var tintOpacity: Double { (scheme == .dark ? 0.24 : 0.14) + (contrast == .increased ? 0.12 : 0) }

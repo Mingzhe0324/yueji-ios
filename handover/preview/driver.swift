@@ -41,6 +41,8 @@ enum PreviewExtras {
     }
     /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        // Only for pictures: the unit tests check the app's own sample.
+        guard UserDefaults.standard.object(forKey: "previewTab") != nil || !PreviewDriver.screen.isEmpty else { return }
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),

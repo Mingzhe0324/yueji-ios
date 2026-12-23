@@ -227,7 +227,7 @@ struct BankAccountDetail: View {
             AccountHeroCard(account: account, summary: summary(account), hidden: hidden)
                 .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
                 .listRowBackground(Color.clear).listRowSeparator(.hidden)
-            HStack(alignment: .top, spacing: 4) {
+            QuickActionBar {
                 QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky) { editor = .transfer }
                 // Cash earns no interest.
                 if BankIdentity.of(account).look != BankCardLook.cash {
@@ -276,7 +276,7 @@ struct BankAccountDetail: View {
                 Button(tr("显示全部 \(all.count) 笔", LocalizedPhrase("Show all \(all.count) entries"), "Tunjuk semua \(all.count) rekod")) { showingAll = true }
             } else {
                 Button { editor = .account } label: {
-                    HStack(spacing: 8) {
+                    HStack(spacing: 12) {
                         RecordRow(symbol: "flag.fill", color: IslandPalette.pebble, title: tr("期初余额", "Opening balance", "Baki awal")) {
                             Text(hidden ? DashboardView.maskedAmount : money(account.openingCents))
                         } details: {

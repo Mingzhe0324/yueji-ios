@@ -321,15 +321,17 @@ struct BalanceChange: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        if !hidden {
-            Label {
-                Text(Self.text(cents)).monospacedDigit().contentTransition(.numericText())
-            } icon: {
-                Image(systemName: symbol).imageScale(.small)
-                    .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? Color.green : Color.secondary))
-            }
-            .labelStyle(.tight).font(.footnote.weight(.medium))
+        Label {
+            Text(Self.text(cents)).monospacedDigit().contentTransition(.numericText())
+                .fixedSize(horizontal: false, vertical: true)
+        } icon: {
+            Image(systemName: symbol).imageScale(.small)
+                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? Color.green : Color.secondary))
         }
+        .labelStyle(.tight).font(.footnote.weight(.medium))
+        // Its line stays, so nothing below moves when amounts are hidden.
+        .opacity(hidden ? 0 : 1)
+        .accessibilityHidden(hidden)
     }
 }
 
@@ -374,7 +376,7 @@ struct AccountsHeader: View {
                 if let transfer {
                     QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
                                       identifier: "bankAccount.transfer", action: transfer)
-                        .frame(width: 88)
+                        .frame(width: typeSize.isAccessibilitySize ? nil : 88)
                 }
             }
             if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
@@ -584,7 +586,7 @@ struct BankMovementLink: View {
             Button {
                 if let transfer = model.ledger.bankTransfers.first(where: { $0.id == id }) { openTransfer(transfer) }
             } label: {
-                HStack(spacing: 8) {
+                HStack(spacing: 12) {
                     row
                     RowChevron()
                 }.rowInk()
@@ -656,6 +658,12 @@ struct AccountBalanceChart: View {
         let room: Double = max((high - low) * 0.15, 1)
         return (low >= 0 ? max(0, low - room) : low - room)...(high + room)
     }
+    /// "13K" only where the lines are thousands apart; closer together they would all read the same.
+    static func axisLabel(_ amount: Double, span: Double) -> String {
+        let locale = Locale(identifier: AppLanguage.localeID)
+        if span >= 5000 { return amount.formatted(.number.notation(.compactName).locale(locale)) }
+        return amount.formatted(.number.precision(.fractionLength(span < 5 ? 2 : 0)).locale(locale))
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let lowest: BankHistory.DayBalance? = days.min { $0.balance < $1.balance }
@@ -691,7 +699,7 @@ struct AccountBalanceChart: View {
                 AxisMarks(values: .automatic(desiredCount: 3)) { value in
                     AxisGridLine()
                     if !hidden, let amount = value.as(Double.self) {
-                        AxisValueLabel { Text(amount, format: .number.notation(.compactName).locale(Locale(identifier: AppLanguage.localeID))) }
+                        AxisValueLabel { Text(Self.axisLabel(amount, span: range.upperBound - range.lowerBound)) }
                     }
                 }
             }

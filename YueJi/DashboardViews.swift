@@ -381,7 +381,7 @@ struct DashboardView: View {
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
     /// Shortcuts as round buttons, like the quick actions of a banking app. They end the page's header.
     private var quickActions: some View {
-        HStack(alignment: .top, spacing: 4) {
+        QuickActionBar {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
                 path.append(OverviewRoute.receipt)
             }.guideTarget("dashboard.receipt")
