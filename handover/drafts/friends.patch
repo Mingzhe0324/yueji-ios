@@ -1747,7 +1747,7 @@ index c1bd782..ee1b217 100644
                  Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved() }) }
              }
 diff --git a/YueJiTests/DesignTests.swift b/YueJiTests/DesignTests.swift
-index a62c9ea..cf0b01b 100644
+index a62c9ea..42f2486 100644
 --- a/YueJiTests/DesignTests.swift
 +++ b/YueJiTests/DesignTests.swift
 @@ -378,4 +378,52 @@ final class DesignTests: XCTestCase {
@@ -1765,10 +1765,10 @@ index a62c9ea..cf0b01b 100644
 +        ledger.bankAccounts.append(BankAccount(id: "b", name: "Second", openingCents: 0, openingDate: start))
 +        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "amy"), "Two accounts and no settlement yet: ask")
 +        let plan = try ledger.settlementPlan(friend: "amy", selected: Set(ledger.friendDebtItems.map(\.id)), payment: 1_000, date: start.addingTimeInterval(200_000))
-+        _ = try ledger.confirmManualSettlement(plan, id: "part", accountID: "b")
++        let settlement = try ledger.confirmManualSettlement(plan, id: "part", accountID: "b")
 +        XCTAssertEqual(FriendTools.settlementAccount(ledger, friend: "Amy "), "b")
 +        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "ben"), "Another friend's settlement says nothing about this one")
-+        try ledger.undoSettlement(id: "part")
++        try ledger.undoSettlement(id: settlement)
 +        XCTAssertNil(FriendTools.settlementAccount(ledger, friend: "amy"), "An undone settlement is not a habit")
 +    }
 +

@@ -115,3 +115,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   (git apply after 1.86.0 has shipped), for 1.87.0; lane b builds it with plan_friends.sh.
 - 22:48 Friends compiles, pictures good in light, dark and accessibility size. Lane b builds rounds 3 and 4 with the Ledger's day strip; the draft patch holds all of it. Lane a: the walkthrough of 1.86.0 is still running.
 - 22:57 Rounds 3 and 4 compile (01ac70f), pictures looked at, flaws fixed after them (ring cut at the left, RM 0.00 above a missed bill, day marks at large text). The 1.86.0 walkthrough missed "Budget savings" again (55 of 56, no stop; units pass): lane a counts the swipes to the end of Insights & plans.
+- 23:12 Decision: rounds 3 and 4 go into 1.86.0 (131) together, one full build. Lane b: units and forms on that candidate; lane a: recordings, then the walkthrough.
