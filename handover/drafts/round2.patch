@@ -1,3 +1,16 @@
+diff --git a/.github/workflows/build-ios.yml b/.github/workflows/build-ios.yml
+index 973377e..0f7c67d 100644
+--- a/.github/workflows/build-ios.yml
++++ b/.github/workflows/build-ios.yml
+@@ -41,7 +41,7 @@ jobs:
+           from pathlib import Path
+           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
+           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
+-          assert (version,build)==('1.84.0','129'), 'Wrong source version; expected 1.84.0 build 129'
++          assert (version,build)==('1.85.0','130'), 'Wrong source version; expected 1.85.0 build 130'
+           # Views live in several files; the check only needs them somewhere in the app.
+           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
+           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
 diff --git a/YueJi.xcodeproj/project.pbxproj b/YueJi.xcodeproj/project.pbxproj
 index 1a2dcb1..9971aa3 100644
 --- a/YueJi.xcodeproj/project.pbxproj
@@ -72,6 +85,90 @@ index 3d79cc5..3e993f5 100644
                      category = result.category
                      status = tr("AI 已建议分类，可随时修改", "AI category suggested. You can change it.", "Kategori AI dicadangkan. Anda boleh menukarnya.")
                  } else { status = tr("描述不够明确，请选择分类", "Please choose a category for this description.", "Sila pilih kategori untuk penerangan ini.") }
+diff --git a/YueJi/AppLanguageTemplates.json b/YueJi/AppLanguageTemplates.json
+index 49ce15c..59b8e52 100644
+--- a/YueJi/AppLanguageTemplates.json
++++ b/YueJi/AppLanguageTemplates.json
+@@ -920,6 +920,7 @@
+   "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.",
+   "Enter name first",
+   "Enter prices by hand",
++  "Enter the amount",
+   "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.",
+   "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
+   "Enter the interest actually credited and its date. It updates the selected account without automatic budget allocation. Do not re-enter interest already included in the opening balance.",
+@@ -939,7 +940,6 @@
+   "Entry changed or was deleted. Reopen it and try again.",
+   "Entry deleted",
+   "Entry details",
+-  "Entry information",
+   "Entry source",
+   "Entry source: ",
+   "Entry type",
+@@ -948,7 +948,6 @@
+   "Equal debts · ready to offset",
+   "Equal halves",
+   "Equal splits keep every cent, with rounding handled automatically.",
+-  "Equivalent in MYR",
+   "Estimate",
+   "Estimate EPF at 11%",
+   "Estimate exceeds 100 years. Adjust the amount or goal.",
+@@ -1024,6 +1023,7 @@
+   "Fill remaining amount",
+   "Fill-ups",
+   "Fills in the amount and merchant",
++  "Fills in the merchant and category",
+   "Filter",
+   "Filter entries",
+   "Filtered",
+@@ -1504,7 +1504,6 @@
+   "Merchant is missing. Check the Shortcut input.",
+   "Merchant name",
+   "Merchant needed",
+-  "Merchant · optional",
+   "Merchant, category",
+   "Merchant, category, transfer party",
+   "Merdeka",
+@@ -1579,7 +1578,6 @@
+   "Name",
+   "Name / description",
+   "Name / description (optional)",
+-  "Name / description · optional",
+   "Name match: ",
+   "Name, e.g. Spotify or rent",
+   "Name, for example ASB or PTPTN",
+@@ -1721,7 +1719,6 @@
+   "Not eligible",
+   "Not enough to judge yet",
+   "Not enough to score",
+-  "Not entered",
+   "Not in the balance yet",
+   "Not needed",
+   "Not now",
+@@ -1985,7 +1982,6 @@
+   "Payment is below calculated total",
+   "Payment notification",
+   "Payment record",
+-  "Payment total",
+   "Payment unconfirmed",
+   "Payments",
+   "Payments don't cover the interest. Raise a payment or the extra.",
+@@ -2435,6 +2431,7 @@
+   "Save to ledger",
+   "Save to research history",
+   "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.",
++  "Save ⟦0⟧",
+   "Saved",
+   "Saved by the subsidy",
+   "Saved entries, daily reminders and budget",
+@@ -3107,6 +3104,7 @@
+   "Use this place",
+   "Use transaction split",
+   "Use your original email and password to recover your synced ledger.",
++  "Use ⟦0⟧ for ⟦1⟧ next time",
+   "Used saved merchant category",
+   "Uses location and motion; walking away keeps the timer running. GPS stays off except briefly while driving or walking back to the car, which saves battery. Very short drives, garages or system suspension can cause missed events. Records duration, never debits money.",
+   "Uses received time; body has no transaction date. Edit the entry date when importing an old notice.",
 diff --git a/YueJi/CloudAccount.swift b/YueJi/CloudAccount.swift
 index 4685e88..48f2878 100644
 --- a/YueJi/CloudAccount.swift
@@ -89,6 +186,28 @@ index 4685e88..48f2878 100644
              else if cloud.canEnter {
                  AccountLedgerContent().id(cloud.link?.userID.uuidString ?? "guest").transition(.opacity)
              }
+diff --git a/YueJi/ElegantStyle.swift b/YueJi/ElegantStyle.swift
+index 95fc404..9c15e6c 100644
+--- a/YueJi/ElegantStyle.swift
++++ b/YueJi/ElegantStyle.swift
+@@ -210,9 +210,14 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
+             .font(.body.weight(.semibold))
+             .frame(maxWidth: .infinity, minHeight: 28)
+             .padding(.horizontal, 16).padding(.vertical, 12)
+-            .foregroundStyle(enabled ? Color.white : Color.secondary)
+-            .background(enabled ? Color.accentColor : Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+-            .contentShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
++            // The same soft wash as the app's other buttons, as wide as its row.
++            .foregroundStyle(enabled ? IslandTheme.accent : Color.secondary)
++            .background {
++                Capsule().fill(IslandTheme.card)
++                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : Color.secondary).opacity(enabled ? 0.13 : 0.06)))
++                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : Color.secondary).opacity(0.3), lineWidth: 1))
++            }
++            .contentShape(Capsule())
+             .opacity(configuration.isPressed ? 0.9 : 1)
+             .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.985 : 1)
+             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)
 diff --git a/YueJi/EntryFormViews.swift b/YueJi/EntryFormViews.swift
 new file mode 100644
 index 0000000..73b1bf5
@@ -774,6 +893,33 @@ index 4d6333d..ebfa6b7 100644
          finishKeyboard()
          saving = true
          Task { @MainActor in
+diff --git a/YueJi/FriendsViews.swift b/YueJi/FriendsViews.swift
+index 5887544..ad81818 100644
+--- a/YueJi/FriendsViews.swift
++++ b/YueJi/FriendsViews.swift
+@@ -191,6 +191,10 @@ struct FriendBalanceRow: View {
+     let friend: FriendBalance
+     /// Days the oldest amount has been waiting, once it counts as overdue.
+     var overdueDays: Int? = nil
++    @Environment(\.dynamicTypeSize) private var typeSize
++    private var heading: AnyLayout {
++        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
++    }
+     private var net: Int { friend.owed - friend.payable }
+     private var settled: Bool { friend.owed == 0 && friend.payable == 0 }
+     private var netColor: Color { settled || net == 0 ? .secondary : (net > 0 ? .green : .orange) }
+@@ -208,9 +212,9 @@ struct FriendBalanceRow: View {
+             IslandAvatar(name: friend.name, settled: settled)
+                 .accessibilityHidden(true)
+             VStack(alignment: .leading, spacing: 3) {
+-                HStack(alignment: .firstTextBaseline, spacing: 8) {
++                heading {
+                     Text(friend.name).font(.headline).lineLimit(1)
+-                    Spacer(minLength: 8)
++                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                     AnimatedMoney(cents: abs(net)).font(.subheadline.weight(.semibold)).foregroundStyle(netColor)
+                 }
+                 Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
 diff --git a/YueJi/IncomeBudgetViews.swift b/YueJi/IncomeBudgetViews.swift
 index a306369..5f8c485 100644
 --- a/YueJi/IncomeBudgetViews.swift
@@ -821,6 +967,22 @@ index a306369..5f8c485 100644
                      }
                      BankAccountPicker(selection: $bankAccountID)
                      if kind == .interest {
+diff --git a/YueJi/Info.plist b/YueJi/Info.plist
+index 7020f05..917f2f6 100644
+--- a/YueJi/Info.plist
++++ b/YueJi/Info.plist
+@@ -43,9 +43,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>1.84.0</string>
++	<string>1.85.0</string>
+ 	<key>CFBundleVersion</key>
+-	<string>129</string>
++	<string>130</string>
+ 	<key>LSRequiresIPhoneOS</key>
+ 	<true/>
+ 	<key>UIApplicationSceneManifest</key>
 diff --git a/YueJi/ReceiptScanViews.swift b/YueJi/ReceiptScanViews.swift
 index 9915917..f063b81 100644
 --- a/YueJi/ReceiptScanViews.swift
@@ -1031,3 +1193,83 @@ index fa9024c..35b5bf2 100644
          // Navigation-style Picker choices are buttons in the native iOS hierarchy.
          let food = app.buttons["Food"].firstMatch
          XCTAssertTrue(food.waitForExistence(timeout: 5), "Food category choice is absent from the native picker"); food.tap()
+diff --git a/YueJiWidgets/Info.plist b/YueJiWidgets/Info.plist
+index f474dc5..0ff1829 100644
+--- a/YueJiWidgets/Info.plist
++++ b/YueJiWidgets/Info.plist
+@@ -15,9 +15,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>XPC!</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>1.84.0</string>
++	<string>1.85.0</string>
+ 	<key>CFBundleVersion</key>
+-	<string>129</string>
++	<string>130</string>
+ 	<key>ALTAppGroups</key>
+ 	<array>
+ 		<string>group.com.yueji.personal.ledger</string>
+diff --git a/android/ios-view-parity.json b/android/ios-view-parity.json
+index 8ebe031..dd03d1f 100644
+--- a/android/ios-view-parity.json
++++ b/android/ios-view-parity.json
+@@ -565,6 +565,41 @@
+       "design": "unreviewed",
+       "evidence": []
+     },
++    {
++      "id": "EntryFormViews.swift:EntryTypeMenu",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
++    {
++      "id": "EntryFormViews.swift:EntryAmountRow",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
++    {
++      "id": "EntryFormViews.swift:CategoryTileGrid",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
++    {
++      "id": "EntryFormViews.swift:CategoryListPage",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
++    {
++      "id": "EntryFormViews.swift:MerchantSuggestionChips",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
+     {
+       "id": "ExpenseChargeViews.swift:CommonsMerchantPhotoCard",
+       "android": [],
+diff --git a/docs/apple-native-design.md b/docs/apple-native-design.md
+index 2ca17c0..95d31e0 100644
+--- a/docs/apple-native-design.md
++++ b/docs/apple-native-design.md
+@@ -122,6 +122,13 @@ its lit page, bold section headings, tinted card icons and the expenses card.
+   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
+   quick actions, the balance of the last 90 days, and every movement with the balance it
+   left, as on a bank statement. Correct balance changes the opening balance only.
++- Entry forms (`EntryFormViews.swift`): the kind of entry is a capsule (`EntryTypeMenu`) and the amount
++  is typed on the page itself at 52 pt (`EntryAmountRow`); its unit opens the currencies. A
++  blank new expense starts with the keyboard on the amount, its category is one tap on a
++  tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
++  Shops paid before are offered while typing and bring their category. Saving without an
++  amount shakes the amount instead of showing an alert.
++- Entry details: the amount in ink on the page; fields left empty are not listed.
+ - Navigation rows: `SimpleSettingsRow` and `IslandRowLabel` with Settings-style solid
+   rounded-square icons; categories and transactions use tinted rounded-square tiles
+   (`IslandIconTile`); people use monogram avatars.

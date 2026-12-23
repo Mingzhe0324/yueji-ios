@@ -91,3 +91,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 18:58 Candidate compiles without warnings; first launch shows the real total at once. Waiting for units, walk (lane a) and forms (lane b). The draft patch now also has entry details, receipts and the launch colour.
 - 19:11 Candidate 1.84.0 (6049257): BUILD OK, no warnings, all unit tests pass, walkthrough 56 of 56; pictures looked at. Only `forms` (lane b) still running. Lane a now builds round 2.
 - 19:23 Round 2 compiles (abcf7ae, no warnings); pictures good, five small flaws fixed after them. Waiting: forms of the 1.84.0 candidate (lane b), units of round 2 (lane a).
+- 19:28 Round 2: all unit tests pass on abcf7ae; its forms are running in lane a. Draft patch now also has soft primary buttons, the friend row at large text, and version 1.85.0 (130).
