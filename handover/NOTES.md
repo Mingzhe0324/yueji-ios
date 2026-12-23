@@ -104,3 +104,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 20:29 **1.85.0 (130) shipped** to ios-money-parking; its full build runs until about 21:30. No push there before 21:36.
 - 20:34 Tool page headlines (4ef5616) looked at in light, dark and accessibility size: good. Lane a: units plus a recording of the entry form with the keyboard (`testEntry` in motion.swift).
 - 20:57 Entry form recorded: keyboard opens by itself, tiles stay above it, Save sits on it, suggestions work. The shake was outside the cut; recorded again in lane a. Fixed: no "Use Other for su next time" while a name is half typed. Lane b: units and walk on the 1.86.0 files; **forms still to run** before shipping it.
+- 21:19 The shake is confirmed in the recording (8694a04); both test entries were saved from the keyboard bar. Lane a now runs `forms` on the 1.86.0 files (plan_forms.sh); result arrives on claude/design-preview-shots in forms.txt about 22:10.
