@@ -94,6 +94,30 @@ final class MotionWalk: XCTestCase {
             }
         }
     }
+    /// Why the walkthrough misses the last row of Insights & plans: its own launch and swipes, one line for each.
+    func testInsightsEnd() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-expense-draft-v1.new", "none", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-screenshotSample", "YES"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(2)
+        let door = app.buttons["overview.insights"].firstMatch.exists ? app.buttons["overview.insights"].firstMatch : app.buttons["overview.whereItWent"].firstMatch
+        find(door); door.tap(); sleep(3)
+        let last = app.buttons["overview.budgetSavings"].firstMatch
+        let chart = app.otherElements["Spending trend"].firstMatch
+        for swipe in 0...6 {
+            print("MOTION-WALK|\(swipe): exists \(last.exists), hittable \(last.exists && last.isHittable), chart \(chart.exists ? chart.frame : .zero)")
+            shot("walkend\(swipe)")
+            app.swipeUp()
+        }
+        // A drag that begins on the chart itself: does the page move?
+        for _ in 0..<8 { app.swipeDown() }
+        find(chart); sleep(1)
+        let before = chart.frame.minY
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.02, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.8)))
+        sleep(1)
+        print("MOTION-CHART|before \(before), after \(chart.exists ? chart.frame.minY : -1)")
+    }
     /// Settling in a real ledger, from the swipe to the empty list.
     func testSettle() {
         continueAfterFailure = true

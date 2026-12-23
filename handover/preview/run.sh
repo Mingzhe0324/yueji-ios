@@ -81,9 +81,9 @@ forms() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJ
 motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp4 > /tmp/rec.log 2>&1 & local rec=$!
   for i in $(seq 1 60); do grep -q "Recording started" /tmp/rec.log && break; sleep 0.2; done
   local t0; t0=$(python3 -c 'import time; print(time.time())')
-  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion.xcresult -only-testing:YueJiUITests/MotionWalk${1:+/$1} > motion.log 2>&1; stamp "motion exit $?"
+  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion$1.xcresult -only-testing:YueJiUITests/MotionWalk${1:+/$1} > motion.log 2>&1; stamp "motion exit $?"
   kill -INT $rec; wait $rec 2>/dev/null
-  grep -h -E "MOTION|error:" motion.log | sort -u | head -80 > "$OUT/motion.txt"
+  grep -h -E "MOTION|error:" motion.log | sort -u | head -80 >> "$OUT/motion.txt"
   xcrun swiftc -O preview/sheet.swift -o /tmp/sheet >/dev/null 2>&1
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
@@ -92,7 +92,7 @@ motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
     echo -n "$name: " >> "$OUT/status.txt"; /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" >> "$OUT/status.txt" 2>&1
   done
-  mkdir -p mo; xcrun xcresulttool export attachments --path Motion.xcresult --output-path mo >/dev/null 2>&1
+  rm -rf mo; mkdir -p mo; xcrun xcresulttool export attachments --path Motion$1.xcresult --output-path mo >/dev/null 2>&1
   python3 - "$OUT" <<'PY'
 import json,os,re,subprocess,sys
 out=sys.argv[1]; m='mo/manifest.json'
