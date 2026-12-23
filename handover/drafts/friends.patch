@@ -235,6 +235,271 @@ index ad81818..2a35610 100644
              }.yuejiListSurface().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                  .disabled(saving).interactiveDismissDisabled(saving)
                  .onAppear { if !initialized { initialized = true; amount = Currency.input(abs(balance), "MYR") } }
+diff --git a/YueJi/InsightViews.swift b/YueJi/InsightViews.swift
+index 8690473..e0aabf1 100644
+--- a/YueJi/InsightViews.swift
++++ b/YueJi/InsightViews.swift
+@@ -58,6 +58,16 @@ private final class HeatCalendar: @unchecked Sendable {
+     }
+ }
+ 
++/// The months worth drawing day by day: from the first with spending to the last that has begun. Someone who started in
++/// November sees November, not ten empty months above it.
++enum HeatMonthRange {
++    static func months(spentDays: [Int], through last: Int) -> ClosedRange<Int> {
++        let used: [Int] = spentDays.indices.filter { spentDays[$0] > 0 }.map { $0 + 1 }
++        let end: Int = min(12, max(1, last, used.last ?? 1))
++        return min(used.first ?? 1, end)...end
++    }
++}
++
+ // MARK: - Year in review
+ 
+ /// The year's spending at a glance: the total against the year before, a calendar heatmap
+@@ -266,9 +276,11 @@ struct YearReviewView: View {
+         let calendar = self.calendar
+         let today = Date()
+         let spentDays: [Int] = Self.spendingDays(snapshot, calendar: calendar)
++        let now: Int = year == currentYear ? calendar.component(.month, from: today) : 12
++        let months: [Int] = Array(HeatMonthRange.months(spentDays: spentDays, through: now))
+         return Section {
+             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
+-                ForEach(Array(1...12), id: \.self) { item in
++                ForEach(months, id: \.self) { item in
+                     let layout = HeatMonthLayout(year: year, month: item, calendar: calendar)
+                     Button { chooseMonth(item) } label: {
+                         VStack(alignment: .leading, spacing: 5) {
+diff --git a/YueJi/LedgerViews.swift b/YueJi/LedgerViews.swift
+index a6563b3..2f57a44 100644
+--- a/YueJi/LedgerViews.swift
++++ b/YueJi/LedgerViews.swift
+@@ -305,6 +305,85 @@ private struct LedgerDayHeader: View {
+     }
+ }
+ 
++/// What the strip of days needs from a month: what each day cost, and which day a tap means.
++enum LedgerDayStripPlan {
++    /// The month's spending, one figure a day from the 1st.
++    static func amounts(_ days: [LedgerDayGroup], month: Date, calendar: Calendar = .app) -> [Int] {
++        let length: Int = calendar.range(of: .day, in: .month, for: month)?.count ?? 31
++        var result = [Int](repeating: 0, count: length)
++        for day in days where calendar.isDate(day.date, equalTo: month, toGranularity: .month) {
++            let index: Int = calendar.component(.day, from: day.date) - 1
++            if result.indices.contains(index) { result[index] += max(0, day.spending) }
++        }
++        return result
++    }
++    /// The day with records nearest to the one under the finger: a bar is narrower than a fingertip. Two equally near:
++    /// the later one, which is higher in the list.
++    static func nearest(_ day: Int, among days: [Int]) -> Int? {
++        days.min { (a: Int, b: Int) -> Bool in
++            abs(a - day) == abs(b - day) ? a > b : abs(a - day) < abs(b - day)
++        }
++    }
++}
++
++/// The month as a row of thin bars, one a day. It shows where the expensive days are, and a tap goes to that day.
++private struct LedgerDayStrip: View {
++    let days: [LedgerDayGroup]
++    let month: Date
++    let today: Date
++    let open: (LedgerDayGroup) -> Void
++    @Environment(\.yuejiReduceMotion) private var reduceMotion
++    @Environment(\.dynamicTypeSize) private var typeSize
++    private let height: CGFloat = 30
++    var body: some View {
++        let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
++        let largest: Int = max(1, amounts.max() ?? 1)
++        let current: Int = Calendar.app.isDate(month, equalTo: today, toGranularity: .month) ? Calendar.app.component(.day, from: today) : 0
++        let marks: [Int] = typeSize.isAccessibilitySize ? [1, 15] : [1, 8, 15, 22, 29]
++        VStack(spacing: 4) {
++            HStack(alignment: .bottom, spacing: 3) {
++                ForEach(amounts.indices, id: \.self) { index in
++                    let cents: Int = amounts[index]
++                    Capsule()
++                        .fill(cents == 0 ? Color.secondary.opacity(0.22) : IslandTheme.accent.opacity(index + 1 == current ? 1 : 0.5))
++                        .frame(height: cents == 0 ? 3 : max(5, height * CGFloat(cents) / CGFloat(largest)))
++                        .frame(maxWidth: .infinity)
++                }
++            }
++            .frame(height: height, alignment: .bottom)
++            .animation(reduceMotion ? nil : YueJiMotion.meter, value: amounts)
++            HStack(spacing: 3) {
++                ForEach(amounts.indices, id: \.self) { index in
++                    // Only a few days are named; each name is centred under its own bar.
++                    Color.clear.frame(maxWidth: .infinity).frame(height: 1)
++                        .overlay(alignment: .top) {
++                            if marks.contains(index + 1) { Text(String(index + 1)).fixedSize() }
++                        }
++                }
++            }
++            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
++            .frame(height: 14, alignment: .top)
++        }
++        .overlay {
++            GeometryReader { proxy in
++                Color.clear.contentShape(Rectangle())
++                    .onTapGesture { location in tap(at: location.x, width: proxy.size.width, count: amounts.count) }
++            }
++        }
++        .accessibilityElement(children: .ignore)
++        .accessibilityLabel(tr("每天的消费", "Spending by day", "Belanja mengikut hari"))
++        .accessibilityIdentifier("ledger.days")
++    }
++    private func tap(at x: CGFloat, width: CGFloat, count: Int) {
++        guard width > 0, count > 0 else { return }
++        let day: Int = min(count, max(1, Int(x / width * CGFloat(count)) + 1))
++        let numbers: [Int] = days.map { Calendar.app.component(.day, from: $0.date) }
++        guard let wanted = LedgerDayStripPlan.nearest(day, among: numbers), let index = numbers.firstIndex(of: wanted) else { return }
++        FeedbackHaptics.selection()
++        open(days[index])
++    }
++}
++
+ /// "Today · 23 Dec", "Yesterday · 22 Dec", then "Monday 21 Dec". The month above the list gives the year.
+ func ledgerDayTitle(_ date: Date, today: Date) -> String {
+     let calendar = Calendar.app
+@@ -440,6 +519,17 @@ struct ExpensesView: View {
+                         .modifier(MonthSummaryMotion(month: loadedQuery?.month))
+                         .listRowSeparator(.hidden)
+                         .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
++                    if days.count > 2 && search.isEmpty {
++                        LedgerDayStrip(days: days, month: days.first?.date ?? month, today: today) { day in
++                            guard let first = day.entries.first else { return }
++                            // Just under the day's heading, which stays pinned at the top.
++                            withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
++                                listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.07))
++                            }
++                        }
++                        .listRowSeparator(.hidden)
++                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
++                    }
+                     LedgerActiveFilters(filter: $filter, provider: $providerFilter)
+                         .listRowSeparator(.hidden)
+                     LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
+diff --git a/YueJi/MoneyHealth.swift b/YueJi/MoneyHealth.swift
+index ff045b9..60ce5c3 100644
+--- a/YueJi/MoneyHealth.swift
++++ b/YueJi/MoneyHealth.swift
+@@ -416,6 +416,8 @@ struct MoneyHealthView: View {
+         let _ = uiLocale.identifier
+         let health = model.ledger.moneyHealth()
+         List {
++            let scored: [MoneyHealth.Part] = health.parts.filter { $0.score != nil }.sorted { ($0.score ?? 0) < ($1.score ?? 0) }
++            let waiting: [MoneyHealth.Part] = health.parts.filter { $0.score == nil }
+             Section {
+                 HStack(spacing: 18) {
+                     MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
+@@ -428,23 +430,17 @@ struct MoneyHealthView: View {
+                         }
+                     }
+                 }
+-                .padding(.vertical, 6)
++                .pageRow(top: 12, bottom: 12)
+             }
+-            ForEach(health.parts) { part in
+-                Section {
+-                    VStack(alignment: .leading, spacing: 8) {
+-                        HStack {
+-                            Label(part.kind.title, systemImage: part.kind.symbol).labelStyle(.tight).font(.headline)
+-                            Spacer()
+-                            Text(part.score.map { String($0) } ?? "—").font(.headline.monospacedDigit()).foregroundStyle(moneyHealthColor(part.score))
+-                        }
+-                        if let score = part.score {
+-                            ProgressView(value: Double(score), total: 100).tint(moneyHealthColor(score))
+-                        }
+-                        Text(part.summary).font(.subheadline)
+-                        Text(part.tip).font(.footnote).foregroundStyle(.secondary)
+-                    }
+-                    .padding(.vertical, 4)
++            // The weakest first: that is where a change helps most.
++            if !scored.isEmpty {
++                Section(tr("分数怎么来的", "What makes the score", "Asas skor")) {
++                    ForEach(scored) { part in MoneyHealthPartRow(part: part) }
++                }
++            }
++            if !waiting.isEmpty {
++                Section(tr("还没有评分", "Not scored yet", "Belum dinilai")) {
++                    ForEach(waiting) { part in MoneyHealthPartRow(part: part) }
+                 }
+             }
+             Section {
+@@ -463,6 +459,21 @@ struct MoneyHealthView: View {
+     }
+ }
+ 
++/// One part of the score: how it is doing, then what would help.
++private struct MoneyHealthPartRow: View {
++    let part: MoneyHealth.Part
++    var body: some View {
++        RecordRow(symbol: part.kind.symbol, color: part.score == nil ? IslandPalette.pebble : moneyHealthColor(part.score), title: part.kind.title) {
++            if let score = part.score { Text(String(score)).foregroundStyle(moneyHealthColor(score)) }
++        } details: {
++            if let score = part.score { ThinMeter(value: Double(score) / 100, tint: moneyHealthColor(score)).padding(.vertical, 2) }
++            Text(part.summary).font(.subheadline).fixedSize(horizontal: false, vertical: true)
++            Text(part.tip).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
++        }
++        .accessibilityElement(children: .combine)
++    }
++}
++
+ /// What the score is based on, under the ring.
+ func healthBasis(_ health: MoneyHealth) -> String {
+     if health.early { return tr("初步估算：根据本月到目前为止", "Early estimate from this month so far", "Anggaran awal daripada bulan ini setakat ini") }
+diff --git a/YueJi/MoneyReview.swift b/YueJi/MoneyReview.swift
+index 9bc7900..0bd8488 100644
+--- a/YueJi/MoneyReview.swift
++++ b/YueJi/MoneyReview.swift
+@@ -549,14 +549,14 @@ struct MonthlyReviewView: View {
+                 }
+                 Section(tr("分类", "Categories", "Kategori")) {
+                     ForEach(review.categories) { part in
+-                        HStack {
+-                            Text(part.name)
+-                            Spacer()
+-                            VStack(alignment: .trailing, spacing: 2) {
+-                                Text(money(part.cents)).monospacedDigit()
+-                                Text(change(part)).font(.caption).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
+-                            }
++                        let tint: Color = model.ledger.categoryTint(part.id)
++                        RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: part.name) {
++                            Text(money(part.cents))
++                        } details: {
++                            ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
++                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
+                         }
++                        .accessibilityElement(children: .combine)
+                     }
+                 }
+                 if !review.merchants.isEmpty {
+@@ -564,8 +564,9 @@ struct MonthlyReviewView: View {
+                         ForEach(review.merchants) { part in
+                             HStack {
+                                 Text(part.name).lineLimit(1)
+-                                Spacer()
+-                                Text("\(money(part.cents)) · \(part.count)×").monospacedDigit().foregroundStyle(.secondary)
++                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
++                                Spacer(minLength: 12)
++                                Text(money(part.cents)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                             }
+                         }
+                     }
+@@ -574,9 +575,12 @@ struct MonthlyReviewView: View {
+                     ForEach(review.largest) { entry in
+                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
+                             HStack {
+-                                Text(entry.displayName).lineLimit(1)
+-                                Spacer()
+-                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary)
++                                VStack(alignment: .leading, spacing: 2) {
++                                    Text(entry.displayName).lineLimit(1)
++                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(.secondary)
++                                }
++                                Spacer(minLength: 12)
++                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                             }
+                         }
+                     }
 diff --git a/YueJi/MoneyTools.swift b/YueJi/MoneyTools.swift
 index 048c54a..5a0557b 100644
 --- a/YueJi/MoneyTools.swift
@@ -259,6 +524,232 @@ index 048c54a..5a0557b 100644
      /// Whole days since a date, at least 0.
      static func daysSince(_ date: Date, now: Date = Date(), calendar: Calendar = .app) -> Int {
          max(0, calendar.dateComponents([.day], from: calendar.startOfDay(for: date), to: calendar.startOfDay(for: now)).day ?? 0)
+diff --git a/YueJi/RecurringViews.swift b/YueJi/RecurringViews.swift
+index 583a29d..94da758 100644
+--- a/YueJi/RecurringViews.swift
++++ b/YueJi/RecurringViews.swift
+@@ -122,6 +122,13 @@ struct RecurringView: View {
+     @State private var paused = false
+     /// The suggestion just hidden, offered back for a few seconds.
+     @State private var hidden: SubscriptionCandidate?
++    /// What this month still brings; nil until it is known, so no wrong figure shows first.
++    @State private var ahead: [PlannedCharge]?
++    /// The next payment by name and day, which is what the plan is opened for.
++    private var planLine: String {
++        guard let next = ahead?.min(by: { $0.date < $1.date }) else { return tr("房租、账单与订阅", "Rent, bills and subscriptions", "Sewa, bil dan langganan") }
++        return tr("接下来：", "Next: ", "Seterusnya: ") + next.name + " · " + recordDay(next.date)
++    }
+     private var rules: [RecurringExpense] {
+         model.ledger.recurring.filter { $0.isTracking != paused }
+             .sorted { ($0.upcomingDate() ?? $0.nextDate) < ($1.upcomingDate() ?? $1.nextDate) }
+@@ -133,15 +140,26 @@ struct RecurringView: View {
+         let hiddenCount = model.ledger.dismissedSubscriptions.count
+         NavigationStack {
+             List {
++                if let ahead, activeCount > 0 {
++                    Section {
++                        PageHeadline(title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"), cents: ahead.compactMap(\.myr).reduce(0, +)) {
++                            if ahead.contains(where: { $0.myr == nil }) {
++                                Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah."))
++                                    .font(.footnote).foregroundStyle(.orange)
++                            }
++                        }
++                        .accessibilityElement(children: .combine)
++                        .pageRow(top: 12, bottom: 12)
++                    }.listSectionSpacing(8)
++                }
+                 Section {
+                     NavigationLink { UpcomingView(initialMonth: Date()) } label: {
+-                        SimpleSettingsRow(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), subtitle: tr("房租、账单与订阅", "Rent, bills and subscriptions", "Sewa, bil dan langganan"), symbol: "calendar", color: IslandPalette.coral)
++                        SimpleSettingsRow(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), subtitle: planLine, symbol: "calendar", color: IslandPalette.coral)
+                     }
+                 } footer: { Text(tr("这里只记账，不会替你付款。", "Records expenses; never makes payments.", "Merekod belanja; tidak membuat bayaran.")) }
+-                // Possible subscriptions: only when there's something to show.
+-                Section {
+-                    Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
+-                    ForEach(model.ledger.subscriptionChangeAlerts().filter { $0.previous != nil }) { alert in
++                let rises: [SubscriptionChangeAlert] = model.ledger.subscriptionChangeAlerts().filter { $0.previous != nil }
++                if !rises.isEmpty { Section {
++                    ForEach(rises) { alert in
+                         VStack(alignment: .leading, spacing: 6) {
+                             Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(.orange)
+                             Text(alert.detail).font(.subheadline)
+@@ -150,9 +168,8 @@ struct RecurringView: View {
+                             }
+                         }
+                     }
+-                } footer: {
+-                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
+-                }
++                } }
++                // Possible subscriptions: only when there's something to show.
+                 if !suggestions.isEmpty || hidden != nil {
+                     Section {
+                         if let hidden {
+@@ -177,8 +194,8 @@ struct RecurringView: View {
+                     Picker(tr("显示", "Show", "Papar"), selection: $paused) {
+                         Text(tr("进行中", "Active", "Aktif")).tag(false)
+                         Text(tr("暂停或取消", "Paused or cancelled", "Dijeda atau dibatalkan")).tag(true)
+-                    }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+-                }
++                    }.pickerStyle(.segmented).pageRow(top: 4, bottom: 8)
++                }.listSectionSpacing(8)
+                 if rules.isEmpty {
+                     IslandEmptyState(title: paused ? tr("没有暂停或取消的项目", "Nothing paused or cancelled", "Tiada yang dijeda atau dibatalkan") : tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
+                         message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
+@@ -186,11 +203,18 @@ struct RecurringView: View {
+                         Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
+                     }.listRowBackground(Color.clear)
+                 }
+-                ForEach(rules) { rule in
++                if !rules.isEmpty {
+                     Section {
+-                        RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
++                        ForEach(rules) { rule in
++                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
++                        }
+                     }
+                 }
++                Section {
++                    Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
++                } footer: {
++                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
++                }
+                 if hiddenCount > 0 {
+                     Section {
+                         NavigationLink(tr("已隐藏的建议（\(hiddenCount)）", LocalizedPhrase("Hidden suggestions (\(hiddenCount))"), "Cadangan tersembunyi (\(hiddenCount))")) { HiddenSubscriptionsView() }
+@@ -208,6 +232,9 @@ struct RecurringView: View {
+                             .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
+                     }
+                 }
++                .task(id: model.ledgerRevision) {
++                    if let fresh = try? await model.preparedUpcoming(month: Date()), !Task.isCancelled { ahead = fresh }
++                }
+                 .task(id: hidden?.id) {
+                     guard hidden != nil else { return }
+                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
+diff --git a/YueJi/ReimbursementViews.swift b/YueJi/ReimbursementViews.swift
+index 9d6a8ff..70a03c6 100644
+--- a/YueJi/ReimbursementViews.swift
++++ b/YueJi/ReimbursementViews.swift
+@@ -180,24 +180,25 @@ struct ReimbursementsView: View {
+     var body: some View {
+         let _ = locale.identifier
+         List {
+-            Section {
+-                LabeledContent(tr("待到账垫付款", "Outstanding advances", "Pendahuluan belum diterima")) {
+-                    AnimatedMoney(cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) })
+-                        .font(.title2.weight(.semibold)).monospacedDigit()
+-                }
+-                // Nothing claimed yet: no zero and no empty bar.
++            // Nothing claimed yet: no zero, no empty bar and nothing to filter.
++            if !entries.isEmpty { Section {
+                 let claimed: Int = entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }
+-                if claimed > 0 {
+-                    let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
+-                    LabeledContent(tr("已到账", "Received", "Diterima"), value: money(received))
+-                    ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint)
++                let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
++                PageHeadline(title: tr("待到账垫付款", "Outstanding advances", "Pendahuluan belum diterima"),
++                             cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }) {
++                    if claimed > 0 {
++                        ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
++                        Text(tr("已到账 ", "Received ", "Diterima ") + money(received) + " / " + money(claimed))
++                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
++                    }
+                 }
++                .pageRow(top: 12, bottom: 12)
+                 Picker(tr("报销状态", "Reimbursement status", "Status tuntutan"), selection: $filter) {
+                     Text(tr("待到账", "Pending", "Belum diterima")).tag("pending")
+                     Text(tr("已收齐", "Received", "Diterima")).tag("received")
+                     Text(tr("全部", "All", "Semua")).tag("all")
+-                }.pickerStyle(.segmented)
+-            }
++                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
++            }.listSectionSpacing(8) }
+             if !loaded {
+                 ProgressView().frame(maxWidth: .infinity, minHeight: 80)
+                     .accessibilityLabel(tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"))
+@@ -217,20 +218,17 @@ struct ReimbursementsView: View {
+             ForEach(displayed) { entry in
+                 NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
+                     if let claim = entry.reimbursement {
+-                        VStack(alignment: .leading, spacing: 6) {
+-                            HStack(alignment: .firstTextBaseline) {
+-                                Text(entry.displayName).fontWeight(.semibold)
+-                                Spacer(minLength: 12)
+-                                Text(money(claim.cents)).monospacedDigit()
+-                            }
+-                            Text(claim.recipient).font(.subheadline).foregroundStyle(.secondary)
+-                            ReimbursementStatusBadge(claim: claim)
+-                            Text(dateLabel(entry.date)).font(.caption).foregroundStyle(.secondary)
+-                            if claim.outstanding > 0 {
++                        RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
++                            Text(money(claim.cents))
++                        } details: {
++                            Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
++                            // Only a claim paid in part has more to say than its amount and its state.
++                            if claim.outstanding > 0 && claim.received > 0 {
+                                 Text(tr("待到账：", "Outstanding: ", "Belum diterima: ") + money(claim.outstanding))
+-                                    .font(.caption).foregroundStyle(.secondary)
++                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                             }
+-                        }.padding(.vertical, 6)
++                            ReimbursementStatusBadge(claim: claim)
++                        }
+                     }
+                 }
+             }
+diff --git a/YueJi/SavingsViews.swift b/YueJi/SavingsViews.swift
+index 6532a08..62c6daf 100644
+--- a/YueJi/SavingsViews.swift
++++ b/YueJi/SavingsViews.swift
+@@ -30,6 +30,12 @@ struct SavingsGoalsView: View {
+                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
+                 }.listRowBackground(Color.clear)
+             }
++            if model.ledger.savingsGoals.count > 1 {
++                Section {
++                    PageHeadline(title: tr("一共存了", "Set aside in all", "Jumlah disimpan"), cents: model.ledger.savingsGoals.reduce(0) { $0 + $1.balance })
++                        .pageRow(top: 12, bottom: 12)
++                }.listSectionSpacing(8)
++            }
+             ForEach(model.ledger.savingsGoals) { goal in
+                 NavigationLink { SavingsGoalDetail(id: goal.id) } label: {
+                     let reached = goal.balance >= goal.target
+@@ -41,8 +47,15 @@ struct SavingsGoalsView: View {
+                             Spacer()
+                             if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
+                         }
+-                        Text(money(goal.balance) + " / " + money(goal.target)).font(.subheadline).ledgerAmountMotion(goal.balance)
+-                        ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: reached ? IslandPalette.mint : IslandTheme.accent)
++                        let share: Double = Double(goal.balance) / Double(max(1, goal.target))
++                        HStack(alignment: .firstTextBaseline) {
++                            Text(money(goal.balance)).font(.title3.weight(.semibold)).monospacedDigit().ledgerAmountMotion(goal.balance)
++                            Spacer(minLength: 8)
++                            // Rounded down, so it says 100% only when it is.
++                            Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
++                        }
++                        ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
++                        Text(goalLine(goal)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                     }.padding(.vertical, 8)
+                 }
+             }
+@@ -70,6 +83,14 @@ struct SavingsGoalsView: View {
+             celebrate += 1
+         }
+     }
++    /// What is missing, of how much, and by when.
++    private func goalLine(_ goal: SavingsGoal) -> String {
++        let target: String = tr("目标 ", "Target ", "Sasaran ") + money(goal.target)
++        guard goal.balance < goal.target else { return target }
++        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance), target]
++        if let deadline = goal.deadline { parts.append(dateLabel(deadline)) }
++        return parts.joined(separator: " · ")
++    }
+ }
+ 
+ #if canImport(FoundationModels)
 diff --git a/YueJi/SettlementViews.swift b/YueJi/SettlementViews.swift
 index c1bd782..5c155e8 100644
 --- a/YueJi/SettlementViews.swift
@@ -832,10 +1323,10 @@ index c1bd782..5c155e8 100644
                  if record.active {
                      Section(tr("银行 / TNG 付款", "Bank / TNG payment", "Bayaran bank / TNG")) {
 diff --git a/YueJiTests/DesignTests.swift b/YueJiTests/DesignTests.swift
-index a62c9ea..9bdbbf6 100644
+index a62c9ea..cf0b01b 100644
 --- a/YueJiTests/DesignTests.swift
 +++ b/YueJiTests/DesignTests.swift
-@@ -378,4 +378,26 @@ final class DesignTests: XCTestCase {
+@@ -378,4 +378,52 @@ final class DesignTests: XCTestCase {
          XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
          XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
      }
@@ -860,5 +1351,31 @@ index a62c9ea..9bdbbf6 100644
 +    func testFriendWordsSayWhoOwes() {
 +        XCTAssertNotEqual(FriendWords.owes(100), FriendWords.owes(-100))
 +        XCTAssertNotEqual(FriendWords.owes(0), FriendWords.owes(100))
++    }
++
++    func testYearDrawsOnlyMonthsThatSaySomething() {
++        func days(_ months: Int...) -> [Int] { (1...12).map { months.contains($0) ? 3 : 0 } }
++        XCTAssertEqual(HeatMonthRange.months(spentDays: days(11, 12), through: 12), 11...12)
++        XCTAssertEqual(HeatMonthRange.months(spentDays: days(1, 6), through: 9), 1...9, "Up to the month that has begun, quiet or not")
++        XCTAssertEqual(HeatMonthRange.months(spentDays: days(4), through: 2), 4...4, "An entry dated ahead still shows")
++        XCTAssertEqual(HeatMonthRange.months(spentDays: days(), through: 3), 1...3)
++        XCTAssertEqual(HeatMonthRange.months(spentDays: [], through: 0), 1...1)
++    }
++
++    func testDayStripFollowsTheMonth() throws {
++        let calendar = Calendar.app
++        let month = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 10, hour: 12)))
++        func on(_ day: Int) throws -> Date { try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: day, hour: 12))) }
++        let days = LedgerTimelineItem.grouped(expenses: [
++            Expense(merchant: "A", cents: 500, date: try on(3)), Expense(merchant: "B", cents: 700, date: try on(3)),
++            Expense(merchant: "C", cents: 900, date: try on(28))], transfers: [])
++        let amounts = LedgerDayStripPlan.amounts(days, month: month)
++        XCTAssertEqual(amounts.count, 28)
++        XCTAssertEqual(amounts[2], 1_200)
++        XCTAssertEqual(amounts[27], 900)
++        XCTAssertEqual(amounts.reduce(0, +), 2_100, "The bars add up to the month")
++        XCTAssertEqual(LedgerDayStripPlan.nearest(5, among: [28, 3]), 3)
++        XCTAssertEqual(LedgerDayStripPlan.nearest(4, among: [5, 3]), 5, "Equally near: the later day")
++        XCTAssertNil(LedgerDayStripPlan.nearest(4, among: []))
 +    }
  }

@@ -63,9 +63,26 @@ final class MotionWalk: XCTestCase {
         if tap(app.buttons["tools.warranties"].firstMatch, "openTile", scroll: true) { back("closeTile") }
         if tap(app.buttons["tools.challenges"].firstMatch, "openChallenges", scroll: true) { back("closeChallenges") }
         tap(app.tabBars.buttons["Ledger"].firstMatch, "openLedger")
+        let strip = app.descendants(matching: .any)["ledger.days"].firstMatch
+        if strip.waitForExistence(timeout: 4) {
+            mark("ledgerDay")
+            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.42, dy: 0.4)).tap(); sleep(2)
+            shot("ledger_day")
+        } else { print("MOTIONMISS|ledgerDay") }
         app.swipeUp(velocity: .slow); sleep(1); shot("ledger_scrolled")
         tap(app.tabBars.buttons["Accounts"].firstMatch, "openAccounts")
         tap(app.tabBars.buttons["Friends"].firstMatch, "openFriends")
+        // Settling with Amy, start to finish.
+        if tap(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Amy")).firstMatch, "openFriend"),
+           tap(app.buttons["Settle"].firstMatch, "openSettle") {
+            tap(app.buttons["settle.item"].firstMatch, "settleUntick")
+            tap(app.buttons["settle.item"].firstMatch, "settleTick")
+            if tap(app.buttons["settle.review"].firstMatch, "settleReview", scroll: true) {
+                let account = app.buttons["transaction.bankAccount"].firstMatch
+                if account.exists { account.tap(); sleep(1); app.buttons["Maybank Savings"].firstMatch.tap(); sleep(1); shot("settle_account") }
+                tap(app.buttons["settle.confirm"].firstMatch, "settleConfirm", wait: 3)
+            }
+        }
     }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     func testEntry() {
