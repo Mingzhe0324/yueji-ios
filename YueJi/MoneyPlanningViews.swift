@@ -273,12 +273,14 @@ struct CashForecastView: View {
             } else {
                 Section {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("预计 \(monthEnd.appFormatted(date: .abbreviated, time: .omitted)) 余额", LocalizedPhrase("Expected on \(monthEnd.appFormatted(date: .abbreviated, time: .omitted))"), "Dijangka pada \(monthEnd.appFormatted(date: .abbreviated, time: .omitted))"))
+                        let end: String = dateLabel(monthEnd)
+                        Text(tr("预计 \(end) 余额", LocalizedPhrase("Expected on \(end)"), "Dijangka pada \(end)"))
                             .font(.subheadline).foregroundStyle(.secondary)
                         Text(money(forecast.end)).font(.largeTitle.bold()).monospacedDigit()
                             .foregroundStyle(forecast.end < 0 ? Color.red : Color.primary)
                         if let lowest = forecast.lowest, lowest.balance < 0 {
-                            Label(tr("约 \(lowest.date.appFormatted(date: .abbreviated, time: .omitted)) 可能透支", LocalizedPhrase("May run short around \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"), "Mungkin tidak cukup sekitar \(lowest.date.appFormatted(date: .abbreviated, time: .omitted))"),
+                            let day: String = dateLabel(lowest.date)
+                            Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
                                   systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
                                 .font(.subheadline).foregroundStyle(.orange)
                         }
@@ -296,7 +298,7 @@ struct CashForecastView: View {
                 if !forecast.bills.isEmpty {
                     Section(tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
                         ForEach(forecast.bills) { bill in
-                            let title: String = bill.date.appFormatted(.dateTime.day().month()) + " · " + bill.name
+                            let title: String = dateLabel(bill.date) + " · " + bill.name
                             if let myr = bill.myr {
                                 PlanningAmountRow(title: title, cents: myr)
                             } else {
@@ -309,7 +311,7 @@ struct CashForecastView: View {
                 if !forecast.income.isEmpty {
                     Section(tr("预计收入", "Expected income", "Pendapatan dijangka")) {
                         ForEach(forecast.income) { income in
-                            PlanningAmountRow(title: income.date.appFormatted(.dateTime.day().month()) + " · " + income.source, cents: income.cents, tint: .green)
+                            PlanningAmountRow(title: dateLabel(income.date) + " · " + income.source, cents: income.cents, tint: .green)
                         }
                     }
                 }
@@ -343,9 +345,9 @@ private struct ForecastChart: View {
         let belowZero: Bool = (forecast.lowest?.balance ?? 0) < 0
         VStack(alignment: .leading, spacing: 8) {
             if let day = selected {
-                ChartReadout(title: day.date.appFormatted(date: .abbreviated, time: .omitted), value: money(day.balance))
+                ChartReadout(title: dateLabel(day.date), value: money(day.balance))
             } else if let lowest = forecast.lowest {
-                ChartReadout(title: tr("最低 · ", "Lowest · ", "Terendah · ") + lowest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(lowest.balance))
+                ChartReadout(title: tr("最低 · ", "Lowest · ", "Terendah · ") + dateLabel(lowest.date), value: money(lowest.balance))
             }
             Chart {
                 ForEach(forecast.timeline) { day in
@@ -490,7 +492,8 @@ struct TaxReliefView: View {
                         HStack(spacing: 12) {
                             Label(tr("全部添加", "Add all", "Tambah semua"), systemImage: "checkmark.circle.fill").font(.body.weight(.semibold))
                             Spacer(minLength: 8)
-                            Text(money(suggestions.reduce(0) { $0 + $1.cents })).monospacedDigit().foregroundStyle(.secondary)
+                            // `Color.secondary`: `.secondary` in a list button is a pale blue.
+                            Text(money(suggestions.reduce(0) { $0 + $1.cents })).monospacedDigit().foregroundStyle(Color.secondary)
                         }
                     }
                     ForEach(groups) { group in
@@ -1026,7 +1029,7 @@ private struct TaxReliefSuggestionRow: View {
                 if !suggestion.items.isEmpty {
                     Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
-                Text(suggestion.expense.date.appFormatted(date: .abbreviated, time: .omitted) + " · " + reason)
+                Text(dateLabel(suggestion.expense.date) + " · " + reason)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -1498,7 +1501,7 @@ private struct WarrantySuggestionRow: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(suggestion.item).foregroundStyle(.primary).lineLimit(1)
-                Text([suggestion.expense.displayName, suggestion.expense.date.appFormatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
+                Text([suggestion.expense.displayName, dateLabel(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer()
@@ -1512,17 +1515,15 @@ private struct WarrantyRow: View {
     var body: some View {
         let days = record.daysLeft()
         let tint: Color = days < 0 ? .secondary : days <= 30 ? .orange : IslandPalette.mint
+        let end: String = dateLabel(record.expiresAt)
         HStack(spacing: 12) {
-            IslandIconTile(symbol: days < 0 ? "shield.slash.fill" : "checkmark.shield.fill", color: tint, size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(record.item).foregroundStyle(.primary).lineLimit(1)
-                Text([record.merchant, record.expiresAt.appFormatted(date: .abbreviated, time: .omitted)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+            RecordRow(symbol: days < 0 ? "shield.slash.fill" : "checkmark.shield.fill", color: days < 0 ? IslandPalette.pebble : tint, title: record.item) {
+                Text(days < 0 ? tr("已过期", "Ended", "Tamat") : days == 0 ? tr("今天到期", "Ends today", "Tamat hari ini") : tr("剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi"))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(days >= 0 && days <= 30 ? Color.orange : Color.secondary)
+            } details: {
+                if !record.merchant.isEmpty { Text(record.merchant).font(.footnote).foregroundStyle(.secondary) }
+                Text(tr("\(end)到期", LocalizedPhrase("Until \(end)"), "Hingga \(end)")).font(.footnote).foregroundStyle(.secondary)
             }
-            Spacer()
-            Text(days < 0 ? tr("已过期", "Ended", "Tamat") : days == 0 ? tr("今天到期", "Ends today", "Tamat hari ini") : tr("剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi"))
-                .font(.subheadline.monospacedDigit()).foregroundStyle(tint)
             RowChevron()
         }
     }

@@ -185,9 +185,13 @@ struct ReimbursementsView: View {
                     AnimatedMoney(cents: entries.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) })
                         .font(.title2.weight(.semibold)).monospacedDigit()
                 }
-                LabeledContent(tr("已到账", "Received", "Diterima"), value: money(entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }))
-                SpendingMeter(value: entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) },
-                              total: entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }, color: IslandTheme.accent)
+                // Nothing claimed yet: no zero and no empty bar.
+                let claimed: Int = entries.reduce(0) { $0 + ($1.reimbursement?.cents ?? 0) }
+                if claimed > 0 {
+                    let received: Int = entries.reduce(0) { $0 + ($1.reimbursement?.received ?? 0) }
+                    LabeledContent(tr("已到账", "Received", "Diterima"), value: money(received))
+                    ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint)
+                }
                 Picker(tr("报销状态", "Reimbursement status", "Status tuntutan"), selection: $filter) {
                     Text(tr("待到账", "Pending", "Belum diterima")).tag("pending")
                     Text(tr("已收齐", "Received", "Diterima")).tag("received")

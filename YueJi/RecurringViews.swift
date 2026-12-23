@@ -48,7 +48,7 @@ struct RatesView: View {
             } footer: {
                 Text(tr("联网仅查询币种，不发送账目。Frankfurter 提供每日参考汇率，并非银行实时成交价。可手动填写实际汇率，断网可用已保存汇率。", "Only currency codes are sent online, never your ledger. Frankfurter provides daily reference rates, not live bank rates. You can enter actual rates manually and use saved rates offline.", "Hanya kod mata wang dihantar dalam talian, bukan lejar. Frankfurter menyediakan kadar rujukan harian, bukan kadar langsung bank. Isi kadar sebenar secara manual dan guna kadar disimpan di luar talian."))
             }
-            Section(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang")) {
+            Section {
                 ForEach(model.ledger.rates.keys.sorted(), id: \.self) { code in
                     if let q = model.ledger.rates[code] {
                         VStack(alignment: .leading) {
@@ -58,7 +58,10 @@ struct RatesView: View {
                         }
                     }
                 }
-                Text(tr("历史账目保留原汇率，不会重算。固定消费补记时采用当前保存的汇率，请检查较早月份的补记。", "Existing entries keep their rates. Recurring catch-up uses the currently saved rate; review entries for older periods.", "Rekod sedia ada mengekalkan kadarnya. Rekod berulang tertunggak menggunakan kadar simpanan semasa; semak tempoh lama.")).font(.footnote)
+            } header: {
+                Text(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
+            } footer: {
+                Text(tr("历史账目保留原汇率，不会重算。固定消费补记时采用当前保存的汇率，请检查较早月份的补记。", "Existing entries keep their rates. Recurring catch-up uses the currently saved rate; review entries for older periods.", "Rekod sedia ada mengekalkan kadarnya. Rekod berulang tertunggak menggunakan kadar simpanan semasa; semak tempoh lama."))
             }
         }.yuejiListSurface().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
             .task(id: currency) {
@@ -112,6 +115,7 @@ struct RecurringView: View {
     @AppStorage(SubscriptionChangeNotifier.enabledKey) private var subscriptionAlerts = true
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var model: LedgerModel
     @State private var editor: RecurringEditorRoute?
     @State private var deleting: RecurringExpense?
@@ -137,8 +141,6 @@ struct RecurringView: View {
                 // Possible subscriptions: only when there's something to show.
                 Section {
                     Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
-                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
-                        .font(.caption).foregroundStyle(.secondary)
                     ForEach(model.ledger.subscriptionChangeAlerts().filter { $0.previous != nil }) { alert in
                         VStack(alignment: .leading, spacing: 6) {
                             Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(.orange)
@@ -148,6 +150,8 @@ struct RecurringView: View {
                             }
                         }
                     }
+                } footer: {
+                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
                 }
                 if !suggestions.isEmpty || hidden != nil {
                     Section {
@@ -195,7 +199,15 @@ struct RecurringView: View {
                 }
             }.yuejiDashboardSurface().navigationTitle(tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(activeCount) 项进行中", LocalizedPhrase("\(activeCount) active"), "\(activeCount) aktif"))
-                .toolbar { Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add").accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
+                    }
+                    ToolbarItem(placement: .primaryAction) {
+                        Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add")
+                            .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
+                    }
+                }
                 .task(id: hidden?.id) {
                     guard hidden != nil else { return }
                     do { try await Task.sleep(for: .seconds(8)) } catch { return }
@@ -776,22 +788,35 @@ struct UpcomingView: View {
     @State private var initialized = false
     @State private var upcoming: [PlannedCharge] = []
     @State private var loadedQuery: LedgerTimelineQuery?
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
         List {
-            Section { MonthPicker(month: $month).pageRow() }.listSectionSpacing(8)
             Section {
-            LabeledContent(tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"), value: money(upcoming.compactMap(\.myr).reduce(0, +)))
+                MonthPicker(month: $month).pageRow()
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    HeroAmount(cents: upcoming.compactMap(\.myr).reduce(0, +), size: totalSize)
+                        .minimumScaleFactor(0.5).lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .pageRow(top: 8, bottom: 12)
+            }
+            Section {
             if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(.orange) }
             if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }
             ForEach(upcoming) { charge in
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(charge.name).font(.headline)
+                RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
+                    Text(Currency.display(charge.minor, charge.currency))
+                } details: {
                     // A forecast, never a confirmed charge.
-                    Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date) + " · " + Currency.display(charge.minor, charge.currency))
-                    if let n = charge.myr, charge.currency != "MYR" { Text("≈ " + money(n)).font(.caption) }
+                    Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)
+                         + (charge.currency == "MYR" ? "" : charge.myr.map { " · ≈ " + money($0) } ?? ""))
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
+                .accessibilityElement(children: .combine)
             }
             } footer: {
             Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记项目请在固定页检查。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Review overdue entries in Recurring.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Semak rekod tertunggak dalam Berulang."))

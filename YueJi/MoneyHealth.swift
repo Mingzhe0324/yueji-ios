@@ -524,16 +524,19 @@ struct FuelSubsidyView: View {
         let _ = uiLocale.identifier
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
         List {
-            Section { MonthPicker(month: $month, latest: Date()).pageRow() }.listSectionSpacing(8)
             Section {
+                MonthPicker(month: $month, latest: Date()).pageRow()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline).foregroundStyle(.secondary)
+                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()
                         .lineLimit(1).minimumScaleFactor(0.6)
-                    ProgressView(value: min(summary.share, 1)).tint(quotaColor(summary.share))
+                    ThinMeter(value: summary.share, tint: quotaColor(summary.share), height: 8)
                     Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                .pageRow(top: 8, bottom: 12)
             }
             Section(tr("价格", "Prices", "Harga")) {
                 LabeledContent(tr("BUDI95 补贴价", "BUDI95 price", "Harga BUDI95"), value: String(format: "RM %.2f / L", subsidisedPrice))
@@ -602,18 +605,12 @@ private struct FuelFillRow: View {
     let fill: FuelFill
     var body: some View {
         let litres: String = FuelSubsidy.litres(fill.subsidisedLitres + fill.marketLitres)
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(fill.expense.displayName).lineLimit(1)
-                Text(fill.expense.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(money(fill.cents)).monospacedDigit()
-                Text("≈ \(litres)").font(.caption).foregroundStyle(.secondary)
-            }
+        let when: String = [recordDay(fill.expense.date), recordTime(fill.expense.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        RecordRow(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, title: fill.expense.displayName) {
+            Text(money(fill.cents))
+        } details: {
+            Text(when + " · ≈ " + litres).font(.footnote).foregroundStyle(.secondary)
         }
+        .accessibilityElement(children: .combine)
     }
 }

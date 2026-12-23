@@ -82,12 +82,11 @@ struct FriendsView: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .pageRow(top: 12, bottom: 12)
-                }
-                Section {
+                    // Right above the list it filters; the section's round corners need the room below.
                     Picker(tr("显示", "Show", "Papar"), selection: $settled) {
                         Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
                         Text(tr("已结清", "Settled", "Selesai")).tag(true)
-                    }.pickerStyle(.segmented).listRowBackground(Color.clear).listRowInsets(EdgeInsets())
+                    }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
                 }
                 Section {
                     if visible.isEmpty {
@@ -119,8 +118,6 @@ struct FriendsView: View {
                                 }
                             }
                     }
-                } header: {
-                    DashboardSectionHeader(title: settled ? tr("已结清", "Settled", "Selesai") : tr("朋友", "Friends", "Rakan"))
                 } footer: {
                     if !settled && balances.contains(where: { $0.owed > $0.payable }) {
                         Text(tr("向左滑动朋友可以发送还款提醒。", "Swipe left on a friend to send a reminder.", "Leret ke kiri pada rakan untuk hantar peringatan."))
@@ -163,7 +160,7 @@ struct FriendsView: View {
                 }
             }.yuejiDashboardSurface()
                 .animation(reduceMotion ? nil : YueJiMotion.rows, value: settled)
-                .navigationTitle(tr("分账与往来", "Shared expenses", "Belanja dikongsi")).navigationBarTitleDisplayMode(.large)
+                .navigationTitle(tr("分账", "Friends", "Rakan")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {

@@ -660,7 +660,7 @@ struct NotificationSettingsView: View {
     var body: some View {
         let _ = uiLocale.identifier
         Form {
-            Section(tr("记账提醒", "Recording reminders", "Peringatan rekod")) {
+            Section {
                 Toggle(tr("每日记账提醒", "Daily spending reminder", "Peringatan belanja harian"), isOn: Binding(get: { daily }, set: { guard !busy else { return }; daily = $0; saveReminders() }))
                 if daily { DatePicker(tr("每天提醒时间", "Daily reminder time", "Masa peringatan harian"), selection: Binding(get: { time }, set: { guard !busy else { return }; time = $0; saveReminders() }), displayedComponents: .hourAndMinute) }
                 Toggle(tr("自动记账后通知我", "Notify me after automatic recording", "Maklum selepas rekod automatik"), isOn: Binding(get: { results }, set: { guard !busy else { return }; results = $0; saveReminders() }))
@@ -671,25 +671,32 @@ struct NotificationSettingsView: View {
                     if noticeMode == "daily" && !daily {
                         DatePicker(tr("摘要时间", "Summary time", "Masa ringkasan"), selection: Binding(get: { time }, set: { time = $0; saveReminders() }), displayedComponents: .hourAndMinute)
                     }
-                    Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")).font(.caption).foregroundStyle(.secondary)
                 }
                 Toggle(tr("通知里隐藏金额和姓名", "Hide amounts and names in notifications", "Sembunyikan amaun dan nama dalam notifikasi"), isOn: $hideDetails)
-                Text(tr("系统通知会用不同声音区分收款与扣款：收款是清亮上扬音，扣款是较低的下落音；待确认或失败使用普通提示音。", "System notifications use a bright rising tone for incoming money and a lower falling tone for outgoing money. Unclear results or failures use the regular tone.", "Notifikasi sistem menggunakan nada menaik untuk wang masuk dan nada menurun untuk wang keluar. Hasil tidak jelas atau kegagalan menggunakan nada biasa.")).font(.footnote)
                 if busy { ProgressView() }
-                Text(tr("提醒开关和时间会自动保存。", "Reminder switches and time save automatically.", "Suis dan masa peringatan disimpan secara automatik."))
-                    .font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text(tr("记账提醒", "Recording reminders", "Peringatan rekod"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
+                    Text(tr("系统通知会用不同声音区分收款与扣款：收款是清亮上扬音，扣款是较低的下落音；待确认或失败使用普通提示音。", "System notifications use a bright rising tone for incoming money and a lower falling tone for outgoing money. Unclear results or failures use the regular tone.", "Notifikasi sistem menggunakan nada menaik untuk wang masuk dan nada menurun untuk wang keluar. Hasil tidak jelas atau kegagalan menggunakan nada biasa."))
+                    Text(tr("提醒开关和时间会自动保存。", "Reminder switches and time save automatically.", "Suis dan masa peringatan disimpan secara automatik."))
+                }
             }.disabled(busy)
-            Section(tr("预算提醒", "Budget reminder", "Peringatan bajet")) {
+            Section {
                 Toggle(tr("达到月度预算时提醒", "Alert when monthly budget is reached", "Maklum apabila bajet bulanan dicapai"), isOn: $budgetAlerts)
                 if budgetAlerts {
                     Stepper(value: $budgetPercent, in: 1...200) {
                         LabeledContent(tr("提醒比例", "Alert at", "Ingatkan pada"), value: "\(budgetPercent)%")
                     }
-                    Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800."))
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
-                Text(tr("预算提醒自动保存。按本月个人消费计算，每月最多提醒一次。", "Budget preferences save automatically. Based on your personal spending, with at most one alert a month.", "Pilihan bajet disimpan automatik. Berdasarkan belanja peribadi, paling banyak sekali sebulan."))
-                    .font(.footnote).foregroundStyle(.secondary)
+            } header: {
+                Text(tr("预算提醒", "Budget reminder", "Peringatan bajet"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
+                    Text(tr("预算提醒自动保存。按本月个人消费计算，每月最多提醒一次。", "Budget preferences save automatically. Based on your personal spending, with at most one alert a month.", "Pilihan bajet disimpan automatik. Berdasarkan belanja peribadi, paling banyak sekali sebulan."))
+                }
             }
             Section {
                 Toggle(tr("消费异常时提醒", "Alert me to unusual spending", "Maklum belanja luar biasa"), isOn: $unusualAlerts)
@@ -874,14 +881,17 @@ struct CategoriesView: View {
             Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
                 ForEach(categories, id: \.self) { CategoryBadge(name: $0) }
             }
-            Section(tr("自定义分类", "Custom categories", "Kategori sendiri")) {
+            Section {
                 ForEach(model.ledger.customCategories) { item in
                     Button { editing = item } label: { CategoryBadge(name: item.name) }
                         .swipeActions { Button(role: .destructive) { model.change { [item] in try $0.deleteCategory(item.id) } } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") } }
                 }
                 Button(tr("新增分类", "Add category", "Tambah kategori")) { editing = CustomCategory(name: "") }
+            } header: {
+                Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
+            } footer: {
+                Text(tr("改名会同步已有账目、固定消费和商户规则；正在使用的分类不能直接删除。自定义名称保留你输入的语言。", "Renaming updates entries, recurring bills and merchant rules. Categories in use cannot be deleted. Custom names retain the language you enter.", "Penamaan semula mengemas kini rekod, bil berulang dan peraturan peniaga. Kategori yang digunakan tidak boleh dipadam. Nama sendiri kekal dalam bahasa yang diisi."))
             }
-            Text(tr("改名会同步已有账目、固定消费和商户规则；正在使用的分类不能直接删除。自定义名称保留你输入的语言。", "Renaming updates entries, recurring bills and merchant rules. Categories in use cannot be deleted. Custom names retain the language you enter.", "Penamaan semula mengemas kini rekod, bil berulang dan peraturan peniaga. Kategori yang digunakan tidak boleh dipadam. Nama sendiri kekal dalam bahasa yang diisi.")).font(.footnote)
         }.yuejiListSurface().navigationTitle(tr("管理分类", "Manage categories", "Urus kategori")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { CategoryEditor(initial: $0).ledgerFeedback(modal: true) }
     }
@@ -942,11 +952,10 @@ struct SpendingComparisonView: View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
         List {
-            Section { MonthPicker(month: $month).pageRow() }.listSectionSpacing(8)
             Section {
-                ComparisonRow(name: tr("总计", "Total", "Jumlah"), current: currentSummary.personal, previous: priorSummary.personal)
-            } header: {
-                Text(tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"))
+                MonthPicker(month: $month).pageRow()
+                ComparisonRow(name: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), current: currentSummary.personal, previous: priorSummary.personal)
+                    .pageRow(top: 8, bottom: 12)
             } footer: {
                 Text(tr("按两个完整自然月内已记录的账目比较；本月未结束时也不会按天折算。退款扣回原消费月份，对方还款不算收入。", "Compares recorded entries in the two calendar months, without prorating an unfinished month. Refunds reduce the original month; repayments are not income.", "Membandingkan rekod dua bulan kalendar tanpa prorata bulan belum tamat. Pulangan mengurangkan bulan asal; bayaran balik hutang bukan pendapatan."))
             }
@@ -989,9 +998,9 @@ private struct ComparisonRow: View {
         VStack(alignment: .leading, spacing: 8) {
             Text(name).font(.headline)
             HStack { Text(tr("所选月", "Selected", "Dipilih")); Spacer(); AnimatedMoney(cents: current) }
-            SpendingMeter(value: current, total: max(1, max(current, previous)), color: IslandPalette.lagoon)
+            ThinMeter(value: Double(current) / Double(max(1, current, previous)), tint: IslandPalette.lagoon)
             HStack { Text(tr("上个月", "Previous", "Bulan lalu")); Spacer(); Text(money(previous)) }.foregroundStyle(.secondary)
-            SpendingMeter(value: previous, total: max(1, max(current, previous)), color: IslandPalette.pebble)
+            ThinMeter(value: Double(previous) / Double(max(1, current, previous)), tint: IslandPalette.pebble)
             // Spending less than last month is good news; more is a gentle caution.
             Text(change).font(.caption.weight(.semibold))
                 .foregroundStyle(current < previous ? IslandPalette.mint : (current > previous ? IslandPalette.pumpkin : Color.secondary))

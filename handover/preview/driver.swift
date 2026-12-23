@@ -102,6 +102,21 @@ struct PreviewScreens: View {
         case "settings": SettingsView(onClose: {})
         case "opening": OpeningAnimationView(sound: false, ready: true) {}
         case "moons": PreviewMoons()
+        case "review": NavigationStack { MonthlyReviewView(month: Date()) }
+        case "fuel": NavigationStack { FuelSubsidyView() }
+        case "upcoming": NavigationStack { UpcomingView(initialMonth: Date()) }
+        case "compare": NavigationStack { SpendingComparisonView(month: Date()) }
+        case "debts": NavigationStack { DebtPlannerView() }
+        case "warranties": NavigationStack { WarrantiesView() }
+        case "claims": NavigationStack { ReimbursementsView() }
+        case "bills": RecurringView()
+        case "forecast": NavigationStack { CashForecastView() }
+        case "tax": NavigationStack { TaxReliefView() }
+        case "friend": NavigationStack { FriendDetailView(key: "amy") }
+        case "ai": NavigationStack { AIFeaturesSettingsView() }
+        case "notify": NavigationStack { NotificationSettingsView() }
+        case "categories": NavigationStack { CategoriesView() }
+        case "income": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeEditor() }
         case "account": NavigationStack { BankAccountDetail(accountID: UserDefaults.standard.string(forKey: "previewAccount") ?? "tour-maybank") }
         default: Text(name)
         }

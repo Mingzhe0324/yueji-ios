@@ -905,8 +905,10 @@ struct CategoryPaymentsView: View {
             }
             if !merchants.isEmpty {
                 // The donut's legend and its figures: one row per merchant, largest first.
-                Section(tr("按商户", "By merchant", "Mengikut peniaga")) {
+                Section {
                     ForEach(merchants) { slice in merchantRow(slice) }
+                } header: {
+                    DashboardSectionHeader(title: tr("按商户", "By merchant", "Mengikut peniaga"))
                 }
             }
             Section {
@@ -924,7 +926,7 @@ struct CategoryPaymentsView: View {
                     }.foregroundStyle(.primary)
                 }
             } header: {
-                Text(selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
+                DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             }
         }
             .underInlineTitle()

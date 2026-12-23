@@ -965,16 +965,12 @@ private struct DebtRow: View {
     let payoff: Int?
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: "creditcard.fill", color: IslandPalette.coral, size: 30, filled: true).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(debt.name).foregroundStyle(.primary).lineLimit(1)
-                Text(terms).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(money(debt.balance)).monospacedDigit().foregroundStyle(.primary)
+            RecordRow(symbol: "creditcard.fill", color: IslandPalette.coral, title: debt.name) {
+                Text(money(debt.balance))
+            } details: {
+                Text(terms).font(.footnote).foregroundStyle(.secondary)
                 if let payoff {
-                    Text(tr("第 \(payoff) 个月还清", LocalizedPhrase("Paid in month \(payoff)"), "Selesai bulan \(payoff)")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("第 \(payoff) 个月还清", LocalizedPhrase("Paid in month \(payoff)"), "Selesai bulan \(payoff)")).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             RowChevron()

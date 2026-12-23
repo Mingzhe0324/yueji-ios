@@ -356,9 +356,7 @@ struct InvestmentWatchView: View {
     private var beginnerEntrance: some View {
         NavigationLink { BeginnerInvestmentView() } label: {
             Label(tr("新手起步", "Get started", "Mula belajar"), systemImage: "leaf")
-                .frame(maxWidth: .infinity).padding(12)
-                .background(Color.blue.opacity(0.1), in: RoundedRectangle(cornerRadius: 16))
-        }.buttonStyle(InvestmentPressStyle())
+        }
     }
     private func loadRecentResearch() {
         recentResearch = []

@@ -495,24 +495,30 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
         let review = model.ledger.monthlyReview(month, dismissed: ChargeWatch.parse(dismissedText))
         List {
-            Section { MonthPicker(month: $month, latest: Date()).pageRow() }.listSectionSpacing(8)
+            Section {
+                MonthPicker(month: $month, latest: Date()).pageRow()
+                if review.entries > 0 {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        HeroAmount(cents: review.spent, size: totalSize)
+                            .minimumScaleFactor(0.5).lineLimit(1)
+                        let line = comparison(review)
+                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityElement(children: .combine)
+                    .pageRow(top: 8, bottom: 12)
+                }
+            }
             if review.entries == 0 {
                 IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
                     .listRowBackground(Color.clear)
             } else {
-                Section {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline).foregroundStyle(.secondary)
-                        Text(money(review.spent)).font(.largeTitle.bold()).monospacedDigit()
-                        let line = comparison(review)
-                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary) }
-                    }
-                    .padding(.vertical, 6)
-                }
                 if summary != nil || writing {
                     Section {
                         if let summary {

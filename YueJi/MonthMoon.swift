@@ -185,6 +185,8 @@ struct HeroAmount: View {
         Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size, ink: unit))
             .contentTransition(reduceMotion ? .identity : .numericText(value: Double(cents ?? 0)))
             .animation(reduceMotion ? nil : YueJiMotion.content, value: cents)
+            // Only a lack of width may shrink the figure; a row that offers little height would otherwise shrink it too.
+            .fixedSize(horizontal: false, vertical: true)
     }
     /// "RM 1,234.50" in three parts: everything before the figure, the ringgit, and the sen.
     static func parts(_ text: String) -> (unit: String, whole: String, fraction: String) {

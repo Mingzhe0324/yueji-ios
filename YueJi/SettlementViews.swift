@@ -577,10 +577,13 @@ struct FriendDetailView: View {
                     .padding(.vertical, 4)
                     .listRowBackground(Color.clear)
                 }
-                Section(tr("余额", "Balance", "Baki")) {
-                    LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya")) { AnimatedMoney(cents: friend.owed) }
-                    LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
-                    LabeledContent(settlementDirection(net, name: friend.name)) { AnimatedMoney(cents: abs(net)) }
+                // The line under the name already says who owes what; only debts both ways need their two sides.
+                if friend.owed > 0 && friend.payable > 0 {
+                    Section(tr("余额", "Balance", "Baki")) {
+                        LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya")) { AnimatedMoney(cents: friend.owed) }
+                        LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
+                        LabeledContent(settlementDirection(net, name: friend.name)) { AnimatedMoney(cents: abs(net)) }
+                    }
                 }
                 if net > 0 {
                     Section {

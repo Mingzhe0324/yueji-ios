@@ -84,3 +84,4 @@ Good: tile-to-page zoom, digits rolling between months, hiding amounts, the cate
 - **M6** The moon's caption: "9 days left" and the "This month" pill overlap for three frames; let the old one go at once.
 - The recording helper now answers the system's notification question; before, it swallowed the first tap (launch and previousMonth were useless).
 Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N list (PLAN B) -> all checks -> ship 1.84.0 -> round 2.
+- 18:32 Accounts pictures looked at and small flaws fixed; motion fixes M1-M4, M6 compile (653d4a1). N list written: all but the forms (N1, N2, N4, N5). Lane b builds it with plan_flaws.sh.

@@ -83,7 +83,6 @@ struct TransactionScreenshotBatchView: View {
                 PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) {
                     Label(tr("选择交易截图（最多 10 张）", "Choose screenshots (up to 10)", "Pilih tangkapan skrin (hingga 10)"), systemImage: "photo.stack")
                 }.disabled(processing)
-                Text(tr("按顺序识别，逐笔核对并保存。Gemini 识别可在每张截图的详情中选择。重新选择照片会替换当前清单，已保存账目不受影响。", "Read in order, then review and save each payment. Gemini is optional in each screenshot's details. Selecting photos again replaces this list; saved entries remain.", "Baca mengikut urutan, semak dan simpan setiap bayaran. Gemini tersedia dalam butiran setiap imej. Pemilihan semula menggantikan senarai; rekod disimpan kekal.")).font(.footnote).foregroundStyle(.secondary)
                 if !rows.isEmpty {
                     HStack {
                         Text(tr("已识别", "Read", "Dibaca") + " \(rows.filter { !$0.loading && !$0.failed }.count)/\(rows.count)")
@@ -101,6 +100,8 @@ struct TransactionScreenshotBatchView: View {
                             .font(.caption).foregroundStyle(.orange)
                     }
                 }
+            } footer: {
+                Text(tr("按顺序识别，逐笔核对并保存。Gemini 识别可在每张截图的详情中选择。重新选择照片会替换当前清单，已保存账目不受影响。", "Read in order, then review and save each payment. Gemini is optional in each screenshot's details. Selecting photos again replaces this list; saved entries remain.", "Baca mengikut urutan, semak dan simpan setiap bayaran. Gemini tersedia dalam butiran setiap imej. Pemilihan semula menggantikan senarai; rekod disimpan kekal."))
             }
             ForEach(rows) { row in
                 NavigationLink {
@@ -195,8 +196,6 @@ struct TransactionScreenshotView: View {
     var body: some View {
         Form {
             Section {
-                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
-                    .font(.footnote)
                 PhotosPicker(selection: $photo, matching: .images) {
                     Label(tr("选择交易截图", "Choose transaction screenshot", "Pilih tangkapan skrin transaksi"), systemImage: "photo")
                 }.disabled(busy).accessibilityIdentifier("screenshot.choose")
@@ -204,6 +203,8 @@ struct TransactionScreenshotView: View {
                     ProgressView(tr("正在识别截图…", "Reading screenshot…", "Membaca tangkapan skrin…"))
                         .accessibilityIdentifier("screenshot.recognizing")
                 }
+            } footer: {
+                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
             }
             if let image {
                 Section {
