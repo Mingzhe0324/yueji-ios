@@ -524,7 +524,7 @@ struct FuelSubsidyView: View {
         let _ = uiLocale.identifier
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
         List {
-            Section { MonthPicker(month: $month, latest: Date()).pageRow() }
+            Section { MonthPicker(month: $month, latest: Date()).pageRow() }.listSectionSpacing(8)
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline).foregroundStyle(.secondary)

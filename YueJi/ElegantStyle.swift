@@ -494,7 +494,7 @@ struct SpendingTrendChart: View {
                         if isSelected && !hidden && point.cents > 0 {
                             Text(money(point.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                     }
             }

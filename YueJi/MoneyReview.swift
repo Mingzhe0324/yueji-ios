@@ -499,7 +499,7 @@ struct MonthlyReviewView: View {
         let _ = uiLocale.identifier
         let review = model.ledger.monthlyReview(month, dismissed: ChargeWatch.parse(dismissedText))
         List {
-            Section { MonthPicker(month: $month, latest: Date()).pageRow() }
+            Section { MonthPicker(month: $month, latest: Date()).pageRow() }.listSectionSpacing(8)
             if review.entries == 0 {
                 IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
                     .listRowBackground(Color.clear)
@@ -548,7 +548,7 @@ struct MonthlyReviewView: View {
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(money(part.cents)).monospacedDigit()
-                                Text(change(part)).font(.caption).foregroundStyle(part.cents > part.previous ? Color.orange : Color.secondary)
+                                Text(change(part)).font(.caption).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
                             }
                         }
                     }

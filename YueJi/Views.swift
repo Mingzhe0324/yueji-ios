@@ -327,17 +327,27 @@ extension View {
             .modifier(YueJiScrollEdge())
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
-        overlay(alignment: .topTrailing) {
-            if updating {
-                WaxingMoonIndicator(size: 18).padding(12)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(tr("正在更新", "Updating", "Mengemas kini"))
-                    .allowsHitTesting(false)
-            }
-        }
+        overlay(alignment: .top) { if updating { UpdatingMoon() } }
     }
     func yuejiSheetSurface() -> some View {
         modifier(YueJiSheetSurface())
+    }
+}
+/// A page's small moon while its figures load. Most loads end before it shows, so it never flickers past.
+private struct UpdatingMoon: View {
+    @State private var visible = false
+    var body: some View {
+        ZStack {
+            if visible { WaxingMoonIndicator(size: 18).transition(.opacity) }
+        }
+        .frame(width: 18, height: 18).padding(12)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在更新", "Updating", "Mengemas kini"))
+        .allowsHitTesting(false)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            withAnimation(ElegantMotion.allowed(YueJiMotion.tone)) { visible = true }
+        }
     }
 }
 private struct YueJiSheetSurface: ViewModifier {
@@ -692,22 +702,17 @@ struct MonthPicker: View {
     @State private var selectedDate = Date()
     private var atLatest: Bool { latest.map { monthKey(month) >= monthKey($0) } ?? false }
     private var monthLabel: String { month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
-    private var labelTransition: AnyTransition {
-        reduceMotion ? .identity : .asymmetric(
-            insertion: .opacity.combined(with: .offset(x: CGFloat(direction) * 16)),
-            removal: .opacity.combined(with: .offset(x: CGFloat(direction) * -16)))
-    }
     var body: some View {
         let _ = uiLocale.identifier
         HStack(spacing: 0) {
             RoundIconButton(symbol: "chevron.left") { shift(-1) }
                 .accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
-            ZStack {
-                Text(monthLabel).font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1).minimumScaleFactor(0.75)
-                    .id(monthKey(month)).transition(labelTransition)
-            }.animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
+            // One text for every month: only the letters that change roll over, so two names never overlap.
+            Text(monthLabel).font(.subheadline.weight(.semibold))
+                .foregroundStyle(.primary)
+                .lineLimit(1).minimumScaleFactor(0.75)
+                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: direction < 0))
+                .animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
                 .frame(maxWidth: .infinity, minHeight: 44).clipped().contentShape(Rectangle())
                 .accessibilityElement(children: .ignore).accessibilityLabel(monthLabel)
                 .onTapGesture { selectedDate = month; choosingMonth = true }

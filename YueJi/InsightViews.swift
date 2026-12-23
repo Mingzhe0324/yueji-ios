@@ -34,11 +34,28 @@ struct HeatMonthLayout: Equatable {
 
 /// The insights' calendar for display: the same days as the counts, with the device's first
 /// weekday and the app's language for names.
-private func heatDisplayCalendar() -> Calendar {
-    var calendar = InsightCalendar.make()
-    calendar.locale = Locale(identifier: AppLanguage.localeID)
-    calendar.firstWeekday = Calendar.app.firstWeekday
-    return calendar
+/// Kept until one of these changes: the year's grids ask for it for every day they draw, and making one is slow.
+private func heatDisplayCalendar() -> Calendar { HeatCalendar.shared.calendar() }
+private final class HeatCalendar: @unchecked Sendable {
+    static let shared = HeatCalendar()
+    private let lock = NSLock()
+    private var key = ""
+    private var kept = Calendar(identifier: .gregorian)
+    func calendar() -> Calendar {
+        let language: String = AppLanguage.localeID
+        let firstWeekday: Int = Calendar.app.firstWeekday
+        let zone = TimeZone.current
+        let wanted: String = language + "|" + String(firstWeekday) + "|" + zone.identifier
+        lock.lock()
+        defer { lock.unlock() }
+        guard wanted != key else { return kept }
+        var fresh = InsightCalendar.make(timeZone: zone)
+        fresh.locale = Locale(identifier: language)
+        fresh.firstWeekday = firstWeekday
+        kept = fresh
+        key = wanted
+        return fresh
+    }
 }
 
 // MARK: - Year in review
@@ -199,9 +216,12 @@ struct YearReviewView: View {
             Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
                 .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
                 .textCase(.uppercase)
-            let total: Int = snapshot?.year == year ? (snapshot?.total ?? 0) : 0
+            let ready: Bool = snapshot?.year == year
+            let total: Int = ready ? (snapshot?.total ?? 0) : 0
+            // Its space is kept, but no figure shows until the year's own is known.
             HeroAmount(cents: hidden ? nil : total, size: heroSize)
                 .lineLimit(1).minimumScaleFactor(0.5)
+                .opacity(ready || hidden ? 1 : 0).accessibilityHidden(!ready)
                 .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
             if let snapshot, snapshot.year == year {
                 if let change = snapshot.change {
@@ -243,6 +263,7 @@ struct YearReviewView: View {
     private func heatmapSection(_ snapshot: YearSnapshot) -> some View {
         let calendar = self.calendar
         let today = Date()
+        let spentDays: [Int] = Self.spendingDays(snapshot, calendar: calendar)
         return Section {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 14) {
                 ForEach(Array(1...12), id: \.self) { item in
@@ -260,7 +281,7 @@ struct YearReviewView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.borderless)
-                    .accessibilityLabel(miniMonthLabel(item, snapshot: snapshot))
+                    .accessibilityLabel(miniMonthLabel(item, spentDays: spentDays[item - 1], snapshot: snapshot))
                     .accessibilityHint(tr("显示这个月的每一天", "Shows this month's days", "Tunjukkan hari-hari bulan ini"))
                     .accessibilityAddTraits(item == month ? .isSelected : [])
                 }
@@ -274,8 +295,16 @@ struct YearReviewView: View {
         }
     }
 
-    private func miniMonthLabel(_ item: Int, snapshot: YearSnapshot) -> String {
-        let spentDays = snapshot.days.filter { calendar.component(.month, from: $0.key) == item && $0.value.cents > 0 }.count
+    /// The days with spending in each month, January first, counted in one pass.
+    private static func spendingDays(_ snapshot: YearSnapshot, calendar: Calendar) -> [Int] {
+        var counts = [Int](repeating: 0, count: 12)
+        for (day, cell) in snapshot.days where cell.cents > 0 {
+            let index: Int = calendar.component(.month, from: day) - 1
+            if counts.indices.contains(index) { counts[index] += 1 }
+        }
+        return counts
+    }
+    private func miniMonthLabel(_ item: Int, spentDays: Int, snapshot: YearSnapshot) -> String {
         let english = spentDays == 1 ? "1 day with spending" : "\(spentDays) days with spending"
         let days = tr("\(spentDays) 天有消费", english, "\(spentDays) hari berbelanja")
         var parts = [monthName(item)]
@@ -620,7 +649,7 @@ private struct YearMonthsChart: View {
                         if bar.month == emphasized && !hidden && bar.cents > 0 {
                             Text(money(bar.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary)
+                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
                         }
                     }
             }

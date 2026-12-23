@@ -170,11 +170,7 @@ struct DashboardView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let _ = today
-        let requestedMonth = month
-        let summaryQuery = model.overviewQuery(month: requestedMonth)
-        let trendMonth = trendEnd
-        let trendQuery = model.overviewQuery(month: trendMonth)
-        NavigationStack(path: $path) {
+        loadingFigures(NavigationStack(path: $path) {
             ScrollViewReader { guideScroll in
             List {
                 headerSection
@@ -206,51 +202,6 @@ struct DashboardView: View {
                 focusedSave = model.restoredFeedback?.id
             }
             .navigationDestination(for: OverviewRoute.self) { route in screen(for: route) }
-            .task(id: summaryQuery) {
-                guard loadedSummary != summaryQuery else { return }
-                do {
-                    let fresh = try await model.preparedOverview(month: requestedMonth, query: summaryQuery)
-                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
-                    // Animate the completed snapshot, never a stale/intermediate month.
-                    let changingMonth = loadedSummary.map { $0.month != summaryQuery.month } ?? false
-                    let changingEmptyState = loadedSummary != nil && (summary.entries.isEmpty != fresh.entries.isEmpty)
-                    let removingRows = loadedSummary?.month == summaryQuery.month &&
-                        !Set(summary.entries.map(\.id)).subtracting(Set(fresh.entries.map(\.id))).isEmpty
-                    let returningRows = model.restoredFeedback.map {
-                        $0.date.timeIntervalSinceNow > -3 && !$0.expenseIDs.intersection(Set(fresh.entries.map(\.id))).subtracting(Set(summary.entries.map(\.id))).isEmpty
-                    } ?? false
-                    withAnimation(!reduceMotion && ElegantMotion.enabled && (changingMonth || changingEmptyState || returningRows || removingRows) ? YueJiMotion.rows : nil) {
-                        summary = fresh; loadedSummary = summaryQuery
-                    }
-                } catch is CancellationError { return }
-                catch { model.error = error.localizedDescription }
-            }
-            .task(id: summaryQuery) {
-                do {
-                    let found = try await model.preparedSpendingAlerts(month: requestedMonth)
-                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
-                    withAnimation(reduceMotion || alertsMonth != summaryQuery.month ? nil : YueJiMotion.rows) {
-                        alerts = found; alertsMonth = summaryQuery.month
-                    }
-                } catch {
-                    // Supplementary, like the trend: the monthly summary reports ledger errors.
-                    return
-                }
-            }
-            .task(id: trendQuery) {
-                guard loadedTrend != trendQuery else { return }
-                do {
-                    let points = try await model.preparedSpendingTrend(endingAt: trendMonth)
-                    guard !Task.isCancelled, model.overviewQuery(month: trendEnd) == trendQuery else { return }
-                    withAnimation(reduceMotion || loadedTrend == nil ? nil : YueJiMotion.content) {
-                        trend = points; loadedTrend = trendQuery
-                    }
-                } catch {
-                    // Supplementary: a cancelled or stale request waits for the next one, and the
-                    // monthly summary above already reports ledger errors.
-                    return
-                }
-            }
             .task(id: guideFocus) {
                 guard model.isPreview, let guideFocus else { return }
                 do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
@@ -297,13 +248,68 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $recordingIncome) { IncomeEditor() }
             }
-        }
+        })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
+    }
+    /// Loads the month's figures. The tasks belong to the whole stack, not to the Overview's list: Insights & plans changes
+    /// the month too, and while it covers the list, the list's own tasks don't run.
+    private func loadingFigures(_ stack: some View) -> some View {
+        let requestedMonth = month
+        let summaryQuery = model.overviewQuery(month: requestedMonth)
+        let trendMonth = trendEnd
+        let trendQuery = model.overviewQuery(month: trendMonth)
+        return stack
+            .task(id: summaryQuery) {
+                guard loadedSummary != summaryQuery else { return }
+                do {
+                    let fresh = try await model.preparedOverview(month: requestedMonth, query: summaryQuery)
+                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
+                    // Animate the completed snapshot, never a stale/intermediate month.
+                    let changingMonth = loadedSummary.map { $0.month != summaryQuery.month } ?? false
+                    let changingEmptyState = loadedSummary != nil && (summary.entries.isEmpty != fresh.entries.isEmpty)
+                    let removingRows = loadedSummary?.month == summaryQuery.month &&
+                        !Set(summary.entries.map(\.id)).subtracting(Set(fresh.entries.map(\.id))).isEmpty
+                    let returningRows = model.restoredFeedback.map {
+                        $0.date.timeIntervalSinceNow > -3 && !$0.expenseIDs.intersection(Set(fresh.entries.map(\.id))).subtracting(Set(summary.entries.map(\.id))).isEmpty
+                    } ?? false
+                    withAnimation(!reduceMotion && ElegantMotion.enabled && (changingMonth || changingEmptyState || returningRows || removingRows) ? YueJiMotion.rows : nil) {
+                        summary = fresh; loadedSummary = summaryQuery
+                    }
+                } catch is CancellationError { return }
+                catch { model.error = error.localizedDescription }
+            }
+            .task(id: summaryQuery) {
+                do {
+                    let found = try await model.preparedSpendingAlerts(month: requestedMonth)
+                    guard !Task.isCancelled, model.overviewQuery(month: month) == summaryQuery else { return }
+                    withAnimation(reduceMotion || alertsMonth != summaryQuery.month ? nil : YueJiMotion.rows) {
+                        alerts = found; alertsMonth = summaryQuery.month
+                    }
+                } catch {
+                    // Supplementary, like the trend: the monthly summary reports ledger errors.
+                    return
+                }
+            }
+            .task(id: trendQuery) {
+                guard loadedTrend != trendQuery else { return }
+                do {
+                    let points = try await model.preparedSpendingTrend(endingAt: trendMonth)
+                    guard !Task.isCancelled, model.overviewQuery(month: trendEnd) == trendQuery else { return }
+                    withAnimation(reduceMotion || loadedTrend == nil ? nil : YueJiMotion.content) {
+                        trend = points; loadedTrend = trendQuery
+                    }
+                } catch {
+                    // Supplementary: a cancelled or stale request waits for the next one, and the
+                    // monthly summary above already reports ledger errors.
+                    return
+                }
+            }
     }
     /// Insights & plans: where the month went, the trend, savings and payment details. The Overview's bar of
     /// categories and the last row both open it.
     private var insightsPage: some View {
         List {
+            Section { MonthPicker(month: monthBinding).pageRow() }.listSectionSpacing(8)
             categoriesCard
             trendSection
             savingsSection
@@ -705,6 +711,16 @@ private struct SpendingCategoryBreakdown: View {
         guard let selectedCategory, slices.contains(where: { $0.category == selectedCategory }) else { return nil }
         return selectedCategory
     }
+    /// Largest first, as the chips above; equal amounts keep the app's order.
+    private var rankedCategories: [String] {
+        let names: [String] = model.ledger.categoryNames
+        let ranked = names.enumerated().sorted { a, b in
+            let left: Int = totals[a.element] ?? 0
+            let right: Int = totals[b.element] ?? 0
+            return left == right ? a.offset < b.offset : left > right
+        }
+        return ranked.map(\.element)
+    }
     private func pick(_ category: String?) {
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedCategory = category }
     }
@@ -768,7 +784,7 @@ private struct SpendingCategoryBreakdown: View {
             }
             // One row per category, as Messages lists conversations: the category's tinted
             // icon, its name and share of the month, and the amount.
-            ForEach(model.ledger.categoryNames, id: \.self) { category in
+            ForEach(rankedCategories, id: \.self) { category in
                 let value = totals[category] ?? 0
                 if value > 0 {
                     NavigationLink {
@@ -864,8 +880,10 @@ struct CategoryPaymentsView: View {
                         CategoryBadge(name: category).font(.headline)
                         Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
                             .font(.subheadline).foregroundStyle(.secondary)
+                        // Its space is kept, but no figure shows until the month's own is known.
                         HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
                             .lineLimit(1).minimumScaleFactor(0.5)
+                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                             .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
                         if loadedQuery == query {
                             Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
@@ -875,6 +893,7 @@ struct CategoryPaymentsView: View {
                         Text(tr("我的分类消费", "My category spending", "Belanja kategori saya"))
                             .font(.caption).foregroundStyle(.secondary)
                         Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran")).font(.caption).foregroundStyle(.secondary)
+                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                     }
                     if !merchants.isEmpty {
                         if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }

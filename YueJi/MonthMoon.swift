@@ -140,12 +140,12 @@ struct MonthMoonColumn: View {
             ZStack {
                 if pace.ongoing {
                     Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
-                        .transition(.opacity)
+                        .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
                     Text(back).foregroundStyle(.primary)
                         .padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Color.primary.opacity(0.09), in: Capsule())
-                        .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)))
+                        .transition(.asymmetric(insertion: reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.86)), removal: .identity))
                 }
             }
             .font(.caption.weight(.semibold)).monospacedDigit()
