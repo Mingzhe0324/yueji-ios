@@ -1,0 +1,796 @@
+diff --git a/YueJi.xcodeproj/project.pbxproj b/YueJi.xcodeproj/project.pbxproj
+index 1a2dcb1..9971aa3 100644
+--- a/YueJi.xcodeproj/project.pbxproj
++++ b/YueJi.xcodeproj/project.pbxproj
+@@ -53,10 +53,12 @@
+ 		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
+ 		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
+ 		"D8C00000000000000000001E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerSafety.swift"; "sourceTree" = "<group>"; };
++		"D8C000000000000000000028" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "EntryFormViews.swift"; "sourceTree" = "<group>"; };
+ 		"D8C000000000000000000026" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "AccountCards.swift"; "sourceTree" = "<group>"; };
+ 		"D8C000000000000000000022" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LivingSky.swift"; "sourceTree" = "<group>"; };
+ 		"D8C000000000000000000020" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MonthMoon.swift"; "sourceTree" = "<group>"; };
+ 		"D8C00000000000000000001F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001E"; };
++		"D8C000000000000000000029" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000028"; };
+ 		"D8C000000000000000000027" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000026"; };
+ 		"D8C000000000000000000023" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000022"; };
+ 		"D8C000000000000000000021" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000020"; };
+@@ -411,6 +413,7 @@
+ 				"D8C000000000000000000018",
+ 				"D8C00000000000000000001A",
+ 				"D8C00000000000000000001E",
++				"D8C000000000000000000028",
+ 				"D8C000000000000000000026",
+ 				"D8C000000000000000000022",
+ 				"D8C000000000000000000020",
+@@ -527,6 +530,7 @@
+ 				"D8C000000000000000000019",
+ 				"D8C00000000000000000001B",
+ 				"D8C00000000000000000001F",
++				"D8C000000000000000000029",
+ 				"D8C000000000000000000027",
+ 				"D8C000000000000000000023",
+ 				"D8C000000000000000000021",
+diff --git a/YueJi/AISettingsViews.swift b/YueJi/AISettingsViews.swift
+index 3d79cc5..3e993f5 100644
+--- a/YueJi/AISettingsViews.swift
++++ b/YueJi/AISettingsViews.swift
+@@ -48,12 +48,19 @@ struct AIClassificationRow: View {
+     @State private var loading = false
+     private var inputKey: String { String(merchant.count) + ":" + merchant + text }
+     private var requestKey: String { aiProvider + String(enabled) + String(manuallySelected) + inputKey + categories.joined(separator: "\u{1F}") + (rememberedCategory ?? "") }
++    private var speaks: Bool { enabled && (!status.isEmpty || manuallySelected || loading) }
+     var body: some View {
+-        HStack(spacing: 8) {
+-            if loading { ProgressView().controlSize(.small) }
+-            else { Image(systemName: "sparkles").foregroundStyle(.tint) }
+-            Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
+-                .font(.caption).foregroundStyle(.secondary)
++        // The empty base keeps the request alive without taking any room while there is nothing to say.
++        ZStack(alignment: .leading) {
++            Color.clear.frame(height: 0)
++            if speaks {
++                HStack(spacing: 8) {
++                    if loading { ProgressView().controlSize(.small) }
++                    else { Image(systemName: "sparkles").foregroundStyle(.tint) }
++                    Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
++                        .font(.caption).foregroundStyle(.secondary)
++                }
++            }
+         }
+         .accessibilityElement(children: .combine)
+         .task(id: requestKey) {
+@@ -81,7 +88,10 @@ struct AIClassificationRow: View {
+                 let result = try JSONDecoder().decode(AssistantResult.self, from: data)
+                 try Task.checkCancellation()
+                 guard enabled, !manuallySelected, text == submitted, merchant == submittedMerchant, category == previous else { return }
+-                if categories.contains(result.category) {
++                if result.category == "其他", previous != "其他" {
++                    // "Other" says less than the category already there.
++                    status = ""
++                } else if categories.contains(result.category) {
+                     category = result.category
+                     status = tr("AI 已建议分类，可随时修改", "AI category suggested. You can change it.", "Kategori AI dicadangkan. Anda boleh menukarnya.")
+                 } else { status = tr("描述不够明确，请选择分类", "Please choose a category for this description.", "Sila pilih kategori untuk penerangan ini.") }
+diff --git a/YueJi/EntryFormViews.swift b/YueJi/EntryFormViews.swift
+new file mode 100644
+index 0000000..c0fcf83
+--- /dev/null
++++ b/YueJi/EntryFormViews.swift
+@@ -0,0 +1,298 @@
++import SwiftUI
++
++/// What the entry forms share: the amount in large type at the top, the category as tiles, and shops offered while
++/// their name is typed. An everyday payment is an amount, one tap on a tile, and Save above the keyboard.
++
++// MARK: - What is being recorded
++
++/// The kind of entry, as a quiet capsule on the page: nearly every entry is an expense, so it takes little room.
++struct EntryTypeMenu: View {
++    @Binding var selection: String
++    @Environment(\.locale) private var uiLocale
++    static func title(_ type: String) -> String {
++        switch type {
++        case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
++        case "receipt": return tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")
++        default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
++        }
++    }
++    static func symbol(_ type: String) -> String {
++        switch type {
++        case "friendPaid": return "person.crop.circle.badge.checkmark"
++        case "loan": return "hand.raised"
++        case "receipt", "repayment", "income", "allowance", "reimbursement": return "arrow.down.left"
++        case "refund": return "arrow.uturn.backward"
++        case "ownTransfer": return "arrow.left.arrow.right"
++        case "settlement", "friendRefund": return "person.2"
++        default: return "cart"
++        }
++    }
++    /// Money out, money in, and what neither spends nor earns.
++    private static let groups: [[String]] = [
++        ["expense", "friendPaid", "loan"],
++        ["receipt", "income", "allowance", "repayment", "refund", "reimbursement"],
++        ["ownTransfer", "settlement", "friendRefund"]]
++    var body: some View {
++        let _ = uiLocale.identifier
++        Menu {
++            Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
++                ForEach(Self.groups, id: \.self) { group in
++                    Section {
++                        ForEach(group, id: \.self) { type in
++                            Label(Self.title(type), systemImage: Self.symbol(type)).tag(type)
++                        }
++                    }
++                }
++            }
++            .pickerStyle(.inline).labelsHidden()
++        } label: {
++            HStack(spacing: 6) {
++                Image(systemName: Self.symbol(selection)).imageScale(.small).foregroundStyle(Color.secondary)
++                Text(Self.title(selection)).foregroundStyle(Color.primary)
++                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
++            }
++            .font(.subheadline.weight(.semibold))
++            .padding(.horizontal, 14).padding(.vertical, 8)
++            .background(IslandTheme.card, in: Capsule())
++            .frame(minHeight: 44).contentShape(Rectangle())
++        }
++        .accessibilityLabel(tr("记录类型", "Entry type", "Jenis rekod"))
++        .accessibilityValue(Self.title(selection))
++        .accessibilityIdentifier("entry.type")
++    }
++}
++
++// MARK: - The amount
++
++/// The amount on the page itself, as large as a total: the currency in small grey type opens the list of currencies.
++struct EntryAmountRow<Field: View>: View {
++    let amount: String
++    let currency: String
++    var tint: Color = .primary
++    /// Nil where the currency can't be changed.
++    var pickCurrency: ((String) -> Void)?
++    @ViewBuilder let field: () -> Field
++    @ScaledMetric(relativeTo: .largeTitle) private var base: CGFloat = 52
++    /// Shrinks as digits are added, so the whole amount stays in view.
++    static func size(_ base: CGFloat, characters: Int) -> CGFloat {
++        let largest: CGFloat = min(base, 68)
++        guard characters > 0 else { return largest }
++        return max(24, min(largest, 270 / (0.6 * CGFloat(characters))))
++    }
++    private var unit: String { currency == "MYR" ? "RM" : currency }
++    @ViewBuilder private var unitLabel: some View {
++        if let pickCurrency {
++            Menu {
++                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { pickCurrency($0) })) {
++                    ForEach(Currency.codes, id: \.self) { Text($0).tag($0) }
++                }
++            } label: {
++                HStack(spacing: 4) {
++                    Text(unit).font(.title2.weight(.semibold))
++                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
++                }
++                .foregroundStyle(Color.secondary)
++                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
++            }
++            .accessibilityLabel(tr("币种", "Currency", "Mata wang")).accessibilityValue(currency)
++        } else {
++            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(Color.secondary)
++        }
++    }
++    var body: some View {
++        HStack(alignment: .firstTextBaseline, spacing: 8) {
++            unitLabel
++            field()
++                .font(.system(size: Self.size(base, characters: amount.count), weight: .bold))
++                .monospacedDigit().foregroundStyle(tint)
++                .frame(maxWidth: .infinity, alignment: .leading)
++        }
++    }
++}
++
++/// A short sideways shake that says "this is still missing".
++struct MissingShake: GeometryEffect {
++    var progress: CGFloat
++    var animatableData: CGFloat {
++        get { progress }
++        set { progress = newValue }
++    }
++    func effectValue(size: CGSize) -> ProjectionTransform {
++        ProjectionTransform(CGAffineTransform(translationX: sin(progress * .pi * 6) * 7, y: 0))
++    }
++}
++
++// MARK: - The category
++
++/// Which categories get a tile: the ones used most lately, in the ledger's own order so a tile keeps its place, and
++/// always the one that is chosen.
++enum CategoryTiles {
++    static let room = 7
++    static func shown(_ names: [String], uses: [String: Int], selected: String, room: Int = CategoryTiles.room) -> [String] {
++        guard names.count > room else { return names }
++        let ranked: [String] = names.enumerated().sorted { a, b in
++            let left: Int = uses[a.element] ?? 0
++            let right: Int = uses[b.element] ?? 0
++            return left == right ? a.offset < b.offset : left > right
++        }.map(\.element)
++        var kept: Set<String> = Set(ranked.prefix(room))
++        if names.contains(selected), !kept.contains(selected) {
++            if let last = ranked.prefix(room).last { kept.remove(last) }
++            kept.insert(selected)
++        }
++        return names.filter { kept.contains($0) }
++    }
++    /// Payments in each category over the last months.
++    static func uses(_ expenses: [Expense], now: Date = Date()) -> [String: Int] {
++        let since: Date = Calendar.app.date(byAdding: .month, value: -4, to: now) ?? .distantPast
++        var counts: [String: Int] = [:]
++        for expense in expenses where expense.date >= since { counts[expense.category, default: 0] += 1 }
++        return counts
++    }
++}
++
++/// The category, one tap away. The last tile opens the whole list.
++struct CategoryTileGrid: View {
++    let names: [String]
++    let selection: String
++    let pick: (String) -> Void
++    let showAll: () -> Void
++    @EnvironmentObject private var model: LedgerModel
++    @Environment(\.locale) private var uiLocale
++    @Environment(\.yuejiReduceMotion) private var reduceMotion
++    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 4)
++    var body: some View {
++        let _ = uiLocale.identifier
++        LazyVGrid(columns: columns, spacing: 12) {
++            ForEach(names, id: \.self) { name in
++                let chosen: Bool = name == selection
++                Button { pick(name) } label: {
++                    tile(title: categoryLabel(name), symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name), chosen: chosen)
++                }
++                .accessibilityLabel(categoryLabel(name))
++                .accessibilityAddTraits(chosen ? .isSelected : [])
++                .accessibilityIdentifier("transaction.category.tile")
++            }
++            Button(action: showAll) {
++                tile(title: tr("全部", "All", "Semua"), symbol: "ellipsis", color: IslandPalette.pebble, chosen: false)
++            }
++            .accessibilityLabel(tr("全部分类", "All categories", "Semua kategori"))
++            .accessibilityValue(categoryLabel(selection))
++            .accessibilityIdentifier("transaction.category")
++        }
++        .buttonStyle(TilePressStyle())
++        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
++        .yuejiHaptic(.selection, trigger: selection)
++    }
++    private func tile(title: String, symbol: String, color: Color, chosen: Bool) -> some View {
++        VStack(spacing: 5) {
++            IslandIconTile(symbol: symbol, color: color, size: 46, filled: chosen)
++            Text(title).font(.caption.weight(chosen ? .semibold : .medium))
++                .foregroundStyle(chosen ? Color.primary : Color.secondary)
++                .lineLimit(1).minimumScaleFactor(0.75)
++        }
++        .frame(maxWidth: .infinity).contentShape(Rectangle())
++    }
++}
++
++/// Every category, with the chosen one marked, and the way to add another.
++struct CategoryListPage: View {
++    let selection: String
++    let pick: (String) -> Void
++    @EnvironmentObject private var model: LedgerModel
++    @Environment(\.locale) private var uiLocale
++    @Environment(\.dismiss) private var dismiss
++    var body: some View {
++        let _ = uiLocale.identifier
++        List {
++            Section {
++                ForEach(model.ledger.categoryNames, id: \.self) { name in
++                    Button { pick(name); dismiss() } label: {
++                        HStack(spacing: 12) {
++                            IslandIconTile(symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name), size: 32)
++                                .accessibilityHidden(true)
++                            Text(categoryLabel(name)).foregroundStyle(Color.primary)
++                            Spacer(minLength: 8)
++                            if name == selection { Image(systemName: "checkmark").fontWeight(.semibold).accessibilityHidden(true) }
++                        }
++                        .contentShape(Rectangle())
++                    }
++                    .accessibilityLabel(categoryLabel(name))
++                    .accessibilityAddTraits(name == selection ? .isSelected : [])
++                }
++            }
++            Section {
++                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
++            }
++        }
++        .yuejiListSurface().underInlineTitle()
++        .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
++    }
++}
++
++// MARK: - Shops offered while typing
++
++/// A shop paid before, with the category it had.
++struct KnownMerchant: Equatable, Identifiable {
++    let name: String
++    let category: String
++    let payments: Int
++    var id: String { friendKey(name) }
++}
++
++enum MerchantSuggestions {
++    /// Every shop in the ledger once, the most often paid first, as it was last written.
++    static func known(_ ledger: Ledger) -> [KnownMerchant] {
++        var latest: [String: Expense] = [:]
++        var counts: [String: Int] = [:]
++        for expense in ledger.expenses {
++            let key: String = friendKey(expense.merchant)
++            if key.isEmpty { continue }
++            counts[key, default: 0] += 1
++            if let other = latest[key], other.date >= expense.date { continue }
++            latest[key] = expense
++        }
++        let shops: [KnownMerchant] = latest.map { key, expense in
++            let saved: String? = ledger.merchantCategories[key]
++            return KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
++                                 category: saved ?? expense.category, payments: counts[key] ?? 1)
++        }
++        return shops.sorted { $0.payments == $1.payments ? $0.name < $1.name : $0.payments > $1.payments }
++    }
++    /// Up to three shops for what is typed so far: names that begin with it first, then names with a word that does.
++    static func matching(_ typed: String, in shops: [KnownMerchant], limit: Int = 3) -> [KnownMerchant] {
++        let wanted: String = friendKey(typed)
++        guard !wanted.isEmpty, !shops.contains(where: { $0.id == wanted }) else { return [] }
++        let first: [KnownMerchant] = shops.filter { $0.id.hasPrefix(wanted) }
++        let inside: [KnownMerchant] = shops.filter { !$0.id.hasPrefix(wanted) && $0.id.contains(" " + wanted) }
++        return Array((first + inside).prefix(limit))
++    }
++}
++
++struct MerchantSuggestionChips: View {
++    let shops: [KnownMerchant]
++    let pick: (KnownMerchant) -> Void
++    @EnvironmentObject private var model: LedgerModel
++    var body: some View {
++        ScrollView(.horizontal, showsIndicators: false) {
++            HStack(spacing: 8) {
++                ForEach(shops) { shop in
++                    Button { pick(shop) } label: {
++                        HStack(spacing: 6) {
++                            Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
++                                .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
++                            Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
++                        }
++                        .padding(.horizontal, 12).padding(.vertical, 8)
++                        .background(Color(.tertiarySystemFill), in: Capsule())
++                        .contentShape(Capsule())
++                    }
++                    .buttonStyle(.plain)
++                    .accessibilityHint(tr("填入商户和分类", "Fills in the merchant and category", "Isi peniaga dan kategori"))
++                    .accessibilityIdentifier("transaction.merchant.suggestion")
++                }
++            }
++        }
++        .scrollClipDisabled()
++    }
++}
+diff --git a/YueJi/ExpenseEditorViews.swift b/YueJi/ExpenseEditorViews.swift
+index 4d6333d..96ea7fb 100644
+--- a/YueJi/ExpenseEditorViews.swift
++++ b/YueJi/ExpenseEditorViews.swift
+@@ -268,6 +268,10 @@ struct ExpenseEditor: View {
+     @State private var draftSeed: Expense?
+     @State private var resumedDraft = false
+     @State private var draftFinished = false
++    @Environment(\.dynamicTypeSize) private var typeSize
++    @State private var choosingCategory = false
++    /// Counts the tries to save without an amount: each one shakes the empty amount.
++    @State private var missingAmount = 0
+     private var snapshot: ExpenseEditorSnapshot {
+         ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
+                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
+@@ -350,21 +354,22 @@ struct ExpenseEditor: View {
+                         }
+                     }
+                 }
+-                if original == nil && initialDraft == nil { ManualEntryTypeSection(selection: $entryType) }
+-                paymentSection
++                amountSection
++                categorySection
+                 merchantSection
++                suggestedTripSection
+                 Section {
++                    if !friendPays {
++                        BankAccountPicker(selection: $bankAccountID).disabled((original?.refunded ?? 0) > 0)
++                    }
+                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
+                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
+-                }
+-                suggestedTripSection
+-                if tripID == nil {
+-                    Section {
++                    if tripID == nil {
+                         Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
+                             .accessibilityIdentifier("transaction.excludeBudget")
+-                    } footer: {
+-                        if excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                     }
++                } footer: {
++                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                 }
+                 if screenshotImport {
+                     Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
+@@ -459,6 +464,12 @@ struct ExpenseEditor: View {
+                 }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil) } }
+                 .toolbar {
+                     ToolbarItemGroup(placement: .keyboard) {
++                        // Saving without reaching for the top of the sheet.
++                        if original == nil, recoverable == nil, let cents = try? total(), cents > 0 {
++                            Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) { beginSave() }
++                                .fontWeight(.semibold).disabled(rateLoading || saving)
++                                .accessibilityIdentifier("transaction.keyboardSave")
++                        }
+                         Spacer()
+                         Button(tr("完成", "Done", "Selesai")) { finishKeyboard() }
+                     }
+@@ -470,6 +481,18 @@ struct ExpenseEditor: View {
+                         moreDetails = startWithSplit || friendPays || splitting || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
+                     }
+                 }
++                .navigationDestination(isPresented: $choosingCategory) {
++                    CategoryListPage(selection: category) { chooseCategory($0) }
++                }
++                // A shop typed in a blank new entry brings its category at once, until one is picked by hand.
++                .onChange(of: name) { _, value in suggestCategory(merchant: value, description: entryDescription) }
++                .onChange(of: entryDescription) { _, value in suggestCategory(merchant: name, description: value) }
++                .task {
++                    // The amount is what a new entry starts with. After the sheet has risen, so both don't move at once.
++                    guard blankEntry, amount.isEmpty, !UIAccessibility.isVoiceOverRunning else { return }
++                    do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
++                    if recoverable == nil, amount.isEmpty, focusedField == nil { focusedField = .amount }
++                }
+                 .onChange(of: snapshot) { _, _ in
+                     screenshotAcknowledged.removeAll()
+                     draftSaveTask?.cancel()
+@@ -579,16 +602,78 @@ struct ExpenseEditor: View {
+         rateDate = draft.rateDate; rateSource = draft.rateSource; foreignExpanded = currency != "MYR"
+         draftSeed = draft.seed; resumedDraft = true; recoverable = nil
+     }
+-    private var paymentSection: some View {
+-        Section(tr("实际付款", "Payment", "Bayaran")) {
+-            HStack(alignment: .firstTextBaseline, spacing: 12) {
+-                Text(currency).font(.headline).foregroundStyle(.secondary)
+-                TextField("0.00", text: $amount)
+-                    .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
+-                    .accessibilityIdentifier("transaction.amount")
+-                    .font(.system(.largeTitle, weight: .semibold))
+-                    .monospacedDigit().padding(.vertical, 12)
+-                    .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
++    /// A new expense started from nothing: not an edit, a draft, a notice or an import.
++    private var blankEntry: Bool {
++        original == nil && initialDraft == nil && pendingNotice == nil && !startsReimbursement && !startWithSplit && !model.isPreview
++    }
++    private var locked: Bool { (original?.refunded ?? 0) > 0 }
++    private var amountSection: some View {
++        Section {
++            if original == nil && initialDraft == nil {
++                EntryTypeMenu(selection: $entryType).pageRow(top: 3, bottom: 0)
++            }
++            VStack(alignment: .leading, spacing: 2) {
++                EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
++                    TextField("0.00", text: $amount)
++                        .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
++                        .accessibilityIdentifier("transaction.amount")
++                        .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
++                }
++                .modifier(MissingShake(progress: reduceMotion ? 0 : CGFloat(missingAmount)))
++                .animation(reduceMotion ? nil : .linear(duration: 0.4), value: missingAmount)
++                if currency != "MYR", let converted = try? total() {
++                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
++                }
++            }
++            .pageRow(top: 0, bottom: 12)
++        }.disabled(locked)
++    }
++    private func chooseCurrency(_ code: String) {
++        currency = code
++        if let q = model.ledger.rates[code] { rate = q.text; rateDate = q.date; rateSource = q.source }
++        else { rate = ""; rateSource = "Manual"; rateDate = Date() }
++        // The rate is among the options below.
++        if code != "MYR" { foreignExpanded = true; moreDetails = true }
++    }
++    private func chooseCategory(_ name: String) {
++        manualCategory = true
++        category = name
++    }
++    private func suggestCategory(merchant: String, description: String) {
++        guard initialized, blankEntry, recoverable == nil, !resumedDraft, !manualCategory, !fuel, itemDrafts.isEmpty else { return }
++        let suggested: String = model.ledger.purchaseCategory(merchant: merchant, description: description)
++        if model.ledger.categoryNames.contains(suggested), suggested != category { category = suggested }
++    }
++    private var knownShops: [KnownMerchant] {
++        let ledger: Ledger = model.ledger
++        return DerivedCache.shared.value("entry.shops" + (model.isPreview ? "|preview" : ""), revision: model.ledgerRevision) { MerchantSuggestions.known(ledger) }
++    }
++    private func useShop(_ shop: KnownMerchant) {
++        name = shop.name
++        if itemDrafts.isEmpty, model.ledger.categoryNames.contains(shop.category) { chooseCategory(shop.category) }
++        FeedbackHaptics.selection()
++        finishKeyboard()
++    }
++    private var categoryTiles: [String] {
++        let ledger: Ledger = model.ledger
++        let uses: [String: Int] = DerivedCache.shared.value("entry.categoryUses" + (model.isPreview ? "|preview" : ""), revision: model.ledgerRevision) { CategoryTiles.uses(ledger.expenses) }
++        return CategoryTiles.shown(ledger.categoryNames, uses: uses, selected: category)
++    }
++    private var categorySection: some View {
++        Section {
++            if typeSize.isAccessibilitySize {
++                Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { chooseCategory($0) })) {
++                    ForEach(model.ledger.categoryNames, id: \.self) { item in
++                        model.ledger.categoryChoice(item).tag(item)
++                    }
++                }.pickerStyle(.navigationLink).disabled(!itemDrafts.isEmpty)
++                    .accessibilityIdentifier("transaction.category")
++            } else {
++                CategoryTileGrid(names: categoryTiles, selection: category, pick: { chooseCategory($0) }, showAll: {
++                    finishKeyboard(); choosingCategory = true
++                })
++                .padding(.vertical, 8)
++                .disabled(!itemDrafts.isEmpty).opacity(itemDrafts.isEmpty ? 1 : 0.45)
+             }
+             if showsUsual {
+                 let usual: [UsualPayment] = usualPayments
+@@ -597,12 +682,11 @@ struct ExpenseEditor: View {
+                         .transition(.opacity)
+                 }
+             }
+-            if !friendPays { BankAccountPicker(selection: $bankAccountID) }
+-            if currency != "MYR", let converted = try? total() {
+-                LabeledContent(tr("折合 MYR", "Equivalent in MYR", "Nilai dalam MYR"), value: money(converted))
+-                    .font(.subheadline)
++        } footer: {
++            if !itemDrafts.isEmpty {
++                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
+             }
+-        }.disabled((original?.refunded ?? 0) > 0)
++        }.disabled(locked)
+     }
+     /// Usual payments are offered only for a blank new expense in ringgit.
+     private var showsUsual: Bool {
+@@ -674,49 +758,52 @@ struct ExpenseEditor: View {
+             .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
+     }
+     private var merchantSection: some View {
+-        Section(tr("账目信息", "Entry information", "Maklumat rekod")) {
+-            VStack(alignment: .leading, spacing: 6) {
+-                Text(tr("商户 · 选填", "Merchant · optional", "Peniaga · pilihan")).font(.caption).foregroundStyle(.secondary)
++        Section {
++            VStack(alignment: .leading, spacing: 8) {
++                HStack(spacing: 12) {
++                Image(systemName: "storefront").foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+                 TextField(tr("商户（选填）", "Merchant (optional)", "Peniaga (pilihan)"), text: $name)
+                     .autocorrectionDisabled()
+                     .accessibilityIdentifier("transaction.merchant")
+                     .focused($focusedField, equals: .merchant).submitLabel(.done)
+                     .onSubmit { finishKeyboard() }
++                }
++                if focusedField == .merchant {
++                    let shops: [KnownMerchant] = MerchantSuggestions.matching(name, in: knownShops)
++                    if !shops.isEmpty { MerchantSuggestionChips(shops: shops) { useShop($0) } }
++                }
+             }.padding(.vertical, 4)
+-            VStack(alignment: .leading, spacing: 6) {
+-                Text(tr("账目名称／描述 · 选填", "Name / description · optional", "Nama / penerangan · pilihan")).font(.caption).foregroundStyle(.secondary)
++            VStack(alignment: .leading, spacing: 8) {
++                HStack(alignment: .firstTextBaseline, spacing: 12) {
++                Image(systemName: "text.alignleft").foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true)
+                 TextField(tr("账目名称／描述（选填）", "Name / description (optional)", "Nama / penerangan (pilihan)"), text: $entryDescription, axis: .vertical)
+                     .lineLimit(1...4)
+                     .focused($focusedField, equals: .entryDescription)
+                     .accessibilityIdentifier("transaction.description")
+-            }.padding(.vertical, 4)
+-            // Keep this navigation row mounted when the first item is inserted.
+-            // Removing it in the same Form update can invalidate native navigation.
++                }
++            // Inside the description's row, so it takes no room of its own until it has something to say.
+             if itemDrafts.isEmpty && (original == nil || moreDetails) {
+                 AIClassificationRow(text: entryDescription, merchant: name, rememberedCategory: model.ledger.merchantCategories[friendKey(name)], categories: model.ledger.categoryNames, category: $category, manuallySelected: manualCategory || fuel || saving || draftFinished || resumedDraft || recoverable != nil || (original != nil && name == original?.merchant && entryDescription == (original?.entryDescription ?? "")) || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
+             }
+-            Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { manualCategory = true; category = $0 })) {
+-                ForEach(model.ledger.categoryNames, id: \.self) { item in
+-                    model.ledger.categoryChoice(item).tag(item)
+-                }
+-            }.pickerStyle(.navigationLink).disabled(!itemDrafts.isEmpty)
+-                .accessibilityIdentifier("transaction.category")
+-            Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $rememberCategory)
+-                .disabled(!itemDrafts.isEmpty || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+-            if !itemDrafts.isEmpty { Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
+-                .font(.footnote).foregroundStyle(.secondary)
++            }.padding(.vertical, 4)
++            if offersToRemember {
++                let shop: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
++                let label: String = categoryLabel(category)
++                Toggle(tr("下次「\(shop)」也用「\(label)」", LocalizedPhrase("Use \(label) for \(shop) next time"), "Guna \(label) untuk \(shop) lain kali"), isOn: $rememberCategory)
++                    .accessibilityIdentifier("transaction.rememberCategory")
+             }
+-        }.disabled((original?.refunded ?? 0) > 0)
++        }.disabled(locked)
++    }
++    /// Only when it would change something: a shop is named, and this isn't already the category kept for it.
++    private var offersToRemember: Bool {
++        let key: String = friendKey(name)
++        return itemDrafts.isEmpty && !key.isEmpty && model.ledger.merchantCategories[key] != category
+     }
+     private var currencySection: some View {
+         Section {
+             AICategorySettings()
+             DisclosureGroup(isExpanded: $foreignExpanded.animation(reduceMotion ? nil : YueJiMotion.standard)) {
+-                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { code in
+-                    currency = code
+-                    if let q = model.ledger.rates[code] { rate = q.text; rateDate = q.date; rateSource = q.source }
+-                    else { rate = ""; rateSource = "Manual"; rateDate = Date() }
+-                })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
++                Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
+                 if currency != "MYR" {
+                     if rateLoading { ProgressView() }
+                     if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(.secondary) }
+@@ -848,6 +935,14 @@ struct ExpenseEditor: View {
+     }
+     private func beginSave() {
+         guard !saving else { return }
++        if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
++            // Shown where it is missing rather than in an alert.
++            missingAmount += 1
++            FeedbackHaptics.error()
++            UIAccessibility.post(notification: .announcement, argument: tr("请填写金额", "Enter the amount", "Masukkan amaun"))
++            focusedField = .amount
++            return
++        }
+         finishKeyboard()
+         saving = true
+         Task { @MainActor in
+diff --git a/YueJi/IncomeBudgetViews.swift b/YueJi/IncomeBudgetViews.swift
+index a306369..eef9517 100644
+--- a/YueJi/IncomeBudgetViews.swift
++++ b/YueJi/IncomeBudgetViews.swift
+@@ -469,15 +469,14 @@ struct IncomeEditor: View {
+         NavigationStack {
+             Form {
+                 Section {
+-                    HStack {
++                    EntryAmountRow(amount: amount, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
+                         TextField("0.00", text: $amount).keyboardType(.decimalPad)
+-                            .font(.title2.weight(.semibold)).monospacedDigit().foregroundStyle(IncomeStyle.tint)
+                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
+-                        Picker(tr("币种", "Currency", "Mata wang"), selection: $currency) {
+-                            ForEach(Currency.codes, id: \.self) { Text($0).tag($0) }
+-                        }.labelsHidden().pickerStyle(.menu).fixedSize()
+                     }
+-                    if currency != "MYR" {
++                    .pageRow(top: 0, bottom: 12)
++                }
++                if currency != "MYR" {
++                    Section {
+                         HStack {
+                             Text("1 \(currency) =").foregroundStyle(.secondary)
+                             TextField(tr("汇率", "Rate", "Kadar"), text: $rate).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+@@ -487,11 +486,7 @@ struct IncomeEditor: View {
+                         if let entry = try? draft() {
+                             LabeledContent(tr("折合", "Counts as", "Bersamaan"), value: money(entry.cents))
+                         }
+-                    }
+-                } header: {
+-                    Text(tr("金额", "Amount", "Amaun"))
+-                } footer: {
+-                    if currency != "MYR" {
++                    } footer: {
+                         Text(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
+                     }
+                 }
+@@ -499,7 +494,7 @@ struct IncomeEditor: View {
+                     TextField(kind == .interest ? tr("银行或利息说明", "Bank or interest description", "Bank atau penerangan faedah") : tr("雇主、客户或说明", "Employer, client or description", "Majikan, pelanggan atau penerangan"), text: $source)
+                         .accessibilityIdentifier("income.source")
+                     Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
+-                        ForEach(IncomeKind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
++                        ForEach(IncomeKind.allCases) { Label($0.label, systemImage: $0.symbol).labelStyle(.titleAndIcon).tag($0) }
+                     }
+                     BankAccountPicker(selection: $bankAccountID)
+                     if kind == .interest {
+diff --git a/YueJi/SettlementViews.swift b/YueJi/SettlementViews.swift
+index 0ffe36f..cc20726 100644
+--- a/YueJi/SettlementViews.swift
++++ b/YueJi/SettlementViews.swift
+@@ -259,14 +259,7 @@ struct ManualEntryTypeSection: View {
+     var body: some View {
+         let _ = uiLocale.identifier
+         Section {
+-            Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
+-                Text(EntryPurpose.expense.label).tag("expense")
+-                Text(tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")).tag("friendPaid")
+-                Text(tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")).tag("receipt")
+-                ForEach(EntryPurpose.allCases.filter { $0 != .expense }, id: \.self) { purpose in
+-                    Text(purpose.label).tag(purpose.rawValue)
+-                }
+-            }
++            EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 6)
+         }
+     }
+ }
+diff --git a/YueJiTests/DesignTests.swift b/YueJiTests/DesignTests.swift
+index c303549..a62c9ea 100644
+--- a/YueJiTests/DesignTests.swift
++++ b/YueJiTests/DesignTests.swift
+@@ -328,4 +328,54 @@ final class DesignTests: XCTestCase {
+         XCTAssertNil(again)
+         XCTAssertEqual(worked, 1)
+     }
++
++    // MARK: - The entry form
++
++    func testCategoryTilesKeepTheChosenOneAndTheLedgersOrder() {
++        let names: [String] = ["a", "b", "c", "d", "e"]
++        XCTAssertEqual(CategoryTiles.shown(names, uses: [:], selected: "a", room: 5), names)
++        // The three used most, in the ledger's order.
++        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2, "a": 1], selected: "b", room: 3), ["b", "d", "e"])
++        // One that is hardly used still has its tile while it is chosen.
++        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2, "a": 1], selected: "c", room: 3), ["b", "c", "e"])
++        // A category that no longer exists takes nobody's place.
++        XCTAssertEqual(CategoryTiles.shown(names, uses: ["e": 9, "b": 5, "d": 2], selected: "gone", room: 3), ["b", "d", "e"])
++    }
++
++    func testCategoryUsesCountOnlyTheLastMonths() {
++        let now = Date()
++        let old: Date = Calendar.app.date(byAdding: .month, value: -8, to: now) ?? now
++        let expenses: [Expense] = [
++            Expense(merchant: "A", cents: 100, date: now, category: "餐饮"), Expense(merchant: "B", cents: 100, date: now, category: "餐饮"),
++            Expense(merchant: "C", cents: 100, date: old, category: "交通")]
++        XCTAssertEqual(CategoryTiles.uses(expenses, now: now), ["餐饮": 2])
++    }
++
++    func testShopsOfferedWhileTyping() {
++        let now = Date()
++        let before: Date = now.addingTimeInterval(-86_400)
++        var ledger = Ledger(expenses: [
++            Expense(merchant: "Sushi King", cents: 100, date: before, category: "餐饮"), Expense(merchant: "sushi  king", cents: 100, date: now, category: "购物"),
++            Expense(merchant: "Sushi Zanmai", cents: 100, date: now, category: "餐饮"), Expense(merchant: "Burger King", cents: 100, date: now, category: "餐饮"),
++            Expense(merchant: "", cents: 100, date: now, category: "其他")])
++        ledger.merchantCategories = ["burger king": "娱乐"]
++        let shops: [KnownMerchant] = MerchantSuggestions.known(ledger)
++        XCTAssertEqual(shops.count, 3, "One shop however it was typed, and none without a name")
++        XCTAssertEqual(shops.first?.payments, 2)
++        XCTAssertEqual(shops.first?.category, "购物", "Its latest category")
++        XCTAssertEqual(shops.first { $0.id == "burger king" }?.category, "娱乐", "A remembered category comes first")
++        // Beginning with it before a word inside; the most often paid first.
++        XCTAssertEqual(MerchantSuggestions.matching("su", in: shops).map(\.id), ["sushi king", "sushi zanmai"])
++        XCTAssertEqual(MerchantSuggestions.matching("king", in: shops).map(\.id), ["sushi king", "burger king"])
++        XCTAssertTrue(MerchantSuggestions.matching("Burger King", in: shops).isEmpty, "Nothing to offer once it is complete")
++        XCTAssertTrue(MerchantSuggestions.matching("  ", in: shops).isEmpty)
++    }
++
++    func testAmountShrinksToStayInView() {
++        XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 0), 52)
++        XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 5), 52)
++        XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 11), 45)
++        XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
++        XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
++    }
+ }
+diff --git a/YueJiUITests/TransactionFormTests.swift b/YueJiUITests/TransactionFormTests.swift
+index fa9024c..35b5bf2 100644
+--- a/YueJiUITests/TransactionFormTests.swift
++++ b/YueJiUITests/TransactionFormTests.swift
+@@ -452,8 +452,9 @@ final class TransactionFormTests: XCTestCase {
+         }
+ 
+         let category = app.descendants(matching: .any)["transaction.category"].firstMatch
+-        // Location is below Category; offscreen Form rows may be unmounted.
+-        reveal(category, in: app, above: !opening); category.tap()
++        // The category tiles sit above the merchant, and their last tile opens the whole list. Everything
++        // touched so far is below them; offscreen Form rows may be unmounted.
++        reveal(category, in: app, above: true); category.tap()
+         // Navigation-style Picker choices are buttons in the native iOS hierarchy.
+         let food = app.buttons["Food"].firstMatch
+         XCTAssertTrue(food.waitForExistence(timeout: 5), "Food category choice is absent from the native picker"); food.tap()
