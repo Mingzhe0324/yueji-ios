@@ -96,3 +96,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 19:30 Round 2 (1.85.0, 130) is in this branch now; lane b: pictures and forms on exactly these files.
 - 19:43 1.85.0 candidate (e37912e) compiles; pictures in.
 - 19:43 The "Build Android preview" job fails on 1.84.0 as it did on 1.83.0 and 1.82.0 (one device test, `nativeRecordingActionStaysUniqueAndWorksWithoutAnimations`): not from this run, android/ is hands off.
+- 19:57 Forms pass on round 2 (abcf7ae, 7 of 7). Lane a: units and walk of the 1.85.0 candidate; lane b: forms on the same files.
