@@ -55,6 +55,13 @@ enum PreviewExtras {
         ledger.incomes += [
             IncomeEntry(bankAccountID: "tour-maybank", id: "more-pay", source: "Acme Sdn Bhd", cents: 480_000, date: day(51)),
             IncomeEntry(bankAccountID: "more-cimb", id: "more-interest", source: "CIMB Bank", cents: 2_140, date: day(22), kind: .interest)]
+        // Friends in every state: one who owes, one both ways, one the person owes.
+        ledger.expenses += [
+            Expense(id: "more-f1", merchant: "Airbnb Penang", cents: 48_000, date: day(24), category: "娱乐",
+                    shares: [Share(id: "more-f1a", name: "Chong Wei", cents: 16_000), Share(id: "more-f1b", name: "Amy", cents: 16_000, repayments: [Repayment(id: "more-f1r", cents: 16_000, date: day(20))])]),
+            Expense(id: "more-f2", merchant: "Jaya Grocer", cents: 9_000, date: day(4), category: "购物", shares: [Share(id: "more-f2a", name: "Chong Wei", cents: 4_500)]),
+            Expense(id: "more-f3", merchant: "Haidilao", cents: 15_600, date: day(9), category: "餐饮", shares: [Share(id: "more-f3a", name: "Chong Wei", cents: 7_800)], paidByFriend: "Chong Wei"),
+            Expense(id: "more-f4", merchant: "Grab", cents: 3_600, date: day(2), category: "交通", shares: [Share(id: "more-f4a", name: "Farah", cents: 1_800)], paidByFriend: "Farah")]
         let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
         for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
     }
@@ -113,6 +120,17 @@ struct PreviewScreens: View {
         case "forecast": NavigationStack { CashForecastView() }
         case "tax": NavigationStack { TaxReliefView() }
         case "friend": NavigationStack { FriendDetailView(key: "amy") }
+        case "chong": NavigationStack { FriendDetailView(key: "chong wei") }
+        case "ben": NavigationStack { FriendDetailView(key: "ben") }
+        case "settle": NavigationStack { SettlementSelectionView(friend: "chong wei") }
+        case "settleamy": NavigationStack { SettlementSelectionView(friend: "amy") }
+        case "settlereview":
+            if let plan = try? model.ledger.settlementPlan(friend: "chong wei", selected: Set(model.ledger.friendDebtItems.filter { friendKey($0.friend) == "chong wei" && $0.balance != 0 }.map(\.id)), payment: 10_000, date: Date()) {
+                NavigationStack { SettlementReviewView(plan: plan, suggestedAccountID: "tour-maybank") }
+            }
+        case "splits": NavigationStack { SplitHistoryView() }
+        case "repay":
+            if let entry = model.expense(id: "tour-e8"), let share = entry.shares.first { RepaymentView(target: RepayTarget(expense: entry, share: share)) }
         case "detail2": NavigationStack { ExpenseDetailView(id: "tour-e6", embeddedInNavigation: true) }
         case "loan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("loan")) } }
         case "scan": NavigationStack { ReceiptScanView() }

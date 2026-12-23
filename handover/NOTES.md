@@ -110,3 +110,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   That page has not changed since 1.85.0, whose walkthrough did find it, so a missed swipe is likely but not proven.
   **Before shipping 1.86.0:** (1) run `walk` again (plan_ship_a.sh) and see that all 56 are there; if it is missing again, look at the end of Insights & plans; (2) read forms.txt of lane a
   (8af4b88, due about 22:10); (3) ship. ios-money-parking is free for a push now.
+
+- 22:27 Took over. Forms pass on the 1.86.0 files (8af4b88, 7 of 7). Lane a runs the walkthrough of 1.86.0 again. Round 3 (Friends, settling) is written as `handover/drafts/friends.patch`
+  (git apply after 1.86.0 has shipped), for 1.87.0; lane b builds it with plan_friends.sh.
