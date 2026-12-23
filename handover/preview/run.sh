@@ -81,7 +81,7 @@ forms() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJ
 motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp4 > /tmp/rec.log 2>&1 & local rec=$!
   for i in $(seq 1 60); do grep -q "Recording started" /tmp/rec.log && break; sleep 0.2; done
   local t0; t0=$(python3 -c 'import time; print(time.time())')
-  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion.xcresult -only-testing:YueJiUITests/MotionWalk > motion.log 2>&1; stamp "motion exit $?"
+  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion.xcresult -only-testing:YueJiUITests/MotionWalk${1:+/$1} > motion.log 2>&1; stamp "motion exit $?"
   kill -INT $rec; wait $rec 2>/dev/null
   grep -h -E "MOTION|error:" motion.log | sort -u | head -80 > "$OUT/motion.txt"
   xcrun swiftc -O preview/sheet.swift -o /tmp/sheet >/dev/null 2>&1

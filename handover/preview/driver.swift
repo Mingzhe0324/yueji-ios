@@ -75,6 +75,15 @@ struct PreviewDriverRoot<Content: View>: View {
             else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
         }
         .task {
+            // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
+            if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
+                let start = Date().addingTimeInterval(-20 * 86_400)
+                _ = try? await model.mutate { ledger in
+                    ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
+                    ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
+                        shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                }
+            }
             for _ in 0..<3 {
                 try? await Task.sleep(for: .milliseconds(900))
                 PreviewDriver.scrollNow()

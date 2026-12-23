@@ -94,6 +94,34 @@ final class MotionWalk: XCTestCase {
             }
         }
     }
+    /// Settling in a real ledger, from the swipe to the empty list.
+    func testSettle() {
+        continueAfterFailure = true
+        let arguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                         "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES"]
+        app.launchArguments = arguments + ["-previewSeed", "YES"]
+        app.terminate(); app.launch(); sleep(6)
+        app.terminate(); app.launchArguments = arguments; app.launch()
+        _ = app.tabBars.buttons["Accounts"].waitForExistence(timeout: 25)
+        sleep(2)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        app.tabBars.buttons["Accounts"].tap(); sleep(2); shot("real_accounts_before")
+        app.tabBars.buttons["Friends"].tap(); sleep(2); shot("real_friends_before")
+        let amy = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Amy")).firstMatch
+        guard amy.waitForExistence(timeout: 5) else { print("MOTIONMISS|amy"); return }
+        amy.swipeRight(velocity: .slow); sleep(1); shot("real_swiped")
+        let settle = app.buttons["Settle"].firstMatch
+        if settle.exists, settle.isHittable { tap(settle, "realSettle") }
+        shot("real_sheet")
+        tap(app.buttons["settle.review"].firstMatch, "realReview", scroll: true)
+        mark("realConfirm")
+        let confirm = app.buttons["settle.confirm"].firstMatch
+        if confirm.exists { confirm.tap(); usleep(900_000); shot("real_confirmed"); sleep(3) }
+        shot("real_friends_after")
+        print("MOTION-REAL|alert \(app.alerts.count), sheet still open \(app.buttons["settle.confirm"].exists)")
+        app.tabBars.buttons["Accounts"].tap(); sleep(2); shot("real_accounts_after")
+    }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     func testEntry() {
         continueAfterFailure = true
