@@ -787,7 +787,8 @@ struct ExpenseEditor: View {
                 AIClassificationRow(text: entryDescription, merchant: name, rememberedCategory: model.ledger.merchantCategories[friendKey(name)], categories: model.ledger.categoryNames, category: $category, manuallySelected: manualCategory || fuel || saving || draftFinished || resumedDraft || recoverable != nil || (original != nil && name == original?.merchant && entryDescription == (original?.entryDescription ?? "")) || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
             }
             }.padding(.vertical, 4)
-            if offersToRemember {
+            // Not while shops are offered: the name is only half typed then.
+            if offersToRemember && (focusedField != .merchant || MerchantSuggestions.matching(name, in: knownShops).isEmpty) {
                 let shop: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
                 let label: String = categoryLabel(category)
                 Toggle(tr("下次「\(shop)」也用「\(label)」", LocalizedPhrase("Use \(label) for \(shop) next time"), "Guna \(label) untuk \(shop) lain kali"), isOn: $rememberCategory)
@@ -795,10 +796,12 @@ struct ExpenseEditor: View {
             }
         }.disabled(locked)
     }
+    /// "Other" that nobody picked says nothing about the shop, so it is neither offered nor kept.
+    private var worthRemembering: Bool { itemDrafts.isEmpty && (manualCategory || category != "其他") }
     /// Only when it would change something: a shop is named, and this isn't already the category kept for it.
     private var offersToRemember: Bool {
         let key: String = friendKey(name)
-        return itemDrafts.isEmpty && !key.isEmpty && model.ledger.merchantCategories[key] != category
+        return worthRemembering && !key.isEmpty && model.ledger.merchantCategories[key] != category
     }
     private var currencySection: some View {
         Section {
@@ -1014,7 +1017,7 @@ struct ExpenseEditor: View {
                 entry.reimbursement = nil
             }
             try entry.validateReimbursement()
-            try await LedgerRefreshWorker.shared.saveExpense(entry, replacing: original, rememberCategory: rememberCategory && itemDrafts.isEmpty, notice: pendingNotice, screenshotAcknowledged: screenshotAcknowledged, reviewDuplicates: reviewDuplicates)
+            try await LedgerRefreshWorker.shared.saveExpense(entry, replacing: original, rememberCategory: rememberCategory && worthRemembering, notice: pendingNotice, screenshotAcknowledged: screenshotAcknowledged, reviewDuplicates: reviewDuplicates)
             // The durable write succeeded. Dismiss before refreshing projections so
             // a busy startup refresh cannot leave a saved form waiting on screen.
             finishDraft()

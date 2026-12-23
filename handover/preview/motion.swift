@@ -94,7 +94,7 @@ final class MotionWalk: XCTestCase {
                 let shop = app.textFields["transaction.merchant"].firstMatch
                 find(shop); shop.tap(); shop.typeText("su"); sleep(1); shot("entryTyping")
                 tap(app.buttons["transaction.merchant.suggestion"].firstMatch, "entrySuggestion")
-                amount.tap(); sleep(1); shot("entryReady")
+                app.swipeDown(velocity: .slow); sleep(1); amount.tap(); sleep(1); shot("entryReady")
             }
             tap(app.buttons["transaction.keyboardSave"].firstMatch, "entrySave\(round)", wait: 3)
         }
