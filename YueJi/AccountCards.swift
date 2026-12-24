@@ -115,7 +115,9 @@ struct BankIdentity: Equatable {
     /// Finding the bank in a name tries every known spelling, so each name is looked up once.
     @MainActor private static var known: [String: BankIdentity] = [:]
     @MainActor static func of(_ account: BankAccount) -> BankIdentity {
-        let name: String = account.institution ?? account.name
+        of(name: account.institution ?? account.name)
+    }
+    @MainActor static func of(name: String) -> BankIdentity {
         if let found = known[name] { return found }
         let made: BankIdentity = named(name)
         known[name] = made
@@ -153,6 +155,39 @@ struct BankMark: View {
         }
         .frame(width: size, height: size)
         .accessibilityHidden(true)
+    }
+}
+
+/// The banks and wallets most people here use, one tap each; every other one is in the list below them.
+struct BankTileGrid: View {
+    static let common = ["Maybank", "CIMB Bank", "Public Bank", "RHB Bank", "Hong Leong Bank", "GXBank", "TNG eWallet", "GrabPay"]
+    @Binding var selection: String
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4)
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(Self.common, id: \.self) { bank in
+                let chosen: Bool = bank == selection
+                Button { selection = bank } label: {
+                    VStack(spacing: 5) {
+                        BankMark(identity: BankIdentity.of(name: bank), size: 46)
+                            .overlay(RoundedRectangle(cornerRadius: 46 * 0.28, style: .continuous)
+                                .strokeBorder(chosen ? IslandTheme.accent : Color.primary.opacity(0.12), lineWidth: chosen ? 2.5 : 1))
+                        Text(bank.replacingOccurrences(of: " Bank", with: "")).font(.caption.weight(chosen ? .semibold : .medium))
+                            .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.75)
+                    }
+                    .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .accessibilityLabel(bank)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("bankAccount.bank.tile")
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
     }
 }
 

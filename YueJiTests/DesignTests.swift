@@ -455,4 +455,22 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(Currency.shown(123_456, "USD"), Currency.display(123_456, "USD"))
         XCTAssertEqual(Currency.shown(1_200, "JPY"), "JPY 1,200")
     }
+
+    func testSplitOffersTheFriendsSplitWithMost() {
+        var ledger = Ledger()
+        XCTAssertTrue(SplitFriends.offered(ledger, taken: []).isEmpty)
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        ledger.expenses = [
+            Expense(merchant: "A", cents: 900, date: day, shares: [Share(name: "Amy", cents: 300), Share(name: "Ben", cents: 300)]),
+            Expense(merchant: "B", cents: 900, date: day, shares: [Share(name: "ben ", cents: 300)]),
+            Expense(merchant: "C", cents: 900, date: day, shares: [Share(name: "Chong", cents: 300)], paidByFriend: "Chong")]
+        XCTAssertEqual(SplitFriends.offered(ledger, taken: []).map { friendKey($0) }, ["ben", "chong", "amy"])
+        XCTAssertEqual(SplitFriends.offered(ledger, taken: ["Ben", ""]).map { friendKey($0) }, ["chong", "amy"], "Nobody is offered twice")
+        XCTAssertEqual(SplitFriends.offered(ledger, taken: [], limit: 1).count, 1)
+    }
+
+    @MainActor func testBankTilesAreBanksTheListKnows() {
+        let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
+        XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
+    }
 }

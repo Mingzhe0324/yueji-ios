@@ -246,6 +246,55 @@ struct IncomeKindGrid: View {
     }
 }
 
+/// The friends to offer for a split: those split with most often, without the ones already in it.
+enum SplitFriends {
+    static func offered(_ ledger: Ledger, taken: [String], limit: Int = 8) -> [String] {
+        var counts: [String: Int] = [:]
+        var names: [String: String] = [:]
+        for expense in ledger.expenses {
+            for name in expense.shares.map(\.name) + [expense.paidByFriend ?? ""] {
+                let key: String = friendKey(name)
+                if key.isEmpty { continue }
+                counts[key, default: 0] += 1
+                names[key] = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            }
+        }
+        let used: Set<String> = Set(taken.map { friendKey($0) })
+        let ranked: [String] = counts.keys.filter { !used.contains($0) }.sorted { a, b in
+            let left: Int = counts[a] ?? 0
+            let right: Int = counts[b] ?? 0
+            return left == right ? a < b : left > right
+        }
+        return ranked.prefix(limit).compactMap { names[$0] }
+    }
+}
+
+struct SplitFriendChips: View {
+    let names: [String]
+    let pick: (String) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { name in
+                    Button { pick(name) } label: {
+                        HStack(spacing: 6) {
+                            IslandAvatar(name: name, size: 24).accessibilityHidden(true)
+                            Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
+                    .accessibilityIdentifier("transaction.split.friend")
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+}
+
 /// Who paid before: the newest income of each payer, newest first.
 enum IncomeSuggestions {
     static func recent(_ ledger: Ledger, limit: Int = 3) -> [IncomeEntry] {

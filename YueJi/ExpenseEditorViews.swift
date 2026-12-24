@@ -391,6 +391,8 @@ struct ExpenseEditor: View {
                         Text(tr("已有记录请返回查看，不要再次保存；同日同金额只提示可能重复。", "For an existing payment, go back without saving. Same-day amounts indicate possible duplicates only.", "Untuk bayaran sedia ada, kembali tanpa menyimpan. Amaun hari sama hanya menunjukkan kemungkinan pendua.")).font(.caption)
                     }
                 }
+                // Splitting is what many entries are for, so it doesn't wait among the rarer options.
+                if !friendPays && !splitByItem { friendSplitSection }
                 Section {
                     Button {
                         finishKeyboard()
@@ -399,7 +401,7 @@ struct ExpenseEditor: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(tr("更多账目选项", "More entry options", "Pilihan rekod lanjut")).font(.headline)
-                                Text(tr("物品、分账、税费、地点与外币", "Items, splits, charges, location and currency", "Item, bahagian, caj, lokasi dan mata wang"))
+                                Text(tr("物品、付款人、税费、地点与外币", "Items, who paid, charges, location and currency", "Item, pembayar, caj, lokasi dan mata wang"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -411,6 +413,7 @@ struct ExpenseEditor: View {
                 if moreDetails {
                 chargeSection
                 payerSection
+                if friendPays && !splitByItem { friendSplitSection }
                 if !model.ledger.trips.isEmpty {
                     Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
                         Picker(tr("预算归属", "Budget", "Bajet"), selection: $tripID) {
@@ -426,8 +429,8 @@ struct ExpenseEditor: View {
                 }
                 ExpenseItemsFields(aiDisabled: saving || draftFinished || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false), items: $itemDrafts, totalCents: itemBase, defaultCategory: category, savedTransaction: original != nil, sharedFocus: $focusedField, friendNames: people.map(\.name), payer: friendPays ? payerName : nil, charges: chargesDraft, foreign: try? foreign())
                 currencySection.disabled(screenshotImport)
-                friendSplitSection
                 reimbursementSection
+                Section { AICategorySettings() }.disabled((original?.refunded ?? 0) > 0 || screenshotImport)
                 if let original {
                     if model.ledger.hasActiveSettlement(expenseID: original.id) {
                         Section {
@@ -478,7 +481,7 @@ struct ExpenseEditor: View {
                     let firstLoad = !initialized
                     load()
                     if firstLoad {
-                        moreDetails = startWithSplit || friendPays || splitting || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
+                        moreDetails = friendPays || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
                     }
                 }
                 .navigationDestination(isPresented: $choosingCategory) {
@@ -805,7 +808,6 @@ struct ExpenseEditor: View {
     }
     private var currencySection: some View {
         Section {
-            AICategorySettings()
             DisclosureGroup(isExpanded: $foreignExpanded.animation(reduceMotion ? nil : YueJiMotion.standard)) {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
                 if currency != "MYR" {
@@ -821,6 +823,52 @@ struct ExpenseEditor: View {
             }
         }.disabled((original?.refunded ?? 0) > 0)
     }
+    /// A friend from the chips takes the first line still without a name, or a new one.
+    private func addFriend(_ name: String) {
+        if let blank = people.firstIndex(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { people[blank].name = name }
+        else { var draft = FriendDraft(); draft.name = name; people.append(draft) }
+    }
+    /// One friend of the split: who, and what they pay: worked out when it is equal, typed when it is not.
+    private func splitRow(_ person: FriendDraft, shares: [Int]?) -> some View {
+        let p: Binding<FriendDraft> = rowBinding(person, in: $people)
+        let index: Int = people.firstIndex { $0.id == person.id } ?? 0
+        let nameless: Bool = person.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // At the largest text sizes the amount goes under the name instead of squeezing it.
+        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
+        return HStack(spacing: 10) {
+            Group {
+                if nameless { Image(systemName: "person.crop.circle.dashed").font(.system(size: 28)).foregroundStyle(.tertiary) }
+                else { IslandAvatar(name: person.name, size: 32) }
+            }
+            .frame(width: 32, height: 32).accessibilityHidden(true)
+            layout {
+            TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
+            if equal {
+                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary).fixedSize() }
+            } else {
+                HStack(spacing: 4) {
+                    Text("RM").foregroundStyle(.secondary).fixedSize()
+                    TextField("0.00", text: p.amount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
+                        .frame(minWidth: 56).fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                }
+            }
+            }
+            Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                // Only the icon removes the friend, not a tap elsewhere in the row.
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                .disabled(!person.repayments.isEmpty || people.count == 1)
+        }
+    }
+    /// Typing own amounts starts from the equal ones, so only what differs has to be changed.
+    private func startCustomAmounts() {
+        guard original == nil, !equal, people.allSatisfy({ ((try? toCents($0.amount)) ?? 0) == 0 }), let whole = try? total(), whole > 0 else { return }
+        let values: [Int] = equalShares(total: whole, count: people.count, includeMe: includeMe)
+        for index in people.indices where values.indices.contains(index) { people[index].amount = Currency.input(values[index], "MYR") }
+    }
+    /// The items say whose they are, so there is nothing to split here.
+    private var splitByItem: Bool { itemDrafts.contains { $0.ownership != nil } }
     private var friendSplitSection: some View {
         Section {
             if !itemDrafts.contains(where: { $0.ownership != nil }) {
@@ -837,9 +885,10 @@ struct ExpenseEditor: View {
                     LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
                 }
             } else {
-            Button(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")) { splitting = false }
-            Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
+            if !splitting && moreDetails {
+                Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
+            }
             if splitting {
                 if original == nil, people.allSatisfy({ $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
                    let last = model.ledger.expenses.filter({ !$0.shares.isEmpty && $0.paidByFriend == nil }).max(by: { $0.date < $1.date }) {
@@ -847,27 +896,22 @@ struct ExpenseEditor: View {
                         people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
                     }
                 }
-                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
                 Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
+                    .onChange(of: equal) { _, _ in startCustomAmounts() }
+                let offered: [String] = SplitFriends.offered(model.ledger, taken: people.map(\.name))
+                if !offered.isEmpty { SplitFriendChips(names: offered) { addFriend($0) } }
+                let whole: Int? = try? total()
+                let shares: [Int] = equal ? equalShares(total: whole ?? 0, count: people.count, includeMe: includeMe) : people.map { (try? toCents($0.amount)) ?? 0 }
+                ForEach(people) { person in splitRow(person, shares: whole == nil ? nil : shares) }
+                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
                 if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
-                ForEach(people) { person in
-                    let p: Binding<FriendDraft> = rowBinding(person, in: $people)
-                    HStack {
-                        TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
-                        if !equal { TextField("MYR", text: p.amount).keyboardType(.decimalPad) }
-                        Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                            // Only the icon removes the friend, not a tap elsewhere in the row.
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
-                            .disabled(!person.repayments.isEmpty || people.count == 1)
+                if let whole {
+                    let mine: Int = whole - shares.reduce(0, +)
+                    LabeledContent(tr("我的份额", "My share", "Bahagian saya")) {
+                        Text(money(mine)).monospacedDigit().fontWeight(.semibold).foregroundStyle(mine < 0 ? Color.orange : Color.primary)
                     }
                 }
-                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
-                if equal, let n = try? total() {
-                    let values = equalShares(total: n, count: people.count, includeMe: includeMe)
-                    ForEach(Array(values.enumerated()), id: \.offset) { i, v in Text("\(people[i].name): \(money(v))") }
-                    Text(tr("我的份额：", "My share: ", "Bahagian saya: ") + money(n - values.reduce(0, +)))
-                }
+                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
             }
             }
             }
@@ -913,7 +957,7 @@ struct ExpenseEditor: View {
             foreignExpanded = currency != "MYR"
             if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
             // "Split this?" on the Friends tab opens an existing payment ready to add friends.
-            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true; moreDetails = true }
+            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
         }
     }
     private func friendPaidShare(_ total: Int) throws -> Int {

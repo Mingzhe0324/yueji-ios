@@ -182,8 +182,8 @@ struct ShoppingListView: View {
             }
             if plan.remaining > 0 {
                 Section {
-                    ShoppingTotalCard(plan: plan)
-                }
+                    ShoppingTotalCard(plan: plan).pageRow(top: 12, bottom: 12)
+                }.listSectionSpacing(8)
             }
             if !needs.names.isEmpty {
                 NearbyBasketSection(names: needs.names, linked: needs.linked, paid: needs.paid)
@@ -290,10 +290,9 @@ private struct ShoppingTotalCard: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(tr("预计花费", "Estimated cost", "Anggaran kos")).font(.subheadline).foregroundStyle(.secondary)
-            Text(money(plan.total)).font(.title.bold()).monospacedDigit()
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(plan.total)))
-            Text(itemsLine).font(.footnote).foregroundStyle(.secondary)
+            PageHeadline(title: tr("预计花费", "Estimated cost", "Anggaran kos"), cents: plan.total) {
+                Text(itemsLine).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
             if plan.saving > 0 {
                 let saving: String = money(plan.saving)
                 Label(tr("比第二便宜的店省约 \(saving)", LocalizedPhrase("Saves about \(saving) against the next cheapest shops"), "Jimat kira-kira \(saving) berbanding kedai kedua termurah"),

@@ -126,6 +126,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
   Rarer ways to record it wait below. A filled-in value keeps its name beside it (`NamedField`).
+- Splitting: friends split with before are chips, each person's share stands beside their name, and own
+  amounts start from the equal ones. Adding an account: the balance on the page, common banks as tiles.
 - Backups: the state of the last copy is the first row; how backups work is one tap away
   (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
 - Challenges: the month's no-spend days against the goal are the headline; days in a row join into one

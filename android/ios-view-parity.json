@@ -45,6 +45,13 @@
       "evidence": []
     },
     {
+      "id": "AccountCards.swift:BankTileGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "AccountCards.swift:BankCardSurface",
       "android": [],
       "behavior": "unreviewed",
@@ -623,6 +630,13 @@
     },
     {
       "id": "EntryFormViews.swift:IncomeKindGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:SplitFriendChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

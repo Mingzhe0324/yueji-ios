@@ -255,11 +255,13 @@ struct TransactionScreenshotView: View {
                                 Label(tr("付款状态待确认", "Confirm payment status", "Sahkan status bayaran"), systemImage: "doc.text.magnifyingglass")
                             }
                         }.font(.caption).foregroundStyle(.secondary)
-                        TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant)
+                        NamedField(name: tr("商户", "Merchant", "Peniaga")) { TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant) }
                         if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
                         }
-                        TextField("MYR", text: $amount).keyboardType(.decimalPad)
+                        NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
+                            TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit()
+                        }
                         if (try? toCents(amount)).map({ $0 > 0 }) != true {
                             Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
                         }
