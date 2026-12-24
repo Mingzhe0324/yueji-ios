@@ -512,6 +512,8 @@ struct TaxReliefView: View {
                                 addingAll = request(for: group.category, group.suggestions)
                             }
                         }
+                        // Its row holds a button of its own, which only the system's style leaves tappable.
+                        .disclosureGroupStyle(.automatic)
                     }
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))

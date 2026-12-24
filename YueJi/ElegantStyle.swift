@@ -306,6 +306,33 @@ struct RowChevron: View {
     }
 }
 
+/// A row that opens more under it, in place of the system's dark, larger arrow: the quiet one of every other row, turning
+/// down once open. The whole row can be tapped, so a label must not hold a button of its own.
+struct QuietDisclosureStyle: DisclosureGroupStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        QuietDisclosureRow(configuration: configuration)
+        if configuration.isExpanded { configuration.content }
+    }
+}
+private struct QuietDisclosureRow: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let configuration: DisclosureGroupStyleConfiguration
+    var body: some View {
+        let open: Bool = configuration.isExpanded
+        Button {
+            withAnimation(reduceMotion ? nil : YueJiMotion.standard) { configuration.isExpanded.toggle() }
+        } label: {
+            HStack(spacing: 10) {
+                configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                RowChevron().rotationEffect(.degrees(open ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityValue(open ? tr("已展开", "Expanded", "Dikembangkan") : tr("已收起", "Collapsed", "Diringkaskan"))
+    }
+}
+
 /// Category and transaction icons as the kit's Mobile Banking app draws its cards: the
 /// symbol in the category's colour on a rounded-square tile tinted with that colour.
 /// `filled` gives the solid tile with a white symbol of Settings rows instead.

@@ -190,7 +190,7 @@ private struct ReceiptCreditUseView: View {
                                 Text((payment.party ?? payment.provider) + " · " + money(payment.cents ?? 0) + " · " + dateLabel(payment.date)).tag(payment.id)
                             }
                         }
-                        if paymentID.isEmpty { BankAccountPicker(selection: $accountID) }
+                        if paymentID.isEmpty { BankAccountPicker(selection: $accountID, side: .from) }
                     }
                     NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit().disabled(mode == "return" && !paymentID.isEmpty)
@@ -327,7 +327,7 @@ struct ManualReceiptEntryView: View {
                         FriendFaces(title: tr("谁付给你？", "Who paid you?", "Siapa yang membayar anda?"), faces: faces, chosen: friendKey(sender)) { choose($0) }
                     }
                     TextField(tr("转账人", "Sender", "Pengirim"), text: $sender)
-                    BankAccountPicker(selection: $accountID)
+                    BankAccountPicker(selection: $accountID, side: .into)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
                     Text(tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan."))
@@ -381,7 +381,7 @@ struct LendingEntryView: View {
                                 chosen: friendKey(borrower)) { borrower = $0.name }
                 }
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
-                BankAccountPicker(selection: $accountID)
+                BankAccountPicker(selection: $accountID, side: .from)
             } footer: {
                 Text(tr("扣除付款账户余额，记为对方欠款，不计消费。", "Deducts from the payment account and tracks money owed to you, without counting as spending.", "Tolak daripada akaun bayaran dan rekod hutang kepada anda, bukan belanja."))
             }
@@ -1258,7 +1258,7 @@ struct SettlementReviewView: View {
                             Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
                         }
                     } else if plan.transfer != 0 {
-                        Section { BankAccountPicker(selection: $accountID) } footer: {
+                        Section { BankAccountPicker(selection: $accountID, side: plan.transfer > 0 ? .into : .from) } footer: {
                             if accountID == nil {
                                 Text(plan.transfer > 0 ? tr("选择钱进了哪个账户。", "Choose the account the money went into.", "Pilih akaun yang menerima wang.")
                                      : tr("选择从哪个账户付款。", "Choose the account you paid from.", "Pilih akaun yang digunakan untuk membayar."))

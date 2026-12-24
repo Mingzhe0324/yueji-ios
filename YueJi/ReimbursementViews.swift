@@ -480,7 +480,7 @@ private struct ReimbursementEditor: View {
                                 .accessibilityIdentifier("reimbursement.extraIncome")
                         }
                         DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
-                        BankAccountPicker(selection: $accountID)
+                        BankAccountPicker(selection: $accountID, side: .into)
                             .accessibilityIdentifier("reimbursement.received.account")
                         Button(tr("填入待到账金额", "Fill outstanding amount", "Isi baki belum diterima")) {
                             amount = Currency.input(expense.reimbursement?.outstanding ?? 0, "MYR")

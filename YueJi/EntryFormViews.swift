@@ -474,6 +474,8 @@ struct KnownMerchant: Equatable, Identifiable {
     let name: String
     let category: String
     let payments: Int
+    /// The account it was last paid from.
+    var account: String? = nil
     var id: String { friendKey(name) }
 }
 
@@ -492,7 +494,7 @@ enum MerchantSuggestions {
         let shops: [KnownMerchant] = latest.map { key, expense in
             let saved: String? = ledger.merchantCategories[key]
             return KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
-                                 category: saved ?? expense.category, payments: counts[key] ?? 1)
+                                 category: saved ?? expense.category, payments: counts[key] ?? 1, account: expense.bankAccountID)
         }
         return shops.sorted { $0.payments == $1.payments ? $0.name < $1.name : $0.payments > $1.payments }
     }
@@ -523,7 +525,7 @@ enum MerchantSuggestions {
         }
         return ranked.prefix(limit).map { key, expense in
             KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
-                          category: ledger.merchantCategories[key] ?? expense.category, payments: counts[key] ?? 1)
+                          category: ledger.merchantCategories[key] ?? expense.category, payments: counts[key] ?? 1, account: expense.bankAccountID)
         }
     }
 }
@@ -567,7 +569,7 @@ struct MerchantSuggestionChips: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(tr("填入商户和分类", "Fills in the merchant and category", "Isi peniaga dan kategori"))
+                    .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
                     .accessibilityIdentifier("transaction.merchant.suggestion")
                 }
             }

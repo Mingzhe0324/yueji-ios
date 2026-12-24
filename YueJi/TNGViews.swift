@@ -281,17 +281,12 @@ struct NoticeAccountSection: View {
                     model.perform(key: "notice-account-" + notice.id, action: { [notice] ledger in
                         try ledger.assignNoticeAccount(id: notice.id, accountID: accountID)
                     })
-                }))
+                }), side: notice.kind == "incoming" ? .into : (notice.kind == "payment" ? .from : .either))
                 .accessibilityIdentifier("notice.account")
                 .disabled(model.isWorking("notice-account-" + notice.id))
                 if notice.provider == "Grab Card", notice.bankAccountID == nil {
                     Text(tr("请选择 Grab 实际扣款的银行卡。", "Choose the bank card charged by Grab.", "Pilih kad bank yang dicaj oleh Grab.") + (notice.accountSuffix.map { " · " + $0 } ?? ""))
                         .font(.caption).foregroundStyle(.secondary)
-                }
-                if model.ledger.bankAccounts.isEmpty {
-                    NavigationLink { BankAccountsPage() } label: {
-                        Text(tr("添加账户", "Add account", "Tambah akaun"))
-                    }
                 }
             }
         }
@@ -471,9 +466,9 @@ struct TNGSetupView: View {
         let _ = uiLocale.identifier
         List {
             Section(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank")) {
-                AIProviderPicker(feature: .bank)
                 Toggle(tr("AI 自动分析与账户记账", "AI analysis and account recording", "Analisis AI dan rekod akaun"), isOn: $bankAI)
                     .accessibilityIdentifier("bank.gemini.enabled")
+                if bankAI { AIProviderPicker(feature: .bank) }
                 Text(tr("AI 只负责读通知。金额、账户和重复由月记自己核对，不确定就问你。这里没有功能能动你银行里的钱。", "The AI only reads notifications. YueJi checks the amount, account and duplicates itself and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemak amaun, akaun dan pendua sendiri dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
                 if bankAI {
                     Button(tr("检查所选 AI（示例通知）", "Check selected AI (sample notification)", "Semak AI pilihan (notifikasi contoh)")) {

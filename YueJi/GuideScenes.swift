@@ -378,8 +378,17 @@ private struct GuideEntryForm: View {
             }
             GuideCard {
                 GuideRow(title: "Lunch Cafe", first: true)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(tr("付款账户", "Paid from", "Dibayar daripada"))
+                    HStack(spacing: 8) {
+                        AccountChip(name: "TNG eWallet", identity: BankIdentity.of(name: "TNG eWallet"), chosen: true)
+                        AccountChip(name: "Maybank", identity: BankIdentity.of(name: "Maybank"), chosen: false)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .overlay(alignment: .top) { Divider().padding(.leading, 16) }
                 GuideRow(title: tr("日期", "Date", "Tarikh"), value: tr("今天", "Today", "Hari ini"))
-                GuideRow(title: tr("账户", "Money account", "Akaun wang"), value: "TNG eWallet")
             }
         }
     }

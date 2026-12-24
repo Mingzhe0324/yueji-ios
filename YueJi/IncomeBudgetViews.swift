@@ -498,7 +498,7 @@ struct IncomeEditor: View {
                         let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
-                    BankAccountPicker(selection: $bankAccountID)
+                    BankAccountPicker(selection: $bankAccountID, side: .into)
                     DatePicker(tr("收到日期", "Date received", "Tarikh diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {

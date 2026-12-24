@@ -377,7 +377,7 @@ struct ExpenseEditor: View {
                 suggestedTripSection
                 Section {
                     if !friendPays {
-                        BankAccountPicker(selection: $bankAccountID).disabled((original?.refunded ?? 0) > 0)
+                        BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
@@ -673,6 +673,8 @@ struct ExpenseEditor: View {
     private func useShop(_ shop: KnownMerchant) {
         name = shop.name
         if itemDrafts.isEmpty, model.ledger.categoryNames.contains(shop.category) { chooseCategory(shop.category) }
+        // The account it was paid from last time, unless one is chosen already.
+        if bankAccountID == nil, !friendPays, let account = shop.account, model.ledger.bankAccounts.contains(where: { $0.id == account }) { bankAccountID = account }
         FeedbackHaptics.selection()
         finishKeyboard()
     }

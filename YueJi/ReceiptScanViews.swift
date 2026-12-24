@@ -1019,11 +1019,11 @@ struct ReceiptScanView: View {
         }
         // How it is read comes after the scan itself.
         Section {
-            AIProviderPicker(feature: .receipt).disabled(busy)
             Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+            if receiptAI { AIProviderPicker(feature: .receipt).disabled(busy) }
         } footer: {
             if useGemini {
-                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat."))
+                Text(tr("扫描时会把收据照片发送给 Google Gemini。", "Scanning sends the receipt photo to Google Gemini.", "Imbasan menghantar foto resit ke Google Gemini."))
             }
         }
     }

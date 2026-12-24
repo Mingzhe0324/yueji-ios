@@ -61,8 +61,8 @@ struct StatementImportView: View {
                     Section {
                         Toggle(tr("确认尾号 \(statement.suffix) 是此账户", LocalizedPhrase("Confirm ••••\(statement.suffix) belongs to this account"), "Sahkan ••••\(statement.suffix) ialah akaun ini"), isOn: $confirmed)
                         if !statement.reviewOnly {
-                            AIProviderPicker()
                             Toggle(tr("使用 AI 建议支出分类", "Suggest expense categories with AI", "Cadangkan kategori dengan AI"), isOn: $useAI)
+                            if useAI { AIProviderPicker() }
                         }
                         Button { importRows(statement, account: account) } label: {
                             Label(statement.reviewOnly ? tr("保存为待确认", "Save for review", "Simpan untuk semakan") : tr("补录明确交易，其余待确认", "Add clear entries; review the rest", "Tambah rekod jelas; semak selebihnya"), systemImage: "checkmark.circle")

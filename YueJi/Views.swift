@@ -269,6 +269,7 @@ private struct YueJiListSurface: ViewModifier {
     var glow = false
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped)
+            .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { if glow { FestivePage() } else { IslandBackdrop() } }

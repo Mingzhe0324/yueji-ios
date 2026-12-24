@@ -48,12 +48,6 @@ struct SettingsView: View {
                     AccountSecurityRow()
                 }
                 Section {
-                    NavigationLink { AIFeaturesSettingsView() } label: {
-                        SettingsLinkLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf)
-                    }
-                }
-
-                Section {
                     NavigationLink { appearancePage } label: {
                         SimpleSettingsRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), subtitle: tr("让月记更适合你", "Make YueJi feel like yours", "Sesuaikan YueJi untuk anda"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender)
                     }
@@ -71,6 +65,9 @@ struct SettingsView: View {
                     }
                     NavigationLink { RatesView() } label: {
                         SimpleSettingsRow(title: tr("外币记账", "Foreign currency", "Mata wang asing"), subtitle: tr("把外币消费换算成马币", "Convert spending to ringgit", "Tukar belanja kepada ringgit"), symbol: "globe", color: IslandPalette.mint)
+                    }
+                    NavigationLink { AIFeaturesSettingsView() } label: {
+                        SimpleSettingsRow(title: tr("AI 功能", "AI features", "Ciri AI"), subtitle: tr("自动分类和银行通知", "Categories and bank notices", "Kategori dan notis bank"), symbol: "sparkles", color: IslandPalette.leaf)
                     }
                 } header: { Text(tr("记账设置", "Recording", "Rekod")) }
                 Section {
