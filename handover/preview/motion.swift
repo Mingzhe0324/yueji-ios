@@ -369,6 +369,33 @@ final class MotionWalk: XCTestCase {
         tap(confirm, "savingNotice", wait: 4)
         print("MOTION-NOTICE|page gone \(!confirm.exists), second page \(app.navigationBars["Review repayment"].exists)")
     }
+    /// Adding to a goal from the list until it is reached, then opening it; and a bill's payment answered under the bill.
+    func testPlans() {
+        func start(_ screen: String) {
+            continueAfterFailure = true
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", screen]
+            app.terminate(); app.launch(); sleep(6)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start("savings"); shot("goals_before")
+        for (step, text) in ["100", "320"].enumerated() {
+            guard tap(app.buttons["savings.add"].firstMatch, "goalAdd\(step)", wait: 2) else { break }
+            let field = app.alerts.textFields.firstMatch
+            print("MOTION-PLANS|alert \(app.alerts.firstMatch.label)")
+            field.typeText(text)
+            tap(app.alerts.buttons["Confirm"].firstMatch, "savingGoal\(step)", wait: 3)
+        }
+        let row = app.buttons["savings.open"].firstMatch
+        print("MOTION-PLANS|goal row: \(row.label)")
+        tap(row, "goalOpen", wait: 2)
+        print("MOTION-PLANS|page: \(app.navigationBars["Japan trip"].exists)")
+        start("bills"); shot("bills_before")
+        let yes = app.buttons["bills.payment.yes"].firstMatch
+        find(yes); tap(yes, "savingBill", wait: 3)
+        print("MOTION-PLANS|question gone \(!yes.exists), row: \(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Unifi")).firstMatch.label)")
+    }
     /// Settling from a friend's own page: once confirmed it comes back there by itself.
     func testSettleOnPage() {
         guard openSeeded("pageForm") else { return }
