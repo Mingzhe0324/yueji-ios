@@ -253,7 +253,7 @@ struct FriendBalanceRow: View {
         let _ = uiLocale.identifier
         HStack(spacing: 12) {
             IslandAvatar(name: friend.name, settled: settled)
-                .modifier(IconArrival(page: .friends, order: order))
+                .modifier(IconArrival(entrance: .friends, order: order))
                 .accessibilityHidden(true)
             columns {
                 VStack(alignment: .leading, spacing: 3) {

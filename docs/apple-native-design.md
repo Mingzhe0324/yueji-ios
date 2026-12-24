@@ -26,9 +26,8 @@ Apple Design Resources), page "Examples": Tab Bar 12740:24076, Toolbars - Top
   the toolbar (prominent glass in the tint), titles in the centre. Text titles remain
   the buttons' accessibility labels ("Cancel", "Save" …), which VoiceOver reads and
   the UI tests use.
-- Tab bar: the system Liquid Glass tab bar, the chosen tab in the app's indigo. On iOS 26 it gets no
-  `toolbarColorScheme` of its own (with one, the chosen tab is drawn in black); the window's light/dark choice
-  reaches it anyway. (The kit's optional detached search tab is not used: search stays inside Ledger.)
+- Tab bar: the system Liquid Glass tab bar. (The kit's optional detached search tab
+  is not used: search stays inside Ledger.)
 
 ## Following the iOS 27 Builder kit
 
@@ -85,31 +84,33 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 
 ## Colours and type
 
-Since 1.95.0 the app has its own moonlit set instead of the system's colours. Each is a pair, by day and by night, and
-goes a step stronger with Increase Contrast (`MoonTone`).
-
-- `IslandTheme` (the "Island" names are historical): `accent` #4A5CD8 / #7F92FF, between blue and indigo; `paper`
-  #F4F4FA / #07080F, a page with a breath of lilac and midnight; `ink` #161A33 / #F5F4FB for titles and the amounts
-  that matter; `card` and `line` stay the system's, as a list's rows can't take another colour from outside it.
-- `IslandPalette`: one matched set of jewel tones for icons and categories (indigo, green, turquoise, sapphire,
-  amethyst, rose, red, amber, grey-blue). The five of the categories (amber, sapphire, amethyst, turquoise, rose) were
-  searched for with the dataviz palette validator: every pair, not only neighbours, clears colour-blind separation
-  ΔE 8.1 and normal-vision ΔE 15.5 in both modes. Fixed system colours (`.orange`, `Color.red` …) are not used for
-  meaning any more: use the palette. Income keeps the light green its owner chose (`IncomeStyle`), spending is red.
-- `MerchantPalette`: the merchant donut's five slots, in a fixed order, largest merchant first: turquoise, amber, indigo,
-  rose, amethyst, with no red or green, which keep their money meaning. Every pair of sectors that can touch, including
-  the wrap-around to the first, clears colour-blind ΔE 11.6 and normal-vision ΔE 15.5. Re-validate before changing one.
-- Bank cards (`BankCardLook`): each bank's own hue, a fifth less saturated and deeper towards the far corner; a test
-  keeps the words on them at 4.5:1 or better.
-- Type: the system font at the standard text styles. Large figures are semibold and set a little closer (`HeroAmount`).
-- The sky (`LivingSky`) lies behind the tabs, and fainter and still behind every other page and sheet (`IslandBackdrop`).
+- `IslandTheme` (the "Island" names are historical): `accent` = system blue, the
+  accent of Apple's iOS 27 UI kit (#0088FF), `paper` = `systemGroupedBackground`
+  (#F2F2F7), `card` = `secondarySystemGroupedBackground`, `line` = `separator`.
+- `IslandPalette`: system colours for icons and categories (green, teal, blue, purple,
+  pink, red, orange, gray). Income green and spending red keep their financial meaning.
+- `MerchantPalette`: the merchant donut's five slots, in a fixed order, largest merchant
+  first: teal, orange, indigo, pink, purple (system colours, #00C3D0 #FF8D28 #6155F5
+  #FF2D55 #CB30E0), with no red or green, which keep their money meaning. In dark mode
+  teal and orange step down, hue held, to #03A6B1 and #D87403 so all five sit in the dark
+  lightness band; indigo, pink and purple use the system's dark values (#6D7CFF #FF375F
+  #DB34F2). "Other" is #8E8E93, or #48484A in dark mode. The order was chosen by
+  enumerating orderings with the dataviz palette validator: every pair of sectors that can
+  touch, including the wrap-around to the first, clears colour-blind separation ΔE 10.7
+  and normal-vision ΔE 19.1 in both modes, and "Other" stays apart from all five. Teal
+  and orange sit below 3:1 on the white card, so each sector also has a labelled row with
+  its amount and share. Re-validate before changing a slot.
+- Type: the system font (SF Pro) at the standard text styles; summary amounts use
+  `largeTitle` bold with monospaced digits.
+- `LaunchBackground` equals `systemGroupedBackground`, so the launch screen, the opening
+  and the app share one background.
+- 1.95.0 and 1.96.0 tried a softer matched set, a sky on every page and lighter figures. The app's owner prefers these
+  colours and this type, so 1.97.0 went back to them and kept what was new in motion. Don't restyle them again.
+- Bank cards (`BankCardLook`): each bank's own colours, and a test keeps the words on them at 4.5:1 or better. Their fine
+  edge is brighter at the corner the light comes from.
 - The moon (`MoonPhotograph`): 32 photographs of the real one from new to full (NASA's Scientific Visualization Studio),
   turned to the icon's light and toned in its gold by `scripts/moonbake.py`; two sets, for day and night, in
   `Assets.xcassets/Moon`. Between two photographs one fades into the next.
-- `LaunchBackground` equals `paper`, so the launch screen, the opening and the app share one background.
-- The Home Screen widgets lie on the same sky, still (`WidgetSky`), with the same accent, ink and jewel tones (`WidgetLook`).
-  Both are in `WidgetSnapshot.swift`, which the app and the extension compile; a test keeps their values equal to the
-  app's. The system takes the sky away in the tinted and clear looks, and the lock screen sizes have none.
 
 ## Components
 
@@ -308,8 +309,12 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits.
 - **The moon.** A tap waxes it once more and says the day of the month; pulling the page down brings it nearer.
-- **Bank cards** come up one after another the first time their page is opened, light crosses each once, and a card
-  tilts under the finger.
+- **Bank cards** come up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
+  it, light crosses them all once, and a card tilts under the finger. The light lies on the card's surface, under the
+  words, and is stronger on a pale card (Wise, Maybank), so it shows alike on every bank's.
+- **One clock** (`Entrance`) for everything that comes in together: the Overview's rows, the bank cards, the tools' icons
+  and the friends' faces. A list makes its rows at different moments, some only when it is scrolled, so each asks how
+  long it still has to wait; what is first seen later is simply there. A row counting for itself pops up alone.
 - **The phone in the hand** (`PhoneTilt`, Core Motion's gravity, no permission needed): light slides over the bank cards
   as the phone turns, an account's own card turns with it by up to 9°, and the moon and the stars shift against each
   other by a few points. It is measured against the way the phone has been held for the last seconds, so everything
@@ -320,12 +325,6 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 - At night a star falls now and then behind the tabs (`FallingStar`).
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
-
-The sky of the day has its own colours on a dark page (`DaylightPalette`, `dark:`): the sun's gold would be brown there, so
-the day goes from blue through violet to a rose evening. `testDarkSkyIsNeverBrown` watches over it.
-
-A festival's sky (`Festival.palette`) is three colours in an order that doesn't mix to brown between them, laid on
-thinner than the sky of the day (`SkyOfTheMoment.strength`).
 
 ## Opening
 

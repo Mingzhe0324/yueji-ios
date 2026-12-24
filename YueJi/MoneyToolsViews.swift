@@ -165,7 +165,7 @@ struct ToolTile: View {
         VStack(spacing: 6) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 48, filled: true)
                 .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 48 * 0.24)
-                .modifier(IconArrival(page: .tools, order: order))
+                .modifier(IconArrival(entrance: .tools, order: order))
                 .accessibilityHidden(true)
             Text(route.title)
                 .font(.caption)
@@ -194,17 +194,15 @@ struct ToolTile: View {
 /// The first time a tab opens, the pictures on it land one after another: the tools' icons, the friends' faces. The words
 /// are there from the first frame, so nothing waits. Later visits, and what is scrolled to, show everything at once.
 struct IconArrival: ViewModifier {
-    enum Page: Hashable { case tools, friends }
-    let page: Page
-    let order: Int
+    let entrance: Entrance
+    /// Seconds after the page's first picture.
+    let after: Double
     @State private var landed: Bool
-    /// When a page's first picture came up.
-    @MainActor private static var began: [Page: Date] = [:]
-    @MainActor init(page: Page, order: Int) {
-        self.page = page
-        self.order = order
-        let over: Bool = Self.began[page].map { Date().timeIntervalSince($0) > 0.7 } ?? false
-        _landed = State(initialValue: over || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
+    @MainActor init(entrance: Entrance, order: Int) {
+        let after: Double = entrance == .tools ? Double(min(order, 16)) * 0.024 : Double(min(order, 7)) * 0.06
+        self.entrance = entrance
+        self.after = after
+        _landed = State(initialValue: entrance.missed(after) || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
     }
     func body(content: Content) -> some View {
         content
@@ -212,9 +210,8 @@ struct IconArrival: ViewModifier {
             .opacity(landed ? 1 : 0)
             .onAppear {
                 guard !landed else { return }
-                if Self.began[page] == nil { Self.began[page] = Date() }
-                let step: Double = page == .tools ? 0.024 : 0.06
-                withAnimation(YueJiMotion.entrance.delay(Double(min(order, page == .tools ? 16 : 7)) * step)) { landed = true }
+                guard let wait = entrance.wait(after) else { landed = true; return }
+                withAnimation(YueJiMotion.entrance.delay(wait)) { landed = true }
             }
     }
 }

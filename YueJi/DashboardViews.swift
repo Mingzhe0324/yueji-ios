@@ -472,7 +472,7 @@ struct DashboardView: View {
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
-            .foregroundStyle(IslandTheme.ink).minimumScaleFactor(0.5).lineLimit(1)
+            .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
             .accessibilityLabel(hideAmounts ? hiddenAmountLabel : money(personal))
     }
     /// The month's budget as the month dial: the budget used inside, the month's days around
