@@ -157,7 +157,7 @@ struct TNGInboxView: View {
                     NavigationLink { DuplicateReviewView() } label: { Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc") }
                     Button(tr("重新检查漏记与重复", "Recheck accounts and duplicates", "Semak semula akaun dan pendua")) {
                         model.perform(key: "bookkeeping-audit", action: { try $0.auditAutomaticBookkeeping() }, completion: { count in
-                            model.showSaved(message: tr("检查完成 · 待处理 ", "Checked · items to review: ", "Disemak · item untuk semakan: ") + String(count))
+                            model.showSaved(message: tr("检查完成 · 待处理 ", "Checked · items to review: ", "Disemak · item untuk semakan: ") + String(count), moment: .ready)
                         })
                     }.disabled(model.isWorking("bookkeeping-audit"))
                     NavigationLink { TNGSetupView() } label: { Label(tr("设置", "Settings", "Tetapan"), systemImage: "gearshape") }
@@ -858,7 +858,7 @@ struct TNGIncomingView: View {
             else {
                 let payer: FriendBalance? = purpose == "repayment" ? model.friends.first { $0.id == friend } : nil
                 let done: String = purpose == "repayment" ? SavedWords.amount(model.notice(id: id)?.cents ?? 0, hidden: SavedWords.hidden) : tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")
-                model.showSaved(message: done, detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
+                model.showSaved(message: done, detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "", moment: purpose == "repayment" ? .received : .saved(cents: nil))
             }
             // Recorded: this screen goes away by itself. Let the repayment sheet close first.
             if reviewingRepayment { finishAfterRepaymentSheet = true; reviewingRepayment = false } else { finishReview() }
@@ -1198,7 +1198,7 @@ struct NoticeResolutionSection: View {
             }
             Button(tr("撤销关联并重新确认", "Remove link and review again", "Batalkan pautan dan semak semula")) { confirm = true }
         }.confirmationDialog(tr("撤销关联？关联退款会一并撤销；充值配对会重新待确认。", "Remove this link? Linked refunds will be undone and paired top-ups will need review again.", "Batalkan pautan ini? Bayaran balik dipautkan akan dibatalkan dan pasangan tambah nilai perlu disemak semula."), isPresented: $confirm, titleVisibility: .visible) {
-            Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved() }) }
+            Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved(moment: .returned) }) }
         }
     }
 }

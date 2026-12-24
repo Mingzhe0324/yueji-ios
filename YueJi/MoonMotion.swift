@@ -49,7 +49,7 @@ import CoreMotion
             if moonFrame != nil {
                 withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }
                 try? await Task.sleep(for: .seconds(Self.flight * 0.98))
-                FeedbackHaptics.pop()
+                FeedbackSounds.shared.play(.landed); FeedbackHaptics.play(.landed)
             }
             moonFlying = false
             moonLandings += 1
@@ -63,16 +63,19 @@ import CoreMotion
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
         starAlong = 0
         starGoal = goal
+        // The chime waits for the star.
+        let told: Bool = ArrivalCue.shared.carry()
         star?.cancel()
         star = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.starWait))
+            FeedbackSounds.shared.play(.flight)
             withAnimation(.easeInOut(duration: Self.starFlight)) { starAlong = 1 }
             try? await Task.sleep(for: .seconds(Self.starFlight))
             // The total may have moved a little since it set out.
             landed = frame(of: .total(tab)) ?? goal
             starGoal = nil
             starLandings += 1
-            FeedbackHaptics.tap()
+            if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
         }
         return true
     }
@@ -385,8 +388,10 @@ struct MoonPullReader: ViewModifier {
                 let past: CGFloat = -(geometry.contentOffset.y + geometry.contentInsets.top)
                 // In steps of two points: fine enough to follow the finger.
                 return past > 1 ? (min(past, MoonPull.reach) / 2).rounded() * 2 : 0
-            }, action: { _, amount in
+            }, action: { before, amount in
                 if MoonPull.shared.amount != amount { MoonPull.shared.amount = amount }
+                // As near as it comes.
+                if amount >= MoonPull.reach && before < MoonPull.reach { FeedbackHaptics.play(.landed) }
             })
         } else { content }
     }
@@ -559,13 +564,16 @@ struct Arrives: ViewModifier {
 struct DealtCard: ViewModifier {
     /// Seconds after the first card.
     let after: Double
+    /// How many come up together.
+    let count: Int
     @Environment(\.ambientActive) private var active
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var drawn: Bool
     @State private var gleam = CardGleam()
-    @MainActor init(index: Int) {
+    @MainActor init(index: Int, of count: Int) {
         let after: Double = Self.after(index)
         self.after = after
+        self.count = count
         _drawn = State(initialValue: Entrance.cards.missed(after) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
     }
     /// However many cards there are, the last one follows the first within a third of a second.
@@ -580,6 +588,8 @@ struct DealtCard: ViewModifier {
             .task(id: active) {
                 guard active, !drawn else { return }
                 guard let wait = Entrance.cards.wait(after) else { drawn = true; return }
+                // The first card speaks for all of them: one soft tick for each as it comes to rest.
+                if after == Self.after(0) { FeedbackHaptics.play(.dealt(count)) }
                 withAnimation(.spring(duration: 0.62, bounce: 0.2).delay(wait)) { drawn = true }
                 gleam = CardGleam(beat: 1, wait: wait + 0.32)
             }

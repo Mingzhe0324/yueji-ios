@@ -1418,9 +1418,10 @@ struct ReceiptScanView: View {
             printedTotal = receipt.total; items = receipt.items; date = receipt.date ?? Date()
             currency = Currency.codes.contains(receipt.currency) ? receipt.currency : "MYR"
             dateMissing = receipt.date == nil; existingID = ""; separateReceiptPayment = false; hasReceipt = true; receiptImage = UIImage(data: data)
+            Feedback.play(.ready)
             return true
         } catch is CancellationError { return false }
-        catch { if !Task.isCancelled, scanRequest == request { self.error = error.localizedDescription }; return false }
+        catch { if !Task.isCancelled, scanRequest == request { self.error = error.localizedDescription; Feedback.play(.refused) }; return false }
     }
     private func save() {
         do {

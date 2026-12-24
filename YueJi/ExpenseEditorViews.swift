@@ -510,6 +510,7 @@ struct ExpenseEditor: View {
                 }
                 .onAppear {
                     let firstLoad = !initialized
+                    if firstLoad { Feedback.expectSave() }
                     load()
                     if firstLoad {
                         moreDetails = friendPays || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
@@ -1150,9 +1151,9 @@ struct ExpenseEditor: View {
             model.highlightSavedExpense(entry.id)
             if original == nil {
                 let hidden: Bool = SavedWords.hidden
-                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true,
+                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), moment: .saved(cents: entry.cents), firstEntry: true,
                                 split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
-            } else { model.showSaved(detail: entry.displayName) }
+            } else { model.showSaved(detail: entry.displayName, moment: .saved(cents: entry.cents)) }
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
     }
 }

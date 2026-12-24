@@ -315,7 +315,7 @@ struct IncomeAllocationSheet: View {
         }, completion: { _ in
             let message = change > 0 ? incomeAddedMessage(change, month: target)
                 : tr("已从" + budgetMonthLabel(target) + "预算减少 " + money(-change), money(-change) + " taken out of the " + budgetMonthLabel(target) + " budget", money(-change) + " dikeluarkan daripada bajet " + budgetMonthLabel(target))
-            model.showSaved(message: message, sound: change > 0 ? .deposit : .saved)
+            model.showSaved(message: message, moment: change > 0 ? .received : .saved(cents: change))
             dismiss()
         }, failure: { error = $0.localizedDescription })
     }

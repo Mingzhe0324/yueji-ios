@@ -292,7 +292,7 @@ struct StatementImportView: View {
                 return try ledger.importStatement(statement, account: account, categories: suggestions)
             }, completion: { result in
                 importResult = result
-                FeedbackHaptics.success()
+                Feedback.play(.ready)
                 message = tr("已补录 \(result.added) 笔，待确认 \(result.pending) 笔，跳过 \(result.skipped) 笔。", LocalizedPhrase("Added \(result.added), pending \(result.pending), skipped \(result.skipped)."), "Ditambah \(result.added), menunggu \(result.pending), dilangkau \(result.skipped).")
                 if fallback { message += tr(" AI 暂不可用，未分类支出使用“其他”。", " AI unavailable; unclassified expenses use Other.", " AI tidak tersedia; perbelanjaan tanpa kategori menggunakan Lain-lain.") }
                 confirmed = false

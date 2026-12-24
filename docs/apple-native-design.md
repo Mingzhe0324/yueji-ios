@@ -326,6 +326,39 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
 
+## Sound and touch (1.98.0)
+
+`Feedback.swift` holds everything the app says to the ear and to the hand; `scripts/generate_sounds.py` makes the sounds.
+A screen names the moment (`Feedback.play(.received)`) and never a sound or a vibration.
+
+- **One language.** Something kept is two notes going up, something taken away the same two going down on wood, money
+  coming in three small bells, a goal the whole scale. All are struck on the same few bells in one key (D major
+  pentatonic), so two that meet never clash.
+- **Sound and touch are one score.** The beats a hand feels (`Feel.beats`) fall on the notes of the sound
+  (`generate_sounds.py`). Change one, change the other.
+- **More money is deeper.** `Moment.weight(cents:)` goes from RM 5 (0) to RM 1,000 (1), evenly by how many times larger the
+  amount is. It picks one of three save chimes and, without steps, how strong and how long the touch is.
+- **Told where it is seen.** After Save the chime waits for the star and sounds as it lands (`ArrivalCue`); if no star
+  flies it sounds at once. What follows from a save (a goal reached, a budget nearly used) is told 0.55 s after it, never
+  over it.
+- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick and pluck: a taller bar is higher in
+  pitch and heavier. A day without spending is felt but not heard.
+- **The system's own patterns** for "mind this" and "not possible" (`UINotificationFeedbackGenerator`), because people know
+  them from every other app.
+- **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects, how many
+  of them, and haptics are three separate settings. Nothing is ever told by sound or touch alone. Reduce Motion doesn't
+  silence anything, it only takes away what waits for a movement.
+- **Loudness** is weighted for the ear (ITU-R BS.1770) over the loudest tenth of a second and set per sound in the script:
+  events around −23 dB, the opening −19.5, things under a finger −30. Nothing peaks above half of full scale.
+- **Off the main thread.** `HapticHand` and `SoundVoice` are actors. Waking the audio session on the main thread once held
+  up the opening and Save (see `simulator-ui-failures.md`).
+
+The simulator has no haptics and says nothing about how a sound feels at a till: listen on a phone, in a pocket and in a
+shop, before changing levels.
+
+`generate_notification_sound.py` and `generate_direction_sounds.py` still make the notification sounds from before
+1.98.0, for going back.
+
 ## Opening
 
 The moon of the month, about 1.15 s to the reveal. The page lights up, this month's days appear around the centre with a

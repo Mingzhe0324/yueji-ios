@@ -394,7 +394,7 @@ struct ManualReceiptEntryView: View {
         }, completion: { doubtful in
             if doubtful { savedID = id; return }
             let balance: FriendBalance? = model.friends.first { $0.id == friend }
-            model.showSaved(message: SavedWords.amount(cents, hidden: SavedWords.hidden), detail: SavedWords.friend(balance, name: sender), sound: .deposit)
+            model.showSaved(message: SavedWords.amount(cents, hidden: SavedWords.hidden), detail: SavedWords.friend(balance, name: sender), moment: .received)
             dismiss()
         }, failure: { error = $0.localizedDescription })
     }
@@ -592,7 +592,7 @@ struct LendingEntryView: View {
                                          replacing: original, noticeID: notice?.id, distinctConfirmed: distinct)
         }, completion: { id in
             model.highlightSavedExpense(id); onSaved?(); dismiss()
-            model.showSaved(detail: SavedWords.friend(model.friends.first { $0.id == friendKey(borrower) }, name: borrower))
+            model.showSaved(detail: SavedWords.friend(model.friends.first { $0.id == friendKey(borrower) }, name: borrower), moment: .saved(cents: try? toCents(amount)))
         }, failure: { error = $0.localizedDescription })
     }
 }
@@ -1292,7 +1292,8 @@ struct SettlementSelectionView: View {
                 let leave: (() -> Void)? = finishEntry ?? done
                 if leave == nil { savedID = id } else { finished = true }
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
-                                detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
+                                detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name),
+                                moment: plan.transfer > 0 ? .received : .saved(cents: plan.transfer))
                 // The button's tick is seen, then the page leaves: nobody should have to find the way back.
                 if let leave {
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 750))
@@ -1648,7 +1649,8 @@ struct SettlementReviewView: View {
                 }
                 savedID = id
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
-                                detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
+                                detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name),
+                                moment: plan.transfer > 0 ? .received : .saved(cents: plan.transfer))
                 // Show the settled moment briefly, then leave: nobody should have to find the way back.
                 if let leave = finishEntry {
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
@@ -1772,7 +1774,7 @@ struct SettlementDetailView: View {
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
-                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved() }) }
+                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
             }
     }
 }

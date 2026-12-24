@@ -435,7 +435,7 @@ struct ReimbursementDetailView: View {
                     }
                     try ledger.undoReimbursementReceipt(expense: expected, receiptID: receipt.id)
                 }, postRecurring: false)
-                model.showSaved(message: tr("到账记录已撤销", "Receipt undone", "Penerimaan dibatalkan"))
+                model.showSaved(message: tr("到账记录已撤销", "Receipt undone", "Penerimaan dibatalkan"), moment: .returned)
             } catch let failure { self.error = failure.localizedDescription }
         }
     }
@@ -557,7 +557,7 @@ private struct ReimbursementEditor: View {
                         return extra > 0 ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(noticeID), autoPercent: percent) : nil
                     }, postRecurring: false)
                     if let outcome { model.presentIncomeOutcome(outcome) }
-                    else { model.showSaved(message: receiptMode ? tr("到账已记录", "Receipt recorded", "Penerimaan direkod") : tr("报销已保存", "Reimbursement saved", "Tuntutan disimpan")) }
+                    else { model.showSaved(message: receiptMode ? tr("到账已记录", "Receipt recorded", "Penerimaan direkod") : tr("报销已保存", "Reimbursement saved", "Tuntutan disimpan"), moment: receiptMode ? .received : .saved(cents: nil)) }
                     dismiss()
                 } catch let failure { self.error = failure.localizedDescription; FeedbackHaptics.error() }
             }

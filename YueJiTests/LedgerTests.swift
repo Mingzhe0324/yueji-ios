@@ -4696,8 +4696,8 @@ final class LedgerTests: XCTestCase {
     }
 
     @MainActor func testBundledFeedbackSoundsDecodeWithoutPlaying() throws {
-        for name in ["LaunchChime", "SavedChime", "GoalChime", "DeleteCue", "RestoreCue", "DepositCue"] {
-            let asset = try XCTUnwrap(NSDataAsset(name: name))
+        for name in FeedbackSounds.Cue.allCases.map(\.rawValue) {
+            let asset = try XCTUnwrap(NSDataAsset(name: name), name)
             let player = try AVAudioPlayer(data: asset.data)
             XCTAssertGreaterThan(player.duration, 0.15)
             XCTAssertLessThan(player.duration, name == "LaunchChime" ? 1.7 : 1.2)
@@ -6345,12 +6345,12 @@ final class FeedbackPolicyTests: XCTestCase {
         XCTAssertTrue(tracker.pending.isEmpty)
     }
     @MainActor func testSoundModesRespectMasterMuteAndLimitSuccessMode() {
-        let cues: [FeedbackSounds.Cue] = [.launch, .saved, .goal, .deleted, .restored, .deposit]
-        for cue in cues {
+        let success: Set<FeedbackSounds.Cue> = [.saved, .savedMid, .savedDeep, .goal]
+        for cue in FeedbackSounds.Cue.allCases {
             XCTAssertFalse(FeedbackSounds.permits(cue, mode: "full", enabled: false))
             XCTAssertFalse(FeedbackSounds.permits(cue, mode: "off", enabled: true))
             XCTAssertTrue(FeedbackSounds.permits(cue, mode: "full", enabled: true))
-            XCTAssertEqual(FeedbackSounds.permits(cue, mode: "success", enabled: true), cue == .saved || cue == .goal)
+            XCTAssertEqual(FeedbackSounds.permits(cue, mode: "success", enabled: true), success.contains(cue))
         }
     }
 }
