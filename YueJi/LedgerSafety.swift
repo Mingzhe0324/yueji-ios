@@ -189,7 +189,7 @@ struct LedgerProtectionView: View {
                         "If this iPhone is lost or breaks, or YueJi is removed, a ledger kept only here can't be recovered. Pick one way to keep a copy elsewhere.",
                         "Jika iPhone ini hilang atau rosak, atau YueJi dipadam, lejar yang hanya disimpan di sini tidak dapat dipulihkan. Pilih satu cara untuk menyimpan salinan di tempat lain."))
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    .pageRow(top: 12, bottom: 4)
+                    .pageRow(top: 16, bottom: 14)
             }.listSectionSpacing(12)
             AutoBackupSection()
             Section {
@@ -203,7 +203,7 @@ struct LedgerProtectionView: View {
                 .accessibilityIdentifier("protection.later")
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("保护你的账本", "Protect your ledger", "Lindungi lejar anda"))
         .navigationBarTitleDisplayMode(.inline)
     }

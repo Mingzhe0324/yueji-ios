@@ -150,7 +150,7 @@ struct TNGInboxView: View {
                 Button(tr("此项已处理，查看其他待办", "Nothing in this group. View other tasks", "Tiada dalam kumpulan ini. Lihat tugas lain")) { reviewFilter = .all }
             } else if model.ledger.tngNotices.isEmpty { Text(tr("等待快捷指令传入银行或 TNG 通知。", "Waiting for bank or TNG notifications from Shortcuts.", "Menunggu notifikasi TNG daripada Pintasan.")) }
 
-        }.yuejiListSurface().navigationTitle(tr("待处理与通知", "Review & notifications", "Semakan & notifikasi")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("待处理与通知", "Review & notifications", "Semakan & notifikasi")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     NavigationLink { IgnoredBookkeepingView() } label: { Label(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan"), systemImage: "eye.slash") }
@@ -441,7 +441,7 @@ struct TNGNoticeView: View {
             }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
-            .navigationTitle(tr("银行通知", "Bank notice", "Notifikasi bank")).navigationBarTitleDisplayMode(.inline)
+            .underInlineTitle().navigationTitle(tr("银行通知", "Bank notice", "Notifikasi bank")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .sheet(item: $lendingNotice) { notice in
@@ -642,7 +642,7 @@ struct TNGIncomingView: View {
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
-            .navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
+            .underInlineTitle().navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute, onDismiss: {
                 if notice?.resolution == "ownTransfer" { finishReview() }
             }))
@@ -776,7 +776,7 @@ struct TNGIncomingView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                 }
-                LabeledContent(tr("所选未还金额", "Selected outstanding", "Baki dipilih"), value: money(selectedBalance))
+                if !friend.isEmpty { LabeledContent(tr("所选未还金额", "Selected outstanding", "Baki dipilih"), value: money(selectedBalance)) }
                 if let cents = notice?.cents, cents > selectedBalance, cents <= selectedReceiptCapacity {
                     LabeledContent(tr("本次待退对方", "Due back to friend", "Perlu dipulangkan kepada rakan"), value: money(cents - max(0, selectedBalance)))
                 }
@@ -792,7 +792,7 @@ struct TNGIncomingView: View {
             }
             if purpose == "income" {
                 Picker(tr("收入类型", "Income type", "Jenis pendapatan"), selection: $incomeKind) {
-                    ForEach(IncomeKind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                    ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
                 }
             }
             if purpose != "ownTransfer" {
@@ -896,7 +896,7 @@ struct NoticeHeadline: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
-            .pageRow(top: 12, bottom: 8)
+            .pageRow(top: 18, bottom: 12)
         }.listSectionSpacing(8)
     }
 }
@@ -1075,7 +1075,7 @@ struct FinancialNoticeReviewView: View {
                     }
                     if purpose == "income" {
                         Picker(tr("收入类型", "Income type", "Jenis pendapatan"), selection: $incomeKind) {
-                            ForEach(IncomeKind.allCases) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                            ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
                         }
                     }
                     if notice.possibleDuplicate && !["ignore", "duplicate", "ownTransfer", "settlement", "friendRefund"].contains(purpose) {
@@ -1147,7 +1147,7 @@ struct FinancialNoticeReviewView: View {
             } else { Text(tr("通知已删除或清理。", "The notification has been deleted or cleared.", "Notifikasi telah dipadam atau dikosongkan.")) }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
-            .navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
+            .underInlineTitle().navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $transferNotice, onDismiss: {
                 if notice?.resolution == "ownTransfer" { dismiss() }
             }) { BankTransferEditor(notice: $0) }

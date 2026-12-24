@@ -91,7 +91,7 @@ struct ReceiptAllocationView: View {
                 }
             }
         }.yuejiListSurface()
-            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
+            .underInlineTitle().navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
                     Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
@@ -1530,7 +1530,7 @@ struct NoticeNetSettlementView: View {
                             PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: abs(plan.transfer) + rounding) {
                                 Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(.secondary)
                             }
-                            .pageRow(top: 12, bottom: 12)
+                            .pageRow(top: 18, bottom: 12)
                         }.listSectionSpacing(8)
                         if let notice = model.notice(id: noticeID) { NoticeAccountSection(notice: notice) }
                         let duplicate: Bool = model.notice(id: noticeID)?.possibleDuplicate == true
@@ -1570,7 +1570,7 @@ struct NoticeNetSettlementView: View {
                     }
                 }.yuejiListSurface()
             }
-        }.navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
+        }.underInlineTitle().navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
             .onChange(of: plan) { _, _ in acceptRounding = false }
             .navigationBarTitleDisplayMode(.inline)
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }

@@ -450,7 +450,7 @@ struct AutoBackupSection: View {
             VStack(alignment: .leading, spacing: 8) {
                 if bookmark.isEmpty {
                     Text(tr("在 iCloud Drive 新建一个「YueJi Backups」文件夹并选择它，备份就会留在 App 外。只存在本机的文件夹不能保护手机遗失后的数据。",
-                            "Create a YueJi Backups folder in iCloud Drive and choose it, so your copies stay outside the app. A folder kept only on this iPhone cannot protect against losing it.",
+                            "Create a YueJi Backups folder in iCloud Drive and choose it, so your copies stay outside the app. A folder kept only on this iPhone is lost together with it.",
                             "Cipta folder YueJi Backups dalam iCloud Drive dan pilihnya supaya salinan kekal di luar aplikasi. Folder yang hanya ada pada iPhone ini tidak melindungi data jika telefon hilang."))
                 } else {
                     Text(tr("备份成功表示文件已写入，不代表 iCloud 已完成上传。卸载前请在「文件」里确认已上传。",

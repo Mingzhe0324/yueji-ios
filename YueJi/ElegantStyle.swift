@@ -207,7 +207,7 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .font(.body.weight(.semibold))
+            .font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
             // The same soft wash as the app's other buttons, as wide as its row.
