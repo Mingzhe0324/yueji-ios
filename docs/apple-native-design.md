@@ -123,6 +123,15 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
   left, as on a bank statement. Correct balance changes the opening balance only.
+- Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
+  when, and its state), then the question what the money was for, then the account, then the button.
+  Rarer ways to record it wait below. A filled-in value keeps its name beside it (`NamedField`).
+- Backups: the state of the last copy is the first row; how backups work is one tap away
+  (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
+- Challenges: the month's no-spend days against the goal are the headline; days in a row join into one
+  band in the calendar; a weekly limit shows a meter and what is left of it.
+- Ringgit reads "RM" on every page (`Currency.shown`); other currencies keep their code.
+- Empty pages: a thin crescent (`EmptyMoon`), what will appear, and the button that starts it.
 - Entry forms (`EntryFormViews.swift`): the kind of entry is a capsule (`EntryTypeMenu`) and the amount
   is typed on the page itself at 52 pt (`EntryAmountRow`); its unit opens the currencies. A
   blank new expense starts with the keyboard on the amount, its category is one tap on a
