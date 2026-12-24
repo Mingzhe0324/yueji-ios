@@ -514,7 +514,7 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(debts.map(\.cents), [-9_000, 4_000], "One line a friend, the largest first; nothing for what is settled")
         XCTAssertEqual(debts.last?.count, 2)
     }
-    func testTheNextPaymentStaysOnTheTrip() throws {
+    @MainActor func testTheNextPaymentStaysOnTheTrip() throws {
         let calendar = Calendar.app
         func day(_ number: Int, _ hour: Int = 12) throws -> Date { try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: number, hour: hour))) }
         let trip = TravelBook(id: "trip", name: "Penang", start: try day(22), end: try day(26), budget: 50_000)
