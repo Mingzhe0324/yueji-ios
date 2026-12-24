@@ -959,13 +959,16 @@ struct PurposeAnswer: Identifiable {
 struct ChosenPurposeRow: View {
     let answer: PurposeAnswer
     let change: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
+        let words: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         Button(action: change) {
             HStack(spacing: 12) {
                 IslandIconTile(symbol: answer.symbol, color: answer.color, size: 36, filled: true)
-                Text(answer.label).fontWeight(.semibold)
-                Spacer(minLength: 0)
-                Text(tr("更改", "Change", "Tukar")).foregroundStyle(.secondary)
+                words {
+                    Text(answer.label).fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(tr("更改", "Change", "Tukar")).foregroundStyle(.secondary).fixedSize()
+                }
             }
             .contentShape(Rectangle())
         }
@@ -1050,6 +1053,7 @@ struct NoticePurposeGrid: View {
                 .accessibilityIdentifier("notice.purpose.others")
             }
         }
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
 }
 
