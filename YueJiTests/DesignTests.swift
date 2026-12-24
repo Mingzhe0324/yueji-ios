@@ -209,6 +209,17 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(told, [.saved(cents: 890), .received])
     }
 
+    /// What comes too late no longer belongs to what is seen, and notes that had to wait never ring all at once.
+    func testLateSoundsAreLeftOut() {
+        let chime = FeedbackSounds.Cue.saved, pluck = FeedbackSounds.Cue.pluck3
+        XCTAssertTrue(chime.fits(asked: 10, now: 10.3, lastPluck: 0))
+        XCTAssertFalse(chime.fits(asked: 10, now: 10.6, lastPluck: 0))
+        XCTAssertTrue(FeedbackSounds.Cue.launch.fits(asked: 10, now: 11, lastPluck: 0), "The opening waits for its chime")
+        XCTAssertTrue(pluck.fits(asked: 10, now: 10.2, lastPluck: 0), "The first one sounds although the audio had to wake")
+        XCTAssertFalse(pluck.fits(asked: 10.05, now: 10.201, lastPluck: 10.2), "The ones that waited behind it do not")
+        XCTAssertTrue(pluck.fits(asked: 10.25, now: 10.25, lastPluck: 10.2))
+    }
+
     @MainActor func testFestivalBellsFollowTheSettings() {
         let store = UserDefaults.standard
         let themes: Any? = store.object(forKey: Festival.settingKey), preview: Any? = store.object(forKey: Festival.previewKey)

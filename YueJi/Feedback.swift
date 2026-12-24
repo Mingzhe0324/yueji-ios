@@ -171,6 +171,15 @@ private actor HapticHand {
         case pluck1 = "Pluck1", pluck2 = "Pluck2", pluck3 = "Pluck3", pluck4 = "Pluck4"
         case pluck5 = "Pluck5", pluck6 = "Pluck6", pluck7 = "Pluck7", pluck8 = "Pluck8"
         static let plucks: [Cue] = [.pluck1, .pluck2, .pluck3, .pluck4, .pluck5, .pluck6, .pluck7, .pluck8]
+        /// Closer together than this, plucks would rattle.
+        static let apart: Double = 0.045
+        /// Whether it still belongs to what is seen, now that the phone can play it. Waking the audio can take a moment:
+        /// what comes too late is left out, and the values that passed under a finger meanwhile don't all ring at once.
+        /// The opening is long enough to wait for its chime.
+        func fits(asked: Double, now: Double, lastPluck: Double) -> Bool {
+            if Self.plucks.contains(self), now - lastPluck < Self.apart / 2 { return false }
+            return now - asked <= (self == .launch ? 1.2 : 0.5)
+        }
     }
     static func permits(_ cue: Cue, mode: String, enabled: Bool) -> Bool {
         let success: Set<Cue> = [.saved, .savedMid, .savedDeep, .goal]
@@ -193,7 +202,8 @@ private actor HapticHand {
     }
     func play(_ cue: Cue) {
         guard allowed(cue), UIApplication.shared.applicationState == .active, let data = file(cue) else { return }
-        Task { await voice.play(cue.rawValue, data: data) }
+        let asked: Double = ProcessInfo.processInfo.systemUptime
+        Task { await voice.play(cue, data: data, asked: asked) }
     }
     /// Gets the sounds of a moment about to come ready, so that they start with it.
     func prepare(_ cues: [Cue]) {
@@ -204,7 +214,7 @@ private actor HapticHand {
     /// A soft pluck for a value (0–1) under the finger; a quick swipe leaves some out, so it never rattles.
     func pluck(_ weight: Double) {
         let now: Double = ProcessInfo.processInfo.systemUptime
-        guard now - lastPluck > 0.045 else { return }
+        guard now - lastPluck >= Cue.apart else { return }
         lastPluck = now
         let index: Int = Int((min(max(weight, 0), 1) * Double(Cue.plucks.count - 1)).rounded())
         play(Cue.plucks[index])
@@ -219,6 +229,7 @@ private actor SoundVoice {
     private var awake = false
     private var sleep: Task<Void, Never>?
     private var watching = false
+    private var lastPluck: Double = 0
 
     func prepare(_ sounds: [(String, Data)]) {
         wake()
@@ -227,9 +238,14 @@ private actor SoundVoice {
         }
         restLater(after: 0)
     }
-    func play(_ name: String, data: Data) {
+    func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double) {
         wake()
-        guard let player = free(name, data: data) else { return }
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        guard cue.fits(asked: asked, now: now, lastPluck: lastPluck), let player = free(cue.rawValue, data: data) else {
+            restLater(after: 0)
+            return
+        }
+        if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = now }
         player.volume = 1
         player.currentTime = 0
         if !player.play() {
