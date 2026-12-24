@@ -228,7 +228,7 @@ struct LedgerWorkflowHeading: View {
     let title: String
     let subtitle: String
     let symbol: String
-    var tint: Color = .accentColor
+    var tint: Color = IslandTheme.accent
     var body: some View {
         HStack(alignment: .center, spacing: 14) {
             IslandIconTile(symbol: symbol, color: tint, size: 46).accessibilityHidden(true)

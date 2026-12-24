@@ -172,7 +172,7 @@ private struct RestoredRecordHighlight: ViewModifier {
     @State private var highlighted = false
     func body(content: Content) -> some View {
         content.overlay {
-            RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(highlighted ? 0.14 : 0))
+            RoundedRectangle(cornerRadius: 14).fill(IslandTheme.accent.opacity(highlighted ? 0.14 : 0))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         .task(id: model.restoredFeedback?.id) {
@@ -231,7 +231,7 @@ private struct LedgerFilterChip: View {
                 Text(title)
                 Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
             }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color.accentColor.opacity(0.10), in: Capsule())
+                .background(IslandTheme.accent.opacity(0.10), in: Capsule())
                 .frame(minHeight: 44)
         }.buttonStyle(.borderless)
             .accessibilityLabel(tr("移除筛选：", "Remove filter: ", "Buang penapis: ") + title)

@@ -382,7 +382,7 @@ struct InvestmentWatchView: View {
                     Text(stock.hasOfficialImporter
                          ? tr("支持自动研究", "Automatic research supported", "Penyelidikan automatik disokong")
                          : tr("研究需导入资料", "Import materials for research", "Import bahan untuk penyelidikan"))
-                        .font(.caption2).foregroundStyle(stock.hasOfficialImporter ? Color.accentColor : Color.secondary)
+                        .font(.caption2).foregroundStyle(stock.hasOfficialImporter ? IslandTheme.accent : Color.secondary)
                     if let profile = stock.profile {
                         Text(profile.industry).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                     }

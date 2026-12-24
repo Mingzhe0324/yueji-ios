@@ -977,7 +977,7 @@ private struct ProfileMonogram: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Circle().fill(Color.accentColor.opacity(0.10))
+                Circle().fill(IslandTheme.accent.opacity(0.10))
                 if let first = name.trimmingCharacters(in: .whitespacesAndNewlines).first {
                     Text(String(first).uppercased())
                         .font(.system(size: geometry.size.width * 0.38, weight: .semibold, design: .rounded))
@@ -985,7 +985,7 @@ private struct ProfileMonogram: View {
                     Image(systemName: "person.fill")
                         .font(.system(size: geometry.size.width * 0.38, weight: .medium))
                 }
-            }.foregroundStyle(Color.accentColor)
+            }.foregroundStyle(IslandTheme.accent)
         }.accessibilityHidden(true)
     }
 }

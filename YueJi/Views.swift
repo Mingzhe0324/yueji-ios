@@ -39,18 +39,19 @@ enum IslandTheme {
     static let ink = Color(uiColor: inkTone)
 }
 
-/// Icon and category colours: one matched set, softer than the system's, each with its own shade at night. The hues keep
-/// their meanings. Income's light green (`IncomeStyle`) stays separate.
+/// Icon and category colours: one matched set of jewel tones, softer than the system's, each with its own shade at night.
+/// The hues keep their meanings. The five of the categories were chosen to stay apart for every kind of colour vision.
+/// Income's light green (`IncomeStyle`) stays separate.
 enum IslandPalette {
     static let leaf = MoonTone.color(0x5B5FD6, 0x8E92FF)
     static let mint = MoonTone.color(0x2BA871, 0x4FD39A)
-    static let lagoon = MoonTone.color(0x1893A3, 0x4DC3D2)
-    static let sky = MoonTone.color(0x3F78EA, 0x76A0FF)
-    static let lavender = MoonTone.color(0x8D5BD1, 0xB68CF2)
-    static let berry = MoonTone.color(0xD4548C, 0xF083B2)
+    static let lagoon = MoonTone.color(0x1C9FA3, 0x57C5C6)
+    static let sky = MoonTone.color(0x3876DD, 0x5298F9)
+    static let lavender = MoonTone.color(0x863CA4, 0xA96CC4)
+    static let berry = MoonTone.color(0xD3456C, 0xEC6480)
     /// Spending and what can't be undone.
     static let coral = MoonTone.color(0xDB3B45, 0xFF7278)
-    static let pumpkin = MoonTone.color(0xDE8628, 0xF5AE5E)
+    static let pumpkin = MoonTone.color(0xD98A35, 0xE79F5C)
     static let pebble = MoonTone.color(0x8D93A8, 0x9AA0B6)
 }
 
@@ -161,6 +162,7 @@ struct AmbientGlowBackdrop: View {
                               strength: dark ? 0.56 : 0.34, stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
+                    if stars && moving { FallingStar() }
                 }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -1033,7 +1035,7 @@ private struct NotificationBannerCard: View {
             Button { if interaction.canActivate { action() } } label: {
                 Text(actionTitle).font(.subheadline.weight(.semibold))
                     .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(Color.accentColor).disabled(!actionEnabled)
+            }.buttonStyle(.plain).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
                 .accessibilityAction { if actionEnabled && !interaction.exiting { action() } }
         }
     }

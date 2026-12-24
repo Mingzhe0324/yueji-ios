@@ -40,6 +40,59 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MonthMoonColumn.daysLeft(last).contains("1"))
     }
 
+    @MainActor func testMoonPhotographsCoverEveryPhase() {
+        // Every phase falls between two photographs, and both are in the app.
+        for step in 0...200 {
+            let place = MoonPhotograph.place(Double(step) / 200)
+            XCTAssertTrue((0..<MoonPhotograph.phases).contains(place.lower))
+            XCTAssertTrue((place.lower...place.lower + 1).contains(place.upper))
+            XCTAssertTrue((0...1).contains(place.blend))
+        }
+        XCTAssertEqual(MoonPhotograph.place(0).lower, 0)
+        XCTAssertEqual(MoonPhotograph.place(1).lower, MoonPhotograph.phases - 1)
+        XCTAssertEqual(MoonPhotograph.place(-3).lower, 0)
+        XCTAssertEqual(MoonPhotograph.place(7).upper, MoonPhotograph.phases - 1)
+        for index in 0..<MoonPhotograph.phases {
+            XCTAssertNotNil(UIImage(named: MoonPhotograph.name(index)), MoonPhotograph.name(index))
+        }
+    }
+
+    @MainActor func testMoonTellsTheDayWhenTapped() {
+        let pace = BudgetPace(spent: 0, budget: 0, month: day(2026, 12, 1), now: day(2026, 12, 24))
+        let words: String = MonthMoonColumn.dayOfMonth(pace)
+        XCTAssertTrue(words.contains("24") && words.contains("31"), words)
+    }
+
+    /// The moon and the star start and end where they should, and a star only flies to a total that can be seen.
+    func testFlightsEndWhereTheyShould() {
+        let start = CGPoint(x: 200, y: 430), end = CGPoint(x: 330, y: 240), bend = CGPoint(x: 220, y: 180)
+        XCTAssertEqual(MoonPath.point(from: start, to: end, bend: bend, at: 0), start)
+        XCTAssertEqual(MoonPath.point(from: start, to: end, bend: bend, at: 1), end)
+        XCTAssertLessThan(MoonPath.point(from: start, to: end, bend: bend, at: 0.5).y, start.y)
+        let screen = CGSize(width: 402, height: 874)
+        XCTAssertTrue(MoonStage.inView(CGRect(x: 20, y: 280, width: 220, height: 50), screen: screen))
+        XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: -40, width: 220, height: 50), screen: screen))
+        XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
+        XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
+    }
+
+    /// The matched colours stand out from the cards they are on, by day and by night.
+    func testPaletteStandsOutFromTheCards() {
+        let tones: [(String, Color)] = [("leaf", IslandPalette.leaf), ("lagoon", IslandPalette.lagoon), ("sky", IslandPalette.sky),
+                                        ("lavender", IslandPalette.lavender), ("berry", IslandPalette.berry), ("coral", IslandPalette.coral),
+                                        ("accent", IslandTheme.accent), ("ink", IslandTheme.ink)]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let trait = UITraitCollection(userInterfaceStyle: style)
+            let card = CardTone(style == .dark ? 0x1C1C1E : 0xFFFFFF)
+            for (name, color) in tones {
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(color).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
+                let tone = CardTone(red: Double(r), green: Double(g), blue: Double(b))
+                XCTAssertGreaterThanOrEqual(tone.contrast(with: card), 3, name + (style == .dark ? " at night" : " by day"))
+            }
+        }
+    }
+
     // MARK: The headline amount
 
     func testHeadlineAmountSplitsCurrencyRinggitAndSen() {

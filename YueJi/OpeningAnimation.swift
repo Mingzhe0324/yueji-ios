@@ -376,35 +376,8 @@ struct OpeningSparkle: Shape {
     }
 }
 
-/// The icon's lit crescent (月): the moon's disc minus a disc of 0.98 its radius, centred
-/// 0.45 of its radius away up and to the right (38°), as `generate_icon.py` draws it. The
-/// phase slides the cut from the centre (a new moon: nothing lit) out to that place, so the
-/// crescent waxes. Inset by `rounding`, so a round-joined stroke twice that wide rounds the horns.
-struct MoonCrescent: Shape {
-    var phase: CGFloat = 1
-    var rounding: CGFloat = 0
-    var animatableData: CGFloat {
-        get { phase }
-        set { phase = newValue }
-    }
-    func path(in rect: CGRect) -> Path {
-        let r = min(rect.width, rect.height) / 2
-        let angle = 38 * Double.pi / 180
-        let reach = r * 0.45 * min(max(phase, 0), 1)
-        let disc = Self.circle(CGPoint(x: rect.midX, y: rect.midY), r - rounding)
-        let cut = Self.circle(CGPoint(x: rect.midX + reach * CGFloat(cos(angle)),
-                                      y: rect.midY - reach * CGFloat(sin(angle))), r * 0.98 + rounding)
-        return disc.subtracting(cut)
-    }
-    private static func circle(_ centre: CGPoint, _ radius: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
-    }
-}
-
 /// The icon's colours, shared by the opening and its reveal.
 private enum OpeningPalette {
-    /// The icon's shadow colour.
-    static let ink = Color(red: 6 / 255, green: 26 / 255, blue: 80 / 255)
     static let gold = MoonGold.gradient
     static let glow = MoonGold.glow
     /// Warm white stars at night, deeper gold ones on the light page.
@@ -415,23 +388,19 @@ private enum OpeningPalette {
 
 // MARK: - The moon as a loading indicator
 
-/// The opening's moon in miniature while something loads: its gold crescent waxes and
-/// wanes on a slow loop. Still, at the icon's crescent, with Reduce Motion or Animations off.
+/// The moon in miniature while something loads: it waxes and wanes on a slow loop. Still, a little past half, with
+/// Reduce Motion or Animations off.
 struct WaxingMoonIndicator: View {
     var size: CGFloat = 28
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var waxed = false
     var body: some View {
         let animates = !reduceMotion && ElegantMotion.enabled
-        ZStack {
-            Circle().fill(IslandTheme.accent.gradient)
-            MoonCrescent(phase: animates ? (waxed ? 1 : 0.12) : 1, rounding: size * 0.016)
-                .fill(OpeningPalette.gold)
-        }
+        MoonPhotograph(phase: animates ? (waxed ? 1 : 0.16) : 0.6)
         .frame(width: size, height: size)
         .onAppear {
             guard animates else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { waxed = true }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { waxed = true }
         }
         .accessibilityHidden(true)
     }

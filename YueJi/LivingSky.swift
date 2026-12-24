@@ -100,6 +100,55 @@ struct LivingSky: View {
     }
 }
 
+/// Now and then a star falls across the night sky: a thin streak, gone within a second.
+struct FallingStar: View {
+    @State private var along: Double = 0
+    @State private var lane: Double = 0.5
+    var body: some View {
+        FallingStreak(along: along, lane: lane)
+            .allowsHitTesting(false)
+            .task {
+                var wait: Double = 4
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                    var still = Transaction(animation: nil)
+                    still.disablesAnimations = true
+                    withTransaction(still) { along = 0; lane = Double.random(in: 0...1) }
+                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    withAnimation(.easeOut(duration: 0.95)) { along = 1 }
+                    wait = Double.random(in: 9...19)
+                }
+            }
+    }
+}
+private struct FallingStreak: View, Animatable {
+    var along: Double
+    let lane: Double
+    var animatableData: Double {
+        get { along }
+        set { along = newValue }
+    }
+    var body: some View {
+        Canvas { context, size in
+            guard along > 0.001, along < 0.999 else { return }
+            // From the upper right towards the lower left, somewhere above the page's words.
+            let start = CGPoint(x: size.width * CGFloat(0.55 + 0.5 * lane), y: size.height * CGFloat(0.02 + 0.06 * lane))
+            let reach: CGFloat = size.width * 0.62
+            let head = CGPoint(x: start.x - reach * CGFloat(along), y: start.y + reach * 0.42 * CGFloat(along))
+            let tail: CGFloat = 96 * CGFloat(sin(along * Double.pi))
+            let end = CGPoint(x: head.x + tail * 0.92, y: head.y - tail * 0.39)
+            var line = Path()
+            line.move(to: head)
+            line.addLine(to: end)
+            let shine: Double = sin(along * Double.pi)
+            let light = Color(red: 1, green: 0.95, blue: 0.84)
+            context.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * shine), light.opacity(0)]), startPoint: head, endPoint: end),
+                           style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 1.6, y: head.y - 1.6, width: 3.2, height: 3.2)), with: .color(light.opacity(shine)))
+        }
+    }
+}
+
 /// A handful of stars, always in the same places, each twinkling at its own pace.
 private struct StarField: View {
     let time: Double

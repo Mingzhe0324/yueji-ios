@@ -450,15 +450,15 @@ struct ItemOwnershipPicker: View {
             HStack {
                 Text(name).foregroundStyle(Color.primary)
                 Spacer()
-                Image(systemName: "checkmark").foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
+                Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent).opacity(selected ? 1 : 0)
             }.padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
                 .background {
                     if selected {
                         if selectionCount == 1 && !reduceMotion {
-                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
                                 .matchedGeometryEffect(id: "selected-owner", in: selectionMotion)
                         } else {
-                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
                         }
                     }
                 }

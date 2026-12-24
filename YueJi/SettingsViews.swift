@@ -208,6 +208,9 @@ struct SettingsView: View {
             } footer: {
                 Text(tr("请用 AltStore 按时刷新月记，否则会无法打开或停止自动记账。小组件显示“未连接”时，请重新安装（不是刷新）。", "Refresh YueJi in AltStore on time, or it stops opening and recording. If the widget says Not connected, reinstall it instead of refreshing.", "Segarkan YueJi dalam AltStore tepat pada masanya, atau ia berhenti dibuka dan merekod. Jika widget Tidak bersambung, pasang semula, bukan segarkan."))
             }
+            Section {} footer: {
+                Text(tr("月亮的照片来自 NASA 科学可视化工作室。", "The photographs of the moon are by NASA's Scientific Visualization Studio.", "Gambar bulan daripada Scientific Visualization Studio, NASA."))
+            }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi")).navigationBarTitleDisplayMode(.inline)
     }
     private func loadBackups() {
@@ -297,7 +300,9 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
+        [WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("真实的月亮，更柔和的画面", "A real moon and a softer look", "Bulan sebenar dan rupa lebih lembut"),
+                  detail: tr("概览的月亮会随着这个月慢慢变圆，点一下就知道是第几天。保存一笔账，金色的星会把它带到总额。", "The moon on the Overview fills as the month goes by; tap it for the day. Save an entry and a gold star takes it to your total.", "Bulan di Ringkasan mengembang bersama bulan ini; ketik untuk melihat harinya. Simpan rekod dan bintang emas membawanya ke jumlah anda.")),
+         WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
          WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),
                   detail: tr("点新账目最上面的名称，12 种都在眼前。数字键盘会自己打开，上面就有“保存”和“完成”。", "Tap the name at the top of a new entry: all 12 kinds are there as tiles. The number pad opens by itself, with Save and Done right above it.", "Ketik nama di atas rekod baharu: semua 12 jenis ada di situ. Pad nombor terbuka sendiri, dengan Simpan dan Selesai di atasnya.")),
@@ -312,9 +317,7 @@ struct WhatsNew: Identifiable {
          WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.berry, title: tr("朋友还钱，一页记完", "Paid back, on one page", "Dibayar balik, satu halaman"),
                   detail: tr("点谁还的，就列出还了哪几笔，再点 ✓。结算也是一页就好。", "Tap who paid you, see which entries it covers, tap ✓. Settling up is one page too.", "Ketik siapa yang membayar, lihat rekod yang dilangsaikan, ketik ✓. Penyelesaian pun satu halaman.")),
          WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
-                  detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab.")),
-         WhatsNew(symbol: "book.fill", color: IslandPalette.leaf, title: tr("看图就会的指南", "A guide in pictures", "Panduan bergambar"),
-                  detail: tr("在设置打开“使用指南”，选想做的事，跟着图片点几下。", "Open Getting started in Settings, pick what you want to do and follow the pictures.", "Buka Panduan penggunaan dalam Tetapan, pilih apa yang anda mahu buat dan ikut gambar."))]
+                  detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab."))]
     }
 }
 

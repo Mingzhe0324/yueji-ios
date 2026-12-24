@@ -34,24 +34,6 @@ struct MoonLitSide: Shape {
     }
 }
 
-/// The moon's seas: a few soft patches that make a disc read as the moon.
-struct MoonSeas: Shape {
-    /// Centre and size of each patch in units of the radius.
-    private static let patches: [(x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat)] = [
-        (-0.30, -0.28, 0.52, 0.44), (0.22, -0.38, 0.40, 0.34), (0.34, 0.06, 0.44, 0.40),
-        (-0.10, 0.20, 0.34, 0.28), (-0.42, 0.34, 0.26, 0.22), (0.12, 0.54, 0.24, 0.18),
-    ]
-    func path(in rect: CGRect) -> Path {
-        let r: CGFloat = min(rect.width, rect.height) / 2
-        var path = Path()
-        for patch in Self.patches {
-            path.addEllipse(in: CGRect(x: rect.midX + (patch.x - patch.w / 2) * r, y: rect.midY + (patch.y - patch.h / 2) * r,
-                                       width: patch.w * r, height: patch.h * r))
-        }
-        return path
-    }
-}
-
 /// The moon itself, from new (0) to full (1): photographs of the real one (NASA's Scientific Visualization Studio), its
 /// light toned in the app's gold and coming from the lower left, like the crescent of the app's icon. By day the dark side
 /// takes the sky's colour, by night it is midnight blue. Between two photographs one fades into the next, so it waxes
