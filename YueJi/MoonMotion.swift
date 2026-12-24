@@ -393,17 +393,20 @@ struct MoonNearer: ViewModifier {
     static let shared = PhoneTilt()
     /// Sideways and towards or away from the person, each from -1 to 1.
     @Published private(set) var lean: CGPoint = .zero
-    private let sensor = CMMotionManager()
+    /// Made when a page first asks for it, never while the app starts.
+    private var sensor: CMMotionManager?
     private var rest: CGPoint?
 
     func follow(_ wanted: Bool) {
-        guard wanted, sensor.isDeviceMotionAvailable else {
-            if sensor.isDeviceMotionActive { sensor.stopDeviceMotionUpdates() }
+        guard wanted else {
+            sensor?.stopDeviceMotionUpdates()
             rest = nil
             if lean != .zero { withAnimation(.smooth(duration: 0.4)) { lean = .zero } }
             return
         }
-        guard !sensor.isDeviceMotionActive else { return }
+        let sensor: CMMotionManager = self.sensor ?? CMMotionManager()
+        self.sensor = sensor
+        guard sensor.isDeviceMotionAvailable, !sensor.isDeviceMotionActive else { return }
         sensor.deviceMotionUpdateInterval = 1.0 / 30
         sensor.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
             guard let gravity = motion?.gravity else { return }
@@ -412,7 +415,7 @@ struct MoonNearer: ViewModifier {
         }
     }
     private func read(_ reading: CGPoint) {
-        guard sensor.isDeviceMotionActive else { return }
+        guard sensor?.isDeviceMotionActive == true else { return }
         let step = Self.next(lean: lean, rest: rest ?? reading, reading: reading)
         rest = step.rest
         // A phone lying still draws nothing again.

@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// The opening, "the moon of the month", about 1.1 s to the reveal. 月记 is a moon (月)
+/// The opening, "the moon of the month", about 1.15 s to the reveal. 月记 is a moon (月)
 /// that is also a month, and a record (记) kept day by day:
 ///
 /// 1. Dusk. The page lights up, a few gold stars come out, and this month's days appear
 ///    around the centre one by one, clockwise from the 1st, with a gold thread running from
 ///    the 1st to today. Days gone are brighter than days to come; today is a gold bead.
 /// 2. Moonrise. The moon, still dark, rises into the middle of the days.
-/// 3. Waxing. Its gold light grows from a new moon to as much of it as the month has passed.
-/// 4. Named. The name settles in letter by letter, its line beneath, and today's bead
-///    sends out one ripple.
+/// 3. Waxing. Its gold light grows from a new moon to as much of it as the month has passed,
+///    while the name settles in beneath it letter by letter, then its line.
+/// 4. Named. Today's bead sends out one ripple.
+///
+/// The moon, the name and its line are at rest before the app is built behind them: the screen can
+/// stand still for a moment then, and must not be caught with half a name on it.
 ///
 /// Once the ledger has loaded, MainView reveals the app through the moon: it opens like
 /// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`),
@@ -87,17 +90,17 @@ struct OpeningAnimationView: View {
                 stage = .dusk
                 try await Task.sleep(for: .milliseconds(170))
                 stage = .moonrise
-                try await Task.sleep(for: .milliseconds(290))
+                try await Task.sleep(for: .milliseconds(240))
                 stage = .waxing
                 try await Task.sleep(for: .milliseconds(200))
                 // On its own beat: a step changing at the same moment would replace the
                 // repeating twinkle with that step's one-off animation.
                 twinkling = true
-                try await Task.sleep(for: .milliseconds(130))
+                try await Task.sleep(for: .milliseconds(220))
                 stage = .named
                 // The crescent completes about now: one soft tap to go with it.
                 if sound { FeedbackHaptics.pop() }
-                try await Task.sleep(for: .milliseconds(300))
+                try await Task.sleep(for: .milliseconds(290))
                 // Hold while the ledger loads: the reveal only opens onto real content.
                 while !ledgerReady { try await Task.sleep(for: .milliseconds(50)) }
                 finish()
@@ -246,13 +249,13 @@ struct OpeningAnimationView: View {
                 .offset(y: -Self.ringRadius)
                 .rotationEffect(.degrees(month.angle(of: day)))
             }
-            // Today's ripple as the name arrives.
+            // Today's ripple once the name is in.
             Circle()
                 .stroke(OpeningPalette.gold, lineWidth: 1)
                 .frame(width: 10, height: 10)
                 .scaleEffect(shown >= .named ? 3.2 : 1)
                 .opacity(shown >= .named ? 0 : (shown >= .waxing ? 0.9 : 0))
-                .animation(shown >= .named ? .easeOut(duration: 0.9) : .smooth(duration: 0.3), value: shown)
+                .animation(shown >= .named ? .easeOut(duration: 0.7) : .smooth(duration: 0.3), value: shown)
                 .offset(y: -Self.ringRadius)
                 .rotationEffect(.degrees(month.angle(of: month.today)))
         }
@@ -285,14 +288,14 @@ struct OpeningAnimationView: View {
     /// The name, its letters settling in one after another out of a soft blur.
     private var wordmark: some View {
         let letters = Array(tr("月记", "YueJi", "YueJi")).map(String.init)
-        let named = shown >= .named
+        let named: Bool = shown >= .waxing
         return HStack(spacing: AppLanguage.code == "zh" ? 4 : 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
                 Text(letter)
                     .blur(radius: named ? 0 : 8)
                     .offset(y: named ? 0 : 10)
                     .opacity(named ? 1 : 0)
-                    .animation(.smooth(duration: 0.45).delay(Double(index) * 0.06), value: shown)
+                    .animation(.smooth(duration: 0.38).delay(0.08 + Double(index) * 0.045), value: named)
             }
         }
         .font(.system(size: 34, weight: .bold))
@@ -305,9 +308,9 @@ struct OpeningAnimationView: View {
             .font(.subheadline)
             .tracking(0.4)
             .foregroundStyle(.secondary)
-            .opacity(shown >= .named ? 1 : 0)
-            .offset(y: shown >= .named ? 0 : 6)
-            .animation(.smooth(duration: 0.5).delay(0.22), value: shown)
+            .opacity(shown >= .waxing ? 1 : 0)
+            .offset(y: shown >= .waxing ? 0 : 6)
+            .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .waxing)
     }
 }
 
@@ -319,9 +322,9 @@ private enum OpeningStage: Int, Comparable {
     case dusk
     /// The glass moon rises into the middle of the days.
     case moonrise
-    /// The crescent waxes and the three entries are written.
+    /// The crescent waxes, and the name and its line settle beneath it.
     case waxing
-    /// The name and its line settle; today's bead ripples.
+    /// All of it is there; today's bead ripples.
     case named
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }

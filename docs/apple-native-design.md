@@ -26,8 +26,9 @@ Apple Design Resources), page "Examples": Tab Bar 12740:24076, Toolbars - Top
   the toolbar (prominent glass in the tint), titles in the centre. Text titles remain
   the buttons' accessibility labels ("Cancel", "Save" …), which VoiceOver reads and
   the UI tests use.
-- Tab bar: the system Liquid Glass tab bar. (The kit's optional detached search tab
-  is not used: search stays inside Ledger.)
+- Tab bar: the system Liquid Glass tab bar, the chosen tab in the app's indigo. On iOS 26 it gets no
+  `toolbarColorScheme` of its own (with one, the chosen tab is drawn in black); the window's light/dark choice
+  reaches it anyway. (The kit's optional detached search tab is not used: search stays inside Ledger.)
 
 ## Following the iOS 27 Builder kit
 
@@ -322,9 +323,10 @@ thinner than the sky of the day (`SkyOfTheMoment.strength`).
 
 ## Opening
 
-The moon of the month, about 1.1 s to the reveal. The page lights up, this month's days appear around the centre with a
-gold thread from the 1st to today, the moon rises dark and its light grows as far as the month has passed, and the name
-settles in beneath. Once the ledger has loaded the words go out, the app opens through the moon like an iris, and the moon
+The moon of the month, about 1.15 s to the reveal. The page lights up, this month's days appear around the centre with a
+gold thread from the 1st to today, the moon rises dark, and its light grows as far as the month has passed while the name
+settles in beneath. All of it is at rest before the app is built behind it, because the screen can stand still for a moment
+then. Once the ledger has loaded the words go out, the app opens through the moon like an iris, and the moon
 goes on to the Overview. Tapping skips it. With Animations off or Reduce Motion the finished picture shows, briefly. The opening layer
 never takes touches, and it leaves the accessibility tree as soon as the reveal starts (or on skip), which
 `testFirstAddItemImmediatelyAfterLaunchWithOpening` relies on.

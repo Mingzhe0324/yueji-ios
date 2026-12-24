@@ -292,8 +292,9 @@ struct YueJiBarAppearance: ViewModifier {
         if #available(iOS 26.0, *) {
             // Liquid Glass: the system draws floating glass bars over the content with
             // its own scroll-edge effect, exactly as in iOS 26/27. MainView also sets the
-            // app's light/dark choice on the window, so the bars always follow it.
-            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
+            // app's light/dark choice on the window, so the bars always follow it. The tab bar gets
+            // no scheme of its own: with one, iOS 26 draws the chosen tab in black instead of the app's colour.
+            content.toolbarColorScheme(scheme, for: .navigationBar)
         } else {
             content
                 // Keep native chrome in the same resolved theme as the page. A
