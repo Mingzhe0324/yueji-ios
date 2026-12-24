@@ -22,8 +22,8 @@ enum GuideScene: Hashable {
 /// Where the hand taps, measured on the drawn control itself, so it follows the language and the text's length.
 struct GuideSpot {
     let bounds: Anchor<CGRect>
-    /// The finger slides along it instead of tapping.
-    let slides: Bool
+    /// The finger slides along it instead of tapping: from and to, as parts of its width.
+    let slide: ClosedRange<CGFloat>?
 }
 struct GuideSpotKey: PreferenceKey {
     static let defaultValue: GuideSpot? = nil
@@ -32,9 +32,9 @@ struct GuideSpotKey: PreferenceKey {
     }
 }
 private extension View {
-    @ViewBuilder func guideSpot(_ here: Bool = true, slides: Bool = false) -> some View {
+    @ViewBuilder func guideSpot(_ here: Bool = true, slide: ClosedRange<CGFloat>? = nil) -> some View {
         if here {
-            anchorPreference(key: GuideSpotKey.self, value: .bounds) { GuideSpot(bounds: $0, slides: slides) }
+            anchorPreference(key: GuideSpotKey.self, value: .bounds) { GuideSpot(bounds: $0, slide: slide) }
         } else { self }
     }
 }
@@ -57,7 +57,10 @@ struct GuidePicture: View {
                     GeometryReader { proxy in
                         if active, let spot {
                             let place: CGRect = proxy[spot.bounds]
-                            GuideTouch(slide: spot.slides ? place.width * 0.62 : 0).position(x: place.midX, y: place.midY)
+                            let way: ClosedRange<CGFloat> = spot.slide ?? 0.5...0.5
+                            let middle: CGFloat = (way.lowerBound + way.upperBound) / 2
+                            GuideTouch(slide: place.width * (way.upperBound - way.lowerBound))
+                                .position(x: place.minX + place.width * middle, y: place.midY)
                         }
                     }
                 }
@@ -411,7 +414,8 @@ private struct GuideLedger: View {
             HeroAmount(cents: 4_590, size: 34, rolls: false)
             HStack(alignment: .bottom, spacing: 3) { ForEach(0..<31, id: \.self) { bar($0) } }
                 .frame(height: 40, alignment: .bottom)
-                .guideSpot(slides: true)
+                // It ends on the bar whose day is shown.
+                .guideSpot(slide: 0.12...0.63)
         }
     }
     private var chips: some View {
@@ -722,7 +726,10 @@ private struct GuideFriendPage: View {
                     QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {}
                     QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {}
                 }
-                GuideCard { GuidePaymentRow(shop: "Sushi King", category: GuideEntry.food, detail: tr("12 月 16 日", "16 Dec", "16 Dis"), cents: 4_800, first: true) }
+                GuideCard {
+                    GuideRow(title: "Sushi King", detail: tr("欠你", "Owes you", "Berhutang kepada anda") + " · " + tr("12 月 16 日", "16 Dec", "16 Dis"), value: money(4_800), ink: .primary,
+                             symbol: GuideEntry.symbol(GuideEntry.food), color: GuideEntry.tint(GuideEntry.food), arrow: true, first: true)
+                }
             }
         default:
             GuideSmallPage(title: "Amy") {
@@ -778,8 +785,6 @@ private struct GuideTools: View {
             row([.receipt, .screenshot, .reimbursements, .recurring])
             GuideHeading(text: tr("用车", "Car", "Kereta"))
             row([.parking, .carCosts, .fuel, .travel])
-            GuideHeading(text: tr("回顾", "Review", "Semak"))
-            row([.monthlyReview, .yearReview, .chargeWatch, .prices])
         }
     }
 }
@@ -880,7 +885,7 @@ private struct GuideHomeScreen: View {
 
 /// What a notice was: the tiles of the page that asks.
 private struct GuideAnswer: View {
-    private static let choices: [String] = ["repayment", "settlement", "income", "allowance", "refund", "ownTransfer"]
+    private static let choices: [String] = ["repayment", "income", "allowance", "reimbursement", "ownTransfer", "ignored"]
     var body: some View {
         GuideSmallPage(title: tr("待确认收款", "Incoming money", "Wang diterima")) {
             VStack(alignment: .leading, spacing: 2) {
@@ -896,7 +901,7 @@ private struct GuideAnswer: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 16)
             }
-            GuideWideButton(title: tr("记录还款", "Record repayment", "Rekod bayaran"))
+            GuideWideButton(title: PurposeAnswer.action("repayment"))
         }
     }
 }

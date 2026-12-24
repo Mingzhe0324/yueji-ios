@@ -85,8 +85,8 @@ struct TransactionScreenshotBatchView: View {
         List {
             if rows.isEmpty {
                 IslandEmptyState(title: tr("用截图记账", "Record from screenshots", "Rekod daripada tangkapan skrin"),
-                                 message: tr("选付款截图，金额和商户会先填好，你核对后保存。", "Pick payment screenshots. The amount and shop are filled in; you check them and save.", "Pilih tangkapan skrin bayaran. Amaun dan peniaga diisi; anda semak dan simpan.")) {
-                    picker(tr("选择截图（最多 10 张）", "Choose screenshots (up to 10)", "Pilih tangkapan skrin (hingga 10)")).yuejiActionButton()
+                                 message: tr("最多选 10 张付款截图。金额和商户会先填好，你核对后保存。", "Pick up to 10 payment screenshots. The amount and shop are filled in; you check them and save.", "Pilih hingga 10 tangkapan skrin bayaran. Amaun dan peniaga diisi; anda semak dan simpan.")) {
+                    picker(tr("选择截图", "Choose screenshots", "Pilih tangkapan skrin")).yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
             } else {

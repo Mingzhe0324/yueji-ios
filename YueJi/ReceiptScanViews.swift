@@ -780,6 +780,9 @@ private struct ItemFaces: View {
 }
 
 struct ReceiptScanView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Room for an item's amount, growing with the text.
+    @ScaledMetric(relativeTo: .body) private var amountWidth: CGFloat = 72
     @State private var merchantAddress = ""
     @State private var merchantPhone = ""
     @Environment(\.locale) private var uiLocale
@@ -1130,19 +1133,28 @@ struct ReceiptScanView: View {
         }
         .accessibilityLabel(tr("商品选项", "Item options", "Pilihan item"))
     }
+    private func itemAmount(_ item: Binding<ScannedReceipt.Item>) -> some View {
+        let large: Bool = typeSize.isAccessibilitySize
+        return HStack(spacing: 8) {
+            Text(unitLabel).foregroundStyle(.secondary)
+            TextField("0.00", text: item.amount).keyboardType(.decimalPad)
+                .multilineTextAlignment(large ? .leading : .trailing).frame(width: large ? nil : amountWidth)
+                .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
+        }
+    }
     private func itemRow(_ item: Binding<ScannedReceipt.Item>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        // At the largest text sizes the amount gets a line of its own.
+        let large: Bool = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .top, spacing: 8) {
                 TextField(tr("项目名称", "Item name", "Nama item"), text: item.name, axis: .vertical)
                     .fontWeight(.semibold)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(tr("商品名称", "Item name", "Nama item"))
-                Text(unitLabel).foregroundStyle(.secondary)
-                TextField("0.00", text: item.amount).keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing).frame(width: 72)
-                    .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
+                if !large { itemAmount(item) }
                 itemMenu(item).padding(.top, -6)
             }
+            if large { itemAmount(item) }
             if !detailed.contains(item.wrappedValue.id), let quantity = quantityText(item.wrappedValue) {
                 Text(quantity).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
@@ -1169,7 +1181,10 @@ struct ReceiptScanView: View {
                 }.font(.caption).buttonStyle(.borderless)
             }
             if byItem { ItemFaces(people: named, chosen: item.people) }
-        }.padding(.vertical, 4)
+        }
+        .padding(.vertical, 4)
+        // The line under an item starts at its name, not under the amount.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     private var itemsSection: some View {
         Section(tr("3. 项目明细", "3. Items", "3. Butiran item")) {

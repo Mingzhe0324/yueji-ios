@@ -671,6 +671,13 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:FriendFaces",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "EntryFormViews.swift:IncomeSourceChips",
       "android": [],
       "behavior": "unreviewed",
@@ -2468,6 +2475,13 @@
     },
     {
       "id": "RecurringViews.swift:ReminderPermissionNotice",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "RecurringViews.swift:CommonBillChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

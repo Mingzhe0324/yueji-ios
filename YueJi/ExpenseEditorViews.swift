@@ -887,6 +887,8 @@ struct ExpenseEditor: View {
                 .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
                 .disabled(!person.repayments.isEmpty || people.count == 1)
         }
+        // The line under a friend starts at the face, not under the amount.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     /// Typing own amounts starts from the equal ones, so only what differs has to be changed.
     private func startCustomAmounts() {
@@ -950,7 +952,11 @@ struct ExpenseEditor: View {
             }
             }
             }
-        } footer: { if splitting && !itemDrafts.contains(where: { $0.ownership != nil }) { Text(tr("分账和还款金额使用 MYR。已有付款请编辑分账，避免重复新增。", "Shares and repayments use MYR. Edit an existing payment to split it without duplicating it.", "Bahagian dan bayaran balik menggunakan MYR. Edit bayaran sedia ada untuk mengelakkan pendua.")) } }
+        } footer: {
+            if splitting && currency != "MYR" && !splitByItem {
+                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR."))
+            }
+        }
             .disabled((original?.refunded ?? 0) > 0)
             .animation(reduceMotion ? nil : YueJiMotion.standard, value: splitting)
             .animation(reduceMotion ? nil : YueJiMotion.standard, value: people.count)

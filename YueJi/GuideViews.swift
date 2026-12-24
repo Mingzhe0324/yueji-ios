@@ -280,7 +280,7 @@ struct UsageGuideView: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(seen ? tr("想做什么？", "What would you like to do?", "Apa yang anda mahu buat?") : tr("欢迎使用月记", "Welcome to YueJi", "Selamat datang ke YueJi"))
                 .font(.title.weight(.bold)).foregroundStyle(Color.primary)
-            Text(tr("选一个，跟着图片点几下就会。", "Pick one and follow the pictures. Each takes a few taps.", "Pilih satu dan ikut gambar. Hanya beberapa ketikan."))
+            Text(tr("选一个，图片会告诉你点哪里。", "Pick one. The pictures show each tap.", "Pilih satu. Gambar menunjukkan setiap ketikan."))
                 .font(.subheadline).foregroundStyle(.secondary)
         }
         .fixedSize(horizontal: false, vertical: true)
