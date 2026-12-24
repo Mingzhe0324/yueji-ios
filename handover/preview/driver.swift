@@ -115,6 +115,7 @@ struct PreviewDriverRoot<Content: View>: View {
             if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
                 let start = Date().addingTimeInterval(-20 * 86_400)
                 _ = try? await model.mutate { ledger in
+                    ledger = Ledger() // Nothing left over from the test before.
                     ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
                     ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
                         shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
@@ -351,6 +352,7 @@ struct PreviewScreens: View {
         case "category": NavigationStack { CategoryPaymentsView(category: "餐饮", month: Date()) }
         case "year": NavigationStack { YearReviewView(month: Date()) }
         case "savings": NavigationStack { SavingsGoalsView() }
+        case "kinds": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil).sheet(isPresented: .constant(true)) { EntryKindSheet(selection: .constant("expense")) } }
         case "health": NavigationStack { MoneyHealthView() }
         case "detail": NavigationStack { ExpenseDetailView(id: "tour-e8", embeddedInNavigation: true) }
         case "settings": SettingsView(onClose: {})

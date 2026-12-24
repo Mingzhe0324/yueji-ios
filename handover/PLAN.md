@@ -23,6 +23,13 @@ A change goes in only if it saves a tap, makes something easier to read, or show
 - A bank notice that is plainly a repayment is recorded without the extra page. The saved message offers "Split" after a meal, an outing or shopping.
 - The category as tiles in bills and receipts; closer cards in the forms, so the shop field shows above the number pad; 24 more explanations in short words.
 
+## 1.93.0 (138): in this branch, laptop is on it
+- One tap on the kind of entry opens a sheet with all twelve kinds as tiles (was a menu); the amount stays.
+- Every number pad has a bar: Save with the amount on the entry forms, Done everywhere else. Forms start with the amount.
+- Savings goals: Add on the row. Bills: "Was this it?" answered under the bill. Headlines closer to their first card.
+- Hold the app icon: add an entry, income, transfer, scan a receipt.
+- A settlement's page: where the money went, what it covered, no notification wording on entries made by hand.
+
 ## Later
 - The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
 - Widgets and the Live Activity: the lane has no pictures of widgets, so change little.

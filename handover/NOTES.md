@@ -189,3 +189,9 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - The 4.8 s of the first visit to Tools in the laptop's stopwatch run ("festival") is a stall of the build machine: the other two runs of the same build don't have it.
 - 09:44 1.92.0 as shipped (abac37b): BUILD OK, no warnings, unit tests pass, walkthrough 57 of 57. Forms still running (fed5104, lane b). Lane a builds 1.93.0 (9e2c221).
 - 09:58 Forms pass (7 of 7). **1.92.0 (137) shipped** (see the newest commit of ios-money-parking); its full build runs until about 11:00. No push there before 65 minutes after 09:58.
+
+## Laptop session (24 Dec, from 10:00)
+- 10:01 Laptop has taken over again right after 1.92.0 (137) shipped (810f903, full build run 51560753384, ends about 10:55). **No push to ios-money-parking before 11:05.**
+- 1.93.0 (138) is in this branch now, compile not confirmed: the draft v193.patch (goals, bills, headlines) plus a sheet of tiles for the kind of entry, a bar with Save and Done above every number pad,
+  shortcuts on the app icon (add, income, transfer, scan), a tidier settlement page. Builds: 523861a (design-preview), d66a4af (design-preview-b); the draft alone 9e2c221 (claude/design-preview).
+- The held-back LocalStore change stays out.
