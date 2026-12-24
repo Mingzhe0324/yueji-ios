@@ -137,7 +137,9 @@ private struct SavingsGoalRow: View {
         let _ = uiLocale.identifier
         let reached: Bool = goal.balance >= goal.target
         let share: Double = Double(goal.balance) / Double(max(1, goal.target))
-        let last: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        let large: Bool = typeSize.isAccessibilitySize
+        let last: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        let sums: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 IslandRowLabel(title: goal.name, symbol: reached ? "trophy.fill" : "target",
@@ -146,11 +148,12 @@ private struct SavingsGoalRow: View {
                 Spacer()
                 if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
             }
-            HStack(alignment: .firstTextBaseline) {
-                (Text(money(goal.balance)).font(.title3.weight(.semibold))
+            sums {
+                (Text(money(goal.balance).unbrokenAmounts).font(.title3.weight(.semibold))
                  + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
                     .monospacedDigit().ledgerAmountMotion(goal.balance)
-                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(large ? 3 : 1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: large)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 // Rounded down, so it says 100% only when it is.
                 Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
             }

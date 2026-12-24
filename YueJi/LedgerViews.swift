@@ -69,7 +69,8 @@ struct RecordRow<Amount: View, Details: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 headingLayout {
-                    Text(title).font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
+                    // The whole name at the largest text: an `AnyLayout` would cut it to one line.
+                    Text(title).font(.body.weight(.semibold)).lineLimit(large ? nil : 2).fixedSize(horizontal: false, vertical: large)
                     if !large { Spacer(minLength: 0) }
                     amount().font(.body.weight(.semibold)).monospacedDigit().fixedSize(horizontal: true, vertical: false)
                 }

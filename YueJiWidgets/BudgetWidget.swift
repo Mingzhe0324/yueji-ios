@@ -115,12 +115,25 @@ struct BudgetWidgetView: View {
         }
         return label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language)
     }
-    private var monthLine: String? {
-        guard let month else { return nil }
+    /// What the month still has, and for how many days.
+    private var monthParts: [String] {
+        guard let month else { return [] }
         let days: Int = BudgetSnapshot.daysLeft(at: entry.date)
         let prefix: String = label("本月剩 ", "Month left ", "Baki bulan ", language)
         let remaining: String = label("\(days) 天", days == 1 ? "1 day" : "\(days) days", "\(days) hari", language)
-        return "\(prefix)\(amount(month)) · \(remaining)"
+        return [prefix + amount(month), remaining]
+    }
+    private var monthLine: String? { monthParts.isEmpty ? nil : monthParts.joined(separator: " · ") }
+    /// One line, or two without a dot left hanging at the end of the first.
+    @ViewBuilder private var monthText: some View {
+        if let monthLine {
+            ViewThatFits(in: .horizontal) {
+                Text(monthLine).lineLimit(1)
+                Text(monthParts.joined(separator: "\n")).lineLimit(2)
+            }
+            .font(.caption2).foregroundStyle(.secondary).minimumScaleFactor(0.8).privacySensitive()
+            .accessibilityElement(children: .ignore).accessibilityLabel(monthLine)
+        }
     }
 
     /// The amount as the app writes it: a small RM, large ringgit, small sen.
@@ -165,7 +178,7 @@ struct BudgetWidgetView: View {
                 headlineFigure(size: 28)
                 Spacer(minLength: 0)
                 meter
-                if let monthLine { Text(monthLine).font(.caption2).foregroundStyle(.secondary).lineLimit(2).privacySensitive() }
+                monthText
             } else {
                 Spacer(minLength: 0)
                 Text(stale).font(.footnote).foregroundStyle(.secondary)
@@ -189,7 +202,7 @@ struct BudgetWidgetView: View {
                     }
                     Spacer(minLength: 0)
                     meter
-                    if let monthLine { Text(monthLine).font(.caption2).foregroundStyle(.secondary).lineLimit(2).privacySensitive().padding(.top, 2) }
+                    monthText.padding(.top, 2)
                 } else {
                     Spacer(minLength: 0)
                     Text(stale).font(.footnote).foregroundStyle(.secondary)
