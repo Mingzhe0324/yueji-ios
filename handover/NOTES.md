@@ -212,3 +212,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 11:40 1.94.0 (139), laptop only: the new entry of a trip is right now (keyboard by itself, amount empty, trip on; f28ab83), units pass (exit 0). A tap on a day's bar of a trip takes the list to that day.
   The files that ship are in two lanes: a whole trip, the bars and units (948b35b, design-preview), walkthrough (b3da65e, claude/design-preview). Forms of the build before: 3e90551, claude/design-preview-b.
   Ship at 12:35 or later if all pass. It is the last version of this run: its full build has to finish before 14:39.
+- 11:56 948b35b: compiles without warnings; a whole trip (new, friend, entry, choose, delete) right from start to end; a tap on a day's bar brings that day to the middle of the page
+  (a List maps every anchor that is not top or bottom to the centre). Its heading is tinted for 2.5 s now (not built yet).
+- 11:56 Being tested: the icon's shortcuts after an UPDATE (plan_94u.sh, 5035b51, design-preview-b): 1.92.0 opened, 1.94.0 installed over it. iOS may keep the old window and never ask for a scene
+  configuration; then nobody registers the shortcuts until the app is closed in the app switcher once.
