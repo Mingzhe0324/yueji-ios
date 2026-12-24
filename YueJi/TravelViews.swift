@@ -128,7 +128,8 @@ enum TripMath {
         if left < 0 {
             return tr("超出 \(money(budget)) 的预算 \(money(-left))", LocalizedPhrase("\(money(-left)) over the budget of \(money(budget))"), "\(money(-left)) melebihi bajet \(money(budget))").unbrokenAmounts
         }
-        let first: String = tr("预算 \(money(budget))，还剩 \(money(left))", LocalizedPhrase("\(money(left)) left of \(money(budget))"), "Baki \(money(left)) daripada \(money(budget))")
+        let first: String = spent == 0 ? tr("预算 ", "Budget ", "Bajet ") + money(budget)
+            : tr("预算 \(money(budget))，还剩 \(money(left))", LocalizedPhrase("\(money(left)) left of \(money(budget))"), "Baki \(money(left)) daripada \(money(budget))")
         guard clock.daysLeft > 1, left > 0 else { return first.unbrokenAmounts }
         let daily: String = money(left / clock.daysLeft)
         return (first + " · " + tr("每天约 \(daily)", LocalizedPhrase("about \(daily) a day"), "kira-kira \(daily) sehari")).unbrokenAmounts
@@ -291,7 +292,7 @@ struct TravelBookDetail: View {
                 }
                 .accessibilityElement(children: .combine)
             }
-            .pageRow(top: 4, bottom: 8)
+            .pageRow(top: 12, bottom: 8)
             QuickActionBar {
                 QuickActionButton(title: tr("记一笔", "Add expense", "Tambah belanja"), symbol: "plus", tint: IslandPalette.sky, identifier: "trip.add", action: addExpense)
                 QuickActionButton(title: tr("挑选账目", "Choose entries", "Pilih rekod"), symbol: "checklist", tint: IslandPalette.lavender, identifier: "trip.choose") { choosing = true }
@@ -751,7 +752,7 @@ struct TravelEntrySelection: View {
                         Text(tr("打勾的账目算进这趟旅行，不算进每月预算。", "Ticked entries belong to this trip and stay out of your monthly budget.", "Rekod bertanda milik perjalanan ini dan tidak dikira dalam bajet bulanan."))
                             .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     }
-                    .pageRow(top: 4, bottom: 12)
+                    .pageRow(top: 12, bottom: 16)
                 }
                 .listSectionSpacing(8)
                 section(tr("旅行期间", "During the trip", "Semasa perjalanan"), inside)

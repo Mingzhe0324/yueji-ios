@@ -504,6 +504,7 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(line.contains(money(60_000).unbrokenAmounts), line)
         XCTAssertTrue(line.contains(money(20_000).unbrokenAmounts), line)
         XCTAssertTrue(TripMath.budgetLine(spent: 125_000, budget: 120_000, clock: clock).contains(money(5_000).unbrokenAmounts))
+        XCTAssertTrue(TripMath.budgetLine(spent: 0, budget: 120_000, clock: clock).hasSuffix(tr("每天约 \(money(40_000))", LocalizedPhrase("about \(money(40_000)) a day"), "kira-kira \(money(40_000)) sehari").unbrokenAmounts))
 
         let debts: [TripMath.Debt] = TripMath.debts([
             FriendDebtItem(expense: entries[1], shareID: "s", friend: "Amy", balance: 3_000),
