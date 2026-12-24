@@ -390,7 +390,7 @@ private struct LedgerMonthSummary: View {
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
                     .modifier(StarLanding(tab: 1))
-                    .foregroundStyle(IslandTheme.ink)
+                    .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
                     .minimumScaleFactor(0.6).lineLimit(1)

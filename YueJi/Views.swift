@@ -4,83 +4,38 @@ import UIKit
 
 private let ink = IslandTheme.accent
 
-/// The app's visual tokens: moonlight. A page with a breath of lilac by day and midnight by night, ink instead of black,
-/// and one accent between blue and indigo. (The "Island" names are historical.)
+/// The app's visual tokens: Apple's own system colours, so every screen matches iOS 26/27
+/// exactly, in light and dark mode. (The "Island" names are historical.)
 enum IslandTheme {
-    /// The app tint: links, chosen things and the symbols in the bars.
-    static let accent = MoonTone.color(0x4A5CD8, 0x7F92FF)
+    /// The app tint: the system blue, the accent of Apple's iOS 27 UI kit (#0088FF).
+    static let accent = Color(uiColor: .systemBlue)
     /// Text/icons drawn on top of `accent` fills.
     static let onAccent = Color.white
-    static let paperTone = MoonTone.uiColor(0xF4F4FA, 0x07080F)
-    static let paper = Color(uiColor: paperTone)
-    /// The cards stay the system's, as the rows of a list can't take another colour from outside it.
+    /// The system grouped background and its panels, as in Settings and Wallet.
+    static let paper = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     static let line = Color(uiColor: .separator)
-    /// Titles and the amounts that matter: a night blue that reads as black, and moonlit white.
-    static let inkTone = MoonTone.uiColor(0x161A33, 0xF5F4FB)
-    static let ink = Color(uiColor: inkTone)
 }
 
-/// Icon and category colours: one matched set of jewel tones, softer than the system's, each with its own shade at night.
-/// The hues keep their meanings. The five of the categories were chosen to stay apart for every kind of colour vision.
-/// Income's light green (`IncomeStyle`) stays separate.
+/// Icon and category colours: the system palette, as in Settings and Apple Card.
+/// Financial meaning (income green, spending red) stays separate.
 enum IslandPalette {
-    static let leaf = MoonTone.color(0x5B5FD6, 0x8E92FF)
-    static let mint = MoonTone.color(0x2BA871, 0x4FD39A)
-    static let lagoon = MoonTone.color(0x1C9FA3, 0x57C5C6)
-    static let sky = MoonTone.color(0x3876DD, 0x5298F9)
-    static let lavender = MoonTone.color(0x863CA4, 0xA96CC4)
-    static let berry = MoonTone.color(0xD3456C, 0xEC6480)
-    /// Spending and what can't be undone.
-    static let coral = MoonTone.color(0xDB3B45, 0xFF7278)
-    static let pumpkin = MoonTone.color(0xD98A35, 0xE79F5C)
-    static let pebble = MoonTone.color(0x8D93A8, 0x9AA0B6)
+    static let leaf = Color(uiColor: .systemIndigo)
+    static let mint = Color(uiColor: .systemGreen)
+    static let lagoon = Color(uiColor: .systemTeal)
+    static let sky = Color(uiColor: .systemBlue)
+    static let lavender = Color(uiColor: .systemPurple)
+    static let berry = Color(uiColor: .systemPink)
+    static let coral = Color(uiColor: .systemRed)
+    static let pumpkin = Color(uiColor: .systemOrange)
+    static let pebble = Color(uiColor: .systemGray)
 }
 
-/// The colours of the sky right now, for every page that shows it.
-enum SkyOfTheMoment {
-    static func hour(_ date: Date) -> Double {
-        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
-    }
-    /// How strong the light is behind a tab. A festival's colours are deeper, so they are laid on thinner.
-    static func strength(dark: Bool, festive: Bool) -> Double {
-        if festive { return dark ? 0.46 : 0.30 }
-        return dark ? 0.56 : 0.34
-    }
-    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
-    static func colors(at date: Date, tab: Int, festive: [Color]?, daylight: Bool, dark: Bool) -> [Color] {
-        if let festive, !festive.isEmpty { return festive }
-        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
-        let now: Double = hour(date)
-        return (0..<3).map { layer in
-            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer, dark: dark)
-            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
-        }
-    }
-}
-
-/// Every inner page and sheet: the same sky as the tab it was opened from, fainter and still, so opening a page never
-/// feels like leaving the app for a grey one. Plain with Reduce Transparency or Increase Contrast.
+/// Every list, page and sheet sits on the system grouped background.
+/// Static: nothing here moves or takes touches.
 struct IslandBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.ambientTab) private var tab
-    @AppStorage("daylightBackgrounds") private var daylight = true
-    @AppStorage(Festival.settingKey) private var festivals = true
-    @AppStorage(Festival.previewKey) private var festivalPreview = ""
     var body: some View {
-        let now = Date()
-        let festive: [Color]? = festivals ? Festival.showing(on: now, preview: festivalPreview)?.palette : nil
-        return IslandTheme.paper
-            .overlay {
-                if !reduceTransparency && contrast != .increased {
-                    LivingSky(colors: SkyOfTheMoment.colors(at: now, tab: tab, festive: festive, daylight: daylight, dark: scheme == .dark),
-                              strength: SkyOfTheMoment.strength(dark: scheme == .dark, festive: festive != nil) * 0.62,
-                              stars: false, moving: false)
-                }
-            }
+        IslandTheme.paper
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -98,7 +53,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The page behind every tab: the app's paper, lit by the sky of the moment (`LivingSky`) or by a
+/// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
 /// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
@@ -138,16 +93,29 @@ struct AmbientGlowBackdrop: View {
             withAnimation(YueJiMotion.bloom) { settled = true }
         }
     }
+    private func hour(_ date: Date) -> Double {
+        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
+        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
+    }
+    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
+    private func colors(at date: Date, festive: [Color]?) -> [Color] {
+        if let festive, !festive.isEmpty { return festive }
+        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
+        let now: Double = hour(date)
+        return (0..<3).map { layer in
+            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
+            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+        }
+    }
     private func surface(date: Date) -> some View {
         let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
         let dark: Bool = scheme == .dark
         // Stars belong to a night sky; a festival brings its own.
-        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: SkyOfTheMoment.hour(date))
+        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: hour(date))
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: SkyOfTheMoment.colors(at: date, tab: tab, festive: festive, daylight: daylight, dark: dark),
-                              strength: SkyOfTheMoment.strength(dark: dark, festive: festive != nil), stars: stars, moving: moving)
+                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                     if stars && moving { FallingStar() }
@@ -274,9 +242,8 @@ struct YueJiBarAppearance: ViewModifier {
         if #available(iOS 26.0, *) {
             // Liquid Glass: the system draws floating glass bars over the content with
             // its own scroll-edge effect, exactly as in iOS 26/27. MainView also sets the
-            // app's light/dark choice on the window, so the bars always follow it. The tab bar gets
-            // no scheme of its own: with one, iOS 26 draws the chosen tab in black instead of the app's colour.
-            content.toolbarColorScheme(scheme, for: .navigationBar)
+            // app's light/dark choice on the window, so the bars always follow it.
+            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
         } else {
             content
                 // Keep native chrome in the same resolved theme as the page. A

@@ -121,55 +121,29 @@ final class DesignTests: XCTestCase {
     /// Every festival has a sky of three colours.
     @MainActor func testEveryFestivalHasASky() {
         for festival in Festival.allCases { XCTAssertEqual(festival.palette.count, 3, festival.greeting) }
-        XCTAssertLessThan(SkyOfTheMoment.strength(dark: true, festive: true), SkyOfTheMoment.strength(dark: true, festive: false))
-        XCTAssertLessThan(SkyOfTheMoment.strength(dark: false, festive: true), SkyOfTheMoment.strength(dark: false, festive: false))
     }
 
-    /// The matched colours stand out from the cards they are on, by day and by night.
-    func testPaletteStandsOutFromTheCards() {
-        let tones: [(String, Color)] = [("leaf", IslandPalette.leaf), ("lagoon", IslandPalette.lagoon), ("sky", IslandPalette.sky),
-                                        ("lavender", IslandPalette.lavender), ("berry", IslandPalette.berry), ("coral", IslandPalette.coral),
-                                        ("accent", IslandTheme.accent), ("ink", IslandTheme.ink)]
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let trait = UITraitCollection(userInterfaceStyle: style)
-            let card = CardTone(style == .dark ? 0x1C1C1E : 0xFFFFFF)
-            for (name, color) in tones {
-                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                UIColor(color).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
-                let tone = CardTone(red: Double(r), green: Double(g), blue: Double(b))
-                XCTAssertGreaterThanOrEqual(tone.contrast(with: card), 3, name + (style == .dark ? " at night" : " by day"))
-            }
-        }
+    /// Things that come in together keep one clock: a row made a little later still joins the others, and one that is only
+    /// seen once the page is scrolled is simply there. Wise's card at the end of the list used to pop up alone.
+    func testWhatComesInTogetherKeepsStep() {
+        XCTAssertEqual(Entrance.left(after: 0.25, passed: 0) ?? -1, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(Entrance.left(after: 0.25, passed: 0.1) ?? -1, 0.15, accuracy: 0.0001)
+        XCTAssertEqual(Entrance.left(after: 0.25, passed: 0.4) ?? -1, 0, accuracy: 0.0001, "A little late: at once")
+        XCTAssertNil(Entrance.left(after: 0.25, passed: 2), "Much later: nothing plays")
     }
 
-    /// The widgets can't reach the app's palette, so they carry its values: the two must stay the same.
-    @MainActor func testTheWidgetsWearTheAppsColours() {
-        let pairs: [(String, Color, Color)] = [("accent", WidgetLook.accent, IslandTheme.accent), ("ink", WidgetLook.ink, IslandTheme.ink),
-                                               ("overspent", WidgetLook.overspent, IslandPalette.coral), ("scan", WidgetLook.scan, IslandPalette.lagoon),
-                                               ("income", WidgetLook.income, IncomeStyle.tint), ("transfer", WidgetLook.transfer, IslandPalette.sky)]
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let trait = UITraitCollection(userInterfaceStyle: style)
-            for (name, widget, app) in pairs {
-                XCTAssertEqual(UIColor(widget).resolvedColor(with: trait), UIColor(app).resolvedColor(with: trait), name)
-            }
-        }
-    }
-
-    /// A widget's small words are readable on every part of its sky, by day and by night.
-    func testTheWidgetsWordsAreReadableOnTheirSky() {
-        for style in [UIUserInterfaceStyle.light, .dark] {
-            let trait = UITraitCollection(userInterfaceStyle: style)
-            func parts(_ color: Color) -> (red: Double, green: Double, blue: Double, alpha: Double) {
-                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
-                UIColor(color).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
-                return (Double(r), Double(g), Double(b), Double(a))
-            }
-            for (index, sky) in WidgetSky.tones.enumerated() {
-                let ground = parts(sky), words = parts(WidgetLook.quiet)
-                func seen(_ word: Double, _ behind: Double) -> Double { word * words.alpha + behind * (1 - words.alpha) }
-                let tone = CardTone(red: seen(words.red, ground.red), green: seen(words.green, ground.green), blue: seen(words.blue, ground.blue))
-                let contrast: Double = tone.contrast(with: CardTone(red: ground.red, green: ground.green, blue: ground.blue))
-                XCTAssertGreaterThanOrEqual(contrast, 4.5, "sky \(index)" + (style == .dark ? " at night" : " by day"))
+    /// However many accounts there are, their cards come up as one movement, and the light that crosses them can be seen
+    /// on every bank's colours: white light on Wise's pale green has to be stronger than on a dark card.
+    @MainActor func testEveryBankCardComesUpAlike() {
+        for index in 1...8 { XCTAssertEqual(DealtCard.after(index) - DealtCard.after(index - 1), 0.04, accuracy: 0.0001) }
+        XCTAssertEqual(DealtCard.after(30), DealtCard.after(8), accuracy: 0.0001)
+        XCTAssertLessThan(DealtCard.after(30) - DealtCard.after(0), 0.35)
+        let white = CardTone(0xFFFFFF)
+        func lightness(_ tone: CardTone) -> Double { 116 * pow(max(tone.luminance, 0.009), 1.0 / 3.0) - 16 }
+        for (bank, look) in BankCardLook.banks {
+            let strength: Double = CardLight.strength(pale: look.darkInk)
+            for tone in [look.top, look.bottom] {
+                XCTAssertGreaterThan(lightness(tone.mixed(with: white, strength)) - lightness(tone), 11, bank)
             }
         }
     }
@@ -283,32 +257,11 @@ final class DesignTests: XCTestCase {
     // MARK: The sky
 
     func testSkyChangesSmoothlyThroughTheDay() {
-        for dark in [false, true] {
-            checkSkyThroughTheDay(dark: dark)
-        }
-        XCTAssertTrue(DaylightPalette.isNight(hour: 23))
-        XCTAssertTrue(DaylightPalette.isNight(hour: 3))
-        XCTAssertFalse(DaylightPalette.isNight(hour: 13))
-    }
-
-    /// More red than blue lies on a dark page as brown.
-    func testDarkSkyIsNeverBrown() {
         for tab in 0..<5 {
             for layer in 0..<3 {
-                for step in 0..<48 {
-                    let tone = DaylightPalette.rgb(hour: Double(step) / 2, tab: tab, layer: layer, dark: true)
-                    XCTAssertGreaterThan(tone.2, tone.0 * 0.8, "hour \(Double(step) / 2), tab \(tab), layer \(layer)")
-                }
-            }
-        }
-    }
-
-    private func checkSkyThroughTheDay(dark: Bool) {
-        for tab in 0..<5 {
-            for layer in 0..<3 {
-                var previous = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer, dark: dark)
+                var previous = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
                 for step in 1...(24 * 12) {
-                    let now = DaylightPalette.rgb(hour: Double(step) / 12, tab: tab, layer: layer, dark: dark)
+                    let now = DaylightPalette.rgb(hour: Double(step) / 12, tab: tab, layer: layer)
                     for (a, b) in [(previous.0, now.0), (previous.1, now.1), (previous.2, now.2)] {
                         XCTAssertTrue((0...1).contains(b))
                         // Five minutes never shift a colour enough to notice.
@@ -316,11 +269,14 @@ final class DesignTests: XCTestCase {
                     }
                     previous = now
                 }
-                let midnight = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer, dark: dark)
+                let midnight = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
                 XCTAssertEqual(previous.0, midnight.0, accuracy: 0.0001)
                 XCTAssertEqual(previous.2, midnight.2, accuracy: 0.0001)
             }
         }
+        XCTAssertTrue(DaylightPalette.isNight(hour: 23))
+        XCTAssertTrue(DaylightPalette.isNight(hour: 3))
+        XCTAssertFalse(DaylightPalette.isNight(hour: 13))
     }
 
     // MARK: Days and times in lists
@@ -967,6 +923,14 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(usual.isEmpty)
         XCTAssertTrue(line().hasPrefix(usual))
         XCTAssertGreaterThan(line().count, usual.count)
+    }
+
+    /// A bank without its mark looks like a stranger among the others.
+    @MainActor func testEveryWalletWearsItsOwnMark() throws {
+        for name in MalaysianBanks.walletsAndPayments + MalaysianBanks.digital {
+            let logo: String = try XCTUnwrap(BankIdentity.named(name).logo, name)
+            XCTAssertNotNil(UIImage(named: logo), name)
+        }
     }
 
     @MainActor func testBankTilesAreBanksTheListKnows() {

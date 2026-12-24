@@ -433,8 +433,8 @@ struct DashboardSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             // `Color.primary`, not `.primary`: a list header has its own grey ink, and `.primary` would only take that.
             Text(title)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(IslandTheme.ink)
+                .font(.title3.weight(.bold))
+                .foregroundStyle(Color.primary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
@@ -770,13 +770,28 @@ struct SpendingDonutChart: View {
 
 // MARK: - Spending by merchant
 
-/// The colours of a category's merchant split, in a fixed order, largest merchant first: turquoise, amber, indigo, rose
-/// and amethyst from the app's own set. Red and green keep their spending and income meaning. The order passes the
-/// dataviz palette checks in both modes for every pair of sectors that can touch, the wrap-around to the first
-/// included, so they stay apart with colour blindness too. "Other" is a recessive grey.
+/// The colours of a category's merchant split, in a fixed order, largest merchant first:
+/// Apple's system teal, orange, indigo, pink and purple. Red and green keep their spending
+/// and income meaning. In dark mode teal and orange step down (hue held) to sit with the
+/// others on the dark card. The order passes the dataviz palette checks in both modes for
+/// every pair of sectors that can touch, the wrap-around to the first included, so they
+/// stay apart with colour blindness too. "Other" is a recessive grey.
 enum MerchantPalette {
-    static let slots: [Color] = [IslandPalette.lagoon, IslandPalette.pumpkin, IslandPalette.leaf, IslandPalette.berry, IslandPalette.lavender]
-    static let other = MoonTone.color(0x8D93A8, 0x4A4E5E)
+    static let slots: [Color] = [
+        dynamic(light: 0x00C3D0, dark: 0x03A6B1),
+        dynamic(light: 0xFF8D28, dark: 0xD87403),
+        dynamic(light: 0x6155F5, dark: 0x6D7CFF),
+        dynamic(light: 0xFF2D55, dark: 0xFF375F),
+        dynamic(light: 0xCB30E0, dark: 0xDB34F2),
+    ]
+    static let other = dynamic(light: 0x8E8E93, dark: 0x48484A)
+    private static func dynamic(light: Int, dark: Int) -> Color {
+        Color(uiColor: UIColor { traits in rgb(traits.userInterfaceStyle == .dark ? dark : light) })
+    }
+    private static func rgb(_ value: Int) -> UIColor {
+        UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
+    }
 }
 
 /// One merchant's part of a category's month: what it cost me in that category, over how
@@ -1377,26 +1392,34 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
         }
     }
-    /// The three soft colours of the festival's sky and card, side by side in an order that never mixes to brown.
+    /// The three soft colours the background glows take on.
     var palette: [Color] {
         switch self {
-        case .newYear: return Self.tones(0x3D4DC7, 0x9E94EB, 0xFACC75)
-        case .thaipusam: return Self.tones(0xFAC73D, 0xF58A38, 0xD14266)
-        case .wesak: return Self.tones(0xFACC70, 0xF594B8, 0x8FADF5)
-        case .kaamatan: return Self.tones(0x3DA36B, 0xB8C257, 0xF5C257)
-        case .gawai: return Self.tones(0xDB474D, 0xF5B347, 0x5CA86B)
-        case .hariRayaHaji: return Self.tones(0x1F856B, 0x75A86B, 0xEDC26B)
-        case .chineseNewYear: return Self.tones(0xDB2E3D, 0xED6642, 0xF7BD57)
-        case .hariRaya: return Self.tones(0xF2C766, 0x57AD75, 0x299E99)
-        case .deepavali: return Self.tones(0xFA9942, 0xE04D94, 0x8052D1)
-        // Ruby, a winter night, evergreen: the gold is the moon's.
-        case .christmas: return Self.tones(0xD13852, 0x5C5CB8, 0x249475)
-        case .merdeka, .malaysiaDay: return Self.tones(0x3357C7, 0xD63D57, 0xFAC74D)
-        case .midAutumn: return Self.tones(0x5257C2, 0xCC8099, 0xFABD66)
+        case .newYear:
+            return [Color(red: 0.15, green: 0.20, blue: 0.55), Color(red: 0.95, green: 0.80, blue: 0.35), Color(red: 0.70, green: 0.72, blue: 0.80)]
+        case .thaipusam:
+            return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
+        case .wesak:
+            return [Color(red: 0.95, green: 0.55, blue: 0.70), Color(red: 0.98, green: 0.80, blue: 0.30), Color(red: 0.55, green: 0.70, blue: 0.95)]
+        case .kaamatan:
+            return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.95, green: 0.80, blue: 0.25), Color(red: 0.45, green: 0.30, blue: 0.15)]
+        case .gawai:
+            return [Color(red: 0.95, green: 0.75, blue: 0.15), Color(red: 0.80, green: 0.15, blue: 0.15), Color(red: 0.20, green: 0.55, blue: 0.30)]
+        case .hariRayaHaji:
+            return [Color(red: 0.10, green: 0.45, blue: 0.30), Color(red: 0.85, green: 0.70, blue: 0.30), Color(red: 0.55, green: 0.40, blue: 0.25)]
+        case .chineseNewYear:
+            return [Color(red: 0.86, green: 0.13, blue: 0.15), Color(red: 0.96, green: 0.73, blue: 0.20), Color(red: 0.93, green: 0.38, blue: 0.18)]
+        case .hariRaya:
+            return [Color(red: 0.13, green: 0.55, blue: 0.33), Color(red: 0.92, green: 0.74, blue: 0.25), Color(red: 0.20, green: 0.62, blue: 0.55)]
+        case .deepavali:
+            return [Color(red: 0.98, green: 0.55, blue: 0.13), Color(red: 0.85, green: 0.20, blue: 0.55), Color(red: 0.47, green: 0.25, blue: 0.75)]
+        case .christmas:
+            return [Color(red: 0.80, green: 0.15, blue: 0.18), Color(red: 0.12, green: 0.50, blue: 0.30), Color(red: 0.93, green: 0.75, blue: 0.30)]
+        case .merdeka, .malaysiaDay:
+            return [Color(red: 0.85, green: 0.12, blue: 0.15), Color(red: 0.05, green: 0.20, blue: 0.60), Color(red: 0.98, green: 0.82, blue: 0.10)]
+        case .midAutumn:
+            return [Color(red: 0.95, green: 0.62, blue: 0.20), Color(red: 0.25, green: 0.25, blue: 0.60), Color(red: 0.98, green: 0.85, blue: 0.55)]
         }
-    }
-    private static func tones(_ left: Int, _ middle: Int, _ right: Int) -> [Color] {
-        [left, middle, right].map { MoonTone.color($0, $0) }
     }
 }
 
