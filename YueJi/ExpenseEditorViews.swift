@@ -247,6 +247,8 @@ struct ExpenseEditor: View {
     @State private var itemDrafts: [ExpenseItemDraft] = []
     @State private var splitting = false
     @State private var entryType = "expense"
+    /// The amount, for the form that comes when the kind of entry changes.
+    @State private var carry = EntryCarry()
     @State private var friendPays = false
     @State private var payerName = ""
     @State private var friendPaidMode = "equal"
@@ -550,6 +552,10 @@ struct ExpenseEditor: View {
                 guard original == nil, initialDraft == nil else { return }
                 if type == "friendPaid" { friendPays = true; friendPaidMode = "mine"; moreDetails = true }
                 else if type == "expense" { friendPays = false }
+                if ["expense", "friendPaid"].contains(type), currency == "MYR", amount != carry.amount { amount = carry.amount }
+            }
+            .onChange(of: currency == "MYR" ? amount : "") { _, ringgit in
+                if original == nil, initialDraft == nil { carry.amount = ringgit }
             }
             .task(id: initialized && recoverable == nil) {
                 guard initialized, recoverable == nil, !startedLocation, original == nil,
@@ -598,6 +604,7 @@ struct ExpenseEditor: View {
                 finishDraft(); dismiss()
             })
             .environment(\.finishEntry, { finishDraft(); dismiss() })
+            .environment(\.entryCarry, original == nil && initialDraft == nil ? carry : nil)
     }
     private func persistDraft() {
         guard initialized, !model.isPreview, !draftFinished, recoverable == nil else { return }

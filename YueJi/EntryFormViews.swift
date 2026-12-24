@@ -161,6 +161,34 @@ extension View {
     func entryFormSpacing() -> some View { listSectionSpacing(20) }
 }
 
+/// The amount typed so far. Each kind of entry has a form of its own; when the kind changes, the amount goes along
+/// instead of being typed a second time.
+final class EntryCarry { var amount = "" }
+private struct EntryCarryKey: EnvironmentKey { static let defaultValue: EntryCarry? = nil }
+extension EnvironmentValues {
+    var entryCarry: EntryCarry? {
+        get { self[EntryCarryKey.self] }
+        set { self[EntryCarryKey.self] = newValue }
+    }
+}
+private struct CarriedAmount: ViewModifier {
+    @Environment(\.entryCarry) private var carry
+    @Binding var amount: String
+    let active: Bool
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard active, amount.isEmpty, let typed = carry?.amount, !typed.isEmpty else { return }
+                amount = typed
+            }
+            .onChange(of: amount) { _, value in if active { carry?.amount = value } }
+    }
+}
+extension View {
+    /// Starts with the amount typed before the kind of entry changed, and keeps its own for the next form.
+    func carriesAmount(_ amount: Binding<String>, active: Bool = true) -> some View { modifier(CarriedAmount(amount: amount, active: active)) }
+}
+
 /// A short sideways shake that says "this is still missing".
 struct MissingShake: GeometryEffect {
     var progress: CGFloat

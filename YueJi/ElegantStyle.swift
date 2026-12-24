@@ -811,7 +811,8 @@ struct MerchantSlice: Identifiable, Equatable {
     let color: Color
 
     /// Payments group by merchant name, ignoring case and spacing.
-    static func key(for entry: Expense) -> String { entry.merchantKey }
+    /// Those without a shop have a key no shop can have, apart from "Other".
+    static func key(for entry: Expense) -> String { entry.isNamed ? entry.merchantKey : "-" }
 
     /// A category's month by merchant, largest first: the top five in the palette's order,
     /// then the rest folded into one grey "Other", so the donut never needs a sixth hue.
@@ -822,7 +823,7 @@ struct MerchantSlice: Identifiable, Equatable {
             let cents = entry.personalAmount(category: category)
             guard cents > 0 else { continue }
             let id = Self.key(for: entry)
-            var group = groups[id] ?? (name: entry.displayName, cents: 0, payments: 0)
+            var group = groups[id] ?? (name: entry.shopName, cents: 0, payments: 0)
             group.cents += cents
             group.payments += 1
             groups[id] = group

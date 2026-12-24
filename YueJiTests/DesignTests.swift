@@ -644,6 +644,26 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(account) - before, 1_500)
     }
 
+    func testAQuickEntryIsCalledByItsCategoryAndCountsForNoShop() throws {
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        let quick = Expense(merchant: " ", cents: 1_190, date: day, category: "餐饮")
+        XCTAssertEqual(quick.displayName, categoryLabel("餐饮"))
+        XCTAssertFalse(quick.isNamed)
+        XCTAssertEqual(quick.merchantKey, "", "No shop, so never a subscription")
+        XCTAssertNotEqual(quick.shopName, quick.displayName)
+        let other = Expense(merchant: "", cents: 500, date: day, category: "其他")
+        XCTAssertEqual(other.displayName, tr("消费", "Expense", "Belanja"))
+        XCTAssertEqual(other.merchantKey, quick.merchantKey)
+        let described = Expense(merchant: "", entryDescription: "Gift for Ben", cents: 500, date: day, category: "其他")
+        XCTAssertTrue(described.isNamed)
+        XCTAssertEqual(described.shopName, "Gift for Ben")
+        XCTAssertEqual(described.merchantKey, "gift for ben")
+        // In a category's list of shops they stand together under one name.
+        let slices = MerchantSlice.split([quick, Expense(merchant: "KFC", cents: 900, date: day, category: "餐饮"), Expense(merchant: "", cents: 300, date: day, category: "餐饮")], category: "餐饮")
+        XCTAssertEqual(slices.map(\.name), [quick.shopName, "KFC"])
+        XCTAssertEqual(slices.map(\.cents), [1_490, 900])
+    }
+
     func testAPartPaymentLeavesOpenWhatThePageSays() throws {
         let day = Date(timeIntervalSince1970: 1_790_000_000)
         var ledger = Ledger()

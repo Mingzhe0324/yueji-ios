@@ -455,6 +455,7 @@ struct ManualReceiptEntryView: View {
                     .pageRow(top: 3, bottom: 3)
                 } }
             }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+                .carriesAmount($amount)
                 .onAppear {
                     guard !initialized else { return }
                     initialized = true
@@ -543,6 +544,7 @@ struct LendingEntryView: View {
             }
         }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(showsTypePicker ? EntryTypeMenu.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
+            .carriesAmount($amount, active: showsTypePicker)
             .disabled(model.isWorking(workKey))
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -1040,8 +1042,10 @@ struct SettlementSelectionView: View {
     @State private var initialized = false
     @State private var commitID = UUID().uuidString
     @State private var saving = false
+    /// Saved: the button shows its tick for a moment before the page leaves.
+    @State private var finished = false
     @State private var savedID: String?
-    /// The debts as they were when confirmed, so the page doesn't empty itself while the settled one fades in.
+    /// The debts as they were when confirmed, so the page doesn't empty itself before it leaves.
     @State private var confirmed: [FriendDebtItem]?
     /// In the order a payment is spread over them.
     private var debts: [FriendDebtItem] {
@@ -1093,7 +1097,8 @@ struct SettlementSelectionView: View {
             }
             coverSection(debts, left: stillOpen(chosen, net: net, typed: typed))
         }
-        .disabled(saving).interactiveDismissDisabled(saving)
+        // Nothing turns grey for the half second it takes: the button alone says what is going on.
+        .allowsHitTesting(!saving).interactiveDismissDisabled(saving)
         .yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
         .navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
         .yuejiHaptic(.selection, trigger: selected)
@@ -1161,6 +1166,7 @@ struct SettlementSelectionView: View {
         return typed == 0 || accountID != nil
     }
     private func confirmTitle(_ net: Int) -> String {
+        if finished { return tr("完成", "Done", "Selesai") }
         if saving { return tr("正在保存", "Saving", "Menyimpan") }
         if net == 0 { return tr("确认抵扣，无需转账", "Confirm offset · no transfer", "Sahkan tolakan · tiada pindahan") }
         return net > 0 ? tr("确认已收到", "Confirm I was paid", "Sahkan saya sudah dibayar") : tr("确认已付款", "Confirm I paid", "Sahkan saya sudah bayar")
@@ -1168,13 +1174,18 @@ struct SettlementSelectionView: View {
     private func confirmSection(_ net: Int, empty: Bool, typed: Int?) -> some View {
         Section {
             Button(action: confirm) {
-                // The spinner lies over the label's edge: beside it, it would push the words aside for a moment.
                 Text(empty ? tr("确认", "Confirm", "Sahkan") : confirmTitle(net)).multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .overlay(alignment: .leading) { if saving { ProgressView().controlSize(.small) } }
                     .transaction { $0.animation = nil }
+                    .frame(maxWidth: .infinity)
+                    // Over the label's edge: beside it, the spinner and its tick would push the words aside.
+                    .overlay(alignment: .leading) {
+                        if finished { Image(systemName: "checkmark.circle.fill").imageScale(.large).transition(.scale(scale: 0.4).combined(with: .opacity)) }
+                        else if saving { ProgressView().controlSize(.small) }
+                    }
             }
-            .yuejiActionButton().disabled(saving || !ready(net, empty: empty, typed: typed))
+            .yuejiActionButton(color: finished ? IslandPalette.mint : IslandTheme.accent)
+            .disabled(!saving && !ready(net, empty: empty, typed: typed))
+            .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.pop, value: finished)
             .accessibilityIdentifier("settle.confirm")
             .pageRow(top: 3, bottom: 3)
         } footer: {
@@ -1252,12 +1263,13 @@ struct SettlementSelectionView: View {
                 let id: String = try await model.mutate { ledger in
                     try ledger.confirmManualSettlement(plan, id: commitID, accountID: account)
                 }
-                savedID = id
+                let leave: (() -> Void)? = finishEntry ?? done
+                if leave == nil { savedID = id } else { finished = true }
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
                                 detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
-                // Show the settled moment briefly, then leave: nobody should have to find the way back.
-                if let leave = finishEntry ?? done {
-                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
+                // The button's tick is seen, then the page leaves: nobody should have to find the way back.
+                if let leave {
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 750))
                     leave()
                 }
             } catch {

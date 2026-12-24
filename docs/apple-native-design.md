@@ -168,6 +168,17 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
   Shops paid before are offered while typing and bring their category. Saving without an
   amount shakes the amount instead of showing an alert.
+- The account in a form (`BankAccountPicker`): the row asks what people know, "Paid from" or "Goes into", and shows every
+  account as its bank's logo and name (`AccountChip`), one tap each; a second tap leaves the entry without one. At the
+  accessibility sizes it is a menu. A shop paid before brings the account of the last time.
+- One page where the answer is plain: income, and a friend's repayment that can only mean one thing
+  (`Ledger.clearRepayment`: the friend is owed nothing and the open debts take all of the money), list what they do and are
+  saved with the tick. Anything doubtful still goes on to the page with the questions. The same rule lets a bank notice be
+  recorded with one button.
+- When the kind of entry changes, the amount already typed goes along (`carriesAmount`).
+- Cards of a form stand 20 pt apart (`entryFormSpacing`), so the shop's field shows above the number pad.
+- The category of a form without tiles is one row (`CategoryField`): its name beside its symbol in its own colour, and
+  the others in a menu.
 - Bills (`RecurringEditor`): the amount first, then common names as chips (Spotify, Unifi, rent); a name brings its
   category and how often it is usually paid.
 - Money between friends starts with a face (`FriendFaces`, `FriendBalanceRow`), never with typing a name: the face says how
@@ -175,15 +186,22 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - After saving, the message says what happened and what it means now (`SavedWords`): what is left to spend today, or
   "All settled with Amy". A record made by hand is never announced as "1 new record" (`TNGReviewTracker.arrivals`):
   that is for money that arrived by itself, and it would hide the message about what was just done.
+  After a meal, an outing or shopping from RM 30 it offers Split (`FriendTools.worthSplitting`), and only to people who
+  split with friends.
+- A quick entry, an amount and a category, is a complete record: it is called by its category ("Food"), never "Untitled",
+  and the category isn't repeated under it. In lists of shops such entries stand together as "No shop noted".
 - Room at the corners: iOS 26 rounds the corners (26 pt) of every section of a list and trims what touches them, also
   where the background is clear. Words that start or end a section on the page need 12 pt above or below them.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
 - Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
   to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is
-  open on it, who owes it and who paid. Settling (`SettlementSelectionView`) opens with
-  everything open ticked and the amount typed on the page; a smaller amount says what stays
-  open. The review suggests the account the last settlement with that friend used
-  (`FriendTools.settlementAccount`) and always shows it before anything is confirmed.
+  open on it, who owes it and who paid. Settling (`SettlementSelectionView`) is one page: the
+  amount, the account (the one the last settlement with that friend used is chosen,
+  `FriendTools.settlementAccount`), the date and the button, whose words say who paid
+  ("Confirm I was paid"). Below it is everything open, ticked. A smaller amount says what stays
+  open, under the amount and on each entry; when both owe each other, both sums stand under
+  the amount. While it saves only the button changes: a spinner, then a green tick and "Done";
+  then the page leaves by itself and the message says what is settled.
 - Charts that can be tapped let the page scroll: a tap picks a bar, a sideways drag scrubs once it is under
   way (15 pt). A gesture that begins at the first touch holds the list still.
 - Ledger days (`LedgerDayStrip`): the month as thin bars, one a day, today in full colour. A
