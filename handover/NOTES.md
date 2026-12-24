@@ -129,3 +129,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 00:00 1.86.0 (131) shipped to ios-money-parking (4d9ee23); no push there before 01:05. 1.87.0 (132) started in this branch: charts no longer hold the page, a friend's spending page, "Linked: Manual". Lane a: pictures, testInsightsEnd, units; lane b: walk.
 - 00:13 1.87.0 so far compiles without warnings; pictures of a friend's spending page good. Waiting for the chart check, units, walk.
 - 00:22 Chart fix confirmed: a drag from the chart scrolls (491 -> 30), tap and sideways drag still pick; units 681 pass; walkthrough finds **56 of 56, nothing to check**. Final 1.87.0 files (refund form, wording) now in both lanes: a pictures, units, forms; b walk.
+- 00:40 1.87.0 candidate: units done, forms and walk running; the full build of 1.86.0 too.
