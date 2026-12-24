@@ -88,8 +88,8 @@ final class MotionWalk: XCTestCase {
             tap(app.buttons["settle.item"].firstMatch, "settleUntick")
             tap(app.buttons["settle.item"].firstMatch, "settleTick")
             if tap(app.buttons["settle.review"].firstMatch, "settleReview", scroll: true) {
-                let account = app.buttons["transaction.bankAccount"].firstMatch
-                if account.exists { account.tap(); sleep(1); app.buttons["Maybank Savings"].firstMatch.tap(); sleep(1); shot("settle_account") }
+                let account = app.buttons.matching(identifier: "account.choice").firstMatch
+                if account.exists { account.tap(); sleep(1); shot("settle_account") }
                 tap(app.buttons["settle.confirm"].firstMatch, "settleConfirm", wait: 3)
             }
         }
@@ -295,6 +295,132 @@ final class MotionWalk: XCTestCase {
         }
     }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
+    /// The guide as a new user meets it: the list, one topic to its end, the tick, and the settings page's Apple Pay steps.
+    func testGuide() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "NO", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-screenshotSample", "YES", "-previewScreen", "guide"]
+        app.terminate(); app.launch(); sleep(4)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("guide_list")
+        tap(app.buttons["guide.ledger"].firstMatch, "guideTopic", wait: 5)
+        tap(app.buttons["guide.next"].firstMatch, "guideNext1", wait: 5)
+        tap(app.buttons["guide.next"].firstMatch, "guideNext2", wait: 3)
+        print("MOTION-GUIDE|last button: " + app.buttons["guide.next"].firstMatch.label)
+        tap(app.buttons["guide.next"].firstMatch, "guideDone", wait: 3)
+        print("MOTION-GUIDE|tick: \(app.images["Finished"].exists || app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Finished")).count > 0)")
+        tap(app.buttons["guide.split"].firstMatch, "guideSplit", wait: 4)
+        app.swipeLeft(); sleep(3); shot("guide_swiped")
+        print("MOTION-GUIDE|after a swipe: " + app.buttons["guide.next"].firstMatch.label)
+    }
+    /// What the app says once something is saved: a payment, a transfer, a debt settled. In a small real ledger.
+    func testSaved() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(6)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        tap(app.buttons["overview.manualEntry"].firstMatch, "savedOpen", wait: 3)
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        let amount = app.textFields["transaction.amount"].firstMatch
+        if !app.keyboards.firstMatch.exists { amount.tap() }
+        amount.typeText("12.50"); shot("saved_amount")
+        tap(app.buttons["transaction.keyboardSave"].firstMatch, "savedPayment", wait: 2)
+        sleep(4)
+        app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(2)
+        tap(app.buttons.matching(identifier: "friends.settle").firstMatch, "savedSettle", wait: 3)
+        let item = app.buttons.matching(identifier: "settle.item").firstMatch
+        if item.exists, !item.isSelected { item.tap(); sleep(1) }
+        shot("saved_settle_form")
+        app.swipeUp(); sleep(1)
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ OR label BEGINSWITH %@", "Next", "Review")).firstMatch
+        if tap(next, "savedNext", wait: 3) {
+            let confirm = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Confirm")).firstMatch
+            find(confirm); tap(confirm, "savedConfirm", wait: 2)
+        }
+    }
+    /// The forms about money between friends, in a small real ledger: a face is one tap, and the amount follows it.
+    func testFriendForms() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(6)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        tap(app.buttons["overview.manualEntry"].firstMatch, "formsOpen", wait: 3)
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        for (names, type) in [(["A friend paid me back", "Repayment received"], "received"), (["Lend money"], "lend"), (["Return money to a friend", "Return money"], "return"), (["Settle with a friend", "Repayment / net settlement"], "settle")] {
+            let menu = app.buttons["entry.type"].firstMatch
+            for _ in 0..<3 where !menu.isHittable { app.swipeDown(); sleep(1) }
+            guard menu.exists, menu.isHittable else { print("MOTIONMISS|menu " + type); shot("miss_menu_" + type); continue }
+            menu.tap(); sleep(1)
+            let choice = app.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
+            guard choice.waitForExistence(timeout: 4) else { print("MOTIONMISS|choice " + type); shot("miss_choice_" + type); continue }
+            choice.tap(); sleep(2)
+            let face = app.buttons.matching(identifier: "friend.face").firstMatch
+            if face.exists, face.isHittable {
+                tap(face, "face_" + type, wait: 2)
+                let field = app.textFields.matching(NSPredicate(format: "value MATCHES %@", "[0-9.]+")).firstMatch
+                print("MOTION-FACE|" + type + ": " + face.label + " chosen \(face.isSelected), amount " + (field.exists ? "\(field.value ?? "")" : "none"))
+            } else { shot("form_" + type); print("MOTION-FACE|" + type + ": no faces") }
+        }
+        let person = app.buttons.matching(identifier: "settle.person").firstMatch
+        if person.waitForExistence(timeout: 3) { tap(person, "settlePerson", wait: 3) }
+    }
+    /// A new bill: a common name in one tap, the category follows.
+    func testBill() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES", "-previewScreen", "billnew"]
+        app.terminate(); app.launch(); sleep(5)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("bill_empty")
+        let amount = app.textFields["recurring.amount"].firstMatch
+        if amount.waitForExistence(timeout: 4) { if !app.keyboards.firstMatch.exists { amount.tap() }; amount.typeText("129") }
+        let common = app.buttons.matching(identifier: "recurring.common")
+        print("MOTION-BILL|names offered: \(common.count)")
+        tap(common.firstMatch, "billName", wait: 2)
+        print("MOTION-BILL|name: \(app.textFields["recurring.name"].firstMatch.value ?? "")")
+    }
+    /// The account as one tap on a logo, a known shop that brings its account along, and a row that opens more under it.
+    func testAccountRow() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(5)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        tap(app.buttons["overview.manualEntry"].firstMatch, "accountOpen", wait: 3)
+        let chips = app.buttons.matching(identifier: "account.choice")
+        let chosen = { () -> String in
+            var names: [String] = []
+            for index in 0..<chips.count where chips.element(boundBy: index).isSelected { names.append(chips.element(boundBy: index).label) }
+            return names.isEmpty ? "none" : names.joined(separator: ", ")
+        }
+        app.swipeUp(velocity: .slow); sleep(1)
+        print("MOTION-ACCOUNT|accounts offered: \(chips.count), chosen: " + chosen())
+        tap(chips.element(boundBy: 1), "accountPick")
+        print("MOTION-ACCOUNT|after a tap: " + chosen())
+        tap(chips.element(boundBy: 1), "accountUnpick")
+        print("MOTION-ACCOUNT|after a second tap: " + chosen())
+        let shop = app.textFields["transaction.merchant"].firstMatch
+        for _ in 0..<3 where !shop.isHittable { app.swipeDown(velocity: .slow); sleep(1) }
+        shop.tap(); sleep(1); shop.typeText("Fam"); sleep(1); shot("shop_typed")
+        tap(app.buttons.matching(identifier: "transaction.merchant.suggestion").firstMatch, "shopPick")
+        print("MOTION-ACCOUNT|after picking the shop: " + chosen())
+        let more = app.buttons["transaction.moreOptions"].firstMatch
+        find(more); tap(more, "moreOptions")
+        let rate = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Currency and rate")).firstMatch
+        find(rate)
+        if tap(rate, "discloseOpen") {
+            print("MOTION-ACCOUNT|opened: \(rate.value ?? "")")
+            tap(rate, "discloseClose")
+            print("MOTION-ACCOUNT|closed: \(rate.value ?? "")")
+        }
+    }
     func testEntry() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO",

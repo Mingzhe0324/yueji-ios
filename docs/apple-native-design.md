@@ -168,6 +168,15 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
   Shops paid before are offered while typing and bring their category. Saving without an
   amount shakes the amount instead of showing an alert.
+- Bills (`RecurringEditor`): the amount first, then common names as chips (Spotify, Unifi, rent); a name brings its
+  category and how often it is usually paid.
+- Money between friends starts with a face (`FriendFaces`, `FriendBalanceRow`), never with typing a name: the face says how
+  much is open and fills the amount in, and an amount already typed is left alone.
+- After saving, the message says what happened and what it means now (`SavedWords`): what is left to spend today, or
+  "All settled with Amy". A record made by hand is never announced as "1 new record" (`TNGReviewTracker.arrivals`):
+  that is for money that arrived by itself, and it would hide the message about what was just done.
+- Room at the corners: iOS 26 rounds the corners (26 pt) of every section of a list and trims what touches them, also
+  where the background is clear. Words that start or end a section on the page need 12 pt above or below them.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
 - Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
   to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is

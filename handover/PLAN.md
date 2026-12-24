@@ -12,24 +12,25 @@
 The owner's newest wish, above everything else: **keep the look and the name; make the screens there are easier, quicker and more satisfying to use.**
 A change goes in only if it saves a tap, makes something easier to read, or shows clearly what just happened.
 
-## 1.90.0 (135): this branch, being tested in the laptop's lane
-Contents: Ledger summary with a day strip that follows the finger; accounts page with the latest movements; transfers that fill themselves in and can be turned round;
-Settle beside every open friend; warranties in months and years; exchange rates page; About page with "What's new"; one-tap answers to bank notices and a ranked refund
-list; + is a plain button again (iOS 26 ignored the tap on a menu with a primary action); a failed full build now names its reason.
-Unit tests and forms pass; tapping Settle was fixed after them (93095d1) and checked by a recording. Left: the walkthrough on these exact files, then ship.
-The full build of 1.89.0 FAILED at "Build and test" without a failing test or a compiler error; its walkthrough had finished. The likely cause is the build machine. Not proven.
-Watch the full build of 1.90.0; if it fails too, read the annotation "No test case named" on the run before doing anything else.
+- 1.90.0 (135): Ledger summary with a day strip, accounts page with the latest movements, transfers that fill themselves in, Settle beside every open friend,
+  exchange rates page, "What's new", one-tap answers to bank notices. Shipped 24 Dec 05:58 UTC (a656fca); full build run 51522311623: read its result (it re-tests the failure of 1.89.0;
+  if it fails too, read the annotation "No test case named" on the run before doing anything else).
 
-## 1.91.0 (136): comes into this branch once 1.90.0 has shipped
+## 1.91.0 (136): this branch, being tested in the laptop's lanes
 - The entry that waits for an answer is on the Overview itself, one tap from its question.
 - A payment's page: Split, Refund, Claim back and Repeat as round buttons; the same in the menu of a long press. "Split" opens a page of its own.
-- Faces under each receipt item; tap to give an item to somebody.
+- Faces under each receipt item; friends as faces in the repayment, settling and lending forms; tap one instead of typing a name.
 - The guide is a list of things you may want to do, each a few steps with a picture (`GuideViews.swift`, `GuideScenes.swift`).
-- A full moon with a tick when nothing is left to do; long explanations in short words; shops offered for the amount typed.
-- Still to do: `WhatsNew.latest`, language templates, parity list, docs, version numbers, all tests, pictures in light, dark and large text.
-- The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
+- After saving, the message says what happened ("All settled with Amy"); a settlement entered by hand is no longer announced as "1 new record".
+- 28 long explanations in short words; bill form in the look of the entry form; letters no longer cut off at the corner of a list section.
+- Compiled, pictures good, recordings of the guide and of settling good. Left: walkthrough, forms and unit tests on the final files, then ship (not before 07:05 UTC).
+
+## 1.92.0 (137): on the laptop only (branch laptop/next), comes here once 1.91.0 has shipped
+- "Paid from" and "Goes into": the accounts as logos to tap; a known shop brings the account it was paid from last time.
+- Income from + is one page; the category as tiles in bills and receipts; the saved message offers "Split" after a meal, an outing or shopping.
+- Settle and Split look the same; 24 more explanations in short words; quiet grey arrows on rows that open.
 
 ## Later
-- Quiet grey arrows on rows that open and close; friends as faces on the repayment page; bank notification setup and Bills in shorter words; record the settle sheet's motion.
+- The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
 - Widgets and the Live Activity: the lane has no pictures of widgets, so change little.
 - Never put a `LazyVGrid` holding a `GeometryReader` in a list row: the Challenges page crashed that way (NOTES, 02:06).
