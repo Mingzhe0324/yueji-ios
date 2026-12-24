@@ -1114,7 +1114,8 @@ struct ExpenseEditor: View {
             model.highlightSavedExpense(entry.id)
             if original == nil {
                 let hidden: Bool = SavedWords.hidden
-                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true)
+                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true,
+                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
             } else { model.showSaved(detail: entry.displayName) }
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
     }

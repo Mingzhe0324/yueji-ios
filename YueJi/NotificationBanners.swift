@@ -70,6 +70,8 @@ extension LedgerModel {
 @MainActor enum BannerTiming {
     // Give VoiceOver time to read the message and reach its actions.
     static var duration: TimeInterval { UIAccessibility.isVoiceOverRunning ? 12 : 4 }
+    /// "Saved" with a button: long enough to read it and reach for the button.
+    static var offerDuration: TimeInterval { UIAccessibility.isVoiceOverRunning ? 20 : 7 }
     /// A prompt with choices stays longer; letting it go is the same as "Not now".
     static var promptDuration: TimeInterval { UIAccessibility.isVoiceOverRunning ? 30 : 12 }
 }
