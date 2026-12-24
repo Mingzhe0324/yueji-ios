@@ -149,3 +149,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 02:51 **1.88.0 (133) shipped** to ios-money-parking (f482f22); its full build runs until about 03:50. No push there before 03:56. 1.89.0 (134) is in this branch now (compile not confirmed): lane a (9c2e834) builds it.
 - 02:58 First pictures of 1.89.0 (9c2e834): compiles without warnings; Add account and shopping good. The split sat six sections deep under More entry options; moved into the main form. Lane a: pictures, units, walk; lane b: forms on the same files.
 - 03:10 1.89.0 (43c7133): BUILD OK, no warnings; main entry form, Add account, shopping good. Not seen yet: the switched-on split (plan_split.sh, driver ready), to run in lane a once its walkthrough has ended.
+- 03:28 1.89.0 (43c7133): unit tests and walkthrough done, see next line; lane a (b22557e) takes the split pictures.
