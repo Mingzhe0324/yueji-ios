@@ -209,3 +209,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 11:30 **1.93.0 (138) shipped** (365933b). The icon's shortcut with the app closed works: tapped by its place, "New entry" starts the app and opens the form in 2 s (de0013b). XCUITest's own `tap()` on something of the Home Screen
   does nothing after `app.terminate()`, not even on the icon itself: tap by coordinates there. No push to ios-money-parking before 12:35.
 - 1.94.0 (139): found in the recording of a whole trip: "Add expense" on a trip's page opened with "0.00" typed in, so 45 became 0.0045. It starts empty now, with the number pad up and the trip on (`startingTrip`). Forms: 3e90551, claude/design-preview-b.
+- 11:40 1.94.0 (139), laptop only: the new entry of a trip is right now (keyboard by itself, amount empty, trip on; f28ab83), units pass (exit 0). A tap on a day's bar of a trip takes the list to that day.
+  The files that ship are in two lanes: a whole trip, the bars and units (948b35b, design-preview), walkthrough (b3da65e, claude/design-preview). Forms of the build before: 3e90551, claude/design-preview-b.
+  Ship at 12:35 or later if all pass. It is the last version of this run: its full build has to finish before 14:39.
