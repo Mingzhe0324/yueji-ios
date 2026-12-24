@@ -39,7 +39,8 @@ struct DashboardView: View {
     @State private var deletingExpense: Expense?
     @State private var budgetText = ""
     @State private var budgeting = false
-    @State private var recordingIncome = false
+    /// Income or a transfer, from the quick actions or a long press on +.
+    @State private var quickForm: QuickForm?
     @State private var focusedSave: UUID?
     private var savedFocusTarget: String? {
         guard isActive, !adding, editingExpense == nil, path.isEmpty,
@@ -221,10 +222,7 @@ struct DashboardView: View {
                         .accessibilityIdentifier("overview.settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { guard !adding else { return }; adding = true } label: {
-                        Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
-                    }
-                    .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+                    NewEntryButton(add: { guard !adding else { return }; adding = true }, choose: { startEntry($0) })
                     .accessibilityIdentifier("overview.manualEntry")
                     .guideTarget("dashboard.add")
                 }
@@ -246,7 +244,7 @@ struct DashboardView: View {
                     Text(tr("这是基本预算。本月加入的收入 " + money(monthBudget.income) + " 另外计算，不受影响。", "This is the base budget. Income added this month (" + money(monthBudget.income) + ") stays on top of it.", "Ini bajet asas. Pendapatan yang ditambah bulan ini (" + money(monthBudget.income) + ") kekal di atasnya."))
                 }
             }
-            .sheet(isPresented: $recordingIncome) { IncomeEditor() }
+            .sheet(item: $quickForm) { form in form.editor }
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
@@ -385,16 +383,27 @@ struct DashboardView: View {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
                 path.append(OverviewRoute.receipt)
             }.guideTarget("dashboard.receipt")
-            QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
-                path.append(OverviewRoute.automation)
-            }
-            QuickActionButton(title: monthBudget.base > 0 ? tr("调整预算", "Edit budget", "Ubah bajet") : tr("设置预算", "Set budget", "Tetapkan bajet"),
-                              symbol: "gauge.with.dots.needle.67percent", tint: IslandPalette.pumpkin) {
-                editBudget()
+            QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint,
+                              identifier: "overview.recordIncome") { quickForm = .income }
+            // Moving money needs two accounts; until then the place goes to setting up automatic recording.
+            if model.ledger.bankAccounts.count > 1 {
+                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
+                                  identifier: "overview.transfer") { quickForm = .transfer }
+            } else {
+                QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
+                    path.append(OverviewRoute.automation)
+                }
             }
             QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
                 path.append(OverviewRoute.savings)
             }
+        }
+    }
+    private func startEntry(_ choice: NewEntryButton.Choice) {
+        switch choice {
+        case .income: quickForm = .income
+        case .transfer: quickForm = .transfer
+        case .receipt: path.append(OverviewRoute.receipt)
         }
     }
     private func editBudget() {
@@ -411,8 +420,7 @@ struct DashboardView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 0) {
                         Text(tr("本月个人消费", "Personal spending", "Belanja peribadi"))
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                            .textCase(.uppercase)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HideAmountsButton()
                     }
@@ -510,11 +518,6 @@ struct DashboardView: View {
                     Label(tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), systemImage: "gauge.with.dots.needle.33percent")
                 }
             }
-            Button { recordingIncome = true } label: {
-                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "plus.circle.fill")
-            }
-            .foregroundStyle(IncomeStyle.tint)
-            .accessibilityIdentifier("overview.recordIncome")
             if outsideBudget > 0 {
                 NavigationLink { LedgerStoryEntries(entries: entries.filter { $0.tripID == nil && $0.excludedFromBudget == true }) } label: {
                     LabeledContent(tr("预算外支出", "Outside budget", "Belanja luar bajet"), value: amountText(outsideBudget))
@@ -540,47 +543,39 @@ struct DashboardView: View {
     /// Trips keep their own budgets, so they sit beside the monthly budget: the trip under
     /// way (else the next one, else the latest) as a card row against its budget, with every
     /// travel book under "View all".
-    private var travelSection: some View {
+    @ViewBuilder private var travelSection: some View {
+        if let trip = featuredTrip { tripSection(trip) }
+    }
+    private func tripSection(_ trip: TravelBook) -> some View {
         Section {
-            if let trip = featuredTrip {
-                let spent = model.ledger.tripSpending(trip.id)
-                NavigationLink { TravelBookDetail(id: trip.id) } label: {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 12) {
-                            IslandIconTile(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, size: 40)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(trip.name).font(.body.weight(.semibold)).lineLimit(1)
-                                Text((trip.destination.isEmpty ? "" : trip.destination + " · ") + dateLabel(trip.start) + " – " + dateLabel(trip.end))
-                                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                            Spacer(minLength: 8)
-                            Text(amountText(spent) + (trip.budget > 0 ? " / " + amountText(trip.budget) : ""))
-                                .font(.subheadline.weight(.semibold)).monospacedDigit()
-                        }
-                        if trip.budget > 0 {
-                            SpendingMeter(value: spent, total: trip.budget, color: spent > trip.budget ? .orange : IslandPalette.sky)
-                        }
-                    }.padding(.vertical, 6)
-                }
-            } else {
-                NavigationLink { TravelBooksView() } label: {
+            let spent = model.ledger.tripSpending(trip.id)
+            NavigationLink { TravelBookDetail(id: trip.id) } label: {
+                VStack(alignment: .leading, spacing: 10) {
                     HStack(spacing: 12) {
                         IslandIconTile(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, size: 40)
                             .accessibilityHidden(true)
-                        Text(tr("给旅行单独的预算，不占日常月预算。", "Give a trip its own budget, apart from the monthly one.", "Beri perjalanan bajet sendiri, berasingan daripada bajet bulanan."))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }.padding(.vertical, 6)
-                }
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(trip.name).font(.body.weight(.semibold)).lineLimit(1)
+                            Text((trip.destination.isEmpty ? "" : trip.destination + " · ") + dateLabel(trip.start) + " – " + dateLabel(trip.end))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                        }
+                        Spacer(minLength: 8)
+                        Text(amountText(spent) + (trip.budget > 0 ? " / " + amountText(trip.budget) : ""))
+                            .font(.subheadline.weight(.semibold)).monospacedDigit()
+                    }
+                    if trip.budget > 0 {
+                        SpendingMeter(value: spent, total: trip.budget, color: spent > trip.budget ? .orange : IslandPalette.sky)
+                    }
+                }.padding(.vertical, 6)
             }
         } header: {
-            DashboardSectionHeader(title: tr("旅行账本", "Travel books", "Buku perjalanan"),
-                                   actionTitle: model.ledger.trips.isEmpty ? nil : viewAllTitle) {
+            DashboardSectionHeader(title: tr("旅行账本", "Travel books", "Buku perjalanan"), actionTitle: viewAllTitle) {
                 path.append(OverviewRoute.travel)
             }
         }
     }
-    /// The trip under way today, else the next one to start, else the one that ended last.
+    /// The trip under way today, else the next one within two months, else one that ended in the last two weeks. The rest
+    /// of the year a trip has nothing to say here: every travel book is in Tools.
     private var featuredTrip: TravelBook? {
         let calendar = Calendar.app
         let today = calendar.startOfDay(for: Date())
@@ -588,10 +583,10 @@ struct DashboardView: View {
         if let current = trips.first(where: { calendar.startOfDay(for: $0.start) <= today && today <= calendar.startOfDay(for: $0.end) }) {
             return current
         }
-        if let next = trips.filter({ calendar.startOfDay(for: $0.start) > today }).min(by: { $0.start < $1.start }) {
-            return next
-        }
-        return trips.max(by: { $0.end < $1.end })
+        let soon: Date = calendar.date(byAdding: .day, value: 60, to: today) ?? today
+        let lately: Date = calendar.date(byAdding: .day, value: -14, to: today) ?? today
+        if let next = trips.filter({ $0.start > today && $0.start <= soon }).min(by: { $0.start < $1.start }) { return next }
+        return trips.filter { $0.end >= lately && $0.end < today }.max(by: { $0.end < $1.end })
     }
     /// The goal still being saved for (else the first) as a card row, with every goal under
     /// "View all".
@@ -1103,6 +1098,7 @@ struct OverviewToolsView: View {
         case .market: return AnyView(InvestmentWatchView())
         case .taxRelief: return AnyView(TaxReliefView())
         case .warranties: return AnyView(WarrantiesView())
+        case .travel: return AnyView(TravelBooksView())
         }
     }
 }

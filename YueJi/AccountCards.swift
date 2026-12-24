@@ -395,8 +395,7 @@ struct AccountsHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 0) {
                         Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                            .textCase(.uppercase)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HideAmountsButton()
                     }

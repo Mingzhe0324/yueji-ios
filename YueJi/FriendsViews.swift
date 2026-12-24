@@ -68,8 +68,7 @@ struct FriendsView: View {
                         HStack(alignment: .center, spacing: 12) {
                             Text(onlyPayable ? tr("你还欠朋友", "You owe friends", "Anda berhutang kepada rakan")
                                  : tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
-                                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                                .textCase(.uppercase)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             Spacer(minLength: 8)
                             let waiting = Array(balances.filter { $0.owed > 0 || $0.payable > 0 }.prefix(4))
                             if !waiting.isEmpty {

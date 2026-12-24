@@ -3,6 +3,46 @@ import SwiftUI
 /// What the entry forms share: the amount in large type at the top, the category as tiles, and shops offered while
 /// their name is typed. An everyday payment is an amount, one tap on a tile, and Save above the keyboard.
 
+// MARK: - Starting an entry
+
+/// The + of a page. A tap opens the form nearly every entry needs; a long press offers the others straight away.
+struct NewEntryButton: View {
+    enum Choice { case income, transfer, receipt }
+    let add: () -> Void
+    let choose: (Choice) -> Void
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        Menu {
+            Button(tr("支出", "Expense", "Belanja"), systemImage: "cart") { add() }
+            Button(tr("收入", "Income", "Pendapatan"), systemImage: "arrow.down.left") { choose(.income) }
+            if model.ledger.bankAccounts.count > 1 {
+                Button(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right") { choose(.transfer) }
+            }
+            Button(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") { choose(.receipt) }
+        } label: {
+            Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+        } primaryAction: {
+            add()
+        }
+        .menuOrder(.fixed)
+        .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+    }
+}
+
+/// The forms that open over a page without passing the entry form first.
+enum QuickForm: String, Identifiable {
+    case income, transfer
+    var id: String { rawValue }
+    @MainActor @ViewBuilder var editor: some View {
+        switch self {
+        case .income: IncomeEditor()
+        case .transfer: BankTransferEditor()
+        }
+    }
+}
+
 // MARK: - What is being recorded
 
 /// The kind of entry, as a quiet capsule on the page: nearly every entry is an expense, so it takes little room.

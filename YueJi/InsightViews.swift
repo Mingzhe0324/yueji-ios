@@ -225,8 +225,7 @@ struct YearReviewView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
-                .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                .textCase(.uppercase)
+                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             let ready: Bool = snapshot?.year == year
             let total: Int = ready ? (snapshot?.total ?? 0) : 0
             // Its space is kept, but no figure shows until the year's own is known.

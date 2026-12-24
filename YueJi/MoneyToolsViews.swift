@@ -35,7 +35,7 @@ private func toolsAlert(_ error: Binding<String?>) -> Binding<Bool> {
 /// Every tool in More tools, each with one home group. One job, one place: upcoming bills live in Bills &
 /// subscriptions, duplicates in Charge watch and budget leftovers in Savings goals, so none has a tile of its own.
 enum ToolRoute: String, Hashable, Identifiable {
-    case receipt, screenshot, reimbursements, recurring, upcoming, prices
+    case receipt, screenshot, reimbursements, recurring, upcoming, prices, travel
     case parking, carCosts, fuel
     case monthlyReview, yearReview, chargeWatch, duplicates
     case savings, challenges, debts, budgetSavings
@@ -45,7 +45,7 @@ enum ToolRoute: String, Hashable, Identifiable {
 
     static var groups: [ToolGroup] {
         [
-            ToolGroup(id: "spending", title: tr("记账", "Spending", "Perbelanjaan"), routes: [.receipt, .screenshot, .reimbursements, .recurring, .prices]),
+            ToolGroup(id: "spending", title: tr("记账", "Spending", "Perbelanjaan"), routes: [.receipt, .screenshot, .reimbursements, .recurring, .prices, .travel]),
             ToolGroup(id: "car", title: tr("用车", "Car", "Kereta"), routes: [.parking, .carCosts, .fuel]),
             ToolGroup(id: "review", title: tr("回顾", "Review", "Semak"), routes: [.monthlyReview, .yearReview, .chargeWatch]),
             ToolGroup(id: "goals", title: tr("目标", "Goals", "Matlamat"), routes: [.savings, .challenges, .debts]),
@@ -61,6 +61,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .recurring: return tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")
         case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
         case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")
+        case .travel: return tr("旅行账本", "Travel books", "Buku perjalanan")
         case .parking: return tr("停车助手", "Parking", "Parkir")
         case .carCosts: return tr("用车花费", "Car costs", "Kos kereta")
         case .fuel: return tr("油价补贴", "BUDI95 fuel", "Minyak BUDI95")
@@ -88,6 +89,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .recurring: return "arrow.triangle.2.circlepath"
         case .upcoming: return "calendar"
         case .prices: return "cart.fill"
+        case .travel: return "suitcase.rolling.fill"
         case .parking: return "parkingsign.circle.fill"
         case .carCosts: return "car.fill"
         case .fuel: return "fuelpump.fill"
@@ -112,7 +114,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .receipt, .screenshot: return IslandPalette.lagoon
         case .reimbursements: return IslandPalette.lavender
         case .recurring, .monthlyReview, .carCosts, .forecast: return IslandPalette.sky
-        case .upcoming, .fuel, .challenges: return IslandPalette.pumpkin
+        case .upcoming, .fuel, .challenges, .travel: return IslandPalette.pumpkin
         case .prices, .netWorth, .budgetSavings: return IslandPalette.leaf
         case .parking, .taxRelief: return IslandPalette.mint
         case .yearReview, .warranties: return IslandPalette.lavender

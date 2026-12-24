@@ -76,21 +76,12 @@ final class UserWalkthroughTests: XCTestCase {
             let ledgerBars: String = walkBars()
             filters.tap()
             walkLook("Ledger filters")
-            // The filters are a menu, which covers the tab bar until a tap outside closes it.
-            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
-            sleep(1)
-            // That tap can reach an entry on some versions; start clean rather than guess.
-            if walkBars() != ledgerBars { walkRestart() }
-        }
-        let tools = app.buttons["More tools"].firstMatch
-        if walkReveal(tools) {
-            let ledgerBars: String = walkBars()
-            tools.tap()
+            // The filters are a menu, and its last line opens the check for duplicates.
             let choice = app.buttons["Review possible duplicates"].firstMatch
             if choice.waitForExistence(timeout: 3) {
                 walkOpen("Ledger › Possible duplicates", choice, back: ledgerBars)
             } else {
-                walkNote("Ledger › Possible duplicates", "not in the ledger's tools menu")
+                walkNote("Ledger › Possible duplicates", "not in the ledger's filter menu")
                 walkRestart()
             }
         }
@@ -98,7 +89,7 @@ final class UserWalkthroughTests: XCTestCase {
 
     private let toolTiles: [(id: String, name: String)] = [
         ("tools.receipt", "Scan receipt"), ("tools.screenshot", "Import screenshot"), ("tools.reimbursements", "Reimbursements"),
-        ("tools.recurring", "Bills & subscriptions"), ("tools.priceTracker", "Price tracker"),
+        ("tools.recurring", "Bills & subscriptions"), ("tools.priceTracker", "Price tracker"), ("tools.travel", "Travel books"),
         ("tools.parking", "Parking"), ("tools.carCosts", "Car costs"), ("tools.fuelSubsidy", "BUDI95 fuel"),
         ("tools.monthlyReview", "Monthly review"), ("tools.yearReview", "Year in review"), ("tools.chargeWatch", "Charge watch"),
         ("tools.savings", "Savings goals"), ("tools.challenges", "Challenges"), ("tools.debtPayoff", "Debt payoff"),
