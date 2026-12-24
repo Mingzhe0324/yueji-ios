@@ -52,8 +52,7 @@ struct IncomeBudgetPromptCard: View {
     private var working: Bool { model.isWorking("allocation-" + prompt.outcome.source) }
     /// Three answers need the whole width of the card; one or two stand under the words.
     private var asksAmount: Bool { prompt.outcome.automatic == nil && prompt.outcome.duplicateName == nil }
-    /// "RM" never ends a line without its number.
-    private var title: String { prompt.title.replacingOccurrences(of: "RM ", with: "RM\u{00A0}") }
+    private var title: String { prompt.title.unbrokenAmounts }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {

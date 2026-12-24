@@ -1149,14 +1149,22 @@ struct SettlementSelectionView: View {
         if owed > 0, owing > 0 {
             let theirs: String = tr("对方欠我", "They owe me", "Mereka berhutang kepada saya") + " " + money(owed)
             let mine: String = tr("我欠对方", "I owe them", "Saya berhutang kepada mereka") + " " + money(owing)
-            Text(theirs + " · " + mine).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
-                .fixedSize(horizontal: false, vertical: true)
+            // On one line where it fits, otherwise a line each, never broken in the middle of an amount.
+            ViewThatFits(in: .horizontal) {
+                Text(theirs + " · " + mine).lineLimit(1)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(theirs.unbrokenAmounts)
+                    Text(mine.unbrokenAmounts)
+                }
+            }
+            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            .fixedSize(horizontal: false, vertical: true)
         }
     }
     /// What the typed amount leaves open, or that it is too much.
     @ViewBuilder private func amountNote(_ net: Int, typed: Int?) -> some View {
         if let typed, net != 0, typed != abs(net) {
-            let gap: String = money(abs(abs(net) - typed))
+            let gap: String = money(abs(abs(net) - typed)).unbrokenAmounts
             Text(typed > abs(net) ? tr("比所选账目多 ", "More than the selected items by ", "Melebihi rekod dipilih sebanyak ") + gap
                  : tr("还会剩下 ", "Still open afterwards: ", "Masih berbaki selepas ini: ") + gap)
                 .font(.subheadline).foregroundStyle(typed > abs(net) ? Color.orange : Color.secondary)
