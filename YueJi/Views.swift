@@ -67,12 +67,12 @@ enum SkyOfTheMoment {
         return dark ? 0.56 : 0.34
     }
     /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
-    static func colors(at date: Date, tab: Int, festive: [Color]?, daylight: Bool) -> [Color] {
+    static func colors(at date: Date, tab: Int, festive: [Color]?, daylight: Bool, dark: Bool) -> [Color] {
         if let festive, !festive.isEmpty { return festive }
         guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
         let now: Double = hour(date)
         return (0..<3).map { layer in
-            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
+            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer, dark: dark)
             return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
         }
     }
@@ -94,7 +94,7 @@ struct IslandBackdrop: View {
         return IslandTheme.paper
             .overlay {
                 if !reduceTransparency && contrast != .increased {
-                    LivingSky(colors: SkyOfTheMoment.colors(at: now, tab: tab, festive: festive, daylight: daylight),
+                    LivingSky(colors: SkyOfTheMoment.colors(at: now, tab: tab, festive: festive, daylight: daylight, dark: scheme == .dark),
                               strength: SkyOfTheMoment.strength(dark: scheme == .dark, festive: festive != nil) * 0.62,
                               stars: false, moving: false)
                 }
@@ -164,7 +164,7 @@ struct AmbientGlowBackdrop: View {
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: SkyOfTheMoment.colors(at: date, tab: tab, festive: festive, daylight: daylight),
+                    LivingSky(colors: SkyOfTheMoment.colors(at: date, tab: tab, festive: festive, daylight: daylight, dark: dark),
                               strength: SkyOfTheMoment.strength(dark: dark, festive: festive != nil), stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)

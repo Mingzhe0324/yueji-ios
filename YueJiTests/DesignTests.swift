@@ -234,11 +234,32 @@ final class DesignTests: XCTestCase {
     // MARK: The sky
 
     func testSkyChangesSmoothlyThroughTheDay() {
+        for dark in [false, true] {
+            checkSkyThroughTheDay(dark: dark)
+        }
+        XCTAssertTrue(DaylightPalette.isNight(hour: 23))
+        XCTAssertTrue(DaylightPalette.isNight(hour: 3))
+        XCTAssertFalse(DaylightPalette.isNight(hour: 13))
+    }
+
+    /// More red than blue lies on a dark page as brown.
+    func testDarkSkyIsNeverBrown() {
         for tab in 0..<5 {
             for layer in 0..<3 {
-                var previous = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
+                for step in 0..<48 {
+                    let tone = DaylightPalette.rgb(hour: Double(step) / 2, tab: tab, layer: layer, dark: true)
+                    XCTAssertGreaterThan(tone.2, tone.0 * 0.8, "hour \(Double(step) / 2), tab \(tab), layer \(layer)")
+                }
+            }
+        }
+    }
+
+    private func checkSkyThroughTheDay(dark: Bool) {
+        for tab in 0..<5 {
+            for layer in 0..<3 {
+                var previous = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer, dark: dark)
                 for step in 1...(24 * 12) {
-                    let now = DaylightPalette.rgb(hour: Double(step) / 12, tab: tab, layer: layer)
+                    let now = DaylightPalette.rgb(hour: Double(step) / 12, tab: tab, layer: layer, dark: dark)
                     for (a, b) in [(previous.0, now.0), (previous.1, now.1), (previous.2, now.2)] {
                         XCTAssertTrue((0...1).contains(b))
                         // Five minutes never shift a colour enough to notice.
@@ -246,14 +267,11 @@ final class DesignTests: XCTestCase {
                     }
                     previous = now
                 }
-                let midnight = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
+                let midnight = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer, dark: dark)
                 XCTAssertEqual(previous.0, midnight.0, accuracy: 0.0001)
                 XCTAssertEqual(previous.2, midnight.2, accuracy: 0.0001)
             }
         }
-        XCTAssertTrue(DaylightPalette.isNight(hour: 23))
-        XCTAssertTrue(DaylightPalette.isNight(hour: 3))
-        XCTAssertFalse(DaylightPalette.isNight(hour: 13))
     }
 
     // MARK: Days and times in lists
