@@ -117,7 +117,7 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                        Text(tr("已匹配指已处理过的同一月结单记录；疑似重复仍待确认。完成处理不代表账户差额已归零。", "Matched means previously processed statement entries; possible duplicates still need review. Processing complete does not mean the balance difference is zero.", "Sepadan bermaksud rekod penyata yang telah diproses; kemungkinan pendua masih perlu semakan. Pemprosesan selesai tidak bermaksud perbezaan baki sifar.")).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(.secondary)
                     }.accessibilityIdentifier("statement.result")
                 }
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }

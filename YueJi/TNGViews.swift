@@ -431,7 +431,7 @@ struct TNGNoticeView: View {
                     } header: {
                         Text(tr("重新计入消费", "Include in spending again", "Masukkan semula dalam belanja"))
                     } footer: {
-                        Text(tr("排除期间不计入消费。重新打开后，请核对金额与分类，再点「计入消费」。不会自动新增或重复记账。", "Excluded records do not count as spending. Reopen, check the amount and category, then tap Include in spending. Reopening does not create a new entry.", "Rekod dikecualikan tidak dikira sebagai belanja. Buka semula, semak amaun dan kategori, kemudian tekan Masukkan dalam belanja. Membuka semula tidak mencipta rekod baharu."))
+                        Text(tr("已排除的不算消费。要算进去，重新打开、核对后点「计入消费」。", "Excluded records don't count as spending. To count one, reopen it, check it and tap Include in spending.", "Rekod dikecualikan tidak dikira sebagai belanja. Untuk mengiranya, buka semula, semak dan ketik Masukkan dalam belanja."))
                     }
                 }
             }
@@ -469,7 +469,7 @@ struct TNGSetupView: View {
                 Toggle(tr("AI 自动分析与账户记账", "AI analysis and account recording", "Analisis AI dan rekod akaun"), isOn: $bankAI)
                     .accessibilityIdentifier("bank.gemini.enabled")
                 if bankAI { AIProviderPicker(feature: .bank) }
-                Text(tr("AI 只负责读通知。金额、账户和重复由月记自己核对，不确定就问你。这里没有功能能动你银行里的钱。", "The AI only reads notifications. YueJi checks the amount, account and duplicates itself and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemak amaun, akaun dan pendua sendiri dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("AI 只读通知，月记会自己核对，不确定就问你。这里动不了你银行里的钱。", "The AI only reads notifications. YueJi checks them and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemaknya dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
                 if bankAI {
                     Button(tr("检查所选 AI（示例通知）", "Check selected AI (sample notification)", "Semak AI pilihan (notifikasi contoh)")) {
                         checkingBankAI = true

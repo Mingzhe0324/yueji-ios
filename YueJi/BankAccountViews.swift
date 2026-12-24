@@ -1318,7 +1318,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
                         if institution == "TNG Card" {
-                            Text(tr("TNG 实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。月记读不到卡片本身的余额。", "The TNG card is separate from the eWallet. Enter what is on it, record reloads as transfers and pick this card when you pay. YueJi can't read the card itself.", "Kad TNG berasingan daripada eWallet. Isi bakinya, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar. YueJi tidak boleh membaca kad itu."))
+                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar."))
                         }
                     }
                 }

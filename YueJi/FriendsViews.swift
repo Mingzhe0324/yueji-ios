@@ -268,23 +268,29 @@ struct FriendBalanceRow: View {
     }
 }
 
-/// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
-private struct SettlePill: View {
+/// The one thing a row on this page is for, said on a small pill at its end.
+private struct RowPill: View {
+    let title: String
     var body: some View {
-        Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
             .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
             .background(IslandTheme.accent.opacity(0.13), in: Capsule())
     }
+    /// Easier to hit than it looks.
+    var target: some View {
+        padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+            .padding(.horizontal, -12).padding(.vertical, -9)
+    }
+}
+/// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
+private struct SettlePill: View {
+    var body: some View { RowPill(title: tr("结算", "Settle", "Selesaikan")) }
 }
 private struct SettleButton: View {
     let name: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) {
-            // Easier to hit than it looks.
-            SettlePill().padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
-                .padding(.horizontal, -12).padding(.vertical, -9)
-        }
+        Button(action: action) { RowPill(title: tr("结算", "Settle", "Selesaikan")).target }
         .buttonStyle(TilePressStyle())
         .accessibilityLabel(tr("和 \(name) 结算", LocalizedPhrase("Settle with \(name)"), "Selesaikan dengan \(name)"))
         .accessibilityIdentifier("friends.settle")
@@ -331,10 +337,14 @@ struct SplitSuggestionRow: View {
                 Text(recordDay(entry.date) + " · " + money(entry.cents)).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer(minLength: 8)
-            Button(action: split) { Text(tr("分账", "Split", "Bahagi")) }
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).tint(IslandPalette.lagoon)
-            Button(action: dismiss) { Image(systemName: "xmark").font(.footnote.weight(.semibold)) }
-                .buttonStyle(.borderless).foregroundStyle(.secondary)
+            Button(action: split) { RowPill(title: tr("分账", "Split", "Bahagi")).target }
+                .buttonStyle(TilePressStyle())
+                .accessibilityLabel(tr("分账：\(entry.displayName)", LocalizedPhrase("Split \(entry.displayName)"), "Bahagi \(entry.displayName)"))
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40).contentShape(Rectangle()).padding(.vertical, -9).padding(.horizontal, -8)
+            }
+                .buttonStyle(TilePressStyle())
                 .accessibilityLabel(tr("不是分账", "Not shared", "Tidak dikongsi"))
         }
         .padding(.vertical, 2)

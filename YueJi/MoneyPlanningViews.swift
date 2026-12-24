@@ -486,7 +486,7 @@ struct TaxReliefView: View {
             } header: {
                 Text(tr("检查全部账目", "Check every payment", "Semak setiap bayaran"))
             } footer: {
-                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 Apple AI 阅读。它看不到金额和账户，也不会上传。", "Rules check every payment first; Apple's on-device AI reads only what they can't place. It never sees amounts or accounts, and nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI Apple pada peranti hanya membaca yang tidak dapat ditentukan. Ia tidak melihat amaun atau akaun, dan tiada yang dimuat naik."))
+                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {
@@ -518,7 +518,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来，全部加入后也能撤销。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and what you claimed before. Adding all can be undone. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Tambah semua boleh dibatalkan. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
+                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in

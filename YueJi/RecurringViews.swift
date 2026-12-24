@@ -60,7 +60,7 @@ struct RatesView: View {
                     Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy || rate.isEmpty)
                 }
             } footer: {
-                Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只查询币种，不会发送账目。", "A daily reference rate from Frankfurter, not your bank's. Type the rate you really got if it differs. Only the currency is looked up; your ledger is never sent.", "Kadar rujukan harian daripada Frankfurter, bukan kadar bank anda. Taip kadar sebenar jika berbeza. Hanya mata wang dicari; lejar tidak pernah dihantar."))
+                Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
             }
             if !model.ledger.rates.isEmpty {
                 Section {
@@ -557,7 +557,7 @@ struct RecurringEditor: View {
         let last = dateLabel(candidate.lastDate)
         return candidate.cycle == nil
             ? tr("目前只有一笔付款（\(last)），请选择付款周期并确认下次付款日。", LocalizedPhrase("There's one payment so far (\(last)): choose the billing cycle and confirm the next payment date."), "Setakat ini ada satu bayaran (\(last)): pilih kitaran bil dan sahkan tarikh bayaran seterusnya.")
-            : tr("根据已记录的付款推测，请确认。上次付款（\(last)）已记账，从下一次开始。", LocalizedPhrase("Estimated from your recorded payments; please confirm. The last payment (\(last)) is already recorded, so this starts with the next one."), "Dianggarkan daripada bayaran yang direkod; sila sahkan. Bayaran terakhir (\(last)) sudah direkod, jadi ini bermula dengan yang seterusnya.")
+            : tr("根据你的付款推测，请确认。上次（\(last)）已经记了，从下一次开始。", LocalizedPhrase("Estimated from your payments; please confirm. The last one (\(last)) is already recorded, so this starts with the next."), "Dianggarkan daripada bayaran anda; sila sahkan. Yang terakhir (\(last)) sudah direkod, jadi ini bermula dengan yang seterusnya.")
     }
     /// Common names not tracked yet, until something is typed.
     private var commonBills: [CommonBill] {
@@ -641,7 +641,7 @@ struct RecurringEditor: View {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
                 } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
                     Text(autoPost
-                         ? tr("到期那天自动记一笔。Apple Pay 或银行的真实付款进来时，会取代它；不确定时会先问你。", "Adds the expense on each due date. When the real payment comes in from Apple Pay or your bank, it takes that entry's place; YueJi asks if it isn't sure.", "Menambah belanja pada setiap tarikh. Apabila bayaran sebenar masuk daripada Apple Pay atau bank, ia menggantikan rekod itu; YueJi bertanya jika tidak pasti.")
+                         ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
             }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
@@ -756,7 +756,7 @@ struct RecurringDetailView: View {
             }
         } message: {
             let name = rule?.name ?? ""
-            Text(tr("这只会停止月记的追踪和提醒，不会向 \(name) 取消订阅。请到服务商处取消；App Store 订阅在“设置”里你的名字下的“订阅”中。", LocalizedPhrase("This only stops tracking and reminders in YueJi. It doesn't cancel your subscription with \(name): cancel it with the provider. App Store subscriptions are in Settings, under your name, then Subscriptions."), "Ini hanya menghentikan penjejakan dan peringatan dalam YueJi. Ia tidak membatalkan langganan anda dengan \(name): batalkan dengan pembekal. Langganan App Store berada dalam Tetapan, di bawah nama anda, kemudian Langganan."))
+            Text(tr("只会停止月记的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops YueJi's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan YueJi. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
         }
     }
     private func details(_ rule: RecurringExpense) -> some View {

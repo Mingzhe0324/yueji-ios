@@ -370,7 +370,7 @@ struct IncomeBudgetSection: View {
             } header: {
                 Text(tr("预算", "Budget", "Bajet"))
             } footer: {
-                Text(tr("加入预算只提高该月预算；收入金额不变，也不会新增记录。可随时减少或移除。", "Adding income to a budget only raises that month's budget. The income amount stays the same and no record is added. Reduce or remove it any time.", "Menambah pendapatan ke bajet hanya menaikkan bajet bulan itu. Amaun pendapatan kekal dan tiada rekod ditambah. Kurangkan atau buang bila-bila masa."))
+                Text(tr("只会提高那个月的预算，不会新增记录，可以随时减少或移除。", "This only raises that month's budget; no record is added. Reduce or remove it any time.", "Ini hanya menaikkan bajet bulan itu; tiada rekod ditambah. Kurangkan atau buang bila-bila masa."))
             }
             .animation(reduceMotion ? nil : YueJiMotion.rows, value: allocations)
         }
@@ -812,7 +812,7 @@ struct BudgetSavingsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("每个月预算剩下的部分。旅行和没有设预算的月份不算。这不是银行存款。", "What was left of each month's budget. Travel and months without a budget don't count. This isn't money in the bank.", "Baki bajet setiap bulan. Perjalanan dan bulan tanpa bajet tidak dikira. Ini bukan wang di bank."))
+                Text(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank."))
             }
         }
         .yuejiListSurface().underInlineTitle()
