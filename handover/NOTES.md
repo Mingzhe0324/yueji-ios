@@ -147,3 +147,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 02:42 Walkthrough of the 1.88.0 candidate: 56 of 56, nothing to check. Only forms (lane b) left. Lane a builds the 1.89.0 draft.
 - 02:50 Forms pass on the 1.88.0 files (7 of 7). Shipping 1.88.0 (133).
 - 02:51 **1.88.0 (133) shipped** to ios-money-parking (f482f22); its full build runs until about 03:50. No push there before 03:56. 1.89.0 (134) is in this branch now (compile not confirmed): lane a (9c2e834) builds it.
+- 02:58 First pictures of 1.89.0 (9c2e834): compiles without warnings; Add account and shopping good. The split sat six sections deep under More entry options; moved into the main form. Lane a: pictures, units, walk; lane b: forms on the same files.

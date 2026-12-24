@@ -391,6 +391,8 @@ struct ExpenseEditor: View {
                         Text(tr("已有记录请返回查看，不要再次保存；同日同金额只提示可能重复。", "For an existing payment, go back without saving. Same-day amounts indicate possible duplicates only.", "Untuk bayaran sedia ada, kembali tanpa menyimpan. Amaun hari sama hanya menunjukkan kemungkinan pendua.")).font(.caption)
                     }
                 }
+                // Splitting is what many entries are for, so it doesn't wait among the rarer options.
+                if !friendPays && !splitByItem { friendSplitSection }
                 Section {
                     Button {
                         finishKeyboard()
@@ -399,7 +401,7 @@ struct ExpenseEditor: View {
                         HStack {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(tr("更多账目选项", "More entry options", "Pilihan rekod lanjut")).font(.headline)
-                                Text(tr("物品、分账、税费、地点与外币", "Items, splits, charges, location and currency", "Item, bahagian, caj, lokasi dan mata wang"))
+                                Text(tr("物品、付款人、税费、地点与外币", "Items, who paid, charges, location and currency", "Item, pembayar, caj, lokasi dan mata wang"))
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer()
@@ -411,6 +413,7 @@ struct ExpenseEditor: View {
                 if moreDetails {
                 chargeSection
                 payerSection
+                if friendPays && !splitByItem { friendSplitSection }
                 if !model.ledger.trips.isEmpty {
                     Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
                         Picker(tr("预算归属", "Budget", "Bajet"), selection: $tripID) {
@@ -426,8 +429,8 @@ struct ExpenseEditor: View {
                 }
                 ExpenseItemsFields(aiDisabled: saving || draftFinished || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false), items: $itemDrafts, totalCents: itemBase, defaultCategory: category, savedTransaction: original != nil, sharedFocus: $focusedField, friendNames: people.map(\.name), payer: friendPays ? payerName : nil, charges: chargesDraft, foreign: try? foreign())
                 currencySection.disabled(screenshotImport)
-                friendSplitSection
                 reimbursementSection
+                Section { AICategorySettings() }.disabled((original?.refunded ?? 0) > 0 || screenshotImport)
                 if let original {
                     if model.ledger.hasActiveSettlement(expenseID: original.id) {
                         Section {
@@ -478,7 +481,7 @@ struct ExpenseEditor: View {
                     let firstLoad = !initialized
                     load()
                     if firstLoad {
-                        moreDetails = startWithSplit || friendPays || splitting || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
+                        moreDetails = friendPays || chargesEnabled || !itemDrafts.isEmpty || currency != "MYR" || reimbursementEnabled || (original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false)
                     }
                 }
                 .navigationDestination(isPresented: $choosingCategory) {
@@ -805,7 +808,6 @@ struct ExpenseEditor: View {
     }
     private var currencySection: some View {
         Section {
-            AICategorySettings()
             DisclosureGroup(isExpanded: $foreignExpanded.animation(reduceMotion ? nil : YueJiMotion.standard)) {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
                 if currency != "MYR" {
@@ -856,6 +858,8 @@ struct ExpenseEditor: View {
         let values: [Int] = equalShares(total: whole, count: people.count, includeMe: includeMe)
         for index in people.indices where values.indices.contains(index) { people[index].amount = Currency.input(values[index], "MYR") }
     }
+    /// The items say whose they are, so there is nothing to split here.
+    private var splitByItem: Bool { itemDrafts.contains { $0.ownership != nil } }
     private var friendSplitSection: some View {
         Section {
             if !itemDrafts.contains(where: { $0.ownership != nil }) {
@@ -873,7 +877,7 @@ struct ExpenseEditor: View {
                 }
             } else {
             Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
-            if !splitting {
+            if !splitting && moreDetails {
                 Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             }
             if splitting {
@@ -944,7 +948,7 @@ struct ExpenseEditor: View {
             foreignExpanded = currency != "MYR"
             if let fx = e.foreign { rate = fx.quote.text; rateDate = fx.quote.date; rateSource = fx.quote.source }
             // "Split this?" on the Friends tab opens an existing payment ready to add friends.
-            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true; moreDetails = true }
+            if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
         }
     }
     private func friendPaidShare(_ total: Int) throws -> Int {

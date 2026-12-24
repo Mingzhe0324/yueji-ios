@@ -291,7 +291,7 @@ private struct ShoppingTotalCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             PageHeadline(title: tr("预计花费", "Estimated cost", "Anggaran kos"), cents: plan.total) {
-                Text(itemsLine).font(.footnote).foregroundStyle(.secondary)
+                Text(itemsLine).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if plan.saving > 0 {
                 let saving: String = money(plan.saving)

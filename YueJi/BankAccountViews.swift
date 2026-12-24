@@ -921,8 +921,8 @@ struct BankAccountEditor: View {
                 }.listSectionSpacing(8)
                 if original == nil { Section { BankTileGrid(selection: $institution).padding(.vertical, 4) } }
                 Section {
-                Picker(tr("选择银行／钱包", "Choose bank / wallet", "Pilih bank / dompet"), selection: $institution) {
-                    Text(tr("其他银行／钱包（自定义）", "Other bank / wallet (custom)", "Bank / dompet lain (tersuai)")).tag("")
+                Picker(tr("银行／钱包", "Bank / wallet", "Bank / dompet"), selection: $institution) {
+                    Text(tr("其他", "Other", "Lain-lain")).tag("")
                     Section(tr("商业银行", "Conventional banks", "Bank konvensional")) {
                         ForEach(MalaysianBanks.conventional, id: \.self) { Text($0).tag($0) }
                     }
