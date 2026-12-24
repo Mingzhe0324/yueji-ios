@@ -171,6 +171,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:AccountChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankAccountPicker",
       "android": [],
       "behavior": "unreviewed",
@@ -483,6 +490,13 @@
     },
     {
       "id": "ElegantStyle.swift:RowChevron",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:QuietDisclosureRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1058,6 +1072,13 @@
     },
     {
       "id": "FriendsViews.swift:FriendBalanceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowPill",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
