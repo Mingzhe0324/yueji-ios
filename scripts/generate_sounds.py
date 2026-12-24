@@ -189,8 +189,8 @@ CUES = {
     'FestiveCue': (festive, .95, -29),
     **{f'Pluck{i + 1}': (pluck(name), .42, -30) for i, name in enumerate(LADDER)},
 }
-# The notices iOS plays: length and peak are fixed by scripts/check_project.py.
-NOTICES = {'YueJiMoonDrop': (drop, 1.1, 12000), 'YueJiIncoming': (incoming, 1.02, 11000), 'YueJiOutgoing': (outgoing, .84, 11000)}
+# The notices iOS plays: their lengths and peaks are fixed by scripts/check_project.py and LedgerTests.
+NOTICES = {'YueJiMoonDrop': (drop, 1.08, 12000), 'YueJiIncoming': (incoming, 1.02, 11000), 'YueJiOutgoing': (outgoing, .84, 11000)}
 
 
 def finish(o, wet):
