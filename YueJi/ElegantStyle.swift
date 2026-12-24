@@ -769,28 +769,13 @@ struct SpendingDonutChart: View {
 
 // MARK: - Spending by merchant
 
-/// The colours of a category's merchant split, in a fixed order, largest merchant first:
-/// Apple's system teal, orange, indigo, pink and purple. Red and green keep their spending
-/// and income meaning. In dark mode teal and orange step down (hue held) to sit with the
-/// others on the dark card. The order passes the dataviz palette checks in both modes for
-/// every pair of sectors that can touch, the wrap-around to the first included, so they
-/// stay apart with colour blindness too. "Other" is a recessive grey.
+/// The colours of a category's merchant split, in a fixed order, largest merchant first: turquoise, amber, indigo, rose
+/// and amethyst from the app's own set. Red and green keep their spending and income meaning. The order passes the
+/// dataviz palette checks in both modes for every pair of sectors that can touch, the wrap-around to the first
+/// included, so they stay apart with colour blindness too. "Other" is a recessive grey.
 enum MerchantPalette {
-    static let slots: [Color] = [
-        dynamic(light: 0x00C3D0, dark: 0x03A6B1),
-        dynamic(light: 0xFF8D28, dark: 0xD87403),
-        dynamic(light: 0x6155F5, dark: 0x6D7CFF),
-        dynamic(light: 0xFF2D55, dark: 0xFF375F),
-        dynamic(light: 0xCB30E0, dark: 0xDB34F2),
-    ]
-    static let other = dynamic(light: 0x8E8E93, dark: 0x48484A)
-    private static func dynamic(light: Int, dark: Int) -> Color {
-        Color(uiColor: UIColor { traits in rgb(traits.userInterfaceStyle == .dark ? dark : light) })
-    }
-    private static func rgb(_ value: Int) -> UIColor {
-        UIColor(red: CGFloat((value >> 16) & 0xFF) / 255, green: CGFloat((value >> 8) & 0xFF) / 255,
-                blue: CGFloat(value & 0xFF) / 255, alpha: 1)
-    }
+    static let slots: [Color] = [IslandPalette.lagoon, IslandPalette.pumpkin, IslandPalette.leaf, IslandPalette.berry, IslandPalette.lavender]
+    static let other = MoonTone.color(0x8D93A8, 0x4A4E5E)
 }
 
 /// One merchant's part of a category's month: what it cost me in that category, over how

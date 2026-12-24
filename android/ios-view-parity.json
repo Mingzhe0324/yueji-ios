@@ -1737,6 +1737,13 @@
       "evidence": []
     },
     {
+      "id": "LivingSky.swift:FallingStar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LivingSky.swift:StarField",
       "android": [],
       "behavior": "unreviewed",
@@ -2122,6 +2129,13 @@
       "evidence": []
     },
     {
+      "id": "MonthMoon.swift:MoonHalo",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MonthMoon.swift:HeroAmount",
       "android": [],
       "behavior": "unreviewed",
@@ -2221,6 +2235,41 @@
     },
     {
       "id": "MonthlyReport.swift:MonthlyReportSecondPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:MoonFlightLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:LandingFigure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:MoonRipple",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:CardLight",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:CardPressBody",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
