@@ -55,7 +55,7 @@ struct EntryTypeMenu: View {
     static func symbol(_ type: String) -> String {
         switch type {
         case "friendPaid": return "person.crop.circle.badge.checkmark"
-        case "loan": return "hand.raised"
+        case "loan": return "arrow.up.right"
         case "receipt", "repayment", "income", "allowance", "reimbursement": return "arrow.down.left"
         case "refund": return "arrow.uturn.backward"
         case "ownTransfer": return "arrow.left.arrow.right"
@@ -331,6 +331,66 @@ struct SplitFriendChips: View {
     }
 }
 
+/// Friends to tap, in place of a menu of names: the face, the name and, where it tells who it is, the open amount.
+struct FriendFaces: View {
+    struct Face: Identifiable, Equatable {
+        let id: String
+        let name: String
+        var note = ""
+    }
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    /// The question the faces answer.
+    let title: String
+    let faces: [Face]
+    /// The chosen friend's id; empty while nobody is chosen.
+    let chosen: String
+    let pick: (Face) -> Void
+    private func face(_ face: Face) -> some View {
+        let on: Bool = face.id == chosen
+        return Button { pick(face) } label: {
+            VStack(spacing: 4) {
+                IslandAvatar(name: face.name, settled: on, size: 46)
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(IslandTheme.accent, lineWidth: 2).opacity(on ? 1 : 0))
+                Text(face.name).font(.footnote.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+                if !face.note.isEmpty {
+                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                }
+            }
+            .opacity(chosen.isEmpty || on ? 1 : 0.6)
+            .frame(minWidth: 66, maxWidth: typeSize.isAccessibilitySize ? 220 : 110)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(face.note.isEmpty ? face.name : face.name + ", " + face.note)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("friend.face")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+            ScrollViewReader { row in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 6) { ForEach(faces) { item in face(item) } }
+                }
+                .scrollClipDisabled()
+                // Somebody chosen for the person may stand further along the row.
+                .onAppear { if !chosen.isEmpty { row.scrollTo(chosen, anchor: .center) } }
+                .onChange(of: chosen) { _, next in
+                    guard !next.isEmpty else { return }
+                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { row.scrollTo(next, anchor: .center) }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: chosen)
+        .yuejiHaptic(.selection, trigger: chosen)
+    }
+}
+
 /// Who paid before: the newest income of each payer, newest first.
 enum IncomeSuggestions {
     static func recent(_ ledger: Ledger, limit: Int = 3) -> [IncomeEntry] {
@@ -443,6 +503,48 @@ enum MerchantSuggestions {
         let first: [KnownMerchant] = shops.filter { $0.id.hasPrefix(wanted) }
         let inside: [KnownMerchant] = shops.filter { !$0.id.hasPrefix(wanted) && $0.id.contains(" " + wanted) }
         return Array((first + inside).prefix(limit))
+    }
+    /// Shops that were paid exactly this amount: the one paid it most often first, then the latest.
+    static func paying(_ cents: Int, in ledger: Ledger, limit: Int = 3) -> [KnownMerchant] {
+        guard cents > 0 else { return [] }
+        var latest: [String: Expense] = [:]
+        var counts: [String: Int] = [:]
+        for expense in ledger.expenses where expense.cents == cents && expense.foreign == nil {
+            let key: String = friendKey(expense.merchant)
+            if key.isEmpty { continue }
+            counts[key, default: 0] += 1
+            if let other = latest[key], other.date >= expense.date { continue }
+            latest[key] = expense
+        }
+        let ranked: [(key: String, value: Expense)] = latest.sorted { a, b in
+            let first: Int = counts[a.key] ?? 0
+            let second: Int = counts[b.key] ?? 0
+            return first == second ? a.value.date > b.value.date : first > second
+        }
+        return ranked.prefix(limit).map { key, expense in
+            KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
+                          category: ledger.merchantCategories[key] ?? expense.category, payments: counts[key] ?? 1)
+        }
+    }
+}
+
+/// Looks up where the typed amount was paid before, a moment after the typing stops.
+struct SameAmountSearch: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let amount: String
+    let active: Bool
+    @Binding var shops: [KnownMerchant]
+    func body(content: Content) -> some View {
+        content.task(id: active ? amount : "") {
+            var found: [KnownMerchant] = []
+            if active, let cents = try? toCents(amount), cents > 0 {
+                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+                found = MerchantSuggestions.paying(cents, in: model.ledger)
+            }
+            guard found != shops else { return }
+            withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.standard) { shops = found }
+        }
     }
 }
 

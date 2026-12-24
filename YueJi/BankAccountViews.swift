@@ -710,9 +710,12 @@ struct BankTransferForm: View {
         }
         return true
     }
-    /// Close this form, or the whole add screen it was opened from.
+    /// Close this form, or the whole add screen it was opened from, and say what moved where.
     private func finishSave() {
+        let route: String = accountName(fromID) + " → " + accountName(toID)
+        let moved: String? = hidden ? nil : cents.map { tr("已转 ", "Moved ", "Dipindahkan ") + money($0) }
         if let onSaved { onSaved() } else { dismiss() }
+        model.showSaved(message: moved, detail: route)
     }
     /// A transfer that notifications belong to keeps the amount and time they gave.
     private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }
@@ -1241,7 +1244,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
                         if institution == "TNG Card" {
-                            Text(tr("TNG 实体卡与 eWallet 分开记录。填写卡内余额；充值请用账户转账，消费选择这张卡。不会读取 NFC 或自动同步卡内余额。", "Track your TNG physical card separately from eWallet. Enter its stored balance; record reloads as account transfers and select this card for spending. NFC and live card balance sync are not supported.", "Rekod kad fizikal TNG berasingan daripada eWallet. Isi baki kad; rekod tambah nilai sebagai pindahan akaun dan pilih kad ini untuk belanja. NFC dan penyegerakan baki kad tidak disokong."))
+                            Text(tr("TNG 实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。月记读不到卡片本身的余额。", "The TNG card is separate from the eWallet. Enter what is on it, record reloads as transfers and pick this card when you pay. YueJi can't read the card itself.", "Kad TNG berasingan daripada eWallet. Isi bakinya, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar. YueJi tidak boleh membaca kad itu."))
                         }
                     }
                 }
@@ -1260,7 +1263,7 @@ struct BankAccountEditor: View {
                 } footer: {
                     Text(automaticSource == "Grab Card"
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
-                         : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
+                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
             }.yuejiListSurface().underInlineTitle().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))

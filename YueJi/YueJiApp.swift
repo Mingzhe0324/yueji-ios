@@ -215,6 +215,8 @@ struct RestoredLedgerFeedback {
     @Published var feedbackOwners = FeedbackPresentationOwners()
     @Published var savedNotice: UUID?
     @Published var feedbackMessage = ""
+    /// The second line of the message: what the saved record changed.
+    @Published private(set) var feedbackDetail = ""
     @Published var newTNGCount = 0
     @Published private(set) var newTNGToken = UUID()
     @Published private(set) var foregroundNotice: ForegroundLedgerNotice?
@@ -265,13 +267,14 @@ struct RestoredLedgerFeedback {
     func highlightSavedExpense(_ id: String) {
         restoredFeedback = RestoredLedgerFeedback(expenseIDs: [id], noticeIDs: [], savedExpenseID: id)
     }
-    func showSaved(message: String? = nil, sound: FeedbackSounds.Cue = .saved, firstEntry: Bool = false) {
+    func showSaved(message: String? = nil, detail: String = "", sound: FeedbackSounds.Cue = .saved, firstEntry: Bool = false) {
         feedbackMessage = message ?? tr("已保存", "Saved", "Disimpan")
+        feedbackDetail = detail
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {
             FeedbackSounds.shared.play(sound); FeedbackHaptics.success()
-            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: feedbackMessage) }
+            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: detail.isEmpty ? feedbackMessage : feedbackMessage + ". " + detail) }
         }
     }
     func reload(postRecurring: Bool = true) {
@@ -304,7 +307,7 @@ struct RestoredLedgerFeedback {
     private func publish(_ snapshot: (ledger: Ledger, signature: Data), index: LedgerNavigationIndex? = nil) {
         guard !loaded || refreshSignature != snapshot.signature else { return }
         let fresh = snapshot.ledger
-        let ids = Set(fresh.tngNotices.map(\.id))
+        let ids = TNGReviewTracker.arrivals(fresh.tngNotices)
         let observed = UserDefaults.standard.stringArray(forKey: "viewedTNGNoticeIDs").map { Set($0) }
         let pending = Set(UserDefaults.standard.stringArray(forKey: "pendingTNGNoticeIDs") ?? [])
         var tracker = TNGReviewTracker(observed: observed, pending: pending)

@@ -205,7 +205,7 @@ struct ReimbursementsView: View {
             } else if displayed.isEmpty, filter == "pending", !entries.isEmpty {
                 IslandEmptyState(title: tr("全部收齐了", "All received", "Semua diterima"),
                     message: tr("没有待到账的报销。", "No claims are waiting for money.", "Tiada tuntutan yang menunggu wang."),
-                    mood: .happy).listRowBackground(Color.clear)
+                    mood: .excited).listRowBackground(Color.clear)
             } else if displayed.isEmpty, filter == "received", !entries.isEmpty {
                 IslandEmptyState(title: tr("还没有收齐的报销", "None fully received yet", "Belum ada yang diterima penuh"),
                     message: tr("全额到账的报销会出现在这里。", "Claims paid back in full appear here.", "Tuntutan yang dibayar penuh muncul di sini."),

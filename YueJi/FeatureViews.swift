@@ -7,24 +7,22 @@ struct DuplicateReviewView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @State private var deleting: Expense?
+    /// The entry whose page is open.
+    @State private var opened: String?
     var body: some View {
         let _ = uiLocale.identifier
         List {
             let pairs = model.ledger.duplicatePairs()
-            if pairs.isEmpty { Section { IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"), mood: .excited).listRowBackground(Color.clear) } }
+            if pairs.isEmpty {
+                IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"),
+                                 message: tr("同一笔钱如果记了两次，会列在这里。", "A payment that was recorded twice shows up here.", "Bayaran yang direkod dua kali muncul di sini."), mood: .excited)
+                    .listRowBackground(Color.clear)
+            }
             ForEach(pairs) { pair in
                 Section {
-                    ExpenseRow(entry: pair.first)
-                    LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(pair.first.source))
-                    Text(dateLabel(pair.first.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                    NavigationLink(tr("查看详情", "View details", "Lihat butiran")) { ExpenseDetailView(id: pair.first.id, embeddedInNavigation: true) }
-                    Button(tr("删除上面这笔", "Delete the entry above", "Padam rekod di atas"), role: .destructive) { deleting = pair.first }
-                    ExpenseRow(entry: pair.second)
-                    LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(pair.second.source))
-                    Text(dateLabel(pair.second.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                    NavigationLink(tr("查看详情", "View details", "Lihat butiran")) { ExpenseDetailView(id: pair.second.id, embeddedInNavigation: true) }
-                    Button(tr("删除上面这笔", "Delete the entry above", "Padam rekod di atas"), role: .destructive) { deleting = pair.second }
-                    Button(tr("这是两笔不同消费", "These are separate payments", "Ini dua bayaran berbeza")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
+                    DuplicateEntryRow(entry: pair.first, open: { opened = pair.first.id }) { deleting = pair.first }
+                    DuplicateEntryRow(entry: pair.second, open: { opened = pair.second.id }) { deleting = pair.second }
+                    Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
             Section {
@@ -32,9 +30,12 @@ struct DuplicateReviewView: View {
                     Button(tr("重新检查已忽略的项目", "Review dismissed pairs again", "Semak semula pasangan diabaikan")) { model.change { $0.dismissedDuplicates = [] } }
                 }
             } footer: {
-                Text(tr("相同原币金额、24 小时内同商户，或同日不同来源的记录会列为疑似重复；固定项目自动记的预计账目与同一期间的真实付款也会列出。这里只提示，不自动合并或删除。最多显示 200 组。", "Same original amount and merchant within 24 hours, or different sources on the same day, are flagged, as is a scheduled entry beside a real payment for the same billing period. Nothing is merged or deleted automatically. Up to 200 pairs.", "Amaun asal dan peniaga sama dalam 24 jam, atau sumber berbeza pada hari sama, ditandakan, begitu juga rekod berjadual di sebelah bayaran sebenar bagi tempoh bil yang sama. Tiada gabungan atau pemadaman automatik. Sehingga 200 pasangan."))
+                if !pairs.isEmpty {
+                    Text(tr("金额相同，而且商户相同或来自不同来源。不会自动删除任何账目。", "The same amount, from the same shop or from two sources. Nothing is deleted by itself.", "Amaun sama, daripada kedai sama atau dua sumber. Tiada rekod dipadam sendiri."))
+                }
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $opened) { id in ExpenseDetailView(id: id, embeddedInNavigation: true) }
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
                     guard let entry = deleting else { return }
@@ -46,6 +47,54 @@ struct DuplicateReviewView: View {
                     }
                 }
             }
+    }
+}
+/// One of two entries that may be the same payment: where it came from and when tell them apart, and each has its own Delete.
+private struct DuplicateEntryRow: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let entry: Expense
+    let open: () -> Void
+    let delete: () -> Void
+    private var pill: some View {
+        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(Color.red)
+            .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
+            .background(Color.red.opacity(0.12), in: Capsule())
+    }
+    private var origin: String {
+        var parts: [String] = [sourceLabel(entry.source), recordDay(entry.date)]
+        if let time = recordTime(entry.date) { parts.append(time) }
+        return parts.joined(separator: " · ")
+    }
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                    TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+                } details: {
+                    let large: Bool = typeSize.isAccessibilitySize
+                    let line: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+                    line {
+                        Text(origin).font(.footnote).foregroundStyle(.secondary)
+                        if !large { Spacer(minLength: 0) }
+                        pill.rowActionSpot()
+                    }
+                }
+                RowChevron()
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElegantPressStyle())
+        .accessibilityIdentifier("duplicate.open")
+        .rowAction {
+            Button(action: delete) {
+                pill.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+                    .padding(.horizontal, -12).padding(.vertical, -9)
+            }
+            .buttonStyle(TilePressStyle())
+            .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
+            .accessibilityIdentifier("duplicate.delete")
+        }
     }
 }
 struct RefundsView: View {
@@ -110,7 +159,7 @@ struct RefundsView: View {
                     }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
                 } header: {
                     Text(tr("新增退款", "Add refund", "Tambah bayaran balik"))
-                } footer: { Text(tr("默认按各人剩余份额分配；开启指定分配后，填写每人的退款金额，合计须等于退款总额。退款回算原消费月份。朋友已经还款的部分会显示为你需退回的款项。外币退款按实际收到 MYR 填写，最多退至原入账额。", "Default allocation is proportional. Custom amounts must sum to the refund total. Refunds reduce the original spending month. Amounts already repaid by friends become payable back to them. Enter foreign refunds in actual MYR, capped at the original recorded amount.", "Agihan lalai mengikut baki bahagian. Amaun sendiri mesti berjumlah amaun pulangan. Pulangan mengurangkan bulan belanja asal. Amaun yang sudah dibayar rakan perlu dipulangkan kepada mereka. Isi bayaran balik asing dalam MYR sebenar, terhad kepada amaun asal.")) }
+                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还给你的部分，会变成要退给对方。外币请填实际收到的马币。", "Shared in proportion unless you type the amounts. What friends already paid you back becomes theirs again. For foreign money, enter the ringgit you received.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan perlu dipulangkan. Untuk mata wang asing, isi ringgit yang diterima.")) }
                 Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
                     ForEach(e.refunds ?? []) { r in
                         VStack(alignment: .leading, spacing: 5) {
@@ -227,7 +276,7 @@ struct FriendSummaryView: View {
         let _ = uiLocale.identifier
         List {
             DisclosureGroup(tr("如何汇总", "How balances work", "Cara baki dikira")) {
-            Text(tr("按姓名汇总，忽略大小写和多余空格。同名的不同朋友请使用不同备注名。一次收款按最旧欠款优先分配，不自动抵扣你需退回的款项。", "Grouped by name, ignoring case and extra spaces. Use distinct names for different people. Batch receipts settle oldest debts first and do not offset money you owe back.", "Dikumpulkan mengikut nama tanpa mengira huruf besar dan ruang tambahan. Gunakan nama berbeza untuk individu berlainan. Penerimaan kelompok melangsaikan hutang tertua dahulu tanpa menolak wang yang perlu dipulangkan.")).font(.footnote)
+            Text(tr("同名就算同一个人，不分大小写和空格；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, whatever the capitals or spaces, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
             }
             Picker(tr("显示", "Show", "Papar"), selection: $settled) {
                 Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
@@ -333,7 +382,7 @@ struct FuelCalculatorView: View {
                 }
                 Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan.")).font(.caption)
             }
-            Text(tr("停车费和过路费留空按零计算。保存到账本会打开确认页面，可修改行程名称、日期、金额并填写朋友姓名。朋友人数为 0 时全部记为个人花费。若加油或行程付款已经入账，请编辑原账目分账，避免重复计费。", "Blank parking and tolls count as zero. Save to ledger opens a review where you can edit the trip, date, amount and friends' names. With zero friends, the full amount is personal spending. If the fuel or trip payment is already recorded, split the existing entry to avoid double counting.", "Parkir dan tol kosong dikira sifar. Simpan ke lejar membuka semakan nama perjalanan, tarikh, amaun dan nama rakan. Dengan sifar rakan, semua kos ialah belanja sendiri. Jika bayaran minyak atau perjalanan sudah direkod, bahagikan rekod sedia ada supaya tidak dikira dua kali.")).font(.footnote)
+            Text(tr("停车和过路费可以留空，保存前会先让你核对。油费已经记过？请在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty, and you check everything before saving. Fuel already recorded? Split that entry, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan, dan anda semak dahulu sebelum menyimpan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali.")).font(.footnote)
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -533,7 +582,7 @@ struct FriendSpendingView: View {
             } header: {
                 Text(tr("消费明细", "Spending entries", "Butiran belanja"))
             } footer: {
-                Text(tr("按这位朋友在你记录的账目中的份额统计，不代表他的全部个人消费。退款回算原消费月份，还款不会改变花费分类。", "Uses this friend's share of entries in your ledger, not all their personal spending. Refunds reduce the original month; repayments do not change categories.", "Menggunakan bahagian rakan dalam lejar anda, bukan semua belanja peribadinya. Bayaran balik mengurangkan bulan asal; pembayaran hutang tidak mengubah kategori."))
+                Text(tr("只算这位朋友在你账本里分摊的部分，不是对方全部的消费。", "Only this friend's share of what is in your ledger, not everything they spend.", "Hanya bahagian rakan ini dalam lejar anda, bukan semua belanja mereka."))
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
@@ -636,7 +685,7 @@ struct RestorePreviewView: View {
                 }
                 Section {
                     LabeledContent(tr("当前账目数量", "Current entries", "Rekod semasa"), value: String(model.ledger.expenses.count))
-                    Text(tr("恢复会替换账本。当前数据另存为「上次导入前的数据」，不受 30 份备份轮换影响；下次恢复时会更新这份副本。通知设置属于本机设置，不随账本恢复。", "Restoring replaces the ledger. Current data is kept separately as data before last restore, outside the 30-snapshot rotation. The next restore replaces that recovery copy. Notification preferences remain on this device.", "Pemulihan menggantikan lejar. Data semasa disimpan berasingan daripada 30 sandaran sebagai data sebelum pemulihan terakhir. Pemulihan seterusnya menggantikan salinan itu. Pilihan notifikasi kekal pada peranti ini."))
+                    Text(tr("这会取代现在的账本。现在的数据会另外留着，直到下一次恢复。", "This replaces your ledger. What you have now is kept aside until the next restore.", "Ini menggantikan lejar anda. Data sekarang disimpan berasingan sehingga pemulihan seterusnya."))
                     Button(tr("恢复这份备份", "Restore this backup", "Pulihkan sandaran ini"), role: .destructive) { confirm = true }
                 }
             }.yuejiListSurface().underInlineTitle().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
@@ -704,8 +753,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
-                    Text(tr("系统通知会用不同声音区分收款与扣款：收款是清亮上扬音，扣款是较低的下落音；待确认或失败使用普通提示音。", "System notifications use a bright rising tone for incoming money and a lower falling tone for outgoing money. Unclear results or failures use the regular tone.", "Notifikasi sistem menggunakan nada menaik untuk wang masuk dan nada menurun untuk wang keluar. Hasil tidak jelas atau kegagalan menggunakan nada biasa."))
-                    Text(tr("提醒开关和时间会自动保存。", "Reminder switches and time save automatically.", "Suis dan masa peringatan disimpan secara automatik."))
+                    Text(tr("收款的提示音往上扬，扣款的往下落。", "Money in has a rising tone, money out a falling one.", "Wang masuk bernada menaik, wang keluar bernada menurun."))
                 }
             }.disabled(busy)
             Section {
@@ -720,7 +768,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
-                    Text(tr("预算提醒自动保存。按本月个人消费计算，每月最多提醒一次。", "Budget preferences save automatically. Based on your personal spending, with at most one alert a month.", "Pilihan bajet disimpan automatik. Berdasarkan belanja peribadi, paling banyak sekali sebulan."))
+                    Text(tr("按个人消费计算，每月最多提醒一次。", "Counts your personal spending. At most one alert a month.", "Mengira belanja peribadi anda. Paling banyak satu makluman sebulan."))
                 }
             }
             Section {
@@ -728,9 +776,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text(tr("异常消费", "Unusual spending", "Belanja luar biasa"))
             } footer: {
-                Text(tr("当本月某类消费明显高于前 3 个月同期时提醒，每天最多一次。概览的「需要留意」始终显示。",
-                        "When a category is well above the same days of the last 3 months. At most one a day. Needs attention on the Overview always shows them.",
-                        "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari. Perlu perhatian di Ringkasan sentiasa menunjukkannya."))
+                Text(tr("某类消费明显高于前 3 个月同期时提醒，每天最多一次。", "When a category is well above the same days of the last 3 months. At most one a day.", "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari."))
             }
             Section {
                 Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
@@ -989,7 +1035,7 @@ struct SpendingComparisonView: View {
                 ComparisonRow(name: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), current: currentSummary.personal, previous: priorSummary.personal)
                     .pageRow(top: 8, bottom: 12)
             } footer: {
-                Text(tr("按两个完整自然月内已记录的账目比较；本月未结束时也不会按天折算。退款扣回原消费月份，对方还款不算收入。", "Compares recorded entries in the two calendar months, without prorating an unfinished month. Refunds reduce the original month; repayments are not income.", "Membandingkan rekod dua bulan kalendar tanpa prorata bulan belum tamat. Pulangan mengurangkan bulan asal; bayaran balik hutang bukan pendapatan."))
+                Text(tr("比较两个月里记下的账。还没过完的月份，只算到目前为止。", "Compares what you recorded in the two months. A month that is still running counts so far only.", "Membandingkan rekod dalam dua bulan itu. Bulan yang masih berjalan dikira setakat ini sahaja."))
             }
             Section(tr("分类变化", "Category changes", "Perubahan kategori")) {
                 ForEach(model.ledger.categoryNames, id: \.self) { category in
@@ -1068,7 +1114,7 @@ struct LedgerFilterEditor: View {
                 }
                 TextField(tr("最低金额 · MYR（选填）", "Minimum · MYR (optional)", "Minimum · MYR (pilihan)"), text: $value.minimum).keyboardType(.decimalPad)
                 TextField(tr("最高金额 · MYR（选填）", "Maximum · MYR (optional)", "Maksimum · MYR (pilihan)"), text: $value.maximum).keyboardType(.decimalPad)
-                Text(tr("按当前月份、原入账总金额 MYR 筛选，包含朋友份额，未扣退款。商户和物品可在账本搜索。物品按各自分类筛选，列表金额仍是整笔总额。", "Filters the selected month by original total MYR, including friends' shares and before refunds. Search merchants and items in the ledger. Item categories are included; rows still show the transaction total.", "Menapis bulan dipilih mengikut jumlah asal MYR termasuk bahagian rakan sebelum pulangan. Cari peniaga dan item dalam lejar. Kategori item disertakan; baris masih menunjukkan jumlah transaksi.")).font(.footnote)
+                Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik.")).font(.footnote)
                 Button(tr("清除筛选", "Clear filters", "Kosongkan penapis")) { value = LedgerFilter(); apply(value); dismiss() }
             }.yuejiListSurface().underInlineTitle().navigationTitle(tr("筛选账目", "Filter entries", "Tapis rekod")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar {

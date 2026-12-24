@@ -729,7 +729,60 @@ struct GeminiReceiptDraft: Decodable {
     }
 }
 
+/// Who had an item: a face for everyone sharing the receipt, ticked once chosen. One tap each, and one for a dish in
+/// the middle of the table.
+private struct ItemFaces: View {
+    let people: [ReceiptPerson]
+    @Binding var chosen: Set<UUID>
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        let _ = uiLocale.identifier
+        let everyone: Bool = !people.isEmpty && people.allSatisfy { chosen.contains($0.id) }
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(people) { person in face(person, on: chosen.contains(person.id)) }
+                if people.count > 1 {
+                    Button { chosen = everyone ? [] : Set(people.map(\.id)) } label: {
+                        Text(tr("大家", "All", "Semua")).font(.subheadline.weight(.medium))
+                            .foregroundStyle(everyone ? IslandTheme.accent : Color.secondary)
+                            .padding(.horizontal, 14).frame(height: 34)
+                            .background(everyone ? IslandTheme.accent.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .padding(.leading, 6)
+                    .accessibilityLabel(tr("大家共享", "Everyone shares", "Semua berkongsi"))
+                    .accessibilityAddTraits(everyone ? .isSelected : [])
+                }
+            }
+            .padding(.vertical, 2)
+        }
+        .scrollClipDisabled()
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: chosen)
+        .yuejiHaptic(.selection, trigger: chosen)
+    }
+    private func face(_ person: ReceiptPerson, on: Bool) -> some View {
+        Button { if on { chosen.remove(person.id) } else { chosen.insert(person.id) } } label: {
+            VStack(spacing: 4) {
+                IslandAvatar(name: person.name, settled: on, size: 34)
+                    .saturation(on ? 1 : 0).opacity(on ? 1 : 0.42)
+                Text(person.name).font(.caption2.weight(on ? .semibold : .regular))
+                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .lineLimit(1).frame(maxWidth: 64)
+            }
+            .frame(minWidth: 48).contentShape(Rectangle())
+        }
+        .accessibilityLabel(person.name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("receipt.face")
+    }
+}
+
 struct ReceiptScanView: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Room for an item's amount, growing with the text.
+    @ScaledMetric(relativeTo: .body) private var amountWidth: CGFloat = 72
     @State private var merchantAddress = ""
     @State private var merchantPhone = ""
     @Environment(\.locale) private var uiLocale
@@ -774,6 +827,8 @@ struct ReceiptScanView: View {
     /// The photo being read, shown with a scan line while the reader works.
     @State private var scanningImage: UIImage?
     @State private var comparingItem: ScannedReceipt.Item?
+    /// Items whose quantity and unit price are open.
+    @State private var detailed = Set<UUID>()
     @AppStorage(YueJiAI.Feature.receipt.key) private var aiProvider = YueJiAI.provider(for: .receipt)
     @AppStorage("receiptUseAppleAI.v1") private var receiptAI = true
     private var useGemini: Bool { aiProvider == "gemini" && receiptAI }
@@ -946,7 +1001,7 @@ struct ReceiptScanView: View {
         Section {
             Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
                 .disabled(!VNDocumentCameraViewController.isSupported || busy)
-            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
+            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy)
             if busy {
                 if let scanningImage {
                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
@@ -975,11 +1030,11 @@ struct ReceiptScanView: View {
     private var reviewSection: some View {
         Section(tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
             LabeledContent(tr("商家", "Merchant", "Peniaga")) {
-                TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing).guideTarget("receipt.merchant")
+                TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing)
             }
             TextField(tr("店铺地址（核对分店）", "Store address (verify branch)", "Alamat kedai (semak cawangan)"), text: $merchantAddress, axis: .vertical)
             TextField(tr("店铺电话", "Store phone", "Telefon kedai"), text: $merchantPhone)
-            DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date).guideTarget("receipt.date")
+            DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date)
             if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(.orange) }
             Picker(tr("收据货币", "Receipt currency", "Mata wang resit"), selection: $currency) {
                 ForEach(Currency.codes, id: \.self) { code in Text(code).tag(code) }
@@ -1008,7 +1063,7 @@ struct ReceiptScanView: View {
                 amountRow(tr("折扣", "Discount", "Diskaun"), $discount)
                 amountRow(tr("舍入调整（可为负数）", "Rounding (+ / −)", "Pembundaran (+ / −)"), $rounding, signed: true)
             }
-            amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal).guideTarget("receipt.total")
+            amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal)
             if currency != "MYR", let ringgit = try? ringgitTotal() {
                 LabeledContent(tr("折合马币", "In ringgit", "Dalam ringgit")) {
                     Text(money(ringgit)).monospacedDigit().fontWeight(.semibold)
@@ -1019,50 +1074,97 @@ struct ReceiptScanView: View {
     }
     private var peopleSection: some View {
         Section(tr("2. 谁参与分账？", "2. Who is sharing?", "2. Siapa berkongsi?")) {
-            Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
-                .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
+            let offered: [String] = SplitFriends.offered(model.ledger, taken: friends.map(\.name))
+            if !offered.isEmpty { SplitFriendChips(names: offered) { addFriend($0) } }
             ForEach(friends) { friend in
-                HStack {
+                HStack(spacing: 10) {
+                    Group {
+                        if friend.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                            Image(systemName: "person.crop.circle.dashed").font(.system(size: 28)).foregroundStyle(.tertiary)
+                        } else { IslandAvatar(name: friend.name, size: 32) }
+                    }
+                    .frame(width: 32, height: 32).accessibilityHidden(true)
                     TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: rowBinding(friend, in: $friends).name)
                     Button(role: .destructive) {
                         for i in items.indices { items[i].people.remove(friend.id) }
                         friends.removeAll { $0.id == friend.id }
-                    } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
+                    } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }.buttonStyle(.borderless)
                         .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
                 }
             }
-            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20).guideTarget("receipt.people")
+            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
+            Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
+                .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
             Picker(tr("怎样分账", "Split method", "Cara bahagi"), selection: $byItem) {
                 Text(tr("按项目分账", "By items", "Ikut item")).tag(true)
                 Text(tr("全部均分", "Split equally", "Sama rata")).tag(false)
             }.pickerStyle(.segmented)
         }
     }
+    /// A friend from the chips takes the first line still without a name, or a new one.
+    private func addFriend(_ name: String) {
+        if let blank = friends.firstIndex(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { friends[blank].name = name }
+        else if friends.count < 20 { friends.append(ReceiptPerson(name: name)) }
+    }
+    /// Whoever can be given an item: everyone with a name.
+    private var named: [ReceiptPerson] { people.filter { !$0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } }
+    private var unassigned: [Int] { items.indices.filter { items[$0].people.isEmpty } }
+    /// "2 × 12.50", when the receipt says so.
+    private func quantityText(_ item: ScannedReceipt.Item) -> String? {
+        let count: String = item.quantity.trimmingCharacters(in: .whitespacesAndNewlines)
+        let price: String = item.unitPrice.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !count.isEmpty, count != "1", !price.isEmpty else { return nil }
+        return count + " × " + price
+    }
+    /// What an item needs only now and then.
+    private func itemMenu(_ item: Binding<ScannedReceipt.Item>) -> some View {
+        let id: UUID = item.wrappedValue.id
+        return Menu {
+            if receiptImage != nil {
+                Button(tr("对照原收据", "Compare with receipt", "Banding dengan resit"), systemImage: "viewfinder") { comparingItem = item.wrappedValue }
+            }
+            Button(tr("数量与单价", "Quantity & unit price", "Kuantiti & harga seunit"), systemImage: "number") {
+                if detailed.contains(id) { detailed.remove(id) } else { detailed.insert(id) }
+            }
+            Divider()
+            Button(tr("删除商品", "Remove item", "Buang item"), systemImage: "trash", role: .destructive) { items.removeAll { $0.id == id } }
+        } label: {
+            Image(systemName: "ellipsis").foregroundStyle(Color.secondary).frame(width: 34, height: 34).contentShape(Rectangle())
+        }
+        .accessibilityLabel(tr("商品选项", "Item options", "Pilihan item"))
+    }
+    private func itemAmount(_ item: Binding<ScannedReceipt.Item>) -> some View {
+        let large: Bool = typeSize.isAccessibilitySize
+        return HStack(spacing: 8) {
+            Text(unitLabel).foregroundStyle(.secondary)
+            TextField("0.00", text: item.amount).keyboardType(.decimalPad)
+                .multilineTextAlignment(large ? .leading : .trailing).frame(width: large ? nil : amountWidth)
+                .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
+        }
+    }
     private func itemRow(_ item: Binding<ScannedReceipt.Item>) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .top, spacing: 10) {
+        // At the largest text sizes the amount gets a line of its own.
+        let large: Bool = typeSize.isAccessibilitySize
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
                 TextField(tr("项目名称", "Item name", "Nama item"), text: item.name, axis: .vertical)
+                    .fontWeight(.semibold)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel(tr("商品名称", "Item name", "Nama item"))
-                Text(unitLabel).foregroundStyle(.secondary)
-                TextField("0.00", text: item.amount).keyboardType(.decimalPad)
-                    .multilineTextAlignment(.trailing).frame(width: 72)
-                    .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item"))
-                Button(role: .destructive) { items.removeAll { $0.id == item.wrappedValue.id } } label: { Image(systemName: "minus.circle") }.buttonStyle(.borderless)
-                    .accessibilityLabel(tr("删除商品", "Remove item", "Buang item"))
+                if !large { itemAmount(item) }
+                itemMenu(item).padding(.top, -6)
             }
-            DisclosureGroup(tr("数量与单价（可选）", "Quantity & unit price (optional)", "Kuantiti & harga seunit (pilihan)")) {
+            if large { itemAmount(item) }
+            if !detailed.contains(item.wrappedValue.id), let quantity = quantityText(item.wrappedValue) {
+                Text(quantity).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            }
+            if detailed.contains(item.wrappedValue.id) {
                 HStack {
                     TextField(tr("数量", "Quantity", "Kuantiti"), text: item.quantity).keyboardType(.decimalPad)
                     Text("× " + unitLabel).foregroundStyle(.secondary)
                     TextField(tr("单价", "Unit price", "Harga seunit"), text: item.unitPrice).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
                 Text(tr("分账按这项金额计算；有折扣时请以收据金额为准。", "Splits use the line total, including any item discount.", "Pembahagian menggunakan jumlah item termasuk diskaun.")).font(.caption).foregroundStyle(.secondary)
-            }
-            if receiptImage != nil {
-                Button { comparingItem = item.wrappedValue } label: {
-                    Label(tr("对照原收据", "Compare with receipt", "Banding dengan resit"), systemImage: "viewfinder")
-                }.font(.caption).buttonStyle(.borderless)
             }
             if item.wrappedValue.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.wrappedValue.amount.isEmpty {
                 Text(tr("请对照照片补上名称或金额", "Check the photo for the missing name or amount", "Semak foto untuk nama atau amaun yang tiada"))
@@ -1078,24 +1180,11 @@ struct ReceiptScanView: View {
                     }
                 }.font(.caption).buttonStyle(.borderless)
             }
-            if byItem {
-                Menu {
-                    ForEach(people) { person in
-                        Button {
-                            if item.wrappedValue.people.contains(person.id) { item.wrappedValue.people.remove(person.id) }
-                            else { item.wrappedValue.people.insert(person.id) }
-                        } label: {
-                            Label(person.name.isEmpty ? tr("请先填写姓名", "Enter name first", "Isi nama dahulu") : person.name,
-                                  systemImage: item.wrappedValue.people.contains(person.id) ? "checkmark.circle.fill" : "circle")
-                        }.disabled(person.name.isEmpty)
-                    }
-                    Button(tr("大家共享", "Everyone shares", "Semua berkongsi")) { item.wrappedValue.people = Set(people.map(\.id)) }
-                } label: {
-                    let selected = people.filter { item.wrappedValue.people.contains($0.id) }.map(\.name).joined(separator: "、")
-                    Label(selected.isEmpty ? tr("这项费用由谁承担？", "Who pays for this?", "Siapa membayar item ini?") : selected, systemImage: "person.2")
-                }
-            }
-        }.padding(.vertical, 4)
+            if byItem { ItemFaces(people: named, chosen: item.people) }
+        }
+        .padding(.vertical, 4)
+        // The line under an item starts at its name, not under the amount.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     private var itemsSection: some View {
         Section(tr("3. 项目明细", "3. Items", "3. Butiran item")) {
@@ -1103,7 +1192,7 @@ struct ReceiptScanView: View {
                 Toggle(tr("按物品保存分类", "Save categories by item", "Simpan kategori mengikut item"), isOn: $itemizeCategories)
                 if savesCategories {
                     AICategorySettings()
-                    Text(tr("支持最多 100 项；税费、折扣及舍入分摊到各项，按物品归属统计个人消费。原价保留在收据明细。", "Up to 100 items. Charges, discounts and rounding are allocated to lines; personal spending follows ownership. Printed prices remain in receipt details.", "Sehingga 100 item. Caj, diskaun dan pembundaran diagihkan kepada item; belanja peribadi mengikut pemilikan. Harga asal kekal dalam butiran resit."))
+                    Text(tr("税、服务费和折扣会分摊到每样东西，各人付自己的那份。", "Tax, service charge and discount are spread over the items, so each person pays their part.", "Cukai, caj servis dan diskaun dibahagi kepada setiap item, jadi setiap orang membayar bahagiannya."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -1115,7 +1204,7 @@ struct ReceiptScanView: View {
             }
             ForEach(items) { row in
                 let item: Binding<ScannedReceipt.Item> = rowBinding(row, in: $items)
-                itemRow(item).guideTarget("receipt.item\(items.firstIndex(where: { $0.id == item.wrappedValue.id }) ?? 0)")
+                itemRow(item)
                 if savesCategories {
                     AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
                     Picker(tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
@@ -1125,13 +1214,22 @@ struct ReceiptScanView: View {
                     }
                 }
             }
-            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }.guideTarget("receipt.items")
+            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
             if !items.isEmpty {
                 let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
                 LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: receiptMoney(sum))
                 if let base = try? toCents(subtotal), base != sum {
                     Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + receiptMoney(base - sum)).foregroundStyle(.orange).font(.caption)
                 }
+            }
+            // The dishes in the middle of the table, once everyone has their own.
+            if byItem && named.count > 1 && !unassigned.isEmpty && unassigned.count < items.count {
+                Button(tr("剩下的大家平分", "Share the rest equally", "Kongsi baki sama rata"), systemImage: "person.2") {
+                    let everyone: Set<UUID> = Set(named.map(\.id))
+                    for index in unassigned { items[index].people = everyone }
+                    FeedbackHaptics.selection()
+                }
+                .accessibilityIdentifier("receipt.shareRest")
             }
             if byItem { Text(tr("共享项目可选择多人；所选的人均分这项费用。", "Select several people for a shared item; they split its cost equally.", "Pilih beberapa orang untuk berkongsi kos item sama rata.")).font(.caption).foregroundStyle(.secondary) }
         }
@@ -1145,7 +1243,8 @@ struct ReceiptScanView: View {
                 let ringgit: [Int]? = try? ringgitShares(result)
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
                     VStack(alignment: .leading, spacing: 12) {
-                        HStack(alignment: .firstTextBaseline) {
+                        HStack(spacing: 10) {
+                            IslandAvatar(name: person.name, size: 32).accessibilityHidden(true)
                             Text(person.name).font(.headline)
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {

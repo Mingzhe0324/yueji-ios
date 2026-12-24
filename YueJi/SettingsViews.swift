@@ -45,9 +45,7 @@ struct SettingsView: View {
             List {
                 Section {
                     AccountSettingsCard()
-                    NavigationLink { AccountSecurityView() } label: {
-                        SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
-                    }.accessibilityIdentifier("settings.accountSecurity")
+                    AccountSecurityRow()
                 }
                 Section {
                     NavigationLink { AIFeaturesSettingsView() } label: {
@@ -58,7 +56,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { appearancePage } label: {
                         SimpleSettingsRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), subtitle: tr("让月记更适合你", "Make YueJi feel like yours", "Sesuaikan YueJi untuk anda"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender)
-                    }.guideTarget("settings.appearance")
+                    }
                     NavigationLink { NotificationSettingsView() } label: {
                         SimpleSettingsRow(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), subtitle: tr("记账结果、每日提醒和预算", "Saved entries, daily reminders and budget", "Rekod, peringatan harian dan bajet"), symbol: "bell.fill", color: IslandPalette.pumpkin)
                     }
@@ -78,7 +76,7 @@ struct SettingsView: View {
                 Section {
                     NavigationLink { backupPage } label: {
                         SimpleSettingsRow(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), subtitle: backupSubtitle, symbol: "externaldrive.fill", color: IslandPalette.lavender)
-                    }.guideTarget("settings.backup")
+                    }
                     NavigationLink { aboutPage } label: {
                         SimpleSettingsRow(title: tr("关于月记", "About YueJi", "Tentang YueJi"), subtitle: installedVersionLabel, symbol: "info.circle.fill", color: IslandPalette.pebble)
                     }
@@ -149,7 +147,8 @@ struct SettingsView: View {
     }
     private var backupPage: some View {
         Form {
-                BackupRecoverySection { loadBackups() }
+            // An empty ledger was most likely just installed again, so getting the old one back comes first.
+            RecoveryPlace(first: model.ledger.expenses.isEmpty) { BackupRecoverySection { loadBackups() } } others: {
                 AutoBackupSection()
                 Section {
                     NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
@@ -169,7 +168,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }
-
+            }
         }.yuejiListSurface().disabled(backupBusy)
             .overlay { if backupBusy { ProgressView().accessibilityLabel(tr("正在处理备份", "Processing backup", "Memproses sandaran")).allowsHitTesting(false) } }
             .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
@@ -258,6 +257,35 @@ struct ShortcutHelpView: View {
     }
 }
 
+/// Getting an old ledger back, first or last on the backup page. The place is decided when the page opens: restoring fills
+/// the ledger, and the section that shows the result must not move then.
+private struct RecoveryPlace<Recovery: View, Others: View>: View {
+    @State private var first: Bool
+    let recovery: Recovery
+    let others: Others
+    init(first: Bool, @ViewBuilder recovery: () -> Recovery, @ViewBuilder others: () -> Others) {
+        _first = State(initialValue: first)
+        self.recovery = recovery(); self.others = others()
+    }
+    var body: some View {
+        if first { recovery }
+        others
+        if !first { recovery }
+    }
+}
+
+/// The password, for an account that is signed in. Before that the card above it already asks to sign in.
+private struct AccountSecurityRow: View {
+    @ObservedObject private var cloud = CloudAccount.shared
+    var body: some View {
+        if cloud.signedIn {
+            NavigationLink { AccountSecurityView() } label: {
+                SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
+            }.accessibilityIdentifier("settings.accountSecurity")
+        }
+    }
+}
+
 /// What the newest versions brought, a line each, for the About page. Shortcuts that can't be seen are named here.
 struct WhatsNew: Identifiable {
     let symbol: String
@@ -266,14 +294,14 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "bell.badge.fill", color: IslandPalette.sky, title: tr("银行通知一点就记", "Answer a bank notice in one tap", "Jawab notis bank dengan satu ketikan"),
-                  detail: tr("直接点这笔钱的用途。退款会先列出最可能的那笔消费。", "Tap what the money was for. A refund lists the likeliest purchase first.", "Ketik tujuan wang itu. Bayaran balik menyenaraikan pembelian yang paling mungkin dahulu.")),
-         WhatsNew(symbol: "hand.draw.fill", color: IslandPalette.lavender, title: tr("在账本滑动日期", "Slide along the days", "Leret sepanjang hari"),
-                  detail: tr("手指滑过账本上方的细柱，就能看到每天花了多少；点一下跳到那天。", "Run a finger over the bars on top of the Ledger to read each day; tap one to go there.", "Leret jari di atas bar di bahagian atas Lejar untuk melihat setiap hari; ketik untuk ke hari itu.")),
-         WhatsNew(symbol: "arrow.up.arrow.down", color: IslandPalette.lagoon, title: tr("转账更快", "Faster transfers", "Pindahan lebih pantas"),
-                  detail: tr("自动填好上次的两个账户，常用金额一点就好，也能一键对调。", "Your last two accounts are filled in, usual amounts are one tap, and one button turns it around.", "Dua akaun terakhir sudah diisi, amaun biasa satu ketikan, dan satu butang menukar arahnya.")),
-         WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.mint, title: tr("在列表里结算", "Settle from the list", "Selesaikan dari senarai"),
-                  detail: tr("每位还没结清的朋友旁边都有「结算」。", "Every friend with something open has a Settle button.", "Setiap rakan yang belum selesai ada butang Selesaikan."))]
+        [WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
+                  detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
+         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像分收据", "Tap a face to share a receipt", "Ketik muka untuk kongsi resit"),
+                  detail: tr("每样东西下面都有朋友的头像，点谁吃了就好。", "Your friends are under every item. Tap who had it.", "Rakan anda ada di bawah setiap item. Ketik siapa yang mengambilnya.")),
+         WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
+                  detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab.")),
+         WhatsNew(symbol: "book.fill", color: IslandPalette.leaf, title: tr("看图就会的指南", "A guide in pictures", "Panduan bergambar"),
+                  detail: tr("在设置打开“使用指南”，选想做的事，跟着图片点几下。", "Open Getting started in Settings, pick what you want to do and follow the pictures.", "Buka Panduan penggunaan dalam Tetapan, pilih apa yang anda mahu buat dan ikut gambar."))]
     }
 }
 
@@ -329,24 +357,22 @@ struct AutomationSetupView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section(tr("日常自动处理", "Everyday automation", "Automasi harian")) {
-                NavigationLink { LedgerReviewQueue() } label: {
-                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
-                }
-                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
-            }
-            IncomeAutoAllocationSection()
             Section {
                 NavigationLink { ShortcutHelpView() } label: {
                     SimpleSettingsRow(title: "Apple Pay", subtitle: tr("付款后记录消费", "Record after payment", "Rekod selepas bayaran"), symbol: "creditcard.fill", color: IslandPalette.sky)
-                }.guideTarget("automation.apple")
+                }
                 NavigationLink { TNGInboxView() } label: {
                     SimpleSettingsRow(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), subtitle: tr("设置付款记录，确认收到的交易", "Set up recording and review transactions", "Sediakan rekod dan semak transaksi"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
-                }.guideTarget("automation.tng")
-            } footer: { Text(tr("跟着说明在「快捷指令」设置一次。之后收到的付款资料会交给月记处理。", "Follow the steps in Shortcuts once. Payment details it receives can then be sent to YueJi.", "Ikut langkah dalam Pintasan sekali. Butiran bayaran yang diterima kemudian boleh dihantar ke YueJi.")) }
-            Section {
+                }
+            } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")) }
+            Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
+                NavigationLink { LedgerReviewQueue() } label: {
+                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
+                }
                 NavigationLink(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")) { AutomationStatusView() }
+                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
             }
+            IncomeAutoAllocationSection()
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
     }
 }

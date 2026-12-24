@@ -509,7 +509,7 @@ struct CarCostsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("按商家和描述自动归类：加油站、停车、过路费、保养、保险路税和车贷。公共交通和 Grab 不算。分错的账目改个分类或名称即可。", "Sorted by shop and description: petrol stations, parking, tolls, servicing, insurance and road tax, and the car loan. Public transport and Grab don't count. Rename or recategorise an entry that lands in the wrong place.", "Diisih mengikut kedai dan keterangan: stesen minyak, parkir, tol, servis, insurans dan cukai jalan, serta pinjaman kereta. Pengangkutan awam dan Grab tidak dikira. Namakan semula atau tukar kategori rekod yang salah."))
+                Text(tr("按商户和说明归类：汽油、停车、过路费、保养、保险、路税和车贷。放错了？改名或换个分类就好。", "Found by shop and description: petrol, parking, tolls, servicing, insurance, road tax and the car loan. In the wrong place? Rename the entry or change its category.", "Dicari melalui kedai dan keterangan: minyak, parkir, tol, servis, insurans, cukai jalan dan pinjaman kereta. Salah tempat? Tukar nama atau kategorinya."))
             }
         }
         .yuejiListSurface()

@@ -449,9 +449,7 @@ struct AutoBackupSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if bookmark.isEmpty {
-                    Text(tr("在 iCloud Drive 新建一个「YueJi Backups」文件夹并选择它，备份就会留在 App 外。只存在本机的文件夹不能保护手机遗失后的数据。",
-                            "Create a YueJi Backups folder in iCloud Drive and choose it, so your copies stay outside the app. A folder kept only on this iPhone is lost together with it.",
-                            "Cipta folder YueJi Backups dalam iCloud Drive dan pilihnya supaya salinan kekal di luar aplikasi. Folder yang hanya ada pada iPhone ini tidak melindungi data jika telefon hilang."))
+                    Text(tr("请选 iCloud Drive 里的文件夹：只存在这部 iPhone 的备份会和手机一起丢失。", "Choose a folder in iCloud Drive. Copies kept only on this iPhone are lost together with it.", "Pilih folder dalam iCloud Drive. Salinan yang hanya ada pada iPhone ini hilang bersamanya."))
                 } else {
                     Text(tr("备份成功表示文件已写入，不代表 iCloud 已完成上传。卸载前请在「文件」里确认已上传。",
                             "Backed up means the file was written; iCloud may still be uploading it. Before uninstalling, check in Files that it has uploaded.",
@@ -623,9 +621,7 @@ struct BackupRecoverySection: View {
         } header: {
             Text(tr("重新安装后恢复", "Recovery after reinstalling", "Pemulihan selepas pasang semula"))
         } footer: {
-            Text(tr("从 iCloud Drive 选择最新的 YueJi-auto 备份，预览后再恢复。请先恢复，再开启自动备份。没有保存在 App 外的备份，卸载后无法找回本机账本。",
-                    "Choose your newest YueJi-auto backup in iCloud Drive and look at it before restoring. Restore first, then turn on automatic backup. Without a backup outside the app, an uninstalled local ledger cannot be recovered.",
-                    "Pilih sandaran YueJi-auto terkini dalam iCloud Drive dan semak sebelum memulihkan. Pulihkan dahulu, kemudian hidupkan sandaran automatik. Tanpa sandaran di luar aplikasi, lejar setempat yang dipadam tidak boleh dipulihkan."))
+            Text(tr("在 iCloud Drive 选最新的 YueJi-auto 备份；先让你看内容，再决定是否恢复。", "Choose the newest YueJi-auto file in iCloud Drive. You see what is in it before anything is replaced.", "Pilih fail YueJi-auto terkini dalam iCloud Drive. Anda melihat kandungannya sebelum apa-apa diganti."))
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do { read(try result.get()) } catch { self.error = error.localizedDescription }

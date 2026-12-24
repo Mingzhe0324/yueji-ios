@@ -272,6 +272,8 @@ struct ExpenseEditor: View {
     @State private var choosingCategory = false
     /// Counts the tries to save without an amount: each one shakes the empty amount.
     @State private var missingAmount = 0
+    /// Shops where the typed amount was paid before.
+    @State private var sameAmount: [KnownMerchant] = []
     private var snapshot: ExpenseEditorSnapshot {
         ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
@@ -285,6 +287,22 @@ struct ExpenseEditor: View {
         return !["loan", "settlement", "friendRefund", "ownTransfer"].contains(entryType) && !EntryPurpose.receiptTypes.contains(entryType)
     }
     private var hasChanges: Bool { usesExpenseForm && (initialSnapshot.map { $0 != snapshot } ?? false) }
+    /// "Split" on a payment that is already recorded: only who shares it, not the whole form again.
+    private var splitOnly: Bool { original != nil && startWithSplit && !friendPays && !splitByItem }
+    /// Nobody to share with yet, so there is nothing to save.
+    private var splitUnfinished: Bool {
+        splitOnly && splitting && people.contains { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
+    }
+    /// The payment being shared, in the words its page uses.
+    @ViewBuilder private var splitHeading: some View {
+        if let original {
+            Section {
+                PageHeadline(title: original.displayName + " · " + recordDay(original.date), cents: original.purchaseDisplayCents)
+                    .pageRow(top: 12, bottom: 12)
+            }
+            .listSectionSpacing(10)
+        }
+    }
     private func requestClose() {
         guard !saving else { return }
         finishKeyboard()
@@ -350,6 +368,10 @@ struct ExpenseEditor: View {
                         }
                     }
                 }
+                if splitOnly {
+                splitHeading
+                friendSplitSection
+                } else {
                 amountSection
                 categorySection
                 merchantSection
@@ -454,13 +476,14 @@ struct ExpenseEditor: View {
                         }
                     }
                 }
+                }
             }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
-                .navigationTitle(original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)
-                }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil) } }
+                }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil || splitUnfinished) } }
                 .toolbar {
                     ToolbarItemGroup(placement: .keyboard) {
                         // Saving without reaching for the top of the sheet.
@@ -624,6 +647,7 @@ struct ExpenseEditor: View {
                     Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
+            .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
             .pageRow(top: 0, bottom: 12)
         }.disabled(locked)
     }
@@ -680,6 +704,14 @@ struct ExpenseEditor: View {
                     UsualPaymentChips(payments: usual) { useUsual($0) }
                         .transition(.opacity)
                 }
+            } else if namesNoShop && !sameAmount.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(tr("以前付过这个金额", "Paid this amount before", "Pernah bayar amaun ini"), systemImage: "clock.arrow.circlepath").labelStyle(.tight)
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    MerchantSuggestionChips(shops: sameAmount) { useShop($0) }
+                }
+                .padding(.vertical, 4)
+                .transition(.opacity)
             }
         } footer: {
             if !itemDrafts.isEmpty {
@@ -687,15 +719,15 @@ struct ExpenseEditor: View {
             }
         }.disabled(locked)
     }
-    /// Usual payments are offered only for a blank new expense in ringgit.
-    private var showsUsual: Bool {
+    /// Help with naming the shop is offered only for a blank new expense in ringgit.
+    private var namesNoShop: Bool {
         guard original == nil, initialDraft == nil else { return false }
         guard pendingNotice == nil, recoverable == nil else { return false }
         guard !friendPays, currency == "MYR" else { return false }
-        let typedAmount: String = amount.trimmingCharacters(in: .whitespacesAndNewlines)
-        let typedName: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return typedAmount.isEmpty && typedName.isEmpty
+        return name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+    /// The payments usual at this hour, until something is typed; from then on the amount itself says more.
+    private var showsUsual: Bool { namesNoShop && amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// Around the entry's time (so a back-dated breakfast still finds breakfast) and near its place, if it has one.
     private var usualPayments: [UsualPayment] {
         let when: Date = date
@@ -856,10 +888,14 @@ struct ExpenseEditor: View {
                 .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
                 .disabled(!person.repayments.isEmpty || people.count == 1)
         }
+        // The line under a friend starts at the face, not under the amount.
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     /// Typing own amounts starts from the equal ones, so only what differs has to be changed.
     private func startCustomAmounts() {
-        guard original == nil, !equal, people.allSatisfy({ ((try? toCents($0.amount)) ?? 0) == 0 }), let whole = try? total(), whole > 0 else { return }
+        // A split that is already saved keeps its own amounts, zeros included.
+        guard original?.shares.isEmpty ?? true, !equal else { return }
+        guard people.allSatisfy({ ((try? toCents($0.amount)) ?? 0) == 0 }), let whole = try? total(), whole > 0 else { return }
         let values: [Int] = equalShares(total: whole, count: people.count, includeMe: includeMe)
         for index in people.indices where values.indices.contains(index) { people[index].amount = Currency.input(values[index], "MYR") }
     }
@@ -881,7 +917,10 @@ struct ExpenseEditor: View {
                     LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
                 }
             } else {
-            Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
+            // On the split's own page the switch only takes away a split that is already there.
+            if !splitOnly || !(original?.shares.isEmpty ?? true) {
+                Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting)
+            }
             if !splitting && moreDetails {
                 Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             }
@@ -892,10 +931,11 @@ struct ExpenseEditor: View {
                         people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
                     }
                 }
-                Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
-                    .onChange(of: equal) { _, _ in startCustomAmounts() }
+                // Who first, then how.
                 let offered: [String] = SplitFriends.offered(model.ledger, taken: people.map(\.name))
                 if !offered.isEmpty { SplitFriendChips(names: offered) { addFriend($0) } }
+                Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
+                    .onChange(of: equal) { _, _ in startCustomAmounts() }
                 let whole: Int? = try? total()
                 let shares: [Int] = equal ? equalShares(total: whole ?? 0, count: people.count, includeMe: includeMe) : people.map { (try? toCents($0.amount)) ?? 0 }
                 ForEach(people) { person in splitRow(person, shares: whole == nil ? nil : shares) }
@@ -907,11 +947,17 @@ struct ExpenseEditor: View {
                         Text(money(mine)).monospacedDigit().fontWeight(.semibold).foregroundStyle(mine < 0 ? Color.orange : Color.primary)
                     }
                 }
-                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
+                if !splitOnly {
+                    Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
+                }
             }
             }
             }
-        } footer: { if splitting && !itemDrafts.contains(where: { $0.ownership != nil }) { Text(tr("分账和还款金额使用 MYR。已有付款请编辑分账，避免重复新增。", "Shares and repayments use MYR. Edit an existing payment to split it without duplicating it.", "Bahagian dan bayaran balik menggunakan MYR. Edit bayaran sedia ada untuk mengelakkan pendua.")) } }
+        } footer: {
+            if splitting && currency != "MYR" && !splitByItem {
+                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR."))
+            }
+        }
             .disabled((original?.refunded ?? 0) > 0)
             .animation(reduceMotion ? nil : YueJiMotion.standard, value: splitting)
             .animation(reduceMotion ? nil : YueJiMotion.standard, value: people.count)
@@ -1064,7 +1110,10 @@ struct ExpenseEditor: View {
             dismiss(); onSaved?()
             await model.refresh(postRecurring: false)
             model.highlightSavedExpense(entry.id)
-            model.showSaved(firstEntry: original == nil)
+            if original == nil {
+                let hidden: Bool = SavedWords.hidden
+                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true)
+            } else { model.showSaved(detail: entry.displayName) }
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
     }
 }

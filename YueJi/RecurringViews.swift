@@ -121,9 +121,7 @@ private enum RecurringEditorRoute: Identifiable {
 /// Where possible subscriptions come from, and what YueJi can't see.
 enum SubscriptionCoverage {
     static var footnote: String {
-        tr("根据记入月记的付款推测（Apple Pay 自动化、快捷指令转给月记的银行或 TNG 通知、手动记账）。月记读不到其他 App 的通知、银行流水或你全部的 Apple 订阅，所以可能有遗漏。",
-           "Suggested from payments recorded in YueJi (your Apple Pay automation, bank or TNG notifications your Shortcuts automation passes on, and manual entries). YueJi can't read other apps' notifications, bank statements or all your Apple subscriptions, so some may be missing.",
-           "Dicadangkan daripada bayaran yang direkod dalam YueJi (automasi Apple Pay anda, notifikasi bank atau TNG yang dihantar oleh automasi Pintasan, dan rekod manual). YueJi tidak dapat membaca notifikasi app lain, penyata bank atau semua langganan Apple anda, jadi sesetengahnya mungkin tiada.")
+        tr("根据记在月记里的付款推测，可能有遗漏。", "Suggested from the payments recorded in YueJi, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam YueJi, jadi sesetengahnya mungkin tiada.")
     }
 }
 
@@ -245,7 +243,7 @@ struct RecurringView: View {
                         Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add")
+                        Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }
                             .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
                     }
                 }
@@ -466,11 +464,56 @@ struct ReminderPermissionNotice: View {
     }
 }
 
+/// Names most people would type for a new bill: one tap brings the name, its kind and its category.
+private struct CommonBill: Identifiable {
+    let name: String
+    let symbol: String
+    let kind: RecurringKind
+    let category: String
+    var id: String { name }
+    static var all: [CommonBill] {
+        [CommonBill(name: "Spotify", symbol: "music.note", kind: .subscription, category: "娱乐"),
+         CommonBill(name: "Netflix", symbol: "play.tv", kind: .subscription, category: "娱乐"),
+         CommonBill(name: "YouTube Premium", symbol: "play.rectangle", kind: .subscription, category: "娱乐"),
+         CommonBill(name: "iCloud+", symbol: "icloud", kind: .subscription, category: "账单"),
+         CommonBill(name: tr("房租", "Rent", "Sewa"), symbol: "house", kind: .bill, category: "账单"),
+         CommonBill(name: tr("电费", "Electricity", "Elektrik"), symbol: "bolt", kind: .bill, category: "账单"),
+         CommonBill(name: tr("宽带", "Internet", "Internet"), symbol: "wifi", kind: .bill, category: "账单"),
+         CommonBill(name: tr("手机费", "Phone plan", "Pelan telefon"), symbol: "iphone", kind: .bill, category: "账单")]
+    }
+}
+
+private struct CommonBillChips: View {
+    let bills: [CommonBill]
+    let pick: (CommonBill) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(bills) { bill in
+                    Button { pick(bill) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: bill.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender).accessibilityHidden(true)
+                            Text(bill.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityIdentifier("recurring.common")
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+}
+
 struct RecurringEditor: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.scenePhase) private var phase
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let original: RecurringExpense?
     /// A possible subscription the user is confirming; it fills in the form.
     var candidate: SubscriptionCandidate? = nil
@@ -479,6 +522,8 @@ struct RecurringEditor: View {
     @State private var amount = ""
     @State private var currency = "MYR"
     @State private var category = "账单"
+    @State private var categoryChosen = false
+    @FocusState private var typingAmount: Bool
     /// A new schedule's next payment date: the first payment it expects.
     @State private var start = Date()
     @State private var startEdited = false
@@ -502,31 +547,71 @@ struct RecurringEditor: View {
     }
     private var billingFootnote: String {
         guard isNew else {
-            return tr("要改下次付款日，请在项目详情中修改。", "Change the next payment date from the schedule's details.", "Tukar tarikh bayaran seterusnya daripada butiran jadual.")
+            return tr("新的金额从下一次付款开始算。要改付款日，请到这个项目的页面。", "A new amount counts from the next payment. To move the date, go to this bill's own page.", "Amaun baharu dikira mulai bayaran seterusnya. Untuk menukar tarikh, buka halaman bil ini.")
         }
         guard let candidate else {
-            return tr("之后的付款日按周期从这一天推算。", "Later payments follow the cycle from this date.", "Bayaran seterusnya mengikut kitaran dari tarikh ini.")
+            let follows: String = tr("之后的付款日按周期从这一天推算。", "Later payments follow the cycle from this date.", "Bayaran seterusnya mengikut kitaran dari tarikh ini.")
+            guard cycle != .weekly, Calendar.app.component(.day, from: start) > 28 else { return follows }
+            return follows + " " + tr("较短的月份会落在月底。", "In a shorter month it falls on the last day.", "Dalam bulan yang pendek, ia jatuh pada hari terakhir.")
         }
         let last = dateLabel(candidate.lastDate)
         return candidate.cycle == nil
             ? tr("目前只有一笔付款（\(last)），请选择付款周期并确认下次付款日。", LocalizedPhrase("There's one payment so far (\(last)): choose the billing cycle and confirm the next payment date."), "Setakat ini ada satu bayaran (\(last)): pilih kitaran bil dan sahkan tarikh bayaran seterusnya.")
             : tr("根据已记录的付款推测，请确认。上次付款（\(last)）已记账，从下一次开始。", LocalizedPhrase("Estimated from your recorded payments; please confirm. The last payment (\(last)) is already recorded, so this starts with the next one."), "Dianggarkan daripada bayaran yang direkod; sila sahkan. Bayaran terakhir (\(last)) sudah direkod, jadi ini bermula dengan yang seterusnya.")
     }
+    /// Common names not tracked yet, until something is typed.
+    private var commonBills: [CommonBill] {
+        guard isNew, candidate == nil, name.isEmpty else { return [] }
+        let known: Set<String> = Set(model.ledger.recurring.map { friendKey($0.name) })
+        return CommonBill.all.filter { !known.contains(friendKey($0.name)) }
+    }
+    private func use(_ bill: CommonBill) {
+        withAnimation(reduceMotion ? nil : YueJiMotion.rows) { name = bill.name }
+        kind = bill.kind
+        if model.ledger.categoryNames.contains(bill.category) { category = bill.category; categoryChosen = true }
+        FeedbackHaptics.selection()
+        if amount.isEmpty { typingAmount = true }
+    }
+    private var amountSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                EntryAmountRow(amount: amount, currency: currency, pickCurrency: { currency = $0 }) {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                        .accessibilityIdentifier("recurring.amount")
+                }
+                if rateBusy { ProgressView().controlSize(.small) }
+                else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(.secondary) }
+            }
+            .pageRow(top: 12, bottom: 12)
+        }
+    }
+    private var nameSection: some View {
+        Section {
+            TextField(tr("名称，例如 Spotify 或房租", "Name, e.g. Spotify or rent", "Nama, contoh Spotify atau sewa"), text: $name)
+                .accessibilityIdentifier("recurring.name")
+                // A name the app knows brings its category, until one is picked by hand.
+                .onChange(of: name) { _, typed in
+                    guard isNew, candidate == nil, !categoryChosen else { return }
+                    let suggested: String = model.ledger.purchaseCategory(merchant: typed, description: "")
+                    category = suggested != "其他" && model.ledger.categoryNames.contains(suggested) ? suggested : "账单"
+                }
+            let bills: [CommonBill] = commonBills
+            if !bills.isEmpty { CommonBillChips(bills: bills) { use($0) }.transition(.opacity) }
+            Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
+                ForEach(RecurringKind.allCases, id: \.self) { Text($0.label).tag($0) }
+            }.pickerStyle(.segmented)
+            Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { category = $0; categoryChosen = true })) {
+                ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Section {
-                    TextField(tr("名称，例如 Spotify 或房租", "Name, e.g. Spotify or rent", "Nama, contoh Spotify atau sewa"), text: $name)
-                    Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
-                        ForEach(RecurringKind.allCases, id: \.self) { Text($0.label).tag($0) }
-                    }.pickerStyle(.segmented)
-                    Picker(tr("币种", "Currency", "Mata wang"), selection: $currency) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
-                    if rateBusy { ProgressView() }
-                    if !rateStatus.isEmpty { Text(rateStatus).font(.caption).foregroundStyle(.secondary) }
-                    TextField(tr("金额", "Amount", "Amaun"), text: $amount).keyboardType(.decimalPad)
-                    Picker(tr("分类", "Category", "Kategori"), selection: $category) { ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) } }
-                }
+                amountSection
+                nameSection
                 Section {
                     Picker(tr("付款周期", "Billing cycle", "Kitaran bil"), selection: $cycle) {
                         if cycle == nil { Text(tr("请选择", "Choose", "Pilih")).tag(RepeatCycle?.none) }
@@ -550,19 +635,16 @@ struct RecurringEditor: View {
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
                 } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    Text(tr("在预计付款日前，于 9:00 用本机通知提醒，无需联网。提醒不会记账，也不代表已经付款。", "A notification on this iPhone at 9:00 before the expected payment; no internet needed. A reminder never records an expense or means a payment was made.", "Notifikasi pada iPhone ini pada 9:00 sebelum bayaran dijangka; tanpa internet. Peringatan tidak merekod belanja atau bermakna bayaran telah dibuat."))
+                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."))
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
                 } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
                     Text(autoPost
-                         ? tr("每到预计日期，从这个项目记一笔预计支出。它不能证明已经付款；之后真实付款经 Apple Pay 或银行通知记入时，月记会用真实付款取代它，不确定时请你确认。", "Adds a scheduled expense on each expected date. It doesn't prove a payment was made. When the real payment comes in through Apple Pay or a bank notification, YueJi puts it in the scheduled entry's place, and asks you when it isn't sure.", "Menambah belanja berjadual pada setiap tarikh dijangka. Ia tidak membuktikan bayaran telah dibuat. Apabila bayaran sebenar masuk melalui Apple Pay atau notifikasi bank, YueJi meletakkannya di tempat rekod berjadual, dan bertanya jika tidak pasti.")
+                         ? tr("到期那天自动记一笔。Apple Pay 或银行的真实付款进来时，会取代它；不确定时会先问你。", "Adds the expense on each due date. When the real payment comes in from Apple Pay or your bank, it takes that entry's place; YueJi asks if it isn't sure.", "Menambah belanja pada setiap tarikh. Apabila bayaran sebenar masuk daripada Apple Pay atau bank, ia menggantikan rekod itu; YueJi bertanya jika tidak pasti.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
-                DisclosureGroup(tr("周期与修改说明", "Schedule details", "Butiran jadual")) {
-                    Text(tr("编辑金额只影响未来未入账项目。每月 29–31 日会在较短的月份落到月底，之后再回到原日期。", "Amount edits affect future occurrences only. The 29th–31st fall on the last day of shorter months, then return to the original day.", "Perubahan amaun hanya untuk tempoh akan datang. Tarikh 29–31 jatuh pada hari terakhir bulan pendek, kemudian kembali ke tarikh asal.")).font(.footnote)
-                }
-            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }
@@ -718,7 +800,7 @@ struct RecurringDetailView: View {
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
             } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
                 Text(rule.isTracking
-                     ? tr("在预计付款日前，于 9:00 用本机通知提醒。提醒不会记账。", "A notification on this iPhone at 9:00 before the expected payment. A reminder never records an expense.", "Notifikasi pada iPhone ini pada 9:00 sebelum bayaran dijangka. Peringatan tidak merekod belanja.")
+                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
                      : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."))
             }
             Section {

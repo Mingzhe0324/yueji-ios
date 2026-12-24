@@ -142,6 +142,20 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tap on iOS 26, so nothing important may hang on one.
 - Dates under a chart of days: `DayAxisMarks.marks`, with the first and the last date inside the ends.
 - News: Settings > About lists what the newest versions brought (`WhatsNew.latest`); write it with each release.
+- A payment's page (`PaymentActions`): what people do with a payment are round buttons under the amount: Split, Refund,
+  Claim back, Repeat. The menu of a long press in a list holds the same. Split opens the form's split part as
+  a page of its own, titled "Split", with nothing else to scroll past.
+- A receipt's items (`ItemFaces`): the friends' round initials stand under each item; a tap gives it to somebody or
+  takes it back, and "Share the rest" divides what nobody took.
+- What waits for an answer (`PendingBookkeepingCard`): the newest entry itself is on the Overview, one tap from its
+  question; the others are behind one line.
+- Nothing left to do: a full moon with a tick (`EmptyMoon(full: true)`). Nothing there yet: a new moon.
+- A small button in a list row never sits inside the row's link: iOS 26 gives its tap to the link. The row is a
+  button, the small one lies on it (`rowActionSpot`, `rowAction`).
+- The guide (`UsageGuideView`): a list of things people want to do, each two to seven steps (`GuideTopic`). A step is a
+  picture (`GuidePicture`), one sentence, and at most one more. The pictures are drawn with the app's own pieces and the
+  reader's language, size and colours; the hand finds the control itself (`guideSpot`), so it is never beside it. Tapping the picture
+  goes on. With Reduce Motion a still ring marks the spot. A finished topic gets a tick. When a page changes, change its picture.
 - Backups: the state of the last copy is the first row; how backups work is one tap away
   (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
 - Challenges: the month's no-spend days against the goal are the headline; days in a row join into one
@@ -154,6 +168,15 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
   Shops paid before are offered while typing and bring their category. Saving without an
   amount shakes the amount instead of showing an alert.
+- Bills (`RecurringEditor`): the amount first, then common names as chips (Spotify, Unifi, rent); a name brings its
+  category and how often it is usually paid.
+- Money between friends starts with a face (`FriendFaces`, `FriendBalanceRow`), never with typing a name: the face says how
+  much is open and fills the amount in, and an amount already typed is left alone.
+- After saving, the message says what happened and what it means now (`SavedWords`): what is left to spend today, or
+  "All settled with Amy". A record made by hand is never announced as "1 new record" (`TNGReviewTracker.arrivals`):
+  that is for money that arrived by itself, and it would hide the message about what was just done.
+- Room at the corners: iOS 26 rounds the corners (26 pt) of every section of a list and trims what touches them, also
+  where the background is clear. Words that start or end a section on the page need 12 pt above or below them.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
 - Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
   to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is

@@ -126,7 +126,6 @@ struct FriendsView: View {
                             .accessibilityIdentifier("friends.open")
                             .rowAction { if !settled { SettleButton(name: friend.name) { settling = friend } } }
                             .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
-                            .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 if !settled {
                                     Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }
@@ -564,7 +563,8 @@ struct RepaymentView: View {
                         if returning { try ledger.returnToFriend(expenseID: capturedTarget.expense.id, shareID: capturedTarget.share.id, cents: n, date: recordedDate) }
                         else { try ledger.repay(expenseID: capturedTarget.expense.id, shareID: capturedTarget.share.id, cents: n, date: recordedDate) }
                     }
-                    model.showSaved(); dismiss()
+                    let name: String = capturedTarget.share.name
+                    model.showSaved(detail: SavedWords.friend(model.friends.first { $0.id == friendKey(name) }, name: name)); dismiss()
                 } catch { self.error = error.localizedDescription }
             }
         } catch { self.error = error.localizedDescription }

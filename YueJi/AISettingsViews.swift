@@ -131,8 +131,8 @@ struct AIProviderPicker: View {
             .font(.subheadline.weight(.medium))
             .accessibilityIdentifier("ai.processing.location")
         Text(YueJiAI.usesApple(provider)
-             ? tr("仅此功能使用 Apple 本机处理，不会自动转用 Gemini；其他功能的 AI 选择不变。", "Only this feature uses Apple on-device processing. No automatic Gemini fallback; other AI choices stay unchanged.", "Hanya fungsi ini menggunakan Apple setempat. Tiada sandaran Gemini automatik; pilihan AI lain kekal.")
-             : tr("仅此功能的输入会发送至 Google Gemini，需要登录和联网，受额度及费用限制；其他功能的 AI 选择不变。", "Only this feature sends its input to Google Gemini. Sign-in and internet required; quotas and charges apply. Other AI choices stay unchanged.", "Hanya fungsi ini menghantar input ke Google Gemini. Perlu log masuk dan internet; kuota dan caj terpakai. Pilihan AI lain kekal."))
+             ? tr("这项功能在 iPhone 上处理，不会上传，也不会自动改用 Gemini。", "This feature works on your iPhone. Nothing is uploaded, and it never switches to Gemini by itself.", "Ciri ini berfungsi pada iPhone anda. Tiada yang dimuat naik, dan ia tidak bertukar ke Gemini sendiri.")
+             : tr("这项功能的输入会发送到 Google Gemini；需要登录和联网，可能有额度或费用限制。", "This feature sends its input to Google Gemini. It needs sign-in and internet, and limits or charges may apply.", "Ciri ini menghantar inputnya ke Google Gemini. Ia memerlukan log masuk dan internet, serta mungkin ada had atau caj."))
             .font(.caption).foregroundStyle(.secondary)
         if YueJiAI.usesApple(provider) {
             Text(availability).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("ai.availability")
@@ -162,9 +162,9 @@ struct AICategorySettings: View {
         }
     }
     private static var uses: String {
-        tr("使用所选 AI 根据商户和描述建议分类。具体物品描述优先，手动选择不会被覆盖；无法判断时由你选择。", "The selected AI suggests categories from merchant and description. Specific items take priority; manual choices are never overwritten. Choose manually when uncertain.", "AI pilihan mencadangkan kategori berdasarkan peniaga dan penerangan. Item khusus diutamakan; pilihan manual tidak ditimpa. Pilih sendiri jika tidak pasti.")
+        tr("根据商户和描述建议分类。你自己选的分类不会被改。", "Suggests a category from the shop and the description. What you choose yourself never changes.", "Mencadangkan kategori daripada kedai dan penerangan. Pilihan anda sendiri tidak berubah.")
     }
     private static var order: String {
-        tr("自动记账优先使用商户记忆与本机规则，仍为“其他”才使用所选 AI。失败保留原账目。", "Automatic entries use merchant memory and local rules first; only Other asks the selected AI. Failures leave entries intact.", "Rekod automatik menggunakan ingatan peniaga dan peraturan setempat dahulu; hanya Lain-lain menggunakan AI pilihan. Kegagalan tidak mengubah rekod.")
+        tr("自动记账先用你记住的商户，判断不了才问 AI。", "Automatic entries go by the shops you had remembered, and ask the AI only when those don't help.", "Rekod automatik mengikut kedai yang anda ingati, dan hanya bertanya AI apabila itu tidak membantu.")
     }
 }

@@ -423,7 +423,7 @@ private struct AutomaticParkingSettings: View {
             if automation.enabled {
                 Text(automation.message).font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(tr("定位与识别设置", "Detection settings", "Tetapan pengesanan")) {
-                    Text(tr("定位结合运动状态判断，步行离开继续计时。平时不开 GPS，只在开车或回到车旁时短暂开启，较省电；很短的车程、地下停车场或系统暂停可能漏记。只记录时长，不自动扣款。", "Uses location and motion; walking away keeps the timer running. GPS stays off except briefly while driving or walking back to the car, which saves battery. Very short drives, garages or system suspension can cause missed events. Records duration, never debits money.", "Menggunakan lokasi dan gerakan; berjalan pergi tidak menamatkan pemasa. GPS dimatikan kecuali seketika semasa memandu atau kembali ke kereta, jadi jimat bateri. Perjalanan sangat singkat, garaj atau sistem boleh menyebabkan rekod terlepas. Tempoh sahaja, tiada debit."))
+                    Text(tr("靠定位和运动感应发现你停车，GPS 平时关着。很短的路程或地下停车场可能会漏。它只计时，不会扣钱。", "Notices parking from location and motion; the GPS is off most of the time. A very short drive or a garage can be missed. It only keeps time and never takes money.", "Mengesan parkir melalui lokasi dan gerakan; GPS biasanya dimatikan. Perjalanan sangat singkat atau garaj mungkin terlepas. Ia hanya mengira masa dan tidak menolak wang."))
                         .font(.caption).foregroundStyle(.secondary)
                     Button(tr("允许后台定位", "Allow background location", "Benarkan lokasi latar")) { automation.requestBackgroundPermission() }
                     Button(tr("打开系统权限设置", "Open permission settings", "Buka tetapan kebenaran")) {

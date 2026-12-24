@@ -425,7 +425,7 @@ struct ChargeWatchView: View {
             if findings.isEmpty {
                 IslandEmptyState(title: tr("没有需要检查的扣款", "Nothing to check", "Tiada yang perlu disemak"),
                                  message: tr("近 60 天没有重复扣款、银行手续费、偏高的外币汇率或订阅涨价。", "No double charges, bank fees, high foreign rates or subscription rises in the last 60 days.", "Tiada caj berganda, yuran bank, kadar asing tinggi atau kenaikan langganan dalam 60 hari lalu."),
-                                 mood: .happy)
+                                 mood: .excited)
                     .listRowBackground(Color.clear)
             }
             ForEach(ChargeFinding.Kind.allCases, id: \.self) { kind in

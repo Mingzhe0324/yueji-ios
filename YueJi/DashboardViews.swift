@@ -12,7 +12,6 @@ struct DashboardView: View {
     @Environment(\.ambientActive) private var isActive
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    var guideFocus: String? = nil
     /// Shows Ledger on the given month; "View all" on the recent entries calls it.
     var openLedger: (Date) -> Void = { _ in }
     @Namespace private var navigationMotion
@@ -35,7 +34,8 @@ struct DashboardView: View {
     /// Every page the Overview opens by route, Insights & plans included, so Back always returns one step.
     @State private var path = NavigationPath()
     @State private var adding = false
-    @State private var editingExpense: Expense?
+    /// A recent payment being edited, split or repeated.
+    @State private var entryForm: EntryForm?
     @State private var deletingExpense: Expense?
     @State private var budgetText = ""
     @State private var budgeting = false
@@ -43,7 +43,7 @@ struct DashboardView: View {
     @State private var quickForm: QuickForm?
     @State private var focusedSave: UUID?
     private var savedFocusTarget: String? {
-        guard isActive, !adding, editingExpense == nil, path.isEmpty,
+        guard isActive, !adding, entryForm == nil, path.isEmpty,
               loadedSummary == model.overviewQuery(month: month),
               let feedback = model.restoredFeedback, feedback.id != focusedSave,
               feedback.date.timeIntervalSinceNow > -15, let id = feedback.savedExpenseID,
@@ -172,7 +172,7 @@ struct DashboardView: View {
         let _ = uiLocale.identifier
         let _ = today
         loadingFigures(NavigationStack(path: $path) {
-            ScrollViewReader { guideScroll in
+            ScrollViewReader { scroll in
             List {
                 headerSection
                 LedgerProtectionCard()
@@ -198,16 +198,11 @@ struct DashboardView: View {
                 await Task.yield()
                 guard !Task.isCancelled, savedFocusTarget == target else { return }
                 withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
-                    guideScroll.scrollTo(target, anchor: .center)
+                    scroll.scrollTo(target, anchor: .center)
                 }
                 focusedSave = model.restoredFeedback?.id
             }
             .navigationDestination(for: OverviewRoute.self) { route in screen(for: route) }
-            .task(id: guideFocus) {
-                guard model.isPreview, let guideFocus else { return }
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.85)) { guideScroll.scrollTo(guideFocus, anchor: .center) }
-            }
             .onChange(of: budgetStage) { old, new in
                 // Only a change within the month already shown: new spending, not navigation.
                 if old.month == new.month, old.loaded, new.loaded, new.level > old.level { budgetAlertBeat += 1 }
@@ -224,7 +219,6 @@ struct DashboardView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     NewEntryButton { guard !adding else { return }; adding = true }
                     .accessibilityIdentifier("overview.manualEntry")
-                    .guideTarget("dashboard.add")
                 }
             }
             .toolbar(.hidden, for: .bottomBar)
@@ -232,7 +226,7 @@ struct DashboardView: View {
                 ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
             }
             .sheet(isPresented: $showingSettings) { settingsSheet }
-            .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
+            .sheet(item: $entryForm) { form in form.editor }
             .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
                 TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
@@ -367,7 +361,7 @@ struct DashboardView: View {
                 }
                 .id("expense:" + entry.id)
                 .modifier(ExpenseContextActions(entry: entry,
-                    edit: { guard !adding, editingExpense == nil else { return }; editingExpense = entry },
+                    open: { form in guard !adding, entryForm == nil else { return }; entryForm = form },
                     delete: { deletingExpense = entry }))
             }
         } header: {
@@ -383,7 +377,7 @@ struct DashboardView: View {
         QuickActionBar {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
                 path.append(OverviewRoute.receipt)
-            }.guideTarget("dashboard.receipt")
+            }
             QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint,
                               identifier: "overview.recordIncome") { quickForm = .income }
             // Moving money needs two accounts; until then the place goes to setting up automatic recording.
@@ -1051,14 +1045,12 @@ struct OverviewToolsView: View {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
     }
-    @ViewBuilder private func tile(_ route: ToolRoute, badge: String?) -> some View {
-        let button = Button { open(ToolOpening(route: route)) } label: {
+    private func tile(_ route: ToolRoute, badge: String?) -> some View {
+        Button { open(ToolOpening(route: route)) } label: {
             ToolTile(route: route, badge: badge, namespace: tiles, order: Self.order[route] ?? 0)
         }
-            .buttonStyle(TilePressStyle())
-            .accessibilityIdentifier(route.identifier)
-        // The usage guide points at the receipt tool.
-        if route == .receipt { button.guideTarget("dashboard.receipt") } else { button }
+        .buttonStyle(TilePressStyle())
+        .accessibilityIdentifier(route.identifier)
     }
     /// Each tool's place on the page.
     private static let order: [ToolRoute: Int] = {

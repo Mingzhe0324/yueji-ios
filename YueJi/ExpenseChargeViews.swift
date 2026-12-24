@@ -1141,7 +1141,7 @@ struct ExpenseChargeFields: View {
             }
         } header: { Text("SST & Service Charge · \(currency)") } footer: {
             if enabled {
-                Text(tr("两项都按税前小计计算，再加收据上的尾数调整（例如 -0.02）。物品填税前单价，税费和尾数按比例分摊。", "Both charges use the subtotal, then receipt rounding is added (for example -0.02). Enter base item prices; charges and rounding are allocated proportionally.", "Kedua-dua caj menggunakan subtotal, kemudian pembundaran resit ditambah (contohnya -0.02). Isi harga asas item; caj dan pembundaran diagihkan berkadar."))
+                Text(tr("填未含税的单价。SST 和服务费按小计计算，再加上收据的进位（例如 -0.02）。", "Enter prices without tax. SST and service charge are worked out from the subtotal, then the receipt's rounding is added (for example -0.02).", "Isi harga tanpa cukai. SST dan caj servis dikira daripada subjumlah, kemudian pembundaran resit ditambah (contohnya -0.02)."))
             }
         }
     }
