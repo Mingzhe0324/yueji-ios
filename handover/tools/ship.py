@@ -19,4 +19,4 @@ if r.returncode:
     print('Refused. Leaving the batch on claude/design-ready instead, where the full build also runs. Say so in the report.')
     r = git('push', 'origin', commit + ':refs/heads/claude/design-ready', ok=True); print(r.stderr[-600:])
     if r.returncode: sys.exit('Both pushes were refused.')
-git('merge', '--no-ff', '-m', 'Merge the shipped batch [skip ci]', commit); print('merged back; push this branch now')
+git('merge', '--no-ff', '-m', 'Merge the shipped batch [skip ci]', '-m', 'Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>', commit); print('merged back; push this branch now')
