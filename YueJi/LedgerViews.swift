@@ -587,13 +587,26 @@ struct ExpensesView: View {
         LedgerTimelineQuery(revision: model.ledgerRevision, month: month, search: search, filter: filter, provider: providerFilter)
     }
     private var filtering: Bool { filter.active || providerFilter != "all" }
-    private func startEntry(_ choice: NewEntryButton.Choice) {
-        guard sheet == nil else { return }
-        switch choice {
-        case .income: sheet = .income
-        case .transfer: sheet = .transfer
-        case .receipt: path.append(LedgerPage.receipt)
-        }
+    /// What isn't an ordinary expense, and the check for doubles.
+    private var moreMenu: some View {
+        Menu {
+            Button { if sheet == nil { sheet = .income } } label: {
+                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "arrow.down.left")
+            }
+            if model.ledger.bankAccounts.count > 1 {
+                Button { if sheet == nil { sheet = .transfer } } label: {
+                    Label(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right")
+                }
+            }
+            Button { path.append(LedgerPage.receipt) } label: {
+                Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder")
+            }
+            Divider()
+            Button { path.append(LedgerPage.duplicates) } label: {
+                Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
+            }
+        } label: { ToolbarSymbol(name: "ellipsis", ringed: "ellipsis.circle") }
+        .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
     }
     private func clearFilters() {
         withAnimation(reduceMotion ? nil : YueJiMotion.rows) { filter = LedgerFilter(); providerFilter = "all" }
@@ -857,19 +870,17 @@ struct ExpensesView: View {
                                     Label(tr("清除筛选", "Clear filters", "Kosongkan penapis"), systemImage: "xmark.circle")
                                 }
                             }
-                            Divider()
-                            Button { path.append(LedgerPage.duplicates) } label: {
-                                Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
-                            }
                         } label: {
-                            Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                            ToolbarSymbol(name: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease",
+                                          ringed: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                         }
                         .accessibilityLabel(filtering ? tr("筛选已启用", "Filters active", "Penapis aktif") : tr("筛选", "Filter", "Tapis"))
                         .accessibilityIdentifier("ledger.filters.toggle")
                         .guideTarget("ledger.filter")
                     }
+                    ToolbarItem(placement: .topBarTrailing) { moreMenu }
                     ToolbarItem(placement: .topBarTrailing) {
-                        NewEntryButton(add: { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }, choose: { startEntry($0) })
+                        NewEntryButton { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }

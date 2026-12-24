@@ -39,7 +39,7 @@ struct DashboardView: View {
     @State private var deletingExpense: Expense?
     @State private var budgetText = ""
     @State private var budgeting = false
-    /// Income or a transfer, from the quick actions or a long press on +.
+    /// Income or a transfer, from the quick actions.
     @State private var quickForm: QuickForm?
     @State private var focusedSave: UUID?
     private var savedFocusTarget: String? {
@@ -222,7 +222,7 @@ struct DashboardView: View {
                         .accessibilityIdentifier("overview.settings")
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    NewEntryButton(add: { guard !adding else { return }; adding = true }, choose: { startEntry($0) })
+                    NewEntryButton { guard !adding else { return }; adding = true }
                     .accessibilityIdentifier("overview.manualEntry")
                     .guideTarget("dashboard.add")
                 }
@@ -398,13 +398,6 @@ struct DashboardView: View {
             QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
                 path.append(OverviewRoute.savings)
             }
-        }
-    }
-    private func startEntry(_ choice: NewEntryButton.Choice) {
-        switch choice {
-        case .income: quickForm = .income
-        case .transfer: quickForm = .transfer
-        case .receipt: path.append(OverviewRoute.receipt)
         }
     }
     private func editBudget() {

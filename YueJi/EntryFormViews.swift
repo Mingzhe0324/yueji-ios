@@ -5,37 +5,25 @@ import SwiftUI
 
 // MARK: - Starting an entry
 
-/// The + of a page. A tap opens the form nearly every entry needs; a long press offers the others straight away.
+/// The + of a page: opens the entry form. Keep it a plain button. A `Menu` with a primary action ignores the tap on
+/// iOS 26 and only answers a long press.
 struct NewEntryButton: View {
-    enum Choice { case income, transfer, receipt }
     let add: () -> Void
-    let choose: (Choice) -> Void
-    @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
     var body: some View {
         let _ = uiLocale.identifier
-        Menu {
-            Button(tr("支出", "Expense", "Belanja"), systemImage: "cart") { add() }
-            Button(tr("收入", "Income", "Pendapatan"), systemImage: "arrow.down.left") { choose(.income) }
-            if model.ledger.bankAccounts.count > 1 {
-                Button(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right") { choose(.transfer) }
-            }
-            Button(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") { choose(.receipt) }
-        } label: {
-            ToolbarSymbol(name: "plus")
-        } primaryAction: {
-            add()
-        }
-        .menuOrder(.fixed)
-        .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+        Button(action: add) { ToolbarSymbol(name: "plus") }
+            .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
     }
 }
 
 /// A symbol in the bar at the top, as easy to hit as it can be: iOS 26 gives every button there a full circle of its own.
 struct ToolbarSymbol: View {
     let name: String
+    /// The same symbol in a ring, for the systems before iOS 26, whose bar gives a button no shape.
+    var ringed: String? = nil
     var body: some View {
-        if #available(iOS 26.0, *) { Image(systemName: name) } else { Image(systemName: name).frame(minWidth: 44, minHeight: 44) }
+        if #available(iOS 26.0, *) { Image(systemName: name) } else { Image(systemName: ringed ?? name).frame(minWidth: 44, minHeight: 44) }
     }
 }
 

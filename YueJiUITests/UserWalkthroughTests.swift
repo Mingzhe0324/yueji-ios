@@ -76,12 +76,21 @@ final class UserWalkthroughTests: XCTestCase {
             let ledgerBars: String = walkBars()
             filters.tap()
             walkLook("Ledger filters")
-            // The filters are a menu, and its last line opens the check for duplicates.
+            // The filters are a menu, which covers the tab bar until a tap outside closes it.
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap()
+            sleep(1)
+            // That tap can reach an entry on some versions; start clean rather than guess.
+            if walkBars() != ledgerBars { walkRestart() }
+        }
+        let tools = app.buttons["More tools"].firstMatch
+        if walkReveal(tools) {
+            let ledgerBars: String = walkBars()
+            tools.tap()
             let choice = app.buttons["Review possible duplicates"].firstMatch
             if choice.waitForExistence(timeout: 3) {
                 walkOpen("Ledger › Possible duplicates", choice, back: ledgerBars)
             } else {
-                walkNote("Ledger › Possible duplicates", "not in the ledger's filter menu")
+                walkNote("Ledger › Possible duplicates", "not in the ledger's tools menu")
                 walkRestart()
             }
         }

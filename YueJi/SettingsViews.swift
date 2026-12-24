@@ -266,8 +266,8 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "plus", color: IslandPalette.sky, title: tr("长按 +", "Hold the +", "Tekan lama +"),
-                  detail: tr("直接记收入、转账或扫描收据，概览和账本都可以。", "Goes straight to income, a transfer or a receipt, on the Overview and the Ledger.", "Terus ke pendapatan, pindahan atau resit, di Ringkasan dan Lejar.")),
+        [WhatsNew(symbol: "bell.badge.fill", color: IslandPalette.sky, title: tr("银行通知一点就记", "Answer a bank notice in one tap", "Jawab notis bank dengan satu ketikan"),
+                  detail: tr("直接点这笔钱的用途。退款会先列出最可能的那笔消费。", "Tap what the money was for. A refund lists the likeliest purchase first.", "Ketik tujuan wang itu. Bayaran balik menyenaraikan pembelian yang paling mungkin dahulu.")),
          WhatsNew(symbol: "hand.draw.fill", color: IslandPalette.lavender, title: tr("在账本滑动日期", "Slide along the days", "Leret sepanjang hari"),
                   detail: tr("手指滑过账本上方的细柱，就能看到每天花了多少；点一下跳到那天。", "Run a finger over the bars on top of the Ledger to read each day; tap one to go there.", "Leret jari di atas bar di bahagian atas Lejar untuk melihat setiap hari; ketik untuk ke hari itu.")),
          WhatsNew(symbol: "arrow.up.arrow.down", color: IslandPalette.lagoon, title: tr("转账更快", "Faster transfers", "Pindahan lebih pantas"),

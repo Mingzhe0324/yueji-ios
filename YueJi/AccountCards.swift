@@ -771,7 +771,7 @@ struct AccountBalanceChart: View {
                     }
                 }
             }
-            .chartXAxis { DayAxisMarks(days.map(\.date)) }
+            .chartXAxis { DayAxisMarks.marks(days.map(\.date)) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 150)

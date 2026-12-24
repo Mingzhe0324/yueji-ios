@@ -370,7 +370,7 @@ private struct ForecastChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
-            .chartXAxis { DayAxisMarks(forecast.timeline.map(\.date)) }
+            .chartXAxis { DayAxisMarks.marks(forecast.timeline.map(\.date)) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))

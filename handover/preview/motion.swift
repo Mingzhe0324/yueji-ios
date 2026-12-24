@@ -180,10 +180,21 @@ final class MotionWalk: XCTestCase {
         app.swipeDown(); app.swipeDown(); app.swipeDown(); sleep(1)
         app.buttons["ledger.filters.toggle"].firstMatch.tap(); sleep(1); shot("ledger_menu")
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap(); sleep(1)
+        // The + of both pages answers the first tap, and is still there once the form has closed.
+        let form = app.navigationBars["New entry"]
+        for page in ["Ledger", "Overview"] {
+            app.tabBars.buttons[page].tap(); sleep(2)
+            let plus = app.buttons["Add entry"].firstMatch
+            tap(plus, "plus" + page)
+            print("MOTION-PLUS|\(page): form open \(form.exists)")
+            if form.exists { app.buttons["Cancel"].firstMatch.tap(); sleep(2) }
+            print("MOTION-PLUS|\(page): form closed \(!form.exists), + back \(plus.exists && plus.isHittable)")
+        }
+        app.tabBars.buttons["Ledger"].tap(); sleep(2)
+        app.buttons["More tools"].firstMatch.tap(); sleep(1); shot("ledger_more")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(1)
         app.tabBars.buttons["Overview"].tap(); sleep(2)
-        app.buttons["overview.manualEntry"].firstMatch.press(forDuration: 0.9); sleep(1); shot("plus_menu")
-        let choice = app.buttons["Transfer"].firstMatch
-        if choice.waitForExistence(timeout: 3) { tap(choice, "plusTransfer", wait: 3) } else { print("MOTIONMISS|plus transfer") }
+        tap(app.buttons["overview.transfer"].firstMatch, "plusTransfer", wait: 3)
         shot("transfer_new")
         let amount = app.textFields["transfer.amount"].firstMatch
         print("MOTION-TRANSFER|keyboard \(app.keyboards.firstMatch.exists), amount \(amount.exists)")
