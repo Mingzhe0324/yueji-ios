@@ -38,7 +38,7 @@ struct SettingsView: View {
         let _ = uiLocale.identifier
         NavigationStack {
             if guideDestination == "appearance" { appearancePage }
-            else if guideDestination == "categories" { categoriesPage }
+            else if guideDestination == "categories" { CategoriesView() }
             else if guideDestination == "backup" { backupPage }
             else if guideDestination == "about" { aboutPage }
             else {
