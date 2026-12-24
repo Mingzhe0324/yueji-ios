@@ -155,3 +155,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 04:00 Full build of **1.88.0 (133) passed** (run 51495039534): it can be installed. The Android preview job failed as before. 1.89.0 (005daa6): pictures good, unit tests pass.
 - 04:05 1.89.0 (005daa6): walkthrough result in lane a: 56 of 56 expected line `summary`; only forms (3b228cf, lane b) left before shipping.
 - 04:15 Forms pass on the 1.89.0 files (7 of 7); walkthrough 56 of 56, unit tests pass. Shipping 1.89.0 (134).
+- 04:15 **1.89.0 (134) shipped** to ios-money-parking; its full build runs until about 05:15, nobody has read the result yet. No push there before 05:21.
+- Tools added: plan_survey.sh, plan_notices.sh, plan_split.sh, plan_final_a.sh; driver screens for notices, backups, challenges, split, addaccount; bank notices in the picture ledger.
+- Cloud session ends.
