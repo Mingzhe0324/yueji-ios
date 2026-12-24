@@ -1,0 +1,853 @@
+
+#if DEBUG
+// Design preview helper (design-preview branch only): opens a tab or a single screen, scrolls it, runs an action.
+enum PreviewDriver {
+    static var screen: String { UserDefaults.standard.string(forKey: "previewScreen") ?? "" }
+    static var scroll: Double { UserDefaults.standard.double(forKey: "previewScroll") }
+    static var action: String { UserDefaults.standard.string(forKey: "previewAction") ?? "" }
+    @MainActor static func scrollViews(in view: UIView) -> [UIScrollView] {
+        var found: [UIScrollView] = []
+        if let scroll = view as? UIScrollView, scroll.frame.height > 300 { found.append(scroll) }
+        for child in view.subviews { found += scrollViews(in: child) }
+        return found
+    }
+    @MainActor static func scrollNow() {
+        guard scroll > 0 else { return }
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                for view in scrollViews(in: window) {
+                    let bottom: CGFloat = max(0, view.contentSize.height + view.adjustedContentInset.bottom - view.bounds.height)
+                    let y: CGFloat = min(bottom, CGFloat(scroll) - view.adjustedContentInset.top)
+                    view.setContentOffset(CGPoint(x: view.contentOffset.x, y: y), animated: false)
+                }
+            }
+        }
+    }
+}
+enum PreviewSample {
+    static var trip: TravelBook { TravelBook(id: "more-t1", name: "Penang with friends", destination: "George Town", start: Date(), end: Date().addingTimeInterval(4 * 86_400), budget: 120_000, companions: ["Amy", "Chong Wei", "Farah"]) }
+}
+/// A fuller made-up month for the pictures: everyday shops at everyday times.
+enum PreviewExtras {
+    /// Minutes after midnight for a day's sample record; today's stay early so none is in the future.
+    static func minutes(_ back: Int) -> Int { back == 0 ? 25 : 60 * (9 + (back * 5) % 12) + (back * 17) % 60 }
+    static func expenses(_ day: (Int) -> Date) -> [Expense] {
+        let rows: [(String, Int, Int, String)] = [
+            ("FamilyMart", 890, 0, "餐饮"), ("99 Speedmart", 2360, 1, "购物"), ("Tealive", 1190, 1, "餐饮"), ("PLUS Toll", 430, 1, "交通"),
+            ("Village Park Nasi Lemak", 2480, 3, "餐饮"), ("Watsons", 4590, 4, "购物"), ("Shell", 5500, 9, "交通"), ("Kopitiam Lama", 760, 9, "餐饮"),
+            ("Popular Bookstore", 3890, 11, "购物"), ("Klinik Mediviron", 6500, 13, "其他"), ("TGV Cinemas", 2800, 14, "娱乐"),
+            ("Nasi Kandar Pelita", 1450, 15, "餐饮"), ("MR D.I.Y.", 1990, 16, "购物"), ("Oriental Kopi", 3320, 17, "餐饮"), ("Unifi", 12900, 19, "账单"),
+            ("KFC", 2190, 20, "餐饮"), ("Grab", 1420, 21, "交通"), ("Parking Mid Valley", 500, 21, "交通"), ("Jaya Grocer", 7840, 22, "购物")]
+        return rows.enumerated().map { index, row in
+            Expense(id: "more-" + String(index), merchant: row.0, cents: row.1, date: day(row.2), category: row.3)
+        }
+    }
+    /// Two years of everyday payments, three a day.
+    static func twoYears(_ day: (Int) -> Date) -> [Expense] {
+        let shops: [(String, String)] = [("FamilyMart", "餐饮"), ("99 Speedmart", "购物"), ("Grab", "交通"), ("Shell", "交通"), ("Tealive", "餐饮"), ("Mydin", "购物"), ("KFC", "餐饮"), ("Netflix", "娱乐"),
+                                        ("Watsons", "购物"), ("Unifi", "账单"), ("Aeon", "购物"), ("Oriental Kopi", "餐饮"), ("Parking KLCC", "交通"), ("TGV Cinemas", "娱乐"), ("Guardian", "购物"), ("Kopitiam Lama", "餐饮")]
+        var made: [Expense] = []
+        for index in 0..<2_000 {
+            let shop = shops[(index * 7) % shops.count]
+            var entry = Expense(id: "big-" + String(index), merchant: shop.0, cents: 300 + (index * 137) % 9_000, date: day(32 + index / 3), category: shop.1)
+            if index % 25 == 0 {
+                entry.shares = [Share(id: "big-s" + String(index), name: "Amy", cents: entry.cents / 2, repayments: [Repayment(id: "big-r" + String(index), cents: entry.cents / 2, date: day(31))])]
+            }
+            made.append(entry)
+        }
+        return made
+    }
+    /// A weekend under way, a journey ahead and one that is over.
+    static func trips(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        guard PreviewDriver.screen.hasPrefix("trip") || UserDefaults.standard.bool(forKey: "previewTrips") else { return }
+        ledger.trips += [
+            TravelBook(id: "more-t1", name: "Penang with friends", destination: "George Town", start: day(3), end: day(-2), budget: 120_000, companions: ["Amy", "Chong Wei", "Farah"]),
+            TravelBook(id: "more-t2", name: "Japan", destination: "Kyoto", start: day(-41), end: day(-49), budget: 600_000, companions: ["Amy"]),
+            TravelBook(id: "more-t3", name: "Cameron Highlands", destination: "Tanah Rata", start: day(152), end: day(150)),
+            TravelBook(id: "more-t4", name: "Genting weekend", destination: "Genting Highlands", start: day(12), end: day(9), budget: 40_000)]
+        func place(_ name: String, _ latitude: Double, _ longitude: Double) -> ExpensePlace { ExpensePlace(name: name, latitude: latitude, longitude: longitude) }
+        ledger.expenses += [
+            Expense(id: "more-t1a", merchant: "AirAsia", cents: 21_800, date: day(20), category: "交通", tripID: "more-t1"),
+            Expense(id: "more-t1b", merchant: "Heritage Guesthouse", cents: 42_000, date: day(3), category: "其他",
+                    shares: [Share(id: "more-t1b1", name: "Amy", cents: 14_000), Share(id: "more-t1b2", name: "Chong Wei", cents: 14_000)], place: place("Heritage Guesthouse", 5.4164, 100.3327), tripID: "more-t1"),
+            Expense(id: "more-t1c", merchant: "Line Clear Nasi Kandar", cents: 4_650, date: day(2), category: "餐饮", place: place("Line Clear", 5.4205, 100.3308), tripID: "more-t1"),
+            Expense(id: "more-t1d", merchant: "Entopia Butterfly Farm", cents: 15_600, date: day(2), category: "娱乐", place: place("Entopia", 5.4477, 100.2152), tripID: "more-t1"),
+            Expense(id: "more-t1e", merchant: "Grab", cents: 2_380, date: day(1), category: "交通", tripID: "more-t1"),
+            Expense(id: "more-t1f", merchant: "Tek Sen", cents: 13_800, date: day(1), category: "餐饮",
+                    shares: [Share(id: "more-t1f1", name: "Farah", cents: 4_600)], place: place("Tek Sen", 5.4172, 100.3363), tripID: "more-t1"),
+            Expense(id: "more-t1g", merchant: "Ghee Hiang", cents: 6_900, date: day(0), category: "购物", tripID: "more-t1"),
+            Expense(id: "more-t3a", merchant: "Strawberry Park Hotel", cents: 38_000, date: day(151), category: "其他", tripID: "more-t3")]
+    }
+    /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
+    static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        trips(&ledger, day)
+        // Only for pictures: the unit tests check the app's own sample.
+        let big: Bool = UserDefaults.standard.bool(forKey: "previewBig")
+        guard UserDefaults.standard.object(forKey: "previewTab") != nil || !PreviewDriver.screen.isEmpty || big else { return }
+        if big { ledger.expenses += twoYears(day) }
+        ledger.bankAccounts += [
+            BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
+            BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
+            BankAccount(id: "more-wise", name: "Wise", openingCents: 90_000, openingDate: day(60), institution: "Wise"),
+            BankAccount(id: "more-koop", name: "Koperasi Guru", openingCents: 210_000, openingDate: day(60))]
+        ledger.bankTransfers += [
+            BankTransfer(id: "more-cash1", fromAccountID: "tour-maybank", toAccountID: "more-cash", cents: 20_000, date: day(27)),
+            BankTransfer(id: "more-cash2", fromAccountID: "tour-maybank", toAccountID: "more-cash", cents: 15_000, date: day(7)),
+            BankTransfer(id: "more-save", fromAccountID: "tour-maybank", toAccountID: "more-cimb", cents: 60_000, date: day(18))]
+        ledger.incomes += [
+            IncomeEntry(bankAccountID: "tour-maybank", id: "more-pay", source: "Acme Sdn Bhd", cents: 480_000, date: day(51)),
+            IncomeEntry(bankAccountID: "more-cimb", id: "more-interest", source: "CIMB Bank", cents: 2_140, date: day(22), kind: .interest)]
+        // Friends in every state: one who owes, one both ways, one the person owes.
+        ledger.expenses += [
+            Expense(id: "more-f1", merchant: "Airbnb Penang", cents: 48_000, date: day(24), category: "娱乐",
+                    shares: [Share(id: "more-f1a", name: "Chong Wei", cents: 16_000), Share(id: "more-f1b", name: "Amy", cents: 16_000, repayments: [Repayment(id: "more-f1r", cents: 16_000, date: day(20))])]),
+            Expense(id: "more-f2", merchant: "Jaya Grocer", cents: 9_000, date: day(4), category: "购物", shares: [Share(id: "more-f2a", name: "Chong Wei", cents: 4_500)]),
+            Expense(id: "more-f3", merchant: "Haidilao", cents: 15_600, date: day(9), category: "餐饮", shares: [Share(id: "more-f3a", name: "Chong Wei", cents: 7_800)], paidByFriend: "Chong Wei"),
+            Expense(id: "more-f4", merchant: "Grab", cents: 3_600, date: day(2), category: "交通", shares: [Share(id: "more-f4a", name: "Farah", cents: 1_800)], paidByFriend: "Farah")]
+        ledger.expenses.append(Expense(id: "more-f5", merchant: "Concert tickets", cents: 40_000, date: day(12), category: "娱乐",
+            shares: [Share(id: "more-f5a", name: "Diana", cents: 20_000, repayments: [Repayment(id: "more-f5r", cents: 20_000, date: day(10))], refundCents: 20_000)],
+            refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
+        ledger.tngNotices += [
+            TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
+            TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
+            TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
+        if PreviewDriver.screen == "duplicatesfull" {
+            ledger.expenses.append(Expense(id: "more-d1", merchant: "99 Speedmart", cents: 2_360, date: day(1), category: "购物"))
+            ledger.expenses.append(Expense(id: "more-d2", merchant: "Grab", cents: 1_420, date: day(21), category: "交通"))
+        }
+        // Only for their own pages: they would change the count on the Overview.
+        if PreviewDriver.screen.hasPrefix("notice") {
+            ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "more-n4", body: "RM 89.90 received from Shopee.", title: "Money in", date: day(10), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_990, party: "Shopee"))
+            var twice = TNGNotice(bankAccountID: "tour-maybank", id: "more-n5", body: "Payment of RM 23.60 to 99 Speedmart", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 2_360, party: "99 Speedmart")
+            twice.possibleDuplicate = true
+            ledger.tngNotices.append(twice)
+        }
+        let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
+        for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
+    }
+}
+struct PreviewDriverRoot<Content: View>: View {
+    @StateObject private var model = LedgerModel.starting()
+    @ViewBuilder let content: () -> Content
+    var body: some View {
+        Group {
+            if SpeedLog.on { content().modifier(SpeedRun()) }
+            else if PreviewDriver.screen.isEmpty { content() }
+            else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
+        }
+        .task {
+            // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
+            if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
+                let start = Date().addingTimeInterval(-20 * 86_400)
+                _ = try? await model.mutate { ledger in
+                    ledger = Ledger() // Nothing left over from the test before.
+                    ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
+                    ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
+                        shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                    if UserDefaults.standard.bool(forKey: "previewPlans") {
+                        ledger.savingsGoals = [SavingsGoal(name: "Japan trip", target: 60_000, entries: [SavingsEntry(cents: 18_000)]), SavingsGoal(name: "Laptop", target: 300_000)]
+                        ledger.recurring = [RecurringExpense(id: "seed-r", name: "Unifi", minor: 12_900, start: Date().addingTimeInterval(-3 * 86_400))]
+                        ledger.expenses.append(Expense(id: "seed-u", merchant: "Unifi Fibre", cents: 13_900, date: Date().addingTimeInterval(-2 * 86_400), category: "账单"))
+                    }
+                    if UserDefaults.standard.bool(forKey: "previewNotice") {
+                        ledger.expenses.append(Expense(id: "seed-f", merchant: "Seed Lunch", cents: 3_600, date: start.addingTimeInterval(3 * 86_400), category: "餐饮",
+                            shares: [Share(id: "seed-t", name: "Amy", cents: 1_800)]))
+                        var paid = TNGNotice(bankAccountID: "seed-a", id: "seed-n", body: "You received RM18.00 from Amy", title: "Money received", date: Date().addingTimeInterval(-7_200), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 1_800, party: "Amy")
+                        paid.sourceBank = "Maybank"
+                        ledger.tngNotices.append(paid)
+                    }
+                }
+            }
+            for _ in 0..<3 {
+                try? await Task.sleep(for: .milliseconds(900))
+                PreviewDriver.scrollNow()
+            }
+        }
+    }
+}
+/// How long the screen stands still: a stopwatch inside the app, away from a UI test, which slows everything down.
+@MainActor final class SpeedLog: NSObject {
+    static let shared = SpeedLog()
+    static var on: Bool { UserDefaults.standard.bool(forKey: "previewSpeed") }
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var longest: CFTimeInterval = 0
+    private var lost: CFTimeInterval = 0
+    private var lines: [String] = []
+    @objc private func tick() {
+        let now: CFTimeInterval = CACurrentMediaTime()
+        let gap: CFTimeInterval = now - last
+        longest = max(longest, gap)
+        if gap > 0.034 { lost += gap - 0.0167 }
+        last = now
+    }
+    func measure(_ name: String, wait: Double = 1.4, _ act: () -> Void) async {
+        if link == nil {
+            let made = CADisplayLink(target: self, selector: #selector(tick))
+            made.add(to: .main, forMode: .common)
+            link = made
+        }
+        last = CACurrentMediaTime(); longest = 0; lost = 0
+        act()
+        try? await Task.sleep(for: .seconds(wait))
+        add(name + "|" + String(Int(longest * 1000)) + "|" + String(Int(lost * 1000)))
+    }
+    func add(_ line: String) {
+        lines.append(line)
+        let folder: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("speed.txt"), atomically: true, encoding: .utf8)
+    }
+}
+struct SpeedPage: Identifiable, View {
+    let id: String
+    var body: some View {
+        switch id {
+        case "entry": ExpenseEditor(original: nil)
+        case "transferform": NavigationStack { BankTransferForm(entryType: .constant("ownTransfer")) }
+        case "billform": RecurringEditor(original: nil)
+        case "accountform": BankAccountEditor()
+        default: PreviewScreens(name: id)
+        }
+    }
+}
+struct SpeedRun: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @State private var page: SpeedPage?
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $page) { (shown: SpeedPage) in shown.environmentObject(model) }
+            .task { if SpeedLog.on { await run() } }
+    }
+    private func ledgerList() -> UIScrollView? {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                if let found = PreviewDriver.scrollViews(in: window).first(where: { $0.window != nil && $0.contentSize.height > 3_000 }) { return found }
+            }
+        }
+        return nil
+    }
+    private func run() async {
+        try? await Task.sleep(for: .seconds(8))
+        let log = SpeedLog.shared
+        log.add("entries " + String(model.ledger.expenses.count))
+        await log.measure("nothing at all", wait: 2) {}
+        let names: [Int: String] = [0: "Overview", 1: "Ledger", 6: "Tools", 5: "Accounts", 3: "Friends"]
+        for round in 1...3 {
+            for tab in [1, 6, 5, 3, 0] {
+                await log.measure("tab " + (names[tab] ?? "") + " " + String(round)) { NotificationCenter.default.post(name: Notification.Name("speedTab"), object: tab) }
+                if tab == 1, let list = ledgerList() {
+                    for step in 1...3 {
+                        await log.measure("scroll Ledger " + String(step), wait: 1) { list.setContentOffset(CGPoint(x: 0, y: CGFloat(step) * 1_400), animated: true) }
+                    }
+                    list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+                }
+            }
+        }
+        let pages: [String] = ["entry", "settle", "friend", "detail", "transferform", "billform", "accountform", "scan", "scanned", "category", "review", "year", "health", "settings", "bills", "tax",
+                               "networth", "car", "savings", "inbox", "incomingrepay", "challenges", "fuel", "shopping", "travel", "duplicates", "guide"]
+        for name in pages {
+            for round in 1...2 {
+                await log.measure("open " + name + " " + String(round)) { page = SpeedPage(id: name) }
+                await log.measure("close " + name + " " + String(round), wait: 1) { page = nil }
+            }
+        }
+        let big: Ledger = model.ledger
+        let saves: [String] = await Task.detached { SpeedRun.saves(big) }.value
+        for line in saves { log.add(line) }
+        log.add("done")
+    }
+    /// What a save costs with this ledger, and which part of it takes the time.
+    nonisolated private static func saves(_ big: Ledger) -> [String] {
+        var lines: [String] = []
+        func time(_ name: String, _ work: () throws -> Void) {
+            let start: CFTimeInterval = CACurrentMediaTime()
+            var failed: String = ""
+            do { try work() } catch { failed = " " + error.localizedDescription }
+            lines.append("save " + name + "|" + String(Int((CACurrentMediaTime() - start) * 1000)) + "|0" + failed)
+        }
+        let store: LocalStore = LocalStore.shared
+        time("whole ledger, first") { try store.change { $0 = big } }
+        for index in 1...4 {
+            time("one entry " + String(index)) { try store.change { $0.expenses.append(Expense(id: "speed-" + String(index), merchant: "Speed", cents: 100, date: Date())) } }
+            time("read it back " + String(index)) { _ = try store.readSnapshot() }
+        }
+        var data = Data()
+        time("part: encode") { data = try LocalStore.encode(big) }
+        time("part: check") { _ = try big.validated() }
+        time("part: decode and check") { _ = try LocalStore.decode(data) }
+        time("part: snapshot copy") { _ = try LocalStore.exportData(big) }
+        let file: URL = FileManager.default.temporaryDirectory.appendingPathComponent("speed.json")
+        time("part: write the file") { try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        time("part: file coordination") {
+            var error: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forMerging, error: &error) { _ in }
+        }
+        time("part: page index") { _ = LedgerNavigationIndex(ledger: big) }
+        lines.append("bytes " + String(data.count))
+        return lines
+    }
+}
+/// The month's moon at every age.
+struct PreviewMoons: View {
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 34) {
+            ForEach([0, 0.032, 0.1, 0.2, 0.32, 0.42, 0.5, 0.6, 0.7, 0.8, 0.9, 1], id: \.self) { (lit: Double) in
+                VStack(spacing: 22) { MonthMoon(lit: lit); Text(String(lit)).font(.caption) }
+            }
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    }
+}
+/// Which of two buttons in one list row gets the tap: a link or button for the row and a small one in or on it.
+struct TapLab: View {
+    @State private var said = ""
+    @State private var opened: String?
+    @Namespace private var zoom
+    private func pill(_ name: String) -> some View {
+        Button { said += name + "! " } label: {
+            Text("Do").padding(.horizontal, 12).padding(.vertical, 5).background(Color.blue.opacity(0.15), in: Capsule()).contentShape(Rectangle())
+        }.accessibilityIdentifier("lab." + name)
+    }
+    private func words(_ name: String) -> some View { Text("Row " + name).frame(maxWidth: .infinity, alignment: .leading) }
+    @ViewBuilder private func everything<Row: View>(_ name: String, _ row: Row) -> some View {
+        row.yuejiZoomSource(id: name, namespace: zoom)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) { Button("Swipe") {} }
+            .contextMenu { Button("Menu") {} }
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                Text(said.isEmpty ? "nothing" : said).accessibilityIdentifier("lab.said")
+                NavigationLink { Text("a").navigationTitle("Opened") } label: { HStack { words("a"); pill("a").buttonStyle(TilePressStyle()) } }
+                NavigationLink { Text("b").navigationTitle("Opened") } label: { HStack { words("b"); pill("b").buttonStyle(TilePressStyle()) } }.contextMenu { Button("Menu") {} }
+                NavigationLink { Text("c").navigationTitle("Opened") } label: { HStack { words("c"); pill("c").buttonStyle(TilePressStyle()) } }.yuejiZoomSource(id: "c", namespace: zoom)
+                everything("d", NavigationLink { Text("d").navigationTitle("Opened") } label: { HStack { words("d"); pill("d").buttonStyle(.borderless) } })
+                everything("e", NavigationLink { Text("e").navigationTitle("Opened") } label: { HStack { words("e"); pill("e").hidden().rowActionSpot() } }
+                    .rowAction { pill("e").buttonStyle(TilePressStyle()) })
+                everything("f", Button { opened = "f" } label: { HStack { words("f"); pill("f").hidden().rowActionSpot() }.contentShape(Rectangle()) }
+                    .rowAction { pill("f").buttonStyle(TilePressStyle()) })
+                everything("g", Button { opened = "g" } label: { HStack { words("g"); pill("g").hidden().rowActionSpot() }.contentShape(Rectangle()) }
+                    .buttonStyle(ElegantPressStyle()).rowAction { pill("g").buttonStyle(TilePressStyle()) })
+                everything("h", NavigationLink { Text("h").navigationTitle("Opened") } label: { HStack { words("h"); pill("h").buttonStyle(TilePressStyle()) } })
+            }
+            .navigationTitle("Lab").navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $opened) { name in Text(name).navigationTitle("Opened") }
+        }
+    }
+}
+/// Every picture of the guide, six to a screen.
+struct GuideWall: View {
+    let page: Int
+    private static var scenes: [GuideScene] {
+        let plain: [GuideScene] = [.overviewAdd, .overviewScan, .overviewGear, .overviewWaiting, .entryForm, .entrySaved,
+            .ledgerSearch, .ledgerDays, .ledgerCategory, .receiptChoose, .receiptCheck, .receiptItems,
+            .receiptShares, .payment, .splitPage, .friendsOwed, .friendsSettle, .settleForm,
+            .friendsSettled, .friendsOpen, .friendPage, .reminder, .tools, .toolsBills,
+            .billsAdd, .billForm, .homeWidget, .controlCentre, .answer, .settingsAppearance,
+            .settingsBackup, .appearance, .backupFolder]
+        let pay: [GuideScene] = (0..<5).map { GuideScene.shortcut(.applePay, $0) }
+        let tng: [GuideScene] = (0..<5).map { GuideScene.shortcut(.tng, $0) }
+        return plain + pay + tng
+    }
+    var body: some View {
+        let six: [GuideScene] = Array(Self.scenes.dropFirst(page * 6).prefix(6))
+        VStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(0..<2, id: \.self) { column in
+                        let index: Int = row * 2 + column
+                        if index < six.count { GuidePicture(scene: six[index], active: true) } else { Color.clear }
+                    }
+                }
+            }
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    }
+}
+struct PreviewScreens: View {
+    let name: String
+    @EnvironmentObject private var model: LedgerModel
+    var body: some View {
+        switch name {
+        case "editor": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
+        case "category": NavigationStack { CategoryPaymentsView(category: "餐饮", month: Date()) }
+        case "year": NavigationStack { YearReviewView(month: Date()) }
+        case "savings": NavigationStack { SavingsGoalsView() }
+        case "kinds": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil).sheet(isPresented: .constant(true)) { EntryKindSheet(selection: .constant("expense")) } }
+        case "health": NavigationStack { MoneyHealthView() }
+        case "detail": NavigationStack { ExpenseDetailView(id: "tour-e8", embeddedInNavigation: true) }
+        case "settings": SettingsView(onClose: {})
+        case "opening": OpeningAnimationView(sound: false, ready: true) {}
+        case "moons": PreviewMoons()
+        case "review": NavigationStack { MonthlyReviewView(month: Date()) }
+        case "fuel": NavigationStack { FuelSubsidyView() }
+        case "upcoming": NavigationStack { UpcomingView(initialMonth: Date()) }
+        case "compare": NavigationStack { SpendingComparisonView(month: Date()) }
+        case "debts": NavigationStack { DebtPlannerView() }
+        case "warranties": NavigationStack { WarrantiesView() }
+        case "claims": NavigationStack { ReimbursementsView() }
+        case "bills": RecurringView()
+        case "forecast": NavigationStack { CashForecastView() }
+        case "tax": NavigationStack { TaxReliefView() }
+        case "friend": NavigationStack { FriendDetailView(key: "amy") }
+        case "chong": NavigationStack { FriendDetailView(key: "chong wei") }
+        case "ben": NavigationStack { FriendDetailView(key: "ben") }
+        case "settle": NavigationStack { SettlementSelectionView(friend: "chong wei") }
+        case "settleamy": NavigationStack { SettlementSelectionView(friend: "amy") }
+        case "settlereview":
+            if let plan = try? model.ledger.settlementPlan(friend: "chong wei", selected: Set(model.ledger.friendDebtItems.filter { friendKey($0.friend) == "chong wei" && $0.balance != 0 }.map(\.id)), payment: 10_000, date: Date()) {
+                NavigationStack { SettlementReviewView(plan: plan, suggestedAccountID: "tour-maybank") }
+            }
+        case "friendspending": NavigationStack { FriendSpendingView(friend: "chong wei") }
+        case "refund": NavigationStack { RefundFriendPaymentView(expenseID: "more-f5", shareID: "more-f5a") }
+        case "splits": NavigationStack { SplitHistoryView() }
+        case "repay":
+            if let entry = model.expense(id: "tour-e8"), let share = entry.shares.first { RepaymentView(target: RepayTarget(expense: entry, share: share)) }
+        case "detail2": NavigationStack { ExpenseDetailView(id: "tour-e6", embeddedInNavigation: true) }
+        case "loan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("loan")) } }
+        case "scan": NavigationStack { ReceiptScanView() }
+        case "networth": NavigationStack { NetWorthView() }
+        case "car": NavigationStack { CarCostsView() }
+        case "ai": NavigationStack { AIFeaturesSettingsView() }
+        case "notify": NavigationStack { NotificationSettingsView() }
+        case "categories": NavigationStack { CategoriesView() }
+        case "income": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeEditor() }
+        case "account": NavigationStack { BankAccountDetail(accountID: UserDefaults.standard.string(forKey: "previewAccount") ?? "tour-maybank") }
+        case "backup": BackupWelcomeView {}
+        case "protect": NavigationStack { LedgerProtectionView() }
+        case "recovery": LedgerRecoveryView(failure: "The data couldn’t be read because it isn’t in the correct format.")
+        case "challenges": NavigationStack { ChallengesView() }
+        case "inbox": NavigationStack { TNGInboxView() }
+        case "incoming": NavigationStack { TNGIncomingView(id: "more-n2") }
+        case "incomingrepay": NavigationStack { TNGIncomingView(id: "tour-n1", initialPurpose: "repayment") }
+        case "notice": NavigationStack { FinancialNoticeReviewView(id: "more-n1") }
+        case "noticeincome": NavigationStack { FinancialNoticeReviewView(id: "more-n2", initialPurpose: "income") }
+        case "noticerefund": NavigationStack { FinancialNoticeReviewView(id: "more-n4", initialPurpose: "refund") }
+        case "noticetwice": NavigationStack { FinancialNoticeReviewView(id: "more-n5") }
+        case "noticeloan": NavigationStack { FinancialNoticeReviewView(id: "more-n1", initialPurpose: "loan") }
+        case "rates": NavigationStack { RatesView() }
+        case "backupdetails": BackupDetailsView()
+        case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
+        case "allocate": NavigationStack { ReceiptAllocationView(noticeID: "more-n2") }
+        case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }
+        case "addaccount": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankAccountEditor() }
+        case "editaccount": BankAccountEditor(original: model.ledger.bankAccounts.first)
+        case "split": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, initialDraft: Expense(merchant: "Haidilao", cents: 15_600, date: Date(), category: "餐饮", shares: [Share(name: "Amy", cents: 5_200), Share(name: "Ben", cents: 4_000)]), startWithSplit: true) }
+        case "splitnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, startWithSplit: true) }
+        case "shopping": NavigationStack { ShoppingListView() }
+        case "transfer": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankTransferEditor() }
+        case "transferedit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankTransferEditor(original: model.ledger.bankTransfers.first) }
+        case "transferentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { BankTransferForm(entryType: .constant("ownTransfer")) } }
+        case "travel", "trips": NavigationStack { TravelBooksView() }
+        case "trip": NavigationStack { TravelBookDetail(id: "more-t1") }
+        case "tripahead": NavigationStack { TravelBookDetail(id: "more-t2") }
+        case "tripempty": NavigationStack { TravelBookDetail(id: "more-t4") }
+        case "tripentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
+        case "tripnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { TravelBookEditor(original: nil) }
+        case "tripedit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { TravelBookEditor(original: PreviewSample.trip) }
+        case "trippick": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { TravelEntrySelection(tripID: "more-t1") }
+        case "goalnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { SavingsGoalEditor() }
+        case "widgets": WidgetGallery()
+        case "taps": TapLab()
+        case "guide": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { UsageGuideView().yuejiSheetSurface() }
+        case "guidetopic": NavigationStack { GuideTopicPage(topic: GuideTopic.named(UserDefaults.standard.string(forKey: "previewTopic") ?? "expense") ?? GuideTopic.shortcut(.applePay), step: UserDefaults.standard.integer(forKey: "previewStep")) }
+        case "guidewall": GuideWall(page: UserDefaults.standard.integer(forKey: "previewStep"))
+        case "paysplit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: model.ledger.expenses.first { $0.id == "more-7" }, startWithSplit: true) }
+        case "scanned": NavigationStack { ReceiptScanView(guideSection: 3) }
+        case "settleentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualSettlementEntryView(entryType: .constant("settlement"), initialDate: Date()) } }
+        case "received": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("repayment"), initialDate: Date()) } }
+        case "receivedincome": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("income"), initialDate: Date()) } }
+        case "receivedallowance": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("allowance"), initialDate: Date()) } }
+        case "returnmoney": NavigationStack { RefundFriendPaymentView() }
+        case "billnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { RecurringEditor(original: nil) }
+        case "noticefriend": NavigationStack { NoticeSettlementFriendView(noticeID: "more-n2") }
+        case "flab": EffLab()
+        case "entrynew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
+        case "about": SettingsView(guideDestination: "about")
+        case "backups": SettingsView(guideDestination: "backup")
+        case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }
+        case "screenshots": NavigationStack { TransactionScreenshotBatchView() }
+        case "automation": NavigationStack { AutomationSetupView() }
+        default: Text(name)
+        }
+    }
+}
+#endif
+
+/// Why a line that starts with an f loses part of it: the same words in a page row, in a card's row and outside a list.
+private struct EffLab: View {
+    private let words: String = "Pick one and follow the pictures. Each takes a few taps. For friends, food and fuel, find a few of the first four."
+    private let widths: [CGFloat] = [210, 250, 290, 330, 366]
+    var body: some View {
+        List {
+            ForEach(widths, id: \.self) { width in
+                Section {
+                    Text(words).font(.subheadline).fixedSize(horizontal: false, vertical: true).frame(width: width, alignment: .leading).pageRow(top: 2, bottom: 2)
+                }
+            }
+            Section {
+                Text(words).font(.subheadline).frame(width: 290, alignment: .leading)
+                Text(words).font(.subheadline).frame(width: 250, alignment: .leading)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(words).font(.subheadline).frame(width: 290, alignment: .leading)
+                    Text(words).font(.subheadline).frame(width: 250, alignment: .leading)
+                }
+                .padding(.leading, 6).pageRow(top: 2, bottom: 2)
+            }
+        }
+        .listSectionSpacing(4)
+    }
+}
+
+/// The Home Screen and Lock Screen sizes on an iPhone 17 (364 pt wide) and an iPhone SE (321 pt wide).
+private struct WidgetGallery: View {
+    private func made(_ spent: Int, today: Int, budget: Int = 150_000, hidden: Bool = false) -> BudgetSnapshot {
+        BudgetSnapshot(month: BudgetSnapshot.monthKey(Date()), day: Calendar.app.startOfDay(for: Date()), budget: budget, spent: spent, todaySpent: today,
+                       language: AppLanguage.code, hidden: hidden, updatedAt: Date())
+    }
+    private func shown(_ snapshot: BudgetSnapshot?, _ size: WidgetFamily, _ width: CGFloat, _ height: CGFloat, linked: Bool = true) -> some View {
+        BudgetWidgetView(entry: BudgetEntry(date: Date(), snapshot: snapshot, linked: linked), size: size)
+            .padding(16).frame(width: width, height: height)
+            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
+    private func lock(_ snapshot: BudgetSnapshot?, _ size: WidgetFamily, _ width: CGFloat) -> some View {
+        BudgetWidgetView(entry: BudgetEntry(date: Date(), snapshot: snapshot), size: size).frame(width: width, height: 76)
+    }
+    var body: some View {
+        ScrollView {
+            VStack(spacing: 14) {
+                shown(made(121_450, today: 2_140), .systemMedium, 364, 170)
+                HStack(spacing: 24) {
+                    shown(made(121_450, today: 2_140), .systemSmall, 170, 170)
+                    shown(made(162_000, today: 9_800), .systemSmall, 170, 170)
+                }
+                shown(made(162_000, today: 1_239_800), .systemMedium, 321, 148)
+                HStack(spacing: 24) {
+                    shown(made(12_145, today: 2_140, budget: 0), .systemSmall, 148, 148)
+                    shown(nil, .systemSmall, 148, 148, linked: false)
+                }
+                shown(made(121_450, today: 2_140, hidden: true), .systemMedium, 364, 170)
+                HStack(spacing: 20) {
+                    lock(made(121_450, today: 2_140), .accessoryCircular, 76)
+                    lock(made(121_450, today: 2_140), .accessoryRectangular, 172)
+                }
+            }
+            .frame(maxWidth: .infinity).padding(.vertical, 12)
+        }
+        .background(LinearGradient(colors: [Color.indigo.opacity(0.35), Color.teal.opacity(0.35)], startPoint: .top, endPoint: .bottom).ignoresSafeArea())
+    }
+}
+
+import AppIntents
+import SwiftUI
+import WidgetKit
+
+/// Opens a new expense in the app; handled by the app's root view.
+let quickAddURL = URL(string: "yueji://add")!
+private let budgetBlue = Color.blue
+
+/// The app's own three languages; any other falls back to English. Before the app has written anything the phone's
+/// language decides.
+private func label(_ zh: String, _ en: String, _ ms: String, _ language: String) -> String {
+    language == "zh" ? zh : language == "ms" ? ms : en
+}
+private var deviceLanguage: String {
+    let code = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
+    return ["zh", "ms"].contains(code) ? code : "en"
+}
+private func ringgit(_ cents: Int) -> String {
+    let formatter = NumberFormatter()
+    formatter.numberStyle = .decimal
+    formatter.minimumFractionDigits = 2
+    formatter.maximumFractionDigits = 2
+    let units: Double = Double(abs(cents)) / 100
+    let value: String = formatter.string(from: NSNumber(value: units)) ?? String(abs(cents) / 100)
+    let sign: String = cents < 0 ? "−" : ""
+    return "\(sign)RM \(value)"
+}
+
+/// What the medium widget's tiles open: the same four things as a long press on the app's icon (`IconShortcut`).
+private struct QuickLink: Identifiable {
+    /// The link's host: yueji://add
+    let id: String
+    let symbol: String
+    let tint: Color
+    let title: String
+    var url: URL { URL(string: "yueji://" + id) ?? quickAddURL }
+    static func all(_ language: String) -> [QuickLink] {
+        [QuickLink(id: "add", symbol: "plus", tint: budgetBlue, title: label("记一笔", "Add", "Tambah", language)),
+         QuickLink(id: "scan", symbol: "doc.viewfinder", tint: .teal, title: label("扫收据", "Scan", "Imbas", language)),
+         QuickLink(id: "income", symbol: "arrow.down.left", tint: .green, title: label("记收入", "Income", "Pendapatan", language)),
+         QuickLink(id: "transfer", symbol: "arrow.left.arrow.right", tint: .indigo, title: label("转账", "Transfer", "Pindah", language))]
+    }
+}
+
+extension BudgetSnapshot {
+    static var sample: BudgetSnapshot {
+        BudgetSnapshot(month: monthKey(Date()), day: Calendar.app.startOfDay(for: Date()), budget: 150_000, spent: 62_000,
+                       todaySpent: 1_850, language: deviceLanguage, hidden: false, updatedAt: Date())
+    }
+}
+
+struct BudgetEntry: TimelineEntry {
+    let date: Date
+    let snapshot: BudgetSnapshot?
+    /// Whether a shared App Group folder opens at all; without one the app can never pass its totals.
+    var linked = true
+}
+
+struct BudgetProvider: TimelineProvider {
+    func placeholder(in context: Context) -> BudgetEntry { BudgetEntry(date: Date(), snapshot: .sample) }
+    func getSnapshot(in context: Context, completion: @escaping (BudgetEntry) -> Void) {
+        let saved = SharedStore.read()
+        let linked: Bool = SharedStore.folder != nil
+        completion(BudgetEntry(date: Date(), snapshot: context.isPreview ? (saved ?? .sample) : saved, linked: linked || context.isPreview))
+    }
+    func getTimeline(in context: Context, completion: @escaping (Timeline<BudgetEntry>) -> Void) {
+        let now = Date()
+        let snapshot = SharedStore.read()
+        let linked: Bool = SharedStore.folder != nil
+        let calendar = Calendar.app
+        var entries = [BudgetEntry(date: now, snapshot: snapshot, linked: linked)]
+        // Today's share changes at midnight even when nothing new is recorded; the app reloads on every change.
+        var day = calendar.startOfDay(for: now)
+        for _ in 0..<3 {
+            guard let next = calendar.date(byAdding: .day, value: 1, to: day) else { break }
+            entries.append(BudgetEntry(date: next, snapshot: snapshot, linked: linked))
+            day = next
+        }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+}
+
+struct BudgetWidgetView: View {
+    @Environment(\.widgetFamily) private var placed
+    let entry: BudgetEntry
+    /// Set only to look at a size outside the Home Screen.
+    var size: WidgetFamily?
+    init(entry: BudgetEntry, size: WidgetFamily? = nil) { self.entry = entry; self.size = size }
+    private var family: WidgetFamily { size ?? placed }
+    private var snapshot: BudgetSnapshot? { entry.snapshot }
+    private var language: String { snapshot?.language ?? deviceLanguage }
+    private var current: Bool { snapshot?.isCurrent(at: entry.date) ?? false }
+    private var today: Int? { snapshot?.todayLeft(at: entry.date) }
+    private var month: Int? { snapshot?.monthLeft(at: entry.date) }
+    private var spentToday: Int { snapshot?.spentToday(at: entry.date) ?? 0 }
+    private func amount(_ cents: Int) -> String { snapshot?.hidden == true ? "RM ••••" : ringgit(cents) }
+
+    var body: some View {
+        switch family {
+        case .accessoryInline: inline
+        case .accessoryCircular: circular
+        case .accessoryRectangular: rectangular
+        case .systemMedium: medium
+        default: small
+        }
+    }
+
+    private var headline: String {
+        today == nil ? label("今天已花", "Spent today", "Belanja hari ini", language) : label("今天还可花", "Left today", "Baki hari ini", language)
+    }
+    private var headlineAmount: Int { today ?? spentToday }
+    private var stale: String {
+        guard entry.linked else {
+            return label("请用 AltStore 重新安装月记以连接小组件", "Reinstall YueJi with AltStore to link the widget", "Pasang semula YueJi dengan AltStore untuk menyambung widget", language)
+        }
+        return label("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini", language)
+    }
+    /// What the month still has, and for how many days.
+    private var monthParts: [String] {
+        guard let month else { return [] }
+        let days: Int = BudgetSnapshot.daysLeft(at: entry.date)
+        let prefix: String = label("本月剩 ", "Month left ", "Baki bulan ", language)
+        let remaining: String = label("\(days) 天", days == 1 ? "1 day" : "\(days) days", "\(days) hari", language)
+        return [prefix + amount(month), remaining]
+    }
+    private var monthLine: String? { monthParts.isEmpty ? nil : monthParts.joined(separator: " · ") }
+    /// One line, or two without a dot left hanging at the end of the first.
+    @ViewBuilder private var monthText: some View {
+        if let monthLine {
+            ViewThatFits(in: .horizontal) {
+                Text(monthLine).lineLimit(1)
+                Text(monthParts.joined(separator: "\n")).lineLimit(2)
+            }
+            .font(.caption2).foregroundStyle(.secondary).minimumScaleFactor(0.8).privacySensitive()
+            .accessibilityElement(children: .ignore).accessibilityLabel(monthLine)
+        }
+    }
+
+    /// The amount as the app writes it: a small RM, large ringgit, small sen.
+    private func figure(_ cents: Int, size: CGFloat) -> Text {
+        let below: Bool = cents < 0 && today != nil
+        let words: String = ringgit(cents)
+        guard snapshot?.hidden != true, let unitEnd = words.range(of: "RM ")?.upperBound else {
+            return Text(amount(cents)).font(.system(size: size * 0.8, weight: .bold))
+        }
+        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? .red : .secondary)
+        let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .bold))
+        let sen: Text = Text(String(words.suffix(3))).font(.system(size: size * 0.56, weight: .semibold))
+        return unit + whole + sen
+    }
+    private func headlineFigure(size: CGFloat) -> some View {
+        figure(headlineAmount, size: size).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+            .foregroundStyle(headlineAmount < 0 && today != nil ? Color.red : Color.primary)
+            .accessibilityLabel(amount(headlineAmount)).privacySensitive()
+    }
+    /// How much of the month's budget is used.
+    @ViewBuilder private var meter: some View {
+        if let snapshot, snapshot.budget > 0 {
+            let tint: Color = snapshot.used > 1 ? .red : budgetBlue
+            GeometryReader { space in
+                Capsule().fill(tint).frame(width: max(6, space.size.width * min(snapshot.used, 1))).widgetAccentable()
+            }
+            .frame(height: 6).background(tint.opacity(0.18), in: Capsule())
+            .accessibilityHidden(true)
+        }
+    }
+
+    private var small: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Spacer(minLength: 4)
+                Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(budgetBlue)
+                    .frame(width: 28, height: 28).background(budgetBlue.opacity(0.14), in: Circle())
+                    .widgetAccentable().accessibilityLabel(label("记一笔", "Add expense", "Tambah belanja", language))
+            }
+            if current {
+                headlineFigure(size: 28)
+                Spacer(minLength: 0)
+                meter
+                monthText
+            } else {
+                Spacer(minLength: 0)
+                Text(stale).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        // A small widget has one tap target: it opens a new expense, as the plus says.
+        .widgetURL(quickAddURL)
+        .containerBackground(.background, for: .widget)
+    }
+
+    /// What is left on one side, the four things the app is opened for most on the other.
+    private var medium: some View {
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                if current {
+                    headlineFigure(size: 30)
+                    if today != nil {
+                        Text(label("今天已花 ", "Spent today ", "Belanja hari ini ", language) + amount(spentToday))
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
+                    }
+                    Spacer(minLength: 0)
+                    meter
+                    monthText.padding(.top, 2)
+                } else {
+                    Spacer(minLength: 0)
+                    Text(stale).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            quickLinks
+        }
+        .containerBackground(.background, for: .widget)
+    }
+    private var quickLinks: some View {
+        let links: [QuickLink] = QuickLink.all(language)
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) { ForEach(links.prefix(2)) { tile($0) } }
+            HStack(spacing: 8) { ForEach(links.suffix(2)) { tile($0) } }
+        }
+        .frame(width: 144)
+    }
+    private func tile(_ link: QuickLink) -> some View {
+        Link(destination: link.url) {
+            VStack(spacing: 4) {
+                Image(systemName: link.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(link.tint)
+                    .frame(height: 20).widgetAccentable()
+                Text(link.title).font(.caption2.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(link.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
+    }
+
+    private var circular: some View {
+        Group {
+            if current, let snapshot, snapshot.budget > 0 {
+                Gauge(value: min(snapshot.used, 1)) {
+                    Image(systemName: "creditcard")
+                } currentValueLabel: {
+                    Text("\(Int((snapshot.used * 100).rounded()))%").monospacedDigit()
+                }
+                .gaugeStyle(.accessoryCircularCapacity)
+            } else {
+                ZStack {
+                    AccessoryWidgetBackground()
+                    Image(systemName: "plus").font(.title2.weight(.semibold))
+                }
+            }
+        }
+        .widgetURL(quickAddURL)
+        .containerBackground(Color.clear, for: .widget)
+    }
+
+    private var rectangular: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(headline).font(.caption2).foregroundStyle(.secondary)
+            if current {
+                Text(amount(headlineAmount)).font(.headline).monospacedDigit().lineLimit(1).privacySensitive()
+                if let monthLine { Text(monthLine).font(.caption2).lineLimit(1).privacySensitive() }
+            } else {
+                Text(stale).font(.caption)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .widgetURL(quickAddURL)
+        .containerBackground(Color.clear, for: .widget)
+    }
+
+    private var inline: some View {
+        Group {
+            if current {
+                Text(headline + " " + amount(headlineAmount)).privacySensitive()
+            } else {
+                Text(stale)
+            }
+        }
+        .containerBackground(Color.clear, for: .widget)
+    }
+}
+
+struct BudgetWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "YueJiBudget", provider: BudgetProvider()) { entry in
+            BudgetWidgetView(entry: entry)
+        }
+        .configurationDisplayName(label("今日预算", "Today's budget", "Bajet hari ini", SharedStore.read()?.language ?? deviceLanguage))
+        .description(label("今天还可花多少、本月预算剩多少。中号可一键记账、扫收据、记收入和转账。", "What's left to spend today and this month. The medium size adds, scans, records income and transfers in one tap.",
+                           "Baki untuk dibelanjakan hari ini dan bulan ini. Saiz sederhana menambah, mengimbas, merekod pendapatan dan pindahan dengan satu ketikan.", SharedStore.read()?.language ?? deviceLanguage))
+        .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
+    }
+}
+
+/// Control Center, Lock Screen and Action button: one tap opens a new expense.
+@available(iOS 18.0, *)
+struct QuickAddControl: ControlWidget {
+    var body: some ControlWidgetConfiguration {
+        StaticControlConfiguration(kind: "YueJiQuickAdd") {
+            ControlWidgetButton(action: OpenURLIntent(quickAddURL)) {
+                Label(label("记一笔", "Add expense", "Tambah belanja", SharedStore.read()?.language ?? deviceLanguage), systemImage: "plus.circle.fill")
+            }
+        }
+        .displayName(LocalizedStringResource(stringLiteral: label("月记 · 记一笔", "YueJi · Add expense", "YueJi · Tambah belanja", deviceLanguage)))
+    }
+}

@@ -91,6 +91,52 @@ final class MotionWalk: XCTestCase {
             tap(app.buttons["settle.confirm"].firstMatch, "settleConfirm", wait: 3)
         }
     }
+    /// 1.95.0's motion: the opening's moon flies to its place, a tap and a pull on the moon, the star from Save to the
+    /// total, the bank cards coming in.
+    func testNewLook() {
+        continueAfterFailure = true
+        // Three times slower than for a person: a runner draws few frames a second. The app marks each motion itself.
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "YES", "-automaticSystemAlertsBuild65", "YES", "-previewSlow", "3",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewSeed", "YES", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(7)
+        // The question about notifications first, so it doesn't cover the opening.
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        app.terminate(); sleep(3)
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(6); shot("new_opening")
+        let moon = app.descendants(matching: .any)["overview.moon"].firstMatch
+        if moon.waitForExistence(timeout: 4) { moon.tap(); sleep(1); shot("new_moon_tapped"); sleep(5) } else { print("MOTIONMISS|moon") }
+        func enter(_ amount: String, _ name: String) {
+            let field = app.textFields["transaction.amount"].firstMatch
+            guard field.waitForExistence(timeout: 6) else { print("MOTIONMISS|form " + name); return }
+            if !app.keyboards.firstMatch.exists { field.tap() }
+            field.typeText(amount)
+            let save = app.buttons["transaction.keyboardSave"].firstMatch
+            guard save.waitForExistence(timeout: 6) else { print("MOTIONMISS|save " + name); return }
+            save.tap(); sleep(8); shot(name)
+        }
+        app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
+        enter("88", "savingStar")
+        app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(6); shot("new_cards")
+        app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(4); shot("new_ledger")
+        let plus = app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Add")).firstMatch
+        if plus.exists { plus.tap(); sleep(2); enter("7.30", "savingLedger") } else { print("MOTIONMISS|ledger plus") }
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(2)
+        let door = app.buttons["overview.whereItWent"].firstMatch
+        if door.waitForExistence(timeout: 4) { door.tap(); sleep(6); shot("new_ring") } else { print("MOTIONMISS|insights") }
+        // A full month: its days stand up like a wave, six cards come in one after another, the faces and tools land.
+        app.terminate()
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-previewSlow", "3",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-expense-draft-v1.new", "none", "-screenshotSample", "YES"]
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+        app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(7); shot("full_ledger")
+        app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(8); shot("full_accounts")
+        mark("newFaces"); app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(4); shot("full_friends")
+        mark("newTools"); app.tabBars.buttons["Tools"].firstMatch.tap(); sleep(4); shot("full_tools")
+    }
     /// Why the walkthrough misses the last row of Insights & plans: its own launch and swipes, one line for each.
     func testInsightsEnd() {
         continueAfterFailure = true
@@ -396,6 +442,67 @@ final class MotionWalk: XCTestCase {
         find(yes); tap(yes, "savingBill", wait: 3)
         print("MOTION-PLANS|question gone \(!yes.exists), row: \(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Unifi")).firstMatch.label)")
     }
+    /// A trip from nothing: a name, its page by itself, an entry on it, older payments brought in, and deleting it again.
+    func testTrip() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", "trips", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(6)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("trip_empty")
+        guard tap(app.buttons["trip.new"].firstMatch, "tripNew", wait: 3) else { return }
+        let name = app.textFields["trip.name"].firstMatch
+        print("MOTION-TRIP|keyboard by itself \(app.keyboards.firstMatch.exists)")
+        if !app.keyboards.firstMatch.exists { name.tap() }
+        name.typeText("Ipoh weekend\n"); sleep(1); shot("trip_named")
+        let face = app.buttons["trip.person.chip"].firstMatch
+        if face.waitForExistence(timeout: 2) { face.tap(); sleep(1); print("MOTION-TRIP|chip \(face.label), chosen \(face.isSelected)"); shot("trip_person") }
+        tap(app.buttons["trip.save"].firstMatch, "savingTrip", wait: 4)
+        print("MOTION-TRIP|its page by itself \(app.navigationBars["Ipoh weekend"].exists)")
+        if tap(app.buttons["trip.add"].firstMatch, "tripAdd", wait: 3) {
+            let amount = app.textFields["transaction.amount"].firstMatch
+            let belongs = app.switches["entry.trip"].firstMatch
+            print("MOTION-TRIP|entry form: keyboard by itself \(app.keyboards.firstMatch.exists), amount \(amount.value as? String ?? "?"), trip switch \(belongs.exists ? belongs.value as? String ?? "?" : "none")")
+            if !app.keyboards.firstMatch.exists { amount.tap() }
+            amount.typeText("45"); sleep(1); shot("trip_typed")
+            tap(app.buttons["transaction.keyboardSave"].firstMatch, "savingTripEntry", wait: 5); shot("trip_added")
+            let sums: [String] = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "RM ")).allElementsBoundByIndex.prefix(5).map(\.label)
+            print("MOTION-TRIP|after the entry: " + sums.joined(separator: " | "))
+        }
+        if tap(app.buttons["trip.choose"].firstMatch, "tripChoose", wait: 3) {
+            tap(app.buttons["Select all"].firstMatch, "tripAll", wait: 1)
+            tap(app.navigationBars.buttons["Done"].firstMatch, "savingTripEntries", wait: 4)
+            let sums: [String] = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "RM ")).allElementsBoundByIndex.prefix(8).map(\.label)
+            print("MOTION-TRIP|after choosing: " + sums.joined(separator: " | "))
+            app.swipeUp(); sleep(1); shot("trip_lower")
+            app.swipeDown(); sleep(1)
+        }
+        if tap(app.buttons["trip.edit"].firstMatch, "tripEdit", wait: 3) {
+            let delete = app.buttons["Delete Travel Book"].firstMatch
+            find(delete); tap(delete, "tripDelete", wait: 2)
+            let sure = app.sheets.buttons["Delete Travel Book"].firstMatch
+            if sure.exists { sure.tap() } else { app.buttons.matching(NSPredicate(format: "label == %@", "Delete Travel Book")).element(boundBy: 1).tap() }
+            sleep(5); shot("trip_deleted")
+            print("MOTION-TRIP|back at the list \(app.navigationBars["Travel books"].exists), trips left \(app.buttons.matching(identifier: "trip.row").count)")
+        }
+    }
+    /// A trip's bars: a tap takes the list to that day, as in the Ledger.
+    func testTripBars() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES", "-previewScreen", "trip"]
+        app.terminate(); app.launch(); sleep(7)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        let title = app.staticTexts["Each day"].firstMatch
+        guard title.waitForExistence(timeout: 5) else { print("MOTION-BARS|no chart"); shot("bars_none"); return }
+        let place: CGRect = title.frame, farm = app.staticTexts["Entopia Butterfly Farm"].firstMatch
+        print("MOTION-BARS|before: farm in view \(farm.exists && farm.isHittable)")
+        mark("tripBars")
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 32 + (app.frame.width - 64) * 0.3, dy: place.maxY + 60)).tap(); usleep(1_300_000); shot("bars_tint"); sleep(3)
+        print("MOTION-BARS|after the 22nd: farm in view \(farm.exists && farm.isHittable), at \(farm.exists ? farm.frame : .zero)"); shot("bars_day")
+    }
     /// Settling from a friend's own page: once confirmed it comes back there by itself.
     func testSettleOnPage() {
         guard openSeeded("pageForm") else { return }
@@ -537,6 +644,107 @@ final class MotionWalk: XCTestCase {
             let ask = home.alerts.buttons["Open"].firstMatch
             if ask.waitForExistence(timeout: 4) { ask.tap() }
             print("MOTION-ICON|link, closed \(closed): entry form \(app.navigationBars["New entry"].firstMatch.waitForExistence(timeout: 15))"); shot("icon_link_\(closed)")
+        }
+    }
+    /// The icon's menu with the app closed: what the screen shows after the tap, second by second.
+    func testIconCold() {
+        continueAfterFailure = true
+        guard openSeeded(nil) else { return }
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let icon = home.icons.matching(NSPredicate(format: "label IN %@", ["月记", "YueJi"])).firstMatch
+        // The app names its shortcuts when it is left.
+        XCUIDevice.shared.press(.home); sleep(3)
+        func watch(_ round: Int, _ menu: XCUIElement?) {
+            for second in 1...8 { sleep(1); print("MOTION-COLD|round \(round), \(second) s: state \(app.state.rawValue), menu \(menu?.exists ?? false)") }
+            let bars: String = app.state == .runningForeground ? app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ") : "none"
+            print("MOTION-COLD|round \(round) end: bars " + bars); shot("cold_\(round)")
+        }
+        // Closed by the test, as when iOS needs the memory: the third item, then the first one by its place, then the icon itself.
+        for (round, title) in ["Transfer", "New entry", ""].enumerated() {
+            app.terminate(); sleep(2)
+            XCUIDevice.shared.press(.home); sleep(2)
+            for _ in 0..<3 where !(icon.exists && icon.isHittable) { home.swipeLeft(); sleep(1) }
+            guard icon.exists else { print("MOTION-COLD|round \(round): no icon"); shot("cold_\(round)_noicon"); continue }
+            if title.isEmpty { icon.tap(); watch(round, nil); continue }
+            icon.press(forDuration: 1.4); sleep(2)
+            let choice = home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+            guard choice.exists else { print("MOTION-COLD|round \(round): no " + title); shot("cold_\(round)_nomenu"); continue }
+            print("MOTION-COLD|round \(round) \(title): frame \(choice.frame), hittable \(choice.isHittable)")
+            if round == 1 {
+                let place: CGRect = choice.frame
+                home.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+            } else { choice.tap() }
+            watch(round, choice)
+        }
+        // Closed as a person does it: out of the app switcher.
+        app.activate(); sleep(3)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.999))
+            .press(forDuration: 0.1, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55)), withVelocity: .slow, thenHoldForDuration: 1)
+        sleep(2); shot("cold_switcher")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.02)), withVelocity: .fast, thenHoldForDuration: 0)
+        sleep(2)
+        print("MOTION-COLD|round 3: state after the switcher \(app.state.rawValue)")
+        XCUIDevice.shared.press(.home); sleep(2)
+        for _ in 0..<3 where !(icon.exists && icon.isHittable) { home.swipeLeft(); sleep(1) }
+        guard icon.exists else { print("MOTION-COLD|round 3: no icon"); shot("cold_3_noicon"); return }
+        icon.press(forDuration: 1.4); sleep(2)
+        let choice = home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Income")).firstMatch
+        guard choice.exists else { print("MOTION-COLD|round 3: no Income"); shot("cold_3_nomenu"); return }
+        choice.tap(); watch(3, choice)
+    }
+    /// After an update: the window iOS remembers was made by a version that knew no shortcuts. The plan has put this one over it.
+    func testIconAfterUpdate() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let icon = home.icons.matching(NSPredicate(format: "label IN %@", ["月记", "YueJi"])).firstMatch
+        func press(_ element: XCUIElement) {
+            let place: CGRect = element.frame
+            home.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: place.midX, dy: place.midY)).tap()
+        }
+        func toIcon() -> Bool {
+            XCUIDevice.shared.press(.home); sleep(2)
+            for _ in 0..<3 where !(icon.exists && icon.isHittable) { home.swipeLeft(); sleep(1) }
+            if !icon.exists { print("MOTION-UPDATE|no icon"); shot("update_noicon") }
+            return icon.exists
+        }
+        func bars() -> String {
+            app.state == .runningForeground ? app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ") : "state \(app.state.rawValue)"
+        }
+        func choice(_ name: String) -> XCUIElement { home.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", name)).firstMatch }
+        func offered() -> String { ["New entry", "Income", "Transfer", "Scan receipt"].filter { choice($0).exists }.joined(separator: ", ") }
+        guard toIcon() else { return }
+        icon.press(forDuration: 1.4); sleep(2)
+        print("MOTION-UPDATE|1 before the first start: [\(offered())]"); shot("update_1_menu")
+        guard toIcon() else { return }
+        press(icon); sleep(9)
+        let question = home.alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        print("MOTION-UPDATE|2 first start: " + bars()); shot("update_2_first")
+        guard toIcon() else { return }
+        icon.press(forDuration: 1.4); sleep(2)
+        print("MOTION-UPDATE|3 after it: [\(offered())]"); shot("update_3_menu")
+        if choice("New entry").exists { press(choice("New entry")); sleep(5); print("MOTION-UPDATE|4 app open behind: " + bars()); shot("update_4_warm") }
+        app.terminate(); sleep(2)
+        guard toIcon() else { return }
+        icon.press(forDuration: 1.4); sleep(2)
+        print("MOTION-UPDATE|5 app closed: [\(offered())]"); shot("update_5_menu")
+        if choice("Transfer").exists { press(choice("Transfer")); sleep(8); print("MOTION-UPDATE|6 started by Transfer: " + bars()); shot("update_6_cold") }
+    }
+    /// The medium widget's tiles: every link opens its own form, while the app is behind the Home Screen and when it is closed.
+    func testWidgetLinks() {
+        guard openSeeded(nil) else { return }
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let links: [(String, Bool)] = [("income", false), ("transfer", false), ("scan", false), ("scan", true), ("unknown", false)]
+        for (host, closed) in links {
+            app.terminate(); sleep(1)
+            if !closed { app.launch(); sleep(4); XCUIDevice.shared.press(.home); sleep(2) }
+            XCUIDevice.shared.system.open(URL(string: "yueji://" + host)!)
+            let ask = home.alerts.buttons["Open"].firstMatch
+            if ask.waitForExistence(timeout: 4) { ask.tap() }
+            sleep(6)
+            let bars: String = app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: ", ")
+            print("MOTION-WIDGET|\(host), closed \(closed): " + bars); shot("link_" + host + (closed ? "_cold" : ""))
         }
     }
     /// Income from the Overview: the pad is up already, and Save sits above the keyboard once the page is complete.

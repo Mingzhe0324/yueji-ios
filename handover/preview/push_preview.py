@@ -57,6 +57,33 @@ patch('YueJi/GuideViews.swift', [
 patch('YueJi/DashboardViews.swift', [('private var month: Date { model.isPreview ? Date() : ShownMonth', 'private var month: Date { ShownMonth')])
 patch('YueJi/LedgerViews.swift', [('get { model.isPreview ? Date() : ShownMonth', 'get { ShownMonth')])
 patch('YueJiUITests/UserWalkthroughTests.swift', [], lf(HERE / 'motion.swift'))
+# From 1.95.0: the app tells the recorder when a motion begins, plays it slowly with -previewSlow N, and can be held
+# at an angle with -previewTiltX and -previewTiltY.
+if (REPO / 'YueJi/MoonMotion.swift').exists():
+    S = ' * PreviewMarks.slow'
+    patch('YueJi/MoonMotion.swift', [
+        ('static let flight: Double = 0.86', 'static let flight: Double = 0.86' + S),
+        ('static let starFlight: Double = 0.66', 'static let starFlight: Double = 0.66' + S),
+        ('                withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }\n', '                PreviewMarks.mark("appMoon"); withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }\n'),
+        ('        starGoal = goal\n', '        starGoal = goal; PreviewMarks.mark("appStar")\n'),
+        ('withAnimation(.linear(duration: 0.75)) { spread = 0.9995 }', 'withAnimation(.linear(duration: 0.75' + S + ')) { spread = 0.9995 }'),
+        ('try? await Task.sleep(for: .milliseconds(800))', 'try? await Task.sleep(for: .milliseconds(Int(800' + S + ')))'),
+        ('withAnimation(.easeInOut(duration: 0.95)) { light = 1.39 }', 'withAnimation(.easeInOut(duration: 0.95' + S + ')) { light = 1.39 }'),
+        ('try? await Task.sleep(for: .milliseconds(1000))', 'try? await Task.sleep(for: .milliseconds(Int(1000' + S + ')))'),
+        ('withAnimation(.spring(duration: 0.62, bounce: 0.2)) { drawn = true }', 'if index == 0 { PreviewMarks.mark("appCards") }; withAnimation(.spring(duration: 0.62' + S + ', bounce: 0.2)) { drawn = true }'),
+        ('withAnimation(.easeInOut(duration: 1.05)) { light = 1.5 }', 'withAnimation(.easeInOut(duration: 1.05' + S + ')) { light = 1.5 }'),
+        ('@Published private(set) var lean: CGPoint = .zero', '@Published private(set) var lean = CGPoint(x: UserDefaults.standard.double(forKey: "previewTiltX"), y: UserDefaults.standard.double(forKey: "previewTiltY"))'),
+        ('    func follow(_ wanted: Bool) {\n', '    func follow(_ wanted: Bool) {\n        if UserDefaults.standard.object(forKey: "previewTiltX") != nil { return }\n'),
+    ], lf(HERE / 'marks.swift'))
+    patch('YueJi/ElegantStyle.swift', [
+        ('.spring(duration: 0.5, bounce: 0.22).delay(0.08 + 0.42 *', '.spring(duration: 0.5' + S + ', bounce: 0.22).delay(0.08 + 0.42' + S + ' *'),
+        ('withAnimation(.smooth(duration: 0.95).delay(0.1)) { turn = 1 }', 'PreviewMarks.mark("appRing"); withAnimation(.smooth(duration: 0.95' + S + ').delay(0.1)) { turn = 1 }')])
+    patch('YueJi/LedgerViews.swift', [('get { model.isPreview ? Date() : ShownMonth', 'get { ShownMonth'),
+        ('            grown = true\n', '            grown = true; PreviewMarks.mark("appDays")\n')])
+    patch('YueJi/MonthMoon.swift', [('        withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n',
+        '        PreviewMarks.mark("appTap"); withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n')])
+    patch('YueJi/OpeningAnimation.swift', [('                stage = .dusk\n', '                stage = .dusk; PreviewMarks.mark("appOpening")\n'),
+        ('.animation(.easeInOut(duration: 0.62))', '.animation(.easeInOut(duration: 0.62' + S + '))')])
 tree = git('write-tree')
 # On top of the lane's last commit, so no push has to be forced.
 last = git('ls-remote', 'origin', 'refs/heads/' + BRANCH).split('\t')[0]
