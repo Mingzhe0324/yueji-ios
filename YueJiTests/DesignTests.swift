@@ -644,6 +644,25 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(account) - before, 1_500)
     }
 
+    func testAPartPaymentLeavesOpenWhatThePageSays() throws {
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        var ledger = Ledger()
+        ledger.expenses = [
+            Expense(id: "a", merchant: "A", cents: 2_000, date: day, shares: [Share(name: "Amy", cents: 1_000)]),
+            Expense(id: "b", merchant: "B", cents: 4_000, date: day.addingTimeInterval(86_400), shares: [Share(name: "Amy", cents: 2_000)]),
+            Expense(id: "c", merchant: "C", cents: 1_200, date: day.addingTimeInterval(2 * 86_400), shares: [Share(name: "Amy", cents: 600)], paidByFriend: "Amy")]
+        ledger = try ledger.validated()
+        let items: [FriendDebtItem] = ledger.friendDebtItems.filter { $0.balance != 0 }
+        XCTAssertEqual(items.map(\.balance).sorted(), [-600, 1_000, 2_000], "I owe 6.00 for what Amy paid")
+        let now = day.addingTimeInterval(5 * 86_400)
+        for payment in [0, 1, 900, 1_500, 2_400] {
+            let plan = try ledger.settlementPlan(friend: "amy", selected: Set(items.map(\.id)), payment: payment, date: now)
+            XCTAssertEqual(Ledger.settlementLines(items, payment: payment), plan.lines, "The page shows what will be saved")
+            let left: Int = plan.lines.reduce(0) { $0 + $1.before - $1.applied }
+            XCTAssertEqual(left, 2_400 - payment)
+        }
+    }
+
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")

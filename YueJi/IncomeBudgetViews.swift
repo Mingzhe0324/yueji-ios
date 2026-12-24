@@ -50,6 +50,10 @@ struct IncomeBudgetPromptCard: View {
     let prompt: IncomeBudgetPrompt
     let interaction: BannerInteraction
     private var working: Bool { model.isWorking("allocation-" + prompt.outcome.source) }
+    /// Three answers need the whole width of the card; one or two stand under the words.
+    private var asksAmount: Bool { prompt.outcome.automatic == nil && prompt.outcome.duplicateName == nil }
+    /// "RM" never ends a line without its number.
+    private var title: String { prompt.title.replacingOccurrences(of: "RM ", with: "RM\u{00A0}") }
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
@@ -64,7 +68,7 @@ struct IncomeBudgetPromptCard: View {
                         .padding(.trailing, 4).padding(.bottom, 4).accessibilityHidden(true)
                 }
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(prompt.title).font(.subheadline.weight(.semibold))
+                    Text(title).font(.subheadline.weight(.semibold))
                     Text(prompt.message).font(.footnote).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -73,9 +77,9 @@ struct IncomeBudgetPromptCard: View {
                 Button { if interaction.canActivate { interaction.dismiss?() } } label: {
                     Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+                }.buttonStyle(.plain).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
             }
-            actions.padding(.leading, typeSize.isAccessibilitySize ? 0 : 54).padding(.trailing, 8)
+            actions.padding(.leading, typeSize.isAccessibilitySize || asksAmount ? 0 : 54).padding(.trailing, 8)
         }
         .padding(.leading, 12).padding(.trailing, 4).padding(.vertical, 8)
         .modifier(NotificationBannerSurface())
@@ -96,7 +100,7 @@ struct IncomeBudgetPromptCard: View {
                     .accessibilityIdentifier("income.prompt.addAll")
                 action(tr("选择金额", "Choose amount", "Pilih amaun")) { model.chooseIncomeAmount(prompt) }
                     .accessibilityIdentifier("income.prompt.choose")
-                action(tr("暂不", "Not now", "Bukan sekarang")) { interaction.dismiss?() }
+                action(tr("暂不", "Not now", "Nanti")) { interaction.dismiss?() }
                     .accessibilityIdentifier("income.prompt.notNow")
             }
         }
@@ -105,8 +109,8 @@ struct IncomeBudgetPromptCard: View {
         Button { if interaction.canActivate && !working { perform() } } label: {
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .foregroundStyle(prominent ? Color.white : IncomeStyle.tint)
-                .background(Capsule().fill(prominent ? IncomeStyle.tint : IncomeStyle.tint.opacity(0.14)))
+                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .background(Capsule().fill(prominent ? IncomeStyle.tint : IncomeStyle.tint.opacity(0.2)))
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.plain).disabled(working)

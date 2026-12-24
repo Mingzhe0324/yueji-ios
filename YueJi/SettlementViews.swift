@@ -902,6 +902,8 @@ struct FriendDebtRow: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let item: FriendDebtItem
+    /// What a part payment would leave open on it.
+    var left: Int = 0
     /// The friend's part of it, or mine when the friend paid: what a settled row was about.
     private var part: Int {
         guard let id = item.shareID else { return item.expense.personal }
@@ -920,6 +922,9 @@ struct FriendDebtRow: View {
         } details: {
             Text(FriendWords.owes(item.balance) + " · " + recordDay(item.expense.date)).font(.footnote)
                 .foregroundStyle(item.balance < 0 ? Color.orange : Color.secondary)
+            if left > 0 {
+                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
+            }
             Text(payer).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             if let preview = item.expense.itemPreview {
                 Text(preview.names + (preview.remaining > 0 ? " · " + preview.moreLabel : ""))
@@ -1016,43 +1021,117 @@ struct SplitHistoryView: View {
 }
 
 /// Settling with a friend: the amount first, everything open already ticked, then one look before it is confirmed.
+/// Settling with a friend on one page: how much, through which account and what it covers. One button confirms it.
 struct SettlementSelectionView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.finishEntry) private var finishEntry
     @EnvironmentObject var model: LedgerModel
     let friend: String
     var repaymentDirection: AccountDirection = .neutral
     var initialDate: Date = Date()
-    /// Leaves the settling pages once it is confirmed, where they were pushed rather than opened as a sheet.
+    /// Leaves the page once it is confirmed, where it was pushed rather than opened as a sheet.
     var done: (() -> Void)? = nil
     @State private var selected = Set<String>()
     @State private var date = Date()
     @State private var amount = ""
-    @State private var plan: SettlementPlan?
-    @State private var reviewing = false
+    @State private var accountID: String?
     @State private var error: String?
     @State private var initialized = false
-    private var items: [FriendDebtItem] {
-        model.debts.filter {
+    @State private var commitID = UUID().uuidString
+    @State private var saving = false
+    @State private var savedID: String?
+    /// The debts as they were when confirmed, so the page doesn't empty itself while the settled one fades in.
+    @State private var confirmed: [FriendDebtItem]?
+    /// In the order a payment is spread over them.
+    private var debts: [FriendDebtItem] {
+        if let confirmed { return confirmed }
+        return model.debts.filter {
             friendKey($0.friend) == friend && $0.balance != 0 &&
             (repaymentDirection == .neutral || (repaymentDirection == .incoming ? $0.balance > 0 : $0.balance < 0))
-        }.sorted { $0.expense.date > $1.expense.date }
+        }
     }
-    private var net: Int { items.filter { selected.contains($0.id) }.reduce(0) { $0 + $1.balance } }
-    /// What everything that can be settled on this date comes to; a settlement holds at most 200 entries.
-    private func everything(_ items: [FriendDebtItem]) -> Set<String> {
-        let day: Date = Calendar.app.startOfDay(for: date)
-        return Set(items.filter { Calendar.app.startOfDay(for: $0.expense.date) <= day }.prefix(200).map(\.id))
+    private func total(_ items: [FriendDebtItem]) -> Int { items.reduce(0) { $0 + $1.balance } }
+    /// What can be settled on this date; a settlement holds at most 200 entries.
+    private func everything(_ items: [FriendDebtItem], on day: Date) -> Set<String> {
+        let last: Date = Calendar.app.startOfDay(for: day)
+        let open: [FriendDebtItem] = items.filter { Calendar.app.startOfDay(for: $0.expense.date) <= last }
+        return Set(open.sorted { $0.expense.date > $1.expense.date }.prefix(200).map(\.id))
     }
     private func toggle(_ id: String) {
         if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
     }
-    private func title(_ name: String) -> String {
-        selected.isEmpty ? tr("选择要结算的账目", "Choose what to settle", "Pilih rekod untuk diselesaikan") : settlementDirection(net, name: name)
+
+    var body: some View {
+        let _ = uiLocale.identifier
+        let debts: [FriendDebtItem] = self.debts
+        let chosen: [FriendDebtItem] = debts.filter { selected.contains($0.id) }
+        let net: Int = total(chosen)
+        Group {
+            if let savedID { SettlementDetailView(id: savedID, celebrateConfirmation: true).transition(.opacity) }
+            else { form(debts, chosen: chosen, net: net).transition(.opacity) }
+        }
+        .animation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil, value: savedID)
+        .onAppear {
+            guard !initialized else { selected.formIntersection(Set(debts.map(\.id))); return }
+            initialized = true
+            date = initialDate
+            accountID = FriendTools.settlementAccount(model.ledger, friend: friend)
+            selected = everything(debts, on: initialDate)
+        }
+        .onChange(of: net) { _, value in amount = value == 0 ? "" : Currency.input(abs(value), "MYR") }
+        .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+    }
+
+    private func form(_ debts: [FriendDebtItem], chosen: [FriendDebtItem], net: Int) -> some View {
+        let typed: Int? = try? nonnegativeCents(amount)
+        return Form {
+            if let name = debts.first?.friend {
+                amountSection(name, chosen: chosen, net: net, typed: typed)
+                moneySection(net, side: net == 0 ? total(debts) : net, empty: chosen.isEmpty, typed: typed)
+                confirmSection(net, empty: chosen.isEmpty, typed: typed)
+            }
+            coverSection(debts, left: stillOpen(chosen, net: net, typed: typed))
+        }
+        .disabled(saving).interactiveDismissDisabled(saving)
+        .yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
+        .navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
+        .yuejiHaptic(.selection, trigger: selected)
+    }
+
+    private func amountSection(_ name: String, chosen: [FriendDebtItem], net: Int, typed: Int?) -> some View {
+        let empty: Bool = chosen.isEmpty
+        return Section {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(empty ? tr("选择要结算的账目", "Choose what to settle", "Pilih rekod untuk diselesaikan") : settlementDirection(net, name: name))
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                if net != 0 || empty {
+                    EntryAmountRow(amount: amount, currency: "MYR") {
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad).disabled(empty)
+                            .accessibilityLabel(tr("实际转账", "Actual transfer", "Pindahan sebenar"))
+                            .accessibilityIdentifier("settle.amount")
+                    }
+                }
+                bothSides(chosen)
+                amountNote(net, typed: typed)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .pageRow(top: 12, bottom: 12)
+        }.listSectionSpacing(8)
+    }
+    /// Where the amount comes from when both owe each other: it is the difference of the two.
+    @ViewBuilder private func bothSides(_ chosen: [FriendDebtItem]) -> some View {
+        let owed: Int = chosen.reduce(0) { $0 + max(0, $1.balance) }
+        let owing: Int = chosen.reduce(0) { $0 + max(0, -$1.balance) }
+        if owed > 0, owing > 0 {
+            let theirs: String = tr("对方欠我", "They owe me", "Mereka berhutang kepada saya") + " " + money(owed)
+            let mine: String = tr("我欠对方", "I owe them", "Saya berhutang kepada mereka") + " " + money(owing)
+            Text(theirs + " · " + mine).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
     /// What the typed amount leaves open, or that it is too much.
-    @ViewBuilder private var amountNote: some View {
-        let typed: Int? = try? nonnegativeCents(amount)
+    @ViewBuilder private func amountNote(_ net: Int, typed: Int?) -> some View {
         if let typed, net != 0, typed != abs(net) {
             let gap: String = money(abs(abs(net) - typed))
             Text(typed > abs(net) ? tr("比所选账目多 ", "More than the selected items by ", "Melebihi rekod dipilih sebanyak ") + gap
@@ -1060,18 +1139,60 @@ struct SettlementSelectionView: View {
                 .font(.subheadline).foregroundStyle(typed > abs(net) ? Color.orange : Color.secondary)
         }
     }
-    private func review() {
-        do {
-            let payment: Int = net == 0 ? 0 : try nonnegativeCents(amount)
-            if repaymentDirection == .neutral {
-                plan = try model.ledger.settlementPlan(friend: friend, selected: selected, payment: payment, date: date)
-            } else {
-                plan = try model.ledger.repaymentPlan(friend: friend, selected: selected, payment: payment, date: date, direction: repaymentDirection)
+
+    private func moneySection(_ net: Int, side: Int, empty: Bool, typed: Int?) -> some View {
+        Section {
+            // Stays while nothing is ticked, so the list below doesn't jump under the finger.
+            if net != 0 || empty { BankAccountPicker(selection: $accountID, side: side < 0 ? .from : .into) }
+            DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date(), displayedComponents: .date)
+        } footer: {
+            if net != 0, typed != 0, accountID == nil {
+                Text(net > 0 ? tr("选择钱进了哪个账户。", "Choose the account the money went into.", "Pilih akaun yang menerima wang.")
+                     : tr("选择从哪个账户付款。", "Choose the account you paid from.", "Pilih akaun yang digunakan untuk membayar."))
+                    .foregroundStyle(.orange)
             }
-            reviewing = true
-        } catch { self.error = error.localizedDescription }
+        }
     }
-    private func itemRow(_ item: FriendDebtItem) -> some View {
+
+    private func ready(_ net: Int, empty: Bool, typed: Int?) -> Bool {
+        if empty { return false }
+        if net == 0 { return true }
+        guard let typed, typed <= abs(net) else { return false }
+        return typed == 0 || accountID != nil
+    }
+    private func confirmTitle(_ net: Int) -> String {
+        if saving { return tr("正在保存", "Saving", "Menyimpan") }
+        if net == 0 { return tr("确认抵扣，无需转账", "Confirm offset · no transfer", "Sahkan tolakan · tiada pindahan") }
+        return net > 0 ? tr("确认已收到", "Confirm I was paid", "Sahkan saya sudah dibayar") : tr("确认已付款", "Confirm I paid", "Sahkan saya sudah bayar")
+    }
+    private func confirmSection(_ net: Int, empty: Bool, typed: Int?) -> some View {
+        Section {
+            Button(action: confirm) {
+                // The spinner lies over the label's edge: beside it, it would push the words aside for a moment.
+                Text(empty ? tr("确认", "Confirm", "Sahkan") : confirmTitle(net)).multilineTextAlignment(.center)
+                    .frame(maxWidth: .infinity)
+                    .overlay(alignment: .leading) { if saving { ProgressView().controlSize(.small) } }
+                    .transaction { $0.animation = nil }
+            }
+            .yuejiActionButton().disabled(saving || !ready(net, empty: empty, typed: typed))
+            .accessibilityIdentifier("settle.confirm")
+            .pageRow(top: 3, bottom: 3)
+        } footer: {
+            Text(net == 0 && !empty ? tr("只更新欠款，没有转账。", "Only the debts change. No money moves.", "Hanya hutang berubah. Tiada wang berpindah.")
+                 : tr("欠款和账户余额一起更新，不算消费。", "Updates the debts and the account. It isn't counted as spending.", "Hutang dan akaun dikemas kini. Tidak dikira sebagai belanja."))
+        }
+    }
+
+    /// What stays open of each debt when the amount doesn't cover them all.
+    private func stillOpen(_ chosen: [FriendDebtItem], net: Int, typed: Int?) -> [String: Int] {
+        guard net != 0, let typed, typed < abs(net) else { return [:] }
+        var left: [String: Int] = [:]
+        for line in Ledger.settlementLines(chosen, payment: typed) where line.before != line.applied {
+            left[line.id] = abs(line.before - line.applied)
+        }
+        return left
+    }
+    private func itemRow(_ item: FriendDebtItem, left: Int) -> some View {
         let chosen: Bool = selected.contains(item.id)
         return Button { toggle(item.id) } label: {
             HStack(spacing: 12) {
@@ -1079,7 +1200,7 @@ struct SettlementSelectionView: View {
                     .font(.title2).foregroundStyle(chosen ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityHidden(true)
-                FriendDebtRow(item: item)
+                FriendDebtRow(item: item, left: left)
             }
             .contentShape(Rectangle())
         }
@@ -1087,73 +1208,64 @@ struct SettlementSelectionView: View {
         .accessibilityAddTraits(chosen ? .isSelected : [])
         .accessibilityIdentifier("settle.item")
     }
-    var body: some View {
-        let _ = uiLocale.identifier
-        let items = self.items
-        Form {
-            if let name = items.first?.friend {
-                Section {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(title(name)).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        if net != 0 {
-                            EntryAmountRow(amount: amount, currency: "MYR") {
-                                TextField("0.00", text: $amount).keyboardType(.decimalPad)
-                                    .accessibilityLabel(tr("实际转账", "Actual transfer", "Pindahan sebenar"))
-                                    .accessibilityIdentifier("settle.amount")
-                            }
-                            amountNote
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .pageRow(top: 12, bottom: 12)
-                }.listSectionSpacing(8)
+    private func coverSection(_ debts: [FriendDebtItem], left: [String: Int]) -> some View {
+        let items: [FriendDebtItem] = debts.sorted { $0.expense.date > $1.expense.date }
+        return Section {
+            ForEach(items) { item in itemRow(item, left: left[item.id] ?? 0) }
+            if items.isEmpty { Text(tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai")).foregroundStyle(.secondary) }
+        } header: {
+            if items.count > 1 {
+                let all: Set<String> = everything(items, on: date)
+                let full: Bool = !all.isEmpty && all.isSubset(of: selected)
+                HStack {
+                    Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi"))
+                    Spacer(minLength: 12)
+                    Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
+                        .buttonStyle(.borderless).font(.subheadline)
+                }.textCase(nil)
             }
-            Section {
-                ForEach(items) { item in itemRow(item) }
-                if items.isEmpty { Text(tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai")).foregroundStyle(.secondary) }
-            } header: {
-                if items.count > 1 {
-                    let all: Set<String> = everything(items)
-                    let full: Bool = !all.isEmpty && all.isSubset(of: selected)
-                    HStack {
-                        Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi"))
-                        Spacer(minLength: 12)
-                        Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
-                            .buttonStyle(.borderless).font(.subheadline)
-                    }.textCase(nil)
+        } footer: {
+            if items.count > 1 { Text(tr("没有勾选的账目保持不变。", "Items without a tick stay as they are.", "Rekod tanpa tanda kekal seperti sedia ada.")) }
+        }
+    }
+
+    private func makePlan(_ net: Int) throws -> SettlementPlan {
+        let payment: Int = net == 0 ? 0 : try nonnegativeCents(amount)
+        if repaymentDirection == .neutral {
+            return try model.ledger.settlementPlan(friend: friend, selected: selected, payment: payment, date: date)
+        }
+        return try model.ledger.repaymentPlan(friend: friend, selected: selected, payment: payment, date: date, direction: repaymentDirection)
+    }
+    private func confirm() {
+        guard !saving, savedID == nil else { return }
+        let debts: [FriendDebtItem] = self.debts
+        let plan: SettlementPlan
+        do { plan = try makePlan(total(debts.filter { selected.contains($0.id) })) }
+        catch { self.error = error.localizedDescription; FeedbackHaptics.error(); return }
+        let commitID: String = self.commitID
+        let account: String? = plan.transfer == 0 ? nil : accountID
+        saving = true
+        confirmed = debts
+        Task { @MainActor in
+            defer { saving = false }
+            do {
+                let id: String = try await model.mutate { ledger in
+                    try ledger.confirmManualSettlement(plan, id: commitID, accountID: account)
                 }
-            } footer: {
-                if items.count > 1 { Text(tr("没有勾选的账目保持不变。", "Items without a tick stay as they are.", "Rekod tanpa tanda kekal seperti sedia ada.")) }
-            }
-            if !items.isEmpty {
-                Section {
-                    DatePicker(tr("结算日期", "Settlement date", "Tarikh penyelesaian"), selection: $date, in: ...Date(), displayedComponents: .date)
+                savedID = id
+                model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
+                                detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
+                // Show the settled moment briefly, then leave: nobody should have to find the way back.
+                if let leave = finishEntry ?? done {
+                    try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
+                    leave()
                 }
-                Section {
-                    Button(action: review) {
-                        Text(tr("下一步：核对", "Next: review", "Seterusnya: semak")).frame(maxWidth: .infinity)
-                    }
-                    .yuejiActionButton().disabled(selected.isEmpty)
-                    .accessibilityIdentifier("settle.review")
-                    .pageRow(top: 3, bottom: 3)
-                }
+            } catch {
+                confirmed = nil
+                self.error = error.localizedDescription
+                FeedbackHaptics.error()
             }
-        }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
-            .yuejiHaptic(.selection, trigger: selected)
-            .onAppear {
-                if initialized { selected.formIntersection(Set(items.map(\.id))) }
-                else {
-                    initialized = true
-                    date = initialDate
-                    let day: Date = Calendar.app.startOfDay(for: initialDate)
-                    selected = Set(items.filter { Calendar.app.startOfDay(for: $0.expense.date) <= day }.prefix(200).map(\.id))
-                }
-            }
-            .onChange(of: net) { _, value in amount = Currency.input(abs(value), "MYR") }
-            .navigationDestination(isPresented: $reviewing) {
-                if let plan { SettlementReviewView(plan: plan, suggestedAccountID: FriendTools.settlementAccount(model.ledger, friend: friend), done: done) }
-            }
-            .alert(tr("请核对", "Please review", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+        }
     }
 }
 
@@ -1321,7 +1433,9 @@ struct RefundFriendPaymentView: View {
     }
 
     @ViewBuilder private var reviewDestination: some View {
-        if let reviewPlan { SettlementReviewView(plan: reviewPlan, paymentNoticeID: reviewNoticeID) }
+        if let reviewPlan {
+            SettlementReviewView(plan: reviewPlan, paymentNoticeID: reviewNoticeID, suggestedAccountID: FriendTools.settlementAccount(model.ledger, friend: reviewPlan.friend))
+        }
     }
 
     @ToolbarContentBuilder private var cancelToolbar: some ToolbarContent {
@@ -1394,7 +1508,6 @@ struct SettlementReviewView: View {
     var paymentNoticeID: String? = nil
     /// The account the last settlement with this friend went through; shown, and changed with one tap.
     var suggestedAccountID: String? = nil
-    var done: (() -> Void)? = nil
     @State private var suggested = false
     @State private var distinct = false
     @State private var commitID = UUID().uuidString
@@ -1493,7 +1606,7 @@ struct SettlementReviewView: View {
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
                                 detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
                 // Show the settled moment briefly, then leave: nobody should have to find the way back.
-                if let leave = finishEntry ?? done {
+                if let leave = finishEntry {
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
                     leave()
                 }
