@@ -272,12 +272,13 @@ struct PreviewScreens: View {
         case "scanned": NavigationStack { ReceiptScanView(guideSection: 3) }
         case "settleentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualSettlementEntryView(entryType: .constant("settlement"), initialDate: Date()) } }
         case "received": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("repayment"), initialDate: Date()) } }
+        case "receivedincome": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("income"), initialDate: Date()) } }
+        case "receivedallowance": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("allowance"), initialDate: Date()) } }
         case "returnmoney": NavigationStack { RefundFriendPaymentView() }
         case "billnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { RecurringEditor(original: nil) }
         case "noticefriend": NavigationStack { NoticeSettlementFriendView(noticeID: "more-n2") }
         case "flab": EffLab()
         case "entrynew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
-        case "settings": SettingsView(onClose: {})
         case "about": SettingsView(guideDestination: "about")
         case "backups": SettingsView(guideDestination: "backup")
         case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }

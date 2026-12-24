@@ -88,7 +88,7 @@ motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
     # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
-    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; entryMissing|plusTransfer) span=4 fps=12;; esac
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; entryMissing|plusTransfer) span=4 fps=12;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
     echo -n "$name: " >> "$OUT/status.txt"; /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" >> "$OUT/status.txt" 2>&1
   done
@@ -105,13 +105,26 @@ for t in (json.load(open(m)) if os.path.exists(m) else []):
 PY
   stamp "motion sheets"; }
 # profile: runs a tapping test while the app's main thread is sampled every millisecond; the call tree goes to prof_NAME.txt.
-profile() { rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & local run=$!
+profile() { sudo rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & local run=$!
   local pid=""; for i in $(seq 1 240); do grep -q "PROFILE-READY" prof.log && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
   pid=$(pgrep -f "YueJi.app/YueJi" | tail -1); echo "profile pid $pid" >> "$OUT/status.txt"
-  [ -n "$pid" ] && sample "$pid" "${2:-30}" 1 -mayDie -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
+  # As the superuser: without it `sample` writes an empty call graph for an app of the simulator.
+  [ -n "$pid" ] && sudo sample "$pid" "${2:-30}" 1 -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
   wait $run; stamp "profile exit $?"
+  sudo chmod a+r /tmp/prof.txt 2>/dev/null
   grep -h -E "PROFILE|error:" prof.log | sort -u | head -60 >> "$OUT/motion.txt"
-  [ -f /tmp/prof.txt ] && python3 preview/tree.py /tmp/prof.txt > "$OUT/prof_$1.txt" 2>&1 && head -c 9000 /tmp/prof.txt > "$OUT/prof_$1.head.txt"; stamp "profile tree"; }
+  if [ -f /tmp/prof.txt ]; then python3 preview/tree.py /tmp/prof.txt > "$OUT/prof_$1.txt" 2>&1; head -c 6000 /tmp/prof.txt > "$OUT/prof_$1.head.txt"; fi
+  # Second way, when the first one stays empty: Instruments' Time Profiler, read back as text.
+  if [ "$(wc -l < "$OUT/prof_$1.txt" 2>/dev/null || echo 0)" -lt 20 ]; then
+    xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & run=$!
+    for i in $(seq 1 240); do grep -q "PROFILE-READY" prof.log && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
+    pid=$(pgrep -f "YueJi.app/YueJi" | tail -1); rm -rf /tmp/prof.trace
+    [ -n "$pid" ] && xcrun xctrace record --template 'Time Profiler' --attach "$pid" --time-limit "${2:-30}s" --output /tmp/prof.trace > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
+    wait $run
+    xcrun xctrace export --input /tmp/prof.trace --xpath '/trace-toc/run[@number="1"]/data/table[@schema="time-profile"]' > /tmp/prof.xml 2>> /tmp/prof.err
+    python3 preview/trace.py /tmp/prof.xml > "$OUT/prof_$1.txt" 2>&1
+  fi
+  stamp "profile tree"; }
 crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i yueji | head; }
 source preview/plan.sh
 crashes > "$OUT/crashes.txt"

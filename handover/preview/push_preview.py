@@ -8,8 +8,10 @@ HERE = Path(__file__).resolve().parent
 REPO = HERE.parent / os.environ.get('YUEJI_TREE', 'tree')
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 plan, message = Path(args[0]), args[1]
-BRANCH = 'design-preview-b' if '--b' in sys.argv else 'design-preview'
-INDEX = HERE / ('b.index' if '--b' in sys.argv else 'a.index')
+# Four lanes: a (none), --b, and the two of the cloud, --c and --d, for when the cloud isn't using them.
+LANE = next((x for x in 'bcd' if '--' + x in sys.argv), 'a')
+BRANCH = {'a': 'design-preview', 'b': 'design-preview-b', 'c': 'claude/design-preview', 'd': 'claude/design-preview-b'}[LANE]
+INDEX = HERE / (LANE + '.index')
 env = dict(os.environ, GIT_INDEX_FILE=str(INDEX))
 def git(*args, data=None):
     r = subprocess.run(['git', *args], cwd=REPO, env=env, input=data, capture_output=True)
@@ -24,7 +26,7 @@ def put(path, data, mode='100644'):
     git('update-index', '--add', '--cacheinfo', f'{mode},{blob},{path}')
 def lf(path): return path.read_bytes().replace(b'\r\n', b'\n')
 put('.github/workflows/design-preview.yml', lf(HERE / 'design-preview.yml'))
-for name in ('run.sh', 'publish.sh', 'sheet.swift', 'tree.py'): put('preview/' + name, lf(HERE / name), '100755' if name.endswith('.sh') else '100644')
+for name in ('run.sh', 'publish.sh', 'sheet.swift', 'tree.py', 'trace.py'): put('preview/' + name, lf(HERE / name), '100755' if name.endswith('.sh') else '100644')
 put('preview/plan.sh', lf(plan))
 def patch(path, pairs, tail=b''):
     text = lf(REPO / path)
