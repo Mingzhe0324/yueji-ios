@@ -110,7 +110,8 @@ struct BankIdentity: Equatable {
         "AmBank": "BankAmBank", "Affin Bank": "BankAffin", "Alliance Bank": "BankAlliance", "HSBC": "BankHSBC", "OCBC": "BankOCBC",
         "UOB": "BankUOB", "Standard Chartered": "BankStandardChartered", "Bank Islam": "BankBankIslam", "Al Rajhi": "BankAlRajhi",
         "GXBank": "BankGX", "Boost Bank": "BankBoost", "AEON Bank": "BankAEON", "Ryt Bank": "BankRyt", "KAF Digital Bank": "BankKAF",
-        "TNG": "BankTNG", "YouTrip": "BankYouTrip",
+        "Bank Rakyat": "BankRakyat",
+        "TNG": "BankTNG", "YouTrip": "BankYouTrip", "Wise": "BankWise", "GrabPay": "BankGrab", "Grab Card": "BankGrab", "ShopeePay": "BankShopeePay",
     ]
     /// Finding the bank in a name tries every known spelling, so each name is looked up once.
     @MainActor private static var known: [String: BankIdentity] = [:]

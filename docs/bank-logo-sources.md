@@ -30,3 +30,13 @@ Small official site icons are used as badges, not enlarged wordmarks. Islamic su
 - BankUOB: https://www.uob.com.my/assets/web-resources/business/images/BrandAssets/UOB_Logo.svg
 
 - BankPublic: https://www.publicbankgroup.com/media/3zknkoz4/web-logo.svg (official Public Bank group wordmark; added 2026-10-29)
+
+## Added 2026-12-24
+
+Wise had no logo, so its card looked unlike the other banks'. With these every wallet in the picker has its own.
+- BankWise: https://wise.com/public-resources/assets/icons/wise-personal/apple_touch_icon.png; original (180, 180)
+- BankGrab: https://www.grab.com/favicon.ico; original (96, 96)
+- BankShopeePay: https://shopeepay.com.my/wallet_icon.jpg; original (87, 79)
+- BankRakyat: the site icon inside https://www.bankrakyat.com.my/; original (128, 128)
+
+BSN's site icon is only 16 pixels wide and stays a symbol.

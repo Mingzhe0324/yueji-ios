@@ -925,6 +925,14 @@ final class DesignTests: XCTestCase {
         XCTAssertGreaterThan(line().count, usual.count)
     }
 
+    /// A bank without its mark looks like a stranger among the others.
+    @MainActor func testEveryWalletWearsItsOwnMark() throws {
+        for name in MalaysianBanks.walletsAndPayments + MalaysianBanks.digital {
+            let logo: String = try XCTUnwrap(BankIdentity.named(name).logo, name)
+            XCTAssertNotNil(UIImage(named: logo), name)
+        }
+    }
+
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
