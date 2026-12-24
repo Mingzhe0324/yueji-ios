@@ -122,7 +122,10 @@ struct MoonFlightLayer: View {
             withTransaction(still) { spread = 0 }
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(16))
-                withAnimation(.linear(duration: 0.75)) { spread = 1 }
+                // Not quite 1 while it plays: at 1 the sparks are taken off the screen.
+                withAnimation(.linear(duration: 0.75)) { spread = 0.9995 }
+                try? await Task.sleep(for: .milliseconds(800))
+                spread = 1
             }
         }
     }
