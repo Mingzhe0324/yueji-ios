@@ -151,3 +151,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 03:10 1.89.0 (43c7133): BUILD OK, no warnings; main entry form, Add account, shopping good. Not seen yet: the switched-on split (plan_split.sh, driver ready), to run in lane a once its walkthrough has ended.
 - 03:28 1.89.0 (43c7133): unit tests and walkthrough done, see next line; lane a (b22557e) takes the split pictures.
 - 03:38 Split pictures good; two small flaws fixed. Final files of the 1.89.0 (134) candidate = this branch: lane a and b (005daa6 3b228cf ): pictures, units, walk; forms. Ship when all pass and the full build of 1.88.0 has ended (not before 03:56).
+- 04:00 1.89.0 candidate still in both lanes; 1.88.0 full build checked, see below.
