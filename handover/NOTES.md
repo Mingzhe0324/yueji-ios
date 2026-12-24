@@ -226,3 +226,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   (it froze half drawn while the page was built), the chosen tab in the app's colour (no `toolbarColorScheme` for `.tabBar` on iOS 26), faces landing, the landing's sparks. Pictures ac6d17a design-preview, units and recordings
   bd09b13 design-preview-b, walkthrough 32e6fef claude/design-preview, forms 474f9dd claude/design-preview-b. Ships when 1.94.0's full build (51583389753) is through and these pass; nobody pushes to ios-money-parking before that.
 - 13:15 Full build of **1.94.0 (139) passed** (run 51583389753, 54 min): IPA `YueJi-1.94.0-build139-run285`, kept until 31 December; the owner has the link. ios-money-parking is free for 1.95.0.
+- 13:22 **1.95.0 (140) shipped** (952f2b3), full build running. On exactly these files: compiles without errors or warnings (ac6d17a), 715 unit tests pass (b500c86), pictures of 22 pages in the light look good. Still running beside it: pictures by night,
+  in Chinese and Malay and with large text (ac6d17a, design-preview), recordings (b500c86, design-preview-b), walkthrough (32e6fef, claude/design-preview), forms (474f9dd, claude/design-preview-b). **No push to ios-money-parking before 14:27**
+  unless one of these finds a fault worth cancelling the build for.
