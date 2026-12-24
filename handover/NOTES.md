@@ -176,3 +176,11 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 07:06 Walkthrough (57 screens, nothing to check), forms (7 of 7) and unit tests pass on the 1.91.0 files. **1.91.0 (136) shipped** to ios-money-parking (4db7482). No push there before 08:12.
 - 07:06 The menu with the kinds of entry opens with a tap on the capsule while the number pad is up. After closing it and hiding the pad, a second tap did nothing in one recording;
   a sharper test (six openings in a row, 03794c7 in claude/design-preview) says whether that is real.
+
+## Fourth cloud session (24 Dec, from 09:20)
+- 09:25 Full build of **1.91.0 (136) passed** (run 51532727504): it can be installed.
+- 09:25 The laptop's 1.92.0 (137) was only in the lanes: d0a7513 walkthrough 57 of 57, b9b0cfb forms 7 of 7, 30b85ee unit tests, menu opens at the first tap in 4 of 4. Taken from there into this branch; proven the same files by building the lane's tree again.
+- **Held back: the laptop's change to `YueJi/LocalStore.swift`** (a remembered read, and the safety copy before a change made from the ledger in memory). It is faster, but it touches what protects saved data, which this run may not change.
+  It is in `handover/drafts/localstore_held_back.patch`; its two new tests stay, they describe the store as it is too. **Laptop: don't bring it in with the next batch; the owner decides.**
+- `push_preview.py` run from the repository itself now uses the cloud's lanes by itself (none -> claude/design-preview, --b -> claude/design-preview-b).
+- 09:35 The files that ship are in both cloud lanes: units and walk, and forms. If all pass: ship 1.92.0; ios-money-parking is free.
