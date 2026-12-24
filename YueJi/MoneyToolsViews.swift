@@ -772,7 +772,6 @@ private struct NoSpendHeadline: View {
             .labelStyle(.tight).padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .fixedSize(horizontal: false, vertical: true)
         .accessibilityElement(children: .combine)
     }
 }
@@ -800,6 +799,21 @@ private struct ChallengeStatus: View {
     }
 }
 
+/// A circle for a day alone; towards a kept neighbour it runs on to the edge of its column.
+private struct KeptDayBand: Shape {
+    let size: CGFloat
+    let left: Bool
+    let right: Bool
+    func path(in rect: CGRect) -> Path {
+        let start: CGFloat = left ? rect.minX : rect.midX - size / 2
+        let end: CGFloat = right ? rect.maxX : rect.midX + size / 2
+        let round: CGFloat = size / 2
+        let body = CGRect(x: start, y: rect.midY - round, width: max(0, end - start), height: size)
+        return UnevenRoundedRectangle(topLeadingRadius: left ? 0 : round, bottomLeadingRadius: left ? 0 : round,
+                                      bottomTrailingRadius: right ? 0 : round, topTrailingRadius: right ? 0 : round).path(in: body)
+    }
+}
+
 private struct NoSpendCalendar: View {
     let month: Date
     let noSpendDays: Set<Date>
@@ -808,27 +822,24 @@ private struct NoSpendCalendar: View {
         let calendar: Calendar = SpendingChallenges.weekCalendar()
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
         let today: Date = calendar.startOfDay(for: Date())
+        let weeks: [[Date?]] = stride(from: 0, to: cells.count, by: 7).map { start in
+            let week: [Date?] = Array(cells[start..<min(start + 7, cells.count)])
+            return week + Array(repeating: nil, count: 7 - week.count)
+        }
+        // Plain rows, not a lazy grid: a grid in a list row guesses its height, and the list then never settled.
         // No gaps between the columns: kept days that follow each other join into one band, so a run is seen as a run.
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 0), count: 7), spacing: 6) {
-            ForEach(Array(Self.weekdays(calendar).enumerated()), id: \.offset) { pair in
-                Text(pair.element).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach(Array(Self.weekdays(calendar).enumerated()), id: \.offset) { pair in
+                    Text(pair.element).font(.caption2.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
             }
-            ForEach(Array(cells.enumerated()), id: \.offset) { pair in
-                if let day = pair.element {
-                    let kept: Bool = noSpendDays.contains(day)
-                    let column: Int = pair.offset % 7
-                    let joinsLeft: Bool = kept && column > 0 && isKept(day, by: -1, calendar)
-                    let joinsRight: Bool = kept && column < 6 && isKept(day, by: 1, calendar)
-                    Text(String(calendar.component(.day, from: day)))
-                        .font(.caption.weight(kept ? .semibold : .regular).monospacedDigit())
-                        .minimumScaleFactor(0.6)
-                        .frame(width: cell, height: cell)
-                        .overlay(Circle().stroke(calendar.isDate(day, inSameDayAs: today) ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
-                        .foregroundStyle(Self.textColor(kept: kept, future: day > today))
-                        .frame(maxWidth: .infinity)
-                        .background { if kept { band(left: joinsLeft, right: joinsRight) } }
-                } else {
-                    Color.clear.frame(height: cell)
+            ForEach(weeks.indices, id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        if let day = weeks[row][column] { dayCell(day, column: column, today: today, calendar: calendar) }
+                        else { Color.clear.frame(maxWidth: .infinity).frame(height: size) }
+                    }
                 }
             }
         }
@@ -840,18 +851,21 @@ private struct NoSpendCalendar: View {
         guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { return false }
         return noSpendDays.contains(other)
     }
-    /// A circle for a day alone; towards a kept neighbour it runs on to the edge of the column.
-    private func band(left: Bool, right: Bool) -> some View {
-        let round: CGFloat = cell / 2
-        return GeometryReader { proxy in
-            let side: CGFloat = max(0, (proxy.size.width - cell) / 2)
-            let width: CGFloat = cell + (left ? side : 0) + (right ? side : 0)
-            UnevenRoundedRectangle(topLeadingRadius: left ? 0 : round, bottomLeadingRadius: left ? 0 : round,
-                                   bottomTrailingRadius: right ? 0 : round, topTrailingRadius: right ? 0 : round)
-                .fill(IslandPalette.mint.opacity(0.26))
-                .frame(width: width, height: cell)
-                .offset(x: left ? 0 : side)
-        }
+    /// Seven columns have to fit beside each other, so the days stop growing before the largest text sizes.
+    private var size: CGFloat { min(cell, 42) }
+    private func dayCell(_ day: Date, column: Int, today: Date, calendar: Calendar) -> some View {
+        let kept: Bool = noSpendDays.contains(day)
+        let joinsLeft: Bool = kept && column > 0 && isKept(day, by: -1, calendar)
+        let joinsRight: Bool = kept && column < 6 && isKept(day, by: 1, calendar)
+        let isToday: Bool = calendar.isDate(day, inSameDayAs: today)
+        return Text(String(calendar.component(.day, from: day)))
+            .font(.caption.weight(kept ? .semibold : .regular).monospacedDigit())
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .frame(width: size, height: size)
+            .overlay(Circle().stroke(isToday ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
+            .foregroundStyle(Self.textColor(kept: kept, future: day > today))
+            .frame(maxWidth: .infinity)
+            .background(KeptDayBand(size: size, left: joinsLeft, right: joinsRight).fill(kept ? IslandPalette.mint.opacity(0.26) : Color.clear))
     }
     /// Ink on the tinted circle of a kept day; days with spending step back.
     static func textColor(kept: Bool, future: Bool) -> Color {
