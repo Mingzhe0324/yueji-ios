@@ -248,6 +248,7 @@ struct TravelBooksView: View {
 struct TravelBookDetail: View {
     let id: String
     @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @State private var editing: TravelBook?
@@ -320,13 +321,21 @@ struct TravelBookDetail: View {
             if waiting > 0 { Button(tr("挑选账目", "Choose entries", "Pilih rekod")) { choosing = true }.yuejiActionButton() }
         }
     }
-    /// The days as bars: which ones were the expensive ones.
-    @ViewBuilder private func dayBars(_ trip: TravelBook, _ entries: [Expense]) -> some View {
+    /// To a day's payments, with its heading still in view.
+    private func go(to date: Date, in groups: [LedgerDayGroup], _ list: ScrollViewProxy) {
+        guard let day = groups.first(where: { Calendar.app.isDate($0.date, inSameDayAs: date) }), let first = Self.payments(day).first else { return }
+        FeedbackHaptics.selection()
+        withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
+            list.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.12))
+        }
+    }
+    /// The days as bars: which ones were the expensive ones. A tap takes the list to that day, as in the Ledger.
+    @ViewBuilder private func dayBars(_ trip: TravelBook, _ entries: [Expense], open: @escaping (Date) -> Void) -> some View {
         let days: [TripMath.Day] = TripMath.days(entries, trip: trip)
         if let largest = days.max(by: { $0.cents < $1.cents }), largest.cents > 0 {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
-                    TripDayBars(days: days, largest: largest)
+                    TripDayBars(days: days, largest: largest) { open($0.date) }
                     Text(tr("最多的一天：\(recordDay(largest.date))，\(money(largest.cents))", LocalizedPhrase("Most on \(recordDay(largest.date)): \(money(largest.cents))"), "Paling banyak pada \(recordDay(largest.date)): \(money(largest.cents))").unbrokenAmounts)
                         .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -375,19 +384,22 @@ struct TravelBookDetail: View {
     var body: some View {
         let _ = uiLocale.identifier
         let entries: [Expense] = self.entries
+        let groups: [LedgerDayGroup] = LedgerTimelineItem.grouped(expenses: entries, transfers: [])
+        ScrollViewReader { list in
         List {
             if let trip {
                 headline(trip, entries)
                 if entries.isEmpty {
                     Section { nothingYet(trip).listRowBackground(Color.clear) }
                 } else {
-                    dayBars(trip, entries)
+                    dayBars(trip, entries) { go(to: $0, in: groups, list) }
                     categories(entries)
                     stillOpen
-                    ForEach(LedgerTimelineItem.grouped(expenses: entries, transfers: [])) { day in
+                    ForEach(groups) { day in
                         Section {
                             ForEach(Self.payments(day)) { entry in
                                 NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry, timeOnly: true) }
+                                    .id(entry.id)
                             }
                         } header: { LedgerDayHeader(day: day, today: Date()) }
                     }
@@ -410,6 +422,7 @@ struct TravelBookDetail: View {
         }
         .sheet(isPresented: $choosing) { TravelEntrySelection(tripID: id) }
         .sheet(isPresented: $adding) { ExpenseEditor(original: nil, initialDate: trip.map { TripMath.entryDate($0) } ?? Date(), startingTrip: id) }
+        }
     }
     /// Once the editor has closed, go back to the list, then delete the book there, so this
     /// page never shows emptied out on the way.
@@ -444,6 +457,7 @@ private struct TripFaces: View {
 private struct TripDayBars: View {
     let days: [TripMath.Day]
     let largest: TripMath.Day
+    let open: (TripMath.Day) -> Void
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var grown = false
@@ -481,6 +495,14 @@ private struct TripDayBars: View {
             }
             .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
             .frame(height: markHeight, alignment: .top)
+        }
+        .overlay {
+            GeometryReader { space in
+                Color.clear.contentShape(Rectangle()).onTapGesture { location in
+                    let index: Int = Int(location.x / max(1, space.size.width) * CGFloat(days.count))
+                    if days.indices.contains(index), days[index].cents > 0 { open(days[index]) }
+                }
+            }
         }
         .accessibilityHidden(true)
         .onAppear {
