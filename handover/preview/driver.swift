@@ -67,6 +67,7 @@ enum PreviewExtras {
             refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
         ledger.tngNotices += [
             TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
+            TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
         let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
         for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
@@ -167,6 +168,9 @@ struct PreviewScreens: View {
         case "incomingrepay": NavigationStack { TNGIncomingView(id: "tour-n1", initialPurpose: "repayment") }
         case "notice": NavigationStack { FinancialNoticeReviewView(id: "more-n1") }
         case "noticeincome": NavigationStack { FinancialNoticeReviewView(id: "more-n2", initialPurpose: "income") }
+        case "backupdetails": BackupDetailsView()
+        case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
+        case "allocate": NavigationStack { ReceiptAllocationView(noticeID: "more-n2") }
         case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }
         default: Text(name)
         }
