@@ -132,3 +132,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 00:40 1.87.0 candidate: units done, forms and walk running; the full build of 1.86.0 too.
 - 00:55 1.87.0 candidate: walkthrough 56 of 56, nothing to check; 681 units pass; pictures good. Only forms (lane a, 22cfa09) and the 1.86.0 full build (run 51468684638) still running; then ship 1.87.0, not before 01:05.
 - 01:04 Full build of **1.86.0 (131) passed** (run 51468684638): it can be installed.
+- 01:05 Forms pass on the 1.87.0 files (7 of 7). **1.87.0 (132) shipped** to ios-money-parking; its full build runs until about 02:10, nobody has read the result yet. No push there before 02:12.
+- Tools added: `preview/wait_for.sh` (waits for a lane's own build, use it instead of wait_shots.sh), `motion testSettle` / `testInsightsEnd` / `testEntry` / `testMotion` in a plan, driver argument `-previewSeed YES` (a small real ledger).
+- Cloud session ends.
