@@ -75,6 +75,24 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
     }
+    /// The Overview and the Ledger make their total anew once the figures are read. The first one's goodbye used to wipe out
+    /// the second one's place, and then no star flew from Save.
+    @MainActor func testATotalThatGoesAwayLeavesTheNextOneInItsPlace() {
+        let stage = MoonStage()
+        let first = StagePlace(), second = StagePlace()
+        first.frame = CGRect(x: 20, y: 280, width: 10, height: 50)
+        second.frame = CGRect(x: 20, y: 280, width: 220, height: 50)
+        stage.show(first, at: .total(0))
+        stage.show(second, at: .total(0))
+        stage.hide(first, at: .total(0))
+        XCTAssertEqual(stage.frame(of: .total(0)), second.frame)
+        XCTAssertNil(stage.frame(of: .total(1)), "Each tab has its own total")
+        // Another tab is opened, then this one again: the total hasn't moved, and is known at once.
+        stage.hide(second, at: .total(0))
+        XCTAssertNil(stage.frame(of: .total(0)))
+        stage.show(second, at: .total(0))
+        XCTAssertEqual(stage.frame(of: .total(0)), second.frame)
+    }
 
     /// The light on the cards follows a turn of the phone, stays within its bounds, and comes to rest however the phone is held.
     func testTiltFollowsTheHandAndComesToRest() {

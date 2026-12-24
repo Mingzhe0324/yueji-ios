@@ -13,9 +13,17 @@ import CoreMotion
     static let starWait: Double = 0.34
     static let starFlight: Double = 0.66
 
-    /// Where the Overview's moon and each tab's total are on the screen, while they are shown.
-    var moonFrame: CGRect?
-    var totals: [Int: CGRect] = [:]
+    /// What the moon and the star fly to.
+    enum Spot: Hashable { case moon, total(Int) }
+    private var places: [Spot: StagePlace] = [:]
+    var moonFrame: CGRect? { frame(of: .moon) }
+    /// Where it is on the screen, while it is shown.
+    func frame(of spot: Spot) -> CGRect? { places[spot]?.frame }
+    func show(_ place: StagePlace, at spot: Spot) { places[spot] = place }
+    /// A total is made anew once its figures are read, and the old one may say goodbye last: it takes only itself away.
+    func hide(_ place: StagePlace, at spot: Spot) {
+        if places[spot] === place { places[spot] = nil }
+    }
 
     /// The opening's moon is on its way; the Overview's own waits, hidden, for it to land.
     @Published private(set) var moonFlying = false
@@ -55,7 +63,7 @@ import CoreMotion
     @discardableResult func carrySaved(to tab: Int) -> Bool {
         let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let screen: CGSize = window?.screen.bounds.size ?? .zero
-        guard starGoal == nil, !moonFlying, let goal = totals[tab], Self.inView(goal, screen: screen) else { return false }
+        guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
         starAlong = 0
         starGoal = goal
         star?.cancel()
@@ -64,7 +72,7 @@ import CoreMotion
             withAnimation(.easeInOut(duration: Self.starFlight)) { starAlong = 1 }
             try? await Task.sleep(for: .seconds(Self.starFlight))
             // The total may have moved a little since it set out.
-            landed = totals[tab] ?? goal
+            landed = frame(of: .total(tab)) ?? goal
             starGoal = nil
             starLandings += 1
             FeedbackHaptics.tap()
@@ -76,6 +84,26 @@ import CoreMotion
         frame.width > 1 && frame.minY > 60 && frame.maxY < screen.height - 120
     }
     func rowsArrived() { arrived = true }
+}
+
+/// One view the stage may fly something to, and where it was last seen.
+@MainActor final class StagePlace {
+    var frame: CGRect?
+}
+/// Tells the stage where a view is, as long as it is on the screen. Coming back from another tab or page counts too: the
+/// view hasn't moved then, so its place is remembered rather than measured again.
+struct StageMark: ViewModifier {
+    let spot: MoonStage.Spot
+    @State private var place = StagePlace()
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { frame in
+                place.frame = frame
+                MoonStage.shared.show(place, at: spot)
+            }
+            .onAppear { MoonStage.shared.show(place, at: spot) }
+            .onDisappear { MoonStage.shared.hide(place, at: spot) }
+    }
 }
 
 /// A point along a flight: up first, then over, on one smooth curve.
@@ -308,8 +336,7 @@ struct StarLanding: ViewModifier {
                     .accessibilityHidden(true)
                 }
             }
-            .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { MoonStage.shared.totals[tab] = $0 }
-            .onDisappear { MoonStage.shared.totals[tab] = nil }
+            .modifier(StageMark(spot: .total(tab)))
             .onChange(of: stage.starLandings) { _, _ in
                 guard active, !reduceMotion else { return }
                 var still = Transaction(animation: nil)
