@@ -225,3 +225,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   the star from Save and the total rolling, a tap on the moon, cards rising with light over them, the ring. Changed since and being built (all four lanes, final files): the opening's name is whole before the app appears
   (it froze half drawn while the page was built), the chosen tab in the app's colour (no `toolbarColorScheme` for `.tabBar` on iOS 26), faces landing, the landing's sparks. Pictures ac6d17a design-preview, units and recordings
   bd09b13 design-preview-b, walkthrough 32e6fef claude/design-preview, forms 474f9dd claude/design-preview-b. Ships when 1.94.0's full build (51583389753) is through and these pass; nobody pushes to ios-money-parking before that.
+- 13:15 Full build of **1.94.0 (139) passed** (run 51583389753, 54 min): IPA `YueJi-1.94.0-build139-run285`, kept until 31 December; the owner has the link. ios-money-parking is free for 1.95.0.
