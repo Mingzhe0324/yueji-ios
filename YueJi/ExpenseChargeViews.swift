@@ -853,7 +853,7 @@ struct ExpensePlaceMapSheet: View {
             : matched ? tr("已匹配 · 可核对", "Matched · review details", "Sepadan · semak butiran")
             : !receiptAddress.isEmpty ? tr("地址待核对", "Address needs review", "Alamat perlu disemak")
             : tr("待选分店", "Choose a branch", "Pilih cawangan")
-        let tint: Color = confirmed ? IncomeStyle.tint : matched ? .blue : .orange
+        let tint: Color = confirmed ? IncomeStyle.tint : matched ? IslandPalette.sky : IslandPalette.pumpkin
         return Label(title, systemImage: confirmed ? "checkmark.seal.fill" : matched ? "mappin.circle.fill" : "magnifyingglass").labelStyle(.tight)
             .font(.subheadline.weight(.medium)).foregroundStyle(tint)
             .padding(.horizontal, 12).padding(.vertical, 8)
@@ -884,7 +884,7 @@ struct ExpensePlaceMapSheet: View {
                             .scaleEffect(movingMap && !reduceMotion ? 0.7 : 1)
                         Image(systemName: "mappin.circle.fill")
                             .font(.system(size: 36)).symbolRenderingMode(.palette)
-                            .foregroundStyle(.white, .blue)
+                            .foregroundStyle(.white, IslandPalette.sky)
                             .shadow(color: .black.opacity(0.15), radius: 4, y: 2)
                             .offset(y: movingMap && !reduceMotion ? -31 : -23)
                     }
@@ -1132,17 +1132,17 @@ struct ExpenseChargeFields: View {
                             ? tr("实付比计算总额多", "Payment exceeds calculated total", "Bayaran melebihi jumlah dikira")
                             : tr("实付比计算总额少", "Payment is below calculated total", "Bayaran kurang daripada jumlah dikira"),
                             value: Currency.shown(abs(actualMinor - calculation.total), currency))
-                            .foregroundStyle(.orange).monospacedDigit()
+                            .foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
                             .accessibilityIdentifier("transaction.charges.difference")
                         Button(tr("检查尾数调整", "Check rounding", "Semak pembundaran")) {
                             focus.wrappedValue = .chargeRounding
                         }.buttonStyle(.borderless)
                         Text(tr("请核对实际付款与含税费总额。", "Check the actual payment against the total with charges.", "Semak bayaran sebenar dengan jumlah termasuk caj."))
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                     }
                 } else if !subtotal.isEmpty || !sst.isEmpty || !service.isEmpty {
                     Text(tr("请填写正数小计及 0–100 的百分比，百分比最多两位小数。", "Enter a positive subtotal and percentages from 0 to 100, with up to two decimal places.", "Isi subtotal positif dan peratus 0 hingga 100, dengan sehingga dua tempat perpuluhan."))
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
             }
         } header: { Text("SST & Service Charge · \(currency)") } footer: {
@@ -1180,7 +1180,7 @@ struct ExpenseChargeDetails: View {
                 LabeledContent(tr("实付金额", "Amount paid", "Amaun dibayar"), value: Currency.shown(actual, charges.currency)).fontWeight(.semibold)
                 if actual != calculation.total {
                     LabeledContent(tr("差额（实付 − 合计）", "Difference (paid − total)", "Perbezaan (dibayar − jumlah)"),
-                        value: Currency.shown(actual - calculation.total, charges.currency)).foregroundStyle(.orange)
+                        value: Currency.shown(actual - calculation.total, charges.currency)).foregroundStyle(IslandPalette.pumpkin)
                 }
             } header: { Text("SST & Service Charge") } footer: {
                 Text(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian."))

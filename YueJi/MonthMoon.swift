@@ -34,77 +34,67 @@ struct MoonLitSide: Shape {
     }
 }
 
-/// The moon's seas: a few soft patches that make a disc read as the moon.
-struct MoonSeas: Shape {
-    /// Centre and size of each patch in units of the radius.
-    private static let patches: [(x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat)] = [
-        (-0.30, -0.28, 0.52, 0.44), (0.22, -0.38, 0.40, 0.34), (0.34, 0.06, 0.44, 0.40),
-        (-0.10, 0.20, 0.34, 0.28), (-0.42, 0.34, 0.26, 0.22), (0.12, 0.54, 0.24, 0.18),
-    ]
-    func path(in rect: CGRect) -> Path {
-        let r: CGFloat = min(rect.width, rect.height) / 2
-        var path = Path()
-        for patch in Self.patches {
-            path.addEllipse(in: CGRect(x: rect.midX + (patch.x - patch.w / 2) * r, y: rect.midY + (patch.y - patch.h / 2) * r,
-                                       width: patch.w * r, height: patch.h * r))
+/// The moon itself, from new (0) to full (1): photographs of the real one (NASA's Scientific Visualization Studio), its
+/// light toned in the app's gold and coming from the lower left, like the crescent of the app's icon. By day the dark side
+/// takes the sky's colour, by night it is midnight blue. Between two photographs one fades into the next, so it waxes
+/// without a step.
+struct MoonPhotograph: View, Animatable {
+    static let phases = 32
+    var phase: Double
+    var animatableData: Double {
+        get { phase }
+        set { phase = newValue }
+    }
+    /// Which photographs a phase lies between, and how far along.
+    static func place(_ phase: Double) -> (lower: Int, upper: Int, blend: Double) {
+        let along: Double = min(max(phase, 0), 1) * Double(phases - 1)
+        let lower: Int = min(Int(along), phases - 1)
+        return (lower, min(lower + 1, phases - 1), along - Double(lower))
+    }
+    static func name(_ index: Int) -> String { "Moon/" + (index < 10 ? "0" : "") + String(index) }
+    var body: some View {
+        let place = Self.place(phase)
+        ZStack {
+            Image(Self.name(place.lower)).resizable()
+            if place.blend > 0.001 { Image(Self.name(place.upper)).resizable().opacity(place.blend) }
         }
-        return path
+        .aspectRatio(1, contentMode: .fit)
+        .clipShape(Circle())
+        .accessibilityHidden(true)
     }
 }
 
 /// The month as a moon, lit as far as the month has passed: a sliver on the 1st, full on the last day. A month gone by
-/// is a full moon and one still to come a new moon, so moving between months waxes and wanes it. It is lit from the
-/// lower left, like the crescent of the app's icon. Decorative: the words beside it say the same.
+/// is a full moon and one still to come a new moon, so moving between months waxes and wanes it. Decorative: the words
+/// beside it say the same.
 struct MonthMoon: View {
     /// How far the glow reaches from the centre, in moon widths. A list row cuts off whatever leaves it, so the space
     /// around the moon has to hold all of it.
-    static let glowReach: CGFloat = 0.74
+    static let glowReach: CGFloat = 0.72
     /// How much of the month has passed, 0–1.
     let lit: Double
-    var size: CGFloat = 60
+    var size: CGFloat = 78
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.colorScheme) private var scheme
     @State private var shown: Double
-    /// It waxes from new only the first time it is seen; scrolling back to it doesn't play it again.
-    @MainActor private static var waxed = false
+    /// It waxes from new only the first time it is seen; scrolling back to it doesn't play it again. The opening waxes it
+    /// too, and then hands it over.
+    @MainActor static var waxed = false
+    /// Goes up when the moon should wax once more.
+    var again = 0
 
-    @MainActor init(lit: Double, size: CGFloat = 60) {
+    @MainActor init(lit: Double, size: CGFloat = 78, again: Int = 0) {
         self.lit = lit
         self.size = size
+        self.again = again
         let plays: Bool = !Self.waxed && ElegantMotion.allowed(YueJiMotion.tone) != nil
         _shown = State(initialValue: plays ? 0 : lit)
     }
 
-    private var nightSide: LinearGradient {
-        let top: Color = scheme == .dark ? Color(red: 0.23, green: 0.25, blue: 0.34) : Color(red: 0.82, green: 0.85, blue: 0.91)
-        let bottom: Color = scheme == .dark ? Color(red: 0.13, green: 0.14, blue: 0.21) : Color(red: 0.72, green: 0.76, blue: 0.85)
-        return LinearGradient(colors: [top, bottom], startPoint: .top, endPoint: .bottom)
-    }
-    private var litSide: LinearGradient {
-        LinearGradient(colors: [MoonGold.light, MoonGold.deep], startPoint: .trailing, endPoint: .leading)
-    }
-
     var body: some View {
-        ZStack {
-            Circle().fill(nightSide)
-            MoonLitSide(fraction: shown)
-                .fill(litSide)
-                .rotationEffect(.degrees(142))
-            MoonSeas()
-                .fill(Color.black.opacity(scheme == .dark ? 0.13 : 0.07))
-                .blur(radius: size * 0.018)
-                .clipShape(Circle())
-            Circle().strokeBorder(Color.white.opacity(scheme == .dark ? 0.16 : 0.55), lineWidth: 0.75)
-        }
+        MoonPhotograph(phase: shown)
         .frame(width: size, height: size)
-        .background {
-            // Moonlight on haze: stronger as the moon fills.
-            Circle()
-                .fill(RadialGradient(colors: [MoonGold.glow.opacity(scheme == .dark ? 0.46 : 0.42), MoonGold.glow.opacity(0)],
-                                     center: .center, startRadius: size * 0.42, endRadius: size * Self.glowReach))
-                .frame(width: size * Self.glowReach * 2, height: size * Self.glowReach * 2)
-                .opacity(0.25 + 0.75 * shown)
-        }
+        .background { MoonHalo(size: size, reach: Self.glowReach).opacity(0.3 + 0.7 * shown) }
         .task(id: lit) {
             guard shown != lit else { Self.waxed = true; return }
             guard !reduceMotion, ElegantMotion.enabled else { shown = lit; return }
@@ -115,19 +105,29 @@ struct MonthMoon: View {
             }
             withAnimation(first ? YueJiMotion.wax : YueJiMotion.phase) { shown = lit }
         }
+        .task(id: again) {
+            guard again > 0, !reduceMotion, ElegantMotion.enabled else { return }
+            withAnimation(.easeIn(duration: 0.3)) { shown = 0 }
+            do { try await Task.sleep(for: .milliseconds(320)) } catch { shown = lit; return }
+            withAnimation(YueJiMotion.wax) { shown = lit }
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
 }
 
-/// The moon beside the Overview's total, with what it means underneath: the days left this month, today included. On
-/// any other month it is one tap back to this one.
+/// The moon beside the Overview's total, with what it means underneath: the days left this month, today included. A tap
+/// waxes it once more and says which day of the month it is; on any other month the tap leads back to this one.
 struct MonthMoonColumn: View {
     let month: Date
     let today: Date
     let returnToThisMonth: () -> Void
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @ObservedObject private var stage = MoonStage.shared
+    @State private var taps = 0
+    /// For a moment after a tap.
+    @State private var telling = false
     private var pace: BudgetPace { BudgetPace(spent: 0, budget: 0, month: month, now: today) }
 
     var body: some View {
@@ -135,11 +135,21 @@ struct MonthMoonColumn: View {
         let pace: BudgetPace = self.pace
         let back: String = tr("回到本月", "This month", "Bulan ini")
         // One view for every month, so the moon keeps its identity and moves between phases.
-        VStack(spacing: 7) {
-            MonthMoon(lit: pace.elapsed).padding(.top, 12)
+        VStack(spacing: 12) {
+            // The glow needs the room around it: a row cuts off whatever leaves it.
+            MonthMoon(lit: pace.elapsed, again: taps)
+                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { MoonStage.shared.moonFrame = $0 }
+                .onDisappear { MoonStage.shared.moonFrame = nil }
+                .overlay { MoonRipple(size: 78, beat: taps + stage.moonLandings) }
+                .modifier(MoonNearer())
+                .modifier(TiltDepth(points: 4))
+                // The opening's moon is still on its way here.
+                .opacity(stage.moonFlying ? 0 : 1)
+                .padding(.top, 18)
             ZStack {
                 if pace.ongoing {
-                    Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
+                    Text(telling ? Self.dayOfMonth(pace) : Self.daysLeft(pace)).foregroundStyle(.secondary)
+                        .contentTransition(.opacity)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
                     Text(back).foregroundStyle(.primary)
@@ -152,19 +162,53 @@ struct MonthMoonColumn: View {
             .lineLimit(1).fixedSize()
             .animation(reduceMotion ? nil : YueJiMotion.pop, value: pace.ongoing)
         }
-        .frame(minWidth: 90)
+        .frame(minWidth: 112)
         .contentShape(Rectangle())
-        .onTapGesture { if !pace.ongoing { returnToThisMonth() } }
+        .onTapGesture { if pace.ongoing { tell() } else { returnToThisMonth() } }
+        .task(id: taps) {
+            guard telling else { return }
+            do { try await Task.sleep(for: .milliseconds(2800)) } catch { return }
+            withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = false }
+        }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(pace.ongoing ? Self.daysLeft(pace) : back)
+        .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
         .accessibilityAddTraits(pace.ongoing ? [] : .isButton)
         .accessibilityAction { if !pace.ongoing { returnToThisMonth() } }
         .accessibilityIdentifier("overview.moon")
+    }
+    private func tell() {
+        FeedbackHaptics.pop()
+        withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }
+        taps += 1
+    }
+    static func dayOfMonth(_ pace: BudgetPace) -> String {
+        let day: Int = min(max(pace.daysPassed, 1), pace.days)
+        return tr("第 \(day)/\(pace.days) 天", LocalizedPhrase("Day \(day) of \(pace.days)"), "Hari \(day)/\(pace.days)")
     }
     static func daysLeft(_ pace: BudgetPace) -> String {
         let days: Int = max(1, pace.days - pace.daysPassed + 1)
         if days == 1 { return tr("本月最后一天", "Last day", "Hari terakhir") }
         return tr("还剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi")
+    }
+}
+
+/// Moonlight on haze, a soft gold ring of it around a moon.
+struct MoonHalo: View {
+    let size: CGFloat
+    /// How far it reaches from the centre, in moon widths.
+    var reach: CGFloat = MonthMoon.glowReach
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let strong: Double = scheme == .dark ? 0.44 : 0.5
+        Circle()
+            .fill(RadialGradient(stops: [
+                Gradient.Stop(color: MoonGold.glow.opacity(strong), location: 0),
+                Gradient.Stop(color: MoonGold.glow.opacity(strong * 0.32), location: 0.45),
+                Gradient.Stop(color: MoonGold.glow.opacity(0), location: 1),
+            ], center: .center, startRadius: size * 0.47, endRadius: size * reach))
+            .frame(width: size * reach * 2, height: size * reach * 2)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -176,6 +220,8 @@ struct HeroAmount: View {
     /// Nil while amounts are hidden.
     let cents: Int?
     let size: CGFloat
+    /// The figure's own colour: the app's ink, or the card's on a bank's card.
+    var tint: Color = IslandTheme.ink
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
     var unit: Color = .secondary
     /// Off while a finger moves from figure to figure: digits still rolling can't be read.
@@ -186,8 +232,9 @@ struct HeroAmount: View {
         let _ = uiLocale.identifier
         let still: Bool = reduceMotion || !rolls
         Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size, ink: unit))
+            .foregroundStyle(tint)
             .contentTransition(still ? .identity : .numericText(value: Double(cents ?? 0)))
-            .animation(still ? nil : YueJiMotion.content, value: cents)
+            .animation(still ? nil : YueJiMotion.roll, value: cents)
             // Only a lack of width may shrink the figure; a row that offers little height would otherwise shrink it too.
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -202,18 +249,20 @@ struct HeroAmount: View {
     static func styled(_ text: String, size: CGFloat, ink: Color = .secondary) -> AttributedString {
         let split = parts(text)
         var unit = AttributedString(split.unit)
-        unit.font = .system(size: size * 0.52, weight: .semibold)
+        unit.font = .system(size: size * 0.5, weight: .medium)
         unit.foregroundColor = ink
         var whole = AttributedString(split.whole)
         // Hidden figures are smaller dots, level with the unit beside them.
         let masked: Bool = split.whole.hasPrefix("•")
-        whole.font = .system(size: masked ? size * 0.62 : size, weight: .bold)
+        whole.font = .system(size: masked ? size * 0.62 : size, weight: .semibold)
+        // Large figures sit a little closer together, as in print.
+        whole.kern = masked ? 0 : -size * 0.022
         var fraction = AttributedString(split.fraction)
-        fraction.font = .system(size: size * 0.58, weight: .bold)
+        fraction.font = .system(size: size * 0.56, weight: .semibold)
         guard masked else { return unit + whole + fraction }
         // No width, but the line keeps the height it has with a figure in it.
         var strut = AttributedString("\u{200B}")
-        strut.font = .system(size: size, weight: .bold)
+        strut.font = .system(size: size, weight: .semibold)
         return unit + whole + strut
     }
 }
@@ -231,8 +280,8 @@ struct PageHeadline<Note: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HeroAmount(cents: cents, size: size, unit: below ? .red : .secondary)
-                .foregroundStyle(below ? Color.red : Color.primary)
+            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : IslandTheme.ink,
+                       unit: below ? IslandPalette.coral : .secondary)
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
             note()

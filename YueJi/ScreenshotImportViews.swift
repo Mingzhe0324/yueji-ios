@@ -104,7 +104,7 @@ struct TransactionScreenshotBatchView: View {
                     let failures = rows.filter(\.failed).count
                     if failures > 0 {
                         Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
-                            .font(.caption).foregroundStyle(.orange)
+                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
                     }
                     picker(tr("重新选择", "Choose again", "Pilih semula"))
                 } footer: {
@@ -247,7 +247,7 @@ struct TransactionScreenshotView: View {
                     Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(.secondary)
                 } else if blocked {
                     Text(tr("截图包含转账、收款、退款或未完成状态，请到对应功能核对，不能作为消费导入。", "This image mentions a transfer, receipt, refund or incomplete status. Review it in the appropriate feature, not as a purchase.", "Imej menyebut pindahan, penerimaan, pulangan atau status belum selesai. Semak dalam ciri berkaitan, bukan sebagai belian."))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(IslandPalette.pumpkin)
                 } else {
                     Section(tr("核对付款", "Review payment", "Semak bayaran")) {
                         VStack(alignment: .leading, spacing: 8) {
@@ -265,13 +265,13 @@ struct TransactionScreenshotView: View {
                         }.font(.caption).foregroundStyle(.secondary)
                         NamedField(name: tr("商户", "Merchant", "Peniaga")) { TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant) }
                         if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
+                            Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(IslandPalette.pumpkin)
                         }
                         NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
                             TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit()
                         }
                         if (try? toCents(amount)).map({ $0 > 0 }) != true {
-                            Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(.orange)
+                            Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(IslandPalette.pumpkin)
                         }
                         Text(tr("金额留空表示未找到唯一的马币金额，请按原图填写。", "An empty amount means no unique MYR amount was found. Enter it from the image.", "Amaun kosong bermakna tiada amaun MYR unik ditemui. Isi berdasarkan imej.")) .font(.caption)
                         DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, in: ...Date(), displayedComponents: .date)

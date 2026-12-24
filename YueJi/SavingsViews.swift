@@ -357,7 +357,7 @@ struct SavingsGoalEditor: View {
                 if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
                 if prompt.count > 500 {
                     Text(tr("请缩短至 500 字以内，再生成草稿。", "Shorten your description to 500 characters to create a draft.", "Pendekkan penerangan kepada 500 aksara untuk mencipta draf."))
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
                 Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(.secondary)
             }
@@ -490,7 +490,7 @@ private struct SavingsGoalDetail: View {
                         ZStack {
                             Circle().stroke(IslandTheme.accent.opacity(0.15), lineWidth: 14)
                             Circle().trim(from: 0, to: CGFloat(goal.progress))
-                                .stroke(reached ? AnyShapeStyle(Color.green.gradient) : AnyShapeStyle(IslandTheme.accent.gradient),
+                                .stroke(reached ? AnyShapeStyle(IslandPalette.mint.gradient) : AnyShapeStyle(IslandTheme.accent.gradient),
                                         style: StrokeStyle(lineWidth: 14, lineCap: .round))
                                 .rotationEffect(.degrees(-90))
                                 .animation(reduceMotion ? nil : YueJiMotion.meter, value: goal.balance)

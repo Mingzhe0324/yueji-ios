@@ -165,7 +165,7 @@ struct ToolTile: View {
         VStack(spacing: 6) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 48, filled: true)
                 .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 48 * 0.24)
-                .modifier(ToolArrival(order: order))
+                .modifier(IconArrival(page: .tools, order: order))
                 .accessibilityHidden(true)
             Text(route.title)
                 .font(.caption)
@@ -191,15 +191,20 @@ struct ToolTile: View {
     }
 }
 
-/// The first time the Tools tab opens, its icons land one after another; the names are there from the first frame, so
-/// nothing waits. Later visits show everything at once.
-struct ToolArrival: ViewModifier {
+/// The first time a tab opens, the pictures on it land one after another: the tools' icons, the friends' faces. The words
+/// are there from the first frame, so nothing waits. Later visits, and what is scrolled to, show everything at once.
+struct IconArrival: ViewModifier {
+    enum Page: Hashable { case tools, friends }
+    let page: Page
     let order: Int
     @State private var landed: Bool
-    @MainActor static var played = false
-    @MainActor init(order: Int) {
+    /// When a page's first picture came up.
+    @MainActor private static var began: [Page: Date] = [:]
+    @MainActor init(page: Page, order: Int) {
+        self.page = page
         self.order = order
-        _landed = State(initialValue: Self.played || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
+        let over: Bool = Self.began[page].map { Date().timeIntervalSince($0) > 0.7 } ?? false
+        _landed = State(initialValue: over || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
     }
     func body(content: Content) -> some View {
         content
@@ -207,7 +212,9 @@ struct ToolArrival: ViewModifier {
             .opacity(landed ? 1 : 0)
             .onAppear {
                 guard !landed else { return }
-                withAnimation(YueJiMotion.entrance.delay(Double(min(order, 16)) * 0.024)) { landed = true }
+                if Self.began[page] == nil { Self.began[page] = Date() }
+                let step: Double = page == .tools ? 0.024 : 0.06
+                withAnimation(YueJiMotion.entrance.delay(Double(min(order, page == .tools ? 16 : 7)) * step)) { landed = true }
             }
     }
 }
@@ -300,7 +307,7 @@ struct ToolsGlance: View {
                            picture: .ring(healthProgress, healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))))
             }
             Button { open(.challenges) } label: {
-                source(.challenges, GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
+                source(.challenges, GlanceTile(symbol: "flame.fill", color: IslandPalette.pumpkin, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
                                               picture: .week(week)))
             }
             Button { open(.fuel) } label: {
@@ -541,7 +548,7 @@ private struct RenewalRow: View {
         if let value = date {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
             let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: Date()), to: Calendar.app.startOfDay(for: value)).day ?? 0
-            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? Color.orange : Color.secondary)
+            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? IslandPalette.pumpkin : Color.secondary)
         }
     }
     static func daysText(_ days: Int) -> String {
@@ -767,7 +774,7 @@ private struct NoSpendHeadline: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } icon: {
                 Image(systemName: current > 0 ? "flame.fill" : "flame").font(.footnote)
-                    .foregroundStyle(current > 0 ? Color.orange : Color.secondary)
+                    .foregroundStyle(current > 0 ? IslandPalette.pumpkin : Color.secondary)
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
             }
             .labelStyle(.tight).padding(.top, 4)
@@ -789,11 +796,11 @@ private struct ChallengeStatus: View {
         VStack(alignment: .leading, spacing: 8) {
             layout {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : Color.orange)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
             }
-            if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : Color.orange) }
+            if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }
         .padding(.vertical, 2)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -988,7 +995,7 @@ private struct DebtResult: View {
             }
             if missingTerms {
                 Label(tr("有债务还没填每月还款。", "Some debts have no monthly payment yet.", "Sesetengah hutang belum ada bayaran bulanan."), systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                    .font(.footnote).foregroundStyle(Color.orange)
+                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

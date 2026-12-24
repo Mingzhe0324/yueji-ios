@@ -182,7 +182,7 @@ struct BankAccountsPage: View {
             AccountCard(account: account, summary: summary, hidden: hidden)
                 .yuejiZoomSource(id: "account|" + account.id, namespace: cards, cornerRadius: BankCardSurface.radius)
         }
-        .buttonStyle(ElegantPressStyle())
+        .buttonStyle(CardPressStyle())
         .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
         .accessibilityLabel(account.name + ", " + amount)
@@ -249,7 +249,9 @@ struct BankAccountsPage: View {
                 Section {
                     header(accounts, summaries)
                     ForEach(accounts) { account in
+                        let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
+                            .modifier(DealtCard(id: account.id, index: place))
                     }
                     .onMove(perform: reorder)
                     .moveDisabled(model.isWorking("account-order"))
@@ -865,7 +867,7 @@ struct BankTransferForm: View {
                 .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
             if let accountMismatch {
                 Label(accountMismatch, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                    .font(.footnote).foregroundStyle(.orange)
+                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
             }
             // A TNG card is its own account: a reload moves money onto it, spending comes later.
             if notice != nil || model.ledger.bankAccounts.count < 2 {
@@ -902,7 +904,7 @@ struct BankTransferForm: View {
                 if beforeOpening {
                     Section {
                         Text(tr("转账早于部分账户的期初时间：该账户已包含这笔资金，不会再次增减。请核对时间和期初余额。", "This transfer predates an account's opening balance and will not change that account again. Check the date and opening balances.", "Pindahan mendahului baki awal sesetengah akaun dan tidak mengubahnya lagi. Semak tarikh dan baki awal."))
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                         // A card added after the reload that filled it: its opening balance never had this money.
                         if canCountBeforeStart {
                             let names = lateStarters.map(\.name).joined(separator: "、")
@@ -1233,7 +1235,7 @@ private struct TransferRoute: View {
                 if !typeSize.isAccessibilitySize { Image(systemName: "arrow.forward").font(.caption2.weight(.semibold)) }
                 // More than the account holds is worth a second look, not a refusal: an overdraft exists.
                 Text(money(after)).fontWeight(.semibold)
-                    .foregroundStyle(after < 0 && balance >= 0 ? Color.orange : Color.primary)
+                    .foregroundStyle(after < 0 && balance >= 0 ? IslandPalette.pumpkin : Color.primary)
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(after)))
             }
         }

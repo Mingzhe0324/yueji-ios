@@ -69,7 +69,7 @@ struct RatesView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 LabeledContent("1 \(code)") { Text("RM\(q.text)").monospacedDigit() }
                                 Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(.secondary)
-                                if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.footnote).foregroundStyle(.orange) }
+                                if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.footnote).foregroundStyle(IslandPalette.pumpkin) }
                             }
                         }
                     }
@@ -160,7 +160,7 @@ struct RecurringView: View {
                         PageHeadline(title: tr("本月预计还要付", "Still to pay this month, estimated", "Anggaran perlu dibayar bulan ini"), cents: ahead.compactMap(\.myr).reduce(0, +)) {
                             if ahead.contains(where: { $0.myr == nil }) {
                                 Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah."))
-                                    .font(.footnote).foregroundStyle(.orange)
+                                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                             }
                         }
                         .accessibilityElement(children: .combine)
@@ -176,7 +176,7 @@ struct RecurringView: View {
                 if !rises.isEmpty { Section {
                     ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(.orange)
+                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(IslandPalette.pumpkin)
                             Text(alert.detail).font(.subheadline)
                             if let id = alert.ruleID, let rule = model.ledger.recurring.first(where: { $0.id == id }) {
                                 Button(tr("查看订阅", "Review subscription", "Semak langganan")) { editor = .edit(rule) }
@@ -311,7 +311,7 @@ struct RecurringScheduleRow: View {
                     Text(rule.factsLine)
                         .font(.caption).foregroundStyle(.secondary)
                     if !state.text.isEmpty {
-                        Text(state.text).font(.caption).foregroundStyle(state.attention ? Color.orange : Color.secondary)
+                        Text(state.text).font(.caption).foregroundStyle(state.attention ? IslandPalette.pumpkin : Color.secondary)
                     }
                 }
                 Spacer(minLength: 8)
@@ -429,7 +429,7 @@ struct SubscriptionSuggestionRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(candidate.name).font(.headline)
                     Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? Color.orange : Color.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 Text(Currency.shown(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
@@ -495,7 +495,7 @@ struct ReminderPermissionNotice: View {
         if status == .denied {
             VStack(alignment: .leading, spacing: 8) {
                 Label(tr("月记的通知已关闭，提醒无法送达。", "Notifications are off for YueJi, so reminders can't be delivered.", "Notifikasi YueJi dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
-                    .font(.subheadline).foregroundStyle(.orange)
+                    .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                 Button(tr("打开通知设置", "Open notification settings", "Buka tetapan notifikasi")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
@@ -977,7 +977,7 @@ struct UpcomingView: View {
                 .pageRow(top: 8, bottom: 12)
             }.listSectionSpacing(8)
             Section {
-            if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(.orange) }
+            if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(IslandPalette.pumpkin) }
             if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }
             ForEach(upcoming) { charge in
                 RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {

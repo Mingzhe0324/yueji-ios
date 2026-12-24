@@ -244,7 +244,7 @@ struct SettlementConfirmationMark: View {
             Circle().fill(IslandPalette.pumpkin).frame(width: 7, height: 7)
                 .offset(x: showsResult ? 0 : 8, y: showsResult ? 0 : 3)
                 .opacity(showsResult ? 0 : 1)
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+            Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandPalette.mint)
                 .scaleEffect(showsResult ? 1 : 0.75).opacity(showsResult ? 1 : 0)
         }
         .frame(width: 24, height: 24).accessibilityHidden(true)
@@ -377,10 +377,10 @@ private struct TimeOfDaySpendingIcon: View {
         let symbol: String
         let color: Color
         switch hour {
-        case 5..<8: symbol = "sunrise.fill"; color = .orange
-        case 8..<17: symbol = "sun.max.fill"; color = .orange
-        case 17..<20: symbol = "sunset.fill"; color = .pink
-        default: symbol = "moon.stars.fill"; color = .indigo
+        case 5..<8: symbol = "sunrise.fill"; color = IslandPalette.pumpkin
+        case 8..<17: symbol = "sun.max.fill"; color = IslandPalette.pumpkin
+        case 17..<20: symbol = "sunset.fill"; color = IslandPalette.berry
+        default: symbol = "moon.stars.fill"; color = IslandPalette.leaf
         }
         return Image(systemName: symbol)
             .symbolRenderingMode(.hierarchical)
@@ -426,7 +426,7 @@ struct TodaySpendingRow: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
                     figure(Self.leftTitle(budget), cents: abs(budget.left), alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
-                ThinMeter(value: budget.used, tint: budget.over ? .orange : IslandPalette.mint)
+                ThinMeter(value: budget.used, tint: budget.over ? IslandPalette.pumpkin : IslandPalette.mint)
             } else {
                 // Without a budget there is nothing to compare with: one quiet line.
                 HStack(spacing: 8) {

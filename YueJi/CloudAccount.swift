@@ -545,7 +545,7 @@ private struct CloudWelcomeView: View {
             LinearGradient(colors: [Color(red: 0.06, green: 0.10, blue: 0.20), Color(red: 0.13, green: 0.20, blue: 0.32)], startPoint: .topLeading, endPoint: .bottomTrailing).ignoresSafeArea()
             GeometryReader { proxy in
                 ZStack {
-                    Circle().fill(Color.indigo.opacity(0.40)).frame(width: 280, height: 280)
+                    Circle().fill(IslandPalette.leaf.opacity(0.40)).frame(width: 280, height: 280)
                         .position(x: proxy.size.width * 0.1, y: proxy.size.height * 0.2)
                     Circle().fill(gold.opacity(0.16)).frame(width: 240, height: 240)
                         .position(x: proxy.size.width * 0.95, y: proxy.size.height * 0.55)
@@ -817,14 +817,14 @@ private struct MoonWelcomeArtwork: View {
             let time = animated ? context.date.timeIntervalSinceReferenceDate : 0
             let drift = sin(time * 0.65)
             ZStack {
-                Circle().fill(Color.orange.opacity(0.10)).frame(width: 190, height: 190).blur(radius: 30)
+                Circle().fill(IslandPalette.pumpkin.opacity(0.10)).frame(width: 190, height: 190).blur(radius: 30)
                 Circle().strokeBorder(.white.opacity(0.13), lineWidth: 1).frame(width: 230, height: 230)
                     .scaleEffect(y: 0.54).rotationEffect(.degrees(-24))
                 Image(systemName: "moon.fill")
                     .font(.system(size: 104, weight: .ultraLight))
                     .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.9, blue: 0.66), Color(red: 0.80, green: 0.57, blue: 0.30)], startPoint: .topLeading, endPoint: .bottomTrailing))
                     .rotationEffect(.degrees(-18 + drift * 3)).offset(y: drift * 6)
-                    .shadow(color: .orange.opacity(0.15), radius: 18, y: 8)
+                    .shadow(color: IslandPalette.pumpkin.opacity(0.15), radius: 18, y: 8)
                 ForEach(0..<7) { index in
                     let angle = Double(index) * 2.399
                     Image(systemName: index.isMultiple(of: 3) ? "sparkle" : "circle.fill")
@@ -953,7 +953,7 @@ private struct AccountSettingsSummary: View {
                     .font(.subheadline).foregroundStyle(.secondary)
                     .lineLimit(2)
                 Label(status, systemImage: attention ? "exclamationmark.icloud" : signedIn ? "icloud" : "person.crop.circle").labelStyle(.tight)
-                    .font(.caption).foregroundStyle(attention ? Color.orange : Color.secondary)
+                    .font(.caption).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.padding(.vertical, 10)
     }
@@ -977,7 +977,7 @@ private struct ProfileMonogram: View {
     var body: some View {
         GeometryReader { geometry in
             ZStack {
-                Circle().fill(Color.accentColor.opacity(0.10))
+                Circle().fill(IslandTheme.accent.opacity(0.10))
                 if let first = name.trimmingCharacters(in: .whitespacesAndNewlines).first {
                     Text(String(first).uppercased())
                         .font(.system(size: geometry.size.width * 0.38, weight: .semibold, design: .rounded))
@@ -985,7 +985,7 @@ private struct ProfileMonogram: View {
                     Image(systemName: "person.fill")
                         .font(.system(size: geometry.size.width * 0.38, weight: .medium))
                 }
-            }.foregroundStyle(Color.accentColor)
+            }.foregroundStyle(IslandTheme.accent)
         }.accessibilityHidden(true)
     }
 }

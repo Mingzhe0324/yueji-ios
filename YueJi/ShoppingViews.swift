@@ -41,7 +41,7 @@ struct PriceAlertRow: View {
     }
     private var color: Color {
         switch alert.kind {
-        case .dearer: return Color.orange
+        case .dearer: return IslandPalette.pumpkin
         case .elsewhere: return IslandPalette.mint
         case .market: return IslandPalette.sky
         }
@@ -843,7 +843,7 @@ struct BarcodeLookupView: View {
                     Text(tr("准确找到同一件商品：你买过的、别人付的和附近的官方价格。只会传送条码号码。", "Finds exactly the same product: what you paid, what others paid and official prices nearby. Only the barcode number is sent.", "Mencari produk yang sama dengan tepat: harga anda, harga orang lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
                 }
                 if let error {
-                    Section { Text(error).foregroundStyle(.red) }
+                    Section { Text(error).foregroundStyle(IslandPalette.coral) }
                 }
             }
         }
@@ -929,7 +929,7 @@ struct BarcodeLookupView: View {
                 .keyboardType(.decimalPad)
                 .accessibilityIdentifier("prices.barcode.price")
             if let error {
-                Text(error).font(.footnote).foregroundStyle(.red)
+                Text(error).font(.footnote).foregroundStyle(IslandPalette.coral)
             }
             Button { savePrice(name: name, code: product.code) } label: {
                 Label(tr("记下这个价格", "Keep this price", "Simpan harga ini"), systemImage: "tag")

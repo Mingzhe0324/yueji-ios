@@ -331,20 +331,20 @@ struct ExpenseItemsFields: View {
                 .disabled(items.count >= 100)
             if !items.isEmpty {
                 LabeledContent(charges == nil ? tr("物品合计 / 交易总额", "Item total / transaction total", "Jumlah item / jumlah transaksi") : tr("物品合计 / 税前小计", "Item total / subtotal", "Jumlah item / subtotal"), value: money(itemTotal) + " / " + money(totalCents))
-                    .foregroundStyle(itemTotal == totalCents ? Color.secondary : Color.orange)
+                    .foregroundStyle(itemTotal == totalCents ? Color.secondary : IslandPalette.pumpkin)
                 if itemTotal != totalCents {
                     LabeledContent(itemTotal < totalCents
                         ? tr("尚需分配", "Left to allocate", "Baki untuk diagihkan")
                         : (charges == nil ? tr("超过交易总额", "Over transaction total", "Melebihi jumlah transaksi") : tr("超过税前小计", "Over subtotal", "Melebihi subtotal")),
                         value: money(abs(totalCents - itemTotal)))
-                        .font(.subheadline).foregroundStyle(.orange)
+                        .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                     Text(charges == nil ? tr("保存前，物品合计须等于交易总额。", "Item amounts must equal the transaction total before saving.", "Jumlah item mesti sama dengan jumlah transaksi sebelum disimpan.") : tr("物品合计须等于税前小计；税费按物品金额比例分摊。", "Items must equal the subtotal; charges are allocated proportionally.", "Jumlah item mesti sama dengan subtotal; caj diagihkan secara berkadar."))
-                        .font(.footnote).foregroundStyle(.orange)
+                        .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
                 if items.contains(where: { $0.ownership != nil }) {
                     if items.contains(where: { $0.ownership == nil }) {
                         Text(tr("请为每件物品选择归属，才可按物品分账。", "Choose ownership for every item to split by item.", "Pilih pemilik setiap item untuk membahagi mengikut item."))
-                            .font(.footnote).foregroundStyle(.orange)
+                            .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                     } else {
                         ItemSplitSummary(items: items, charges: charges, foreign: foreign)
                     }
@@ -450,15 +450,15 @@ struct ItemOwnershipPicker: View {
             HStack {
                 Text(name).foregroundStyle(Color.primary)
                 Spacer()
-                Image(systemName: "checkmark").foregroundStyle(Color.accentColor).opacity(selected ? 1 : 0)
+                Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent).opacity(selected ? 1 : 0)
             }.padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
                 .background {
                     if selected {
                         if selectionCount == 1 && !reduceMotion {
-                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
                                 .matchedGeometryEffect(id: "selected-owner", in: selectionMotion)
                         } else {
-                            RoundedRectangle(cornerRadius: 12).fill(Color.accentColor.opacity(0.12))
+                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
                         }
                     }
                 }
@@ -489,7 +489,7 @@ struct ItemSplitSummary: View {
             }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
         } else {
             Text(tr("请填写有效单价，并为每件物品选择至少一位归属人。", "Enter a valid unit price and choose at least one owner per item.", "Isi harga seunit yang sah dan pilih sekurang-kurangnya seorang pemilik setiap item."))
-                .font(.footnote).foregroundStyle(.orange)
+                .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
         }
     }
     private func preview() throws -> Expense {

@@ -38,7 +38,7 @@ struct ReceiptAllocationView: View {
                 NoticeHeadline(notice: notice)
                 if notice.bankAccountID == nil {
                     Section {
-                        Text(tr("请先返回选择到账账户。", "Go back and choose the receiving account first.", "Kembali dan pilih akaun penerimaan dahulu.")).foregroundStyle(.orange)
+                        Text(tr("请先返回选择到账账户。", "Go back and choose the receiving account first.", "Kembali dan pilih akaun penerimaan dahulu.")).foregroundStyle(IslandPalette.pumpkin)
                     }
                 }
                 if let parts = notice.receiptParts {
@@ -941,9 +941,9 @@ struct FriendDebtRow: View {
             Text(money(open ? abs(item.balance) : part)).foregroundStyle(open ? Color.primary : Color.secondary)
         } details: {
             Text(FriendWords.owes(item.balance) + " · " + recordDay(item.expense.date)).font(.footnote)
-                .foregroundStyle(item.balance < 0 ? Color.orange : Color.secondary)
+                .foregroundStyle(item.balance < 0 ? IslandPalette.pumpkin : Color.secondary)
             if left > 0 {
-                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
+                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
             }
             Text(payer).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             if let preview = item.expense.itemPreview {
@@ -1167,7 +1167,7 @@ struct SettlementSelectionView: View {
             let gap: String = money(abs(abs(net) - typed)).unbrokenAmounts
             Text(typed > abs(net) ? tr("比所选账目多 ", "More than the selected items by ", "Melebihi rekod dipilih sebanyak ") + gap
                  : tr("还会剩下 ", "Still open afterwards: ", "Masih berbaki selepas ini: ") + gap)
-                .font(.subheadline).foregroundStyle(typed > abs(net) ? Color.orange : Color.secondary)
+                .font(.subheadline).foregroundStyle(typed > abs(net) ? IslandPalette.pumpkin : Color.secondary)
         }
     }
 
@@ -1180,7 +1180,7 @@ struct SettlementSelectionView: View {
             if net != 0, typed != 0, accountID == nil {
                 Text(net > 0 ? tr("选择钱进了哪个账户。", "Choose the account the money went into.", "Pilih akaun yang menerima wang.")
                      : tr("选择从哪个账户付款。", "Choose the account you paid from.", "Pilih akaun yang digunakan untuk membayar."))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(IslandPalette.pumpkin)
             }
         }
     }
@@ -1422,7 +1422,7 @@ struct RefundFriendPaymentView: View {
             paymentFields
         } footer: {
             if !planError.isEmpty {
-                Text(planError).foregroundStyle(.orange)
+                Text(planError).foregroundStyle(IslandPalette.pumpkin)
                     .accessibilityIdentifier("friendRefund.validation")
             }
         }
@@ -1537,7 +1537,7 @@ struct SettlementLineRow: View {
         } details: {
             Text(owed + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
             if left > 0 {
-                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
+                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
             }
         }
     }
@@ -1581,7 +1581,7 @@ struct SettlementReviewView: View {
                             if accountID == nil {
                                 Text(plan.transfer > 0 ? tr("选择钱进了哪个账户。", "Choose the account the money went into.", "Pilih akaun yang menerima wang.")
                                      : tr("选择从哪个账户付款。", "Choose the account you paid from.", "Pilih akaun yang digunakan untuk membayar."))
-                                    .foregroundStyle(.orange)
+                                    .foregroundStyle(IslandPalette.pumpkin)
                             }
                         }
                     }
@@ -1714,7 +1714,7 @@ struct SettlementDetailView: View {
                             }.labelStyle(.tight).font(.subheadline.weight(.medium)).padding(.top, 4)
                         } else {
                             Label(tr("已撤销，欠款已恢复", "Undone · debts restored", "Dibatalkan · hutang dipulihkan"), systemImage: "arrow.uturn.backward")
-                                .labelStyle(.tight).font(.subheadline.weight(.medium)).foregroundStyle(.orange).padding(.top, 4)
+                                .labelStyle(.tight).font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.pumpkin).padding(.top, 4)
                         }
                     }
                     .pageRow(top: 12, bottom: 12)

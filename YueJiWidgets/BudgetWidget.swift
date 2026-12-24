@@ -4,7 +4,12 @@ import WidgetKit
 
 /// Opens a new expense in the app; handled by the app's root view.
 let quickAddURL = URL(string: "yueji://add")!
-private let budgetBlue = Color.blue
+/// The app's accent, a step brighter at night (`IslandTheme.accent`).
+private let budgetBlue = Color(uiColor: UIColor { trait in
+    trait.userInterfaceStyle == .dark
+        ? UIColor(red: 0.55, green: 0.63, blue: 1, alpha: 1)
+        : UIColor(red: 0.29, green: 0.36, blue: 0.85, alpha: 1)
+})
 
 /// The app's own three languages; any other falls back to English. Before the app has written anything the phone's
 /// language decides.
