@@ -134,8 +134,8 @@ struct RefundsView: View {
                     }
                     TextField(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"), text: $amount).keyboardType(.decimalPad)
                     if e.paidByFriend == nil || refundReceivedByMe {
-                        BankAccountPicker(selection: $refundAccountID,
-                                          unassignedTitle: e.bankAccountID == nil ? nil : tr("退回原付款账户", "Original payment account", "Akaun bayaran asal"))
+                        // With none chosen it goes back to the account that paid.
+                        BankAccountPicker(selection: Binding(get: { refundAccountID ?? e.bankAccountID }, set: { refundAccountID = $0 ?? e.bankAccountID }), side: .into)
                             .accessibilityIdentifier("refund.receivingAccount")
                     }
                     DatePicker(tr("退款日期", "Refund date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
@@ -159,7 +159,7 @@ struct RefundsView: View {
                     }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
                 } header: {
                     Text(tr("新增退款", "Add refund", "Tambah bayaran balik"))
-                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还给你的部分，会变成要退给对方。外币请填实际收到的马币。", "Shared in proportion unless you type the amounts. What friends already paid you back becomes theirs again. For foreign money, enter the ringgit you received.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan perlu dipulangkan. Untuk mata wang asing, isi ringgit yang diterima.")) }
+                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还过的部分，要退给对方。", "Shared in proportion unless you type the amounts. What friends already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan dipulangkan kepada mereka.")) }
                 Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
                     ForEach(e.refunds ?? []) { r in
                         VStack(alignment: .leading, spacing: 5) {
@@ -276,7 +276,7 @@ struct FriendSummaryView: View {
         let _ = uiLocale.identifier
         List {
             DisclosureGroup(tr("如何汇总", "How balances work", "Cara baki dikira")) {
-            Text(tr("同名就算同一个人，不分大小写和空格；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, whatever the capitals or spaces, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
+            Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
             }
             Picker(tr("显示", "Show", "Papar"), selection: $settled) {
                 Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
@@ -382,7 +382,7 @@ struct FuelCalculatorView: View {
                 }
                 Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan.")).font(.caption)
             }
-            Text(tr("停车和过路费可以留空，保存前会先让你核对。油费已经记过？请在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty, and you check everything before saving. Fuel already recorded? Split that entry, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan, dan anda semak dahulu sebelum menyimpan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali.")).font(.footnote)
+            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali.")).font(.footnote)
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -1170,7 +1170,7 @@ struct CSVExportView: View {
                     Text(tr("消费明细", "Expense details", "Butiran belanja")).tag(false)
                     Text(tr("分账与往来明细", "Friend split details", "Butiran bahagian rakan")).tag(true)
                 }
-                Text(tr("消费明细保留原币金额和汇率；分账明细包含每人的份额、退款、已还、已退回及剩余欠款。所有统计金额使用 MYR。按消费月份选取，还款余额为截至导出时的状态。", "Expenses include original currency and rate. Splits include each person's share, refunds, repayments, returns and outstanding balance in MYR. Filtered by spending month, with balances as of export.", "Belanja termasuk mata wang asal dan kadar. Bahagian termasuk amaun, pulangan, bayaran dan baki setiap rakan dalam MYR. Ditapis mengikut bulan belanja, dengan baki semasa eksport.")).font(.footnote)
+                Text(tr("含原币金额和汇率，以及每位朋友的份额、还款和尚欠金额（马币，以导出时为准）。", "Includes the original currency and rate, and each friend's share, repayments and balance in ringgit as of today.", "Termasuk mata wang asal dan kadar, serta bahagian, bayaran dan baki setiap rakan dalam ringgit setakat hari ini.")).font(.footnote)
                 Button {
                     guard !preparing else { return }
                     let selectedMonth = all ? nil : month, selectedSplits = splits

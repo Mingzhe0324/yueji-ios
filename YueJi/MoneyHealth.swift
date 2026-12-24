@@ -572,7 +572,7 @@ struct FuelSubsidyView: View {
             } header: {
                 Text(tr("加油记录", "Fill-ups", "Isian minyak"))
             } footer: {
-                Text(tr("按在加油站付的金额和补贴价估算；加油站商店的消费请改到其他分类。实际余额以官方记录为准。", "Estimated from what you paid at petrol stations at the subsidised price. Move station shop purchases to another category. The official balance may differ.", "Dianggar daripada bayaran di stesen minyak pada harga subsidi. Pindahkan pembelian kedai stesen ke kategori lain. Baki rasmi mungkin berbeza."))
+                Text(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain."))
             }
             Section {
                 Picker(tr("每月配额", "Monthly quota", "Kuota bulanan"), selection: $quota) {

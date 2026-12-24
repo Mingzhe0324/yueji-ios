@@ -584,8 +584,16 @@ extension Ledger {
         let payable = items.reduce(0) { $0 + max(0, -$1.balance) }
         let net = receivable - payable
         guard payment <= abs(net) else { throw settlementError("实际转账不能超过抵扣后的净额。", "Payment cannot exceed the net balance after offsetting.", "Bayaran tidak boleh melebihi baki bersih selepas tolakan.") }
-        var collect = min(receivable, payable) + (net > 0 ? payment : 0)
-        var pay = min(receivable, payable) + (net < 0 ? payment : 0)
+        let lines: [SettlementLine] = Self.settlementLines(items, payment: payment)
+        guard lines.contains(where: { $0.applied != 0 }) else { throw settlementError("请输入转账金额或选择可抵扣的双方欠款。", "Enter a payment or select debts in both directions to offset.", "Masukkan bayaran atau pilih hutang kedua-dua arah untuk ditolak.") }
+        return SettlementPlan(friend: key, name: items[0].friend, date: date, lines: lines, transfer: net >= 0 ? payment : -payment)
+    }
+    /// How a payment is spread over the chosen debts: what both sides owe cancels out first, then the money goes to them in order.
+    static func settlementLines(_ items: [FriendDebtItem], payment: Int) -> [SettlementLine] {
+        let receivable: Int = items.reduce(0) { $0 + max(0, $1.balance) }
+        let payable: Int = items.reduce(0) { $0 + max(0, -$1.balance) }
+        var collect: Int = min(receivable, payable) + (receivable > payable ? payment : 0)
+        var pay: Int = min(receivable, payable) + (receivable < payable ? payment : 0)
         var lines: [SettlementLine] = []
         for item in items {
             let amount: Int
@@ -593,8 +601,7 @@ extension Ledger {
             else { amount = -min(-item.balance, pay); pay += amount }
             lines.append(SettlementLine(expense: item.expense, shareID: item.shareID, before: item.balance, applied: amount))
         }
-        guard lines.contains(where: { $0.applied != 0 }) else { throw settlementError("请输入转账金额或选择可抵扣的双方欠款。", "Enter a payment or select debts in both directions to offset.", "Masukkan bayaran atau pilih hutang kedua-dua arah untuk ditolak.") }
-        return SettlementPlan(friend: key, name: items[0].friend, date: date, lines: lines, transfer: net >= 0 ? payment : -payment)
+        return lines
     }
     private func latestDebtDate(_ item: FriendDebtItem) -> Date {
         var dates = [item.expense.date] + (item.expense.refunds ?? []).map(\.date)

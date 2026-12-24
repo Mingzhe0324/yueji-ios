@@ -281,17 +281,12 @@ struct NoticeAccountSection: View {
                     model.perform(key: "notice-account-" + notice.id, action: { [notice] ledger in
                         try ledger.assignNoticeAccount(id: notice.id, accountID: accountID)
                     })
-                }))
+                }), side: notice.kind == "incoming" ? .into : (notice.kind == "payment" ? .from : .either))
                 .accessibilityIdentifier("notice.account")
                 .disabled(model.isWorking("notice-account-" + notice.id))
                 if notice.provider == "Grab Card", notice.bankAccountID == nil {
                     Text(tr("请选择 Grab 实际扣款的银行卡。", "Choose the bank card charged by Grab.", "Pilih kad bank yang dicaj oleh Grab.") + (notice.accountSuffix.map { " · " + $0 } ?? ""))
                         .font(.caption).foregroundStyle(.secondary)
-                }
-                if model.ledger.bankAccounts.isEmpty {
-                    NavigationLink { BankAccountsPage() } label: {
-                        Text(tr("添加账户", "Add account", "Tambah akaun"))
-                    }
                 }
             }
         }
@@ -436,7 +431,7 @@ struct TNGNoticeView: View {
                     } header: {
                         Text(tr("重新计入消费", "Include in spending again", "Masukkan semula dalam belanja"))
                     } footer: {
-                        Text(tr("排除期间不计入消费。重新打开后，请核对金额与分类，再点「计入消费」。不会自动新增或重复记账。", "Excluded records do not count as spending. Reopen, check the amount and category, then tap Include in spending. Reopening does not create a new entry.", "Rekod dikecualikan tidak dikira sebagai belanja. Buka semula, semak amaun dan kategori, kemudian tekan Masukkan dalam belanja. Membuka semula tidak mencipta rekod baharu."))
+                        Text(tr("已排除的不算消费。要算进去，重新打开、核对后点「计入消费」。", "Excluded records don't count as spending. To count one, reopen it, check it and tap Include in spending.", "Rekod dikecualikan tidak dikira sebagai belanja. Untuk mengiranya, buka semula, semak dan ketik Masukkan dalam belanja."))
                     }
                 }
             }
@@ -471,10 +466,10 @@ struct TNGSetupView: View {
         let _ = uiLocale.identifier
         List {
             Section(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank")) {
-                AIProviderPicker(feature: .bank)
                 Toggle(tr("AI 自动分析与账户记账", "AI analysis and account recording", "Analisis AI dan rekod akaun"), isOn: $bankAI)
                     .accessibilityIdentifier("bank.gemini.enabled")
-                Text(tr("AI 只负责读通知。金额、账户和重复由月记自己核对，不确定就问你。这里没有功能能动你银行里的钱。", "The AI only reads notifications. YueJi checks the amount, account and duplicates itself and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemak amaun, akaun dan pendua sendiri dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
+                if bankAI { AIProviderPicker(feature: .bank) }
+                Text(tr("AI 只读通知，月记会自己核对，不确定就问你。这里动不了你银行里的钱。", "The AI only reads notifications. YueJi checks them and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemaknya dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
                 if bankAI {
                     Button(tr("检查所选 AI（示例通知）", "Check selected AI (sample notification)", "Semak AI pilihan (notifikasi contoh)")) {
                         checkingBankAI = true
@@ -546,6 +541,11 @@ struct TNGIncomingView: View {
     }
     private var selectedReceiptCapacity: Int {
         repaymentItems.filter { selectedDebts.contains($0.expense.id) }.reduce(0) { $0 + model.ledger.incomingRepaymentCapacity($1) }
+    }
+    /// The ticked debts take all of the money: nothing to hand back, nothing to round, so there is no second page to check.
+    private var plainRepayment: Bool {
+        guard purpose == "repayment", let cents = notice?.cents else { return false }
+        return !selectedDebts.isEmpty && cents <= selectedBalance
     }
     @State private var date = Date()
     @State private var distinct = false
@@ -809,18 +809,19 @@ struct TNGIncomingView: View {
     }
     private var confirmSection: some View {
         Section {
-            Button(PurposeAnswer.action(purpose)) {
+            Button(plainRepayment ? tr("记下还款", "Record repayment", "Rekod bayaran balik") : PurposeAnswer.action(purpose)) {
                 if purpose == "ownTransfer", let notice { ownTransferRoute = .notice(notice) }
                 else if purpose == "repayment" {
                     do {
                         previewRounding = acceptRounding ? roundingCandidate : 0
                         repaymentPreview = try model.ledger.previewIncomingRepayment(friend: friend, cents: (notice?.cents ?? 0) - previewRounding, date: date, selected: selectedDebts)
-                        reviewingRepayment = true
+                        if plainRepayment { save() } else { reviewingRepayment = true }
                     } catch { self.error = error.localizedDescription }
                 } else if purpose == "reimbursement" {
                     do {
                         reimbursementPreview = try model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)
-                        confirm = true
+                        // Money above the claims becomes income: that is asked about. Otherwise the button said it all.
+                        if reimbursementRounding > 0 { confirm = true } else { save() }
                     } catch { self.error = error.localizedDescription }
                 } else { save() }
             }
@@ -856,7 +857,8 @@ struct TNGIncomingView: View {
             if let outcome { model.presentIncomeOutcome(outcome) }
             else {
                 let payer: FriendBalance? = purpose == "repayment" ? model.friends.first { $0.id == friend } : nil
-                model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan"), detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
+                let done: String = purpose == "repayment" ? SavedWords.amount(model.notice(id: id)?.cents ?? 0, hidden: SavedWords.hidden) : tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")
+                model.showSaved(message: done, detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
             }
             // Recorded: this screen goes away by itself. Let the repayment sheet close first.
             if reviewingRepayment { finishAfterRepaymentSheet = true; reviewingRepayment = false } else { finishReview() }

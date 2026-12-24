@@ -107,38 +107,34 @@ struct AIClassificationRow: View {
     }
 }
 
+/// Which AI does the work, with one line on where that is. When the iPhone's own model can't be used, the line says why.
 struct AIProviderPicker: View {
     @AppStorage private var provider: String
     init(feature: YueJiAI.Feature = .category) {
         _provider = AppStorage(wrappedValue: YueJiAI.provider(for: feature), feature.key)
     }
     @Environment(\.scenePhase) private var phase
-    @State private var availability = ""
+    /// Why the iPhone's own model can't be used; empty while it can.
+    @State private var problem = ""
+    private func check() { problem = YueJiAI.appleModelReady ? "" : YueJiAI.availabilityText }
+    private var place: String {
+        guard YueJiAI.usesApple(provider) else {
+            return tr("内容会发送给 Google Gemini。需要登录和联网，可能有额度限制。", "Sends the content to Google Gemini. Needs sign-in and internet; limits may apply.", "Menghantar kandungan ke Google Gemini. Perlu log masuk dan internet; had mungkin dikenakan.")
+        }
+        return problem.isEmpty ? tr("在 iPhone 上处理，不会上传。", "Works on your iPhone. Nothing is uploaded.", "Berfungsi pada iPhone anda. Tiada muat naik.") : problem
+    }
     var body: some View {
+        let apple: Bool = YueJiAI.usesApple(provider)
         Picker(tr("AI 引擎", "AI engine", "Enjin AI"), selection: $provider) {
-            Text(tr("Apple 本机 · 默认", "Apple on-device · default", "Apple setempat · lalai")).tag("apple")
-            Text(tr("Gemini 云端 · 可选", "Gemini cloud · optional", "Gemini awan · pilihan")).tag("gemini")
+            Text(tr("Apple 本机", "Apple on-device", "Apple setempat")).tag("apple")
+            Text(tr("Gemini 云端", "Gemini cloud", "Gemini awan")).tag("gemini")
         }.accessibilityIdentifier("ai.provider")
-            .task { availability = YueJiAI.availabilityText }
-            .onChange(of: phase) { _, value in if value == .active { availability = YueJiAI.availabilityText } }
-            .onChange(of: provider) { _, _ in availability = YueJiAI.availabilityText }
-        // Where it runs and what that means, in one row: it is about the choice above, not three more settings.
-        VStack(alignment: .leading, spacing: 6) {
-        Label(YueJiAI.usesApple(provider)
-              ? tr("本机处理", "On device", "Setempat")
-              : tr("云端处理", "Cloud", "Awan"),
-              systemImage: YueJiAI.usesApple(provider) ? "iphone" : "cloud").labelStyle(.tight)
-            .font(.subheadline.weight(.medium))
+            .task { check() }
+            .onChange(of: phase) { _, value in if value == .active { check() } }
+            .onChange(of: provider) { _, _ in check() }
+        Label(place, systemImage: apple ? "iphone" : "cloud").labelStyle(.tight)
+            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? Color.orange : Color.secondary)
             .accessibilityIdentifier("ai.processing.location")
-        Text(YueJiAI.usesApple(provider)
-             ? tr("这项功能在 iPhone 上处理，不会上传，也不会自动改用 Gemini。", "This feature works on your iPhone. Nothing is uploaded, and it never switches to Gemini by itself.", "Ciri ini berfungsi pada iPhone anda. Tiada yang dimuat naik, dan ia tidak bertukar ke Gemini sendiri.")
-             : tr("这项功能的输入会发送到 Google Gemini；需要登录和联网，可能有额度或费用限制。", "This feature sends its input to Google Gemini. It needs sign-in and internet, and limits or charges may apply.", "Ciri ini menghantar inputnya ke Google Gemini. Ia memerlukan log masuk dan internet, serta mungkin ada had atau caj."))
-            .font(.caption).foregroundStyle(.secondary)
-        if YueJiAI.usesApple(provider) {
-            Text(availability).font(.caption).foregroundStyle(.secondary).accessibilityIdentifier("ai.availability")
-        }
-        }
-        .padding(.vertical, 4)
     }
 }
 
@@ -152,10 +148,10 @@ struct AICategorySettings: View {
     var explains = true
     @AppStorage("aiAutomaticCategories") private var enabled = false
     var body: some View {
-        AIProviderPicker()
         Toggle(isOn: $enabled) {
             Label(tr("AI 自动分类", "AI auto-categorization", "Pengkategorian AI"), systemImage: "sparkles")
         }
+        if enabled { AIProviderPicker() }
         if explains {
             Text(Self.uses).font(.footnote).foregroundStyle(.secondary)
             Text(Self.order).font(.footnote).foregroundStyle(.secondary)

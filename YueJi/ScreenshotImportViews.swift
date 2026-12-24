@@ -279,7 +279,7 @@ struct TransactionScreenshotView: View {
                             Text(tr("未识别到有效日期，暂显示今天，请按原图修改。", "No valid date found. Today is shown temporarily; check the image.", "Tiada tarikh sah ditemui. Hari ini dipaparkan sementara; semak imej.")).font(.caption).foregroundStyle(.secondary)
                         }
                         Toggle(tr("已核对原图日期", "Date checked against image", "Tarikh disemak dengan imej"), isOn: $dateConfirmed)
-                        BankAccountPicker(selection: $accountID)
+                        BankAccountPicker(selection: $accountID, side: .from)
                         Toggle(tr("已核对：单笔已完成的马币消费，不是转账或收款", "Checked: one completed MYR purchase, not a transfer or receipt", "Disemak: satu belian MYR selesai, bukan pindahan atau penerimaan"), isOn: $completedPayment)
                         Button(tr("继续编辑账目", "Continue to entry editor", "Teruskan ke editor rekod")) {
                             do {

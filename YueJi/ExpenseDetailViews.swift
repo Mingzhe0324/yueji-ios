@@ -396,7 +396,9 @@ private struct ExpenseDetailHero: View {
                 Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
                     .font(.caption).foregroundStyle(.secondary)
             }
-            Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+            if entry.isNamed || entry.categorySummary != entry.displayName {
+                Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+            }
             if entry.tripID == nil && entry.excludedFromBudget == true {
                 Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)
                     .font(.caption).foregroundStyle(.secondary)

@@ -162,8 +162,9 @@ extension Ledger {
 // MARK: - Matching real payments to schedules
 
 extension Expense {
-    /// The merchant a payment belongs to, ignoring case, punctuation and company suffixes.
-    var merchantKey: String { merchantIdentity(displayName) }
+    /// The merchant a payment belongs to, ignoring case, punctuation and company suffixes. Empty when it names none: such
+    /// payments are never taken for a subscription.
+    var merchantKey: String { isNamed ? merchantIdentity(displayName) : "" }
     /// The amount and currency it was charged in.
     var chargedMinor: Int { foreign?.minor ?? cents }
     var chargedCurrency: String { foreign?.currency ?? "MYR" }

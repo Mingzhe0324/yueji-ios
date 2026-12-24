@@ -171,6 +171,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:AccountChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankAccountPicker",
       "android": [],
       "behavior": "unreviewed",
@@ -489,6 +496,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:QuietDisclosureRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:IslandIconTile",
       "android": [],
       "behavior": "unreviewed",
@@ -679,6 +693,13 @@
     },
     {
       "id": "EntryFormViews.swift:IncomeSourceChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:CategoryField",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1058,6 +1079,13 @@
     },
     {
       "id": "FriendsViews.swift:FriendBalanceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowPill",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2698,6 +2726,13 @@
     },
     {
       "id": "SettlementViews.swift:ManualReceiptEntryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:PaybackRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

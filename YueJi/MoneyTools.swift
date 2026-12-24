@@ -609,6 +609,12 @@ enum FriendTools {
         lines.append(tr("谢谢！", "Thanks!", "Terima kasih!"))
         return lines.joined(separator: "\n")
     }
+    /// Whether the message after saving a payment offers to split it: what the list below would suggest.
+    static func worthSplitting(_ entry: Expense, in ledger: Ledger) -> Bool {
+        guard entry.shares.isEmpty, entry.paidByFriend == nil, !entry.isLoan, entry.reimbursement == nil,
+              entry.cents >= 3_000, sharedCategories.contains(entry.category) else { return false }
+        return ledger.expenses.contains { !$0.shares.isEmpty && $0.paidByFriend == nil }
+    }
     /// Recent meals, outings and shopping from RM30 that nobody shares yet, for people who split with friends. Shops
     /// split before come first.
     static func splitSuggestions(_ ledger: Ledger, now: Date = Date(), dismissed: Set<String>, limit: Int = 3) -> [Expense] {

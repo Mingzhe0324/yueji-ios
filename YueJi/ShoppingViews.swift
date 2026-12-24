@@ -840,7 +840,7 @@ struct BarcodeLookupView: View {
                             .disabled(typed.filter(\.isNumber).count < 8)
                     }
                 } footer: {
-                    Text(tr("条码能准确找到同一件商品：你买过的价格、其他人分享的价格，以及附近的官方价格。只会传送条码号码。", "A barcode finds exactly the same product: what you paid, what other shoppers paid, and the official prices nearby. Only the barcode number is sent.", "Kod bar mencari produk yang sama dengan tepat: harga yang anda bayar, harga pembeli lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
+                    Text(tr("准确找到同一件商品：你买过的、别人付的和附近的官方价格。只会传送条码号码。", "Finds exactly the same product: what you paid, what others paid and official prices nearby. Only the barcode number is sent.", "Mencari produk yang sama dengan tepat: harga anda, harga orang lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(.red) }

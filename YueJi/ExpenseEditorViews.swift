@@ -247,6 +247,8 @@ struct ExpenseEditor: View {
     @State private var itemDrafts: [ExpenseItemDraft] = []
     @State private var splitting = false
     @State private var entryType = "expense"
+    /// The amount, for the form that comes when the kind of entry changes.
+    @State private var carry = EntryCarry()
     @State private var friendPays = false
     @State private var payerName = ""
     @State private var friendPaidMode = "equal"
@@ -378,7 +380,7 @@ struct ExpenseEditor: View {
                 suggestedTripSection
                 Section {
                     if !friendPays {
-                        BankAccountPicker(selection: $bankAccountID).disabled((original?.refunded ?? 0) > 0)
+                        BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
@@ -477,10 +479,10 @@ struct ExpenseEditor: View {
                     }
                 }
                 }
-            }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
-                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryTypeMenu.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)
                 }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil || splitUnfinished) } }
@@ -550,6 +552,10 @@ struct ExpenseEditor: View {
                 guard original == nil, initialDraft == nil else { return }
                 if type == "friendPaid" { friendPays = true; friendPaidMode = "mine"; moreDetails = true }
                 else if type == "expense" { friendPays = false }
+                if ["expense", "friendPaid"].contains(type), currency == "MYR", amount != carry.amount { amount = carry.amount }
+            }
+            .onChange(of: currency == "MYR" ? amount : "") { _, ringgit in
+                if original == nil, initialDraft == nil { carry.amount = ringgit }
             }
             .task(id: initialized && recoverable == nil) {
                 guard initialized, recoverable == nil, !startedLocation, original == nil,
@@ -558,6 +564,9 @@ struct ExpenseEditor: View {
                     placeNotice = tr("补记账目不会使用当前位置，请按需选择消费地点。", "Past entries do not use your current location. Choose a place if needed.", "Rekod lama tidak menggunakan lokasi semasa. Pilih tempat jika perlu.")
                     return
                 }
+                // Once the sheet has risen, so the two don't compete for the same moment.
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                guard !startedLocation else { return }
                 startedLocation = true
                 if place == nil { placeLocator.start(automatic: true) }
             }
@@ -595,6 +604,7 @@ struct ExpenseEditor: View {
                 finishDraft(); dismiss()
             })
             .environment(\.finishEntry, { finishDraft(); dismiss() })
+            .environment(\.entryCarry, original == nil && initialDraft == nil ? carry : nil)
     }
     private func persistDraft() {
         guard initialized, !model.isPreview, !draftFinished, recoverable == nil else { return }
@@ -649,7 +659,7 @@ struct ExpenseEditor: View {
             }
             .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
             .pageRow(top: 0, bottom: 12)
-        }.disabled(locked)
+        }.listSectionSpacing(8).disabled(locked)
     }
     private func chooseCurrency(_ code: String) {
         currency = code
@@ -674,6 +684,8 @@ struct ExpenseEditor: View {
     private func useShop(_ shop: KnownMerchant) {
         name = shop.name
         if itemDrafts.isEmpty, model.ledger.categoryNames.contains(shop.category) { chooseCategory(shop.category) }
+        // The account it was paid from last time, unless one is chosen already.
+        if bankAccountID == nil, !friendPays, let account = shop.account, model.ledger.bankAccounts.contains(where: { $0.id == account }) { bankAccountID = account }
         FeedbackHaptics.selection()
         finishKeyboard()
     }
@@ -1112,7 +1124,8 @@ struct ExpenseEditor: View {
             model.highlightSavedExpense(entry.id)
             if original == nil {
                 let hidden: Bool = SavedWords.hidden
-                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true)
+                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true,
+                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
             } else { model.showSaved(detail: entry.displayName) }
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
     }

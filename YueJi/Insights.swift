@@ -162,7 +162,7 @@ struct YearSnapshot: Equatable {
                 categoryTotals[category, default: 0] += cents
             }
             let key = entry.merchantKey
-            var merchant = merchantTotals[key] ?? (name: entry.displayName, cents: 0, payments: 0)
+            var merchant = merchantTotals[key] ?? (name: entry.shopName, cents: 0, payments: 0)
             merchant.cents += personal
             merchant.payments += 1
             merchantTotals[key] = merchant
@@ -281,10 +281,12 @@ struct YearStory: Identifiable, Equatable {
                 let personal: Int = entry.personalSpending
                 guard personal > 0 else { continue }
                 let key: String = entry.merchantKey
-                var place = places[key] ?? (name: entry.displayName, visits: 0, cents: 0)
-                place.visits += 1
-                place.cents += personal
-                places[key] = place
+                if !key.isEmpty {
+                    var place = places[key] ?? (name: entry.displayName, visits: 0, cents: 0)
+                    place.visits += 1
+                    place.cents += personal
+                    places[key] = place
+                }
                 if personal > (largest?.cents ?? 0) { largest = Purchase(name: entry.displayName, cents: personal, date: entry.date) }
             }
         }

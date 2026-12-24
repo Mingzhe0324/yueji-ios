@@ -45,10 +45,15 @@ enum QuickForm: String, Identifiable {
 struct EntryTypeMenu: View {
     @Binding var selection: String
     @Environment(\.locale) private var uiLocale
+    @Environment(\.layoutDirection) private var direction
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
-        case "receipt": return tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")
+        case "receipt": return tr("收款 · 多个用途", "Money in, for several things", "Wang masuk, pelbagai tujuan")
+        case "repayment": return tr("朋友还我钱", "A friend paid me back", "Rakan membayar saya balik")
+        case "settlement": return tr("和朋友结算", "Settle with a friend", "Selesaikan dengan rakan")
+        case "friendRefund": return tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan")
+        case "ownTransfer": return tr("转账 / 充值", "Transfer or top-up", "Pindahan atau tambah nilai")
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
     }
@@ -63,6 +68,8 @@ struct EntryTypeMenu: View {
         default: return "cart"
         }
     }
+    /// What every form with this menu is called: the capsule says the rest, so the title stays put while the kind changes.
+    static var pageTitle: String { tr("新增账目", "New entry", "Rekod baharu") }
     /// Money out, money in, and what neither spends nor earns.
     private static let groups: [[String]] = [
         ["expense", "friendPaid", "loan"],
@@ -94,6 +101,8 @@ struct EntryTypeMenu: View {
         }
         .accessibilityLabel(tr("记录类型", "Entry type", "Jenis rekod"))
         .accessibilityValue(Self.title(selection))
+        // The row reports its whole width as this button's frame, so VoiceOver would press beside the capsule.
+        .accessibilityActivationPoint(UnitPoint(x: direction == .rightToLeft ? 0.9 : 0.1, y: 0.5))
         .accessibilityIdentifier("entry.type")
     }
 }
@@ -144,6 +153,40 @@ struct EntryAmountRow<Field: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }
+}
+
+extension View {
+    /// The forms behind + and the ones like them: their cards sit closer together than on other pages, so the amount,
+    /// the category and the shop are in view at the same time while the number pad is up.
+    func entryFormSpacing() -> some View { listSectionSpacing(20) }
+}
+
+/// The amount typed so far. Each kind of entry has a form of its own; when the kind changes, the amount goes along
+/// instead of being typed a second time.
+final class EntryCarry { var amount = "" }
+private struct EntryCarryKey: EnvironmentKey { static let defaultValue: EntryCarry? = nil }
+extension EnvironmentValues {
+    var entryCarry: EntryCarry? {
+        get { self[EntryCarryKey.self] }
+        set { self[EntryCarryKey.self] = newValue }
+    }
+}
+private struct CarriedAmount: ViewModifier {
+    @Environment(\.entryCarry) private var carry
+    @Binding var amount: String
+    let active: Bool
+    func body(content: Content) -> some View {
+        content
+            .onAppear {
+                guard active, amount.isEmpty, let typed = carry?.amount, !typed.isEmpty else { return }
+                amount = typed
+            }
+            .onChange(of: amount) { _, value in if active { carry?.amount = value } }
+    }
+}
+extension View {
+    /// Starts with the amount typed before the kind of entry changed, and keeps its own for the next form.
+    func carriesAmount(_ amount: Binding<String>, active: Bool = true) -> some View { modifier(CarriedAmount(amount: amount, active: active)) }
 }
 
 /// A short sideways shake that says "this is still missing".
@@ -432,6 +475,41 @@ struct IncomeSourceChips: View {
     }
 }
 
+/// A category as one row of a form: its name beside its symbol in its own colour, and all the others in a menu.
+struct CategoryField: View {
+    var title: String? = nil
+    @Binding var selection: String
+    var identifier = "category.field"
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var name: String { title ?? tr("分类", "Category", "Kategori") }
+    private var choices: some View {
+        Picker(name, selection: $selection) {
+            ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        if typeSize.isAccessibilitySize {
+            choices.pickerStyle(.navigationLink).accessibilityIdentifier(identifier)
+        } else {
+            LabeledContent(name) {
+                Menu { choices.pickerStyle(.inline).labelsHidden() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.ledger.categorySymbol(selection)).imageScale(.small).foregroundStyle(model.ledger.categoryTint(selection))
+                        Text(categoryLabel(selection)).lineLimit(1).contentTransition(.opacity)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(IslandTheme.accent)
+                    .frame(minHeight: 32).contentShape(Rectangle())
+                }
+                .accessibilityLabel(name).accessibilityValue(categoryLabel(selection)).accessibilityIdentifier(identifier)
+            }
+        }
+    }
+}
+
 /// Every category, with the chosen one marked, and the way to add another.
 struct CategoryListPage: View {
     let selection: String
@@ -474,6 +552,8 @@ struct KnownMerchant: Equatable, Identifiable {
     let name: String
     let category: String
     let payments: Int
+    /// The account it was last paid from.
+    var account: String? = nil
     var id: String { friendKey(name) }
 }
 
@@ -492,7 +572,7 @@ enum MerchantSuggestions {
         let shops: [KnownMerchant] = latest.map { key, expense in
             let saved: String? = ledger.merchantCategories[key]
             return KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
-                                 category: saved ?? expense.category, payments: counts[key] ?? 1)
+                                 category: saved ?? expense.category, payments: counts[key] ?? 1, account: expense.bankAccountID)
         }
         return shops.sorted { $0.payments == $1.payments ? $0.name < $1.name : $0.payments > $1.payments }
     }
@@ -523,7 +603,7 @@ enum MerchantSuggestions {
         }
         return ranked.prefix(limit).map { key, expense in
             KnownMerchant(name: expense.merchant.trimmingCharacters(in: .whitespacesAndNewlines),
-                          category: ledger.merchantCategories[key] ?? expense.category, payments: counts[key] ?? 1)
+                          category: ledger.merchantCategories[key] ?? expense.category, payments: counts[key] ?? 1, account: expense.bankAccountID)
         }
     }
 }
@@ -567,7 +647,7 @@ struct MerchantSuggestionChips: View {
                         .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityHint(tr("填入商户和分类", "Fills in the merchant and category", "Isi peniaga dan kategori"))
+                    .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
                     .accessibilityIdentifier("transaction.merchant.suggestion")
                 }
             }

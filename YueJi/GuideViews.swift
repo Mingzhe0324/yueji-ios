@@ -89,7 +89,7 @@ extension GuideTopic {
         GuideTopic("repayment", title: tr("朋友还钱了", "A friend paid you back", "Rakan sudah membayar"), line: tr("结清欠款，账户余额一起更新", "Clears the debt and updates your balance", "Selesaikan hutang dan kemas kini baki"),
                    symbol: "checkmark", color: IslandPalette.mint, steps: [
             (.friendsSettle, tr("在“分账”页点“结算”。", "On Friends, tap Settle.", "Di Rakan, ketik Selesaikan."), ""),
-            (.settleForm, tr("核对金额，再点下一步。", "Check the amount, then go on.", "Semak amaun, kemudian teruskan."),
+            (.settleForm, tr("核对金额，再点确认。", "Check the amount, then confirm.", "Semak amaun, kemudian sahkan."),
              tr("只还一部分也可以，剩下的会留着。", "A part is fine too. The rest stays open.", "Sebahagian pun boleh. Bakinya kekal.")),
             (.friendsSettled, tr("好了，朋友会移到“已结清”。", "Done. Your friend moves to Settled.", "Siap. Rakan anda berpindah ke Selesai."), ""),
         ])

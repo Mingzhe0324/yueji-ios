@@ -61,8 +61,8 @@ struct StatementImportView: View {
                     Section {
                         Toggle(tr("确认尾号 \(statement.suffix) 是此账户", LocalizedPhrase("Confirm ••••\(statement.suffix) belongs to this account"), "Sahkan ••••\(statement.suffix) ialah akaun ini"), isOn: $confirmed)
                         if !statement.reviewOnly {
-                            AIProviderPicker()
                             Toggle(tr("使用 AI 建议支出分类", "Suggest expense categories with AI", "Cadangkan kategori dengan AI"), isOn: $useAI)
+                            if useAI { AIProviderPicker() }
                         }
                         Button { importRows(statement, account: account) } label: {
                             Label(statement.reviewOnly ? tr("保存为待确认", "Save for review", "Simpan untuk semakan") : tr("补录明确交易，其余待确认", "Add clear entries; review the rest", "Tambah rekod jelas; semak selebihnya"), systemImage: "checkmark.circle")
@@ -117,7 +117,7 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                        Text(tr("已匹配指已处理过的同一月结单记录；疑似重复仍待确认。完成处理不代表账户差额已归零。", "Matched means previously processed statement entries; possible duplicates still need review. Processing complete does not mean the balance difference is zero.", "Sepadan bermaksud rekod penyata yang telah diproses; kemungkinan pendua masih perlu semakan. Pemprosesan selesai tidak bermaksud perbezaan baki sifar.")).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(.secondary)
                     }.accessibilityIdentifier("statement.result")
                 }
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }
