@@ -69,6 +69,13 @@ enum PreviewExtras {
             TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
+        // Only for their own pages: they would change the count on the Overview.
+        if PreviewDriver.screen.hasPrefix("notice") {
+            ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "more-n4", body: "RM 89.90 received from Shopee.", title: "Money in", date: day(10), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_990, party: "Shopee"))
+            var twice = TNGNotice(bankAccountID: "tour-maybank", id: "more-n5", body: "Payment of RM 23.60 to 99 Speedmart", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 2_360, party: "99 Speedmart")
+            twice.possibleDuplicate = true
+            ledger.tngNotices.append(twice)
+        }
         let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
         for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
     }
@@ -168,6 +175,10 @@ struct PreviewScreens: View {
         case "incomingrepay": NavigationStack { TNGIncomingView(id: "tour-n1", initialPurpose: "repayment") }
         case "notice": NavigationStack { FinancialNoticeReviewView(id: "more-n1") }
         case "noticeincome": NavigationStack { FinancialNoticeReviewView(id: "more-n2", initialPurpose: "income") }
+        case "noticerefund": NavigationStack { FinancialNoticeReviewView(id: "more-n4", initialPurpose: "refund") }
+        case "noticetwice": NavigationStack { FinancialNoticeReviewView(id: "more-n5") }
+        case "noticeloan": NavigationStack { FinancialNoticeReviewView(id: "more-n1", initialPurpose: "loan") }
+        case "rates": NavigationStack { RatesView() }
         case "backupdetails": BackupDetailsView()
         case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
         case "allocate": NavigationStack { ReceiptAllocationView(noticeID: "more-n2") }

@@ -649,7 +649,15 @@ struct TNGIncomingView: View {
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
             .onAppear { if !initialized, let n = notice { initialized = true; date = n.date; purpose = initialPurpose } }
-            .onChange(of: friend) { _, _ in selectedDebts.removeAll(); acceptRounding = false }
+            .onChange(of: purpose) { _, next in
+                // The sender is a friend who owes money: no need to look the name up again.
+                guard next == "repayment", friend.isEmpty, let sender = notice?.party, let match = friends.first(where: { $0.id == friendKey(sender) }) else { return }
+                friend = match.id
+            }
+            .onChange(of: friend) { _, next in
+                selectedDebts = model.ledger.suggestedRepaymentDebts(friend: next, cents: notice?.cents ?? 0, date: date)
+                acceptRounding = false
+            }
             .onChange(of: selectedDebts) { _, _ in acceptRounding = false }
             .onChange(of: repaymentItems.map(\.id)) { _, _ in
                 selectedDebts.formIntersection(Set(repaymentItems.map { $0.expense.id }))
@@ -690,10 +698,7 @@ struct TNGIncomingView: View {
             }
             .confirmationDialog(tr("确认此收款用途？", "Confirm this purpose?", "Sahkan tujuan ini?"), isPresented: $confirm, titleVisibility: .visible) {
                 Button(tr("确认保存", "Confirm and save", "Sahkan dan simpan")) { save() }
-            } message: {
-                Text(purpose == "reimbursement" ? reimbursementConfirmMessage(extra: reimbursementRounding)
-                     : tr("按所选用途记录这笔收款。", "Record this receipt with the selected purpose.", "Rekod penerimaan mengikut tujuan dipilih."))
-            }
+            } message: { Text(reimbursementConfirmMessage(extra: reimbursementRounding)) }
             .confirmationDialog(tr("撤销此收款的关联并重新核对？", "Undo this receipt's links and review again?", "Batalkan pautan penerimaan ini dan semak semula?"), isPresented: $reopen, titleVisibility: .visible) {
                 Button(tr("撤销确认", "Undo confirmation", "Batal pengesahan"), role: .destructive) {
                     let explained = reopenBudgetChange
@@ -801,7 +806,7 @@ struct TNGIncomingView: View {
     }
     private var confirmSection: some View {
         Section {
-            Button(tr("确认用途", "Confirm purpose", "Sahkan tujuan")) {
+            Button(PurposeAnswer.action(purpose)) {
                 if purpose == "ownTransfer", let notice { ownTransferRoute = .notice(notice) }
                 else if purpose == "repayment" {
                     do {
@@ -814,9 +819,10 @@ struct TNGIncomingView: View {
                         reimbursementPreview = try model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)
                         confirm = true
                     } catch { self.error = error.localizedDescription }
-                } else { confirm = true }
+                } else { save() }
             }
                 .buttonStyle(LedgerPrimaryActionStyle())
+                .accessibilityIdentifier("notice.confirm")
                 .disabled(purpose.isEmpty || (purpose == "reimbursement" && (try? model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) == nil) || (purpose == "repayment" && (friend.isEmpty || selectedDebts.isEmpty || (selectedReceiptCapacity < (notice?.cents ?? 0) && !(acceptRounding && roundingCandidate > 0)))) || (notice?.possibleDuplicate == true && !distinct && !["ignored", "ownTransfer"].contains(purpose)))
                 .pageRow(top: 3, bottom: 3)
         }
@@ -893,45 +899,235 @@ struct NoticeHeadline: View {
     }
 }
 
-/// What money that came in was for, one tap away: the six answers as tiles.
-struct IncomingPurposeGrid: View {
+/// One answer to what money was for.
+struct PurposeAnswer: Identifiable {
+    let id: String
+    let title: String
+    /// The full name, as elsewhere in the app.
+    let label: String
+    let symbol: String
+    let color: Color
+    /// The same answer looks the same on every page; only money between friends reads differently in and out.
+    static func answer(_ id: String, incoming: Bool) -> PurposeAnswer {
+        switch id {
+        case "duplicate":
+            return PurposeAnswer(id: id, title: tr("同一笔", "Same entry", "Rekod sama"), label: tr("同一笔交易，不重复入账", "Same transaction, do not record again", "Transaksi sama, jangan rekod semula"), symbol: "doc.on.doc.fill", color: IslandPalette.berry)
+        case "expense":
+            return PurposeAnswer(id: id, title: tr("消费", "Expense", "Belanja"), label: EntryPurpose.expense.label, symbol: "cart.fill", color: IslandPalette.coral)
+        case "loan":
+            return PurposeAnswer(id: id, title: tr("借给朋友", "Lent out", "Pinjamkan"), label: EntryPurpose.loan.label, symbol: "arrow.up.right", color: IslandPalette.lagoon)
+        case "repayment":
+            return PurposeAnswer(id: id, title: tr("朋友还款", "Repayment", "Bayar balik"), label: EntryPurpose.repayment.label, symbol: "person.2.fill", color: IslandPalette.mint)
+        case "settlement":
+            return PurposeAnswer(id: id, title: incoming ? tr("朋友还款", "Repayment", "Bayar balik") : tr("还给朋友", "Paid a friend", "Bayar rakan"), label: EntryPurpose.settlement.label, symbol: "person.2.fill", color: IslandPalette.mint)
+        case "friendRefund":
+            return PurposeAnswer(id: id, title: tr("退给朋友", "Gave back", "Pulangkan"), label: EntryPurpose.friendRefund.label, symbol: "arrow.uturn.right", color: IslandPalette.lavender)
+        case "income":
+            return PurposeAnswer(id: id, title: tr("收入", "Income", "Pendapatan"), label: EntryPurpose.income.label, symbol: "briefcase.fill", color: IslandPalette.sky)
+        case "allowance":
+            return PurposeAnswer(id: id, title: tr("生活费", "Allowance", "Sara hidup"), label: IncomeKind.allowance.label, symbol: "house.fill", color: IslandPalette.pumpkin)
+        case "reimbursement":
+            return PurposeAnswer(id: id, title: tr("报销", "Claim paid", "Tuntutan"), label: EntryPurpose.reimbursement.label, symbol: "doc.text.fill", color: IslandPalette.lavender)
+        case "refund":
+            return PurposeAnswer(id: id, title: tr("退款", "Refund", "Dipulangkan"), label: EntryPurpose.refund.label, symbol: "arrow.uturn.left", color: IslandPalette.lagoon)
+        case "ownTransfer":
+            return PurposeAnswer(id: id, title: incoming ? tr("自己转入", "Own transfer", "Akaun sendiri") : tr("自己转账", "Own transfer", "Akaun sendiri"), label: EntryPurpose.ownTransfer.label, symbol: "arrow.left.arrow.right", color: IslandPalette.leaf)
+        default:
+            return PurposeAnswer(id: id, title: tr("忽略", "Ignore", "Abaikan"), label: tr("忽略", "Ignore", "Abaikan"), symbol: "eye.slash.fill", color: IslandPalette.pebble)
+        }
+    }
+    /// The button under the answers says what it is about to do, so nothing has to be confirmed twice.
+    static func action(_ purpose: String) -> String {
+        switch purpose {
+        case "": return tr("请先选择用途", "Choose an answer above", "Pilih jawapan di atas")
+        case "expense": return tr("编辑完整账目", "Edit full entry", "Edit rekod penuh")
+        case "ownTransfer": return tr("选择账户", "Choose accounts", "Pilih akaun")
+        case "loan": return tr("记为借出", "Record as lent", "Rekod sebagai pinjaman")
+        case "income": return tr("记为收入", "Record as income", "Rekod sebagai pendapatan")
+        case "allowance": return tr("记为生活费", "Record as allowance", "Rekod sebagai sara hidup")
+        case "refund": return tr("记录退款", "Record refund", "Rekod bayaran balik")
+        case "reimbursement": return tr("记录报销到账", "Record claim payment", "Rekod bayaran tuntutan")
+        case "repayment": return tr("核对还款分配", "Review repayment", "Semak bayaran balik")
+        case "duplicate": return tr("不重复入账", "Don’t record it twice", "Jangan rekod dua kali")
+        case "ignore", "ignored": return tr("忽略这条通知", "Ignore this notice", "Abaikan notifikasi ini")
+        default: return tr("确认处理", "Confirm transaction", "Sahkan transaksi")
+        }
+    }
+}
+
+/// The answer that brought someone here, with a way to choose another.
+struct ChosenPurposeRow: View {
+    let answer: PurposeAnswer
+    let change: () -> Void
+    var body: some View {
+        Button(action: change) {
+            HStack(spacing: 12) {
+                IslandIconTile(symbol: answer.symbol, color: answer.color, size: 36, filled: true)
+                Text(answer.label).fontWeight(.semibold)
+                Spacer(minLength: 0)
+                Text(tr("更改", "Change", "Tukar")).foregroundStyle(.secondary)
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityIdentifier("notice.purpose.change")
+    }
+}
+
+/// The answers as tiles, three beside each other; two at the largest text sizes.
+struct PurposeTiles: View {
+    let answers: [PurposeAnswer]
     @Binding var selection: String
-    @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    private struct Choice: Identifiable {
-        let id: String
-        let title: String
-        /// The full name, as elsewhere in the app.
-        let label: String
-        let symbol: String
-        let color: Color
-    }
-    private var choices: [Choice] {
-        [Choice(id: "repayment", title: tr("朋友还款", "Repayment", "Bayar balik"), label: EntryPurpose.repayment.label, symbol: "person.2.fill", color: IslandPalette.mint),
-         Choice(id: "income", title: tr("收入", "Income", "Pendapatan"), label: EntryPurpose.income.label, symbol: "briefcase.fill", color: IslandPalette.sky),
-         Choice(id: "allowance", title: tr("生活费", "Allowance", "Sara hidup"), label: IncomeKind.allowance.label, symbol: "house.fill", color: IslandPalette.pumpkin),
-         Choice(id: "reimbursement", title: tr("报销", "Claim paid", "Tuntutan"), label: EntryPurpose.reimbursement.label, symbol: "doc.text.fill", color: IslandPalette.lavender),
-         Choice(id: "ownTransfer", title: tr("自己转入", "Own transfer", "Akaun sendiri"), label: EntryPurpose.ownTransfer.label, symbol: "arrow.left.arrow.right", color: IslandPalette.leaf),
-         Choice(id: "ignored", title: tr("忽略", "Ignore", "Abaikan"), label: tr("忽略", "Ignore", "Abaikan"), symbol: "eye.slash.fill", color: IslandPalette.pebble)]
-    }
     var body: some View {
-        let _ = uiLocale.identifier
         let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 3)
         LazyVGrid(columns: columns, spacing: 14) {
-            ForEach(choices) { choice in
-                let chosen: Bool = choice.id == selection
-                Button { selection = choice.id } label: {
-                    ChoiceTile(title: choice.title, symbol: choice.symbol, color: choice.color, chosen: chosen)
+            ForEach(answers) { answer in
+                let chosen: Bool = answer.id == selection
+                Button { selection = answer.id } label: {
+                    ChoiceTile(title: answer.title, symbol: answer.symbol, color: answer.color, chosen: chosen)
                 }
-                .accessibilityLabel(choice.label)
+                .accessibilityLabel(answer.label)
                 .accessibilityAddTraits(chosen ? .isSelected : [])
-                .accessibilityIdentifier("notice.purpose." + choice.id)
+                .accessibilityIdentifier("notice.purpose." + answer.id)
             }
         }
         .buttonStyle(TilePressStyle())
         .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
         .yuejiHaptic(.selection, trigger: selection)
+    }
+}
+
+/// What money that came in was for, one tap away: the six answers as tiles.
+struct IncomingPurposeGrid: View {
+    @Binding var selection: String
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        let ids: [String] = ["repayment", "income", "allowance", "reimbursement", "ownTransfer", "ignored"]
+        PurposeTiles(answers: ids.map { PurposeAnswer.answer($0, incoming: true) }, selection: $selection)
+    }
+}
+
+/// What a payment or an unclear notice was: the usual answers as tiles, money that came in after all behind one more tap.
+struct NoticePurposeGrid: View {
+    let kind: String
+    let possibleDuplicate: Bool
+    @Binding var selection: String
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var showsOthers = false
+    /// Everything that can be chosen for a notice; `others` waits until it is asked for.
+    static func choices(kind: String, possibleDuplicate: Bool) -> (usual: [String], others: [String]) {
+        let duplicate: [String] = possibleDuplicate ? ["duplicate"] : []
+        switch kind {
+        case "payment", "transfer":
+            return (duplicate + ["expense", "settlement", "ownTransfer", "loan", "friendRefund", "ignore"], ["refund", "income", "allowance", "reimbursement"])
+        case "incoming":
+            return (duplicate + ["settlement", "income", "allowance", "reimbursement", "ownTransfer", "refund", "ignore"], [])
+        default:
+            return (duplicate + ["expense", "loan", "ownTransfer", "income", "allowance", "refund", "reimbursement", "ignore"], [])
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let choices: (usual: [String], others: [String]) = Self.choices(kind: kind, possibleDuplicate: possibleDuplicate)
+        let open: Bool = showsOthers || choices.others.contains(selection)
+        let ids: [String] = open ? choices.usual + choices.others : choices.usual
+        VStack(spacing: 14) {
+            PurposeTiles(answers: ids.map { PurposeAnswer.answer($0, incoming: kind == "incoming") }, selection: $selection)
+            if !choices.others.isEmpty && !open {
+                Button { withAnimation(reduceMotion ? nil : YueJiMotion.content) { showsOthers = true } } label: {
+                    HStack(spacing: 5) {
+                        Text(tr("其他用途", "Other answers", "Jawapan lain"))
+                        Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
+                    }
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("notice.purpose.others")
+            }
+        }
+    }
+}
+
+/// The entries a refund or a second notice can belong to, the likeliest first: one tap chooses, the rest wait below.
+struct LinkedEntryRows: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let entries: [Expense]
+    var notices: [TNGNotice] = []
+    @Binding var selection: String
+    @State private var search = ""
+    @State private var shown = 4
+    /// The same shop says more than the same amount; both together is as sure as it gets.
+    static func likeness(_ entry: Expense, party: String, cents: Int) -> Int {
+        let name: String = merchantIdentity(party)
+        let sameShop: Bool = !name.isEmpty && merchantIdentity(entry.merchant) == name
+        return (sameShop ? 2 : 0) + (entry.cents - entry.refunded == cents ? 1 : 0)
+    }
+    static func ranked(_ entries: [Expense], party: String, cents: Int) -> [Expense] {
+        let scored: [(entry: Expense, score: Int)] = entries.map { ($0, likeness($0, party: party, cents: cents)) }
+        return scored.sorted { $0.score == $1.score ? $0.entry.date > $1.entry.date : $0.score > $1.score }.map(\.entry)
+    }
+    private var found: [Expense] {
+        let words: String = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !words.isEmpty else { return entries }
+        return entries.filter { entry in
+            entry.displayName.localizedCaseInsensitiveContains(words) || entry.merchant.localizedCaseInsensitiveContains(words)
+                || Currency.input(entry.cents, "MYR").hasPrefix(words)
+        }
+    }
+    private func row(id: String, title: String, facts: String, cents: Int) -> some View {
+        let chosen: Bool = id == selection
+        return Button { selection = chosen ? "" : id } label: {
+            HStack(spacing: 12) {
+                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
+                    .font(.title2).foregroundStyle(chosen ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).fontWeight(.semibold).lineLimit(2)
+                    Text(facts).font(.footnote).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                Text(money(cents)).fontWeight(.semibold).monospacedDigit().fixedSize()
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("notice.linked")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let found: [Expense] = self.found
+        let visible: [Expense] = found.enumerated().filter { $0.offset < shown || $0.element.id == selection }.map(\.element)
+        if entries.count > 8 {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField(tr("搜索商户或金额", "Search by shop or amount", "Cari kedai atau amaun"), text: $search)
+                    .autocorrectionDisabled().submitLabel(.search)
+                    .accessibilityIdentifier("notice.linked.search")
+            }
+        }
+        ForEach(notices) { notice in
+            row(id: notice.id, title: (notice.party ?? "").isEmpty ? sourceLabel(notice.provider) : notice.party ?? "",
+                facts: sourceLabel(notice.provider) + " · " + recordDay(notice.date), cents: notice.cents ?? 0)
+        }
+        ForEach(visible) { entry in
+            row(id: entry.id, title: entry.displayName, facts: entry.categorySummary + " · " + recordDay(entry.date), cents: entry.cents)
+        }
+        if notices.isEmpty && found.isEmpty {
+            Text(tr("没有相符的账目，请核对金额和日期。", "No matching entry. Check the amount and the date.", "Tiada rekod sepadan. Semak amaun dan tarikh.")).foregroundStyle(.secondary)
+        }
+        if found.count > visible.count {
+            Button(tr("显示更多", "Show more", "Tunjuk lagi")) { withAnimation(reduceMotion ? nil : YueJiMotion.rows) { shown += 10 } }
+                .accessibilityIdentifier("notice.linked.more")
+        }
     }
 }
 
@@ -1028,34 +1224,26 @@ struct FinancialNoticeReviewView: View {
     @State private var remember = true
     @State private var relatedID = ""
     @State private var reimbursementExpenseIDs = Set<String>()
-    @State private var reimbursementPreview: [ReimbursementAllocation] = []
     /// What arrived above the chosen claims; it is kept as extra income.
     private var reimbursementRounding: Int { model.ledger.reimbursementRounding(cents: (try? toCents(amount)) ?? 0, selected: reimbursementExpenseIDs) }
     @State private var distinct = false
     @State private var initialized = false
-    @State private var confirm = false
     @State private var editingNotice: TNGNotice?
     @State private var error: String?
     @State private var itemDrafts: [ExpenseItemDraft] = []
     @State private var incomeKind: IncomeKind = .other
     @State private var refundArrived = false
+    /// Opened for one purpose, the page shows just that until another one is asked for.
+    @State private var changesPurpose = false
     private var issuedGrabRefund: Bool {
         guard let n = notice else { return false }
         return parseGrabRefundNotice(n.body, title: n.title, sourceApp: n.provider) != nil
     }
     private var notice: TNGNotice? { model.notice(id: id) }
-    /// What the button leads to: a purchase and a transfer go on to their own form, everything else is confirmed here.
-    private var confirmTitle: String {
-        switch purpose {
-        case "expense": return tr("编辑完整账目", "Edit full entry", "Edit rekod penuh")
-        case "ownTransfer": return tr("选择账户", "Choose accounts", "Pilih akaun")
-        default: return tr("确认处理", "Confirm transaction", "Sahkan transaksi")
-        }
-    }
     private var purposeNote: String? {
         switch purpose {
         case "expense": return tr("下一步核对商户、分类和分账，再保存。", "Next, check the merchant, category and any split, then save.", "Seterusnya semak peniaga, kategori dan bahagian, kemudian simpan.")
-        case "income": return tr("只选择真正的收入，例如工资、自由职业、兼职或奖金。确认后可选择是否加入预算。", "Choose this only for income you earned, such as salary, freelance, part-time work or a bonus. You can then choose whether to add it to a budget.", "Pilih ini hanya untuk pendapatan yang diperoleh, seperti gaji, kerja bebas, kerja sambilan atau bonus. Kemudian anda boleh memilih untuk menambahnya ke bajet.")
+        case "income": return tr("工资、兼职、奖金等真正赚到的钱。", "Money you earned, such as salary, part-time work or a bonus.", "Wang yang anda peroleh, seperti gaji, kerja sambilan atau bonus.")
         case "ownTransfer": return tr("下一步选择转出和转入账户，只有一边通知也可以。", "Next, choose both accounts. One notification is enough.", "Seterusnya pilih kedua-dua akaun. Satu notifikasi memadai.")
         default: return nil
         }
@@ -1071,31 +1259,91 @@ struct FinancialNoticeReviewView: View {
             return entry.cents == cents
         }.sorted { $0.date > $1.date }
     }
+    /// What a refund or a second notice may belong to, the likeliest first.
+    private var linkable: [Expense] {
+        guard purpose == "refund" || notice?.kind != "incoming" else { return [] }
+        guard purpose == "refund" else { return candidates }
+        let cents: Int = (try? toCents(amount)) ?? 0
+        let key: String = ["refund-links", party, String(cents), String(Int(date.timeIntervalSince1970))].joined(separator: "|")
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LinkedEntryRows.ranked(candidates, party: party, cents: cents) }
+    }
+    /// Earlier notices of the same money; one whose payment is in the list already isn't shown a second time.
+    private var linkableNotices: [TNGNotice] {
+        guard purpose == "duplicate", let notice else { return [] }
+        let listed = Set(linkable.map(\.id))
+        return model.ledger.duplicateNoticeCandidates(notice).filter { other in other.expenseID.map { !listed.contains($0) } ?? true }
+    }
+    /// The only entry it can reasonably be is ticked already; the person still says yes.
+    private var likelyLink: String {
+        switch purpose {
+        case "refund":
+            if let expected = notice?.expectedRefundExpenseID { return expected }
+            let cents: Int = (try? toCents(amount)) ?? 0
+            let sure: [Expense] = linkable.filter { LinkedEntryRows.likeness($0, party: party, cents: cents) == 3 }
+            return sure.count == 1 ? sure[0].id : ""
+        case "duplicate":
+            let all: [String] = linkableNotices.map(\.id) + linkable.map(\.id)
+            return all.count == 1 ? all[0] : ""
+        default: return ""
+        }
+    }
+    private var canContinue: Bool {
+        guard let notice, !purpose.isEmpty else { return false }
+        if notice.possibleDuplicate && !distinct && !["ignore", "duplicate", "ownTransfer"].contains(purpose) { return false }
+        switch purpose {
+        case "refund": return !relatedID.isEmpty && (!issuedGrabRefund || (refundArrived && notice.bankAccountID != nil))
+        case "duplicate": return !relatedID.isEmpty
+        case "reimbursement":
+            return (try? model.ledger.previewReimbursement(cents: (try? toCents(amount)) ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) != nil
+        default: return true
+        }
+    }
+    /// A purchase and a transfer go on to their own form; everything else is saved right here.
+    private func proceed() {
+        guard let notice else { return }
+        switch purpose {
+        case "ownTransfer": transferNotice = notice
+        case "expense": editingNotice = notice
+        case "reimbursement":
+            do { save(claims: try model.ledger.previewReimbursement(cents: toCents(amount), date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) }
+            catch { self.error = error.localizedDescription }
+        default: save()
+        }
+    }
+    private func save(claims: [ReimbursementAllocation] = []) {
+        let drafts = itemDrafts
+        let percent = IncomeBudgetSettings.autoPercent
+        let purpose = self.purpose == "allowance" ? "income" : self.purpose
+        let incomeKind = self.purpose == "allowance" ? IncomeKind.allowance : self.incomeKind
+        model.perform(key: "notice-" + id, action: { [id, purpose, party, amount, date, category, remember, relatedID, incomeKind, distinct, reimbursementExpenseIDs, claims, reimbursementRounding] (ledger: inout Ledger) throws -> IncomeBudgetOutcome? in
+            if purpose == "ignore" { try ledger.excludeTNG(id: id) }
+            else if purpose == "duplicate" {
+                if ledger.tngNotices.contains(where: { $0.id == relatedID }) {
+                    try ledger.dismissDuplicateTransactionNotice(id: id, originalNoticeID: relatedID)
+                } else { try ledger.dismissDuplicateNotice(id: id, expenseID: relatedID) }
+            }
+            else if purpose == "reimbursement" {
+                guard try ledger.previewReimbursement(cents: toCents(amount), date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding) == claims else { throw LedgerError.invalid("Claims changed. Review again.") }
+                try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, distinctConfirmed: distinct, reimbursementExpenseIDs: reimbursementExpenseIDs, reimbursementRoundingCents: reimbursementRounding)
+            }
+            else { try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, category: category, remember: remember, relatedID: relatedID.isEmpty ? nil : relatedID, items: purpose == "expense" ? try drafts.map { try $0.savedItem() } : [], incomeKind: purpose == "income" ? incomeKind : nil, distinctConfirmed: distinct) }
+            let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
+            return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
+        }, completion: { outcome in
+            if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved() }
+            dismiss()
+        }, failure: { self.error = $0.localizedDescription })
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
             if let notice {
                 NoticeHeadline(notice: notice)
                 Section {
-                    Picker(tr("用途", "Purpose", "Tujuan"), selection: $purpose) {
-                        Text(tr("请选择用途", "Select a purpose", "Pilih tujuan")).tag("")
-                        if notice.kind != "incoming" {
-                            Text(EntryPurpose.expense.label).tag("expense")
-                            Text(EntryPurpose.loan.label).tag("loan")
-                        }
-                        Text(EntryPurpose.income.label).tag("income")
-                        Text(IncomeKind.allowance.label).tag("allowance")
-                        Text(EntryPurpose.ownTransfer.label).tag("ownTransfer")
-                        Text(EntryPurpose.refund.label).tag("refund")
-                        Text(EntryPurpose.reimbursement.label).tag("reimbursement")
-                        if ["incoming", "payment", "transfer"].contains(notice.kind) {
-                            Text(EntryPurpose.settlement.label).tag("settlement")
-                        }
-                        if ["payment", "transfer"].contains(notice.kind) {
-                            Text(EntryPurpose.friendRefund.label).tag("friendRefund")
-                        }
-                        if notice.possibleDuplicate { Text(tr("同一笔交易，不重复入账", "Same transaction, do not record again", "Transaksi sama, jangan rekod semula")).tag("duplicate") }
-                        Text(tr("忽略", "Ignore", "Abaikan")).tag("ignore")
+                    if initialPurpose.isEmpty || changesPurpose {
+                        NoticePurposeGrid(kind: notice.kind, possibleDuplicate: notice.possibleDuplicate, selection: $purpose).padding(.vertical, 4)
+                    } else {
+                        ChosenPurposeRow(answer: PurposeAnswer.answer(purpose, incoming: notice.kind == "incoming")) { changesPurpose = true }
                     }
                     // The amount and name are in the headline until there is a purpose they can be changed for.
                     if !["", "expense", "ownTransfer", "settlement", "friendRefund", "ignore"].contains(purpose) {
@@ -1123,7 +1371,7 @@ struct FinancialNoticeReviewView: View {
                         }
                     }
                 } header: {
-                    Text(tr("这是什么交易？", "What is this transaction?", "Apakah transaksi ini?"))
+                    if initialPurpose.isEmpty || changesPurpose { Text(tr("这是什么交易？", "What is this transaction?", "Apakah transaksi ini?")) }
                 } footer: {
                     if let purposeNote { Text(purposeNote) }
                 }
@@ -1134,21 +1382,12 @@ struct FinancialNoticeReviewView: View {
                 }
                 if purpose == "refund" || purpose == "duplicate" {
                     Section {
-                        Picker(tr("关联账目", "Linked entry", "Rekod dipautkan"), selection: $relatedID) {
-                            Text(tr("请选择", "Please select", "Sila pilih")).tag("")
-                            if purpose == "duplicate" {
-                                ForEach(model.ledger.duplicateNoticeCandidates(notice)) { candidate in
-                                    Text((candidate.party ?? candidate.provider) + " · " + money(candidate.cents ?? 0) + " · " + dateLabel(candidate.date)).tag(candidate.id)
-                                }
-                            }
-                            if notice.kind != "incoming" || purpose == "refund" {
-                                ForEach(candidates) { entry in Text(entry.displayName + " · " + money(entry.cents) + " · " + dateLabel(entry.date)).tag(entry.id) }
-                            }
-                        }
+                        LinkedEntryRows(entries: linkable, notices: linkableNotices, selection: $relatedID)
                     } header: {
-                        Text(purpose == "refund" ? tr("选择原消费", "Choose original expense", "Pilih belanja asal") : tr("选择已有账目", "Choose existing entry", "Pilih rekod sedia ada"))
+                        Text(purpose == "refund" ? tr("退的是哪一笔？", "Which purchase was refunded?", "Belian mana yang dipulangkan?") : tr("和哪一笔相同？", "Which entry is it the same as?", "Sama dengan rekod mana?"))
                     } footer: {
-                        Text(tr("金额相同不代表同一笔，请核对商户和日期。退款会减少原消费，不作为收入。", "Matching amounts do not prove a duplicate. Check the merchant and date. Refunds reduce the original expense and are not income.", "Amaun sama tidak semestinya pendua. Semak peniaga dan tarikh. Bayaran balik mengurangkan belanja asal dan bukan pendapatan."))
+                        Text(purpose == "refund" ? tr("退款会减少原消费，不算收入。", "A refund lowers the purchase; it isn’t income.", "Bayaran balik mengurangkan belian; ia bukan pendapatan.")
+                             : tr("金额相同不一定是同一笔，请核对商户和日期。", "The same amount isn’t always the same payment. Check the shop and the date.", "Amaun sama tidak semestinya bayaran sama. Semak kedai dan tarikh."))
                     }
                 }
                 NoticeAccountSection(notice: notice)
@@ -1166,15 +1405,12 @@ struct FinancialNoticeReviewView: View {
                         Text(tr("Grab 发起退款不等于银行卡已到账；到账后再确认。", "A refund issued by Grab may not have reached your card yet. Confirm after it arrives.", "Bayaran balik dimulakan oleh Grab mungkin belum sampai ke kad. Sahkan selepas diterima."))
                     }
                 }
-                Section { Button(confirmTitle) { if purpose == "ownTransfer" { transferNotice = notice } else if purpose == "expense" { editingNotice = notice } else if purpose == "reimbursement" {
-                    do {
-                        reimbursementPreview = try model.ledger.previewReimbursement(cents: toCents(amount), date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)
-                        confirm = true
-                    } catch { self.error = error.localizedDescription }
-                } else { confirm = true } }
-                    .buttonStyle(LedgerPrimaryActionStyle())
-                    .disabled(purpose.isEmpty || (purpose == "refund" && issuedGrabRefund && (!refundArrived || notice.bankAccountID == nil)) || (purpose == "reimbursement" && (try? model.ledger.previewReimbursement(cents: (try? toCents(amount)) ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) == nil) || (notice.possibleDuplicate && !distinct && !["ignore", "duplicate", "ownTransfer"].contains(purpose)))
-                    .pageRow(top: 3, bottom: 3)
+                Section {
+                    Button(PurposeAnswer.action(purpose), action: proceed)
+                        .buttonStyle(LedgerPrimaryActionStyle())
+                        .disabled(!canContinue)
+                        .accessibilityIdentifier("notice.confirm")
+                        .pageRow(top: 3, bottom: 3)
                 }
                 }
                 NoticeSourceSection(notice: notice)
@@ -1202,33 +1438,7 @@ struct FinancialNoticeReviewView: View {
                 if n.possibleDuplicate { purpose = "duplicate" }
                 if !initialPurpose.isEmpty { purpose = initialPurpose }
             }
-            .onChange(of: purpose) { _, next in relatedID = next == "refund" ? notice?.expectedRefundExpenseID ?? "" : "" }
-            .confirmationDialog(tr("确认按所选用途处理？", "Process with the selected purpose?", "Proses mengikut tujuan yang dipilih?"), isPresented: $confirm, titleVisibility: .visible) {
-                Button(tr("确认", "Confirm", "Sahkan")) {
-                    let drafts = itemDrafts
-                    let percent = IncomeBudgetSettings.autoPercent
-                    let purpose = self.purpose == "allowance" ? "income" : self.purpose
-                    let incomeKind = self.purpose == "allowance" ? IncomeKind.allowance : self.incomeKind
-                    model.perform(key: "notice-" + id, action: { [id, purpose, party, amount, date, category, remember, relatedID, incomeKind, distinct, reimbursementExpenseIDs, reimbursementPreview, reimbursementRounding] (ledger: inout Ledger) throws -> IncomeBudgetOutcome? in
-                        if purpose == "ignore" { try ledger.excludeTNG(id: id) }
-                        else if purpose == "duplicate" {
-                            if ledger.tngNotices.contains(where: { $0.id == relatedID }) {
-                                try ledger.dismissDuplicateTransactionNotice(id: id, originalNoticeID: relatedID)
-                            } else { try ledger.dismissDuplicateNotice(id: id, expenseID: relatedID) }
-                        }
-                        else if purpose == "reimbursement" {
-                            guard try ledger.previewReimbursement(cents: toCents(amount), date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding) == reimbursementPreview else { throw LedgerError.invalid("Claims changed. Review again.") }
-                            try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, distinctConfirmed: distinct, reimbursementExpenseIDs: reimbursementExpenseIDs, reimbursementRoundingCents: reimbursementRounding)
-                        }
-                        else { try ledger.resolveNotice(id: id, purpose: purpose, party: party, cents: toCents(amount), date: date, category: category, remember: remember, relatedID: relatedID.isEmpty ? nil : relatedID, items: purpose == "expense" ? try drafts.map { try $0.savedItem() } : [], incomeKind: purpose == "income" ? incomeKind : nil, distinctConfirmed: distinct) }
-                        let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
-                        return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
-                    }, completion: { outcome in
-                        if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved() }
-                        dismiss()
-                    }, failure: { self.error = $0.localizedDescription })
-                }
-            }
+            .onChange(of: purpose) { _, _ in relatedID = likelyLink }
             .alert(tr("无法处理", "Unable to process", "Tidak dapat diproses"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
 }

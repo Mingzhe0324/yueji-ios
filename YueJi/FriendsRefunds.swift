@@ -49,6 +49,20 @@ extension Ledger {
             && Calendar.app.startOfDay(for: $0.expense.date) <= date
         }
     }
+    /// The debts this money most likely repays: one of exactly this amount, otherwise the oldest until it is used up.
+    /// Only a suggestion; the person sees it ticked and confirms.
+    func suggestedRepaymentDebts(friend: String, cents: Int, date: Date) -> Set<String> {
+        guard cents > 0, !friend.isEmpty else { return [] }
+        let open: [FriendDebtItem] = incomingRepaymentItems(friend: friend, date: date).sorted { $0.expense.date < $1.expense.date }
+        if let exact = open.first(where: { $0.balance == cents }) { return [exact.expense.id] }
+        var chosen = Set<String>()
+        var left: Int = cents
+        for item in open where left > 0 {
+            chosen.insert(item.expense.id)
+            left -= item.balance
+        }
+        return chosen
+    }
     func incomingRepaymentRounding(friend: String, cents: Int, date: Date, selected: Set<String>) throws -> Int {
         let balance = incomingRepaymentItems(friend: friend, date: date, includeRefunded: true).filter { selected.contains($0.expense.id) }.reduce(0) { $0 + incomingRepaymentCapacity($1) }
         let excess = cents - balance

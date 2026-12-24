@@ -217,7 +217,7 @@ struct DashboardView: View {
             .toolbar {
                 // Tools has its own tab; Settings opens from here.
                 ToolbarItem(placement: .topBarLeading) {
-                    Button { showingSettings = true } label: { Image(systemName: "gearshape").frame(minWidth: 44, minHeight: 44) }
+                    Button { showingSettings = true } label: { ToolbarSymbol(name: "gearshape") }
                         .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
                         .accessibilityIdentifier("overview.settings")
                 }
@@ -348,6 +348,7 @@ struct DashboardView: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            .listSectionSpacing(18)
         }
     }
     private var showsThisMonth: Bool { Calendar.app.isDate(month, equalTo: today, toGranularity: .month) }
@@ -1027,17 +1028,19 @@ struct OverviewToolsView: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
             } header: {
-                Text(tr("一眼看懂", "At a glance", "Sekilas pandang"))
+                DashboardSectionHeader(title: tr("一眼看懂", "At a glance", "Sekilas pandang"))
             }
             let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in
-                Section(group.title) {
+                Section {
                     LazyVGrid(columns: columns, spacing: 12) {
                         ForEach(group.routes) { route in
                             tile(route, badge: live[route])
                         }
                     }
                     .padding(.vertical, 6)
+                } header: {
+                    DashboardSectionHeader(title: group.title)
                 }
             }
         }

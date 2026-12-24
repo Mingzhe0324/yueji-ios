@@ -4,12 +4,12 @@ Usage: python3 handover/preview/push_preview.py plan.sh "message" [driver.swift]
 Pictures arrive on claude/design-preview-shots (or -shots-b with --b): see wait_shots.sh."""
 import os, subprocess, sys, tempfile
 from pathlib import Path
-REPO = Path(subprocess.check_output(['git', 'rev-parse', '--show-toplevel'], text=True).strip())
 HERE = Path(__file__).resolve().parent
+REPO = HERE.parent / 'tree'
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 plan, message = Path(args[0]), args[1]
-BRANCH = 'claude/design-preview-b' if '--b' in sys.argv else 'claude/design-preview'
-INDEX = Path(tempfile.gettempdir()) / 'yueji-preview.index'
+BRANCH = 'design-preview-b' if '--b' in sys.argv else 'design-preview'
+INDEX = HERE / ('b.index' if '--b' in sys.argv else 'a.index')
 env = dict(os.environ, GIT_INDEX_FILE=str(INDEX))
 def git(*args, data=None):
     r = subprocess.run(['git', *args], cwd=REPO, env=env, input=data, capture_output=True)

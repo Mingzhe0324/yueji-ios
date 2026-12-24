@@ -379,7 +379,7 @@ private struct LedgerMonthSummary: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
-                HeroAmount(cents: shown, size: totalSize)
+                HeroAmount(cents: shown, size: totalSize, rolls: looked == nil)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
                     .minimumScaleFactor(0.6).lineLimit(1)

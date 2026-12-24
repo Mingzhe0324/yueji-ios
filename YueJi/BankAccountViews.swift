@@ -1014,6 +1014,21 @@ private struct TransferAmountChips: View {
     }
 }
 
+/// Starts at the other one's place and travels home each time `turn` counts up; fainter halfway, where the two pass.
+private struct ChangePlaces: ViewModifier {
+    let turn: Int
+    let distance: CGFloat
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat(0), trigger: turn) { [distance] view, place in
+            view.offset(y: place * distance)
+                .opacity(1 - 0.55 * Double(sin(CGFloat.pi * min(1, max(0, place)))))
+        } keyframes: { _ in
+            MoveKeyframe(1)
+            SpringKeyframe(0, duration: 0.55, spring: .smooth(duration: 0.45))
+        }
+    }
+}
+
 /// Which way the money goes: two accounts, one above the other. A tap on either picks another one, the round button turns
 /// the transfer around, and each balance shows what the amount makes of it.
 private struct TransferRoute: View {
@@ -1036,26 +1051,32 @@ private struct TransferRoute: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @State private var turns: Double = 0
+    /// Counts how often the two have changed places, and how far apart they are.
+    @State private var crossings = 0
+    @State private var apart: CGFloat = 74
     private static let mark: CGFloat = 40
 
     var body: some View {
         let _ = uiLocale.identifier
         HStack(spacing: 12) {
             VStack(spacing: 0) {
-                row(from, title: tr("从", "From", "Dari"), meets: .bottom, identifier: "transfer.from", pick: pickFrom)
+                row(from, title: tr("从", "From", "Dari"), other: to, comesFrom: 1, identifier: "transfer.from", pick: pickFrom)
                 Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5).padding(.leading, Self.mark + 12)
-                row(to, title: tr("到", "To", "Ke"), meets: .top, identifier: "transfer.to", pick: pickTo)
+                row(to, title: tr("到", "To", "Ke"), other: from, comesFrom: -1, identifier: "transfer.to", pick: pickTo)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height / 2 } action: { apart = $0 }
             if let swap { turnButton(swap) }
         }
-        .animation(reduceMotion ? nil : YueJiMotion.pop, value: [from.account?.id ?? "", to.account?.id ?? ""])
+        .onChange(of: [from.account?.id ?? "", to.account?.id ?? ""]) { before, now in
+            guard !reduceMotion, before == [now[1], now[0]] else { return }
+            crossings += 1
+            withAnimation(YueJiMotion.pop) { turns += 180 }
+        }
     }
     private func turnButton(_ swap: @escaping () -> Void) -> some View {
-        Button {
-            if !reduceMotion { withAnimation(YueJiMotion.pop) { turns += 180 } }
-            swap()
-        } label: {
-            Image(systemName: "arrow.up.arrow.down").font(.body.weight(.semibold)).foregroundStyle(IslandPalette.sky)
+        Button(action: swap) {
+            // One size, like the circle around it.
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(IslandPalette.sky)
                 .rotationEffect(.degrees(turns))
                 .frame(width: 44, height: 44)
                 .background(IslandPalette.sky.opacity(0.14), in: Circle())
@@ -1065,21 +1086,19 @@ private struct TransferRoute: View {
         .accessibilityLabel(tr("对调两个账户", "Swap the accounts", "Tukar kedudukan akaun"))
         .accessibilityIdentifier("transfer.swap")
     }
-    /// One account. A change comes in over the line between the two, so turning a transfer around looks like it.
-    private func row(_ side: Side, title: String, meets edge: Edge, identifier: String, pick: @escaping (String) -> Void) -> some View {
+    /// One account and its place. `comesFrom` is where the other account is: 1 below, -1 above.
+    private func row(_ side: Side, title: String, other: Side, comesFrom: CGFloat, identifier: String, pick: @escaping (String) -> Void) -> some View {
         let chosen: String = side.account?.id ?? ""
-        return ZStack(alignment: .leading) {
-            content(side, title: title)
-                .id(chosen)
-                .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.move(edge: edge).combined(with: .opacity))
-        }
+        return content(side, title: title, comesFrom: comesFrom)
         .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
-        .clipped()
         .accessibilityHidden(true)
         // The menu lies over the row, so opening it never disturbs the balance rolling underneath.
         .overlay {
             Menu {
-                Picker(title, selection: Binding(get: { chosen }, set: { pick($0) })) {
+                Picker(title, selection: Binding(get: { chosen }, set: { picked in
+                    // Picking the other side's account turns the transfer around, which has a motion of its own.
+                    if picked == other.account?.id || reduceMotion { pick(picked) } else { withAnimation(YueJiMotion.content) { pick(picked) } }
+                })) {
                     ForEach(accounts) { Text($0.name).tag($0.id) }
                 }
                 .pickerStyle(.inline)
@@ -1099,21 +1118,32 @@ private struct TransferRoute: View {
         if let after = side.after { parts.append(tr("之后 ", "afterwards ", "selepas ini ") + money(after)) }
         return parts.joined(separator: ", ")
     }
-    private func content(_ side: Side, title: String) -> some View {
-        HStack(spacing: 12) {
-            mark(side.account)
+    /// "From" and "To" stay where they are; what belongs to the account travels.
+    private func content(_ side: Side, title: String, comesFrom: CGFloat) -> some View {
+        let chosen: String = side.account?.id ?? ""
+        return HStack(spacing: 12) {
+            travelling(chosen, comesFrom) { mark(side.account) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.footnote).foregroundStyle(Color.secondary)
-                HStack(spacing: 5) {
-                    Text(name(side)).font(.headline).lineLimit(2)
-                        .foregroundStyle(side.account == nil ? Color.secondary : Color.primary)
-                    Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
-                        .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                travelling(chosen, comesFrom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(name(side)).font(.headline).lineLimit(2)
+                                .foregroundStyle(side.account == nil ? Color.secondary : Color.primary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        }
+                        if let balance = side.balance { figures(balance, after: side.after) }
+                    }
                 }
-                if let balance = side.balance { figures(balance, after: side.after) }
             }
         }
         .padding(.vertical, 8)
+    }
+    /// Crosses over when the two accounts change places, and fades when another account is picked.
+    private func travelling<Part: View>(_ id: String, _ comesFrom: CGFloat, @ViewBuilder part: () -> Part) -> some View {
+        ZStack(alignment: .leading) { part().id(id).transition(.opacity) }
+            .modifier(ChangePlaces(turn: crossings, distance: comesFrom * apart))
     }
     private func figures(_ balance: Int, after: Int?) -> some View {
         let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))

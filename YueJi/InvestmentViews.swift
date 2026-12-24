@@ -47,11 +47,11 @@ struct ObservedStock: Identifiable, Hashable {
     let name: String
     var id: String { symbol }
     /// "NVIDIA · 英伟达" is the English and the Chinese name; other languages show the first alone.
-    var title: String {
-        guard AppLanguage.code != "zh", let dot = name.range(of: " · ") else { return name }
+    var title: String { Self.title(name, chinese: AppLanguage.code.hasPrefix("zh")) }
+    static func title(_ name: String, chinese: Bool) -> String {
+        guard !chinese, let dot = name.range(of: " · ") else { return name }
         let second: Substring = name[dot.upperBound...]
-        let chinese: Bool = second.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) }
-        return chinese ? String(name[..<dot.lowerBound]) : name
+        return second.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? String(name[..<dot.lowerBound]) : name
     }
     var market: String { String(symbol.split(separator: ":").first ?? "") }
     var profile: StockCompanyProfile? { StockCompanyProfile.directory[symbol] }

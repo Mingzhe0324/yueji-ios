@@ -469,6 +469,107 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(SplitFriends.offered(ledger, taken: [], limit: 1).count, 1)
     }
 
+    // MARK: Accounts and transfers
+
+    private func accounts(_ start: Date) -> [BankAccount] {
+        [BankAccount(id: "wallet", name: "TNG eWallet", openingCents: 0, openingDate: start, institution: MalaysianBanks.walletsAndPayments[0]),
+         BankAccount(id: "bank", name: "Maybank", openingCents: 100_000, openingDate: start, institution: "Maybank"),
+         BankAccount(id: "savings", name: "GXBank", openingCents: 0, openingDate: start, institution: "GXBank")]
+    }
+
+    func testLatestMovementsShowATransferOnceFromTheSideItLeft() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var ledger = Ledger()
+        XCTAssertTrue(LatestMovement.of(ledger).isEmpty)
+        ledger.bankAccounts = accounts(start)
+        ledger.bankTransfers = [BankTransfer(id: "t", fromAccountID: "bank", toAccountID: "wallet", cents: 5_000, date: start.addingTimeInterval(7_200))]
+        ledger.expenses = [Expense(bankAccountID: "wallet", id: "e", merchant: "Shop", cents: 900, date: start.addingTimeInterval(3_600)),
+                           Expense(id: "cash", merchant: "No account", cents: 100, date: start.addingTimeInterval(9_000))]
+        let latest = LatestMovement.of(ledger)
+        XCTAssertEqual(latest.map(\.id), [.transfer("t"), .expense("e")])
+        XCTAssertEqual(latest.first?.entry.cents, -5_000)
+        XCTAssertEqual(latest.first?.account, "Maybank")
+        XCTAssertEqual(LatestMovement.of(ledger, limit: 1).count, 1)
+    }
+
+    func testATransferStartsWithTheLastWayMoneyWent() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var ledger = Ledger()
+        XCTAssertEqual(TransferDefaults.route(ledger).from, "")
+        ledger.bankAccounts = accounts(start)
+        XCTAssertEqual(TransferDefaults.route(ledger).from, "bank", "A wallet is filled from a bank")
+        XCTAssertEqual(TransferDefaults.route(ledger).to, "wallet")
+        XCTAssertEqual(TransferDefaults.route(ledger, from: "savings").from, "savings")
+        ledger.bankTransfers = [BankTransfer(fromAccountID: "bank", toAccountID: "savings", cents: 30_000, date: start.addingTimeInterval(60)),
+                                BankTransfer(fromAccountID: "bank", toAccountID: "wallet", cents: 3_000, date: start.addingTimeInterval(120))]
+        XCTAssertEqual(TransferDefaults.route(ledger).to, "wallet")
+        XCTAssertEqual(TransferDefaults.route(ledger, from: "savings").to, "savings")
+        XCTAssertEqual(TransferDefaults.amounts(ledger, from: "bank", to: "wallet"), [3_000, 5_000, 10_000, 20_000])
+        XCTAssertEqual(TransferDefaults.amounts(ledger, from: "wallet", to: "bank"), [5_000, 10_000, 20_000, 50_000])
+    }
+
+    func testChartDatesKeepTheFirstAndTheLast() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let days: [Date] = (0..<30).map { start.addingTimeInterval(Double($0) * 86_400) }
+        let ticks = DayAxisMarks.spread(days, count: 4)
+        XCTAssertEqual(ticks.count, 4)
+        XCTAssertEqual(ticks.first, days.first)
+        XCTAssertEqual(ticks.last, days.last)
+        XCTAssertEqual(DayAxisMarks.spread(Array(days.prefix(3)), count: 4), Array(days.prefix(3)))
+        XCTAssertTrue(DayAxisMarks.spread([], count: 4).isEmpty)
+    }
+
+    func testStocksShowTheirChineseNameOnlyInChinese() {
+        XCTAssertEqual(ObservedStock.title("NVIDIA · 英伟达", chinese: false), "NVIDIA")
+        XCTAssertEqual(ObservedStock.title("NVIDIA · 英伟达", chinese: true), "NVIDIA · 英伟达")
+        XCTAssertEqual(ObservedStock.title("Genting · Berhad", chinese: false), "Genting · Berhad")
+    }
+
+    // MARK: What a notice was
+
+    func testEveryAnswerAboutANoticeCanBeReached() {
+        for kind in ["payment", "transfer", "incoming", "unknown"] {
+            for duplicate in [false, true] {
+                let choices = NoticePurposeGrid.choices(kind: kind, possibleDuplicate: duplicate)
+                let all: [String] = choices.usual + choices.others
+                XCTAssertEqual(Set(all).count, all.count, kind)
+                XCTAssertEqual(all.contains("duplicate"), duplicate, kind)
+                XCTAssertTrue(Set(["income", "allowance", "ownTransfer", "refund", "reimbursement", "ignore"]).isSubset(of: all), kind)
+                XCTAssertEqual(all.contains("expense"), kind != "incoming", kind)
+                XCTAssertEqual(all.contains("loan"), kind != "incoming", kind)
+                XCTAssertEqual(all.contains("settlement"), kind != "unknown", kind)
+                XCTAssertEqual(all.contains("friendRefund"), ["payment", "transfer"].contains(kind), kind)
+                XCTAssertEqual(Set(all.map { PurposeAnswer.answer($0, incoming: kind == "incoming").title }).count, all.count, "No two tiles read the same")
+            }
+        }
+    }
+
+    func testARefundOffersTheSameShopAndAmountFirst() {
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        let entries = [Expense(id: "other", merchant: "Grab", cents: 2_590, date: day.addingTimeInterval(300)),
+                       Expense(id: "shop", merchant: "Shopee", cents: 9_900, date: day.addingTimeInterval(200)),
+                       Expense(id: "both", merchant: "Shopee", cents: 2_590, date: day),
+                       Expense(id: "neither", merchant: "KFC", cents: 4_000, date: day.addingTimeInterval(400))]
+        XCTAssertEqual(LinkedEntryRows.ranked(entries, party: "SHOPEE Sdn Bhd", cents: 2_590).map(\.id), ["both", "shop", "other", "neither"])
+        XCTAssertEqual(LinkedEntryRows.likeness(entries[2], party: "shopee", cents: 2_590), 3)
+        XCTAssertEqual(LinkedEntryRows.likeness(entries[2], party: "", cents: 1), 0, "No name matches no shop")
+    }
+
+    func testARepaymentTicksTheDebtsItCovers() {
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        func lunch(_ id: String, _ days: Double, _ cents: Int) -> Expense {
+            Expense(id: id, merchant: id, cents: cents * 2, date: day.addingTimeInterval(days * 86_400), shares: [Share(name: "Amy", cents: cents)])
+        }
+        var ledger = Ledger()
+        ledger.expenses = [lunch("new", 3, 3_000), lunch("old", 1, 1_000), lunch("mid", 2, 2_000)]
+        let now = day.addingTimeInterval(5 * 86_400), amy = friendKey("Amy")
+        XCTAssertEqual(ledger.suggestedRepaymentDebts(friend: amy, cents: 2_000, date: now), ["mid"], "Exactly this one")
+        XCTAssertEqual(ledger.suggestedRepaymentDebts(friend: amy, cents: 2_500, date: now), ["old", "mid"], "The oldest first until it is used up")
+        XCTAssertEqual(ledger.suggestedRepaymentDebts(friend: amy, cents: 6_000, date: now), ["old", "mid", "new"])
+        XCTAssertTrue(ledger.suggestedRepaymentDebts(friend: amy, cents: 0, date: now).isEmpty)
+        XCTAssertTrue(ledger.suggestedRepaymentDebts(friend: friendKey("Ben"), cents: 2_000, date: now).isEmpty)
+    }
+
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")

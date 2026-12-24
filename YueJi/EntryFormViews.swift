@@ -22,12 +22,20 @@ struct NewEntryButton: View {
             }
             Button(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") { choose(.receipt) }
         } label: {
-            Image(systemName: "plus").frame(minWidth: 44, minHeight: 44)
+            ToolbarSymbol(name: "plus")
         } primaryAction: {
             add()
         }
         .menuOrder(.fixed)
         .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+    }
+}
+
+/// A symbol in the bar at the top, as easy to hit as it can be: iOS 26 gives every button there a full circle of its own.
+struct ToolbarSymbol: View {
+    let name: String
+    var body: some View {
+        if #available(iOS 26.0, *) { Image(systemName: name) } else { Image(systemName: name).frame(minWidth: 44, minHeight: 44) }
     }
 }
 

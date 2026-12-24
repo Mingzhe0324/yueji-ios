@@ -193,6 +193,30 @@ final class MotionWalk: XCTestCase {
         app.swipeDown(velocity: .slow); sleep(1)
         app.buttons["transfer.from"].firstMatch.tap(); sleep(1); shot("transfer_menu")
     }
+    /// What a notice was: the tiles, the rarer answers, the entry a refund belongs to; then Settle from the list.
+    func testAnswers() {
+        continueAfterFailure = true
+        let arguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                         "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES"]
+        app.launchArguments = arguments + ["-previewScreen", "notice"]
+        app.terminate(); app.launch(); sleep(4)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("answers_open")
+        tap(app.buttons["notice.purpose.settlement"].firstMatch, "answerFriend")
+        tap(app.buttons["notice.purpose.others"].firstMatch, "answerOthers")
+        tap(app.buttons["notice.purpose.refund"].firstMatch, "answerRefund")
+        let linked = app.buttons.matching(identifier: "notice.linked")
+        print("MOTION-ANSWERS|linked \(linked.count), search \(app.textFields["notice.linked.search"].exists)")
+        tap(linked.element(boundBy: 0), "answerLink", scroll: true)
+        shot("answers_refund")
+        app.launchArguments = arguments + ["-previewTab", "3"]
+        app.terminate(); app.launch(); sleep(4)
+        tap(app.buttons.matching(identifier: "friends.settle").element(boundBy: 1), "settleOpen", wait: 3)
+        let item = app.buttons.matching(identifier: "settle.item").firstMatch
+        tap(item, "settleItem")
+        shot("settle_after")
+    }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     func testEntry() {
         continueAfterFailure = true

@@ -231,7 +231,7 @@ struct FriendBalanceRow: View {
         if settled { return tr("已结清", "Settled", "Selesai") }
         if friend.owed > 0 && friend.payable > 0 {
             if net == 0 { return tr("双方欠款相同 · 可抵扣结清", "Equal debts · ready to offset", "Hutang sama · sedia ditolak") }
-            return FriendWords.owes(net) + tr(" · 抵扣后", " · after offsetting", " · selepas tolakan")
+            return FriendWords.owes(net) + tr(" · 净额", " · net", " · bersih")
         }
         return FriendWords.owes(net)
     }
@@ -262,13 +262,14 @@ struct FriendBalanceRow: View {
 private struct SettleButton: View {
     let name: String
     let action: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         Button(action: action) {
             Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
                 .padding(.horizontal, 12).padding(.vertical, 5)
                 .background(IslandTheme.accent.opacity(0.13), in: Capsule())
                 // Easier to hit than it looks.
-                .padding(.leading, 14).padding(.vertical, 5).contentShape(Rectangle())
+                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14).padding(.vertical, 5).contentShape(Rectangle())
                 .padding(.vertical, -5)
         }
         .buttonStyle(TilePressStyle())
