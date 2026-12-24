@@ -1035,7 +1035,7 @@ struct CategoryChange: Identifiable, Equatable {
         let difference: Int = current - previous
         if difference == 0 { return tr("没有变化", "No change", "Tiada perubahan") }
         let sign: String = difference > 0 ? "+" : "−"
-        guard previous > 0 else { return sign + money(abs(difference)) }
+        guard previous > 0 else { return (sign + money(abs(difference))).unbrokenAmounts }
         let percent: Int = Int((Double(abs(difference)) / Double(previous) * 100).rounded())
         return (sign + money(abs(difference)) + " · " + sign + "\(percent)%").unbrokenAmounts
     }

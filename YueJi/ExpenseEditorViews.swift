@@ -224,6 +224,8 @@ struct ExpenseEditor: View {
     @State private var place: ExpensePlace?
     @State private var bankAccountID: String?
     @State private var tripID: String?
+    /// The form put the entry on the trip itself and keeps that in step with the date, until somebody chooses.
+    @State private var tripFollowsDate = false
     @StateObject private var placeLocator = ExpensePlaceLocator()
     @State private var editingPlace = false
     @State private var startedLocation = false
@@ -326,10 +328,14 @@ struct ExpenseEditor: View {
         let own: [String?] = [tripID, original?.tripID, initialDraft?.tripID]
         return model.ledger.trips.filter { own.contains($0.id) || TripMath.covers($0, date) }
     }
+    /// The trip as a person picks it. From then on the date no longer changes it.
+    private var chosenTrip: Binding<String?> {
+        Binding(get: { tripID }, set: { tripID = $0; tripFollowsDate = false })
+    }
     /// On, the entry counts towards the trip instead of the month.
     @ViewBuilder private var tripRows: some View {
         ForEach(tripSwitches) { trip in
-            Toggle(isOn: Binding(get: { tripID == trip.id }, set: { tripID = $0 ? trip.id : nil })) {
+            Toggle(isOn: Binding(get: { tripID == trip.id }, set: { chosenTrip.wrappedValue = $0 ? trip.id : nil })) {
                 HStack(spacing: 12) {
                     Image(systemName: "suitcase.rolling.fill").foregroundStyle(IslandPalette.sky).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
@@ -438,7 +444,7 @@ struct ExpenseEditor: View {
                 if friendPays && !splitByItem { friendSplitSection }
                 if !model.ledger.trips.isEmpty {
                     Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
-                        Picker(tr("预算归属", "Budget", "Bajet"), selection: $tripID) {
+                        Picker(tr("预算归属", "Budget", "Bajet"), selection: chosenTrip) {
                             Text(tr("日常月预算", "Daily monthly budget", "Bajet bulanan harian")).tag(String?.none)
                             ForEach(model.ledger.trips) { trip in Text(trip.name).tag(Optional(trip.id)) }
                         }
@@ -586,6 +592,7 @@ struct ExpenseEditor: View {
             }
             .onChange(of: date) { _, value in
                 guard initialized, original == nil else { return }
+                if tripFollowsDate { tripID = TripMath.continuing(model.ledger, on: value) }
                 if abs(value.timeIntervalSinceNow) > 300 { placeLocator.cancel() }
                 if let place, !place.belongsToRecordingTime(value) {
                     self.place = nil; initialSnapshot?.place = nil
@@ -629,7 +636,7 @@ struct ExpenseEditor: View {
     }
     private func restoreDraft(_ draft: SavedExpenseDraft) {
         place = draft.fields.place
-        tripID = draft.fields.tripID
+        tripID = draft.fields.tripID; tripFollowsDate = false
         bankAccountID = draft.fields.bankAccountID
         guard draft.supported, draft.base == original else { return }
         let t = draft.fields.text, f = draft.fields.flags
@@ -992,7 +999,7 @@ struct ExpenseEditor: View {
         if original == nil {
             date = initialDate; splitting = startWithSplit
             reimbursementEnabled = startsReimbursement
-            if initialDraft == nil { tripID = TripMath.continuing(model.ledger, on: initialDate) }
+            if initialDraft == nil { tripID = TripMath.continuing(model.ledger, on: initialDate); tripFollowsDate = true }
         }
         if let e = original ?? initialDraft {
             name = e.merchant; date = e.date; category = e.category; fuel = e.fuel

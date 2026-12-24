@@ -141,7 +141,8 @@ the "More tools" menu. Tests tap "Cancel" and "Save" in navigation bars and `app
 with `income.source` equal to the account's name, taps "Cancel", and needs a bar titled "Account details". The walkthrough opens a button containing "Maybank Savings".
 Since 1.91.0 the recordings in `handover/preview/motion.swift` also use: `entry.type`, `entry.kind.*`, `entry.keyboardSave`, `account.choice`, `receipt.save/next/others/amount/sender`,
 `repayment.payback`, `friend.face`, `settle.confirm` (on the first page of a settlement; there is no second one), `income.prompt.*`, `savings.open/add`, `bills.payment.yes/no`,
-`goal.amount/name/idea/monthly`, `trip.row/new/add/choose/map/edit/name/budget/person/person.chip/save/entry`.
+`goal.amount/name/idea/monthly`, `trip.row/new/add/choose/map/edit/name/budget/person/person.chip/save/entry`, `entry.trip` (the trip switch in an entry's form).
+The medium widget's tiles open `yueji://add`, `scan`, `income` and `transfer`; any other host opens nothing (`testWidgetLinks`).
 
 ## 10. The last session before 14:39 UTC
 From about 12:30 UTC start nothing big. Ship what is ready by 13:20 so its full build can finish, write a plain-words summary for the owner at the top of NOTES.md
