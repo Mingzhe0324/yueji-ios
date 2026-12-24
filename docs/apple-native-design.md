@@ -300,22 +300,32 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 - **Opening to Overview.** The opening's moon glides to its place beside the total while the page opens around it. The
   goal is read afresh for every frame. If the Overview isn't there within half a second, the moon just gives way.
 - **Save.** When an entry of the month in view is saved and the tab's total can be seen, the total keeps its old figure
-  (`LandingFigure`), a gold star flies from the form's place to it, and the figure rolls as the star lands (1 s after
-  Save). The page then stays where it is instead of moving down to the entry. Otherwise nothing waits.
+  (`LandingFigure`), a gold star with a comet's tail flies from the form's place to it, and the figure rolls as the star
+  lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
+  down to the entry. Otherwise nothing waits.
 - **The moon.** A tap waxes it once more and says the day of the month; pulling the page down brings it nearer.
 - **Bank cards** come up one after another the first time their page is opened, light crosses each once, and a card
   tilts under the finger.
+- **The phone in the hand** (`PhoneTilt`, Core Motion's gravity, no permission needed): light slides over the bank cards
+  as the phone turns, an account's own card turns with it by up to 9°, and the moon and the stars shift against each
+  other by a few points. It is measured against the way the phone has been held for the last seconds, so everything
+  rests in the middle however it is held. It runs only while the Overview or Accounts is in view, never in Low Power Mode.
+- **Charts** draw themselves in the first time they are seen: lines and bars from their axis (`chartReveal`), rings from
+  twelve o'clock (`ringReveal`), the days of the Ledger and of a trip like a wave (`BarWave`).
 - **The Overview's rows** rise into place once per start (`Arrives`).
 - At night a star falls now and then behind the tabs (`FallingStar`).
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
 
+A festival's sky (`Festival.palette`) is three colours in an order that doesn't mix to brown between them, laid on
+thinner than the sky of the day (`SkyOfTheMoment.strength`).
+
 ## Opening
 
 The moon of the month, about 1.1 s to the reveal. The page lights up, this month's days appear around the centre with a
 gold thread from the 1st to today, the moon rises dark and its light grows as far as the month has passed, and the name
-settles in beneath. Once the ledger has loaded the app opens through the moon like an iris, and the moon goes on to the
-Overview. Tapping skips it. With Animations off or Reduce Motion the finished picture shows, briefly. The opening layer
+settles in beneath. Once the ledger has loaded the words go out, the app opens through the moon like an iris, and the moon
+goes on to the Overview. Tapping skips it. With Animations off or Reduce Motion the finished picture shows, briefly. The opening layer
 never takes touches, and it leaves the accessibility tree as soon as the reveal starts (or on skip), which
 `testFirstAddItemImmediatelyAfterLaunchWithOpening` relies on.
 

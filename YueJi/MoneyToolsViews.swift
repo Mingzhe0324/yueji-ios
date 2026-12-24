@@ -165,7 +165,7 @@ struct ToolTile: View {
         VStack(spacing: 6) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 48, filled: true)
                 .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 48 * 0.24)
-                .modifier(ToolArrival(order: order))
+                .modifier(IconArrival(page: .tools, order: order))
                 .accessibilityHidden(true)
             Text(route.title)
                 .font(.caption)
@@ -191,15 +191,20 @@ struct ToolTile: View {
     }
 }
 
-/// The first time the Tools tab opens, its icons land one after another; the names are there from the first frame, so
-/// nothing waits. Later visits show everything at once.
-struct ToolArrival: ViewModifier {
+/// The first time a tab opens, the pictures on it land one after another: the tools' icons, the friends' faces. The words
+/// are there from the first frame, so nothing waits. Later visits, and what is scrolled to, show everything at once.
+struct IconArrival: ViewModifier {
+    enum Page: Hashable { case tools, friends }
+    let page: Page
     let order: Int
     @State private var landed: Bool
-    @MainActor static var played = false
-    @MainActor init(order: Int) {
+    /// When a page's first picture came up.
+    @MainActor private static var began: [Page: Date] = [:]
+    @MainActor init(page: Page, order: Int) {
+        self.page = page
         self.order = order
-        _landed = State(initialValue: Self.played || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
+        let over: Bool = Self.began[page].map { Date().timeIntervalSince($0) > 0.7 } ?? false
+        _landed = State(initialValue: over || ElegantMotion.allowed(YueJiMotion.entrance) == nil)
     }
     func body(content: Content) -> some View {
         content
@@ -207,7 +212,9 @@ struct ToolArrival: ViewModifier {
             .opacity(landed ? 1 : 0)
             .onAppear {
                 guard !landed else { return }
-                withAnimation(YueJiMotion.entrance.delay(Double(min(order, 16)) * 0.024)) { landed = true }
+                if Self.began[page] == nil { Self.began[page] = Date() }
+                let step: Double = page == .tools ? 0.024 : 0.06
+                withAnimation(YueJiMotion.entrance.delay(Double(min(order, page == .tools ? 16 : 7)) * step)) { landed = true }
             }
     }
 }

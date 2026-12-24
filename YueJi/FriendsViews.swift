@@ -113,11 +113,13 @@ struct FriendsView: View {
                         .listRowBackground(Color.clear)
                     }
                     let oldest: [String: Date] = oldestOwed
-                    ForEach(visible) { friend in
+                    let shownFriends: [FriendBalance] = visible
+                    ForEach(shownFriends) { friend in
+                        let place: Int = shownFriends.firstIndex { $0.id == friend.id } ?? 0
                         // The row opens the friend and the pill on it settles: two buttons, never one inside the other.
                         Button { opened = friend.id } label: {
                             HStack(spacing: 8) {
-                                FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settles: !settled)
+                                FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settles: !settled, order: place)
                                 RowChevron()
                             }
                             .contentShape(Rectangle())
@@ -229,6 +231,8 @@ struct FriendBalanceRow: View {
     var overdueDays: Int? = nil
     /// Keeps the room under the amount for the button that settles.
     var settles = false
+    /// Its place in the list, for the faces landing one after another.
+    var order = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     private var large: Bool { typeSize.isAccessibilitySize }
     private var columns: AnyLayout {
@@ -249,6 +253,7 @@ struct FriendBalanceRow: View {
         let _ = uiLocale.identifier
         HStack(spacing: 12) {
             IslandAvatar(name: friend.name, settled: settled)
+                .modifier(IconArrival(page: .friends, order: order))
                 .accessibilityHidden(true)
             columns {
                 VStack(alignment: .leading, spacing: 3) {

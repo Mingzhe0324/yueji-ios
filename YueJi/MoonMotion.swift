@@ -500,7 +500,7 @@ struct Arrives: ViewModifier {
 }
 
 /// A bank's card the first time its page is opened: it comes up as if drawn from a wallet, one after another, and light
-/// crosses it once.
+/// crosses it once. Cards scrolled to later are simply there.
 struct DealtCard: ViewModifier {
     let id: String
     let index: Int
@@ -509,10 +509,13 @@ struct DealtCard: ViewModifier {
     @State private var drawn: Bool
     @State private var light: CGFloat = -0.5
     @MainActor private static var seen: Set<String> = []
+    /// When the first card came up.
+    @MainActor private static var began: Date?
     @MainActor init(id: String, index: Int) {
         self.id = id
         self.index = index
-        _drawn = State(initialValue: Self.seen.contains(id) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
+        let over: Bool = Self.began.map { Date().timeIntervalSince($0) > 0.8 } ?? false
+        _drawn = State(initialValue: over || Self.seen.contains(id) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
     }
     func body(content: Content) -> some View {
         content
@@ -524,6 +527,7 @@ struct DealtCard: ViewModifier {
             .task(id: active) {
                 guard active, !drawn else { return }
                 Self.seen.insert(id)
+                if Self.began == nil { Self.began = Date() }
                 try? await Task.sleep(for: .milliseconds(70 + min(index, 7) * 75))
                 withAnimation(.spring(duration: 0.62, bounce: 0.2)) { drawn = true }
                 try? await Task.sleep(for: .milliseconds(320))

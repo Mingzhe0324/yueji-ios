@@ -1038,11 +1038,6 @@ struct OverviewToolsView: View {
         .navigationDestination(item: $selected) { opening in
             destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
         }
-        .task {
-            guard !ToolArrival.played else { return }
-            do { try await Task.sleep(for: .seconds(1)) } catch { return }
-            ToolArrival.played = true
-        }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
