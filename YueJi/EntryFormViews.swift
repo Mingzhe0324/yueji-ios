@@ -135,7 +135,7 @@ struct EntryKindSheet: View {
         guard tapped == nil else { return }
         tapped = kind
         Task { @MainActor in
-            if !reduceMotion { try? await Task.sleep(for: .milliseconds(140)) }
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(180)) }
             // The form changes underneath while the sheet still covers it.
             if selection != kind { selection = kind }
             dismiss()
@@ -393,9 +393,18 @@ struct ChoiceTile: View {
     let chosen: Bool
     /// Two where the full name is needed to choose; the room is kept, so tiles beside each other stay level.
     var lines = 1
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         VStack(spacing: 5) {
-            IslandIconTile(symbol: symbol, color: color, size: 46, filled: chosen)
+            // Choosing lets the colour bloom over the tile from its middle. One tile that changed its fill passed through
+            // a moment where symbol and fill had the same colour, and the tile looked empty.
+            IslandIconTile(symbol: symbol, color: color, size: 46)
+                .overlay {
+                    IslandIconTile(symbol: symbol, color: color, size: 46, filled: true)
+                        .scaleEffect(chosen ? 1 : 0.5).opacity(chosen ? 1 : 0)
+                        .animation(reduceMotion ? nil : YueJiMotion.press, value: chosen)
+                        .accessibilityHidden(true)
+                }
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
                 .foregroundStyle(chosen ? Color.primary : Color.secondary)
                 .multilineTextAlignment(.center)
