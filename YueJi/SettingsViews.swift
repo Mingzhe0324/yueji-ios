@@ -301,7 +301,7 @@ struct WhatsNew: Identifiable {
     }
     static var latest: [WhatsNew] {
         [WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("真实的月亮，更柔和的画面", "A real moon and a softer look", "Bulan sebenar dan rupa lebih lembut"),
-                  detail: tr("概览的月亮会随着这个月慢慢变圆，点一下就知道是第几天。保存一笔账，金色的星会把它带到总额。", "The moon on the Overview fills as the month goes by; tap it for the day. Save an entry and a gold star takes it to your total.", "Bulan di Ringkasan mengembang bersama bulan ini; ketik untuk melihat harinya. Simpan rekod dan bintang emas membawanya ke jumlah anda.")),
+                  detail: tr("概览的月亮会随着这个月慢慢变圆，点一下就知道是第几天。保存一笔账，金色的星会把它带到总额。转动手机，银行卡上的光也会跟着动。", "The moon on the Overview fills as the month goes by; tap it for the day. Save an entry and a gold star takes it to your total. Tilt your iPhone and light slides over your bank cards.", "Bulan di Ringkasan mengembang bersama bulan ini; ketik untuk melihat harinya. Simpan rekod dan bintang emas membawanya ke jumlah anda. Sengetkan iPhone dan cahaya bergerak di atas kad bank anda.")),
          WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
          WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),

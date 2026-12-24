@@ -425,6 +425,9 @@ private struct LedgerDayStrip: View {
     @GestureState private var finger: Int?
     /// The day VoiceOver reads; swiping up or down moves it.
     @State private var spoken: Int?
+    @Environment(\.ambientActive) private var active
+    /// The bars have stood up; from then on they only move with their figures.
+    @State private var grown = false
     private let height: CGFloat = 38
     var body: some View {
         let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
@@ -436,10 +439,12 @@ private struct LedgerDayStrip: View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(amounts.indices, id: \.self) { index in
                     let cents: Int = amounts[index]
+                    let stands: Bool = cents > 0 && (grown || reduceMotion)
                     Capsule()
                         .fill(fill(day: index + 1, cents: cents, current: current))
-                        .frame(height: cents == 0 ? 3 : max(5, height * CGFloat(cents) / CGFloat(largest)))
+                        .frame(height: stands ? max(5, height * CGFloat(cents) / CGFloat(largest)) : 3)
                         .frame(maxWidth: .infinity)
+                        .animation(reduceMotion ? nil : BarWave.motion(index, of: amounts.count), value: grown)
                 }
             }
             .frame(height: height, alignment: .bottom)
@@ -470,6 +475,12 @@ private struct LedgerDayStrip: View {
         .onChange(of: finger) { _, day in
             if day != nil { FeedbackHaptics.selection() }
             look(day)
+        }
+        .task(id: active) {
+            guard active, !grown else { return }
+            // The tab has only just come into view.
+            if ElegantMotion.allowed(YueJiMotion.tone) != nil { try? await Task.sleep(for: .milliseconds(60)) }
+            grown = true
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)

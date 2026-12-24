@@ -142,6 +142,7 @@ struct MonthMoonColumn: View {
                 .onDisappear { MoonStage.shared.moonFrame = nil }
                 .overlay { MoonRipple(size: 78, beat: taps + stage.moonLandings) }
                 .modifier(MoonNearer())
+                .modifier(TiltDepth(points: 4))
                 // The opening's moon is still on its way here.
                 .opacity(stage.moonFlying ? 0 : 1)
                 .padding(.top, 18)
@@ -219,6 +220,8 @@ struct HeroAmount: View {
     /// Nil while amounts are hidden.
     let cents: Int?
     let size: CGFloat
+    /// The figure's own colour: the app's ink, or the card's on a bank's card.
+    var tint: Color = IslandTheme.ink
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
     var unit: Color = .secondary
     /// Off while a finger moves from figure to figure: digits still rolling can't be read.
@@ -229,8 +232,9 @@ struct HeroAmount: View {
         let _ = uiLocale.identifier
         let still: Bool = reduceMotion || !rolls
         Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size, ink: unit))
+            .foregroundStyle(tint)
             .contentTransition(still ? .identity : .numericText(value: Double(cents ?? 0)))
-            .animation(still ? nil : YueJiMotion.content, value: cents)
+            .animation(still ? nil : YueJiMotion.roll, value: cents)
             // Only a lack of width may shrink the figure; a row that offers little height would otherwise shrink it too.
             .fixedSize(horizontal: false, vertical: true)
     }
@@ -276,8 +280,8 @@ struct PageHeadline<Note: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HeroAmount(cents: cents, size: size, unit: below ? IslandPalette.coral : .secondary)
-                .foregroundStyle(below ? IslandPalette.coral : IslandTheme.ink)
+            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : IslandTheme.ink,
+                       unit: below ? IslandPalette.coral : .secondary)
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
             note()

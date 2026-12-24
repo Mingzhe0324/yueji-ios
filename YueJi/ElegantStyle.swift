@@ -728,6 +728,7 @@ struct SpendingDonutChart: View {
                 .opacity(selection == nil || selection == slice.category ? 1 : 0.3)
         }
         .chartLegend(.hidden)
+        .ringReveal()
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 if let onSelect {
@@ -849,6 +850,7 @@ struct MerchantDonutChart: View {
                 .opacity(selection == nil || selection == slice.id ? 1 : 0.3)
         }
         .chartLegend(.hidden)
+        .ringReveal()
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
@@ -907,6 +909,8 @@ extension View {
     func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
     /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.
     func chartReveal(_ axis: Axis = .horizontal) -> some View { modifier(ChartReveal(axis: axis)) }
+    /// A ring turns into place the first time it appears.
+    func ringReveal() -> some View { modifier(RingReveal()) }
 }
 
 private struct CelebrationModifier: ViewModifier {
@@ -1004,25 +1008,76 @@ private struct ChartReveal: ViewModifier {
     let axis: Axis
     @State private var progress: CGFloat = 0
     func body(content: Content) -> some View {
-        let horizontal: Bool = axis == .horizontal
-        let anchor: Alignment = horizontal ? Alignment.leading : Alignment.bottom
-        let shown: CGFloat = progress
+        let area = RevealArea(shown: progress, axis: axis)
         return content
-            .chartPlotStyle { plot in
-                plot.mask(alignment: anchor) {
-                    GeometryReader { proxy in
-                        let width: CGFloat = horizontal ? proxy.size.width * shown : proxy.size.width
-                        let height: CGFloat = horizontal ? proxy.size.height : proxy.size.height * shown
-                        Rectangle()
-                            .frame(width: width, height: height)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: anchor)
-                    }
-                }
-            }
+            .chartPlotStyle { plot in plot.mask { area } }
             .onAppear {
                 guard progress < 1 else { return }
-                if reduceMotion || !animations { progress = 1 } else { withAnimation(.easeOut(duration: 0.9)) { progress = 1 } }
+                if reduceMotion || !animations { progress = 1 } else { withAnimation(.smooth(duration: 1.0)) { progress = 1 } }
             }
+    }
+}
+
+/// What a chart's entrance has uncovered so far. It reaches a little past the plot, so a label or a dot standing out of
+/// it isn't cut off.
+private struct RevealArea: Shape {
+    var shown: CGFloat
+    let axis: Axis
+    var animatableData: CGFloat {
+        get { shown }
+        set { shown = newValue }
+    }
+    func path(in rect: CGRect) -> Path {
+        let full: CGRect = rect.insetBy(dx: -40, dy: -40)
+        guard axis == .horizontal else {
+            let height: CGFloat = full.height * shown
+            return Path(CGRect(x: full.minX, y: full.maxY - height, width: full.width, height: height))
+        }
+        return Path(CGRect(x: full.minX, y: full.minY, width: full.width * shown, height: full.height))
+    }
+}
+
+/// A ring drawn from twelve o'clock round the first time it is seen, turning into place as it goes.
+private struct RingReveal: ViewModifier {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var turn: Double
+    @MainActor init() { _turn = State(initialValue: ElegantMotion.allowed(YueJiMotion.tone) == nil ? 1 : 0) }
+    func body(content: Content) -> some View {
+        content
+            .mask { RingWedge(turn: turn) }
+            .rotationEffect(.degrees(-50 * (1 - turn)))
+            .onAppear {
+                guard turn < 1 else { return }
+                withAnimation(.smooth(duration: 0.95).delay(0.1)) { turn = 1 }
+            }
+            .onChange(of: reduceMotion) { _, reduced in if reduced { turn = 1 } }
+    }
+}
+private struct RingWedge: Shape {
+    var turn: Double
+    var animatableData: Double {
+        get { turn }
+        set { turn = newValue }
+    }
+    func path(in rect: CGRect) -> Path {
+        // The picked part stands a little proud of the ring, so the whole ring shows once it is drawn.
+        guard turn < 1 else { return Path(rect.insetBy(dx: -8, dy: -8)) }
+        let middle = CGPoint(x: rect.midX, y: rect.midY)
+        var path = Path()
+        guard turn > 0 else { return path }
+        path.move(to: middle)
+        path.addArc(center: middle, radius: max(rect.width, rect.height), startAngle: .degrees(-90),
+                    endAngle: .degrees(-90 + 360 * turn), clockwise: false)
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// Bars that stand up one after another, like a wave running along them, the first time they are seen.
+struct BarWave {
+    /// The motion of one bar among `count`.
+    static func motion(_ index: Int, of count: Int) -> Animation {
+        .spring(duration: 0.5, bounce: 0.22).delay(0.08 + 0.42 * Double(index) / Double(max(count, 1)))
     }
 }
 
@@ -1322,34 +1377,26 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
         }
     }
-    /// The three soft colours the background glows take on.
+    /// The three soft colours of the festival's sky and card, side by side in an order that never mixes to brown.
     var palette: [Color] {
         switch self {
-        case .newYear:
-            return [Color(red: 0.15, green: 0.20, blue: 0.55), Color(red: 0.95, green: 0.80, blue: 0.35), Color(red: 0.70, green: 0.72, blue: 0.80)]
-        case .thaipusam:
-            return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
-        case .wesak:
-            return [Color(red: 0.95, green: 0.55, blue: 0.70), Color(red: 0.98, green: 0.80, blue: 0.30), Color(red: 0.55, green: 0.70, blue: 0.95)]
-        case .kaamatan:
-            return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.95, green: 0.80, blue: 0.25), Color(red: 0.45, green: 0.30, blue: 0.15)]
-        case .gawai:
-            return [Color(red: 0.95, green: 0.75, blue: 0.15), Color(red: 0.80, green: 0.15, blue: 0.15), Color(red: 0.20, green: 0.55, blue: 0.30)]
-        case .hariRayaHaji:
-            return [Color(red: 0.10, green: 0.45, blue: 0.30), Color(red: 0.85, green: 0.70, blue: 0.30), Color(red: 0.55, green: 0.40, blue: 0.25)]
-        case .chineseNewYear:
-            return [Color(red: 0.86, green: 0.13, blue: 0.15), Color(red: 0.96, green: 0.73, blue: 0.20), Color(red: 0.93, green: 0.38, blue: 0.18)]
-        case .hariRaya:
-            return [Color(red: 0.13, green: 0.55, blue: 0.33), Color(red: 0.92, green: 0.74, blue: 0.25), Color(red: 0.20, green: 0.62, blue: 0.55)]
-        case .deepavali:
-            return [Color(red: 0.98, green: 0.55, blue: 0.13), Color(red: 0.85, green: 0.20, blue: 0.55), Color(red: 0.47, green: 0.25, blue: 0.75)]
-        case .christmas:
-            return [Color(red: 0.80, green: 0.15, blue: 0.18), Color(red: 0.12, green: 0.50, blue: 0.30), Color(red: 0.93, green: 0.75, blue: 0.30)]
-        case .merdeka, .malaysiaDay:
-            return [Color(red: 0.85, green: 0.12, blue: 0.15), Color(red: 0.05, green: 0.20, blue: 0.60), Color(red: 0.98, green: 0.82, blue: 0.10)]
-        case .midAutumn:
-            return [Color(red: 0.95, green: 0.62, blue: 0.20), Color(red: 0.25, green: 0.25, blue: 0.60), Color(red: 0.98, green: 0.85, blue: 0.55)]
+        case .newYear: return Self.tones(0x3D4DC7, 0x9E94EB, 0xFACC75)
+        case .thaipusam: return Self.tones(0xFAC73D, 0xF58A38, 0xD14266)
+        case .wesak: return Self.tones(0xFACC70, 0xF594B8, 0x8FADF5)
+        case .kaamatan: return Self.tones(0x3DA36B, 0xB8C257, 0xF5C257)
+        case .gawai: return Self.tones(0xDB474D, 0xF5B347, 0x5CA86B)
+        case .hariRayaHaji: return Self.tones(0x1F856B, 0x75A86B, 0xEDC26B)
+        case .chineseNewYear: return Self.tones(0xDB2E3D, 0xED6642, 0xF7BD57)
+        case .hariRaya: return Self.tones(0xF2C766, 0x57AD75, 0x299E99)
+        case .deepavali: return Self.tones(0xFA9942, 0xE04D94, 0x8052D1)
+        // Ruby, a winter night, evergreen: the gold is the moon's.
+        case .christmas: return Self.tones(0xD13852, 0x5C5CB8, 0x249475)
+        case .merdeka, .malaysiaDay: return Self.tones(0x3357C7, 0xD63D57, 0xFAC74D)
+        case .midAutumn: return Self.tones(0x5257C2, 0xCC8099, 0xFABD66)
         }
+    }
+    private static func tones(_ left: Int, _ middle: Int, _ right: Int) -> [Color] {
+        [left, middle, right].map { MoonTone.color($0, $0) }
     }
 }
 

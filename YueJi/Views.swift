@@ -61,6 +61,11 @@ enum SkyOfTheMoment {
         let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
         return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
     }
+    /// How strong the light is behind a tab. A festival's colours are deeper, so they are laid on thinner.
+    static func strength(dark: Bool, festive: Bool) -> Double {
+        if festive { return dark ? 0.46 : 0.30 }
+        return dark ? 0.56 : 0.34
+    }
     /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
     static func colors(at date: Date, tab: Int, festive: [Color]?, daylight: Bool) -> [Color] {
         if let festive, !festive.isEmpty { return festive }
@@ -90,7 +95,8 @@ struct IslandBackdrop: View {
             .overlay {
                 if !reduceTransparency && contrast != .increased {
                     LivingSky(colors: SkyOfTheMoment.colors(at: now, tab: tab, festive: festive, daylight: daylight),
-                              strength: scheme == .dark ? 0.34 : 0.22, stars: false, moving: false)
+                              strength: SkyOfTheMoment.strength(dark: scheme == .dark, festive: festive != nil) * 0.62,
+                              stars: false, moving: false)
                 }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
@@ -159,7 +165,7 @@ struct AmbientGlowBackdrop: View {
             .overlay {
                 if !plain {
                     LivingSky(colors: SkyOfTheMoment.colors(at: date, tab: tab, festive: festive, daylight: daylight),
-                              strength: dark ? 0.56 : 0.34, stars: stars, moving: moving)
+                              strength: SkyOfTheMoment.strength(dark: dark, festive: festive != nil), stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                     if stars && moving { FallingStar() }
@@ -208,6 +214,8 @@ enum YueJiMotion {
     static let tone = Animation.easeInOut(duration: 0.3)
     /// Text and labels that change in place.
     static let content = Animation.smooth(duration: 0.24)
+    /// The digits of a headline amount rolling to a new figure.
+    static let roll = Animation.spring(duration: 0.46, bounce: 0.12)
     /// Button and control presses.
     static let press = Animation.spring(duration: 0.22, bounce: 0.15)
     /// Chips, badges and small reveals.
@@ -452,6 +460,11 @@ struct MainView: View {
     private var openingExit: AnyTransition {
         reduceMotion || !playful ? .opacity : .openingIris
     }
+    /// The Overview's sky and the bank cards answer to the phone in the hand while they are in view.
+    private var followsPhone: Bool {
+        playful && !reduceMotion && phase == .active && model.didFinishLaunch && (selectedTab == 0 || selectedTab == 5)
+            && !ProcessInfo.processInfo.isLowPowerModeEnabled
+    }
     private func finishLaunchIfReady() {
         let opening: Bool = openingEnabled && !model.didFinishLaunch
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
@@ -552,7 +565,7 @@ struct MainView: View {
                     .accessibilityIdentifier("launch.loading")
             }
             if !model.didFinishLaunch && openingEnabled {
-                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded, handsOver: playful && !reduceMotion) {
+                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded, handsOver: playful && !reduceMotion, skipped: logoFinished) {
                     logoFinished = true
                     finishLaunchIfReady()
                 }
@@ -640,6 +653,11 @@ struct MainView: View {
                 } else {
                     UsageGuideView().yuejiSheetSurface().ledgerFeedback(modal: true)
                 }
+            }
+            .task(id: followsPhone) {
+                // Never while the opening plays or a page is still settling.
+                if followsPhone { do { try await Task.sleep(for: .milliseconds(900)) } catch { return } }
+                PhoneTilt.shared.follow(followsPhone)
             }
             .onChange(of: selectedTab) { _, _ in
                 FeedbackHaptics.selection()

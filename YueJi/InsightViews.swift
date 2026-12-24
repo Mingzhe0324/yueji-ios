@@ -686,6 +686,7 @@ private struct YearMonthsChart: View {
             }
         }
         .chartYAxis(hidden ? .hidden : .automatic)
+        .chartReveal(.vertical)
         .chartOverlay { proxy in
             GeometryReader { geometry in
                 // A tap picks a bar; a drag scrubs only once it is under way. One that begins at the first touch would take

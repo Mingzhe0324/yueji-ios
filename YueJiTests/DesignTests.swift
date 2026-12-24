@@ -76,6 +76,38 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
     }
 
+    /// The light on the cards follows a turn of the phone, stays within its bounds, and comes to rest however the phone is held.
+    func testTiltFollowsTheHandAndComesToRest() {
+        var lean = CGPoint.zero, rest = CGPoint(x: 0, y: -0.6)
+        // Held still: nothing moves.
+        for _ in 0..<30 {
+            let step = PhoneTilt.next(lean: lean, rest: rest, reading: CGPoint(x: 0, y: -0.6))
+            lean = step.lean; rest = step.rest
+        }
+        XCTAssertEqual(lean, .zero)
+        // A quick turn to the right, held there.
+        var most: CGFloat = 0
+        for index in 0..<600 {
+            let step = PhoneTilt.next(lean: lean, rest: rest, reading: CGPoint(x: 0.5, y: -0.6))
+            lean = step.lean; rest = step.rest
+            most = max(most, lean.x)
+            XCTAssertLessThanOrEqual(abs(lean.x), 1); XCTAssertLessThanOrEqual(abs(lean.y), 1)
+            if index == 12 { XCTAssertGreaterThan(lean.x, 0.8) }
+        }
+        XCTAssertGreaterThan(most, 0.9)
+        XCTAssertLessThan(abs(lean.x), 0.02)
+        // Across the back of the circle the short way is taken.
+        let turned = PhoneTilt.next(lean: .zero, rest: CGPoint(x: 0, y: 3.1), reading: CGPoint(x: 0, y: -3.1))
+        XCTAssertGreaterThan(turned.lean.y, 0); XCTAssertLessThan(turned.lean.y, 0.1)
+    }
+
+    /// Every festival has a sky of three colours.
+    @MainActor func testEveryFestivalHasASky() {
+        for festival in Festival.allCases { XCTAssertEqual(festival.palette.count, 3, festival.greeting) }
+        XCTAssertLessThan(SkyOfTheMoment.strength(dark: true, festive: true), SkyOfTheMoment.strength(dark: true, festive: false))
+        XCTAssertLessThan(SkyOfTheMoment.strength(dark: false, festive: true), SkyOfTheMoment.strength(dark: false, festive: false))
+    }
+
     /// The matched colours stand out from the cards they are on, by day and by night.
     func testPaletteStandsOutFromTheCards() {
         let tones: [(String, Color)] = [("leaf", IslandPalette.leaf), ("lagoon", IslandPalette.lagoon), ("sky", IslandPalette.sky),

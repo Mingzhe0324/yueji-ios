@@ -51,7 +51,7 @@ struct LivingSky: View {
                 let time: Double = context.date.timeIntervalSinceReferenceDate
                 ZStack(alignment: .top) {
                     light(size: size, time: time)
-                    if stars { StarField(time: time).frame(height: size.height * 0.44) }
+                    if stars { StarField(time: time).frame(height: size.height * 0.44).modifier(TiltDepth(points: -9)) }
                 }
                 .frame(width: size.width, height: size.height, alignment: .top)
             }

@@ -1,4 +1,5 @@
 import SwiftUI
+import CoreMotion
 
 /// The moments that move across the whole screen: the opening's moon gliding to its place beside the total, and the gold
 /// star that carries a saved entry to it. Both say something (the month's moon lives there; this is what you just saved),
@@ -24,6 +25,8 @@ import SwiftUI
     @Published private(set) var starGoal: CGRect?
     @Published private(set) var starAlong: Double = 0
     @Published private(set) var starLandings = 0
+    /// Where the last one landed.
+    private(set) var landed: CGRect?
     /// The rows of the Overview have come in once.
     private(set) var arrived = false
     private var star: Task<Void, Never>?
@@ -60,6 +63,8 @@ import SwiftUI
             try? await Task.sleep(for: .seconds(Self.starWait))
             withAnimation(.easeInOut(duration: Self.starFlight)) { starAlong = 1 }
             try? await Task.sleep(for: .seconds(Self.starFlight))
+            // The total may have moved a little since it set out.
+            landed = totals[tab] ?? goal
             starGoal = nil
             starLandings += 1
             FeedbackHaptics.tap()
@@ -88,6 +93,7 @@ enum MoonPath {
 struct MoonFlightLayer: View {
     @ObservedObject private var stage = MoonStage.shared
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var spread: Double = 1
     var body: some View {
         GeometryReader { proxy in
             let origin: CGPoint = proxy.frame(in: .global).origin
@@ -100,11 +106,25 @@ struct MoonFlightLayer: View {
                     FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size)
                         .transition(.identity)
                 }
+                if spread < 1, let place = stage.landed, !reduceMotion {
+                    StarBurst(spread: spread, goal: place.offsetBy(dx: -origin.x, dy: -origin.y))
+                        .transition(.identity)
+                }
             }
         }
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+        .onChange(of: stage.starLandings) { _, _ in
+            guard !reduceMotion else { return }
+            var still = Transaction(animation: nil)
+            still.disablesAnimations = true
+            withTransaction(still) { spread = 0 }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(16))
+                withAnimation(.linear(duration: 0.75)) { spread = 1 }
+            }
+        }
     }
     /// This month's moon, as the Overview draws it.
     static func lit(_ now: Date = Date()) -> Double { BudgetPace(spent: 0, budget: 0, month: now, now: now).elapsed }
@@ -137,7 +157,8 @@ private struct FlyingMoon: View, Animatable {
     }
 }
 
-/// A saved entry on its way to the total: a gold spark with a tail of light.
+/// A saved entry on its way to the total: a gold star with a comet's tail, shedding a few sparks. Deeper gold on a light
+/// page, where a pale one would be lost.
 private struct FlyingStar: View, Animatable {
     var along: Double
     var animatableData: Double {
@@ -146,37 +167,103 @@ private struct FlyingStar: View, Animatable {
     }
     let goal: CGRect
     let screen: CGSize
-    private static let tail = 22
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         let start = CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
         let end = CGPoint(x: goal.midX, y: goal.midY)
-        let bend = CGPoint(x: screen.width * 0.94, y: screen.height * 0.42)
+        let bend = CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
         let head: Double = along
+        let dark: Bool = scheme == .dark
         Canvas { context, _ in
             guard head > 0.001, head < 0.999 else { return }
-            for step in stride(from: Self.tail, through: 1, by: -1) {
-                let back: Double = head - Double(step) * 0.0135
-                guard back > 0 else { continue }
-                let place: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: back)
-                let fade: Double = 1 - Double(step) / Double(Self.tail + 1)
-                let side: CGFloat = 1.5 + 6 * CGFloat(fade)
-                let dot = CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side)
-                context.fill(Path(ellipseIn: dot), with: .color(MoonGold.glow.opacity(0.55 * fade)))
-            }
-            let place: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: head)
-            // It gives its light away as it arrives.
-            let size: CGFloat = 26 - 8 * CGFloat(head)
-            let halo = CGRect(x: place.x - size, y: place.y - size, width: size * 2, height: size * 2)
-            let glow = Gradient(colors: [MoonGold.glow.opacity(0.75), MoonGold.glow.opacity(0)])
-            context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
-            var turned = context
-            turned.translateBy(x: place.x, y: place.y)
-            turned.rotate(by: .degrees(head * 180))
-            let box = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
-            turned.fill(OpeningSparkle().path(in: box), with: .color(MoonGold.light))
-            turned.stroke(OpeningSparkle().path(in: box), with: .color(MoonGold.deep), lineWidth: 0.75)
+            let place: (Double) -> CGPoint = { MoonPath.point(from: start, to: end, bend: bend, at: $0) }
+            Self.drawTail(in: context, place: place, head: head, dark: dark)
+            Self.drawSparks(in: context, place: place, head: head, dark: dark)
+            Self.drawStar(in: context, at: place(head), head: head, dark: dark)
         }
         .frame(width: screen.width, height: screen.height)
+    }
+    /// One ribbon of light that narrows to nothing, longest in the middle of the flight.
+    private static func drawTail(in context: GraphicsContext, place: (Double) -> CGPoint, head: Double, dark: Bool) {
+        let reach: Double = min(head, 0.36 * sin(head * Double.pi))
+        guard reach > 0.01 else { return }
+        let steps = 24
+        var left: [CGPoint] = [], right: [CGPoint] = []
+        for step in 0...steps {
+            let part: Double = Double(step) / Double(steps)
+            let at: Double = head - reach * (1 - part)
+            let here: CGPoint = place(at), next: CGPoint = place(at + 0.004)
+            let dx: CGFloat = next.x - here.x, dy: CGFloat = next.y - here.y
+            let length: CGFloat = max(0.001, (dx * dx + dy * dy).squareRoot())
+            let half: CGFloat = 6 * CGFloat(part)
+            left.append(CGPoint(x: here.x - dy / length * half, y: here.y + dx / length * half))
+            right.append(CGPoint(x: here.x + dy / length * half, y: here.y - dx / length * half))
+        }
+        var ribbon = Path()
+        ribbon.move(to: left[0])
+        for point in left.dropFirst() { ribbon.addLine(to: point) }
+        for point in right.reversed() { ribbon.addLine(to: point) }
+        ribbon.closeSubpath()
+        let gold: Color = dark ? MoonGold.glow : MoonGold.deep
+        let fade = Gradient(colors: [gold.opacity(0), gold.opacity(0.35), gold.opacity(dark ? 0.85 : 0.75)])
+        context.fill(ribbon, with: .linearGradient(fade, startPoint: place(head - reach), endPoint: place(head)))
+    }
+    /// Sparks left behind on the way: each drifts down a little and goes out.
+    private static func drawSparks(in context: GraphicsContext, place: (Double) -> CGPoint, head: Double, dark: Bool) {
+        for index in 0..<11 {
+            let born: Double = 0.06 + 0.08 * Double(index)
+            let age: Double = (head - born) / 0.3
+            guard age > 0, age < 1 else { continue }
+            let from: CGPoint = place(born)
+            let side: CGFloat = index % 2 == 0 ? -1 : 1
+            let x: CGFloat = from.x + side * (5 + 16 * CGFloat(age))
+            let y: CGFloat = from.y + 26 * CGFloat(age * age)
+            let size: CGFloat = (index % 3 == 0 ? 8 : 5) * CGFloat(1 - 0.6 * age)
+            let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+            let shape: Path = index % 3 == 0 ? OpeningSparkle().path(in: box) : Path(ellipseIn: box)
+            context.fill(shape, with: .color((dark ? MoonGold.light : MoonGold.deep).opacity(0.9 * (1 - age))))
+        }
+    }
+    private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, dark: Bool) {
+        // It gives its light away as it arrives.
+        let size: CGFloat = 34 - 10 * CGFloat(head)
+        let halo = CGRect(x: place.x - size, y: place.y - size, width: size * 2, height: size * 2)
+        let glow = Gradient(colors: [MoonGold.glow.opacity(0.85), MoonGold.glow.opacity(0)])
+        context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
+        var turned = context
+        turned.translateBy(x: place.x, y: place.y)
+        turned.rotate(by: .degrees(head * 180))
+        let box = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
+        turned.fill(OpeningSparkle().path(in: box), with: .color(MoonGold.light))
+        turned.stroke(OpeningSparkle().path(in: box), with: .color(MoonGold.deep), lineWidth: dark ? 0.75 : 1.25)
+    }
+}
+
+/// Sparks leaving the total as the star lands in it.
+private struct StarBurst: View, Animatable {
+    var spread: Double
+    var animatableData: Double {
+        get { spread }
+        set { spread = newValue }
+    }
+    let goal: CGRect
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let gold: Color = scheme == .dark ? MoonGold.light : MoonGold.deep
+        Canvas { context, _ in
+            guard spread > 0.001, spread < 0.999 else { return }
+            let out: Double = 1 - (1 - spread) * (1 - spread)
+            for index in 0..<14 {
+                let angle: Double = Double(index) / 14 * 2 * Double.pi + 0.2
+                let reach: Double = (index % 2 == 0 ? 1 : 0.62) * out
+                let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach) * (goal.width * 0.5 + 22)
+                let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach) * (goal.height * 0.5 + 20)
+                let size: CGFloat = (index % 2 == 0 ? 9 : 5) * CGFloat(1 - 0.7 * spread)
+                let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+                let shape: Path = index % 2 == 0 ? OpeningSparkle().path(in: box) : Path(ellipseIn: box)
+                context.fill(shape, with: .color(gold.opacity(1 - spread)))
+            }
+        }
     }
 }
 
@@ -294,6 +381,94 @@ struct MoonNearer: ViewModifier {
     }
 }
 
+// MARK: - The phone in the hand
+
+/// How the phone leans in the hand, for the light on the bank cards and some depth in the sky. It is measured against
+/// the way the phone has been held for the last seconds, so everything comes to rest in the middle however it is held.
+/// Only gravity is read and nothing is kept; it runs only while a page that uses it is in view.
+@MainActor final class PhoneTilt: ObservableObject {
+    static let shared = PhoneTilt()
+    /// Sideways and towards or away from the person, each from -1 to 1.
+    @Published private(set) var lean: CGPoint = .zero
+    private let sensor = CMMotionManager()
+    private var rest: CGPoint?
+
+    func follow(_ wanted: Bool) {
+        guard wanted, sensor.isDeviceMotionAvailable else {
+            if sensor.isDeviceMotionActive { sensor.stopDeviceMotionUpdates() }
+            rest = nil
+            if lean != .zero { withAnimation(.smooth(duration: 0.4)) { lean = .zero } }
+            return
+        }
+        guard !sensor.isDeviceMotionActive else { return }
+        sensor.deviceMotionUpdateInterval = 1.0 / 30
+        sensor.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
+            guard let gravity = motion?.gravity else { return }
+            let reading = CGPoint(x: gravity.x, y: atan2(gravity.z, -gravity.y))
+            Task { @MainActor [weak self] in self?.read(reading) }
+        }
+    }
+    private func read(_ reading: CGPoint) {
+        guard sensor.isDeviceMotionActive else { return }
+        let step = Self.next(lean: lean, rest: rest ?? reading, reading: reading)
+        rest = step.rest
+        // A phone lying still draws nothing again.
+        guard abs(step.lean.x - lean.x) > 0.003 || abs(step.lean.y - lean.y) > 0.003 else { return }
+        lean = step.lean
+    }
+    /// One reading later: the light goes part of the way to where the phone leans, and the pose it is measured from
+    /// follows the hand slowly.
+    nonisolated static func next(lean: CGPoint, rest: CGPoint, reading: CGPoint) -> (lean: CGPoint, rest: CGPoint) {
+        func turn(_ value: CGFloat) -> CGFloat {
+            if value > CGFloat.pi { return value - 2 * CGFloat.pi }
+            return value < -CGFloat.pi ? value + 2 * CGFloat.pi : value
+        }
+        let away = CGPoint(x: reading.x - rest.x, y: turn(reading.y - rest.y))
+        let goal = CGPoint(x: min(1, max(-1, away.x / 0.32)), y: min(1, max(-1, away.y / 0.4)))
+        return (CGPoint(x: lean.x + (goal.x - lean.x) * 0.24, y: lean.y + (goal.y - lean.y) * 0.24),
+                CGPoint(x: rest.x + away.x * 0.02, y: turn(rest.y + away.y * 0.02)))
+    }
+}
+
+/// Light on a bank's card that follows the phone in the hand: none while it is still, a gleam that slides as it turns.
+struct TiltLight: View {
+    @ObservedObject private var tilt = PhoneTilt.shared
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        let lean: CGPoint = reduceMotion ? .zero : tilt.lean
+        let much: CGFloat = min(1, (lean.x * lean.x + lean.y * lean.y).squareRoot() * 1.8)
+        CardLight(place: 0.5 + lean.x * 0.8 + lean.y * 0.35).opacity(much)
+    }
+}
+
+/// An account's own card turns a little with the phone, as if it lay in the hand.
+struct TiltCard: ViewModifier {
+    @ObservedObject private var tilt = PhoneTilt.shared
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        let lean: CGPoint = reduceMotion ? .zero : tilt.lean
+        let most: CGFloat = max(abs(lean.x), abs(lean.y))
+        content
+            .overlay { TiltLight() }
+            // A little smaller as it turns: the edge that comes nearer must stay inside its row, which cuts off the rest.
+            .scaleEffect(1 - 0.035 * most)
+            .rotation3DEffect(.degrees(Double(lean.x) * 9), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
+            .rotation3DEffect(.degrees(Double(-lean.y) * 7), axis: (x: 1, y: 0, z: 0), perspective: 0.5)
+    }
+}
+
+/// Moves with the phone by a few points: near things one way, far things the other, which gives the sky its depth.
+struct TiltDepth: ViewModifier {
+    /// Points at the most. Below zero for what lies far behind the page.
+    let points: CGFloat
+    @ObservedObject private var tilt = PhoneTilt.shared
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        let lean: CGPoint = reduceMotion ? .zero : tilt.lean
+        content.offset(x: lean.x * points, y: -lean.y * points)
+    }
+}
+
 // MARK: - Coming in
 
 /// The Overview's rows rise into place one after another as the opening gives way, once each time the app starts.
@@ -342,6 +517,7 @@ struct DealtCard: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay { CardLight(place: light) }
+            .overlay { TiltLight() }
             .rotation3DEffect(.degrees(drawn ? 0 : -38), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.6)
             .offset(y: drawn ? 0 : 54)
             .opacity(drawn ? 1 : 0)

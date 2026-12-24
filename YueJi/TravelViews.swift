@@ -483,11 +483,12 @@ private struct TripDayBars: View {
         let gap: CGFloat = days.count > 14 ? 3 : 8
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: gap) {
-                ForEach(days) { day in
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(day.cents == 0 ? Color(uiColor: .tertiarySystemFill) : IslandPalette.sky.opacity(day.id == largest.id ? 1 : 0.42))
                         .frame(height: tall(day.cents)).frame(maxWidth: 34)
                         .frame(maxWidth: .infinity)
+                        .animation(ElegantMotion.allowed(BarWave.motion(index, of: days.count)), value: grown)
                 }
             }
             .frame(height: height, alignment: .bottom)
@@ -513,7 +514,7 @@ private struct TripDayBars: View {
         .accessibilityHidden(true)
         .onAppear {
             guard !grown else { return }
-            withAnimation(reduceMotion ? nil : YueJiMotion.meter.delay(0.1)) { grown = true }
+            grown = true
         }
     }
 }

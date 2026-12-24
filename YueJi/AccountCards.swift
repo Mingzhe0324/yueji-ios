@@ -407,7 +407,7 @@ struct AccountsHeader: View {
                         HideAmountsButton()
                     }
                     HeroAmount(cents: hidden ? nil : total, size: size)
-                        .foregroundStyle(IslandTheme.ink).lineLimit(1).minimumScaleFactor(0.5)
+                        .lineLimit(1).minimumScaleFactor(0.5)
                         .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
                     BalanceChange(cents: monthChange, hidden: hidden)
                         .foregroundStyle(.secondary).padding(.top, 2)
@@ -517,7 +517,7 @@ struct AccountHeroCard: View {
                 }
             }
             Text(tr("账面余额", "Recorded balance", "Baki direkod")).font(.footnote.weight(.semibold)).padding(.top, 24)
-            HeroAmount(cents: hidden ? nil : summary.balance, size: size, unit: ink)
+            HeroAmount(cents: hidden ? nil : summary.balance, size: size, tint: ink, unit: ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
             BalanceChange(cents: summary.monthChange, hidden: hidden, plain: true).padding(.top, 4)
         }
@@ -525,6 +525,7 @@ struct AccountHeroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background { BankCardSurface(look: identity.look) }
+        .modifier(TiltCard())
         .accessibilityElement(children: .combine)
     }
 }

@@ -22,6 +22,8 @@ struct OpeningAnimationView: View {
     var ready = true
     /// The moon leaves for the Overview, so this one makes way for it as the reveal starts.
     var handsOver = false
+    /// Tapped away before its end.
+    var skipped = false
     var onFinished: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
@@ -38,6 +40,8 @@ struct OpeningAnimationView: View {
     /// This month, read once: the dial must not change under the animation at midnight.
     @State private var month = OpeningMonth()
     private var animates: Bool { playful && !reduceMotion }
+    /// The app is being revealed: the words go out first, so that they never lie across the page's own.
+    private var leaving: Bool { revealed || (skipped && ready) }
     /// The step to draw: without animation, the finished picture straight away.
     private var shown: OpeningStage { animates ? stage : .named }
 
@@ -55,15 +59,16 @@ struct OpeningAnimationView: View {
                 .animation(.smooth(duration: 0.5), value: shown)
             moonlight
             stars
-            worldWelcome
+            worldWelcome.modifier(OpeningWords(leaving: leaving && animates))
             ZStack {
-                dial
+                dial.modifier(OpeningWords(leaving: leaving && animates))
                 moon
                 VStack(spacing: 6) {
                     wordmark
                     tagline
                 }
                 .offset(y: Self.ringRadius + 58)
+                .modifier(OpeningWords(leaving: leaving && animates))
             }
         }
         .ignoresSafeArea()
@@ -269,7 +274,9 @@ struct OpeningAnimationView: View {
             .offset(y: up ? 0 : 34)
             .opacity(up ? 1 : 0)
             .animation(.spring(duration: 0.6, bounce: 0.22), value: up)
-            .opacity(revealed && handsOver ? 0 : 1)
+            .opacity(leaving && handsOver ? 0 : 1)
+            // The moon that flies is already drawn over it.
+            .animation(.linear(duration: 0.06), value: leaving)
             .accessibilityHidden(true)
     }
 
@@ -407,6 +414,14 @@ struct WaxingMoonIndicator: View {
 }
 
 // MARK: - The reveal
+
+/// The opening's words and days go out quickly as the app is revealed.
+private struct OpeningWords: ViewModifier {
+    let leaving: Bool
+    func body(content: Content) -> some View {
+        content.opacity(leaving ? 0 : 1).animation(.easeOut(duration: 0.18), value: leaving)
+    }
+}
 
 extension AnyTransition {
     /// The opening's exit: the app appears through the moon, which opens like an iris past
