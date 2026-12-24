@@ -565,8 +565,8 @@ struct Arrives: ViewModifier {
     }
 }
 
-/// The bank cards the first time their page is opened: they come up together as if drawn from a wallet, each a breath
-/// after the one above it, and light crosses them all once. Every card does the same, whichever bank it is.
+/// The bank cards the first time their page is opened: they stand up together like the pages of a pop-up book, each a
+/// breath after the one above it, and light crosses them all once. Every card does the same, whichever bank it is.
 struct DealtCard: ViewModifier {
     /// Seconds after the first card.
     let after: Double
@@ -587,8 +587,10 @@ struct DealtCard: ViewModifier {
     func body(content: Content) -> some View {
         content
             .environment(\.cardGleam, gleam)
-            .rotation3DEffect(.degrees(drawn ? 0 : -38), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.6)
-            .offset(y: drawn ? 0 : 54)
+            // Around its lower edge and leaning back, so it stays inside its own row all the way: a list cuts off what
+            // leaves a row, and a card that came from below would rise with its lower edge cut straight.
+            .rotation3DEffect(.degrees(drawn ? 0 : 66), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
+            .scaleEffect(drawn ? 1 : 0.94, anchor: .bottom)
             .opacity(drawn ? 1 : 0)
             .onAppear { if !drawn && Entrance.cards.missed(after) { drawn = true } }
             .task(id: active) {

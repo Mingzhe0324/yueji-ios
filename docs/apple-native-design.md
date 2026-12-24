@@ -309,9 +309,11 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits.
 - **The moon.** A tap waxes it once more and says the day of the month; pulling the page down brings it nearer.
-- **Bank cards** come up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
-  it, light crosses them all once, and a card tilts under the finger. The light lies on the card's surface, under the
-  words, and is stronger on a pale card (Wise, Maybank), so it shows alike on every bank's.
+- **Bank cards** stand up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
+  it, light crosses them all once, and a card tilts under the finger. They turn around their lower edge, inside their own
+  rows: a list cuts off whatever leaves a row, so a card that slides in from below rises with a straight cut edge. The
+  light lies on the card's surface, under the words, and is stronger on a pale card (Wise, Maybank), so it shows alike on
+  every bank's.
 - **One clock** (`Entrance`) for everything that comes in together: the Overview's rows, the bank cards, the tools' icons
   and the friends' faces. A list makes its rows at different moments, some only when it is scrolled, so each asks how
   long it still has to wait; what is first seen later is simply there. A row counting for itself pops up alone.
