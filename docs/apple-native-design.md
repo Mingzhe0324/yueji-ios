@@ -318,6 +318,9 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
 
+The sky of the day has its own colours on a dark page (`DaylightPalette`, `dark:`): the sun's gold would be brown there, so
+the day goes from blue through violet to a rose evening. `testDarkSkyIsNeverBrown` watches over it.
+
 A festival's sky (`Festival.palette`) is three colours in an order that doesn't mix to brown between them, laid on
 thinner than the sky of the day (`SkyOfTheMoment.strength`).
 
