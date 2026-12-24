@@ -142,3 +142,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 02:06 The new Challenges page CRASHED in lane a (5fd1a80): its list row never settled in height (UICollectionView layout loop; `LazyVGrid` with a GeometryReader in it, or `.fixedSize` around the whole headline). Rebuilt with plain rows and a Shape; lane a checks it. **Do not ship 1.88.0 before a_challenges shows the page.**
 - 02:10 Full build of **1.87.0 (132) passed** (run 51479171073): it can be installed.
 - 02:17 Challenges fixed: its pictures are good at every size, light and dark. Final files of the 1.88.0 (133) candidate = this branch: lane a pictures, units, walk; lane b forms.
+- 02:35 Draft for 1.89.0 (133+1) in `handover/drafts/next.patch` (git apply after 1.88.0 has shipped; not compiled): Add account with bank tiles, splitting with friend chips and shares beside the names, shopping total on the page, import screenshot fields with names.
