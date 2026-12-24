@@ -998,7 +998,7 @@ struct ReceiptScanView: View {
         Section {
             Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
                 .disabled(!VNDocumentCameraViewController.isSupported || busy)
-            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy).guideTarget("receipt.photo")
+            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy)
             if busy {
                 if let scanningImage {
                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
@@ -1027,11 +1027,11 @@ struct ReceiptScanView: View {
     private var reviewSection: some View {
         Section(tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
             LabeledContent(tr("商家", "Merchant", "Peniaga")) {
-                TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing).guideTarget("receipt.merchant")
+                TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing)
             }
             TextField(tr("店铺地址（核对分店）", "Store address (verify branch)", "Alamat kedai (semak cawangan)"), text: $merchantAddress, axis: .vertical)
             TextField(tr("店铺电话", "Store phone", "Telefon kedai"), text: $merchantPhone)
-            DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date).guideTarget("receipt.date")
+            DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date)
             if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(.orange) }
             Picker(tr("收据货币", "Receipt currency", "Mata wang resit"), selection: $currency) {
                 ForEach(Currency.codes, id: \.self) { code in Text(code).tag(code) }
@@ -1060,7 +1060,7 @@ struct ReceiptScanView: View {
                 amountRow(tr("折扣", "Discount", "Diskaun"), $discount)
                 amountRow(tr("舍入调整（可为负数）", "Rounding (+ / −)", "Pembundaran (+ / −)"), $rounding, signed: true)
             }
-            amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal).guideTarget("receipt.total")
+            amountRow(tr("实付总额", "Paid total", "Jumlah akhir"), $printedTotal)
             if currency != "MYR", let ringgit = try? ringgitTotal() {
                 LabeledContent(tr("折合马币", "In ringgit", "Dalam ringgit")) {
                     Text(money(ringgit)).monospacedDigit().fontWeight(.semibold)
@@ -1089,7 +1089,7 @@ struct ReceiptScanView: View {
                         .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
                 }
             }
-            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20).guideTarget("receipt.people")
+            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
             Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
                 .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
             Picker(tr("怎样分账", "Split method", "Cara bahagi"), selection: $byItem) {
@@ -1189,7 +1189,7 @@ struct ReceiptScanView: View {
             }
             ForEach(items) { row in
                 let item: Binding<ScannedReceipt.Item> = rowBinding(row, in: $items)
-                itemRow(item).guideTarget("receipt.item\(items.firstIndex(where: { $0.id == item.wrappedValue.id }) ?? 0)")
+                itemRow(item)
                 if savesCategories {
                     AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
                     Picker(tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
@@ -1199,7 +1199,7 @@ struct ReceiptScanView: View {
                     }
                 }
             }
-            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }.guideTarget("receipt.items")
+            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
             if !items.isEmpty {
                 let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
                 LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: receiptMoney(sum))

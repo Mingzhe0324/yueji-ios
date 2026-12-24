@@ -126,7 +126,6 @@ struct FriendsView: View {
                             .accessibilityIdentifier("friends.open")
                             .rowAction { if !settled { SettleButton(name: friend.name) { settling = friend } } }
                             .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
-                            .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
                                 if !settled {
                                     Button { settling = friend } label: { Label(tr("结算", "Settle", "Selesaikan"), systemImage: "checkmark") }

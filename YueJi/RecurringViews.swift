@@ -243,7 +243,7 @@ struct RecurringView: View {
                         Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
                     }
                     ToolbarItem(placement: .primaryAction) {
-                        Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }.guideTarget("recurring.add")
+                        Button { if editor == nil { editor = .new } } label: { Image(systemName: "plus") }
                             .accessibilityLabel(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang"))
                     }
                 }

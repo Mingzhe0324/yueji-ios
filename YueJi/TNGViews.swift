@@ -138,7 +138,7 @@ struct TNGInboxView: View {
                     else { TNGNoticeView(id: item.id) }
                 } label: {
                     TNGTimelineRow(notice: item)
-                }.guideTarget(item.kind == "incoming" ? "tng.incoming" : "tng.payment")
+                }
                     .modifier(AutomaticRecordDeleteActions { deletingNotice = item })
             }
             }

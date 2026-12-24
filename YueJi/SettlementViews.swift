@@ -600,12 +600,12 @@ struct FriendDetailView: View {
                             if !settled {
                                 QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "checkmark", tint: IslandPalette.mint) {
                                     route = .settle
-                                }.guideTarget("friend.repay")
+                                }
                             }
                             if net > 0 {
                                 QuickActionButton(title: tr("提醒", "Remind", "Ingatkan"), symbol: "bubble.left.and.text.bubble.right", tint: IslandPalette.sky) {
                                     send(friend)
-                                }.guideTarget("friend.remind")
+                                }
                                 QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {
                                     showingQR = true
                                 }

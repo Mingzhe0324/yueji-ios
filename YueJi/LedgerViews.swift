@@ -712,7 +712,6 @@ struct ExpensesView: View {
                                 ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
                                     .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
                             }
-                                .guideTarget(entry.id == "guide-lunch" ? "ledger.expense" : "ledger.other")
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                     Button { sheet = .categories([entry]) } label: {
                                         Label(tr("改分类", "Category", "Kategori"), systemImage: "tag")
@@ -887,7 +886,6 @@ struct ExpensesView: View {
                         }
                         .accessibilityLabel(filtering ? tr("筛选已启用", "Filters active", "Penapis aktif") : tr("筛选", "Filter", "Tapis"))
                         .accessibilityIdentifier("ledger.filters.toggle")
-                        .guideTarget("ledger.filter")
                     }
                     ToolbarItem(placement: .topBarTrailing) { moreMenu }
                     ToolbarItem(placement: .topBarTrailing) {

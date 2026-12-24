@@ -916,7 +916,7 @@ struct ExpenseEditor: View {
             } else {
             // On the split's own page the switch only takes away a split that is already there.
             if !splitOnly || !(original?.shares.isEmpty ?? true) {
-                Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
+                Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting)
             }
             if !splitting && moreDetails {
                 Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
