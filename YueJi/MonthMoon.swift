@@ -82,6 +82,8 @@ struct MonthMoon: View {
     @MainActor static var waxed = false
     /// Goes up when the moon should wax once more.
     var again = 0
+    /// The last of these it has done: a moon scrolled back into view doesn't do it again.
+    @State private var done = 0
 
     @MainActor init(lit: Double, size: CGFloat = 78, again: Int = 0) {
         self.lit = lit
@@ -106,7 +108,9 @@ struct MonthMoon: View {
             withAnimation(first ? YueJiMotion.wax : YueJiMotion.phase) { shown = lit }
         }
         .task(id: again) {
-            guard again > 0, !reduceMotion, ElegantMotion.enabled else { return }
+            guard again > done else { return }
+            done = again
+            guard !reduceMotion, ElegantMotion.enabled else { return }
             withAnimation(.easeIn(duration: 0.3)) { shown = 0 }
             do { try await Task.sleep(for: .milliseconds(320)) } catch { shown = lit; return }
             withAnimation(YueJiMotion.wax) { shown = lit }
