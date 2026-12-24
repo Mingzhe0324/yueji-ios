@@ -593,6 +593,8 @@ struct FriendDetailView: View {
     @State private var followUp: Date?
     @State private var followUpFailed = false
     @State private var celebrate = 0
+    /// False while the message at the top already says that everything is settled.
+    @State private var saysSettled = true
     @State private var wasSettled: Bool?
     @State private var visible = false
     @State private var allSettled = false
@@ -610,7 +612,10 @@ struct FriendDetailView: View {
     /// Celebrates once when the balance reaches zero: right away if it happens here, or on coming back from settling.
     private func checkSettled() {
         let now: Bool = isSettled
-        if let was = wasSettled, !was, now { celebrate += 1 }
+        if let was = wasSettled, !was, now {
+            saysSettled = model.savedNotice == nil
+            celebrate += 1
+        }
         wasSettled = now
     }
     private var items: [FriendDebtItem] { model.debts(friend: key).sorted { $0.expense.date > $1.expense.date } }
@@ -782,8 +787,8 @@ struct FriendDetailView: View {
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("朋友余额", "Friend balance", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $route) { route in
                 switch route {
-                case .settle: SettlementSelectionView(friend: key)
-                case .repayment: SettlementSelectionView(friend: key, repaymentDirection: .incoming)
+                case .settle: SettlementSelectionView(friend: key, done: { self.route = nil })
+                case .repayment: SettlementSelectionView(friend: key, repaymentDirection: .incoming, done: { self.route = nil })
                 case .statement: FriendStatementView(key: key)
                 }
             }
@@ -793,7 +798,7 @@ struct FriendDetailView: View {
                 guard !model.isPreview else { return }
                 followUp = await FriendFollowUp.pending(key)
             }
-            .celebration(trigger: celebrate, message: settledMessage)
+            .celebration(trigger: celebrate, message: saysSettled ? settledMessage : nil)
             .onAppear {
                 visible = true
                 checkSettled()
@@ -936,6 +941,8 @@ struct SettlementSelectionView: View {
     let friend: String
     var repaymentDirection: AccountDirection = .neutral
     var initialDate: Date = Date()
+    /// Leaves the settling pages once it is confirmed, where they were pushed rather than opened as a sheet.
+    var done: (() -> Void)? = nil
     @State private var selected = Set<String>()
     @State private var date = Date()
     @State private var amount = ""
@@ -1062,7 +1069,7 @@ struct SettlementSelectionView: View {
             }
             .onChange(of: net) { _, value in amount = Currency.input(abs(value), "MYR") }
             .navigationDestination(isPresented: $reviewing) {
-                if let plan { SettlementReviewView(plan: plan, suggestedAccountID: FriendTools.settlementAccount(model.ledger, friend: friend)) }
+                if let plan { SettlementReviewView(plan: plan, suggestedAccountID: FriendTools.settlementAccount(model.ledger, friend: friend), done: done) }
             }
             .alert(tr("请核对", "Please review", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
@@ -1305,6 +1312,7 @@ struct SettlementReviewView: View {
     var paymentNoticeID: String? = nil
     /// The account the last settlement with this friend went through; shown, and changed with one tap.
     var suggestedAccountID: String? = nil
+    var done: (() -> Void)? = nil
     @State private var suggested = false
     @State private var distinct = false
     @State private var commitID = UUID().uuidString
@@ -1402,10 +1410,10 @@ struct SettlementReviewView: View {
                 savedID = id
                 model.showSaved(message: plan.transfer == 0 ? tr("抵扣已确认", "Offset confirmed", "Tolakan disahkan") : tr("付款已确认", "Payment confirmed", "Bayaran disahkan"),
                                 detail: SavedWords.friend(model.friends.first { $0.id == plan.friend }, name: plan.name))
-                // Started from the add screen: show the settled moment briefly, then close it all.
-                if let finishEntry {
+                // Show the settled moment briefly, then leave: nobody should have to find the way back.
+                if let leave = finishEntry ?? done {
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
-                    finishEntry()
+                    leave()
                 }
             } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
         }
