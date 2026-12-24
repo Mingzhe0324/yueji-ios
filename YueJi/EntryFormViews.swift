@@ -183,6 +183,8 @@ struct EntryKindSheet: View {
         }
         .presentationDetents(detents)
         .yuejiSheetSurface()
+        // Solid: through the glass the form's own tiles showed as smudges behind the title.
+        .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
 

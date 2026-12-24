@@ -529,6 +529,15 @@ final class MotionWalk: XCTestCase {
         if press("New entry", "cold") {
             print("MOTION-ICON|was closed: entry form \(app.navigationBars["New entry"].firstMatch.waitForExistence(timeout: 15))"); shot("icon_entry")
         }
+        // The widget's link has to reach the app as before: while it is open behind the Home Screen, and closed.
+        for closed in [false, true] {
+            app.terminate(); sleep(1)
+            if !closed { app.launch(); sleep(4); XCUIDevice.shared.press(.home); sleep(2) }
+            XCUIDevice.shared.system.open(URL(string: "yueji://add")!)
+            let ask = home.alerts.buttons["Open"].firstMatch
+            if ask.waitForExistence(timeout: 4) { ask.tap() }
+            print("MOTION-ICON|link, closed \(closed): entry form \(app.navigationBars["New entry"].firstMatch.waitForExistence(timeout: 15))"); shot("icon_link_\(closed)")
+        }
     }
     /// Income from the Overview: the pad is up already, and Save sits above the keyboard once the page is complete.
     func testQuickIncome() {

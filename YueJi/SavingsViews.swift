@@ -147,7 +147,9 @@ private struct SavingsGoalRow: View {
                 if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
             }
             HStack(alignment: .firstTextBaseline) {
-                Text(money(goal.balance)).font(.title3.weight(.semibold)).monospacedDigit().ledgerAmountMotion(goal.balance)
+                (Text(money(goal.balance)).font(.title3.weight(.semibold))
+                 + Text(tr("／", " of ", " daripada ") + money(goal.target)).font(.footnote).foregroundColor(.secondary))
+                    .monospacedDigit().ledgerAmountMotion(goal.balance)
                     .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
                 // Rounded down, so it says 100% only when it is.
                 Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
@@ -162,13 +164,12 @@ private struct SavingsGoalRow: View {
         .foregroundStyle(Color.primary)
         .padding(.vertical, 8)
     }
-    /// What is missing, of how much, and by when.
+    /// What is missing, and by when.
     private var goalLine: String {
-        let target: String = tr("目标 ", "Target ", "Sasaran ") + money(goal.target)
-        guard goal.balance < goal.target else { return target }
-        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance), target]
+        guard goal.balance < goal.target else { return tr("目标达成了", "Goal reached", "Matlamat tercapai") }
+        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance)]
         if let deadline = goal.deadline { parts.append(dateLabel(deadline)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " · ").unbrokenAmounts
     }
 }
 

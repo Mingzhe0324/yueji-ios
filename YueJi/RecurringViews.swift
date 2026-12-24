@@ -374,12 +374,12 @@ private struct RenewalQuestionRow: View {
                 }
             }
             answers {
-                Button(tr("是这次的付款", "This is the payment", "Ini bayarannya")) {
+                Button(tr("是这笔", "Yes, this one", "Ya, yang ini")) {
                     FeedbackHaptics.selection()
                     model.change { [ruleID = rule.id, expenseID = payment.id] in try $0.useRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
                 }
                 .yuejiActionButton().accessibilityIdentifier("bills.payment.yes")
-                Button(tr("不是", "Not this one", "Bukan yang ini")) {
+                Button(tr("不是这笔", "Not this one", "Bukan yang ini")) {
                     model.change { [ruleID = rule.id, expenseID = payment.id] in $0.ignoreRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
                 }
                 .yuejiSecondaryButton().accessibilityIdentifier("bills.payment.no")

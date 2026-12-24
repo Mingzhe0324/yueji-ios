@@ -293,6 +293,8 @@ struct WhatsNew: Identifiable {
     static var latest: [WhatsNew] {
         [WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),
                   detail: tr("点新账目最上面的名称，12 种都在眼前。数字键盘会自己打开，上面就有“保存”和“完成”。", "Tap the name at the top of a new entry: all 12 kinds are there as tiles. The number pad opens by itself, with Save and Done right above it.", "Ketik nama di atas rekod baharu: semua 12 jenis ada di situ. Pad nombor terbuka sendiri, dengan Simpan dan Selesai di atasnya.")),
+         WhatsNew(symbol: "hand.tap.fill", color: IslandPalette.lagoon, title: tr("按住图标就开始", "Start from the app icon", "Mula dari ikon app"),
+                  detail: tr("在主屏幕按住月记的图标：记一笔、记收入、转账或扫描小票。", "Hold the YueJi icon on the Home Screen: add an entry, income or a transfer, or scan a receipt.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, pendapatan atau pindahan, atau imbas resit.")),
          WhatsNew(symbol: "target", color: IslandPalette.coral, title: tr("目标和账单，当场搞定", "Goals and bills, answered in the list", "Matlamat dan bil, terus dari senarai"),
                   detail: tr("在储蓄目标点“存入”就能加钱。找到可能的账单付款时，下面直接点“是”或“不是”。", "Tap Add on a savings goal to put money in. When a bill's payment may have been found, say yes or no right under it.", "Ketik Tambah pada matlamat simpanan untuk menyimpan. Apabila bayaran bil mungkin ditemui, jawab ya atau tidak di bawahnya.")),
          WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
