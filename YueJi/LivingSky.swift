@@ -14,9 +14,15 @@ enum DaylightPalette {
     // Clear blue and lilac, with the sun's warmth at one side.
     private static let noon: [Tone] = [(0.40, 0.58, 0.98), (0.66, 0.62, 0.98), (0.98, 0.78, 0.58)]
     private static let dusk: [Tone] = [(0.98, 0.62, 0.34), (0.94, 0.44, 0.56), (0.56, 0.42, 0.88)]
+    // The sun's gold turns brown on a dark page, so there the day goes from blue through violet to a rose evening.
+    private static let darkDawn: [Tone] = [(0.66, 0.44, 0.76), (0.54, 0.42, 0.82), (0.34, 0.48, 0.88)]
+    private static let darkNoon: [Tone] = [(0.26, 0.50, 0.92), (0.38, 0.46, 0.90), (0.58, 0.46, 0.84)]
+    private static let darkDusk: [Tone] = [(0.74, 0.40, 0.62), (0.56, 0.36, 0.76), (0.34, 0.36, 0.84)]
 
-    static func rgb(hour: Double, tab: Int, layer: Int) -> (Double, Double, Double) {
-        let anchors: [[Tone]] = [night, dawn, noon, dusk, night]
+    static func rgb(hour: Double, tab: Int, layer: Int, dark: Bool = false) -> (Double, Double, Double) {
+        let byDay: [[Tone]] = [night, dawn, noon, dusk, night]
+        let onDark: [[Tone]] = [night, darkDawn, darkNoon, darkDusk, night]
+        let anchors: [[Tone]] = dark ? onDark : byDay
         let wrapped: Double = (hour.truncatingRemainder(dividingBy: 24) + 24).truncatingRemainder(dividingBy: 24)
         let segment = Int(wrapped / 6)
         let progress: Double = wrapped / 6 - Double(segment)
