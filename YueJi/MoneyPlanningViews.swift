@@ -324,7 +324,7 @@ struct CashForecastView: View {
                     EmptyView()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("日常消费按过去 60 天（刚开始使用则按已记录的天数）的平均值估算，不含固定消费和旅行账本。预计收入来自过去三个月中至少两个月手动记录的工资、生活费或兼职收入。", "Everyday spending is your average over the last 60 days, or since you started, without bills and travel books. Expected income is salary, allowance or part-time income you recorded by hand in at least two of the last three months.", "Belanja harian ialah purata 60 hari lalu, atau sejak anda bermula, tanpa bil dan buku perjalanan. Pendapatan dijangka ialah gaji, elaun atau kerja sambilan yang direkod sendiri dalam sekurang-kurangnya dua daripada tiga bulan lalu."))
+                        Text(tr("日常消费取最近 60 天的平均，不含账单和旅行。最近三个月里至少有两个月记过的收入，才会算进来。", "Everyday spending is your average of the last 60 days, without bills and travel. Income counts once you recorded it in two of the last three months.", "Belanja harian ialah purata 60 hari lepas, tanpa bil dan perjalanan. Pendapatan dikira jika direkod dalam dua daripada tiga bulan lepas."))
                         if forecast.unconvertedBills > 0 {
                             Text(tr("\(forecast.unconvertedBills) 项外币固定消费没有汇率，未计入。", LocalizedPhrase("\(forecast.unconvertedBills) foreign-currency bills have no saved rate and aren't counted."), "\(forecast.unconvertedBills) bil mata wang asing tiada kadar dan tidak dikira."))
                         }
@@ -516,7 +516,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户、物品名称、备注和你以前的申报逐项判断；餐饮、地址和运动服鞋不算在内。全部添加会一次记下所有建议，可以撤销；报税前请核对收据。左滑可标记不适用。", "Judged item by item from the shop, item names, notes and what you claimed before. Food, street names and sports clothing are left out. Add all records every suggestion at once and can be undone; check your receipts before filing. Swipe left to mark one not eligible.", "Dinilai item demi item daripada kedai, nama item, nota dan tuntutan anda sebelum ini. Makanan, nama jalan dan pakaian sukan diabaikan. Tambah semua merekod setiap cadangan sekaligus dan boleh dibuat asal; semak resit sebelum memfail. Leret ke kiri untuk tanda tidak layak."))
+                    Text(tr("根据商户、物品和你以前的申报找出来，全部加入后也能撤销。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and what you claimed before. Adding all can be undone. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Tambah semua boleh dibatalkan. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in

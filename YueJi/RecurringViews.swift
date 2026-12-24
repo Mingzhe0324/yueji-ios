@@ -548,13 +548,13 @@ struct RecurringEditor: View {
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
                 } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    Text(tr("在预计付款日前，于 9:00 用本机通知提醒，无需联网。提醒不会记账，也不代表已经付款。", "A notification on this iPhone at 9:00 before the expected payment; no internet needed. A reminder never records an expense or means a payment was made.", "Notifikasi pada iPhone ini pada 9:00 sebelum bayaran dijangka; tanpa internet. Peringatan tidak merekod belanja atau bermakna bayaran telah dibuat."))
+                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."))
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
                 } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
                     Text(autoPost
-                         ? tr("每到预计日期，从这个项目记一笔预计支出。它不能证明已经付款；之后真实付款经 Apple Pay 或银行通知记入时，月记会用真实付款取代它，不确定时请你确认。", "Adds a scheduled expense on each expected date. It doesn't prove a payment was made. When the real payment comes in through Apple Pay or a bank notification, YueJi puts it in the scheduled entry's place, and asks you when it isn't sure.", "Menambah belanja berjadual pada setiap tarikh dijangka. Ia tidak membuktikan bayaran telah dibuat. Apabila bayaran sebenar masuk melalui Apple Pay atau notifikasi bank, YueJi meletakkannya di tempat rekod berjadual, dan bertanya jika tidak pasti.")
+                         ? tr("到期那天自动记一笔。Apple Pay 或银行的真实付款进来时，会取代它；不确定时会先问你。", "Adds the expense on each due date. When the real payment comes in from Apple Pay or your bank, it takes that entry's place; YueJi asks if it isn't sure.", "Menambah belanja pada setiap tarikh. Apabila bayaran sebenar masuk daripada Apple Pay atau bank, ia menggantikan rekod itu; YueJi bertanya jika tidak pasti.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
                 DisclosureGroup(tr("周期与修改说明", "Schedule details", "Butiran jadual")) {
@@ -716,7 +716,7 @@ struct RecurringDetailView: View {
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
             } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
                 Text(rule.isTracking
-                     ? tr("在预计付款日前，于 9:00 用本机通知提醒。提醒不会记账。", "A notification on this iPhone at 9:00 before the expected payment. A reminder never records an expense.", "Notifikasi pada iPhone ini pada 9:00 sebelum bayaran dijangka. Peringatan tidak merekod belanja.")
+                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
                      : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."))
             }
             Section {

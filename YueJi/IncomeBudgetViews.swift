@@ -503,7 +503,7 @@ struct IncomeEditor: View {
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
                     if kind == .interest {
-                        Text(tr("填写银行实际到账的利息和日期。保存后计入所选账户余额，不自动加入消费预算；已包含在期初余额中的利息无需再记。", "Enter the interest actually credited and its date. It updates the selected account without automatic budget allocation. Do not re-enter interest already included in the opening balance.", "Isi faedah sebenar diterima dan tarikhnya. Baki akaun dikemas kini tanpa peruntukan bajet automatik. Jangan rekod semula faedah yang sudah termasuk dalam baki awal."))
+                        Text(tr("填实际收到的利息和日期。已经算在期初余额里的，不用再填。", "Enter the interest you received and the day. Leave out interest already in the opening balance.", "Isi faedah yang diterima dan tarikhnya. Jangan isi faedah yang sudah ada dalam baki permulaan."))
                     } else {
                         Text(tr("只记赚到的钱。转账、充值、退款和朋友还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and friends' repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
                     }
@@ -812,7 +812,7 @@ struct BudgetSavingsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("结余 = 基本预算 + 加入预算的收入 − 计入预算的消费。旅行消费另计；未设预算和未来月份不计入。这是预算结余，不代表银行存款；修改历史账目或预算时会重新计算。", "Savings = base budget + allocated income − eligible spending. Travel, unbudgeted and future months are excluded. This is budget savings, not bank deposits; historical edits recalculate the totals.", "Baki = bajet asas + pendapatan diperuntukkan − belanja dikira. Perjalanan, bulan tanpa bajet dan bulan akan datang tidak dikira. Ini baki bajet, bukan deposit bank; suntingan mengira semula jumlah."))
+                Text(tr("每个月预算剩下的部分。旅行和没有设预算的月份不算。这不是银行存款。", "What was left of each month's budget. Travel and months without a budget don't count. This isn't money in the bank.", "Baki bajet setiap bulan. Perjalanan dan bulan tanpa bajet tidak dikira. Ini bukan wang di bank."))
             }
         }
         .yuejiListSurface().underInlineTitle()

@@ -1177,7 +1177,7 @@ struct ReceiptScanView: View {
                 Toggle(tr("按物品保存分类", "Save categories by item", "Simpan kategori mengikut item"), isOn: $itemizeCategories)
                 if savesCategories {
                     AICategorySettings()
-                    Text(tr("支持最多 100 项；税费、折扣及舍入分摊到各项，按物品归属统计个人消费。原价保留在收据明细。", "Up to 100 items. Charges, discounts and rounding are allocated to lines; personal spending follows ownership. Printed prices remain in receipt details.", "Sehingga 100 item. Caj, diskaun dan pembundaran diagihkan kepada item; belanja peribadi mengikut pemilikan. Harga asal kekal dalam butiran resit."))
+                    Text(tr("税、服务费和折扣会分摊到每样东西，各人付自己的那份。", "Tax, service charge and discount are spread over the items, so each person pays their part.", "Cukai, caj servis dan diskaun dibahagi kepada setiap item, jadi setiap orang membayar bahagiannya."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }

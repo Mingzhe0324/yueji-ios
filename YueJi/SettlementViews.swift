@@ -1484,7 +1484,7 @@ struct SettlementPaymentLinkView: View {
                 Section(tr("核对付款", "Review payment", "Semak bayaran")) {
                     Text(notice.body).textSelection(.enabled)
                     if notice.expenseID != nil {
-                        Text(tr("此付款曾自动计入消费。确认后会转为结算付款并移除重复消费，原付款资料保留在结算中。", "This payment was automatically recorded as spending. Confirmation converts it to a settlement payment and removes that extra spending. Its original details remain in the settlement audit.", "Bayaran ini direkod automatik sebagai belanja. Pengesahan menukarnya kepada bayaran penyelesaian dan membuang belanja tambahan. Butiran asal kekal dalam audit penyelesaian."))
+                        Text(tr("这笔付款之前自动记成了消费。确认后会改成结算，那笔消费会移除。", "This payment was recorded as spending. Confirming turns it into a settlement and removes that spending.", "Bayaran ini direkod sebagai belanja. Pengesahan menukarnya kepada penyelesaian dan membuang belanja itu."))
                     }
                     if notice.possibleDuplicate { Toggle(tr("已核对，确认为独立付款", "Checked: this is a distinct payment", "Disemak: ini bayaran berasingan"), isOn: $distinct) }
                     Button(tr("确认关联", "Confirm link", "Sahkan pautan")) {

@@ -74,7 +74,7 @@ struct PriceScanView: View {
                 } header: {
                     Text(tr("读取方式", "How it's read", "Cara dibaca"))
                 } footer: {
-                    Text(tr("Apple 本机免费、离线，照片不离开 iPhone；需要支持 Apple 智能的 iPhone。关掉 AI 也能用本机文字识别。", "Apple on-device is free and offline, and the photo stays on your iPhone; it needs an iPhone with Apple Intelligence. With AI off, on-device text reading still works.", "Apple setempat percuma dan luar talian, dan foto kekal pada iPhone; ia memerlukan iPhone dengan Apple Intelligence. Dengan AI dimatikan, bacaan teks setempat masih berfungsi."))
+                    Text(tr("Apple 本机免费、可离线，照片不会离开 iPhone；需要支持 Apple 智能的 iPhone。", "Apple on-device is free, works offline and keeps the photo on your iPhone. It needs an iPhone with Apple Intelligence.", "Apple pada peranti adalah percuma, berfungsi luar talian dan foto kekal di iPhone. Perlu iPhone dengan Apple Intelligence."))
                 }
                 if scanned {
                     Section(tr("收据", "Receipt", "Resit")) {
@@ -158,9 +158,9 @@ struct PriceScanView: View {
     }
     private var scanFooter: String {
         if tags {
-            return tr("买之前比价用：在店里拍货架上的价格标签，一张一行，商店名称填一次就好。不用买也能记下这家店的价格，价格追踪会告诉你哪家店最便宜。", "For comparing before you buy: photograph a shop's shelf price tags, one line each, and type the shop once. You keep that shop's prices without buying anything, and Price tracker shows which shop is cheapest.", "Untuk membanding sebelum membeli: ambil foto tanda harga di rak kedai, satu baris setiap satu, dan taip nama kedai sekali. Harga kedai itu disimpan tanpa membeli apa-apa, dan Penjejak harga menunjukkan kedai paling murah.")
+            return tr("拍下货架上的价格标签，店名输入一次就好。“价格追踪”会告诉你哪家最便宜。", "Take a photo of a shop's price tags and type the shop once. Price tracker then shows which shop is cheapest.", "Ambil foto tanda harga di kedai dan taip nama kedai sekali. Penjejak harga menunjukkan kedai termurah.")
         }
-        return tr("只保存价格，不会记成你的消费，也不影响预算和账户。适合别人付款的收据，或想比较价格时使用。", "Only the prices are kept. Nothing is added to your spending, budgets or accounts, so it suits receipts someone else paid or prices you want to compare.", "Hanya harga disimpan. Tiada apa ditambah pada perbelanjaan, bajet atau akaun anda, sesuai untuk resit yang dibayar orang lain atau harga untuk dibandingkan.")
+        return tr("只留下价钱，不会记成消费。", "Only the prices are kept. Nothing is added to your spending.", "Hanya harga disimpan. Tiada apa ditambah ke belanja anda.")
     }
     private func startManually() {
         drafts = [PriceDraft(name: "", price: "")]

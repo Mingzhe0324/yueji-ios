@@ -1176,7 +1176,7 @@ struct CloudAccountView: View {
         .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
             Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
         } message: {
-            Text(tr("此账号的账本和未同步记录会单独保留在本机。可以登录其他账号，切回此账号后继续同步。切换账号后请重新选择外部自动备份文件夹。", "This account's ledger and unsynced entries stay separately on this device. You can sign in to another account and return later. Choose an external auto-backup folder again after switching accounts.", "Lejar dan rekod belum disegerakkan disimpan berasingan. Anda boleh bertukar akaun dan kembali kemudian. Pilih semula folder sandaran luaran selepas bertukar akaun."))
+            Text(tr("这个账号的账本会留在这台设备，包括还没同步的记录，随时可以再登录。换账号后，请重新选择备份文件夹。", "This account's ledger stays on this device, unsynced entries too, and you can sign in again any time. After switching, choose the backup folder again.", "Lejar akaun ini kekal pada peranti ini, termasuk rekod belum disegerak, dan anda boleh log masuk semula. Selepas bertukar, pilih semula folder sandaran."))
         }
     }
     private func choose(_ choice: CloudChoice, _ conflict: CloudConflict) {
