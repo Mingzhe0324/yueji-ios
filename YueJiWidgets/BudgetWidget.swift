@@ -126,10 +126,10 @@ struct BudgetWidgetView: View {
     /// The amount as the app writes it: a small RM, large ringgit, small sen.
     private func figure(_ cents: Int, size: CGFloat) -> Text {
         let below: Bool = cents < 0 && today != nil
-        guard snapshot?.hidden != true, let unitEnd = ringgit(cents).range(of: "RM ")?.upperBound else {
+        let words: String = ringgit(cents)
+        guard snapshot?.hidden != true, let unitEnd = words.range(of: "RM ")?.upperBound else {
             return Text(amount(cents)).font(.system(size: size * 0.8, weight: .bold))
         }
-        let words: String = ringgit(cents)
         let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? .red : .secondary)
         let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .bold))
         let sen: Text = Text(String(words.suffix(3))).font(.system(size: size * 0.56, weight: .semibold))
