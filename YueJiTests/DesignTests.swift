@@ -142,6 +142,38 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// The widgets can't reach the app's palette, so they carry its values: the two must stay the same.
+    @MainActor func testTheWidgetsWearTheAppsColours() {
+        let pairs: [(String, Color, Color)] = [("accent", WidgetLook.accent, IslandTheme.accent), ("ink", WidgetLook.ink, IslandTheme.ink),
+                                               ("overspent", WidgetLook.overspent, IslandPalette.coral), ("scan", WidgetLook.scan, IslandPalette.lagoon),
+                                               ("income", WidgetLook.income, IncomeStyle.tint), ("transfer", WidgetLook.transfer, IslandPalette.sky)]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let trait = UITraitCollection(userInterfaceStyle: style)
+            for (name, widget, app) in pairs {
+                XCTAssertEqual(UIColor(widget).resolvedColor(with: trait), UIColor(app).resolvedColor(with: trait), name)
+            }
+        }
+    }
+
+    /// A widget's small words are readable on every part of its sky, by day and by night.
+    func testTheWidgetsWordsAreReadableOnTheirSky() {
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let trait = UITraitCollection(userInterfaceStyle: style)
+            func parts(_ color: Color) -> (red: Double, green: Double, blue: Double, alpha: Double) {
+                var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+                UIColor(color).resolvedColor(with: trait).getRed(&r, green: &g, blue: &b, alpha: &a)
+                return (Double(r), Double(g), Double(b), Double(a))
+            }
+            for (index, sky) in WidgetSky.tones.enumerated() {
+                let ground = parts(sky), words = parts(WidgetLook.quiet)
+                func seen(_ word: Double, _ behind: Double) -> Double { word * words.alpha + behind * (1 - words.alpha) }
+                let tone = CardTone(red: seen(words.red, ground.red), green: seen(words.green, ground.green), blue: seen(words.blue, ground.blue))
+                let contrast: Double = tone.contrast(with: CardTone(red: ground.red, green: ground.green, blue: ground.blue))
+                XCTAssertGreaterThanOrEqual(contrast, 4.5, "sky \(index)" + (style == .dark ? " at night" : " by day"))
+            }
+        }
+    }
+
     // MARK: The headline amount
 
     func testHeadlineAmountSplitsCurrencyRinggitAndSen() {

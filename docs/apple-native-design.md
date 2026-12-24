@@ -107,6 +107,9 @@ goes a step stronger with Increase Contrast (`MoonTone`).
   turned to the icon's light and toned in its gold by `scripts/moonbake.py`; two sets, for day and night, in
   `Assets.xcassets/Moon`. Between two photographs one fades into the next.
 - `LaunchBackground` equals `paper`, so the launch screen, the opening and the app share one background.
+- The Home Screen widgets lie on the same sky, still (`WidgetSky`), with the same accent, ink and jewel tones (`WidgetLook`).
+  Both are in `WidgetSnapshot.swift`, which the app and the extension compile; a test keeps their values equal to the
+  app's. The system takes the sky away in the tinted and clear looks, and the lock screen sizes have none.
 
 ## Components
 

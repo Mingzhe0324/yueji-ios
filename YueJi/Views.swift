@@ -4,24 +4,6 @@ import UIKit
 
 private let ink = IslandTheme.accent
 
-/// A colour for each appearance, a step stronger with Increase Contrast.
-enum MoonTone {
-    static func uiColor(_ light: Int, _ dark: Int) -> UIColor {
-        UIColor { trait in
-            let night: Bool = trait.userInterfaceStyle == .dark
-            let hex: Int = night ? dark : light
-            let push: CGFloat = trait.accessibilityContrast == .high ? 0.22 : 0
-            let goal: CGFloat = night ? 1 : 0
-            func part(_ shift: Int) -> CGFloat {
-                let value: CGFloat = CGFloat((hex >> shift) & 0xFF) / 255
-                return value + (goal - value) * push
-            }
-            return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
-        }
-    }
-    static func color(_ light: Int, _ dark: Int) -> Color { Color(uiColor: uiColor(light, dark)) }
-}
-
 /// The app's visual tokens: moonlight. A page with a breath of lilac by day and midnight by night, ink instead of black,
 /// and one accent between blue and indigo. (The "Island" names are historical.)
 enum IslandTheme {

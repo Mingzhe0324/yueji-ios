@@ -850,18 +850,20 @@ private struct GuideHomeScreen: View {
     private var widget: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(tr("今天还可花", "Left today", "Baki hari ini")).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                Text(tr("今天还可花", "Left today", "Baki hari ini")).font(.caption.weight(.medium)).foregroundStyle(WidgetLook.quiet).lineLimit(1)
                 Spacer(minLength: 4)
-                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent)
+                Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(WidgetLook.accent)
+                    .frame(width: 28, height: 28)
+                    .background { Circle().fill(WidgetLook.veil).overlay(Circle().fill(WidgetLook.accent.opacity(0.14))) }
             }
-            Text(money(3_458)).font(.title2.bold()).monospacedDigit().lineLimit(1)
+            HeroAmount(cents: 3_458, size: 28, unit: WidgetLook.quiet, rolls: false).minimumScaleFactor(0.5).lineLimit(1)
             Spacer(minLength: 0)
-            Capsule().fill(Color.primary.opacity(0.1)).frame(height: 5)
-                .overlay(alignment: .leading) { Capsule().fill(IslandTheme.accent).frame(width: 74, height: 5) }
-            Text(tr("本月剩 ", "Month left ", "Baki bulan ") + money(27_660)).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            Capsule().fill(WidgetLook.accent.opacity(0.18)).frame(height: 6)
+                .overlay(alignment: .leading) { Capsule().fill(WidgetLook.accent).frame(width: 74, height: 6) }
+            Text(tr("本月剩 ", "Month left ", "Baki bulan ") + money(27_660)).font(.caption2).foregroundStyle(WidgetLook.quiet).lineLimit(1)
         }
         .padding(16).frame(width: 164, height: 164)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .background { WidgetSky().clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)) }
     }
     private func app(_ index: Int) -> some View {
         RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.32)).frame(width: 62, height: 62)
