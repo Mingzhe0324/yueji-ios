@@ -309,6 +309,22 @@ final class MotionWalk: XCTestCase {
         print("MOTION-INCOME|form gone: \(!amount.exists)")
         app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(2); shot("income_accounts")
     }
+    /// The amount typed first stays when the kind of entry changes, there and back.
+    func testCarry() {
+        guard openSeeded("carryForm") else { return }
+        let first = app.textFields["transaction.amount"].firstMatch
+        if !app.keyboards.firstMatch.exists { first.tap() }
+        first.typeText("50"); sleep(1)
+        guard chooseType(["Income"], "carryIncome") else { return }
+        let second = app.textFields["receipt.amount"].firstMatch
+        print("MOTION-CARRY|income: \(second.value ?? "none")"); shot("carry_income")
+        guard chooseType(["Transfer or top-up"], "carryTransfer") else { return }
+        let third = app.textFields["transfer.amount"].firstMatch
+        print("MOTION-CARRY|transfer: \(third.value ?? "none")"); shot("carry_transfer")
+        third.tap(); third.typeText(".5"); sleep(1)
+        guard chooseType(["Expense"], "carryExpense") else { return }
+        print("MOTION-CARRY|expense again: \(first.value ?? "none")"); shot("carry_expense")
+    }
     /// A shared meal: the message after saving offers "Split", which opens the page to share it.
     func testSplitOffer() {
         guard openSeeded("offerForm") else { return }
@@ -352,6 +368,33 @@ final class MotionWalk: XCTestCase {
         find(confirm); print("MOTION-NOTICE|button says " + confirm.label); shot("notice_ready")
         tap(confirm, "savingNotice", wait: 4)
         print("MOTION-NOTICE|page gone \(!confirm.exists), second page \(app.navigationBars["Review repayment"].exists)")
+    }
+    /// Adding to a goal from the list until it is reached, then opening it; and a bill's payment answered under the bill.
+    func testPlans() {
+        func start(_ screen: String) {
+            continueAfterFailure = true
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", screen]
+            app.terminate(); app.launch(); sleep(6)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start("savings"); shot("goals_before")
+        for (step, text) in ["100", "320"].enumerated() {
+            guard tap(app.buttons["savings.add"].firstMatch, "goalAdd\(step)", wait: 2) else { break }
+            let field = app.alerts.textFields.firstMatch
+            print("MOTION-PLANS|alert \(app.alerts.firstMatch.label)")
+            field.typeText(text)
+            tap(app.alerts.buttons["Confirm"].firstMatch, "savingGoal\(step)", wait: 3)
+        }
+        let row = app.buttons["savings.open"].firstMatch
+        print("MOTION-PLANS|goal row: \(row.label)")
+        tap(row, "goalOpen", wait: 2)
+        print("MOTION-PLANS|page: \(app.navigationBars["Japan trip"].exists)")
+        start("bills"); shot("bills_before")
+        let yes = app.buttons["bills.payment.yes"].firstMatch
+        find(yes); tap(yes, "savingBill", wait: 3)
+        print("MOTION-PLANS|question gone \(!yes.exists), row: \(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Unifi")).firstMatch.label)")
     }
     /// Settling from a friend's own page: once confirmed it comes back there by itself.
     func testSettleOnPage() {

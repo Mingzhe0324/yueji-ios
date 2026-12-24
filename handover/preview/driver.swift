@@ -118,6 +118,11 @@ struct PreviewDriverRoot<Content: View>: View {
                     ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
                     ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
                         shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                    if UserDefaults.standard.bool(forKey: "previewPlans") {
+                        ledger.savingsGoals = [SavingsGoal(name: "Japan trip", target: 60_000, entries: [SavingsEntry(cents: 18_000)]), SavingsGoal(name: "Laptop", target: 300_000)]
+                        ledger.recurring = [RecurringExpense(id: "seed-r", name: "Unifi", minor: 12_900, start: Date().addingTimeInterval(-3 * 86_400))]
+                        ledger.expenses.append(Expense(id: "seed-u", merchant: "Unifi Fibre", cents: 13_900, date: Date().addingTimeInterval(-2 * 86_400), category: "账单"))
+                    }
                     if UserDefaults.standard.bool(forKey: "previewNotice") {
                         ledger.expenses.append(Expense(id: "seed-f", merchant: "Seed Lunch", cents: 3_600, date: start.addingTimeInterval(3 * 86_400), category: "餐饮",
                             shares: [Share(id: "seed-t", name: "Amy", cents: 1_800)]))

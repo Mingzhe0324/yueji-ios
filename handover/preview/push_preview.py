@@ -5,13 +5,15 @@ Pictures arrive on claude/design-preview-shots (or -shots-b with --b): see wait_
 import os, subprocess, sys, tempfile
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent / os.environ.get('YUEJI_TREE', 'tree')
+REPO = HERE.parent / os.environ.get('YUEJI_TREE', 'tree' if (HERE.parent / 'tree').exists() else '..')
+REPO = REPO.resolve()
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 plan, message = Path(args[0]), args[1]
 # Four lanes: a (none), --b, and the two of the cloud, --c and --d, for when the cloud isn't using them.
 LANE = next((x for x in 'bcd' if '--' + x in sys.argv), 'a')
+if REPO == HERE.parent.parent: LANE = {'a': 'c', 'b': 'd'}.get(LANE, LANE)  # run from the repository itself (the cloud): its own two lanes
 BRANCH = {'a': 'design-preview', 'b': 'design-preview-b', 'c': 'claude/design-preview', 'd': 'claude/design-preview-b'}[LANE]
-INDEX = HERE / (LANE + '.index')
+INDEX = Path(tempfile.gettempdir()) / ('yueji-' + LANE + '.index')
 env = dict(os.environ, GIT_INDEX_FILE=str(INDEX))
 def git(*args, data=None):
     r = subprocess.run(['git', *args], cwd=REPO, env=env, input=data, capture_output=True)

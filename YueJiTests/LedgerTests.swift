@@ -5236,7 +5236,7 @@ final class ConvenienceFeatureTests: XCTestCase {
         XCTAssertEqual(try store.backups().count, copies)
     }
 
-    /// Reads are remembered by the file's exact bytes: two ledgers read in turn, a change by another reader and a file
+    /// Two ledgers read in turn, a change by another reader and a file
     /// replaced from outside are never mixed up, and a damaged file still fails.
     func testRememberedReadsNeverMixLedgers() throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)

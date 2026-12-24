@@ -346,22 +346,6 @@ actor LedgerRefreshWorker {
     }
 }
 
-/// The ledger read last, beside the exact bytes it came from. After a change the app, its reminders, widgets, backup and
-/// cloud sync all read the same file within a moment, just while a form closes; only the first of them has to decode it.
-/// Any other bytes, from another account or another writer, are always decoded afresh.
-enum LedgerReading {
-    private static let lock = NSLock()
-    private static var last: (ledger: Ledger, data: Data)?
-    static func open(_ data: Data) throws -> (ledger: Ledger, data: Data) {
-        lock.lock()
-        defer { lock.unlock() }
-        if let last, last.data == data { return last }
-        let ledger: Ledger = try LocalStore.decode(data)
-        last = (ledger, data)
-        return (ledger, data)
-    }
-}
-
 /// App UI and App Intent use the same sandbox file. File coordination serializes read-modify-write.
 /// No App Group or paid iCloud entitlement is required. Explicit exports use the Files document picker.
 final class LocalStore {
@@ -437,7 +421,7 @@ final class LocalStore {
     }
     private func readUnlocked() throws -> Ledger {
         guard FileManager.default.fileExists(atPath: file.path) else { return try emptyWhenNew() }
-        return try LedgerReading.open(Data(contentsOf: file)).ledger // Corrupt data is never silently replaced with an empty ledger.
+        return try Self.decode(Data(contentsOf: file)) // Corrupt data is never silently replaced with an empty ledger.
     }
     func read() throws -> Ledger {
         try readSnapshot().ledger
@@ -450,8 +434,8 @@ final class LocalStore {
         var error: NSError?
         NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { _ in
             output = Result {
-                let read = try LedgerReading.open(Data(contentsOf: self.file))
-                return (read.ledger, read.data)
+                let data = try Data(contentsOf: self.file)
+                return (try Self.decode(data), data)
             }
         }
         if let error { throw error }
@@ -490,18 +474,17 @@ final class LocalStore {
         NSFileCoordinator().coordinate(writingItemAt: file, options: .forMerging, error: &error) { _ in
             output = Result {
                 var ledger = try self.readUnlocked()
-                // As it is stored now: the snapshot that goes beside the change is made from this.
-                let before: Ledger = ledger
-                let previous = try Self.encode(before)
+                let previous = try Self.encode(ledger)
                 let result = try action(&ledger)
                 // Settings from a restored backup are put back on the iPhone, never kept in the live ledger.
                 ledger.deviceSettings = nil
+                _ = try ledger.validated()
                 let next = try Self.encode(ledger.validated())
                 guard next.count <= Self.maximumLedgerBytes else {
                     throw reviewError("账本已达 20 MB 上限，这次更改没有保存。请先删除不再需要的旧记录。", "Your ledger has reached its 20 MB limit, so this change wasn't saved. Delete old records you no longer need first.", "Lejar anda telah mencapai had 20 MB, jadi perubahan ini tidak disimpan. Padam rekod lama yang tidak diperlukan dahulu.")
                 }
                 if previous != next {
-                    let copy: Data = try Self.exportData(before)
+                    let copy: Data = try Self.exportData(try Self.decode(previous))
                     let copyURL: URL = self.backupFolder.appendingPathComponent(LedgerSnapshots.name(at: Date()))
                     // On a full iPhone, downloaded price files make way first, then the oldest snapshots.
                     try StorageSpace.writing(freeing: [{ StorageSpace.clearCaches() }, { self.trimSnapshots(to: 10) }]) {
