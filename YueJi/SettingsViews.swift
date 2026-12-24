@@ -48,12 +48,6 @@ struct SettingsView: View {
                     AccountSecurityRow()
                 }
                 Section {
-                    NavigationLink { AIFeaturesSettingsView() } label: {
-                        SettingsLinkLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf)
-                    }
-                }
-
-                Section {
                     NavigationLink { appearancePage } label: {
                         SimpleSettingsRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), subtitle: tr("让月记更适合你", "Make YueJi feel like yours", "Sesuaikan YueJi untuk anda"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender)
                     }
@@ -71,6 +65,9 @@ struct SettingsView: View {
                     }
                     NavigationLink { RatesView() } label: {
                         SimpleSettingsRow(title: tr("外币记账", "Foreign currency", "Mata wang asing"), subtitle: tr("把外币消费换算成马币", "Convert spending to ringgit", "Tukar belanja kepada ringgit"), symbol: "globe", color: IslandPalette.mint)
+                    }
+                    NavigationLink { AIFeaturesSettingsView() } label: {
+                        SimpleSettingsRow(title: tr("AI 功能", "AI features", "Ciri AI"), subtitle: tr("自动分类和银行通知", "Categories and bank notices", "Kategori dan notis bank"), symbol: "sparkles", color: IslandPalette.leaf)
                     }
                 } header: { Text(tr("记账设置", "Recording", "Rekod")) }
                 Section {
@@ -294,10 +291,14 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
+        [WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
+                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir.")),
+         WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
                   detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
-         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像分收据", "Tap a face to share a receipt", "Ketik muka untuk kongsi resit"),
-                  detail: tr("每样东西下面都有朋友的头像，点谁吃了就好。", "Your friends are under every item. Tap who had it.", "Rakan anda ada di bawah setiap item. Ketik siapa yang mengambilnya.")),
+         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像就能分", "Tap a face to share", "Ketik muka untuk kongsi"),
+                  detail: tr("收据的每样东西下面、结算和借款里，朋友都是头像，点谁就选谁。", "Friends are faces under every receipt item, and when you settle or lend. Tap the one you mean.", "Rakan ialah muka di bawah setiap item resit, serta semasa menyelesaikan atau meminjamkan. Ketik yang berkenaan.")),
+         WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.berry, title: tr("朋友还钱，一页记完", "Paid back, on one page", "Dibayar balik, satu halaman"),
+                  detail: tr("点谁还的，就列出还了哪几笔，再点 ✓。结算也是一页就好。", "Tap who paid you, see which entries it covers, tap ✓. Settling up is one page too.", "Ketik siapa yang membayar, lihat rekod yang dilangsaikan, ketik ✓. Penyelesaian pun satu halaman.")),
          WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
                   detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab.")),
          WhatsNew(symbol: "book.fill", color: IslandPalette.leaf, title: tr("看图就会的指南", "A guide in pictures", "Panduan bergambar"),

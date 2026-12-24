@@ -5216,6 +5216,50 @@ final class ConvenienceFeatureTests: XCTestCase {
         XCTAssertEqual(try store.backups().count, 30)
     }
 
+    /// Beside every change stays the ledger exactly as it was before it; a change that alters nothing leaves no copy.
+    func testEveryChangeKeepsTheLedgerAsItWasBefore() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let store = LocalStore(folder: folder)
+        let date = Date(timeIntervalSince1970: 1_800_000_000)
+        try store.change { $0.expenses.append(Expense(merchant: "Lunch", cents: 1_250, date: date, category: "餐饮")) }
+        try store.change { $0.expenses[0].cents = 9_900; $0.expenses.append(Expense(merchant: "Dinner", cents: 3_000, date: date)) }
+        let kept = try store.backups().map { try LocalStore.decode(Data(contentsOf: $0)).expenses }
+        XCTAssertTrue(kept.contains { $0.map(\.merchant) == ["Lunch"] && $0.map(\.cents) == [1_250] })
+        XCTAssertTrue(kept.contains { $0.isEmpty }, "The empty ledger before the first entry")
+        XCTAssertEqual(try store.read().expenses.map(\.cents), [9_900, 3_000])
+        let copies = try store.backups().count
+        try store.change { _ in }
+        XCTAssertEqual(try store.backups().count, copies)
+        XCTAssertThrowsError(try store.change { $0.expenses[0].cents = -5 }, "An entry that isn't valid is refused")
+        XCTAssertEqual(try store.read().expenses.map(\.cents), [9_900, 3_000])
+        XCTAssertEqual(try store.backups().count, copies)
+    }
+
+    /// Two ledgers read in turn, a change by another reader and a file
+    /// replaced from outside are never mixed up, and a damaged file still fails.
+    func testRememberedReadsNeverMixLedgers() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appendingPathComponent("a", isDirectory: true)
+        let mine = LocalStore(folder: folder), again = LocalStore(folder: folder)
+        let other = LocalStore(folder: root.appendingPathComponent("b", isDirectory: true))
+        try mine.change { $0.expenses.append(Expense(merchant: "Mine", cents: 100)) }
+        try other.change { $0.expenses.append(Expense(merchant: "Other", cents: 200)) }
+        XCTAssertEqual(try mine.read().expenses.map(\.merchant), ["Mine"])
+        XCTAssertEqual(try other.read().expenses.map(\.merchant), ["Other"])
+        XCTAssertEqual(try again.read().expenses.map(\.merchant), ["Mine"])
+        try again.change { $0.expenses[0].cents = 300 }
+        XCTAssertEqual(try mine.read().expenses.map(\.cents), [300])
+        let file = folder.appendingPathComponent("ledger.json")
+        try LocalStore.encode(Ledger()).write(to: file)
+        XCTAssertTrue(try mine.read().expenses.isEmpty)
+        try Data("broken".utf8).write(to: file)
+        XCTAssertThrowsError(try mine.read())
+        XCTAssertThrowsError(try mine.change { $0.expenses.append(Expense(merchant: "Lost", cents: 1)) })
+        XCTAssertEqual(try Data(contentsOf: file), Data("broken".utf8), "A damaged file is never written over")
+    }
+
     /// A ledger that won't open never leaves the app stuck: the newest snapshot that opens can take its place, the
     /// unreadable file is kept aside byte for byte, and a ledger that opens is never replaced this way.
     func testUnreadableLedgerIsReplacedByTheNewestSnapshotThatOpensAndKeptAside() throws {

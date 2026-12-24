@@ -98,7 +98,7 @@ struct ExpenseRow: View {
     }
     /// What sorts the payment: its category, when, and the account it was paid from.
     private var facts: String {
-        var parts: [String] = [entry.categorySummary]
+        var parts: [String] = entry.isNamed || entry.categorySummary != entry.displayName ? [entry.categorySummary] : []
         if !timeOnly { parts.append(recordDay(entry.date)) } else if let time = recordTime(entry.date) { parts.append(time) }
         if let id = entry.bankAccountID, let account = model.ledger.bankAccounts.first(where: { $0.id == id }) { parts.append(account.name) }
         return parts.joined(separator: " · ")
@@ -113,7 +113,7 @@ struct ExpenseRow: View {
             purchaseAmount
         } details: {
             // The same line in every row, right under the name, so the eye runs straight down.
-            Text(facts).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
             details
         }
         .modifier(RestoredRecordHighlight(recordID: entry.id))

@@ -2,17 +2,91 @@ import SwiftUI
 import UniformTypeIdentifiers
 import UIKit
 
-struct BankAccountPicker: View {
-    @EnvironmentObject var model: LedgerModel
-    @Binding var selection: String?
-    var unassignedTitle: String? = nil
+/// An account's logo and name on a capsule, ringed once chosen.
+struct AccountChip: View {
+    let name: String
+    let identity: BankIdentity
+    let chosen: Bool
     var body: some View {
-        Picker(tr("资金账户", "Money account", "Akaun wang"), selection: $selection) {
-            Text(unassignedTitle ?? tr("未分配账户", "Unassigned", "Belum ditetapkan")).tag(String?.none)
-            ForEach(model.ledger.bankAccounts) { account in
-                Text(account.name).tag(Optional(account.id))
+        HStack(spacing: 7) {
+            BankMark(identity: identity, size: 26)
+                .overlay(RoundedRectangle(cornerRadius: 26 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 0.5))
+            Text(name).font(.subheadline.weight(chosen ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+        }
+        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+        .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
+        .contentShape(Capsule())
+    }
+}
+
+/// Which account the money went through: every account with its bank's logo, one tap each. Tapping the chosen one again
+/// leaves the entry without an account.
+struct BankAccountPicker: View {
+    /// Which way the money goes, so the row asks what the person knows.
+    enum Side { case from, into, either }
+    @EnvironmentObject var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Binding var selection: String?
+    var side: Side = .either
+    private var title: String {
+        switch side {
+        case .from: return tr("付款账户", "Paid from", "Dibayar daripada")
+        case .into: return tr("收款账户", "Goes into", "Masuk ke")
+        case .either: return tr("资金账户", "Money account", "Akaun wang")
+        }
+    }
+    private func chip(_ account: BankAccount) -> some View {
+        let on: Bool = account.id == selection
+        return Button { selection = on ? nil : account.id } label: {
+            AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("account.choice")
+    }
+    private func chips(_ accounts: [BankAccount]) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            Text(title)
+            ScrollViewReader { row in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
+                }
+                .scrollClipDisabled()
+                .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
+                .onChange(of: selection) { _, next in
+                    guard let next else { return }
+                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { row.scrollTo(next, anchor: .center) }
+                }
             }
-        }.accessibilityIdentifier("transaction.bankAccount")
+        }
+        .padding(.vertical, 3)
+        .opacity(enabled ? 1 : 0.5)
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
+        .accessibilityElement(children: .contain)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let accounts: [BankAccount] = model.ledger.bankAccounts
+        Group {
+            if accounts.isEmpty {
+                NavigationLink { BankAccountsPage() } label: {
+                    LabeledContent(title) { Text(tr("添加账户", "Add account", "Tambah akaun")) }
+                }
+            } else if typeSize.isAccessibilitySize {
+                Picker(title, selection: $selection) {
+                    Text(tr("未分配账户", "Unassigned", "Belum ditetapkan")).tag(String?.none)
+                    ForEach(accounts) { account in Text(account.name).tag(Optional(account.id)) }
+                }
+            } else {
+                chips(accounts)
+            }
+        }
+        .accessibilityIdentifier("transaction.bankAccount")
     }
 }
 
@@ -442,7 +516,7 @@ private struct BalanceCorrectionView: View {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save(target) } label: { EditorSaveLabel(saving: saving) }.disabled(saving || target == nil || target == balance)
+                    Button { save(target) } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving || target == nil || target == balance)
                 }
             }
             .interactiveDismissDisabled(saving)
@@ -838,13 +912,14 @@ struct BankTransferForm: View {
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
                 }
-            }.yuejiListSurface().underInlineTitle().disabled(saving)
-            .navigationTitle(original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().disabled(saving)
+            .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
+            .navigationTitle(entryType != nil ? EntryTypeMenu.pageTitle : original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: saving) }
+                    Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice != nil && noticeIsIncoming == nil))
                 }
             }
@@ -1244,7 +1319,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
                         if institution == "TNG Card" {
-                            Text(tr("TNG 实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。月记读不到卡片本身的余额。", "The TNG card is separate from the eWallet. Enter what is on it, record reloads as transfers and pick this card when you pay. YueJi can't read the card itself.", "Kad TNG berasingan daripada eWallet. Isi bakinya, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar. YueJi tidak boleh membaca kad itu."))
+                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar."))
                         }
                     }
                 }
@@ -1265,12 +1340,12 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
-            }.yuejiListSurface().underInlineTitle().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: saving) }
+                    Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amount.isEmpty)
                 }
             }.disabled(saving).interactiveDismissDisabled(saving)

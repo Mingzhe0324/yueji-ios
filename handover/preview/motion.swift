@@ -309,6 +309,22 @@ final class MotionWalk: XCTestCase {
         print("MOTION-INCOME|form gone: \(!amount.exists)")
         app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(2); shot("income_accounts")
     }
+    /// The amount typed first stays when the kind of entry changes, there and back.
+    func testCarry() {
+        guard openSeeded("carryForm") else { return }
+        let first = app.textFields["transaction.amount"].firstMatch
+        if !app.keyboards.firstMatch.exists { first.tap() }
+        first.typeText("50"); sleep(1)
+        guard chooseType(["Income"], "carryIncome") else { return }
+        let second = app.textFields["receipt.amount"].firstMatch
+        print("MOTION-CARRY|income: \(second.value ?? "none")"); shot("carry_income")
+        guard chooseType(["Transfer or top-up"], "carryTransfer") else { return }
+        let third = app.textFields["transfer.amount"].firstMatch
+        print("MOTION-CARRY|transfer: \(third.value ?? "none")"); shot("carry_transfer")
+        third.tap(); third.typeText(".5"); sleep(1)
+        guard chooseType(["Expense"], "carryExpense") else { return }
+        print("MOTION-CARRY|expense again: \(first.value ?? "none")"); shot("carry_expense")
+    }
     /// A shared meal: the message after saving offers "Split", which opens the page to share it.
     func testSplitOffer() {
         guard openSeeded("offerForm") else { return }

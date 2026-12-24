@@ -201,7 +201,7 @@ private struct SavingsGoalEditor: View {
                     } else if contribution > 0 && remaining > 0 {
                         Text(tr("预计超过 100 年，请调整金额或目标。", "Estimate exceeds 100 years. Adjust the amount or goal.", "Anggaran melebihi 100 tahun. Ubah amaun atau sasaran."))
                     }
-                    Text(tr("从一个月后开始，每月一次；不足一个月的目标按截止日存一次。这里不会新增存款记录。", "One contribution each month starting next month; deadlines under one month use one contribution on the deadline. This does not record deposits.", "Satu simpanan sebulan bermula bulan depan; sasaran bawah sebulan menggunakan tarikh akhir. Ini tidak merekod deposit.")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("下个月开始，每月存一次。这只是计划，不会新增存款记录。", "One amount a month from next month. This is a plan; it doesn't record deposits.", "Satu simpanan sebulan mulai bulan depan. Ini rancangan sahaja; ia tidak merekod deposit.")).font(.caption).foregroundStyle(.secondary)
                 }.disabled(requesting)
             }
             .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
@@ -264,7 +264,7 @@ private struct SavingsGoalEditor: View {
         if draft.months > 0, let date = Calendar.app.date(byAdding: .month, value: draft.months, to: Date()) {
             hasDeadline = true; deadline = date
         }
-        notice = tr("本地规则草稿（非 AI）：仅提取明确的 RM/MYR 金额及月数；未识别的栏位保留原值，请逐项核对。", "Local-rule draft (not AI): extracts explicit RM/MYR amounts and durations. Unrecognized fields keep their values; review every field.", "Draf peraturan tempatan (bukan AI): amaun RM/MYR dan tempoh jelas sahaja. Medan lain kekal; semak semuanya.")
+        notice = tr("已填入找到的金额和月数，其他栏位没变。请核对。", "Filled in the amounts and months it found; other fields are unchanged. Please check.", "Amaun dan bulan yang ditemui telah diisi; medan lain kekal. Sila semak.")
     }
     private func save() {
         do {

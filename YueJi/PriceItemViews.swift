@@ -69,12 +69,10 @@ struct PriceScanView: View {
                 }
                 // The same reader as receipt scanning: Apple on-device (free, offline) or Gemini.
                 Section {
-                    AIProviderPicker(feature: .receipt).disabled(busy)
                     Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+                    if receiptAI { AIProviderPicker(feature: .receipt).disabled(busy) }
                 } header: {
                     Text(tr("读取方式", "How it's read", "Cara dibaca"))
-                } footer: {
-                    Text(tr("Apple 本机免费、可离线，照片不会离开 iPhone；需要支持 Apple 智能的 iPhone。", "Apple on-device is free, works offline and keeps the photo on your iPhone. It needs an iPhone with Apple Intelligence.", "Apple pada peranti adalah percuma, berfungsi luar talian dan foto kekal di iPhone. Perlu iPhone dengan Apple Intelligence."))
                 }
                 if scanned {
                     Section(tr("收据", "Receipt", "Resit")) {

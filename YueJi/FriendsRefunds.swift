@@ -63,6 +63,19 @@ extension Ledger {
         }
         return chosen
     }
+    /// What a repayment pays back when there is nothing left to ask: the friend is owed nothing, and what they owe takes
+    /// all of the money. Empty otherwise; then the page that links the money decides.
+    func clearRepayment(friend: String, cents: Int, date: Date) -> [IncomingRepaymentLine] {
+        let key: String = friendKey(friend)
+        guard cents > 0, !key.isEmpty else { return [] }
+        let between: [FriendDebtItem] = friendDebtItems.filter { friendKey($0.friend) == key && $0.balance != 0 }
+        guard !between.isEmpty, between.allSatisfy({ $0.balance > 0 }) else { return [] }
+        let chosen: Set<String> = suggestedRepaymentDebts(friend: key, cents: cents, date: date)
+        guard !chosen.isEmpty, let lines = try? previewIncomingRepayment(friend: key, cents: cents, date: date, selected: chosen) else { return [] }
+        let paid: Int = lines.reduce(0) { $0 + $1.applied }
+        guard paid == cents, lines.allSatisfy({ $0.applied > 0 && $0.applied <= $0.before }) else { return [] }
+        return lines
+    }
     func incomingRepaymentRounding(friend: String, cents: Int, date: Date, selected: Set<String>) throws -> Int {
         let balance = incomingRepaymentItems(friend: friend, date: date, includeRefunded: true).filter { selected.contains($0.expense.id) }.reduce(0) { $0 + incomingRepaymentCapacity($1) }
         let excess = cents - balance

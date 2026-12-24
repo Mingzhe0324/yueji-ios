@@ -423,7 +423,7 @@ private struct AutomaticParkingSettings: View {
             if automation.enabled {
                 Text(automation.message).font(.caption).foregroundStyle(.secondary)
                 DisclosureGroup(tr("定位与识别设置", "Detection settings", "Tetapan pengesanan")) {
-                    Text(tr("靠定位和运动感应发现你停车，GPS 平时关着。很短的路程或地下停车场可能会漏。它只计时，不会扣钱。", "Notices parking from location and motion; the GPS is off most of the time. A very short drive or a garage can be missed. It only keeps time and never takes money.", "Mengesan parkir melalui lokasi dan gerakan; GPS biasanya dimatikan. Perjalanan sangat singkat atau garaj mungkin terlepas. Ia hanya mengira masa dan tidak menolak wang."))
+                    Text(tr("靠定位和运动感应发现你停车。很短的路程或地下停车场可能会漏。只计时，不会扣钱。", "Notices parking from location and motion. Short drives and garages can be missed. It only keeps time; it never takes money.", "Mengesan parkir melalui lokasi dan gerakan. Perjalanan singkat dan garaj mungkin terlepas. Ia hanya mengira masa, tidak menolak wang."))
                         .font(.caption).foregroundStyle(.secondary)
                     Button(tr("允许后台定位", "Allow background location", "Benarkan lokasi latar")) { automation.requestBackgroundPermission() }
                     Button(tr("打开系统权限设置", "Open permission settings", "Buka tetapan kebenaran")) {

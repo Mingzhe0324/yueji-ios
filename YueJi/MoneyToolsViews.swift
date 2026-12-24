@@ -509,7 +509,7 @@ struct CarCostsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("按商户和说明归类：汽油、停车、过路费、保养、保险、路税和车贷。放错了？改名或换个分类就好。", "Found by shop and description: petrol, parking, tolls, servicing, insurance, road tax and the car loan. In the wrong place? Rename the entry or change its category.", "Dicari melalui kedai dan keterangan: minyak, parkir, tol, servis, insurans, cukai jalan dan pinjaman kereta. Salah tempat? Tukar nama atau kategorinya."))
+                Text(tr("按商户和说明归类。放错了？改名或换个分类就好。", "Sorted by shop and description. In the wrong place? Rename the entry or change its category.", "Diisih mengikut kedai dan keterangan. Salah tempat? Tukar nama atau kategorinya."))
             }
         }
         .yuejiListSurface()

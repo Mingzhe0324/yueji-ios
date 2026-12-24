@@ -378,8 +378,17 @@ private struct GuideEntryForm: View {
             }
             GuideCard {
                 GuideRow(title: "Lunch Cafe", first: true)
+                VStack(alignment: .leading, spacing: 9) {
+                    Text(tr("付款账户", "Paid from", "Dibayar daripada"))
+                    HStack(spacing: 8) {
+                        AccountChip(name: "TNG eWallet", identity: BankIdentity.of(name: "TNG eWallet"), chosen: true)
+                        AccountChip(name: "Maybank", identity: BankIdentity.of(name: "Maybank"), chosen: false)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 16).padding(.vertical, 12)
+                .overlay(alignment: .top) { Divider().padding(.leading, 16) }
                 GuideRow(title: tr("日期", "Date", "Tarikh"), value: tr("今天", "Today", "Hari ini"))
-                GuideRow(title: tr("账户", "Money account", "Akaun wang"), value: "TNG eWallet")
             }
         }
     }
@@ -706,10 +715,18 @@ private struct GuideFriendPage: View {
                     EntryAmountRow(amount: "48.00", currency: "MYR") { Text(verbatim: "48.00") }
                 }
                 GuideCard {
-                    ticked("Sushi King", detail: tr("12 月 16 日", "16 Dec", "16 Dis"), cents: 4_800)
-                    GuideRow(title: tr("结算日期", "Settlement date", "Tarikh penyelesaian"), value: tr("今天", "Today", "Hari ini"))
+                    VStack(alignment: .leading, spacing: 9) {
+                        Text(tr("收款账户", "Goes into", "Masuk ke"))
+                        HStack(spacing: 8) {
+                            AccountChip(name: "TNG eWallet", identity: BankIdentity.of(name: "TNG eWallet"), chosen: true)
+                            AccountChip(name: "Maybank", identity: BankIdentity.of(name: "Maybank"), chosen: false)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 16).padding(.vertical, 11)
+                    GuideRow(title: tr("日期", "Date", "Tarikh"), value: tr("今天", "Today", "Hari ini"))
                 }
-                GuideWideButton(title: tr("下一步：核对", "Next: review", "Seterusnya: semak")).guideSpot()
+                GuideWideButton(title: tr("确认已收到", "Confirm I was paid", "Sahkan saya sudah dibayar")).guideSpot()
+                GuideCard { ticked("Sushi King", detail: tr("12 月 16 日", "16 Dec", "16 Dis"), cents: 4_800) }
             }
         case .friendPage:
             GuideSmallPage(title: tr("朋友余额", "Friend balance", "Baki rakan")) {

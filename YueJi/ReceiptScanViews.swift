@@ -1019,11 +1019,11 @@ struct ReceiptScanView: View {
         }
         // How it is read comes after the scan itself.
         Section {
-            AIProviderPicker(feature: .receipt).disabled(busy)
             Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
+            if receiptAI { AIProviderPicker(feature: .receipt).disabled(busy) }
         } footer: {
             if useGemini {
-                Text(tr("扫描时会将收据照片发送至 Google Gemini。需要登录及联网；识别后仍需核对。关闭可使用本机识别。", "Scanning sends the receipt photo to Google Gemini. Sign-in and internet are required; review before saving. Turn off for on-device recognition.", "Imbasan menghantar foto resit ke Google Gemini. Log masuk dan internet diperlukan; semak sebelum menyimpan. Matikan untuk pengecaman setempat."))
+                Text(tr("扫描时会把收据照片发送给 Google Gemini。", "Scanning sends the receipt photo to Google Gemini.", "Imbasan menghantar foto resit ke Google Gemini."))
             }
         }
     }
@@ -1207,11 +1207,9 @@ struct ReceiptScanView: View {
                 itemRow(item)
                 if savesCategories {
                     AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
-                    Picker(tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
+                    CategoryField(title: tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
                         manualItemCategories.insert(item.wrappedValue.id); item.wrappedValue.category = $0
-                    })) {
-                        ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
-                    }
+                    }), identifier: "receipt.item.category")
                 }
             }
             Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
@@ -1294,11 +1292,7 @@ struct ReceiptScanView: View {
                 }
             }
             if existingID.isEmpty && !savesCategories {
-                Picker(tr("分类", "Category", "Kategori"), selection: $category) {
-                    ForEach(model.ledger.categoryNames, id: \.self) { item in
-                        model.ledger.categoryChoice(item).tag(item)
-                    }
-                }.accessibilityIdentifier("receipt.category")
+                CategoryField(selection: $category, identifier: "receipt.category")
             }
             Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
             Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave(split, matches))

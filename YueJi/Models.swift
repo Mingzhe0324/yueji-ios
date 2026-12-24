@@ -309,13 +309,22 @@ struct Expense: Codable, Identifiable, Equatable {
     var loan: Bool? = nil // Principal lent to one person; tracked by the existing debt/repayment system.
     var isLoan: Bool { loan == true }
     var accountDirection: AccountDirection { paidByFriend == nil ? .outgoing : .neutral }
+    /// Whether it says where or what. A quick entry holds only an amount and a category, and that is a complete record.
+    var isNamed: Bool {
+        if isLoan || !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return true }
+        return !(entryDescription ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+    /// The shop, else the description, else the category: "Food".
     var displayName: String {
         let merchantName = merchant.trimmingCharacters(in: .whitespacesAndNewlines)
         if isLoan { return tr("借给 ", "Lent to ", "Dipinjamkan kepada ") + (shares.first?.name ?? merchantName) }
         if !merchantName.isEmpty { return merchantName }
         let description = entryDescription?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        return description.isEmpty ? tr("未命名账目", "Untitled entry", "Rekod tanpa nama") : description
+        if !description.isEmpty { return description }
+        return category == "其他" || category.isEmpty ? tr("消费", "Expense", "Belanja") : categoryLabel(category)
     }
+    /// Its line in a list of shops, where entries without one stand together.
+    var shopName: String { isNamed ? displayName : tr("没写商家", "No shop noted", "Tiada nama kedai") }
     // Purchase presentation is distinct from account movement when a friend pays.
     var purchaseDisplayCents: Int { paidByFriend == nil ? cents : personal }
     var purchaseDirection: AccountDirection { .outgoing }

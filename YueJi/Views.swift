@@ -269,6 +269,7 @@ private struct YueJiListSurface: ViewModifier {
     var glow = false
     func body(content: Content) -> some View {
         content.listStyle(.insetGrouped)
+            .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { if glow { FestivePage() } else { IslandBackdrop() } }
@@ -623,7 +624,8 @@ struct MainView: View {
             .task(id: undoExpirationPaused) { model.pauseUndoExpiry(undoExpirationPaused) }
             .task(id: savedExpiration) {
                 guard !savedExpiration.paused, let token = savedExpiration.id else { return }
-                do { try await Task.sleep(for: .seconds(BannerTiming.duration)) } catch { return }
+                let seconds: TimeInterval = model.feedbackSplit == nil ? BannerTiming.duration : BannerTiming.offerDuration
+                do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
                 model.dismissSavedNotice(id: token)
             }
             .task(id: foregroundExpiration) {
@@ -992,6 +994,7 @@ private struct LedgerFeedbackHost: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var owner = UUID()
+    @State private var splitting: Expense?
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var modal = false
     private var visible: Bool { model.feedbackOwners.isVisible(modal ? owner : nil) }
@@ -1029,6 +1032,12 @@ private struct LedgerFeedbackHost: ViewModifier {
             }
             // The income amount sheet opens over the modal screen whose prompt asked for it.
             .sheet(item: modalAllocation) { request in IncomeAllocationSheet(request: request).environmentObject(model) }
+            .sheet(item: $splitting) { entry in ExpenseEditor(original: entry, startWithSplit: true).environmentObject(model) }
+    }
+    private func split(_ entry: Expense?, token: UUID) {
+        guard let entry, let current = model.expense(id: entry.id) else { return }
+        model.dismissSavedNotice(id: token)
+        splitting = current
     }
     private var modalAllocation: Binding<IncomeAllocationRequest?> {
         Binding(get: { modal ? model.allocationRequest.flatMap { $0.presenter == owner ? $0 : nil } : nil },
@@ -1096,7 +1105,10 @@ private struct LedgerFeedbackHost: ViewModifier {
             } else if model.undoEntries.isEmpty, let token = model.savedNotice {
                 SwipeDismissBanner(onDismiss: { model.dismissSavedNotice(id: token) },
                     onInteraction: { model.setBannerInteraction(id: token.uuidString, active: $0) }) { interaction in
-                    NotificationBannerCard(title: model.feedbackMessage, message: model.feedbackDetail, interaction: interaction)
+                    let shared: Expense? = model.feedbackSplit
+                    NotificationBannerCard(title: model.feedbackMessage, message: model.feedbackDetail, interaction: interaction,
+                                           actionTitle: shared == nil ? nil : tr("分账", "Split", "Bahagi"),
+                                           action: shared == nil ? nil : { split(shared, token: token) })
                 }.id(token).transition(bannerTransition)
             }
         }
