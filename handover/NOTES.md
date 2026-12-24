@@ -187,3 +187,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 09:26 Draft for 1.93.0 (138) in `handover/drafts/v193.patch` (git apply after 1.92.0 has shipped; not compiled): Add on a savings goal's row, a bill's possible payment answered under the bill,
   headlines closer to their first card. Looked at with plan_93a.sh, which needs a free lane.
 - The 4.8 s of the first visit to Tools in the laptop's stopwatch run ("festival") is a stall of the build machine: the other two runs of the same build don't have it.
+- 09:44 1.92.0 as shipped (abac37b): BUILD OK, no warnings, unit tests pass, walkthrough 57 of 57. Forms still running (fed5104, lane b). Lane a builds 1.93.0 (9e2c221).
