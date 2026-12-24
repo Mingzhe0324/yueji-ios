@@ -223,8 +223,8 @@ struct HeroAmount: View {
     /// Nil while amounts are hidden.
     let cents: Int?
     let size: CGFloat
-    /// The figure's own colour: the app's ink, or the card's on a bank's card.
-    var tint: Color = IslandTheme.ink
+    /// The figure's own colour: a bank's card gives it the card's ink.
+    var tint: Color = .primary
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
     var unit: Color = .secondary
     /// Off while a finger moves from figure to figure: digits still rolling can't be read.
@@ -252,20 +252,18 @@ struct HeroAmount: View {
     static func styled(_ text: String, size: CGFloat, ink: Color = .secondary) -> AttributedString {
         let split = parts(text)
         var unit = AttributedString(split.unit)
-        unit.font = .system(size: size * 0.5, weight: .medium)
+        unit.font = .system(size: size * 0.52, weight: .semibold)
         unit.foregroundColor = ink
         var whole = AttributedString(split.whole)
         // Hidden figures are smaller dots, level with the unit beside them.
         let masked: Bool = split.whole.hasPrefix("•")
-        whole.font = .system(size: masked ? size * 0.62 : size, weight: .semibold)
-        // Large figures sit a little closer together, as in print.
-        whole.kern = masked ? 0 : -size * 0.022
+        whole.font = .system(size: masked ? size * 0.62 : size, weight: .bold)
         var fraction = AttributedString(split.fraction)
-        fraction.font = .system(size: size * 0.56, weight: .semibold)
+        fraction.font = .system(size: size * 0.58, weight: .bold)
         guard masked else { return unit + whole + fraction }
         // No width, but the line keeps the height it has with a figure in it.
         var strut = AttributedString("\u{200B}")
-        strut.font = .system(size: size, weight: .semibold)
+        strut.font = .system(size: size, weight: .bold)
         return unit + whole + strut
     }
 }
@@ -283,7 +281,7 @@ struct PageHeadline<Note: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : IslandTheme.ink,
+            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
                        unit: below ? IslandPalette.coral : .secondary)
                 .minimumScaleFactor(0.5).lineLimit(1)
                 .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))

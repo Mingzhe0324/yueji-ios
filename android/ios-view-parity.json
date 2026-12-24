@@ -3400,13 +3400,6 @@
       "behavior": "unreviewed",
       "design": "unreviewed",
       "evidence": []
-    },
-    {
-      "id": "WidgetSnapshot.swift:WidgetSky",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
     }
   ]
 }

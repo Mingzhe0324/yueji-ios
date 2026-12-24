@@ -34,8 +34,6 @@ import CoreMotion
     @Published private(set) var starLandings = 0
     /// Where the last one landed.
     private(set) var landed: CGRect?
-    /// The rows of the Overview have come in once.
-    private(set) var arrived = false
     private var star: Task<Void, Never>?
     var holding: Bool { starGoal != nil }
 
@@ -82,7 +80,6 @@ import CoreMotion
     nonisolated static func inView(_ frame: CGRect, screen: CGSize) -> Bool {
         frame.width > 1 && frame.minY > 60 && frame.maxY < screen.height - 120
     }
-    func rowsArrived() { arrived = true }
 }
 
 /// One view the stage may fly something to, and where it was last seen.
@@ -461,12 +458,13 @@ struct MoonNearer: ViewModifier {
 
 /// Light on a bank's card that follows the phone in the hand: none while it is still, a gleam that slides as it turns.
 struct TiltLight: View {
+    let pale: Bool
     @ObservedObject private var tilt = PhoneTilt.shared
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         let lean: CGPoint = reduceMotion ? .zero : tilt.lean
         let much: CGFloat = min(1, (lean.x * lean.x + lean.y * lean.y).squareRoot() * 1.8)
-        CardLight(place: 0.5 + lean.x * 0.8 + lean.y * 0.35).opacity(much)
+        CardLight(place: 0.5 + lean.x * 0.8 + lean.y * 0.35, pale: pale).opacity(much)
     }
 }
 
@@ -478,7 +476,6 @@ struct TiltCard: ViewModifier {
         let lean: CGPoint = reduceMotion ? .zero : tilt.lean
         let most: CGFloat = max(abs(lean.x), abs(lean.y))
         content
-            .overlay { TiltLight() }
             // A little smaller as it turns: the edge that comes nearer must stay inside its row, which cuts off the rest.
             .scaleEffect(1 - 0.035 * most)
             .rotation3DEffect(.degrees(Double(lean.x) * 9), axis: (x: 0, y: 1, z: 0), perspective: 0.5)
@@ -500,78 +497,117 @@ struct TiltDepth: ViewModifier {
 
 // MARK: - Coming in
 
+/// The clock of things that come in together. Their rows are made at different moments, and some only when the page is
+/// scrolled, so each asks how long it still has to wait instead of counting for itself: none falls out of step, and what
+/// is first seen later is simply there.
+enum Entrance: Hashable {
+    case rows, cards, tools, friends
+    /// How long after its moment something may still join the others, in seconds.
+    static let grace: Double = 0.3
+    @MainActor private static var began: [Entrance: Double] = [:]
+    /// Seconds left for something that comes in `after` seconds into it; nil once that is well past.
+    static func left(after: Double, passed: Double) -> Double? {
+        let left: Double = after - passed
+        return left < -grace ? nil : max(0, left)
+    }
+    /// The first to ask starts the clock.
+    @MainActor func wait(_ after: Double) -> Double? {
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        let start: Double = Self.began[self] ?? now
+        Self.began[self] = start
+        return Self.left(after: after, passed: now - start)
+    }
+    /// It came in without this one, which is then shown from its first frame.
+    @MainActor func missed(_ after: Double) -> Bool {
+        guard let start = Self.began[self] else { return false }
+        return Self.left(after: after, passed: ProcessInfo.processInfo.systemUptime - start) == nil
+    }
+}
+
 /// The Overview's rows rise into place one after another as the opening gives way, once each time the app starts.
 struct Arrives: ViewModifier {
-    let order: Int
+    /// Seconds after the first row.
+    let after: Double
     /// A round button pops up instead of rising.
-    var pops = false
+    let pops: Bool
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var here: Bool
     @MainActor init(order: Int, pops: Bool = false) {
-        self.order = order
+        let after: Double = 0.1 + Double(order) * 0.06
+        self.after = after
         self.pops = pops
-        _here = State(initialValue: MoonStage.shared.arrived || ElegantMotion.allowed(YueJiMotion.tone) == nil)
+        _here = State(initialValue: Entrance.rows.missed(after) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
     }
     func body(content: Content) -> some View {
         content
             .scaleEffect(here || !pops ? 1 : 0.6)
             .offset(y: here || pops ? 0 : 20)
             .opacity(here ? 1 : 0)
+            .onAppear { if !here && Entrance.rows.missed(after) { here = true } }
             .task {
                 guard !here else { return }
+                guard let wait = Entrance.rows.wait(after) else { here = true; return }
                 let motion: Animation = pops ? .spring(duration: 0.5, bounce: 0.32) : .smooth(duration: 0.6)
-                withAnimation(motion.delay(0.1 + Double(order) * 0.06)) { here = true }
-                try? await Task.sleep(for: .milliseconds(1400))
-                MoonStage.shared.rowsArrived()
+                withAnimation(motion.delay(wait)) { here = true }
             }
             .onChange(of: reduceMotion) { _, reduced in if reduced { here = true } }
     }
 }
 
-/// A bank's card the first time its page is opened: it comes up as if drawn from a wallet, one after another, and light
-/// crosses it once. Cards scrolled to later are simply there.
+/// The bank cards the first time their page is opened: they come up together as if drawn from a wallet, each a breath
+/// after the one above it, and light crosses them all once. Every card does the same, whichever bank it is.
 struct DealtCard: ViewModifier {
-    let id: String
-    let index: Int
+    /// Seconds after the first card.
+    let after: Double
     @Environment(\.ambientActive) private var active
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var drawn: Bool
-    @State private var light: CGFloat = -0.5
-    @MainActor private static var seen: Set<String> = []
-    /// When the first card came up.
-    @MainActor private static var began: Date?
-    @MainActor init(id: String, index: Int) {
-        self.id = id
-        self.index = index
-        let over: Bool = Self.began.map { Date().timeIntervalSince($0) > 0.8 } ?? false
-        _drawn = State(initialValue: over || Self.seen.contains(id) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
+    @State private var light: CGFloat = CardLight.away
+    @MainActor init(index: Int) {
+        let after: Double = Self.after(index)
+        self.after = after
+        _drawn = State(initialValue: Entrance.cards.missed(after) || ElegantMotion.allowed(YueJiMotion.tone) == nil)
     }
+    /// However many cards there are, the last one follows the first within a third of a second.
+    static func after(_ index: Int) -> Double { 0.05 + 0.04 * Double(min(max(index, 0), 8)) }
     func body(content: Content) -> some View {
         content
-            .overlay { CardLight(place: light) }
-            .overlay { TiltLight() }
+            .environment(\.cardLight, light)
             .rotation3DEffect(.degrees(drawn ? 0 : -38), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.6)
             .offset(y: drawn ? 0 : 54)
             .opacity(drawn ? 1 : 0)
+            .onAppear { if !drawn && Entrance.cards.missed(after) { drawn = true } }
             .task(id: active) {
                 guard active, !drawn else { return }
-                Self.seen.insert(id)
-                if Self.began == nil { Self.began = Date() }
-                try? await Task.sleep(for: .milliseconds(70 + min(index, 7) * 75))
-                withAnimation(.spring(duration: 0.62, bounce: 0.2)) { drawn = true }
-                try? await Task.sleep(for: .milliseconds(320))
-                withAnimation(.easeInOut(duration: 1.05)) { light = 1.5 }
+                guard let wait = Entrance.cards.wait(after) else { drawn = true; return }
+                withAnimation(.spring(duration: 0.62, bounce: 0.2).delay(wait)) { drawn = true }
+                withAnimation(.easeInOut(duration: 1.05).delay(wait + 0.32)) { light = 1.5 }
             }
             .onChange(of: reduceMotion) { _, reduced in if reduced { drawn = true } }
     }
 }
 
-/// A slanted band of light on a card, from before its leading edge (-0.5) to past its trailing one (1.5).
+private struct CardLightKey: EnvironmentKey { static let defaultValue: CGFloat = CardLight.away }
+extension EnvironmentValues {
+    /// Where the light that crosses a bank's card is.
+    var cardLight: CGFloat {
+        get { self[CardLightKey.self] }
+        set { self[CardLightKey.self] = newValue }
+    }
+}
+
+/// A slanted band of light on a card's surface, under its words, from before its leading edge (-0.5) to past its trailing
+/// one (1.5).
 struct CardLight: View {
+    nonisolated static let away: CGFloat = -0.5
+    /// White light hardly shows on a pale card (Wise's green, Maybank's yellow), so there it is stronger: the gleam looks
+    /// the same on every bank's.
+    nonisolated static func strength(pale: Bool) -> Double { pale ? 0.85 : 0.34 }
     var place: CGFloat
+    let pale: Bool
     var body: some View {
         GeometryReader { proxy in
-            LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.34), Color.white.opacity(0)],
+            LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(Self.strength(pale: pale)), Color.white.opacity(0)],
                            startPoint: .leading, endPoint: .trailing)
                 .frame(width: proxy.size.width * 0.34, height: proxy.size.height * 3)
                 .rotationEffect(.degrees(22))

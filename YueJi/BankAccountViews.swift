@@ -251,7 +251,7 @@ struct BankAccountsPage: View {
                     ForEach(accounts) { account in
                         let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
-                            .modifier(DealtCard(id: account.id, index: place))
+                            .modifier(DealtCard(index: place))
                     }
                     .onMove(perform: reorder)
                     .moveDisabled(model.isWorking("account-order"))
