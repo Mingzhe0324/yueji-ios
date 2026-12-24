@@ -809,10 +809,8 @@ private struct GuideBills: View {
             }
         } else {
             GuideSmallPage(title: tr("固定消费", "Recurring expense", "Belanja berulang"), leading: "xmark", trailing: "checkmark", saves: true, spot: true) {
-                GuideCard {
-                    GuideRow(title: tr("名称", "Name", "Nama"), value: "Unifi", first: true)
-                    GuideRow(title: tr("金额", "Amount", "Amaun"), value: money(12_900))
-                }
+                EntryAmountRow(amount: "129.00", currency: "MYR") { Text(verbatim: "129.00") }
+                GuideCard { GuideRow(title: "Unifi", value: tr("账单", "Bill", "Bil"), first: true) }
                 GuideCard {
                     GuideRow(title: tr("付款周期", "Billing cycle", "Kitaran bil"), value: tr("每月", "Monthly", "Bulanan"), first: true)
                     GuideRow(title: tr("日期", "Date", "Tarikh"), value: tr("12 月 28 日", "28 Dec", "28 Dis"))
