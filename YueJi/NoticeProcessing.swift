@@ -43,6 +43,8 @@ struct TNGNotice: Codable, Identifiable, Equatable {
     /// Local provenance for atomic statement-import undo, separate from user notes.
     var statementImport: StatementImportStamp? = nil
     var provider: String { sourceBank ?? "TNG" }
+    /// Entered by hand: no bank or wallet sent anything, so there is no notification to show.
+    var byHand: Bool { sourceBank == "手动" || sourceBank == "Manual" }
     var accountDirection: AccountDirection {
         switch kind { case "incoming": return .incoming; case "payment", "transfer": return .outgoing; default: return .neutral }
     }

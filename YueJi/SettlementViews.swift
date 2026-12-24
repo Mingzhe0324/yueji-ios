@@ -1516,12 +1516,18 @@ struct RefundFriendPaymentView: View {
 struct SettlementLineRow: View {
     @EnvironmentObject private var model: LedgerModel
     let line: SettlementLine
+    /// On the page of a settlement that is done, what was owed is over.
+    var past = false
+    private var owed: String {
+        guard past else { return FriendWords.owes(line.before) }
+        return line.before < 0 ? tr("你欠对方", "You owed", "Anda berhutang") : tr("对方欠你", "Owed you", "Berhutang kepada anda")
+    }
     var body: some View {
         let left: Int = abs(line.before - line.applied)
         RecordRow(symbol: model.ledger.categorySymbol(line.expense.category), color: model.ledger.categoryTint(line.expense.category), title: line.expense.displayName) {
             Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? Color.secondary : Color.primary)
         } details: {
-            Text(FriendWords.owes(line.before) + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
+            Text(owed + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
             if left > 0 {
                 Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
             }
@@ -1656,6 +1662,34 @@ struct SettlementDetailView: View {
     @Namespace private var expenseTransition
     @State private var undo = false
     private var record: FriendSettlement? { model.settlement(id: id) }
+    /// Where the money went or came from. One entered by hand has no notification to show.
+    @ViewBuilder private func payment(_ record: FriendSettlement) -> some View {
+        if let notice = record.paymentNoticeID.flatMap({ model.notice(id: $0) }) {
+            LabeledContent {
+                TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+            } label: {
+                if let account = model.ledger.bankAccounts.first(where: { $0.id == notice.bankAccountID }) {
+                    HStack(spacing: 10) {
+                        BankMark(identity: BankIdentity.of(account), size: 30)
+                        Text(account.name)
+                    }
+                } else { Text(sourceLabel(notice.provider)) }
+            }
+            if !notice.byHand {
+                DisclosureGroup(tr("付款原文", "Payment notification", "Notifikasi bayaran")) { Text(notice.body).textSelection(.enabled) }
+            }
+        } else {
+            NavigationLink(tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual")) { SettlementPaymentLinkView(settlementID: id) }
+        }
+    }
+    @ViewBuilder private func covered(_ line: SettlementLine) -> some View {
+        if model.expense(id: line.expense.id) != nil {
+            NavigationLink {
+                ExpenseDetailView(id: line.expense.id, embeddedInNavigation: true).yuejiZoom(id: line.id, namespace: expenseTransition)
+            } label: { SettlementLineRow(line: line, past: true) }
+                .yuejiZoomSource(id: line.id, namespace: expenseTransition)
+        } else { SettlementLineRow(line: line, past: true) }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
@@ -1683,8 +1717,16 @@ struct SettlementDetailView: View {
                         LabeledContent(tr("已确认尾差", "Confirmed rounding", "Pembundaran disahkan"), value: money(rounding))
                     }
                 }
+                if record.active, record.transfer != 0 {
+                    Section { payment(record) } header: {
+                        Text(record.transfer > 0 ? tr("钱进了", "Went into", "Masuk ke") : tr("从哪付的", "Paid from", "Dibayar dari"))
+                    }
+                }
                 Section {
-                    DisclosureGroup(tr("展开计算明细", "Expand calculation", "Kembangkan pengiraan"),
+                    ForEach(record.lines.filter { $0.applied != 0 }) { line in covered(line) }
+                } header: { Text(tr("包括这些账目", "What it covered", "Rekod yang diliputi")) }
+                Section {
+                    DisclosureGroup(tr("完整计算", "Full calculation", "Pengiraan penuh"),
                                     isExpanded: $calculationExpanded.animation(reduceMotion || !animations ? nil : YueJiMotion.detail)) {
                         ForEach(record.lines) { line in
                             VStack(alignment: .leading, spacing: 6) {
@@ -1699,12 +1741,6 @@ struct SettlementDetailView: View {
                                 LabeledContent(tr("结算前", "Before settlement", "Sebelum penyelesaian"), value: money(abs(line.before)))
                                 LabeledContent(settledDebtLabel(line.applied), value: money(abs(line.applied)))
                                 LabeledContent(tr("本次结算后尚欠", "Outstanding after this settlement", "Baki selepas penyelesaian ini"), value: money(abs(line.before - line.applied)))
-                                if model.ledger.expenses.contains(where: { $0.id == line.expense.id }) {
-                                    NavigationLink(tr("查看原账目", "View original expense", "Lihat belanja asal")) {
-                                        ExpenseDetailView(id: line.expense.id, embeddedInNavigation: true)
-                                            .yuejiZoom(id: line.id, namespace: expenseTransition)
-                                    }.yuejiZoomSource(id: line.id, namespace: expenseTransition)
-                                }
                             }.font(.subheadline).padding(.vertical, 6)
                         }
                     }
@@ -1713,16 +1749,6 @@ struct SettlementDetailView: View {
                          : tr("结算不是消费或收入。原始消费保留。", "A settlement is neither spending nor income. Original expenses stay.", "Penyelesaian bukan belanja atau pendapatan. Belanja asal kekal."))
                 }
                 if record.active {
-                    Section(tr("银行 / TNG 付款", "Bank / TNG payment", "Bayaran bank / TNG")) {
-                        if let noticeID = record.paymentNoticeID, let notice = model.ledger.tngNotices.first(where: { $0.id == noticeID }) {
-                            LabeledContent {
-                                TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-                            } label: { Text(tr("已关联：", "Linked: ", "Dipautkan: ") + sourceLabel(notice.provider)) }
-                            DisclosureGroup(tr("付款原文", "Payment notification", "Notifikasi bayaran")) { Text(notice.body).textSelection(.enabled) }
-                        } else if record.transfer != 0 {
-                            NavigationLink(tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual")) { SettlementPaymentLinkView(settlementID: id) }
-                        } else { Text(tr("无需转账", "No transfer required", "Tiada pindahan diperlukan")) }
-                    }
                     Section { Button(tr("撤销此结算", "Undo this settlement", "Batalkan penyelesaian ini"), role: .destructive) { undo = true } }
                 }
                 if let payment = record.convertedPayment {

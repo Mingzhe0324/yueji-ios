@@ -413,7 +413,7 @@ struct TNGNoticeView: View {
                     if notice.possibleDuplicate { Text(tr("请对照已有账目，确认是另一笔真实付款后再入账。", "Check existing entries and record only if this is a separate payment.", "Semak rekod sedia ada; rekod hanya jika bayaran berasingan.")).foregroundStyle(.orange) }
                 } }
                 if notice.resolution != nil { NoticeResolutionSection(notice: notice) }
-                NoticeSourceSection(notice: notice)
+                if !notice.byHand { NoticeSourceSection(notice: notice) }
                 // What else the money could have been; asked for rarely, so it comes after what is known.
                 if notice.settlementID == nil { SettlementNoticeSection(notice: notice) }
                 NoticeOwnTransferSection(notice: notice) { ownTransferRoute = $0 }
@@ -639,7 +639,7 @@ struct TNGIncomingView: View {
                     }
                     SettlementNoticeSection(notice: n)
                 }
-                NoticeSourceSection(notice: n)
+                if !n.byHand { NoticeSourceSection(notice: n) }
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
@@ -1426,7 +1426,7 @@ struct FinancialNoticeReviewView: View {
                         .pageRow(top: 3, bottom: 3)
                 }
                 }
-                NoticeSourceSection(notice: notice)
+                if !notice.byHand { NoticeSourceSection(notice: notice) }
             } else { Text(tr("通知已删除或清理。", "The notification has been deleted or cleared.", "Notifikasi telah dipadam atau dikosongkan.")) }
         }.yuejiListSurface().numberPadBar().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
