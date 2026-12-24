@@ -1055,7 +1055,7 @@ struct RefundFriendPaymentView: View {
         Form {
             if let entryType { ManualEntryTypeSection(selection: entryType) }
             friendSection
-            if !selected.isEmpty { paymentSection }
+            if !selected.isEmpty { paymentSection; reviewAction }
         }
     }
 
@@ -1094,9 +1094,11 @@ struct RefundFriendPaymentView: View {
             LabeledContent(tr("本次所选待退金额", "Selected amount to return", "Amaun dipilih untuk dipulangkan"), value: money(due))
             if initialNoticeID == nil { paymentPicker }
             paymentFields
-            reviewAction
         } footer: {
-            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
+            if !planError.isEmpty {
+                Text(planError).foregroundStyle(.orange)
+                    .accessibilityIdentifier("friendRefund.validation")
+            }
         }
     }
 
@@ -1128,17 +1130,17 @@ struct RefundFriendPaymentView: View {
         }
     }
 
-    @ViewBuilder private var reviewAction: some View {
+    private var reviewAction: some View {
+        Section {
         Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) {
             if let currentPlan = try? makePlan() { beginReview(currentPlan) }
         }
         .buttonStyle(LedgerPrimaryActionStyle())
         .disabled(plan == nil)
         .accessibilityIdentifier("friendRefund.review")
-        if !planError.isEmpty {
-            Text(planError)
-                .font(.caption).foregroundStyle(.orange)
-                .accessibilityIdentifier("friendRefund.validation")
+        .pageRow(top: 3, bottom: 3)
+        } footer: {
+            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
         }
     }
 

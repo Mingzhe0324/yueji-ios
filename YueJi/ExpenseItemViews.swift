@@ -105,7 +105,7 @@ struct ExpenseItemsEditor: View {
                 Section {
                     Text(original.displayName).font(.headline)
                     LabeledContent(tr("交易总额", "Transaction total", "Jumlah transaksi")) {
-                        Text(Currency.display(paymentMinor, currency)).monospacedDigit()
+                        Text(Currency.shown(paymentMinor, currency)).monospacedDigit()
                     }
                 }
                 ExpenseChargeFields(enabled: $chargesEnabled, subtotal: $chargeSubtotal, sst: $sstPercent, service: $servicePercent, rounding: $chargeRounding,

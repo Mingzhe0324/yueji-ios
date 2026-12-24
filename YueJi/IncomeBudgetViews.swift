@@ -124,7 +124,7 @@ private struct IncomeSummaryRow: View {
                 Text(income.kind.label + " · " + sourceLabel(income.provider) + " · " + dateLabel(income.date))
                     .font(.caption).foregroundStyle(.secondary)
                 if let fx = income.foreign {
-                    Text(Currency.display(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
+                    Text(Currency.shown(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -618,7 +618,7 @@ struct IncomeDetailView: View {
                     }
                     TransactionAmount(cents: entry.cents, direction: .incoming).font(.largeTitle.bold())
                     if let fx = entry.foreign {
-                        LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.display(fx.minor, fx.currency))
+                        LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.shown(fx.minor, fx.currency))
                         LabeledContent(tr("汇率", "Exchange rate", "Kadar pertukaran"), value: "1 \(fx.currency) = \(fx.quote.text) MYR")
                     }
                     LabeledContent(tr("收到日期", "Date received", "Tarikh diterima"), value: dateLabel(entry.date))

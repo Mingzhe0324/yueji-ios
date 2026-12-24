@@ -23,6 +23,8 @@ enum Currency {
         let amount = scale(code) == 1 ? groupedDigits(minor) : decimalAmount(minor)
         return signedAmount(code, amount)
     }
+    /// The same on a page, where ringgit is written "RM" like every other amount in the app.
+    static func shown(_ minor: Int, _ code: String) -> String { code == "MYR" ? money(minor) : display(minor, code) }
 }
 struct RateQuote: Codable, Equatable {
     var value: Decimal // MYR per 1 unit of foreign currency, never the inverse.

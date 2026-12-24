@@ -302,7 +302,7 @@ struct CashForecastView: View {
                                 PlanningAmountRow(title: title, cents: myr)
                             } else {
                                 // No saved exchange rate: its own currency, as it isn't in the forecast.
-                                LabeledContent(title) { Text(Currency.display(bill.minor, bill.currency)).monospacedDigit() }
+                                LabeledContent(title) { Text(Currency.shown(bill.minor, bill.currency)).monospacedDigit() }
                             }
                         }
                     }

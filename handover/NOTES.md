@@ -135,3 +135,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 01:05 Forms pass on the 1.87.0 files (7 of 7). **1.87.0 (132) shipped** to ios-money-parking; its full build runs until about 02:10, nobody has read the result yet. No push there before 02:12.
 - Tools added: `preview/wait_for.sh` (waits for a lane's own build, use it instead of wait_shots.sh), `motion testSettle` / `testInsightsEnd` / `testEntry` / `testMotion` in a plan, driver argument `-previewSeed YES` (a small real ledger).
 - Cloud session ends.
+
+## Third cloud session (24 Dec, from 01:20)
+- 01:37 Survey of pages not looked at (lane a, f6aaa87): Malay pages look good. Bank notices, review list, net settlement, Backup page and Challenges redesigned for 1.88.0 (133); lane b (b943f50) builds the first half. "RM" instead of "MYR" on pages (`Currency.shown`).
