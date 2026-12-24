@@ -106,7 +106,7 @@ struct StatementImportView: View {
                             if remaining == 0 && result.existingPending == 0 {
                                 DrawnCheckmark(color: IncomeStyle.tint).frame(width: 22, height: 22).id(result.batch)
                             } else {
-                                Image(systemName: "clock.badge.exclamationmark").foregroundStyle(.orange)
+                                Image(systemName: "clock.badge.exclamationmark").foregroundStyle(IslandPalette.pumpkin)
                             }
                             Text(tr("本次处理完成", "Processing complete", "Pemprosesan selesai")).font(.headline)
                         }
@@ -124,7 +124,7 @@ struct StatementImportView: View {
                 if let error {
                     Section {
                         Label(tr("暂时无法完成核对", "Could not complete the check", "Semakan belum dapat diselesaikan"), systemImage: "exclamationmark.circle").labelStyle(.tight)
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(.orange)
+                            .font(.subheadline.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin)
                         DisclosureGroup(tr("查看原因", "View reason", "Lihat sebab")) {
                             Text(error).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
                         }
@@ -139,7 +139,7 @@ struct StatementImportView: View {
                             Text(String(batch.notices.count - pendingCount)).monospacedDigit()
                             Text("·").foregroundStyle(.secondary)
                             Text(tr("待确认", "Needs review", "Perlu semakan"))
-                            Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? Color.orange : IncomeStyle.tint)
+                            Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? IslandPalette.pumpkin : IncomeStyle.tint)
                         }.font(.subheadline).accessibilityElement(children: .combine)
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
                             NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
@@ -147,7 +147,7 @@ struct StatementImportView: View {
                                     Text(notice.party ?? sourceLabel(notice.provider))
                                     if notice.possibleDuplicate == true {
                                         Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc").labelStyle(.tight)
-                                            .font(.caption).foregroundStyle(.orange)
+                                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
                                     }
                                     if let reason = notice.reviewReason { Text(reason).font(.caption).foregroundStyle(.secondary) }
                                     Text(day(notice.date) + " · " + money(notice.cents ?? 0)).font(.caption).foregroundStyle(.secondary)

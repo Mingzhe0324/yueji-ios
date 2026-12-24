@@ -107,7 +107,7 @@ struct MarketComparison: View {
         return nil
     }
     private static func tint(_ change: Double) -> Color {
-        if change > 0.05 { return Color.orange }
+        if change > 0.05 { return IslandPalette.pumpkin }
         if change < -0.05 { return IslandPalette.mint }
         return Color.secondary
     }

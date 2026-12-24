@@ -433,8 +433,8 @@ struct DashboardSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             // `Color.primary`, not `.primary`: a list header has its own grey ink, and `.primary` would only take that.
             Text(title)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(Color.primary)
+                .font(.title3.weight(.semibold))
+                .foregroundStyle(IslandTheme.ink)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
@@ -477,19 +477,15 @@ struct CategoryShareChip: View {
 
 /// The month's moon as a thin crescent, for a page where nothing has been recorded yet. It stands still.
 struct EmptyMoon: View {
-    @Environment(\.colorScheme) private var scheme
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    var size: CGFloat = 56
+    var size: CGFloat = 72
     /// Everything is done: the crescent fills to the whole disc and a tick lands on it.
     var full = false
     @State private var risen = false
     var body: some View {
         ZStack {
-            Circle().fill(Color.secondary.opacity(scheme == .dark ? 0.22 : 0.14))
-            MoonLitSide(fraction: full && risen ? 1 : 0.24)
-                .fill(LinearGradient(colors: [MoonGold.light, MoonGold.deep], startPoint: .trailing, endPoint: .leading))
-                .rotationEffect(.degrees(142))
-            MoonSeas().fill(Color.black.opacity(scheme == .dark ? 0.16 : 0.05)).clipShape(Circle())
+            MoonHalo(size: size, reach: 0.78).opacity(full && risen ? 1 : 0.45)
+            MoonPhotograph(phase: full && risen ? 1 : 0.3).frame(width: size, height: size)
         }
         .frame(width: size, height: size)
         .overlay(alignment: .bottomTrailing) {
@@ -505,9 +501,9 @@ struct EmptyMoon: View {
     }
     private var tick: some View {
         Image(systemName: "checkmark.circle.fill")
-            .symbolRenderingMode(.palette).foregroundStyle(Color.white, Color.green)
+            .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
             .font(.system(size: size * 0.36, weight: .semibold))
-            .background(Circle().fill(Color(.systemGroupedBackground)).padding(-2))
+            .background(Circle().fill(IslandTheme.paper).padding(-2))
             .offset(x: size * 0.08, y: size * 0.04)
             .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.3).delay(0.6), value: risen)

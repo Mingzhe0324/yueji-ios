@@ -81,8 +81,8 @@ struct DashboardView: View {
     /// Green while there's room, orange from 80%, red once over.
     private var budgetTint: Color {
         guard budget > 0 else { return ink }
-        if budgetSpent > budget { return .red }
-        return Double(budgetSpent) / Double(budget) >= 0.8 ? .orange : IslandPalette.mint
+        if budgetSpent > budget { return IslandPalette.coral }
+        return Double(budgetSpent) / Double(budget) >= 0.8 ? IslandPalette.pumpkin : IslandPalette.mint
     }
     private var budgetStatus: String {
         if budgetSpent > budget { return tr("超出预算", "Over budget", "Melebihi bajet") }
@@ -189,6 +189,8 @@ struct DashboardView: View {
                     }.accessibilityIdentifier("overview.insights")
                 }
             }.yuejiDashboardSurface()
+            .modifier(MoonPullReader())
+            .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
             .navigationDestination(for: LedgerExpenseDestination.self) { destination in
                 ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
                     .yuejiZoom(id: "expense:" + destination.id, namespace: navigationMotion)
@@ -324,17 +326,21 @@ struct DashboardView: View {
                         .listRowInsets(EdgeInsets(top: festive ? 0 : 12, leading: 0, bottom: 8, trailing: 0))
                 }
                 MonthPicker(month: monthBinding)
+                    .modifier(Arrives(order: 0))
                     .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
                 overviewHero
+                    .modifier(Arrives(order: 1))
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
                 if personal > 0 {
                     CategoryRibbonRow(content: CategoryRibbonParts(totals: summary.categoryTotals), color: model.ledger.categoryTint) {
                         path.append(OverviewRoute.insights)
                     }
+                    .modifier(Arrives(order: 2))
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
                 if showsThisMonth {
                     TodaySpendingRow(day: today)
+                        .modifier(Arrives(order: 3))
                         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
                 }
                 quickActions
@@ -377,21 +383,23 @@ struct DashboardView: View {
         QuickActionBar {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
                 path.append(OverviewRoute.receipt)
-            }
+            }.modifier(Arrives(order: 4, pops: true))
             QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint,
                               identifier: "overview.recordIncome") { quickForm = .income }
+                .modifier(Arrives(order: 5, pops: true))
             // Moving money needs two accounts; until then the place goes to setting up automatic recording.
             if model.ledger.bankAccounts.count > 1 {
                 QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
                                   identifier: "overview.transfer") { quickForm = .transfer }
+                    .modifier(Arrives(order: 6, pops: true))
             } else {
                 QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
                     path.append(OverviewRoute.automation)
-                }
+                }.modifier(Arrives(order: 6, pops: true))
             }
             QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
                 path.append(OverviewRoute.savings)
-            }
+            }.modifier(Arrives(order: 7, pops: true))
         }
     }
     private func editBudget() {
@@ -440,6 +448,14 @@ struct DashboardView: View {
             : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
         return count + " · " + without
     }
+    /// A new or changed entry of the month in view: a star takes it to the total, which rolls as it lands. The page then
+    /// stays where it is, instead of moving down to the entry's row.
+    private func carrySavedEntry() {
+        guard isActive, path.isEmpty, !hideAmounts, !reduceMotion, ElegantMotion.enabled,
+              let feedback = model.restoredFeedback, let id = feedback.savedExpenseID, let entry = model.expense(id: id),
+              Calendar.app.isDate(entry.date, equalTo: month, toGranularity: .month), entry.personalSpending != 0 else { return }
+        if MoonStage.shared.carrySaved(to: 0) { focusedSave = feedback.id }
+    }
     private func returnToThisMonth() {
         FeedbackHaptics.selection()
         // As the month picker does: the figures move by themselves, the page stays put.
@@ -447,11 +463,14 @@ struct DashboardView: View {
     }
     /// Show the actual total immediately, including on first launch.
     private var heroAmount: some View {
-        HeroAmount(cents: hideAmounts ? nil : personal, size: heroSize)
+        LandingFigure(value: personal) { shown in
+            HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
+        }
+            .modifier(StarLanding(tab: 0))
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
-            .foregroundStyle(.primary).minimumScaleFactor(0.5).lineLimit(1)
+            .foregroundStyle(IslandTheme.ink).minimumScaleFactor(0.5).lineLimit(1)
             .accessibilityLabel(hideAmounts ? hiddenAmountLabel : money(personal))
     }
     /// The month's budget as the month dial: the budget used inside, the month's days around
@@ -575,7 +594,7 @@ struct DashboardView: View {
                                 Text(amountText(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
                             }
                             SpendingMeter(value: goal.balance, total: max(1, goal.target),
-                                          color: goal.balance >= goal.target ? .green : ink)
+                                          color: goal.balance >= goal.target ? IslandPalette.mint : ink)
                             Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target))
                                 .font(.caption).foregroundStyle(.secondary).monospacedDigit()
                         }

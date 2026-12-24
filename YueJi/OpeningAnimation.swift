@@ -6,26 +6,26 @@ import SwiftUI
 /// 1. Dusk. The page lights up, a few gold stars come out, and this month's days appear
 ///    around the centre one by one, clockwise from the 1st, with a gold thread running from
 ///    the 1st to today. Days gone are brighter than days to come; today is a gold bead.
-/// 2. Moonrise. The glass moon of the app icon rises into the middle of the days.
-/// 3. Waxing. The gold crescent grows from a new moon into the icon's crescent, and the
-///    icon's three entries are written across the glass, one stroke after another.
+/// 2. Moonrise. The moon, still dark, rises into the middle of the days.
+/// 3. Waxing. Its gold light grows from a new moon to as much of it as the month has passed.
 /// 4. Named. The name settles in letter by letter, its line beneath, and today's bead
 ///    sends out one ripple.
 ///
 /// Once the ledger has loaded, MainView reveals the app through the moon: it opens like
-/// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`).
-/// Before iOS 26, and with Reduce Transparency, the moon is solid blue rather than glass;
-/// with Animations off or Reduce Motion the finished picture shows at once and fades.
+/// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`),
+/// while the moon itself glides to its place beside the Overview's total (`MoonStage`).
+/// With Animations off or Reduce Motion the finished picture shows at once and fades.
 struct OpeningAnimationView: View {
     @Environment(\.locale) private var uiLocale
     var sound = true
     /// Whether the ledger has loaded. The reveal waits for it, so it never opens onto a blank screen.
     var ready = true
+    /// The moon leaves for the Overview, so this one makes way for it as the reveal starts.
+    var handsOver = false
     var onFinished: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage("playfulAnimations") private var playful = true
     @State private var playedSound = false
     @State private var stage = OpeningStage.start
@@ -42,14 +42,8 @@ struct OpeningAnimationView: View {
     private var shown: OpeningStage { animates ? stage : .named }
 
     /// The moon's diameter, and the radius of the ring of days around it.
-    private static let moonSize: CGFloat = 116
+    private static let moonSize: CGFloat = MoonStage.openingSize
     private static let ringRadius: CGFloat = 96
-    /// The icon's three entries in units of the moon's radius: rows from the centre,
-    /// lengths, thickness and their shared leading edge (from `generate_icon.py`).
-    private static let entryRows: [CGFloat] = [-0.403, -0.097, 0.208]
-    private static let entryLengths: [CGFloat] = [0.944, 0.75, 0.556]
-    private static let entryThickness: CGFloat = 0.144
-    private static let entryLeading: CGFloat = -0.33
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -65,7 +59,6 @@ struct OpeningAnimationView: View {
             ZStack {
                 dial
                 moon
-                moonDetail
                 VStack(spacing: 6) {
                     wordmark
                     tagline
@@ -264,61 +257,20 @@ struct OpeningAnimationView: View {
 
     // MARK: The moon
 
-    /// The icon's glass moon, rising into place. One glass circle on iOS 26 and later, so it
-    /// takes the system's own Liquid Glass; a solid blue disc otherwise.
-    @ViewBuilder private var moonDisc: some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            Color.clear.frame(width: Self.moonSize, height: Self.moonSize)
-                .glassEffect(.regular.tint(IslandTheme.accent), in: Circle())
-        } else {
-            Circle().fill(IslandTheme.accent.gradient).frame(width: Self.moonSize, height: Self.moonSize)
-        }
-    }
-
+    /// The moon rises dark, then its light grows as far as the month has passed.
     private var moon: some View {
-        moonDisc
-            .scaleEffect(shown >= .moonrise ? 1 : 0.55)
-            .offset(y: shown >= .moonrise ? 0 : 34)
-            .opacity(shown >= .moonrise ? 1 : 0)
-            .animation(.spring(duration: 0.6, bounce: 0.22), value: shown)
+        let up: Bool = shown >= .moonrise
+        let lit: Double = shown >= .waxing ? month.elapsed : 0
+        return MoonPhotograph(phase: lit)
+            .frame(width: Self.moonSize, height: Self.moonSize)
+            .background { MoonHalo(size: Self.moonSize).opacity(0.3 + 0.7 * lit) }
+            .animation(.easeInOut(duration: 0.6), value: lit)
+            .scaleEffect(up ? 1 : 0.55)
+            .offset(y: up ? 0 : 34)
+            .opacity(up ? 1 : 0)
+            .animation(.spring(duration: 0.6, bounce: 0.22), value: up)
+            .opacity(revealed && handsOver ? 0 : 1)
             .accessibilityHidden(true)
-    }
-
-    /// The icon's moon on the glass: the gold crescent (月) waxing from a new moon, and the
-    /// three white entries (记) written left to right just clear of it, as in the icon.
-    private var moonDetail: some View {
-        let r = Self.moonSize / 2
-        let rounding = r * 0.033
-        let thickness = r * Self.entryThickness
-        let waxed = shown >= .waxing
-        return ZStack {
-            ForEach(0..<3, id: \.self) { index in
-                let length = r * Self.entryLengths[index]
-                let x = r + r * Self.entryLeading
-                let y = r + r * Self.entryRows[index]
-                Path { path in
-                    // Round caps add half the thickness at each end, so the stroke spans the
-                    // icon's capsule exactly.
-                    path.move(to: CGPoint(x: x + thickness / 2, y: y))
-                    path.addLine(to: CGPoint(x: x + length - thickness / 2, y: y))
-                }
-                .trim(from: 0, to: waxed ? 1 : 0)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: thickness, lineCap: .round))
-                .shadow(color: OpeningPalette.ink.opacity(0.25), radius: 2, y: 1)
-                .opacity(waxed ? 1 : 0)
-                .animation(.easeOut(duration: 0.26).delay(0.2 + Double(index) * 0.09), value: shown)
-            }
-            MoonCrescent(phase: waxed ? 1 : 0, rounding: rounding)
-                .fill(OpeningPalette.gold)
-                .overlay {
-                    MoonCrescent(phase: waxed ? 1 : 0, rounding: rounding)
-                        .stroke(OpeningPalette.gold, style: StrokeStyle(lineWidth: rounding * 2, lineJoin: .round))
-                }
-                .shadow(color: OpeningPalette.ink.opacity(0.35), radius: r * 0.05, x: r * 0.028, y: r * 0.05)
-                .animation(.easeInOut(duration: 0.55), value: shown)
-        }
-        .frame(width: Self.moonSize, height: Self.moonSize)
-        .accessibilityHidden(true)
     }
 
     // MARK: The name
@@ -379,6 +331,8 @@ private struct OpeningMonth {
     }
     /// A day's place on the dial: degrees clockwise from twelve o'clock.
     func angle(of day: Int) -> Double { Double(day - 1) / Double(days) * 360 }
+    /// How much of the month has passed, as the Overview's moon counts it.
+    var elapsed: Double { Double(today) / Double(days) }
     /// How far round the thread runs: from the 1st to today.
     var thread: CGFloat { CGFloat(today - 1) / CGFloat(days) }
 }

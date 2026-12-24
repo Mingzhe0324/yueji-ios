@@ -188,10 +188,10 @@ struct TripRow: View {
             Text(clock.phase == .over ? TripMath.placeAndDates(trip) : clock.words + " · " + TripMath.placeAndDates(trip))
                 .font(.footnote).foregroundStyle(.secondary)
             if trip.budget > 0 {
-                ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? .orange : IslandPalette.sky).padding(.vertical, 3)
+                ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky).padding(.vertical, 3)
                 if !hidden {
                     Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                        .font(.footnote).monospacedDigit().foregroundStyle(over ? Color.orange : Color.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
                 }
             }
         }
@@ -278,9 +278,9 @@ struct TravelBookDetail: View {
             VStack(alignment: .leading, spacing: 12) {
                 PageHeadline(title: tr("我的消费", "My spending", "Belanja saya") + " · " + clock.words, cents: spent) {
                     if trip.budget > 0 {
-                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? .orange : IslandPalette.sky, height: 8).padding(.top, 6)
+                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
                         Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? Color.orange : Color.secondary)
+                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {
@@ -379,7 +379,7 @@ struct TravelBookDetail: View {
                             }
                             Spacer(minLength: 8)
                             Text(money(abs(debt.cents))).font(.body.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(debt.cents > 0 ? IslandPalette.mint : Color.orange)
+                                .foregroundStyle(debt.cents > 0 ? IslandPalette.mint : IslandPalette.pumpkin)
                         }
                         .padding(.vertical, 5)
                     }
@@ -603,7 +603,7 @@ struct TravelBookEditor: View {
                         }
                     }
                 } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
+                if let error { Section { Text(error).foregroundStyle(IslandPalette.coral) } }
                 if original != nil, onDelete != nil {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }

@@ -17,6 +17,10 @@ struct YueJiApp: App {
         Locale(identifier: AppLanguage.localeID)
     }
     init() {
+        // Titles in the app's ink. Their size still follows the person's text size.
+        let bars = UINavigationBar.appearance()
+        bars.largeTitleTextAttributes = [.foregroundColor: IslandTheme.inkTone]
+        bars.titleTextAttributes = [.foregroundColor: IslandTheme.inkTone]
         // The dots under a paged guide: the current one in ink, so it can be seen on a light page.
         UIPageControl.appearance().currentPageIndicatorTintColor = .label
         UIPageControl.appearance().pageIndicatorTintColor = .tertiaryLabel

@@ -9,9 +9,10 @@ import SwiftUI
 /// between them and across midnight.
 enum DaylightPalette {
     typealias Tone = (red: Double, green: Double, blue: Double)
-    private static let night: [Tone] = [(0.24, 0.26, 0.66), (0.40, 0.30, 0.74), (0.18, 0.36, 0.72)]
+    private static let night: [Tone] = [(0.27, 0.31, 0.76), (0.46, 0.33, 0.76), (0.22, 0.36, 0.76)]
     private static let dawn: [Tone] = [(0.98, 0.66, 0.46), (0.95, 0.58, 0.66), (0.62, 0.62, 0.94)]
-    private static let noon: [Tone] = [(0.30, 0.70, 0.98), (0.36, 0.82, 0.86), (0.50, 0.68, 0.98)]
+    // Clear blue and lilac, with the sun's warmth at one side.
+    private static let noon: [Tone] = [(0.40, 0.58, 0.98), (0.66, 0.62, 0.98), (0.98, 0.78, 0.58)]
     private static let dusk: [Tone] = [(0.98, 0.62, 0.34), (0.94, 0.44, 0.56), (0.56, 0.42, 0.88)]
 
     static func rgb(hour: Double, tab: Int, layer: Int) -> (Double, Double, Double) {

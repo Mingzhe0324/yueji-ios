@@ -300,7 +300,7 @@ struct ToolsGlance: View {
                            picture: .ring(healthProgress, healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))))
             }
             Button { open(.challenges) } label: {
-                source(.challenges, GlanceTile(symbol: "flame.fill", color: Color.orange, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
+                source(.challenges, GlanceTile(symbol: "flame.fill", color: IslandPalette.pumpkin, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
                                               picture: .week(week)))
             }
             Button { open(.fuel) } label: {
@@ -541,7 +541,7 @@ private struct RenewalRow: View {
         if let value = date {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
             let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: Date()), to: Calendar.app.startOfDay(for: value)).day ?? 0
-            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? Color.orange : Color.secondary)
+            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? IslandPalette.pumpkin : Color.secondary)
         }
     }
     static func daysText(_ days: Int) -> String {
@@ -767,7 +767,7 @@ private struct NoSpendHeadline: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } icon: {
                 Image(systemName: current > 0 ? "flame.fill" : "flame").font(.footnote)
-                    .foregroundStyle(current > 0 ? Color.orange : Color.secondary)
+                    .foregroundStyle(current > 0 ? IslandPalette.pumpkin : Color.secondary)
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
             }
             .labelStyle(.tight).padding(.top, 4)
@@ -789,11 +789,11 @@ private struct ChallengeStatus: View {
         VStack(alignment: .leading, spacing: 8) {
             layout {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : Color.orange)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
             }
-            if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : Color.orange) }
+            if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }
         .padding(.vertical, 2)
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -988,7 +988,7 @@ private struct DebtResult: View {
             }
             if missingTerms {
                 Label(tr("有债务还没填每月还款。", "Some debts have no monthly payment yet.", "Sesetengah hutang belum ada bayaran bulanan."), systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                    .font(.footnote).foregroundStyle(Color.orange)
+                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

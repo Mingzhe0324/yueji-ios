@@ -39,12 +39,12 @@ struct ReimbursementMatchFields: View {
             }
             if difference > 0 {
                 LabeledContent(tr("多出的金额 · 额外收入", "Extra · counts as income", "Lebihan · dikira pendapatan"), value: money(difference))
-                    .font(.subheadline).foregroundStyle(.green)
+                    .font(.subheadline).foregroundStyle(IslandPalette.mint)
                     .accessibilityIdentifier("reimbursement.extraIncome")
             }
         } else if !selected.isEmpty {
             Text(tr("请调整所选账目，使本次到账金额可以分配。", "Adjust your selection to cover this receipt.", "Laraskan pilihan untuk meliputi penerimaan ini."))
-                .font(.caption).foregroundStyle(.orange)
+                .font(.caption).foregroundStyle(IslandPalette.pumpkin)
         }
     }
 }
@@ -109,10 +109,10 @@ struct ReimbursementStatusBadge: View {
         let _ = locale.identifier
         Label(claim.status, systemImage: complete ? "checkmark.circle.fill" : "clock").labelStyle(.tight)
             .font(.caption.weight(.medium))
-            .foregroundStyle(complete ? Color.green : Color.orange)
+            .foregroundStyle(complete ? IslandPalette.mint : IslandPalette.pumpkin)
             .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
             .padding(.horizontal, 10).padding(.vertical, 6)
-            .background((complete ? Color.green : Color.orange).opacity(0.12), in: Capsule())
+            .background((complete ? IslandPalette.mint : IslandPalette.pumpkin).opacity(0.12), in: Capsule())
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.month, value: complete)
             .accessibilityIdentifier("reimbursement.status")
     }
@@ -344,7 +344,7 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("报销金额", "Claim amount", "Amaun tuntutan"), value: money(claim.cents))
                         LabeledContent(tr("已到账", "Received", "Diterima")) { AnimatedMoney(cents: claim.received) }
                         LabeledContent(tr("待到账", "Outstanding", "Belum diterima")) { AnimatedMoney(cents: claim.outstanding) }
-                        SpendingMeter(value: claim.received, total: claim.cents, color: .green)
+                        SpendingMeter(value: claim.received, total: claim.cents, color: IslandPalette.mint)
                     } footer: {
                         Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
                     }
@@ -476,7 +476,7 @@ private struct ReimbursementEditor: View {
                             .accessibilityIdentifier("reimbursement.received.amount")
                         if rounding > 0 {
                             LabeledContent(tr("多出的金额 · 额外收入", "Extra · counts as income", "Lebihan · dikira pendapatan"), value: money(rounding))
-                                .foregroundStyle(.green)
+                                .foregroundStyle(IslandPalette.mint)
                                 .accessibilityIdentifier("reimbursement.extraIncome")
                         }
                         DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])

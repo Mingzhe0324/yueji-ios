@@ -57,9 +57,9 @@ private struct DuplicateEntryRow: View {
     let open: () -> Void
     let delete: () -> Void
     private var pill: some View {
-        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(Color.red)
+        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.coral)
             .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
-            .background(Color.red.opacity(0.12), in: Capsule())
+            .background(IslandPalette.coral.opacity(0.12), in: Capsule())
     }
     private var origin: String {
         var parts: [String] = [sourceLabel(entry.source), recordDay(entry.date)]

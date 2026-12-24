@@ -975,7 +975,7 @@ struct ExpenseEditor: View {
                 if let whole {
                     let mine: Int = whole - shares.reduce(0, +)
                     LabeledContent(tr("我的份额", "My share", "Bahagian saya")) {
-                        Text(money(mine)).monospacedDigit().fontWeight(.semibold).foregroundStyle(mine < 0 ? Color.orange : Color.primary)
+                        Text(money(mine)).monospacedDigit().fontWeight(.semibold).foregroundStyle(mine < 0 ? IslandPalette.pumpkin : Color.primary)
                     }
                 }
                 if !splitOnly {

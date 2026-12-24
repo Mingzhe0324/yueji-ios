@@ -286,7 +286,7 @@ private struct MonthlyReportCategories: View {
                     HStack(spacing: 8) {
                         Text(part.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(ReportStyle.ink)
                         Spacer()
-                        Text(change(part)).font(.system(size: 9)).foregroundStyle(part.cents > part.previous ? Color.orange : ReportStyle.muted).monospacedDigit()
+                        Text(change(part)).font(.system(size: 9)).foregroundStyle(part.cents > part.previous ? IslandPalette.pumpkin : ReportStyle.muted).monospacedDigit()
                         Text(money(part.cents)).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(ReportStyle.ink).monospacedDigit()
                     }
                     ReportBar(share: review.spent > 0 ? Double(part.cents) / Double(review.spent) : 0, color: ledger.categoryTint(part.id))

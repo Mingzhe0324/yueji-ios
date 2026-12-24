@@ -489,7 +489,7 @@ func moneyHealthColor(_ score: Int?) -> Color {
     guard let score else { return Color.secondary }
     if score >= 80 { return IslandPalette.mint }
     if score >= 60 { return IslandTheme.accent }
-    if score >= 40 { return Color.orange }
+    if score >= 40 { return IslandPalette.pumpkin }
     return IslandPalette.coral
 }
 
@@ -608,7 +608,7 @@ struct FuelSubsidyView: View {
     }
     private func quotaColor(_ share: Double) -> Color {
         if share >= 1 { return IslandPalette.coral }
-        if share >= 0.8 { return Color.orange }
+        if share >= 0.8 { return IslandPalette.pumpkin }
         return IslandPalette.mint
     }
     private func refreshPrices() async {

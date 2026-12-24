@@ -4,38 +4,94 @@ import UIKit
 
 private let ink = IslandTheme.accent
 
-/// The app's visual tokens: Apple's own system colours, so every screen matches iOS 26/27
-/// exactly, in light and dark mode. (The "Island" names are historical.)
+/// A colour for each appearance, a step stronger with Increase Contrast.
+enum MoonTone {
+    static func uiColor(_ light: Int, _ dark: Int) -> UIColor {
+        UIColor { trait in
+            let night: Bool = trait.userInterfaceStyle == .dark
+            let hex: Int = night ? dark : light
+            let push: CGFloat = trait.accessibilityContrast == .high ? 0.22 : 0
+            let goal: CGFloat = night ? 1 : 0
+            func part(_ shift: Int) -> CGFloat {
+                let value: CGFloat = CGFloat((hex >> shift) & 0xFF) / 255
+                return value + (goal - value) * push
+            }
+            return UIColor(red: part(16), green: part(8), blue: part(0), alpha: 1)
+        }
+    }
+    static func color(_ light: Int, _ dark: Int) -> Color { Color(uiColor: uiColor(light, dark)) }
+}
+
+/// The app's visual tokens: moonlight. A page with a breath of lilac by day and midnight by night, ink instead of black,
+/// and one accent between blue and indigo. (The "Island" names are historical.)
 enum IslandTheme {
-    /// The app tint: the system blue, the accent of Apple's iOS 27 UI kit (#0088FF).
-    static let accent = Color(uiColor: .systemBlue)
+    /// The app tint: links, chosen things and the symbols in the bars.
+    static let accent = MoonTone.color(0x4A5CD8, 0x7F92FF)
     /// Text/icons drawn on top of `accent` fills.
     static let onAccent = Color.white
-    /// The system grouped background and its panels, as in Settings and Wallet.
-    static let paper = Color(uiColor: .systemGroupedBackground)
+    static let paperTone = MoonTone.uiColor(0xF4F4FA, 0x07080F)
+    static let paper = Color(uiColor: paperTone)
+    /// The cards stay the system's, as the rows of a list can't take another colour from outside it.
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     static let line = Color(uiColor: .separator)
+    /// Titles and the amounts that matter: a night blue that reads as black, and moonlit white.
+    static let inkTone = MoonTone.uiColor(0x161A33, 0xF5F4FB)
+    static let ink = Color(uiColor: inkTone)
 }
 
-/// Icon and category colours: the system palette, as in Settings and Apple Card.
-/// Financial meaning (income green, spending red) stays separate.
+/// Icon and category colours: one matched set, softer than the system's, each with its own shade at night. The hues keep
+/// their meanings. Income's light green (`IncomeStyle`) stays separate.
 enum IslandPalette {
-    static let leaf = Color(uiColor: .systemIndigo)
-    static let mint = Color(uiColor: .systemGreen)
-    static let lagoon = Color(uiColor: .systemTeal)
-    static let sky = Color(uiColor: .systemBlue)
-    static let lavender = Color(uiColor: .systemPurple)
-    static let berry = Color(uiColor: .systemPink)
-    static let coral = Color(uiColor: .systemRed)
-    static let pumpkin = Color(uiColor: .systemOrange)
-    static let pebble = Color(uiColor: .systemGray)
+    static let leaf = MoonTone.color(0x5B5FD6, 0x8E92FF)
+    static let mint = MoonTone.color(0x2BA871, 0x4FD39A)
+    static let lagoon = MoonTone.color(0x1893A3, 0x4DC3D2)
+    static let sky = MoonTone.color(0x3F78EA, 0x76A0FF)
+    static let lavender = MoonTone.color(0x8D5BD1, 0xB68CF2)
+    static let berry = MoonTone.color(0xD4548C, 0xF083B2)
+    /// Spending and what can't be undone.
+    static let coral = MoonTone.color(0xDB3B45, 0xFF7278)
+    static let pumpkin = MoonTone.color(0xDE8628, 0xF5AE5E)
+    static let pebble = MoonTone.color(0x8D93A8, 0x9AA0B6)
 }
 
-/// Every list, page and sheet sits on the system grouped background.
-/// Static: nothing here moves or takes touches.
+/// The colours of the sky right now, for every page that shows it.
+enum SkyOfTheMoment {
+    static func hour(_ date: Date) -> Double {
+        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
+        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
+    }
+    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
+    static func colors(at date: Date, tab: Int, festive: [Color]?, daylight: Bool) -> [Color] {
+        if let festive, !festive.isEmpty { return festive }
+        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
+        let now: Double = hour(date)
+        return (0..<3).map { layer in
+            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
+            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
+        }
+    }
+}
+
+/// Every inner page and sheet: the same sky as the tab it was opened from, fainter and still, so opening a page never
+/// feels like leaving the app for a grey one. Plain with Reduce Transparency or Increase Contrast.
 struct IslandBackdrop: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.ambientTab) private var tab
+    @AppStorage("daylightBackgrounds") private var daylight = true
+    @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(Festival.previewKey) private var festivalPreview = ""
     var body: some View {
-        IslandTheme.paper
+        let now = Date()
+        let festive: [Color]? = festivals ? Festival.showing(on: now, preview: festivalPreview)?.palette : nil
+        return IslandTheme.paper
+            .overlay {
+                if !reduceTransparency && contrast != .increased {
+                    LivingSky(colors: SkyOfTheMoment.colors(at: now, tab: tab, festive: festive, daylight: daylight),
+                              strength: scheme == .dark ? 0.34 : 0.22, stars: false, moving: false)
+                }
+            }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
@@ -53,7 +109,7 @@ extension EnvironmentValues {
     }
 }
 
-/// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
+/// The page behind every tab: the app's paper, lit by the sky of the moment (`LivingSky`) or by a
 /// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
@@ -93,29 +149,16 @@ struct AmbientGlowBackdrop: View {
             withAnimation(YueJiMotion.bloom) { settled = true }
         }
     }
-    private func hour(_ date: Date) -> Double {
-        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
-    }
-    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
-    private func colors(at date: Date, festive: [Color]?) -> [Color] {
-        if let festive, !festive.isEmpty { return festive }
-        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
-        let now: Double = hour(date)
-        return (0..<3).map { layer in
-            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
-            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
-        }
-    }
     private func surface(date: Date) -> some View {
         let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
         let dark: Bool = scheme == .dark
         // Stars belong to a night sky; a festival brings its own.
-        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: hour(date))
+        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: SkyOfTheMoment.hour(date))
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
+                    LivingSky(colors: SkyOfTheMoment.colors(at: date, tab: tab, festive: festive, daylight: daylight),
+                              strength: dark ? 0.56 : 0.34, stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                 }
@@ -408,9 +451,14 @@ struct MainView: View {
         reduceMotion || !playful ? .opacity : .openingIris
     }
     private func finishLaunchIfReady() {
+        let opening: Bool = openingEnabled && !model.didFinishLaunch
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
             _ = model.finishLaunchIfReady(openingEnabled: openingEnabled, openingFinished: logoFinished)
         }
+        // The opening's moon goes on to its place on the Overview, already waxed.
+        guard opening, model.didFinishLaunch, playful, !reduceMotion else { return }
+        MonthMoon.waxed = true
+        MoonStage.shared.leaveOpening()
     }
     /// Apply the app's light/dark choice to the app window as well, so chrome UIKit draws
     /// (the glass bars, the status bar, alerts) always follows it, not only SwiftUI views.
@@ -502,7 +550,7 @@ struct MainView: View {
                     .accessibilityIdentifier("launch.loading")
             }
             if !model.didFinishLaunch && openingEnabled {
-                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded) {
+                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded, handsOver: playful && !reduceMotion) {
                     logoFinished = true
                     finishLaunchIfReady()
                 }
@@ -526,6 +574,7 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            MoonFlightLayer().zIndex(4)
             // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
             if !model.loaded, let failure = model.launchFailure {
                 LedgerRecoveryView(failure: failure)
@@ -1161,7 +1210,7 @@ struct AutomaticRecordDeleteActions: ViewModifier {
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                 Button(action: request) {
                     Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-                }.tint(.red)
+                }.tint(IslandPalette.coral)
             }
             .contextMenu {
                 Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: request)

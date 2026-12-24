@@ -133,7 +133,7 @@ struct AIProviderPicker: View {
             .onChange(of: phase) { _, value in if value == .active { check() } }
             .onChange(of: provider) { _, _ in check() }
         Label(place, systemImage: apple ? "iphone" : "cloud").labelStyle(.tight)
-            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? Color.orange : Color.secondary)
+            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? IslandPalette.pumpkin : Color.secondary)
             .accessibilityIdentifier("ai.processing.location")
     }
 }
