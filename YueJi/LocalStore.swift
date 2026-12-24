@@ -474,17 +474,18 @@ final class LocalStore {
         NSFileCoordinator().coordinate(writingItemAt: file, options: .forMerging, error: &error) { _ in
             output = Result {
                 var ledger = try self.readUnlocked()
-                let previous = try Self.encode(ledger)
+                // As it is stored now: the snapshot that goes beside the change is made from this.
+                let before: Ledger = ledger
+                let previous = try Self.encode(before)
                 let result = try action(&ledger)
                 // Settings from a restored backup are put back on the iPhone, never kept in the live ledger.
                 ledger.deviceSettings = nil
-                _ = try ledger.validated()
                 let next = try Self.encode(ledger.validated())
                 guard next.count <= Self.maximumLedgerBytes else {
                     throw reviewError("账本已达 20 MB 上限，这次更改没有保存。请先删除不再需要的旧记录。", "Your ledger has reached its 20 MB limit, so this change wasn't saved. Delete old records you no longer need first.", "Lejar anda telah mencapai had 20 MB, jadi perubahan ini tidak disimpan. Padam rekod lama yang tidak diperlukan dahulu.")
                 }
                 if previous != next {
-                    let copy: Data = try Self.exportData(try Self.decode(previous))
+                    let copy: Data = try Self.exportData(before)
                     let copyURL: URL = self.backupFolder.appendingPathComponent(LedgerSnapshots.name(at: Date()))
                     // On a full iPhone, downloaded price files make way first, then the oldest snapshots.
                     try StorageSpace.writing(freeing: [{ StorageSpace.clearCaches() }, { self.trimSnapshots(to: 10) }]) {

@@ -793,6 +793,19 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(FriendTools.splitSuggestions(ledger, now: now, dismissed: [ideas[1].id]).map(\.merchant), ["Sushi Bar"])
     }
 
+    func testSavingOffersToSplitOnlyWhatPeopleUsuallyShare() {
+        let shared = Expense(merchant: "Sushi Bar", cents: 8_000, date: day(2026, 10, 1), category: "餐饮", shares: [Share(name: "Amy", cents: 4_000)])
+        let dinner = Expense(merchant: "Steamboat House", cents: 12_000, date: day(2026, 11, 18), category: "餐饮")
+        XCTAssertFalse(FriendTools.worthSplitting(dinner, in: Ledger(expenses: [dinner])), "Nobody has been split with yet")
+        let ledger = Ledger(expenses: [shared, dinner])
+        XCTAssertTrue(FriendTools.worthSplitting(dinner, in: ledger))
+        XCTAssertFalse(FriendTools.worthSplitting(shared, in: ledger), "Shared already")
+        XCTAssertFalse(FriendTools.worthSplitting(Expense(merchant: "Kopitiam", cents: 2_999, date: day(2026, 11, 19), category: "餐饮"), in: ledger), "Under RM30")
+        XCTAssertFalse(FriendTools.worthSplitting(Expense(merchant: "Electricity", cents: 9_000, date: day(2026, 11, 19), category: "账单"), in: ledger))
+        let theirs = Expense(merchant: "Taxi", cents: 9_000, date: day(2026, 11, 4), category: "餐饮", shares: [Share(name: "Amy", cents: 0)], paidByFriend: "Amy")
+        XCTAssertFalse(FriendTools.worthSplitting(theirs, in: ledger), "A friend paid")
+    }
+
     func testFriendActivityListsSplitsRepaymentsAndFriendPaymentsNewestFirst() {
         var ledger = Ledger()
         var dinner = Expense(merchant: "Dinner", cents: 6_000, date: day(2026, 11, 1), category: "餐饮", shares: [Share(name: "Amy", cents: 3_000)])

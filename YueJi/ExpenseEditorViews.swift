@@ -558,6 +558,9 @@ struct ExpenseEditor: View {
                     placeNotice = tr("补记账目不会使用当前位置，请按需选择消费地点。", "Past entries do not use your current location. Choose a place if needed.", "Rekod lama tidak menggunakan lokasi semasa. Pilih tempat jika perlu.")
                     return
                 }
+                // Once the sheet has risen, so the two don't compete for the same moment.
+                do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+                guard !startedLocation else { return }
                 startedLocation = true
                 if place == nil { placeLocator.start(automatic: true) }
             }

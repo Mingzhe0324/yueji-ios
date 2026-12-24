@@ -328,16 +328,20 @@ final class ExpensePlaceLocator: NSObject, ObservableObject, @preconcurrency CLL
     @Published var result: ExpensePlace?
     @Published var busy = false
     @Published var message: String?
-    private let manager = CLLocationManager()
-    private let geocoder = CLGeocoder()
+    // Made when a place is first asked for, so a form opens without waiting for the location service.
+    private var service: CLLocationManager?
+    private var geocoder: CLGeocoder?
+    private var manager: CLLocationManager {
+        if let service { return service }
+        let made = CLLocationManager()
+        service = made
+        made.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
+        made.delegate = self
+        return made
+    }
     private var timeout: Task<Void, Never>?
     private var requestID = UUID()
     private var automaticRequest = false
-    override init() {
-        super.init()
-        manager.delegate = self
-        manager.desiredAccuracy = kCLLocationAccuracyNearestTenMeters
-    }
     static func recentPlace() -> ExpensePlace? {
         // Background automations never prompt, wait for GPS, or reuse an old fix.
         let manager = CLLocationManager()
@@ -379,7 +383,7 @@ final class ExpensePlaceLocator: NSObject, ObservableObject, @preconcurrency CLL
     }
     func cancel() {
         requestID = UUID(); timeout?.cancel(); timeout = nil
-        manager.stopUpdatingLocation(); geocoder.cancelGeocode(); busy = false
+        service?.stopUpdatingLocation(); geocoder?.cancelGeocode(); busy = false
     }
     private func requestIfAllowed() {
         guard busy else { return }
@@ -411,6 +415,8 @@ final class ExpensePlaceLocator: NSObject, ObservableObject, @preconcurrency CLL
               ExpensePlace.usableAutomaticFix(accuracy: location.horizontalAccuracy, capturedAt: location.timestamp, now: Date()) else { return }
         manager.stopUpdatingLocation()
         let token = requestID
+        let geocoder: CLGeocoder = self.geocoder ?? CLGeocoder()
+        self.geocoder = geocoder
         geocoder.reverseGeocodeLocation(location) { [weak self] marks, _ in
             Task { @MainActor in
                 guard let self, self.busy, self.requestID == token else { return }
