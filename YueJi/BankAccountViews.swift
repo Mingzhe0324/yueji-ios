@@ -516,7 +516,7 @@ private struct BalanceCorrectionView: View {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save(target) } label: { EditorSaveLabel(saving: saving) }.disabled(saving || target == nil || target == balance)
+                    Button { save(target) } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving || target == nil || target == balance)
                 }
             }
             .interactiveDismissDisabled(saving)
@@ -918,7 +918,7 @@ struct BankTransferForm: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: saving) }
+                    Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice != nil && noticeIsIncoming == nil))
                 }
             }
@@ -1344,7 +1344,7 @@ struct BankAccountEditor: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: saving) }
+                    Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amount.isEmpty)
                 }
             }.disabled(saving).interactiveDismissDisabled(saving)

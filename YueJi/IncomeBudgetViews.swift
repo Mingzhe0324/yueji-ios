@@ -249,7 +249,7 @@ struct IncomeAllocationSheet: View {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(working)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: working) }
+                    Button { save() } label: { EditorSaveLabel(saving: working) }.yuejiPrimaryButton()
                         .disabled(!canSave || working).accessibilityIdentifier("income.allocation.save")
                 }
             }
@@ -526,7 +526,7 @@ struct IncomeEditor: View {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button { save() } label: { EditorSaveLabel(saving: saving) }
+                    Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(saving || amount.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("income.save")
                 }

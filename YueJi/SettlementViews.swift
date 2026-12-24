@@ -295,6 +295,19 @@ struct ManualReceiptEntryView: View {
     @State private var initialized = false
     /// The amount a chosen friend owes, while nobody has changed it.
     @State private var filledAmount = ""
+    @State private var incomeKind: IncomeKind = .salary
+    @State private var error: String?
+    /// Income and a living allowance have nothing left to ask after this page, so they are saved from here. The rest
+    /// goes on to the page that links the money to what it was for.
+    private var savesHere: Bool { entryType == "income" || entryType == "allowance" }
+    private var workKey: String { "manual-receipt-" + draftID }
+    private var senderPrompt: String {
+        switch entryType {
+        case "income": return tr("雇主、客户或说明", "Employer, client or description", "Majikan, pelanggan atau penerangan")
+        case "allowance": return tr("谁给的？例如妈妈", "Who gave it? e.g. Mum", "Siapa yang memberi? cth. Ibu")
+        default: return tr("转账人", "Sender", "Pengirim")
+        }
+    }
     /// Friends who owe something, for money that may be a repayment.
     private var payers: [FriendFaces.Face] {
         guard entryType == "repayment" || entryType == "receipt" else { return [] }
@@ -303,9 +316,36 @@ struct ManualReceiptEntryView: View {
     /// What Next still waits for, said under the form instead of leaving a grey button to guess at.
     private var missing: String? {
         if (try? toCents(amount)) == nil { return tr("先填金额。", "Enter the amount first.", "Isi amaun dahulu.") }
-        if sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return tr("还差是谁转来的。", "Now say who sent it.", "Sekarang nyatakan pengirimnya.") }
+        if sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return tr("还差这笔钱是谁给的。", "Now say who it came from.", "Sekarang nyatakan daripada siapa.") }
         if accountID == nil { return tr("还差钱进了哪个账户。", "Now choose the account it went into.", "Sekarang pilih akaun yang menerimanya.") }
         return nil
+    }
+    private var hint: String {
+        if let missing { return missing }
+        if savesHere { return tr("都填好了，点 ✓ 保存。", "All set. Tap ✓ to save.", "Semua siap. Ketik ✓ untuk simpan.") }
+        return tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan.")
+    }
+    private func fill(from entry: IncomeEntry) {
+        sender = entry.source
+        incomeKind = entry.kind
+        if accountID == nil, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { accountID = last }
+    }
+    /// Records the money and what it was in one write. Money that looks recorded already goes to the page that shows both.
+    private func saveIncome() {
+        guard missing == nil, let accountID else { return }
+        let id: String = draftID, sender: String = sender, amount: String = amount, date: Date = date
+        let kind: IncomeKind = entryType == "allowance" ? .allowance : incomeKind
+        let percent: Int? = IncomeBudgetSettings.autoPercent
+        model.perform(key: workKey, action: { (ledger: inout Ledger) throws -> (doubtful: Bool, outcome: IncomeBudgetOutcome?) in
+            let noticeID: String = try ledger.addManualReceipt(id: id, sender: sender, cents: toCents(amount), date: date, accountID: accountID)
+            if ledger.tngNotices.contains(where: { $0.id == noticeID && $0.possibleDuplicate }) { return (true, nil) }
+            try ledger.resolveTNGIncoming(id: noticeID, purpose: "income", date: date, incomeKind: kind)
+            return (false, try ledger.settleNewIncome(source: IncomeSourceKey.notice(noticeID), autoPercent: percent))
+        }, completion: { result in
+            if result.doubtful { savedID = id; return }
+            if let outcome = result.outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved() }
+            dismiss()
+        }, failure: { error = $0.localizedDescription })
     }
     private func choose(_ face: FriendFaces.Face) {
         sender = face.name
@@ -325,31 +365,36 @@ struct ManualReceiptEntryView: View {
                 ManualEntryTypeSection(selection: $entryType) {
                     EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad)
-                            .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                            .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("receipt.amount")
                     }
                 }
+                if entryType == "income" { Section { IncomeKindGrid(selection: $incomeKind).padding(.vertical, 4) } }
                 Section {
                     let faces: [FriendFaces.Face] = payers
                     if !faces.isEmpty {
                         FriendFaces(title: tr("谁付给你？", "Who paid you?", "Siapa yang membayar anda?"), faces: faces, chosen: friendKey(sender)) { choose($0) }
                     }
-                    TextField(tr("转账人", "Sender", "Pengirim"), text: $sender)
+                    TextField(senderPrompt, text: $sender).accessibilityIdentifier("receipt.sender")
+                    if entryType == "income", sender.isEmpty {
+                        let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
+                        if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
+                    }
                     BankAccountPicker(selection: $accountID, side: .into)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
-                    Text(missing ?? tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan."))
+                    Text(hint)
                 }
-                Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) {
+                if !savesHere { Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) {
                     guard let accountID else { return }
                     let draftID = draftID, sender = sender, amount = amount, date = date
-                    model.perform(key: "manual-receipt-" + draftID, action: { ledger in
+                    model.perform(key: workKey, action: { ledger in
                         try ledger.addManualReceipt(id: draftID, sender: sender, cents: toCents(amount), date: date, accountID: accountID)
                     }, completion: { savedID = $0 })
                 }.buttonStyle(LedgerPrimaryActionStyle())
-                    .disabled(missing != nil || model.isWorking("manual-receipt-" + draftID))
+                    .disabled(missing != nil || model.isWorking(workKey))
                     .accessibilityIdentifier("receipt.next")
                     .pageRow(top: 3, bottom: 3)
-                }
+                } }
             }.yuejiListSurface().underInlineTitle().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     guard !initialized else { return }
@@ -358,7 +403,17 @@ struct ManualReceiptEntryView: View {
                     // With one account there is nothing to choose.
                     if model.ledger.bankAccounts.count == 1 { accountID = model.ledger.bankAccounts.first?.id }
                 }
-                .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
+                .toolbar {
+                    ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
+                    if savesHere {
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button { saveIncome() } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
+                                .yuejiPrimaryButton().disabled(missing != nil || model.isWorking(workKey))
+                                .accessibilityIdentifier("receipt.save")
+                        }
+                    }
+                }
+                .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
     }
 }
@@ -417,7 +472,8 @@ struct LendingEntryView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(tr("保存", "Save", "Simpan"), systemImage: "checkmark") { save() }
+                    Button { save() } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
+                        .yuejiPrimaryButton()
                         .disabled(borrower.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? toCents(amount)) == nil || (notice?.possibleDuplicate == true && !distinct) || model.isWorking(workKey))
                 }
             }
