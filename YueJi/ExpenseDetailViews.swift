@@ -23,6 +23,68 @@ struct ExpenseDescriptionDetails: View {
     }
 }
 
+/// The forms that open from a payment that is already recorded.
+enum EntryForm: Identifiable {
+    case edit(Expense), split(Expense)
+    /// Holds the copy to fill in, made once when it is asked for.
+    case again(Expense)
+    var id: String {
+        switch self {
+        case .edit(let entry): return "edit-" + entry.id
+        case .split(let entry): return "split-" + entry.id
+        case .again(let copy): return "again-" + copy.id
+        }
+    }
+    @MainActor @ViewBuilder var editor: some View {
+        switch self {
+        case .edit(let entry): ExpenseEditor(original: entry)
+        case .split(let entry): ExpenseEditor(original: entry, startWithSplit: true)
+        case .again(let copy): ExpenseEditor(original: nil, initialDraft: copy)
+        }
+    }
+}
+
+extension Expense {
+    /// Whether it can be shared out after the fact: I paid it, nothing came back yet, and no item says whose it is.
+    var canStartSplit: Bool {
+        guard paidByFriend == nil, !isLoan, refunded == 0, cents > 0 else { return false }
+        return !(items ?? []).contains { $0.ownership != nil }
+    }
+}
+
+/// The pages a payment's round buttons open.
+private enum PaymentPage: String, Identifiable, Hashable {
+    case refunds, claim
+    var id: String { rawValue }
+}
+
+/// What one does with a payment later, one tap each, like the round buttons of a friend's page.
+private struct PaymentActions: View {
+    let entry: Expense
+    let settled: Bool
+    let split: () -> Void
+    let open: (PaymentPage) -> Void
+    let again: () -> Void
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        QuickActionBar {
+            if entry.canStartSplit && !settled {
+                QuickActionButton(title: tr("分账", "Split", "Bahagi"), symbol: "person.2", tint: IslandPalette.sky,
+                                  identifier: "transaction.split", action: split)
+            }
+            if !entry.isLoan {
+                QuickActionButton(title: tr("退款", "Refund", "Pulangan"), symbol: "arrow.uturn.backward", tint: IslandPalette.mint,
+                                  identifier: "transaction.refund") { open(.refunds) }
+                QuickActionButton(title: tr("报销", "Claim back", "Tuntut"), symbol: "doc.text", tint: IslandPalette.pumpkin,
+                                  identifier: "transaction.claim") { open(.claim) }
+            }
+            QuickActionButton(title: tr("再记一笔", "Repeat", "Ulang"), symbol: "plus.square.on.square", tint: IslandPalette.lavender,
+                              identifier: "transaction.duplicate", action: again)
+        }
+    }
+}
+
 struct ExpenseDetailView: View {
     @Environment(\.locale) private var uiLocale
     let id: String
@@ -37,7 +99,9 @@ struct ExpenseDetailView: View {
     @State private var returnedAfterDeletion = false
     @State private var deleting: Expense?
     @State private var compactTitle = false
-    @State private var copiedDraft: Expense?
+    /// Splitting or repeating the payment.
+    @State private var form: EntryForm?
+    @State private var page: PaymentPage?
     @State private var mapDestination: ExpensePlaceDestination?
     /// A possible subscription being confirmed for Recurring.
     @State private var addingSubscription: SubscriptionCandidate?
@@ -61,6 +125,15 @@ struct ExpenseDetailView: View {
                     let entry = detail.entry
                     Section {
                         ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
+                        PaymentActions(entry: entry, settled: detail.settlements.contains(where: { $0.active }), split: {
+                            guard !editorPresented else { return }
+                            form = .split(entry)
+                        }, open: { page = $0 }, again: {
+                            guard !editorPresented else { return }
+                            form = .again(entry.duplicateDraft())
+                        })
+                        .disabled(liveDetail == nil || model.deletionInFlight)
+                        .pageRow(top: 0, bottom: 10)
                     }
                     // Where a payment's notification about a subscription leads: the schedule it
                     // renewed, or the possible subscription it may be part of.
@@ -135,7 +208,8 @@ struct ExpenseDetailView: View {
                         if entry.refunded > 0 {
                             LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(entry.refunded))
                         }
-                        NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: id) }
+                        // Only once there is something to look up; the button above records the first one.
+                        if entry.refunded > 0 { NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: id) } }
                         DisclosureGroup(tr("更多付款信息", "More payment information", "Maklumat bayaran lanjut")) {
                         LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(entry.source))
                         LabeledContent(tr("付款人", "Paid by", "Dibayar oleh"), value: entry.payerLabel)
@@ -157,11 +231,11 @@ struct ExpenseDetailView: View {
                         }
                         }
                     }
-                    Section(tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
-                        NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
-                            Label(entry.reimbursement?.status ?? tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
-                        }.accessibilityIdentifier("transaction.reimbursement.open")
-                        if let claim = entry.reimbursement {
+                    if let claim = entry.reimbursement {
+                        Section(tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
+                            NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
+                                Label(claim.status, systemImage: "doc.text")
+                            }.accessibilityIdentifier("transaction.reimbursement.open")
                             LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
                             LabeledContent(tr("待到账", "Outstanding", "Belum diterima"), value: money(claim.outstanding))
                         }
@@ -203,14 +277,6 @@ struct ExpenseDetailView: View {
             .toolbar {
                 ToolbarItem(placement: .principal) {
                     ExpenseDetailTitle(entry: detail?.entry, compact: compactTitle)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    if let entry = liveDetail?.entry {
-                        Button { copiedDraft = entry.duplicateDraft() } label: {
-                            Label(tr("复制账目", "Duplicate entry", "Salin rekod"), systemImage: "doc.on.doc")
-                        }.disabled(editorPresented || model.deletionInFlight)
-                            .accessibilityIdentifier("transaction.duplicate")
-                    }
                 }
                 if !embeddedInNavigation {
                 ToolbarItem(placement: .cancellationAction) {
@@ -263,7 +329,13 @@ struct ExpenseDetailView: View {
                 }
             }
             .onChange(of: editing?.id) { _, value in if value != nil { editorPresented = true } }
-            .sheet(item: $copiedDraft) { entry in ExpenseEditor(original: nil, initialDraft: entry) }
+            .sheet(item: $form, onDismiss: { dismissDeletedDetailIfReady() }) { form in form.editor }
+            .navigationDestination(item: $page) { page in
+                switch page {
+                case .refunds: RefundsView(expenseID: id)
+                case .claim: ReimbursementDetailView(expenseID: id)
+                }
+            }
             .sheet(item: $addingSubscription) { candidate in RecurringEditor(original: nil, candidate: candidate).ledgerFeedback(modal: true) }
             .task(id: hiddenSuggestion?.id) {
                 guard hiddenSuggestion != nil else { return }
@@ -285,7 +357,7 @@ struct ExpenseDetailView: View {
             }
     }
     private func dismissDeletedDetailIfReady() {
-        guard !returnedAfterDeletion, !editorPresented, editing == nil, model.expense(id: id) == nil else { return }
+        guard !returnedAfterDeletion, !editorPresented, editing == nil, form == nil, model.expense(id: id) == nil else { return }
         returnedAfterDeletion = true
         dismiss()
     }

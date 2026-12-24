@@ -191,14 +191,20 @@ struct ExpenseContextActions: ViewModifier {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
-    let edit: () -> Void
+    let open: (EntryForm) -> Void
     let delete: () -> Void
+    private var settled: Bool { model.readIndex.detail(id: entry.id)?.settlements.contains { $0.active } ?? false }
     func body(content: Content) -> some View {
         let _ = uiLocale.identifier
         content
             .contentShape(.contextMenuPreview, RoundedRectangle(cornerRadius: 20, style: .continuous))
             .contextMenu {
-                Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil", action: edit)
+                Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil") { open(.edit(entry)) }
+                if entry.canStartSplit && !settled {
+                    Button(tr("和朋友分账", "Split with friends", "Bahagi dengan rakan"), systemImage: "person.2") { open(.split(entry)) }
+                }
+                Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
+                Divider()
                 Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
             } preview: {
                 ExpenseRow(entry: entry)
@@ -265,12 +271,12 @@ private struct LedgerActiveFilters: View {
 }
 
 private enum LedgerSheetRoute: Identifiable {
-    case new(Date), filter, edit(Expense), income, transfer, categories([Expense])
+    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense])
     var id: String {
         switch self {
         case .new: return "manual-entry"
         case .filter: return "filters"
-        case .edit(let entry): return "edit-" + entry.id
+        case .entry(let form): return form.id
         case .income: return "manual-income"
         case .transfer: return "manual-transfer"
         case .categories: return "quick-categories"
@@ -711,18 +717,23 @@ struct ExpensesView: View {
                                     Button { sheet = .categories([entry]) } label: {
                                         Label(tr("改分类", "Category", "Kategori"), systemImage: "tag")
                                     }.tint(.teal).disabled(!model.ledger.canQuickCategorise(entry))
+                                    if entry.canStartSplit && entry.shares.isEmpty {
+                                        Button { if sheet == nil { sheet = .entry(.split(entry)) } } label: {
+                                            Label(tr("分账", "Split", "Bahagi"), systemImage: "person.2")
+                                        }.tint(.blue)
+                                    }
                                 }
                                 // Two round actions, as in the kit's Messages swipe actions.
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button { deleting = entry } label: {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(.red)
-                                    Button { if sheet == nil { sheet = .edit(entry) } } label: {
+                                    Button { if sheet == nil { sheet = .entry(.edit(entry)) } } label: {
                                         Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
                                     }.tint(.indigo)
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
-                                    edit: { if sheet == nil { sheet = .edit(entry) } },
+                                    open: { form in if sheet == nil { sheet = .entry(form) } },
                                     delete: { deleting = entry }))
                             }
                             }
@@ -750,7 +761,7 @@ struct ExpensesView: View {
                                     .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
                             }
                             .modifier(ExpenseContextActions(entry: entry,
-                                edit: { if sheet == nil { sheet = .edit(entry) } },
+                                open: { form in if sheet == nil { sheet = .entry(form) } },
                                 delete: { deleting = entry }))
                         }
                         .listRowBackground(Color.clear)
@@ -836,7 +847,7 @@ struct ExpensesView: View {
                             .presentationDetents([.medium, .large])
                             .ledgerFeedback(modal: true)
                     case .new(let date): ExpenseEditor(original: nil, initialDate: date)
-                    case .edit(let expense): ExpenseEditor(original: expense)
+                    case .entry(let form): form.editor
                     case .income: IncomeEditor()
                     case .transfer: BankTransferEditor()
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)

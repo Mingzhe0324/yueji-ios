@@ -35,7 +35,8 @@ struct DashboardView: View {
     /// Every page the Overview opens by route, Insights & plans included, so Back always returns one step.
     @State private var path = NavigationPath()
     @State private var adding = false
-    @State private var editingExpense: Expense?
+    /// A recent payment being edited, split or repeated.
+    @State private var entryForm: EntryForm?
     @State private var deletingExpense: Expense?
     @State private var budgetText = ""
     @State private var budgeting = false
@@ -43,7 +44,7 @@ struct DashboardView: View {
     @State private var quickForm: QuickForm?
     @State private var focusedSave: UUID?
     private var savedFocusTarget: String? {
-        guard isActive, !adding, editingExpense == nil, path.isEmpty,
+        guard isActive, !adding, entryForm == nil, path.isEmpty,
               loadedSummary == model.overviewQuery(month: month),
               let feedback = model.restoredFeedback, feedback.id != focusedSave,
               feedback.date.timeIntervalSinceNow > -15, let id = feedback.savedExpenseID,
@@ -232,7 +233,7 @@ struct DashboardView: View {
                 ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
             }
             .sheet(isPresented: $showingSettings) { settingsSheet }
-            .sheet(item: $editingExpense) { ExpenseEditor(original: $0) }
+            .sheet(item: $entryForm) { form in form.editor }
             .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
                 TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
@@ -367,7 +368,7 @@ struct DashboardView: View {
                 }
                 .id("expense:" + entry.id)
                 .modifier(ExpenseContextActions(entry: entry,
-                    edit: { guard !adding, editingExpense == nil else { return }; editingExpense = entry },
+                    open: { form in guard !adding, entryForm == nil else { return }; entryForm = form },
                     delete: { deletingExpense = entry }))
             }
         } header: {
