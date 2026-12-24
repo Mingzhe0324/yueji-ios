@@ -26,6 +26,22 @@ private func ringgit(_ cents: Int) -> String {
     return "\(sign)RM \(value)"
 }
 
+/// What the medium widget's tiles open: the same four things as a long press on the app's icon (`IconShortcut`).
+private struct QuickLink: Identifiable {
+    /// The link's host: yueji://add
+    let id: String
+    let symbol: String
+    let tint: Color
+    let title: String
+    var url: URL { URL(string: "yueji://" + id) ?? quickAddURL }
+    static func all(_ language: String) -> [QuickLink] {
+        [QuickLink(id: "add", symbol: "plus", tint: budgetBlue, title: label("记一笔", "Add", "Tambah", language)),
+         QuickLink(id: "scan", symbol: "doc.viewfinder", tint: .teal, title: label("扫收据", "Scan", "Imbas", language)),
+         QuickLink(id: "income", symbol: "arrow.down.left", tint: .green, title: label("记收入", "Income", "Pendapatan", language)),
+         QuickLink(id: "transfer", symbol: "arrow.left.arrow.right", tint: .indigo, title: label("转账", "Transfer", "Pindah", language))]
+    }
+}
+
 extension BudgetSnapshot {
     static var sample: BudgetSnapshot {
         BudgetSnapshot(month: monthKey(Date()), day: Calendar.app.startOfDay(for: Date()), budget: 150_000, spent: 62_000,
@@ -65,8 +81,12 @@ struct BudgetProvider: TimelineProvider {
 }
 
 struct BudgetWidgetView: View {
-    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetFamily) private var placed
     let entry: BudgetEntry
+    /// Set only to look at a size outside the Home Screen.
+    var size: WidgetFamily?
+    init(entry: BudgetEntry, size: WidgetFamily? = nil) { self.entry = entry; self.size = size }
+    private var family: WidgetFamily { size ?? placed }
     private var snapshot: BudgetSnapshot? { entry.snapshot }
     private var language: String { snapshot?.language ?? deviceLanguage }
     private var current: Bool { snapshot?.isCurrent(at: entry.date) ?? false }
@@ -103,20 +123,48 @@ struct BudgetWidgetView: View {
         return "\(prefix)\(amount(month)) · \(remaining)"
     }
 
+    /// The amount as the app writes it: a small RM, large ringgit, small sen.
+    private func figure(_ cents: Int, size: CGFloat) -> Text {
+        let below: Bool = cents < 0 && today != nil
+        guard snapshot?.hidden != true, let unitEnd = ringgit(cents).range(of: "RM ")?.upperBound else {
+            return Text(amount(cents)).font(.system(size: size * 0.8, weight: .bold))
+        }
+        let words: String = ringgit(cents)
+        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? .red : .secondary)
+        let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .bold))
+        let sen: Text = Text(String(words.suffix(3))).font(.system(size: size * 0.56, weight: .semibold))
+        return unit + whole + sen
+    }
+    private func headlineFigure(size: CGFloat) -> some View {
+        figure(headlineAmount, size: size).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
+            .foregroundStyle(headlineAmount < 0 && today != nil ? Color.red : Color.primary)
+            .accessibilityLabel(amount(headlineAmount)).privacySensitive()
+    }
+    /// How much of the month's budget is used.
+    @ViewBuilder private var meter: some View {
+        if let snapshot, snapshot.budget > 0 {
+            let tint: Color = snapshot.used > 1 ? .red : budgetBlue
+            GeometryReader { space in
+                Capsule().fill(tint).frame(width: max(6, space.size.width * min(snapshot.used, 1))).widgetAccentable()
+            }
+            .frame(height: 6).background(tint.opacity(0.18), in: Capsule())
+            .accessibilityHidden(true)
+        }
+    }
+
     private var small: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(budgetBlue)
+                Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(budgetBlue)
+                    .frame(width: 28, height: 28).background(budgetBlue.opacity(0.14), in: Circle())
+                    .widgetAccentable().accessibilityLabel(label("记一笔", "Add expense", "Tambah belanja", language))
             }
             if current {
-                Text(amount(headlineAmount)).font(.title2.bold()).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                    .foregroundStyle(headlineAmount < 0 && today != nil ? Color.red : Color.primary).privacySensitive()
+                headlineFigure(size: 28)
                 Spacer(minLength: 0)
-                if let snapshot, snapshot.budget > 0 {
-                    ProgressView(value: min(snapshot.used, 1)).tint(snapshot.used > 1 ? .red : budgetBlue)
-                }
+                meter
                 if let monthLine { Text(monthLine).font(.caption2).foregroundStyle(.secondary).lineLimit(2).privacySensitive() }
             } else {
                 Spacer(minLength: 0)
@@ -128,39 +176,49 @@ struct BudgetWidgetView: View {
         .containerBackground(.background, for: .widget)
     }
 
+    /// What is left on one side, the four things the app is opened for most on the other.
     private var medium: some View {
-        HStack(alignment: .top, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+        HStack(spacing: 14) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 if current {
-                    Text(amount(headlineAmount)).font(.title.bold()).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-                        .foregroundStyle(headlineAmount < 0 && today != nil ? Color.red : Color.primary).privacySensitive()
+                    headlineFigure(size: 30)
                     if today != nil {
                         Text(label("今天已花 ", "Spent today ", "Belanja hari ini ", language) + amount(spentToday))
-                            .font(.caption).foregroundStyle(.secondary).privacySensitive()
+                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
                     }
                     Spacer(minLength: 0)
-                    if let snapshot, snapshot.budget > 0 {
-                        ProgressView(value: min(snapshot.used, 1)).tint(snapshot.used > 1 ? .red : budgetBlue)
-                    }
-                    if let monthLine { Text(monthLine).font(.caption2).foregroundStyle(.secondary).lineLimit(1).privacySensitive() }
+                    meter
+                    if let monthLine { Text(monthLine).font(.caption2).foregroundStyle(.secondary).lineLimit(2).privacySensitive().padding(.top, 2) }
                 } else {
                     Spacer(minLength: 0)
                     Text(stale).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Link(destination: quickAddURL) {
-                VStack(spacing: 6) {
-                    Image(systemName: "plus").font(.title2.weight(.semibold))
-                    Text(label("记一笔", "Add", "Tambah", language)).font(.caption.weight(.semibold))
-                }
-                .foregroundStyle(.white)
-                .frame(width: 76)
-                .frame(maxHeight: .infinity)
-                .background(budgetBlue, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            quickLinks
         }
         .containerBackground(.background, for: .widget)
+    }
+    private var quickLinks: some View {
+        let links: [QuickLink] = QuickLink.all(language)
+        return VStack(spacing: 8) {
+            HStack(spacing: 8) { ForEach(links.prefix(2)) { tile($0) } }
+            HStack(spacing: 8) { ForEach(links.suffix(2)) { tile($0) } }
+        }
+        .frame(width: 144)
+    }
+    private func tile(_ link: QuickLink) -> some View {
+        Link(destination: link.url) {
+            VStack(spacing: 4) {
+                Image(systemName: link.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(link.tint)
+                    .frame(height: 20).widgetAccentable()
+                Text(link.title).font(.caption2.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+            }
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(link.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        }
     }
 
     private var circular: some View {
@@ -216,8 +274,8 @@ struct BudgetWidget: Widget {
             BudgetWidgetView(entry: entry)
         }
         .configurationDisplayName(label("今日预算", "Today's budget", "Bajet hari ini", SharedStore.read()?.language ?? deviceLanguage))
-        .description(label("今天还可花多少、本月预算剩多少，并可一键记账。", "What's left to spend today and this month, with one tap to add an expense.",
-                           "Baki untuk dibelanjakan hari ini dan bulan ini, dengan satu ketikan untuk menambah belanja.", SharedStore.read()?.language ?? deviceLanguage))
+        .description(label("今天还可花多少、本月预算剩多少。中号可一键记账、扫收据、记收入和转账。", "What's left to spend today and this month. The medium size adds, scans, records income and transfers in one tap.",
+                           "Baki untuk dibelanjakan hari ini dan bulan ini. Saiz sederhana menambah, mengimbas, merekod pendapatan dan pindahan dengan satu ketikan.", SharedStore.read()?.language ?? deviceLanguage))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
     }
 }

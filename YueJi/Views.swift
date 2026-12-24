@@ -608,9 +608,10 @@ struct MainView: View {
                 Task { await model.refresh(postRecurring: false); openPendingNotification() }
             }
             .onOpenURL { url in
-                // yueji://add from the budget widget or the Control Center button; it waits for launch like a notification.
-                guard url.scheme == "yueji", url.host == "add" else { return }
-                UserDefaults.standard.set(["recordID": "new", "kind": "add", "action": "view"], forKey: "pendingNotificationDestination")
+                // yueji://add from the budget widget or the Control Center button, and the widget's other tiles
+                // (yueji://scan, income, transfer). It waits for launch like a notification.
+                guard url.scheme == "yueji", let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
+                UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
                 openPendingNotification()
             }
             .sheet(item: $notificationDestination, onDismiss: { openPendingNotification(); openPendingInbox() }) { target in
