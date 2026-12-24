@@ -1043,6 +1043,13 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:SettlePill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:SettleButton",
       "android": [],
       "behavior": "unreviewed",
