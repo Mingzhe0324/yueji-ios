@@ -246,3 +246,10 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 14:39 The 24 hours are over. The cloud design task and the laptop's hourly job are switched off; the three-hourly build check stays.
 - 14:58 **1.96.0 (141) shipped** (9e30992): the Home Screen widgets lie on the app's sky with its colours (`WidgetSky`, `WidgetLook` in `WidgetSnapshot.swift`, shared by app, extension and the guide's picture), small words at 4.5:1 or
   better on it, tiles on a white veil; after a save on another tab the Overview keeps its place with the total in view. Lanes: 188fa99 (recording: total in view, third star flies), 7456a2e (pictures light, dark, zh, ms, guide; 719 unit tests, 0 failures).
+- 15:49 The owner: "I prefer the previous app colour and its font", Wise's card "isnt the same as the other bank simultaneously pop up", "focus on haptics and sound to enhance user experience", "I want that design elegant
+  and beautiful interesting". **Colours and font are 1.94.0's and stay so.** Elegance and interest come through the moon, light, motion, sound and touch.
+- 15:49 **1.97.0 (142) shipped** (7548d52, run 51618374330): 1.94.0's colours and font; one clock for everything that comes in together (`Entrance`); light on the cards with its own clock (`PassingLight`); official marks for Wise,
+  GrabPay, ShopeePay and Bank Rakyat. Lanes: 718 unit tests, 0 failures (d791edb); film of the cards (0f1cb1e): 45, 85, 125, 165, 205, 246, 290 ms, light over all of them after they stand. It cancelled 1.96.0's build.
+- 16:45 **1.98.0 (143) shipped** (09ae9c0): `Feedback.swift`, one voice for ear and hand; 23 sounds and 3 notices of one family (`scripts/generate_sounds.py`); Settings › Appearance & language › Sound & touch with four samples.
+  The bank cards now stand up inside their rows (before, each rose with its lower edge cut straight). The owner said "nope" to a melody of the month: not in the app.
+  A private page to listen to them (today's beside the new ones) is with the owner.
