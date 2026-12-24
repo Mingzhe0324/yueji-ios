@@ -507,6 +507,11 @@ extension Ledger {
 struct TNGReviewTracker {
     var observed: Set<String>?
     var pending: Set<String> = []
+    /// What counts as news: records that arrived by themselves. A settlement, or money entered by hand, is kept as a
+    /// notice too, but its own message already says what happened.
+    static func arrivals(_ notices: [TNGNotice]) -> Set<String> {
+        Set(notices.filter { $0.provider != "手动" }.map(\.id))
+    }
     mutating func observe(_ current: Set<String>) {
         pending.formIntersection(current)
         if let observed { pending.formUnion(current.subtracting(observed)) }

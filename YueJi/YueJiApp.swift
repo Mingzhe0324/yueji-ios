@@ -310,7 +310,7 @@ struct RestoredLedgerFeedback {
     private func publish(_ snapshot: (ledger: Ledger, signature: Data), index: LedgerNavigationIndex? = nil) {
         guard !loaded || refreshSignature != snapshot.signature else { return }
         let fresh = snapshot.ledger
-        let ids = Set(fresh.tngNotices.map(\.id))
+        let ids = TNGReviewTracker.arrivals(fresh.tngNotices)
         let observed = UserDefaults.standard.stringArray(forKey: "viewedTNGNoticeIDs").map { Set($0) }
         let pending = Set(UserDefaults.standard.stringArray(forKey: "pendingTNGNoticeIDs") ?? [])
         var tracker = TNGReviewTracker(observed: observed, pending: pending)
