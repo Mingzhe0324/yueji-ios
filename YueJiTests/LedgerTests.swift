@@ -5224,9 +5224,9 @@ final class ConvenienceFeatureTests: XCTestCase {
         let date = Date(timeIntervalSince1970: 1_800_000_000)
         try store.change { $0.expenses.append(Expense(merchant: "Lunch", cents: 1_250, date: date, category: "餐饮")) }
         try store.change { $0.expenses[0].cents = 9_900; $0.expenses.append(Expense(merchant: "Dinner", cents: 3_000, date: date)) }
-        let kept = try LocalStore.decode(Data(contentsOf: XCTUnwrap(try store.backups().first)))
-        XCTAssertEqual(kept.expenses.map(\.merchant), ["Lunch"])
-        XCTAssertEqual(kept.expenses.map(\.cents), [1_250])
+        let kept = try store.backups().map { try LocalStore.decode(Data(contentsOf: $0)).expenses }
+        XCTAssertTrue(kept.contains { $0.map(\.merchant) == ["Lunch"] && $0.map(\.cents) == [1_250] })
+        XCTAssertTrue(kept.contains { $0.isEmpty }, "The empty ledger before the first entry")
         XCTAssertEqual(try store.read().expenses.map(\.cents), [9_900, 3_000])
         let copies = try store.backups().count
         try store.change { _ in }
