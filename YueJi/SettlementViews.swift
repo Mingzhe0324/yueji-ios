@@ -1070,7 +1070,10 @@ struct RefundFriendPaymentView: View {
 
     private func refundRow(_ item: FriendDebtItem) -> some View {
         Toggle(isOn: selectionBinding(for: item.id)) {
-            LabeledContent(item.expense.displayName, value: money(-item.balance))
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.expense.displayName).fontWeight(.semibold)
+                Text(money(-item.balance) + " · " + recordDay(item.expense.date)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            }
         }
     }
 
@@ -1109,8 +1112,13 @@ struct RefundFriendPaymentView: View {
             LabeledContent(payment.provider, value: money(payment.cents ?? 0))
             Text(dateLabel(payment.date)).foregroundStyle(.secondary)
         } else if paymentID == nil {
-            TextField(tr("已退金额 · MYR", "Amount returned · MYR", "Amaun dipulangkan · MYR"), text: $amount)
-                .keyboardType(.decimalPad)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tr("已退金额", "Amount returned", "Amaun dipulangkan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                EntryAmountRow(amount: amount, currency: "MYR") {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                }
+            }
             DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, in: ...Date(), displayedComponents: .date)
         }
     }
@@ -1365,7 +1373,7 @@ struct SettlementDetailView: View {
                         if let noticeID = record.paymentNoticeID, let notice = model.ledger.tngNotices.first(where: { $0.id == noticeID }) {
                             LabeledContent {
                                 TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-                            } label: { Text(tr("已关联：", "Linked: ", "Dipautkan: ") + notice.provider) }
+                            } label: { Text(tr("已关联：", "Linked: ", "Dipautkan: ") + sourceLabel(notice.provider)) }
                             DisclosureGroup(tr("付款原文", "Payment notification", "Notifikasi bayaran")) { Text(notice.body).textSelection(.enabled) }
                         } else if record.transfer != 0 {
                             NavigationLink(tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual")) { SettlementPaymentLinkView(settlementID: id) }

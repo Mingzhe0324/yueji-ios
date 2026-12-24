@@ -688,9 +688,15 @@ private struct YearMonthsChart: View {
         .chartYAxis(hidden ? .hidden : .automatic)
         .chartOverlay { proxy in
             GeometryReader { geometry in
-                // Simultaneous, so a vertical drag that starts on the chart still scrolls the page.
+                // A tap picks a bar; a drag scrubs only once it is under way. One that begins at the first touch would take
+                // the finger from the list, and a page dragged by its chart would not scroll.
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
-                    .simultaneousGesture(DragGesture(minimumDistance: 0)
+                    .onTapGesture { location in
+                        guard let chosen = month(at: location, proxy: proxy, geometry: geometry) else { return }
+                        FeedbackHaptics.selection()
+                        onSelect(chosen)
+                    }
+                    .simultaneousGesture(DragGesture(minimumDistance: 15)
                         .updating($scrubbed) { value, state, _ in
                             state = isChartScrub(value.translation) ? month(at: value.location, proxy: proxy, geometry: geometry) : nil
                         }

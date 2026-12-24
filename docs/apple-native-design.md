@@ -136,6 +136,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   everything open ticked and the amount typed on the page; a smaller amount says what stays
   open. The review suggests the account the last settlement with that friend used
   (`FriendTools.settlementAccount`) and always shows it before anything is confirmed.
+- Charts that can be tapped let the page scroll: a tap picks a bar, a sideways drag scrubs once it is under
+  way (15 pt). A gesture that begins at the first touch holds the list still.
 - Ledger days (`LedgerDayStrip`): the month as thin bars, one a day, today in full colour. A
   tap goes to the nearest day with records.
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
