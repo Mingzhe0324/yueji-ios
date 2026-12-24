@@ -321,24 +321,25 @@ struct ExpenseEditor: View {
         guard chargesEnabled else { return nil }
         return try? ExpenseCharges.draft(currency: currency, subtotal: chargeSubtotal, sst: sstPercent, service: servicePercent, rounding: chargeRounding)
     }
-    private var suggestedTrips: [TravelBook] {
-        let calendar = Calendar.app
-        let day = calendar.startOfDay(for: date)
-        return model.ledger.trips.filter { trip in
-            day >= calendar.startOfDay(for: trip.start) && day <= calendar.startOfDay(for: trip.end)
-        }
+    /// The trips of the entry's day, and the one it is on or was started from, so a switch turned off stays in place.
+    private var tripSwitches: [TravelBook] {
+        let own: [String?] = [tripID, original?.tripID, initialDraft?.tripID]
+        return model.ledger.trips.filter { own.contains($0.id) || TripMath.covers($0, date) }
     }
-    @ViewBuilder private var suggestedTripSection: some View {
-                if original == nil && tripID == nil {
-                    let suggestions = suggestedTrips
-                    if !suggestions.isEmpty {
-                        Section(tr("可能属于这次旅行", "Possible travel book", "Mungkin buku perjalanan ini")) {
-                            ForEach(suggestions) { trip in
-                                Button(trip.name) { tripID = trip.id; moreDetails = true }
-                            }
-                        }
+    /// On, the entry counts towards the trip instead of the month.
+    @ViewBuilder private var tripRows: some View {
+        ForEach(tripSwitches) { trip in
+            Toggle(isOn: Binding(get: { tripID == trip.id }, set: { tripID = $0 ? trip.id : nil })) {
+                HStack(spacing: 12) {
+                    Image(systemName: "suitcase.rolling.fill").foregroundStyle(IslandPalette.sky).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trip.name)
+                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+            }
+            .accessibilityIdentifier("entry.trip")
+        }
     }
     private var itemBase: Int { chargesDraft.flatMap { try? $0.myrSubtotal(foreign: try? foreign()) } ?? ((try? total()) ?? 0) }
     var body: some View {
@@ -378,13 +379,13 @@ struct ExpenseEditor: View {
                 amountSection
                 categorySection
                 merchantSection
-                suggestedTripSection
                 Section {
                     if !friendPays {
                         BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
+                    tripRows
                     if tripID == nil {
                         Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
                             .accessibilityIdentifier("transaction.excludeBudget")
@@ -991,6 +992,7 @@ struct ExpenseEditor: View {
         if original == nil {
             date = initialDate; splitting = startWithSplit
             reimbursementEnabled = startsReimbursement
+            if initialDraft == nil { tripID = TripMath.continuing(model.ledger, on: initialDate) }
         }
         if let e = original ?? initialDraft {
             name = e.merchant; date = e.date; category = e.category; fuel = e.fuel

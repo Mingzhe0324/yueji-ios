@@ -31,8 +31,9 @@ struct ForegroundLedgerNotice: Identifiable, Equatable {
         let saved: String = tr("已保存", "Saved", "Disimpan")
         return hidden ? saved : saved + " · " + money(cents)
     }
-    /// For one of today's payments what is left to spend today, for any other the shop.
+    /// For one of today's payments what is left to spend today, on a trip what its budget has left, for any other the shop.
     static func afterPayment(_ entry: Expense, ledger: Ledger, hidden: Bool, now: Date = Date()) -> String {
+        if !hidden, let trip = ledger.trips.first(where: { $0.id == entry.tripID }) { return TripMath.leftWords(trip, spent: ledger.tripSpending(trip.id)) }
         let counts: Bool = entry.countsTowardDailyBudget && Calendar.app.isDate(entry.date, inSameDayAs: now)
         guard counts, !hidden, let today = TodayBudget(BudgetSnapshot(ledger: ledger, now: now), now: now) else { return entry.displayName }
         return TodaySpendingRow.leftTitle(today) + " " + money(abs(today.left))

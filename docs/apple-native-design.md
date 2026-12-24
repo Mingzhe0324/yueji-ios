@@ -224,7 +224,11 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   (`TripShelf`). A trip's page opens with my spending, which day it is and what the budget leaves for each day (`TripMath`),
   then what to do (add, choose entries, map), the days as bars, where the money went, who still has to settle (one tap to
   the friend) and the entries by day. The form asks for a name first; friends are tapped, not typed. Choosing entries
-  shows the ones made during the trip first, with Select all.
+  shows the ones made during the trip first, with Select all. In an entry's form a trip of that day is a switch beside the
+  date; it is on already when the last payment was put on that trip (`TripMath.continuing`), and after saving the message
+  says what the trip's budget has left.
+- The medium Home Screen widget: what is left on one side, four soft tiles on the other (add, scan, income, transfer),
+  the same four as a long press on the icon. No filled button.
 - Monthly comparison: both months as two bars on one scale, the category that changed most first; a tap opens its payments.
 - Dates under a chart are three (`DayAxisMarks`): four ran into each other in Chinese on a short stretch of days.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.

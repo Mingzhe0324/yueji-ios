@@ -513,6 +513,23 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(debts.map(\.cents), [-9_000, 4_000], "One line a friend, the largest first; nothing for what is settled")
         XCTAssertEqual(debts.last?.count, 2)
     }
+    func testTheNextPaymentStaysOnTheTrip() throws {
+        let calendar = Calendar.app
+        func day(_ number: Int, _ hour: Int = 12) throws -> Date { try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: number, hour: hour))) }
+        let trip = TravelBook(id: "trip", name: "Penang", start: try day(22), end: try day(26), budget: 50_000)
+        var ledger = Ledger(expenses: [Expense(id: "a", merchant: "Tek Sen", cents: 8_000, date: try day(23), category: "餐饮", tripID: "trip")])
+        ledger.trips = [trip]
+        XCTAssertEqual(TripMath.continuing(ledger, on: try day(24)), "trip")
+        XCTAssertNil(TripMath.continuing(ledger, on: try day(28)), "The trip is over")
+        XCTAssertNil(TripMath.continuing(ledger, on: try day(22)), "Nothing recorded yet at that time")
+        // Once a payment was kept out of it, the next one starts outside as well.
+        ledger.expenses.append(Expense(id: "b", merchant: "Shopee", cents: 2_000, date: try day(24, 9), category: "购物"))
+        XCTAssertNil(TripMath.continuing(ledger, on: try day(24)))
+        XCTAssertTrue(SavedWords.afterPayment(ledger.expenses[0], ledger: ledger, hidden: false).hasSuffix(TripMath.leftWords(trip, spent: 8_000)))
+        XCTAssertTrue(TripMath.leftWords(trip, spent: 8_000).contains(money(42_000)))
+        XCTAssertTrue(TripMath.leftWords(trip, spent: 51_000).contains(money(1_000)))
+        XCTAssertFalse(SavedWords.afterPayment(ledger.expenses[0], ledger: ledger, hidden: true).contains("RM"))
+    }
     func testComparisonPutsTheBiggestChangeFirst() {
         let changes: [CategoryChange] = CategoryChange.list(["购物": 42_340, "餐饮": 26_220, "交通": 5_000], ["购物": 9_280, "账单": 40_000, "交通": 5_000, "娱乐": 0])
         XCTAssertEqual(changes.map(\.id), ["账单", "购物", "餐饮", "交通"])

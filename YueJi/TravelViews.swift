@@ -138,6 +138,22 @@ enum TripMath {
         let day: Date = calendar.startOfDay(for: date)
         return calendar.startOfDay(for: trip.start) <= day && day <= calendar.startOfDay(for: trip.end)
     }
+    /// The trip the last payment on its days was put on. The next one most likely belongs there too.
+    static func continuing(_ ledger: Ledger, on date: Date, calendar: Calendar = .app) -> String? {
+        for trip in ledger.trips where covers(trip, date, calendar: calendar) {
+            let last: Expense? = ledger.expenses.filter { $0.date <= date && covers(trip, $0.date, calendar: calendar) }.max { $0.date < $1.date }
+            if last?.tripID == trip.id { return trip.id }
+        }
+        return nil
+    }
+    /// What a trip's budget has left once a payment is saved: "Penang · RM 320.00 left".
+    static func leftWords(_ trip: TravelBook, spent: Int) -> String {
+        guard trip.budget > 0 else { return trip.name }
+        let left: Int = trip.budget - spent
+        let rest: String = left < 0 ? tr("超出 \(money(-left))", LocalizedPhrase("\(money(-left)) over"), "lebih \(money(-left))")
+                                    : tr("还剩 \(money(left))", LocalizedPhrase("\(money(left)) left"), "baki \(money(left))")
+        return trip.name + " · " + rest
+    }
     /// "George Town · Tue, 22 Dec – Sat, 26 Dec"
     static func placeAndDates(_ trip: TravelBook) -> String {
         let days: String = Calendar.app.isDate(trip.start, inSameDayAs: trip.end) ? dateLabel(trip.start) : dateLabel(trip.start) + " – " + dateLabel(trip.end)
