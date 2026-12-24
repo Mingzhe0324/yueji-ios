@@ -87,7 +87,10 @@ struct RestoredLedgerFeedback {
             defer { operationKeys.remove(key); operations.removeValue(forKey: key) }
             do { let result = try await mutate(action, using: worker, postRecurring: postRecurring); completion(result) }
             catch is CancellationError { return }
-            catch { if let failure { failure(error) } else { self.error = error.localizedDescription } }
+            catch {
+                Feedback.play(.refused)
+                if let failure { failure(error) } else { self.error = error.localizedDescription }
+            }
         }
         operations[key] = task
     }

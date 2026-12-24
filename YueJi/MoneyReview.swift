@@ -614,7 +614,7 @@ struct MonthlyReviewView: View {
     private func share(_ review: MonthlyReview) {
         let extras: MonthlyReportExtras = model.ledger.monthlyReportExtras(review.month)
         guard let url = MonthlyReportPDF.make(review: review, extras: extras, ledger: model.ledger, summary: summary, locale: uiLocale) else {
-            FeedbackHaptics.error()
+            Feedback.play(.refused)
             return
         }
         report = MonthlyReportFile(url: url)

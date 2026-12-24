@@ -50,6 +50,12 @@ import CoreMotion
                 withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }
                 try? await Task.sleep(for: .seconds(Self.flight * 0.98))
                 FeedbackSounds.shared.play(.landed); FeedbackHaptics.play(.landed)
+                if Festival.now != nil {
+                    Task { @MainActor in
+                        try? await Task.sleep(for: .milliseconds(180))
+                        FeedbackSounds.shared.play(.festive)
+                    }
+                }
             }
             moonFlying = false
             moonLandings += 1

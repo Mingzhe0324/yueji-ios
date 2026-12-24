@@ -1204,6 +1204,11 @@ enum Festival: String, CaseIterable, Identifiable {
         if let chosen = Festival(rawValue: preview) { return chosen }
         return current(on: date)
     }
+    /// The one the app is dressed for at this moment, if any.
+    static var now: Festival? {
+        guard UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true else { return nil }
+        return showing(on: Date(), preview: UserDefaults.standard.string(forKey: previewKey) ?? "")
+    }
     var title: String {
         switch self {
         case .newYear: return tr("元旦", "New Year", "Tahun Baru")

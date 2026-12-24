@@ -559,8 +559,8 @@ private struct ReimbursementEditor: View {
                     if let outcome { model.presentIncomeOutcome(outcome) }
                     else { model.showSaved(message: receiptMode ? tr("到账已记录", "Receipt recorded", "Penerimaan direkod") : tr("报销已保存", "Reimbursement saved", "Tuntutan disimpan"), moment: receiptMode ? .received : .saved(cents: nil)) }
                     dismiss()
-                } catch let failure { self.error = failure.localizedDescription; FeedbackHaptics.error() }
+                } catch let failure { self.error = failure.localizedDescription; Feedback.play(.refused) }
             }
-        } catch let failure { self.error = failure.localizedDescription; FeedbackHaptics.error() }
+        } catch let failure { self.error = failure.localizedDescription; Feedback.play(.refused) }
     }
 }

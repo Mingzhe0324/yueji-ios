@@ -1067,7 +1067,7 @@ struct ExpenseEditor: View {
         if amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             // Shown where it is missing rather than in an alert.
             missingAmount += 1
-            FeedbackHaptics.error()
+            Feedback.play(.refused)
             UIAccessibility.post(notification: .announcement, argument: tr("请填写金额", "Enter the amount", "Masukkan amaun"))
             focusedField = .amount
             return
@@ -1154,7 +1154,7 @@ struct ExpenseEditor: View {
                 model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), moment: .saved(cents: entry.cents), firstEntry: true,
                                 split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
             } else { model.showSaved(detail: entry.displayName, moment: .saved(cents: entry.cents)) }
-        } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+        } catch { self.error = error.localizedDescription; Feedback.play(.refused) }
     }
 }
 

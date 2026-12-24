@@ -407,7 +407,8 @@ struct IncomeBudgetPresentation: ViewModifier {
         model.perform(key: "allocation-" + allocation.source, action: { ledger in
             try ledger.setIncomeAllocation(source: allocation.source, month: allocation.month, cents: 0, expected: allocation.cents)
         }, completion: { _ in
-            model.showSaved(message: tr("已从" + budgetMonthLabel(allocation.month) + "预算移除 " + money(allocation.cents), money(allocation.cents) + " removed from the " + budgetMonthLabel(allocation.month) + " budget", money(allocation.cents) + " dibuang daripada bajet " + budgetMonthLabel(allocation.month)))
+            model.showSaved(message: tr("已从" + budgetMonthLabel(allocation.month) + "预算移除 " + money(allocation.cents), money(allocation.cents) + " removed from the " + budgetMonthLabel(allocation.month) + " budget", money(allocation.cents) + " dibuang daripada bajet " + budgetMonthLabel(allocation.month)),
+                            moment: .removed)
         }, failure: { failure = $0.localizedDescription })
     }
 }

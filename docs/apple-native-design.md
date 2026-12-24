@@ -341,12 +341,13 @@ A screen names the moment (`Feedback.play(.received)`) and never a sound or a vi
 - **Told where it is seen.** After Save the chime waits for the star and sounds as it lands (`ArrivalCue`); if no star
   flies it sounds at once. What follows from a save (a goal reached, a budget nearly used) is told 0.55 s after it, never
   over it.
+- **On a festival** a handful of small bells ring once the opening's moon has landed (`Festival.now`).
 - **Values under a finger** (the charts, the Ledger's days, the shopping list) tick and pluck: a taller bar is higher in
   pitch and heavier. A day without spending is felt but not heard.
 - **The system's own patterns** for "mind this" and "not possible" (`UINotificationFeedbackGenerator`), because people know
   them from every other app.
-- **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects, how many
-  of them, and haptics are three separate settings. Nothing is ever told by sound or touch alone. Reduce Motion doesn't
+- **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects and haptics
+  each have their own switch. Nothing is ever told by sound or touch alone. Reduce Motion doesn't
   silence anything, it only takes away what waits for a movement.
 - **Loudness** is weighted for the ear (ITU-R BS.1770) over the loudest tenth of a second and set per sound in the script:
   events around −23 dB, the opening −19.5, things under a finger −30. Nothing peaks above half of full scale.

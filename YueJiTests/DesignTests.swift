@@ -188,20 +188,36 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(cue.carry())
         try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.25))
         XCTAssertEqual(told, [], "Still on its way")
-        var after = false
-        cue.follow { after = true }
+        // A budget now nearly used, then a goal reached: both are told, one after the other.
+        var after: [Double] = []
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        let landed: Double = ProcessInfo.processInfo.systemUptime
         cue.land()
         XCTAssertEqual(told, [.saved(cents: 890)])
-        XCTAssertFalse(after, "What follows from it waits for the chime")
+        XCTAssertTrue(after.isEmpty, "What follows from it waits for the chime")
         cue.land()
-        try await Task.sleep(for: .seconds(ArrivalCue.breath + 0.3))
+        for _ in 0..<60 where after.count < 2 { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertEqual(told.count, 1, "Once")
-        XCTAssertTrue(after)
+        guard after.count == 2 else { return XCTFail("Both are told") }
+        XCTAssertGreaterThan(after[0] - landed, ArrivalCue.breath * 0.95)
+        XCTAssertGreaterThan(after[1] - landed, ArrivalCue.breath * 1.95)
         // No star: at once.
         XCTAssertFalse(cue.carry(), "Nothing to take")
         cue.offer(.received)
         try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.3))
         XCTAssertEqual(told, [.saved(cents: 890), .received])
+    }
+
+    @MainActor func testFestivalBellsFollowTheSettings() {
+        let store = UserDefaults.standard
+        let themes: Any? = store.object(forKey: Festival.settingKey), preview: Any? = store.object(forKey: Festival.previewKey)
+        defer { store.set(themes, forKey: Festival.settingKey); store.set(preview, forKey: Festival.previewKey) }
+        store.set("christmas", forKey: Festival.previewKey)
+        store.set(true, forKey: Festival.settingKey)
+        XCTAssertEqual(Festival.now, .christmas)
+        store.set(false, forKey: Festival.settingKey)
+        XCTAssertNil(Festival.now)
     }
 
     // MARK: The headline amount

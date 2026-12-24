@@ -112,7 +112,6 @@ enum Feel: Equatable {
         let most: Double = feel.beats.map(\.force).max() ?? 0.5
         UIImpactFeedbackGenerator(style: .medium).impactOccurred(intensity: CGFloat(most))
     }
-    static func error() { play(.refused) }
     static func selection() { if enabled { chosen.selectionChanged(); chosen.prepare() } }
     /// A light physical click for button presses.
     static func tap() { play(.press) }
@@ -166,6 +165,8 @@ private actor HapticHand {
         case saved = "SavedChime", savedMid = "SavedMid", savedDeep = "SavedDeep"
         case deposit = "DepositCue", goal = "GoalChime", deleted = "DeleteCue", restored = "RestoreCue"
         case moon = "MoonCue", ready = "ReadyCue", caution = "CautionCue", refused = "RefusedCue"
+        /// A festival's small bells, once the opening's moon has landed.
+        case festive = "FestiveCue"
         /// Values passing under a finger, low to high.
         case pluck1 = "Pluck1", pluck2 = "Pluck2", pluck3 = "Pluck3", pluck4 = "Pluck4"
         case pluck5 = "Pluck5", pluck6 = "Pluck6", pluck7 = "Pluck7", pluck8 = "Pluck8"
@@ -390,8 +391,9 @@ enum Moment: Equatable {
     private let tell: @MainActor (Moment) -> Void
     private var waiting: Moment?
     private var timer: Task<Void, Never>?
-    private var next: (@MainActor () -> Void)?
-    private var told: Double = -breath
+    private var queue: [@MainActor () -> Void] = []
+    /// When the next thing may be told.
+    private var free: Double = 0
     init(tell: @escaping @MainActor (Moment) -> Void) { self.tell = tell }
 
     func offer(_ moment: Moment) {
@@ -409,17 +411,22 @@ enum Moment: Equatable {
         timer?.cancel(); timer = nil
         guard let moment = waiting else { return }
         waiting = nil
-        told = ProcessInfo.processInfo.systemUptime
+        free = ProcessInfo.processInfo.systemUptime + Self.breath
         tell(moment)
-        if let next { self.next = nil; follow(next) }
+        let queued: [@MainActor () -> Void] = queue
+        queue = []
+        for action in queued { follow(action) }
     }
-    /// Something that comes of it, such as a budget now nearly used: never over the chime, but a breath after it.
+    /// Something that comes of it, such as a budget now nearly used: never over the chime, but a breath after it, and
+    /// each a breath after the one before.
     func follow(_ action: @escaping @MainActor () -> Void) {
-        guard waiting == nil else { next = action; return }
-        let left: Double = told + Self.breath - ProcessInfo.processInfo.systemUptime
-        guard left > 0 else { action(); return }
+        guard waiting == nil else { queue.append(action); return }
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        let at: Double = max(now, free)
+        free = at + Self.breath
+        guard at > now else { action(); return }
         Task { @MainActor in
-            try? await Task.sleep(for: .seconds(left))
+            try? await Task.sleep(for: .seconds(at - now))
             action()
         }
     }

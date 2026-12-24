@@ -227,7 +227,7 @@ struct TNGInboxView: View {
     private func dismiss(_ item: BookkeepingReviewItem) {
         model.perform(key: "review-dismiss-" + item.id, postRecurring: false, action: { ledger in
             try ledger.setReviewDismissed(id: item.id, dismissed: true)
-        }, completion: { _ in model.showSaved(message: tr("已忽略，可从更多菜单恢复。", "Ignored. Restore from the More menu.", "Diabaikan. Pulihkan melalui menu Lagi.")) })
+        }, completion: { _ in model.showSaved(message: tr("已忽略，可从更多菜单恢复。", "Ignored. Restore from the More menu.", "Diabaikan. Pulihkan melalui menu Lagi."), moment: .removed) })
     }
 }
 

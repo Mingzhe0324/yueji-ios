@@ -1278,7 +1278,7 @@ struct SettlementSelectionView: View {
         let debts: [FriendDebtItem] = self.debts
         let plan: SettlementPlan
         do { plan = try makePlan(total(debts.filter { selected.contains($0.id) })) }
-        catch { self.error = error.localizedDescription; FeedbackHaptics.error(); return }
+        catch { self.error = error.localizedDescription; Feedback.play(.refused); return }
         let commitID: String = self.commitID
         let account: String? = plan.transfer == 0 ? nil : accountID
         saving = true
@@ -1302,7 +1302,7 @@ struct SettlementSelectionView: View {
             } catch {
                 confirmed = nil
                 self.error = error.localizedDescription
-                FeedbackHaptics.error()
+                Feedback.play(.refused)
             }
         }
     }
@@ -1656,7 +1656,7 @@ struct SettlementReviewView: View {
                     try? await Task.sleep(for: .milliseconds(reduceMotion ? 300 : 1400))
                     leave()
                 }
-            } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+            } catch { self.error = error.localizedDescription; Feedback.play(.refused) }
         }
     }
 }
