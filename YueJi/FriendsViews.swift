@@ -15,6 +15,8 @@ struct FriendsView: View {
     @State private var splitEntry: Expense?
     @State private var reminder: FriendReminder?
     @State private var settling: FriendBalance?
+    /// The friend whose page is open.
+    @State private var opened: String?
     @Namespace private var friendTransition
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 44
     @AppStorage(FriendTools.dismissedSplitsKey) private var dismissedSplits = ""
@@ -112,11 +114,17 @@ struct FriendsView: View {
                     }
                     let oldest: [String: Date] = oldestOwed
                     ForEach(visible) { friend in
-                        NavigationLink {
-                            FriendDetailView(key: friend.id).yuejiZoom(id: "friend|" + friend.id, namespace: friendTransition)
-                        } label: {
-                            FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settle: settled ? nil : { settling = friend })
+                        // The row opens the friend and the pill on it settles: two buttons, never one inside the other.
+                        Button { opened = friend.id } label: {
+                            HStack(spacing: 8) {
+                                FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settles: !settled)
+                                RowChevron()
+                            }
+                            .contentShape(Rectangle())
                         }
+                            .buttonStyle(ElegantPressStyle())
+                            .accessibilityIdentifier("friends.open")
+                            .rowAction { if !settled { SettleButton(name: friend.name) { settling = friend } } }
                             .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
                             .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -177,6 +185,9 @@ struct FriendsView: View {
                     DashboardSectionHeader(title: tr("分账工具", "Split tools", "Alat pembahagian"))
                 }
             }.yuejiDashboardSurface()
+                .navigationDestination(item: $opened) { id in
+                    FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
+                }
                 .animation(reduceMotion ? nil : YueJiMotion.rows, value: settled)
                 .navigationTitle(tr("分账", "Friends", "Rakan")).navigationBarTitleDisplayMode(.large)
                 .yuejiSubtitle(unsettled == 0 ? "" : tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
@@ -217,8 +228,8 @@ struct FriendBalanceRow: View {
     let friend: FriendBalance
     /// Days the oldest amount has been waiting, once it counts as overdue.
     var overdueDays: Int? = nil
-    /// Nil where there is nothing to settle, or nowhere to do it.
-    var settle: (() -> Void)? = nil
+    /// Keeps the room under the amount for the button that settles.
+    var settles = false
     @Environment(\.dynamicTypeSize) private var typeSize
     private var large: Bool { typeSize.isAccessibilitySize }
     private var columns: AnyLayout {
@@ -250,7 +261,7 @@ struct FriendBalanceRow: View {
                 // The amount and what to do about it, one above the other.
                 VStack(alignment: large ? .leading : .trailing, spacing: 6) {
                     AnimatedMoney(cents: abs(net)).font(.headline).foregroundStyle(netColor)
-                    if let settle { SettleButton(name: friend.name, action: settle) }
+                    if settles { SettlePill().rowActionSpot() }
                 }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -259,18 +270,21 @@ struct FriendBalanceRow: View {
 }
 
 /// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
+private struct SettlePill: View {
+    var body: some View {
+        Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
+            .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
+            .background(IslandTheme.accent.opacity(0.13), in: Capsule())
+    }
+}
 private struct SettleButton: View {
     let name: String
     let action: () -> Void
-    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         Button(action: action) {
-            Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
-                .padding(.horizontal, 12).padding(.vertical, 5)
-                .background(IslandTheme.accent.opacity(0.13), in: Capsule())
-                // Easier to hit than it looks.
-                .padding(.leading, typeSize.isAccessibilitySize ? 0 : 14).padding(.vertical, 5).contentShape(Rectangle())
-                .padding(.vertical, -5)
+            // Easier to hit than it looks.
+            SettlePill().padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+                .padding(.horizontal, -12).padding(.vertical, -9)
         }
         .buttonStyle(TilePressStyle())
         .accessibilityLabel(tr("和 \(name) 结算", LocalizedPhrase("Settle with \(name)"), "Selesaikan dengan \(name)"))
