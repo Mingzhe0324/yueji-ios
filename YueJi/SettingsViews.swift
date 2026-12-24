@@ -45,9 +45,7 @@ struct SettingsView: View {
             List {
                 Section {
                     AccountSettingsCard()
-                    NavigationLink { AccountSecurityView() } label: {
-                        SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
-                    }.accessibilityIdentifier("settings.accountSecurity")
+                    AccountSecurityRow()
                 }
                 Section {
                     NavigationLink { AIFeaturesSettingsView() } label: {
@@ -149,7 +147,8 @@ struct SettingsView: View {
     }
     private var backupPage: some View {
         Form {
-                BackupRecoverySection { loadBackups() }
+            // An empty ledger was most likely just installed again, so getting the old one back comes first.
+            RecoveryPlace(first: model.ledger.expenses.isEmpty) { BackupRecoverySection { loadBackups() } } others: {
                 AutoBackupSection()
                 Section {
                     NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
@@ -169,7 +168,7 @@ struct SettingsView: View {
                 } footer: {
                     Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }
-
+            }
         }.yuejiListSurface().disabled(backupBusy)
             .overlay { if backupBusy { ProgressView().accessibilityLabel(tr("正在处理备份", "Processing backup", "Memproses sandaran")).allowsHitTesting(false) } }
             .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
@@ -258,6 +257,35 @@ struct ShortcutHelpView: View {
     }
 }
 
+/// Getting an old ledger back, first or last on the backup page. The place is decided when the page opens: restoring fills
+/// the ledger, and the section that shows the result must not move then.
+private struct RecoveryPlace<Recovery: View, Others: View>: View {
+    @State private var first: Bool
+    let recovery: Recovery
+    let others: Others
+    init(first: Bool, @ViewBuilder recovery: () -> Recovery, @ViewBuilder others: () -> Others) {
+        _first = State(initialValue: first)
+        self.recovery = recovery(); self.others = others()
+    }
+    var body: some View {
+        if first { recovery }
+        others
+        if !first { recovery }
+    }
+}
+
+/// The password, for an account that is signed in. Before that the card above it already asks to sign in.
+private struct AccountSecurityRow: View {
+    @ObservedObject private var cloud = CloudAccount.shared
+    var body: some View {
+        if cloud.signedIn {
+            NavigationLink { AccountSecurityView() } label: {
+                SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
+            }.accessibilityIdentifier("settings.accountSecurity")
+        }
+    }
+}
+
 /// What the newest versions brought, a line each, for the About page. Shortcuts that can't be seen are named here.
 struct WhatsNew: Identifiable {
     let symbol: String
@@ -329,13 +357,6 @@ struct AutomationSetupView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section(tr("日常自动处理", "Everyday automation", "Automasi harian")) {
-                NavigationLink { LedgerReviewQueue() } label: {
-                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
-                }
-                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
-            }
-            IncomeAutoAllocationSection()
             Section {
                 NavigationLink { ShortcutHelpView() } label: {
                     SimpleSettingsRow(title: "Apple Pay", subtitle: tr("付款后记录消费", "Record after payment", "Rekod selepas bayaran"), symbol: "creditcard.fill", color: IslandPalette.sky)
@@ -343,10 +364,15 @@ struct AutomationSetupView: View {
                 NavigationLink { TNGInboxView() } label: {
                     SimpleSettingsRow(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), subtitle: tr("设置付款记录，确认收到的交易", "Set up recording and review transactions", "Sediakan rekod dan semak transaksi"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
                 }.guideTarget("automation.tng")
-            } footer: { Text(tr("跟着说明在「快捷指令」设置一次。之后收到的付款资料会交给月记处理。", "Follow the steps in Shortcuts once. Payment details it receives can then be sent to YueJi.", "Ikut langkah dalam Pintasan sekali. Butiran bayaran yang diterima kemudian boleh dihantar ke YueJi.")) }
-            Section {
+            } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")) }
+            Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
+                NavigationLink { LedgerReviewQueue() } label: {
+                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
+                }
                 NavigationLink(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")) { AutomationStatusView() }
+                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
             }
+            IncomeAutoAllocationSection()
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
     }
 }

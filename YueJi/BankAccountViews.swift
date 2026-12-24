@@ -1260,7 +1260,7 @@ struct BankAccountEditor: View {
                 } footer: {
                     Text(automaticSource == "Grab Card"
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
-                         : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
+                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
             }.yuejiListSurface().underInlineTitle().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))

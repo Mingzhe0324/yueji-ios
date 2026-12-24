@@ -11,20 +11,16 @@ struct DuplicateReviewView: View {
         let _ = uiLocale.identifier
         List {
             let pairs = model.ledger.duplicatePairs()
-            if pairs.isEmpty { Section { IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"), mood: .excited).listRowBackground(Color.clear) } }
+            if pairs.isEmpty {
+                IslandEmptyState(title: tr("暂无疑似重复", "No suspected duplicates", "Tiada pendua disyaki"),
+                                 message: tr("同一笔钱如果记了两次，会列在这里。", "A payment that was recorded twice shows up here.", "Bayaran yang direkod dua kali muncul di sini."), mood: .excited)
+                    .listRowBackground(Color.clear)
+            }
             ForEach(pairs) { pair in
                 Section {
-                    ExpenseRow(entry: pair.first)
-                    LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(pair.first.source))
-                    Text(dateLabel(pair.first.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                    NavigationLink(tr("查看详情", "View details", "Lihat butiran")) { ExpenseDetailView(id: pair.first.id, embeddedInNavigation: true) }
-                    Button(tr("删除上面这笔", "Delete the entry above", "Padam rekod di atas"), role: .destructive) { deleting = pair.first }
-                    ExpenseRow(entry: pair.second)
-                    LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(pair.second.source))
-                    Text(dateLabel(pair.second.date, time: true)).font(.caption).foregroundStyle(.secondary)
-                    NavigationLink(tr("查看详情", "View details", "Lihat butiran")) { ExpenseDetailView(id: pair.second.id, embeddedInNavigation: true) }
-                    Button(tr("删除上面这笔", "Delete the entry above", "Padam rekod di atas"), role: .destructive) { deleting = pair.second }
-                    Button(tr("这是两笔不同消费", "These are separate payments", "Ini dua bayaran berbeza")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
+                    DuplicateEntryRow(entry: pair.first) { deleting = pair.first }
+                    DuplicateEntryRow(entry: pair.second) { deleting = pair.second }
+                    Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
             Section {
@@ -32,7 +28,9 @@ struct DuplicateReviewView: View {
                     Button(tr("重新检查已忽略的项目", "Review dismissed pairs again", "Semak semula pasangan diabaikan")) { model.change { $0.dismissedDuplicates = [] } }
                 }
             } footer: {
-                Text(tr("相同原币金额、24 小时内同商户，或同日不同来源的记录会列为疑似重复；固定项目自动记的预计账目与同一期间的真实付款也会列出。这里只提示，不自动合并或删除。最多显示 200 组。", "Same original amount and merchant within 24 hours, or different sources on the same day, are flagged, as is a scheduled entry beside a real payment for the same billing period. Nothing is merged or deleted automatically. Up to 200 pairs.", "Amaun asal dan peniaga sama dalam 24 jam, atau sumber berbeza pada hari sama, ditandakan, begitu juga rekod berjadual di sebelah bayaran sebenar bagi tempoh bil yang sama. Tiada gabungan atau pemadaman automatik. Sehingga 200 pasangan."))
+                if !pairs.isEmpty {
+                    Text(tr("金额相同，而且商户相同或来自不同来源。不会自动删除任何账目。", "The same amount, from the same shop or from two sources. Nothing is deleted by itself.", "Amaun sama, daripada kedai sama atau dua sumber. Tiada rekod dipadam sendiri."))
+                }
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
@@ -46,6 +44,40 @@ struct DuplicateReviewView: View {
                     }
                 }
             }
+    }
+}
+/// One of two entries that may be the same payment: where it came from and when tell them apart, and each has its own Delete.
+private struct DuplicateEntryRow: View {
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let entry: Expense
+    let delete: () -> Void
+    private var origin: String {
+        var parts: [String] = [sourceLabel(entry.source), recordDay(entry.date)]
+        if let time = recordTime(entry.date) { parts.append(time) }
+        return parts.joined(separator: " · ")
+    }
+    var body: some View {
+        NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
+            RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+            } details: {
+                let large: Bool = typeSize.isAccessibilitySize
+                let line: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+                line {
+                    Text(origin).font(.footnote).foregroundStyle(.secondary)
+                    if !large { Spacer(minLength: 0) }
+                    Button(action: delete) {
+                        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(Color.red)
+                            .padding(.horizontal, 12).padding(.vertical, 5)
+                            .background(Color.red.opacity(0.12), in: Capsule())
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
+                }
+            }
+        }
     }
 }
 struct RefundsView: View {
@@ -704,8 +736,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
-                    Text(tr("系统通知会用不同声音区分收款与扣款：收款是清亮上扬音，扣款是较低的下落音；待确认或失败使用普通提示音。", "System notifications use a bright rising tone for incoming money and a lower falling tone for outgoing money. Unclear results or failures use the regular tone.", "Notifikasi sistem menggunakan nada menaik untuk wang masuk dan nada menurun untuk wang keluar. Hasil tidak jelas atau kegagalan menggunakan nada biasa."))
-                    Text(tr("提醒开关和时间会自动保存。", "Reminder switches and time save automatically.", "Suis dan masa peringatan disimpan secara automatik."))
+                    Text(tr("收款的提示音往上扬，扣款的往下落。", "Money in has a rising tone, money out a falling one.", "Wang masuk bernada menaik, wang keluar bernada menurun."))
                 }
             }.disabled(busy)
             Section {
@@ -720,7 +751,7 @@ struct NotificationSettingsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
-                    Text(tr("预算提醒自动保存。按本月个人消费计算，每月最多提醒一次。", "Budget preferences save automatically. Based on your personal spending, with at most one alert a month.", "Pilihan bajet disimpan automatik. Berdasarkan belanja peribadi, paling banyak sekali sebulan."))
+                    Text(tr("按个人消费计算，每月最多提醒一次。", "Counts your personal spending. At most one alert a month.", "Mengira belanja peribadi anda. Paling banyak satu makluman sebulan."))
                 }
             }
             Section {
@@ -728,9 +759,7 @@ struct NotificationSettingsView: View {
             } header: {
                 Text(tr("异常消费", "Unusual spending", "Belanja luar biasa"))
             } footer: {
-                Text(tr("当本月某类消费明显高于前 3 个月同期时提醒，每天最多一次。概览的「需要留意」始终显示。",
-                        "When a category is well above the same days of the last 3 months. At most one a day. Needs attention on the Overview always shows them.",
-                        "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari. Perlu perhatian di Ringkasan sentiasa menunjukkannya."))
+                Text(tr("某类消费明显高于前 3 个月同期时提醒，每天最多一次。", "When a category is well above the same days of the last 3 months. At most one a day.", "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari."))
             }
             Section {
                 Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)

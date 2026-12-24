@@ -121,9 +121,7 @@ private enum RecurringEditorRoute: Identifiable {
 /// Where possible subscriptions come from, and what YueJi can't see.
 enum SubscriptionCoverage {
     static var footnote: String {
-        tr("根据记入月记的付款推测（Apple Pay 自动化、快捷指令转给月记的银行或 TNG 通知、手动记账）。月记读不到其他 App 的通知、银行流水或你全部的 Apple 订阅，所以可能有遗漏。",
-           "Suggested from payments recorded in YueJi (your Apple Pay automation, bank or TNG notifications your Shortcuts automation passes on, and manual entries). YueJi can't read other apps' notifications, bank statements or all your Apple subscriptions, so some may be missing.",
-           "Dicadangkan daripada bayaran yang direkod dalam YueJi (automasi Apple Pay anda, notifikasi bank atau TNG yang dihantar oleh automasi Pintasan, dan rekod manual). YueJi tidak dapat membaca notifikasi app lain, penyata bank atau semua langganan Apple anda, jadi sesetengahnya mungkin tiada.")
+        tr("根据记在月记里的付款推测，可能有遗漏。", "Suggested from the payments recorded in YueJi, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam YueJi, jadi sesetengahnya mungkin tiada.")
     }
 }
 

@@ -231,7 +231,8 @@ struct TNGInboxView: View {
     }
 }
 
-private struct BookkeepingReviewDestination: View {
+/// The page that asks what a waiting entry needs.
+struct BookkeepingReviewDestination: View {
     let item: BookkeepingReviewItem
     var body: some View {
         switch item.record {

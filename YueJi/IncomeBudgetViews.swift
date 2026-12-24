@@ -505,7 +505,7 @@ struct IncomeEditor: View {
                     if kind == .interest {
                         Text(tr("填写银行实际到账的利息和日期。保存后计入所选账户余额，不自动加入消费预算；已包含在期初余额中的利息无需再记。", "Enter the interest actually credited and its date. It updates the selected account without automatic budget allocation. Do not re-enter interest already included in the opening balance.", "Isi faedah sebenar diterima dan tarikhnya. Baki akaun dikemas kini tanpa peruntukan bajet automatik. Jangan rekod semula faedah yang sudah termasuk dalam baki awal."))
                     } else {
-                        Text(tr("只记录赚到的钱：工资、自由职业、兼职或奖金等。自己账户之间的转账、充值、退款和朋友还款都不是收入。", "Record money you earned: salary, freelance, part-time work, bonuses and similar. Transfers between your own accounts, top-ups, refunds and friends' repayments aren't income.", "Rekod wang yang anda peroleh: gaji, kerja bebas, kerja sambilan, bonus dan seumpamanya. Pindahan antara akaun sendiri, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
+                        Text(tr("只记赚到的钱。转账、充值、退款和朋友还款不算收入。", "Only money you earned. Transfers, top-ups, refunds and friends' repayments aren't income.", "Hanya wang yang anda peroleh. Pindahan, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
                     }
                 }
                 if !adjustments.isEmpty {
@@ -918,9 +918,7 @@ struct IncomeAutoAllocationSection: View {
         } header: {
             Text(tr("收入与预算", "Income and budget", "Pendapatan dan bajet"))
         } footer: {
-            Text(tr("默认关闭。开启后，每笔记录或确认为收入（工资、自由职业、兼职、奖金或其他收入）的金额会按比例加入当月预算一次，并显示一条简短确认。转账、充值、退款、朋友还款和疑似重复的收入不会自动加入。可在收入详情修改或移除。",
-                    "Off by default. When on, each income you record or confirm (salary, freelance, part-time, bonus or other income) adds this share to the current month's budget once, with one short confirmation. Transfers, top-ups, refunds, repayments and possible duplicates are never added automatically. Change or remove it from the income's details.",
-                    "Dimatikan secara lalai. Apabila dihidupkan, setiap pendapatan yang anda rekod atau sahkan (gaji, kerja bebas, kerja sambilan, bonus atau lain-lain) menambah bahagian ini ke bajet bulan semasa sekali, dengan satu pengesahan ringkas. Pindahan, tambah nilai, bayaran balik, bayaran rakan dan kemungkinan pendua tidak ditambah secara automatik. Ubah atau buang daripada butiran pendapatan."))
+            Text(tr("每记一笔收入，就把这个比例加进本月预算。可在收入详情里更改或移除。", "Each income you record adds this share to this month's budget. Change or remove it in the income's details.", "Setiap pendapatan yang direkod menambah bahagian ini ke bajet bulan ini. Ubah atau buang dalam butiran pendapatan."))
         }
     }
 }

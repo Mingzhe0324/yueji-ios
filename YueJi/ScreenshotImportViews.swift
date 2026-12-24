@@ -77,13 +77,20 @@ struct TransactionScreenshotBatchView: View {
     @State private var processing = false
     @State private var activeScreenshot: UUID?
     @Namespace private var cards
+    private func picker(_ title: String) -> some View {
+        PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) { Text(title) }
+            .disabled(processing)
+    }
     var body: some View {
         List {
-            Section {
-                PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) {
-                    Label(tr("选择交易截图（最多 10 张）", "Choose screenshots (up to 10)", "Pilih tangkapan skrin (hingga 10)"), systemImage: "photo.stack")
-                }.disabled(processing)
-                if !rows.isEmpty {
+            if rows.isEmpty {
+                IslandEmptyState(title: tr("用截图记账", "Record from screenshots", "Rekod daripada tangkapan skrin"),
+                                 message: tr("选付款截图，金额和商户会先填好，你核对后保存。", "Pick payment screenshots. The amount and shop are filled in; you check them and save.", "Pilih tangkapan skrin bayaran. Amaun dan peniaga diisi; anda semak dan simpan.")) {
+                    picker(tr("选择截图（最多 10 张）", "Choose screenshots (up to 10)", "Pilih tangkapan skrin (hingga 10)")).yuejiActionButton()
+                }
+                .listRowBackground(Color.clear)
+            } else {
+                Section {
                     HStack {
                         Text(tr("已识别", "Read", "Dibaca") + " \(rows.filter { !$0.loading && !$0.failed }.count)/\(rows.count)")
                         Spacer()
@@ -99,9 +106,10 @@ struct TransactionScreenshotBatchView: View {
                         Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
                             .font(.caption).foregroundStyle(.orange)
                     }
+                    picker(tr("重新选择", "Choose again", "Pilih semula"))
+                } footer: {
+                    Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))
                 }
-            } footer: {
-                Text(tr("按顺序识别，逐笔核对并保存。Gemini 识别可在每张截图的详情中选择。重新选择照片会替换当前清单，已保存账目不受影响。", "Read in order, then review and save each payment. Gemini is optional in each screenshot's details. Selecting photos again replaces this list; saved entries remain.", "Baca mengikut urutan, semak dan simpan setiap bayaran. Gemini tersedia dalam butiran setiap imej. Pemilihan semula menggantikan senarai; rekod disimpan kekal."))
             }
             ForEach(rows) { row in
                 NavigationLink {

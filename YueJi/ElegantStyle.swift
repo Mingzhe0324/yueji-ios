@@ -424,23 +424,45 @@ struct CategoryShareChip: View {
 /// The month's moon as a thin crescent, for a page where nothing has been recorded yet. It stands still.
 struct EmptyMoon: View {
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     var size: CGFloat = 56
+    /// Everything is done: the crescent fills to the whole disc and a tick lands on it.
+    var full = false
+    @State private var risen = false
     var body: some View {
         ZStack {
             Circle().fill(Color.secondary.opacity(scheme == .dark ? 0.22 : 0.14))
-            MoonLitSide(fraction: 0.24)
+            MoonLitSide(fraction: full && risen ? 1 : 0.24)
                 .fill(LinearGradient(colors: [MoonGold.light, MoonGold.deep], startPoint: .trailing, endPoint: .leading))
                 .rotationEffect(.degrees(142))
             MoonSeas().fill(Color.black.opacity(scheme == .dark ? 0.16 : 0.05)).clipShape(Circle())
         }
         .frame(width: size, height: size)
+        .overlay(alignment: .bottomTrailing) {
+            if full { tick }
+        }
         .padding(.bottom, 4)
         .accessibilityHidden(true)
+        .onAppear {
+            guard full, !risen else { return }
+            if reduceMotion || !ElegantMotion.enabled { risen = true }
+            else { withAnimation(.easeInOut(duration: 0.8)) { risen = true } }
+        }
+    }
+    private var tick: some View {
+        Image(systemName: "checkmark.circle.fill")
+            .symbolRenderingMode(.palette).foregroundStyle(Color.white, Color.green)
+            .font(.system(size: size * 0.36, weight: .semibold))
+            .background(Circle().fill(Color(.systemGroupedBackground)).padding(-2))
+            .offset(x: size * 0.08, y: size * 0.04)
+            .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
+            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.3).delay(0.6), value: risen)
     }
 }
 
 /// An empty state, drawn by the system's own `ContentUnavailableView` exactly as in Apple's
-/// apps: a symbol, a title, a message and optional actions.
+/// apps: a symbol, a title, a message and optional actions. `.excited` is for "all done"; where something can begin,
+/// `.sleepy` and `.happy` show the crescent.
 struct IslandEmptyState<Actions: View>: View {
     let title: String
     let message: String?
@@ -451,19 +473,17 @@ struct IslandEmptyState<Actions: View>: View {
     }
     private var symbol: String {
         switch mood {
-        case .sleepy: return "tray"
-        case .happy: return "sparkles"
-        case .excited: return "checkmark.seal"
+        case .sleepy, .happy, .excited: return "moon"
         case .worried: return "magnifyingglass"
         case .sad: return "xmark.circle"
         }
     }
     var body: some View {
         ContentUnavailableView {
-            if mood == .sleepy {
-                Label { Text(title) } icon: { EmptyMoon() }
-            } else {
+            if mood == .worried || mood == .sad {
                 Label(title, systemImage: symbol)
+            } else {
+                Label { Text(title) } icon: { EmptyMoon(full: mood == .excited) }
             }
         } description: {
             if let message { Text(message) }

@@ -450,7 +450,7 @@ struct TaxReliefView: View {
                     }
                 }
             } footer: {
-                Text(tr("上限按已公布的 YA2025／YA2026 指南预设，并非 LHDN 官方表格；报税前请到 hasil.gov.my 核对。点进项目可修改上限。", "Limits follow published YA2025 and YA2026 guides, not an official LHDN table. Check hasil.gov.my before filing. Open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan, bukan jadual rasmi LHDN. Semak hasil.gov.my sebelum memfail. Buka item untuk menukar had."))
+                Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))
             }
             if !lastAdded.isEmpty {
                 Section {
@@ -486,7 +486,7 @@ struct TaxReliefView: View {
             } header: {
                 Text(tr("检查全部账目", "Check every payment", "Semak setiap bayaran"))
             } footer: {
-                Text(tr("今年每笔账目都会先按商户、物品和备注规则检查；规则判断不了的，再由 iPhone 上的 Apple AI 阅读。金额和账户不会交给 AI，也不会上传。", "Every payment this year is checked against the shop, item and note rules first. Apple's on-device AI then reads the ones the rules can't place. Amounts and accounts are never given to it, and nothing is uploaded.", "Setiap bayaran tahun ini disemak dahulu dengan peraturan kedai, item dan nota. AI Apple pada peranti kemudian membaca yang tidak dapat ditentukan. Amaun dan akaun tidak diberikan kepadanya dan tiada yang dimuat naik."))
+                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 Apple AI 阅读。它看不到金额和账户，也不会上传。", "Rules check every payment first; Apple's on-device AI reads only what they can't place. It never sees amounts or accounts, and nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI Apple pada peranti hanya membaca yang tidak dapat ditentukan. Ia tidak melihat amaun atau akaun, dan tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {

@@ -371,6 +371,24 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(MerchantSuggestions.matching("  ", in: shops).isEmpty)
     }
 
+    func testShopsThatWerePaidTheSameAmount() {
+        let now = Date()
+        func paid(_ shop: String, _ cents: Int, _ daysAgo: Double, _ category: String = "餐饮") -> Expense {
+            Expense(merchant: shop, cents: cents, date: now.addingTimeInterval(-86_400 * daysAgo), category: category)
+        }
+        var ledger = Ledger(expenses: [
+            paid("FamilyMart", 890, 1), paid("familymart ", 890, 9, "购物"), paid("Tealive", 890, 2), paid("Zus Coffee", 890, 3),
+            paid("Mydin", 890, 4), paid("Lotus's", 1890, 0), paid("", 890, 0)])
+        ledger.merchantCategories = ["tealive": "娱乐"]
+        let shops: [KnownMerchant] = MerchantSuggestions.paying(890, in: ledger)
+        XCTAssertEqual(shops.map(\.id), ["familymart", "tealive", "zus coffee"], "The most often paid, then the latest, three at most")
+        XCTAssertEqual(shops.first?.payments, 2)
+        XCTAssertEqual(shops.first?.category, "餐饮", "Its latest category")
+        XCTAssertEqual(shops.first { $0.id == "tealive" }?.category, "娱乐", "A remembered category comes first")
+        XCTAssertTrue(MerchantSuggestions.paying(0, in: ledger).isEmpty)
+        XCTAssertTrue(MerchantSuggestions.paying(891, in: ledger).isEmpty)
+    }
+
     func testAmountShrinksToStayInView() {
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 0), 52)
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 5), 52)

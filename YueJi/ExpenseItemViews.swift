@@ -590,19 +590,25 @@ struct ExpenseBookkeepingDetails: View {
     }
 }
 
+/// What waits for an answer: the newest entry itself, so one tap opens its question, and the others behind one line.
 struct PendingBookkeepingCard: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    private var pending: Int { model.readIndex.reviewItems.count }
     var body: some View {
         let _ = uiLocale.identifier
-        if pending > 0 {
+        let items: [BookkeepingReviewItem] = model.readIndex.reviewItems
+        if let newest = items.last {
             Section {
-                NavigationLink { TNGInboxView(pendingOnly: true) } label: {
-                    SimpleSettingsRow(title: tr("待处理", "Needs attention", "Perlu tindakan"),
-                        subtitle: tr("\(pending) 笔 · 点此继续处理", LocalizedPhrase("\(pending) entries · continue review"), "\(pending) rekod · teruskan semakan"),
-                        symbol: "tray.full.fill", color: IslandPalette.pumpkin)
-                }.accessibilityIdentifier("bookkeeping.review")
+                NavigationLink { BookkeepingReviewDestination(item: newest) } label: { BookkeepingReviewRow(item: newest) }
+                    .accessibilityIdentifier("bookkeeping.next")
+                    .id(newest.id)
+                if items.count > 1 {
+                    NavigationLink { TNGInboxView(pendingOnly: true) } label: {
+                        Text(tr("查看全部 \(items.count) 笔", LocalizedPhrase("See all \(items.count)"), "Lihat semua \(items.count)"))
+                    }.accessibilityIdentifier("bookkeeping.review")
+                }
+            } header: {
+                DashboardSectionHeader(title: tr("待处理", "To review", "Untuk disemak"))
             }
         }
     }

@@ -68,7 +68,7 @@ struct SavingsGoalsView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
-                    Text(tr("这里记录你已存下的钱；不会移动资金，也不计入消费或收入。", "Track money you have set aside. No funds are moved and spending or income totals are unchanged.", "Jejak wang yang diasingkan. Tiada wang dipindahkan atau perubahan jumlah belanja dan pendapatan."))
+                    Text(tr("只在这里记录：不会移动资金，也不影响收支。", "Only tracked here: no money moves, and your totals stay the same.", "Hanya dijejak di sini: tiada wang dipindahkan, dan jumlah anda tidak berubah."))
                 }
             }
         }

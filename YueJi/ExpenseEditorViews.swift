@@ -272,6 +272,8 @@ struct ExpenseEditor: View {
     @State private var choosingCategory = false
     /// Counts the tries to save without an amount: each one shakes the empty amount.
     @State private var missingAmount = 0
+    /// Shops where the typed amount was paid before.
+    @State private var sameAmount: [KnownMerchant] = []
     private var snapshot: ExpenseEditorSnapshot {
         ExpenseEditorSnapshot(excludedFromBudget: excludedFromBudget ? true : nil, text: [name, entryDescription, amount, currency, rate, category, entryType, payerName, friendPaidMode, friendShareText, reimbursementRecipient, reimbursementAmount, chargeSubtotal, sstPercent, servicePercent, chargeRounding],
                               flags: [rememberCategory, splitting, friendPays, fuel, equal, includeMe, reimbursementEnabled, chargesEnabled],
@@ -624,6 +626,7 @@ struct ExpenseEditor: View {
                     Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
+            .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
             .pageRow(top: 0, bottom: 12)
         }.disabled(locked)
     }
@@ -680,6 +683,14 @@ struct ExpenseEditor: View {
                     UsualPaymentChips(payments: usual) { useUsual($0) }
                         .transition(.opacity)
                 }
+            } else if namesNoShop && !sameAmount.isEmpty {
+                VStack(alignment: .leading, spacing: 8) {
+                    Label(tr("以前付过这个金额", "Paid this amount before", "Pernah bayar amaun ini"), systemImage: "clock.arrow.circlepath").labelStyle(.tight)
+                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                    MerchantSuggestionChips(shops: sameAmount) { useShop($0) }
+                }
+                .padding(.vertical, 4)
+                .transition(.opacity)
             }
         } footer: {
             if !itemDrafts.isEmpty {
@@ -687,15 +698,15 @@ struct ExpenseEditor: View {
             }
         }.disabled(locked)
     }
-    /// Usual payments are offered only for a blank new expense in ringgit.
-    private var showsUsual: Bool {
+    /// Help with naming the shop is offered only for a blank new expense in ringgit.
+    private var namesNoShop: Bool {
         guard original == nil, initialDraft == nil else { return false }
         guard pendingNotice == nil, recoverable == nil else { return false }
         guard !friendPays, currency == "MYR" else { return false }
-        let typedAmount: String = amount.trimmingCharacters(in: .whitespacesAndNewlines)
-        let typedName: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        return typedAmount.isEmpty && typedName.isEmpty
+        return name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
+    /// The payments usual at this hour, until something is typed; from then on the amount itself says more.
+    private var showsUsual: Bool { namesNoShop && amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     /// Around the entry's time (so a back-dated breakfast still finds breakfast) and near its place, if it has one.
     private var usualPayments: [UsualPayment] {
         let when: Date = date
