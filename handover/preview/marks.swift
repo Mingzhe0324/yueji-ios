@@ -5,7 +5,11 @@ enum PreviewMarks {
     private static var counts: [String: Int] = [:]
     static func mark(_ name: String) {
         counts[name, default: 0] += 1
-        let line: String = "MOTION|" + name + String(counts[name] ?? 1) + "|" + String(format: "%.3f", Date().timeIntervalSince1970) + "\n"
+        write("MOTION|" + name + String(counts[name] ?? 1) + "|" + String(format: "%.3f", Date().timeIntervalSince1970) + "\n")
+    }
+    /// A remark for the log, without a sheet of frames.
+    static func note(_ words: String) { write("MOTIONNOTE|" + words + "\n") }
+    private static func write(_ line: String) {
         let path = "/tmp/motionapp.txt"
         if let handle = FileHandle(forWritingAtPath: path) {
             handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()

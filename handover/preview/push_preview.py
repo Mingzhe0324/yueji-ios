@@ -66,6 +66,7 @@ if (REPO / 'YueJi/MoonMotion.swift').exists():
         ('static let starFlight: Double = 0.66', 'static let starFlight: Double = 0.66' + S),
         ('                withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }\n', '                PreviewMarks.mark("appMoon"); withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }\n'),
         ('        starGoal = goal\n', '        starGoal = goal; PreviewMarks.mark("appStar")\n'),
+        ('        guard starGoal == nil, !moonFlying, let goal', '        PreviewMarks.note("save on tab \\(tab), total at \\(String(describing: frame(of: .total(tab)))), moon flying \\(moonFlying)")\n        guard starGoal == nil, !moonFlying, let goal'),
         ('withAnimation(.linear(duration: 0.75)) { spread = 0.9995 }', 'withAnimation(.linear(duration: 0.75' + S + ')) { spread = 0.9995 }'),
         ('try? await Task.sleep(for: .milliseconds(800))', 'try? await Task.sleep(for: .milliseconds(Int(800' + S + ')))'),
         ('withAnimation(.easeInOut(duration: 0.95)) { light = 1.39 }', 'withAnimation(.easeInOut(duration: 0.95' + S + ')) { light = 1.39 }'),

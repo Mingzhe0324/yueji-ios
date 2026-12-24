@@ -123,7 +123,10 @@ final class MotionWalk: XCTestCase {
         app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(4); shot("new_ledger")
         let plus = app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Add")).firstMatch
         if plus.exists { plus.tap(); sleep(2); enter("7.30", "savingLedger") } else { print("MOTIONMISS|ledger plus") }
-        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(2)
+        // Back on the Overview after other tabs: the star still finds the total.
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(3)
+        app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
+        enter("5", "savingAgain")
         let door = app.buttons["overview.whereItWent"].firstMatch
         if door.waitForExistence(timeout: 4) { door.tap(); sleep(6); shot("new_ring") } else { print("MOTIONMISS|insights") }
         // A full month: its days stand up like a wave, six cards come in one after another, the faces and tools land.

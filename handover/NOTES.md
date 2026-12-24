@@ -232,3 +232,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 13:27 **1.95.0 (140) shipped again** (c86f964), same version: the dark sky by day, dawn and dusk had a brown corner; it has its own colours now, blue to violet and rose, and a test that says so (`testDarkSkyIsNeverBrown`).
   That push cancelled the build of 952f2b3; the new full build is **51594625261**. The night pictures, Chinese, Malay and large text are good (ac6d17a). Dark pictures by day and unit tests of the final files: 7ea3405, design-preview.
   **No push to ios-money-parking before 14:32** unless something real is found.
+- 13:34 **1.95.0 (140) shipped a third time** (3e3541e), same version. The recording of the final files showed no star after Save: a total is made anew (`.id`) once the figures are read, and the old one's `onDisappear`
+  came after the new one's `onGeometryChange` and wiped out its place; on the Ledger always, on the Overview by chance, and after a change of tab too. Each total has its own `StagePlace` now (`StageMark`), with a test.
+  Also: the Ledger's "Loading" row lets the sky through. Walkthrough 32e6fef: 57 screens, never stopped, nothing to check. Being recorded with three saves: dc4aa6f, design-preview-b.
+  That push cancelled the build of c86f964. **No push to ios-money-parking before 14:40** unless something real is found.
