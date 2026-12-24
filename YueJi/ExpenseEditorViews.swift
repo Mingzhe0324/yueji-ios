@@ -832,18 +832,27 @@ struct ExpenseEditor: View {
     private func splitRow(_ person: FriendDraft, shares: [Int]?) -> some View {
         let p: Binding<FriendDraft> = rowBinding(person, in: $people)
         let index: Int = people.firstIndex { $0.id == person.id } ?? 0
+        let nameless: Bool = person.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        // At the largest text sizes the amount goes under the name instead of squeezing it.
+        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 10))
         return HStack(spacing: 10) {
-            IslandAvatar(name: person.name, size: 32).accessibilityHidden(true)
+            Group {
+                if nameless { Image(systemName: "person.crop.circle.dashed").font(.system(size: 28)).foregroundStyle(.tertiary) }
+                else { IslandAvatar(name: person.name, size: 32) }
+            }
+            .frame(width: 32, height: 32).accessibilityHidden(true)
+            layout {
             TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
             if equal {
-                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary) }
+                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary).fixedSize() }
             } else {
                 HStack(spacing: 4) {
-                    Text("RM").foregroundStyle(.secondary)
+                    Text("RM").foregroundStyle(.secondary).fixedSize()
                     TextField("0.00", text: p.amount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
                         .frame(minWidth: 56).fixedSize(horizontal: true, vertical: false)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                 }
+            }
             }
             Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
                 // Only the icon removes the friend, not a tap elsewhere in the row.

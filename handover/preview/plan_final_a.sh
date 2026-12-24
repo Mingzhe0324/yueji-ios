@@ -1,14 +1,12 @@
-# Candidate 1.88.0: a few pictures, every unit test, the walkthrough.
+# Candidate 1.89.0: a few pictures, every unit test, the walkthrough.
 look light
 clock 13
 N="-festivalThemes NO"
 still warm 7 -previewScreen review $N
-still a_challenges 6 -previewScreen challenges $N
-still a_run 9 -previewScreen challenges $N -screenshotSample NO -previewSeed YES
-still a_income_ms 6 -previewScreen income $N -appLanguage ms
+still a_split 8 -previewScreen split -previewScroll 1600 $N
+still a_splitnew 8 -previewScreen splitnew -previewScroll 1600 $N
 size accessibility-extra-large
-still e_income 6 -previewScreen income $N
-still e_editor 6 -previewScreen editor $N
+still c_split 8 -previewScreen split -previewScroll 1500 $N
 size large
 bash preview/publish.sh
 units
