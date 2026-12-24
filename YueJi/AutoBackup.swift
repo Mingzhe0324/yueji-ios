@@ -414,30 +414,10 @@ struct AutoBackupSection: View {
         let _ = uiLocale.identifier
         Section {
             if bookmark.isEmpty {
-                Label {
-                    Text(tr("在 iCloud Drive 新建一个「YueJi Backups」文件夹并选择它。备份会保留在 App 外。卸载前请确认备份成功，并在「文件」中等待 iCloud 上传完成。本机文件不能保护手机遗失后的数据。",
-                            "Create and choose a YueJi Backups folder in iCloud Drive. Backups stay outside the app. Before uninstalling, check that a backup succeeded and wait for its iCloud upload in Files. Local folders cannot protect against losing your phone.",
-                            "Cipta dan pilih folder YueJi Backups dalam iCloud Drive. Sandaran kekal di luar aplikasi. Sebelum menyahpasang, pastikan sandaran berjaya dan muat naik iCloud selesai dalam Files. Folder setempat tidak melindungi data jika telefon hilang."))
-                        .font(.subheadline)
-                } icon: {
-                    Image(systemName: "externaldrive.badge.icloud").foregroundStyle(IslandTheme.accent)
-                }
                 chooseButton(tr("选择备份文件夹", "Choose a backup folder", "Pilih folder sandaran"), symbol: "folder.badge.plus")
                     .accessibilityIdentifier("backup.auto.choose")
             } else {
-                LabeledContent(tr("文件夹", "Folder", "Folder"), value: folderName)
-                Picker(tr("频率", "How often", "Kekerapan"), selection: $frequency) {
-                    ForEach(AutoBackupFrequency.allCases) { Text($0.label).tag($0.rawValue) }
-                }
-                .onChange(of: frequency) { _, _ in backUpNow() }
-                Picker(tr("保留", "Keep", "Simpan"), selection: $keep) {
-                    ForEach(AutoBackupKeys.keepChoices, id: \.self) { count in Text(copies(count)).tag(count) }
-                }
-                LabeledContent(tr("上次备份", "Last backup", "Sandaran terakhir"), value: lastLabel)
-                if !lastError.isEmpty {
-                    Label(lastError, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                        .font(.footnote).foregroundStyle(.orange)
-                }
+                BackupStatusRow(lastDate: lastDate, folder: folderName, failure: lastError)
                 Button(action: backUpNow) {
                     HStack {
                         Label(tr("立即备份", "Back up now", "Sandarkan sekarang"), systemImage: "arrow.clockwise.icloud")
@@ -447,6 +427,13 @@ struct AutoBackupSection: View {
                 }
                 .disabled(working)
                 .accessibilityIdentifier("backup.auto.now")
+                Picker(tr("频率", "How often", "Kekerapan"), selection: $frequency) {
+                    ForEach(AutoBackupFrequency.allCases) { Text($0.label).tag($0.rawValue) }
+                }
+                .onChange(of: frequency) { _, _ in backUpNow() }
+                Picker(tr("保留", "Keep", "Simpan"), selection: $keep) {
+                    ForEach(AutoBackupKeys.keepChoices, id: \.self) { count in Text(copies(count)).tag(count) }
+                }
                 chooseButton(tr("更换文件夹", "Change folder", "Tukar folder"), symbol: "folder")
                 Button(tr("关闭自动备份", "Turn off automatic backup", "Matikan sandaran automatik"), role: .destructive) {
                     confirmingOff = true
@@ -460,10 +447,17 @@ struct AutoBackupSection: View {
         } header: {
             Text(tr("自动备份", "Automatic backup", "Sandaran automatik"))
         } footer: {
-            if !bookmark.isEmpty {
-                Text(tr("「每次更改后」会在账本保存后备份；每天或每周会在打开或离开 App 时检查。备份也包含税务估算、挑战、汽车到期日等设置；收据照片另存在同一文件夹的「YueJi-receipts」里。重新安装后，选择「恢复以前的账本」，恢复最新备份，再选择备份文件夹，照片会自动放回。仅保留所选数量的自动备份。备份成功表示文件已写入，不代表 iCloud 已完成上传。",
-                        "After every change backs up saved ledger changes; daily or weekly checks run when you open or leave the app. Backups also carry settings such as the tax estimate, challenges and car renewal dates; receipt photos are copied into YueJi-receipts in the same folder. After reinstalling, choose Restore previous ledger, restore your newest backup, then choose your backup folder again and the photos come back. Only the selected number of automatic copies is kept. A successful write does not confirm that iCloud has finished uploading.",
-                        "Selepas setiap perubahan menyandarkan perubahan lejar yang disimpan; semakan harian atau mingguan berjalan apabila aplikasi dibuka atau ditinggalkan. Sandaran juga membawa tetapan seperti anggaran cukai, cabaran dan tarikh pembaharuan kereta; foto resit disalin ke YueJi-receipts dalam folder yang sama. Selepas pasang semula, pilih Pulihkan lejar terdahulu, pulihkan sandaran terkini, kemudian pilih folder sandaran semula dan foto akan kembali. Hanya bilangan salinan dipilih disimpan. Penulisan berjaya tidak mengesahkan muat naik iCloud selesai."))
+            VStack(alignment: .leading, spacing: 8) {
+                if bookmark.isEmpty {
+                    Text(tr("在 iCloud Drive 新建一个「YueJi Backups」文件夹并选择它，备份就会留在 App 外。只存在本机的文件夹不能保护手机遗失后的数据。",
+                            "Create a YueJi Backups folder in iCloud Drive and choose it, so your copies stay outside the app. A folder kept only on this iPhone cannot protect against losing it.",
+                            "Cipta folder YueJi Backups dalam iCloud Drive dan pilihnya supaya salinan kekal di luar aplikasi. Folder yang hanya ada pada iPhone ini tidak melindungi data jika telefon hilang."))
+                } else {
+                    Text(tr("备份成功表示文件已写入，不代表 iCloud 已完成上传。卸载前请在「文件」里确认已上传。",
+                            "Backed up means the file was written; iCloud may still be uploading it. Before uninstalling, check in Files that it has uploaded.",
+                            "Disandarkan bermaksud fail telah ditulis; iCloud mungkin masih memuat naik. Sebelum menyahpasang, semak dalam Files bahawa ia telah dimuat naik."))
+                }
+                BackupDetailsLink()
             }
         }
     }
@@ -489,9 +483,6 @@ struct AutoBackupSection: View {
                 .ignoresSafeArea()
             }
     }
-    private var lastLabel: String {
-        lastDate > 0 ? dateLabel(Date(timeIntervalSince1970: lastDate), time: true) : tr("尚未备份", "Not yet", "Belum lagi")
-    }
     private func copies(_ count: Int) -> String {
         tr("\(count) 份", LocalizedPhrase("\(count) copies"), "\(count) salinan")
     }
@@ -513,6 +504,96 @@ struct AutoBackupSection: View {
     }
 }
 
+/// How the last automatic backup went, before anything else: done and when, or what went wrong.
+private struct BackupStatusRow: View {
+    let lastDate: Double
+    let folder: String
+    let failure: String
+    private var when: String {
+        let date = Date(timeIntervalSince1970: lastDate)
+        return [recordDay(date), recordTime(date)].compactMap { $0 }.joined(separator: " · ")
+    }
+    var body: some View {
+        let done: Bool = lastDate > 0
+        let failed: Bool = !failure.isEmpty
+        HStack(alignment: .top, spacing: 14) {
+            IslandIconTile(symbol: failed ? "exclamationmark.icloud.fill" : (done ? "checkmark.icloud.fill" : "icloud"),
+                           color: failed ? Color.orange : (done ? IslandPalette.mint : IslandPalette.pebble), size: 38)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(done ? tr("上次备份：", "Backed up: ", "Disandarkan: ") + when : tr("尚未备份", "Not backed up yet", "Belum disandarkan"))
+                    .font(.body.weight(.semibold))
+                Text(folder).font(.subheadline).foregroundStyle(.secondary)
+                if failed { Text(failure).font(.footnote).foregroundStyle(.orange) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 4).accessibilityElement(children: .combine)
+    }
+}
+
+/// The longer explanations, one tap away: what a copy holds, when it is made, and how to come back from one.
+private struct BackupDetailsLink: View {
+    @State private var showing = false
+    var body: some View {
+        Button { showing = true } label: {
+            Text(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).font(.footnote.weight(.semibold))
+                .frame(minHeight: 32).contentShape(Rectangle())
+        }
+        .buttonStyle(.borderless)
+        .accessibilityIdentifier("backup.auto.details")
+        .sheet(isPresented: $showing) { BackupDetailsView() }
+    }
+}
+
+struct BackupDetailsView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let _ = uiLocale.identifier
+        NavigationStack {
+            List {
+                fact("clock.arrow.circlepath", IslandPalette.sky, tr("什么时候备份", "When a copy is made", "Bila salinan dibuat"),
+                     tr("「每次更改后」会在账本保存后备份；每天或每周会在打开或离开 App 时检查。仅保留所选数量的自动备份。",
+                        "After every change copies each saved change. Daily and weekly are checked when you open or leave the app. Only the number of copies you chose is kept.",
+                        "Selepas setiap perubahan menyalin setiap perubahan yang disimpan. Harian dan mingguan disemak apabila aplikasi dibuka atau ditinggalkan. Hanya bilangan salinan yang dipilih disimpan."))
+                fact("shippingbox.fill", IslandPalette.pumpkin, tr("备份里有什么", "What a copy holds", "Kandungan salinan"),
+                     tr("账目、预算、分账、固定消费和储蓄目标，以及税务估算、挑战、汽车到期日等设置。收据照片另存在同一文件夹的「YueJi-receipts」里。外观、通知权限和未保存的草稿不包含在内。",
+                        "Entries, budgets, splits, recurring bills and savings goals, with settings such as the tax estimate, challenges and car renewal dates. Receipt photos go into YueJi-receipts in the same folder. Appearance, notification permissions and unsaved drafts are not included.",
+                        "Rekod, bajet, bahagian, bil berulang dan matlamat simpanan, bersama tetapan seperti anggaran cukai, cabaran dan tarikh pembaharuan kereta. Foto resit disimpan dalam YueJi-receipts dalam folder yang sama. Rupa, kebenaran notifikasi dan draf belum disimpan tidak termasuk."))
+                fact("arrow.down.doc.fill", IslandPalette.mint, tr("重新安装之后", "After reinstalling", "Selepas pasang semula"),
+                     tr("先选「恢复以前的账本」，恢复最新的备份，再选择同一个备份文件夹，照片会自动放回。",
+                        "Tap Restore previous ledger and restore your newest backup. Then choose the same backup folder again, and the photos come back.",
+                        "Tekan Pulihkan lejar terdahulu dan pulihkan sandaran terkini. Kemudian pilih folder sandaran yang sama semula, dan foto akan kembali."))
+                fact("icloud.and.arrow.up.fill", IslandPalette.sky, tr("卸载之前", "Before uninstalling", "Sebelum menyahpasang"),
+                     tr("确认备份成功，并在「文件」中等待 iCloud 上传完成。",
+                        "Check that the last backup succeeded, and wait in Files until iCloud has uploaded it.",
+                        "Pastikan sandaran terakhir berjaya, dan tunggu dalam Files sehingga iCloud selesai memuat naik."))
+            }
+            .yuejiListSurface().underInlineTitle()
+            .navigationTitle(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+    }
+    private func fact(_ symbol: String, _ color: Color, _ title: String, _ words: String) -> some View {
+        HStack(alignment: .top, spacing: 14) {
+            IslandIconTile(symbol: symbol, color: color, size: 38).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.headline)
+                Text(words).font(.subheadline).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 6).accessibilityElement(children: .combine)
+    }
+}
+
 /// Available before the usage guide as well as in Settings. Reading a file only previews
 /// it; RestorePreviewView retains the explicit replacement confirmation and recovery copy.
 struct BackupRecoverySection: View {
@@ -529,10 +610,6 @@ struct BackupRecoverySection: View {
     var body: some View {
         let _ = uiLocale.identifier
         Section {
-            Text(tr("重新安装了月记？从 iCloud Drive 选择以前最新的 YueJi-auto 备份，预览后恢复账本。请先恢复，再开启自动备份。",
-                    "Reinstalled YueJi? Choose your newest previous YueJi-auto backup in iCloud Drive, preview it, and restore your ledger. Restore first, then enable automatic backup.",
-                    "Pasang semula YueJi? Pilih sandaran YueJi-auto terdahulu yang terkini dalam iCloud Drive, pratonton dan pulihkan lejar anda. Pulihkan dahulu, kemudian aktifkan sandaran automatik."))
-                .font(.subheadline)
             Button { importing = true } label: {
                 Label(tr("恢复以前的账本", "Restore previous ledger", "Pulihkan lejar terdahulu"), systemImage: "arrow.down.doc")
             }
@@ -546,9 +623,9 @@ struct BackupRecoverySection: View {
         } header: {
             Text(tr("重新安装后恢复", "Recovery after reinstalling", "Pemulihan selepas pasang semula"))
         } footer: {
-            Text(tr("可恢复账目、预算、分账、固定消费及储蓄目标等账本数据。外观、通知权限和未保存的草稿不会随账本恢复。没有保存在 App 外的备份，卸载后无法找回本机账本。",
-                    "Restores ledger data including entries, budgets, splits, recurring bills and savings goals. Appearance, notification permissions and unsaved drafts are not restored. Without a backup outside the app, an uninstalled local ledger cannot be recovered.",
-                    "Memulihkan data lejar termasuk rekod, bajet, bahagian, bil berulang dan matlamat simpanan. Rupa, kebenaran notifikasi dan draf belum disimpan tidak dipulihkan. Tanpa sandaran di luar aplikasi, lejar setempat yang dipadam tidak boleh dipulihkan."))
+            Text(tr("从 iCloud Drive 选择最新的 YueJi-auto 备份，预览后再恢复。请先恢复，再开启自动备份。没有保存在 App 外的备份，卸载后无法找回本机账本。",
+                    "Choose your newest YueJi-auto backup in iCloud Drive and look at it before restoring. Restore first, then turn on automatic backup. Without a backup outside the app, an uninstalled local ledger cannot be recovered.",
+                    "Pilih sandaran YueJi-auto terkini dalam iCloud Drive dan semak sebelum memulihkan. Pulihkan dahulu, kemudian hidupkan sandaran automatik. Tanpa sandaran di luar aplikasi, lejar setempat yang dipadam tidak boleh dipulihkan."))
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
             do { read(try result.get()) } catch { self.error = error.localizedDescription }

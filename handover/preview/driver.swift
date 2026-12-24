@@ -65,6 +65,9 @@ enum PreviewExtras {
         ledger.expenses.append(Expense(id: "more-f5", merchant: "Concert tickets", cents: 40_000, date: day(12), category: "娱乐",
             shares: [Share(id: "more-f5a", name: "Diana", cents: 20_000, repayments: [Repayment(id: "more-f5r", cents: 20_000, date: day(10))], refundCents: 20_000)],
             refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
+        ledger.tngNotices += [
+            TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
+            TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
         let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
         for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
     }
@@ -155,6 +158,16 @@ struct PreviewScreens: View {
         case "categories": NavigationStack { CategoriesView() }
         case "income": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeEditor() }
         case "account": NavigationStack { BankAccountDetail(accountID: UserDefaults.standard.string(forKey: "previewAccount") ?? "tour-maybank") }
+        case "backup": BackupWelcomeView {}
+        case "protect": NavigationStack { LedgerProtectionView() }
+        case "recovery": LedgerRecoveryView(failure: "The data couldn’t be read because it isn’t in the correct format.")
+        case "challenges": NavigationStack { ChallengesView() }
+        case "inbox": NavigationStack { TNGInboxView() }
+        case "incoming": NavigationStack { TNGIncomingView(id: "more-n2") }
+        case "incomingrepay": NavigationStack { TNGIncomingView(id: "tour-n1", initialPurpose: "repayment") }
+        case "notice": NavigationStack { FinancialNoticeReviewView(id: "more-n1") }
+        case "noticeincome": NavigationStack { FinancialNoticeReviewView(id: "more-n2", initialPurpose: "income") }
+        case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }
         default: Text(name)
         }
     }
