@@ -440,7 +440,7 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(IncomeSuggestions.recent(ledger).map(\.id), ["2", "4", "5"], "One per payer, newest first; bank interest has no payer")
     }
 
-    func testChallengeLimitsSayWhatIsLeft() {
+    @MainActor func testChallengeLimitsSayWhatIsLeft() {
         XCTAssertEqual(ChallengesView.share(1, of: 4), 0.25)
         XCTAssertEqual(ChallengesView.share(9, of: 4), 1, "Past the limit the meter is full")
         XCTAssertEqual(ChallengesView.share(0, of: 0), 0)
