@@ -240,12 +240,14 @@ private actor SoundVoice {
     }
     func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double) {
         wake()
-        let now: Double = ProcessInfo.processInfo.systemUptime
-        guard cue.fits(asked: asked, now: now, lastPluck: lastPluck), let player = free(cue.rawValue, data: data) else {
+        guard fits(cue, asked: asked), let player = free(cue.rawValue, data: data) else {
             restLater(after: 0)
             return
         }
-        if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = now }
+        // The very first time, getting it ready can take a moment as well.
+        if !player.isPlaying { player.prepareToPlay() }
+        guard fits(cue, asked: asked) else { restLater(after: 0); return }
+        if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = ProcessInfo.processInfo.systemUptime }
         player.volume = 1
         player.currentTime = 0
         if !player.play() {
@@ -255,6 +257,9 @@ private actor SoundVoice {
             player.play()
         }
         restLater(after: player.duration)
+    }
+    private func fits(_ cue: FeedbackSounds.Cue, asked: Double) -> Bool {
+        cue.fits(asked: asked, now: ProcessInfo.processInfo.systemUptime, lastPluck: lastPluck)
     }
     /// The app leaves the screen: what still rings fades out.
     func stop() {
