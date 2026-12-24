@@ -726,15 +726,7 @@ struct TNGIncomingView: View {
     }
     private var reviewSection: some View {
         Section {
-            Picker(tr("用途", "Purpose", "Tujuan"), selection: $purpose) {
-                Text(tr("请选择", "Choose", "Pilih")).tag("")
-                Text(EntryPurpose.repayment.label).tag("repayment")
-                Text(EntryPurpose.reimbursement.label).tag("reimbursement")
-                Text(IncomeKind.allowance.label).tag("allowance")
-                Text(EntryPurpose.income.label).tag("income")
-                Text(EntryPurpose.ownTransfer.label).tag("ownTransfer")
-                Text(tr("忽略", "Ignore", "Abaikan")).tag("ignored")
-            }
+            IncomingPurposeGrid(selection: $purpose).padding(.vertical, 4)
             if purpose == "reimbursement" {
                 ReimbursementMatchFields(party: notice?.party ?? "", cents: notice?.cents ?? 0, selected: $reimbursementExpenseIDs)
             }
@@ -898,6 +890,48 @@ struct NoticeHeadline: View {
             .accessibilityElement(children: .combine)
             .pageRow(top: 18, bottom: 12)
         }.listSectionSpacing(8)
+    }
+}
+
+/// What money that came in was for, one tap away: the six answers as tiles.
+struct IncomingPurposeGrid: View {
+    @Binding var selection: String
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private struct Choice: Identifiable {
+        let id: String
+        let title: String
+        /// The full name, as elsewhere in the app.
+        let label: String
+        let symbol: String
+        let color: Color
+    }
+    private var choices: [Choice] {
+        [Choice(id: "repayment", title: tr("朋友还款", "Repayment", "Bayar balik"), label: EntryPurpose.repayment.label, symbol: "person.2.fill", color: IslandPalette.mint),
+         Choice(id: "income", title: tr("收入", "Income", "Pendapatan"), label: EntryPurpose.income.label, symbol: "briefcase.fill", color: IslandPalette.sky),
+         Choice(id: "allowance", title: tr("生活费", "Allowance", "Sara hidup"), label: IncomeKind.allowance.label, symbol: "house.fill", color: IslandPalette.pumpkin),
+         Choice(id: "reimbursement", title: tr("报销", "Claim paid", "Tuntutan"), label: EntryPurpose.reimbursement.label, symbol: "doc.text.fill", color: IslandPalette.lavender),
+         Choice(id: "ownTransfer", title: tr("自己转入", "Own transfer", "Akaun sendiri"), label: EntryPurpose.ownTransfer.label, symbol: "arrow.left.arrow.right", color: IslandPalette.leaf),
+         Choice(id: "ignored", title: tr("忽略", "Ignore", "Abaikan"), label: tr("忽略", "Ignore", "Abaikan"), symbol: "eye.slash.fill", color: IslandPalette.pebble)]
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 3)
+        LazyVGrid(columns: columns, spacing: 14) {
+            ForEach(choices) { choice in
+                let chosen: Bool = choice.id == selection
+                Button { selection = choice.id } label: {
+                    ChoiceTile(title: choice.title, symbol: choice.symbol, color: choice.color, chosen: chosen)
+                }
+                .accessibilityLabel(choice.label)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("notice.purpose." + choice.id)
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
     }
 }
 
