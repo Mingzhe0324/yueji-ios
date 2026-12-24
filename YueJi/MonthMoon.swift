@@ -138,8 +138,7 @@ struct MonthMoonColumn: View {
         VStack(spacing: 12) {
             // The glow needs the room around it: a row cuts off whatever leaves it.
             MonthMoon(lit: pace.elapsed, again: taps)
-                .onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) { MoonStage.shared.moonFrame = $0 }
-                .onDisappear { MoonStage.shared.moonFrame = nil }
+                .modifier(StageMark(spot: .moon))
                 .overlay { MoonRipple(size: 78, beat: taps + stage.moonLandings) }
                 .modifier(MoonNearer())
                 .modifier(TiltDepth(points: 4))
