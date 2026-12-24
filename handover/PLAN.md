@@ -30,6 +30,14 @@ A change goes in only if it saves a tap, makes something easier to read, or show
 - Hold the app icon: add an entry, income, transfer, scan a receipt.
 - A settlement's page: where the money went, what it covered, no notification wording on entries made by hand.
 
+## 1.95.0 (140): the owner's wish of 24 Dec evening, in this branch, laptop is on it
+"Make the app visual look more elegant and beautiful", "Animation have to be cool and amaze user". Name, icon, moon and layout stay.
+- Look: one matched set of softer colours (`IslandTheme`, `IslandPalette`, `MoonTone`), the sky behind every page and sheet, a real photographed moon (`MoonPhotograph`, NASA, credited in About), calmer bank cards, amounts in ink.
+- Motion (`MoonMotion.swift`): the opening's moon flies to its place beside the total; a gold star carries a saved entry to the total, which rolls as it lands; tap the moon, pull the page; bank cards come up with light over them;
+  the phone's tilt moves that light and gives the sky depth; charts, rings and day bars draw themselves in; the friends' faces land one after another.
+- Everything is off with Reduce Motion or Animations off. Notes: docs/apple-native-design.md, "Colours and type" and "The moon's motion".
+- Before shipping: pictures light and dark, recordings (`testNewLook`), units, walkthrough 57, forms 7, checks.sh, templates, parity. Not before 1.94.0's full build is through (13:25 UTC).
+
 ## Later
 - The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
 - Widgets and the Live Activity: the lane has no pictures of widgets, so change little.
