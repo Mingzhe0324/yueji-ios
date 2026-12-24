@@ -130,3 +130,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 00:13 1.87.0 so far compiles without warnings; pictures of a friend's spending page good. Waiting for the chart check, units, walk.
 - 00:22 Chart fix confirmed: a drag from the chart scrolls (491 -> 30), tap and sideways drag still pick; units 681 pass; walkthrough finds **56 of 56, nothing to check**. Final 1.87.0 files (refund form, wording) now in both lanes: a pictures, units, forms; b walk.
 - 00:40 1.87.0 candidate: units done, forms and walk running; the full build of 1.86.0 too.
+- 00:55 1.87.0 candidate: walkthrough 56 of 56, nothing to check; 681 units pass; pictures good. Only forms (lane a, 22cfa09) and the 1.86.0 full build (run 51468684638) still running; then ship 1.87.0, not before 01:05.
