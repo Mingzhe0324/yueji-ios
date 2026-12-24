@@ -653,11 +653,10 @@ struct ChallengesView: View {
             }.listSectionSpacing(8)
             Section {
                 NoSpendCalendar(month: now, noSpendDays: Set(noSpend)).padding(.vertical, 6)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Stepper(value: $settings.noSpendGoal, in: 1...31) {
                     LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                 }
-            } header: {
-                Text(tr("无消费日", "No-spend days", "Hari tanpa belanja"))
             } footer: {
                 Text(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
             }
@@ -795,6 +794,7 @@ private struct ChallengeStatus: View {
             if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : Color.orange) }
         }
         .padding(.vertical, 2)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         .accessibilityElement(children: .combine)
     }
 }

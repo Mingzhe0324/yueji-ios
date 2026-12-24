@@ -1098,7 +1098,7 @@ struct FinancialNoticeReviewView: View {
                         Text(tr("忽略", "Ignore", "Abaikan")).tag("ignore")
                     }
                     // The amount and name are in the headline until there is a purpose they can be changed for.
-                    if !["", "expense", "ownTransfer", "settlement", "friendRefund"].contains(purpose) {
+                    if !["", "expense", "ownTransfer", "settlement", "friendRefund", "ignore"].contains(purpose) {
                         NamedField(name: purpose == "loan" ? tr("借款人", "Borrower", "Peminjam") : tr("名称", "Name", "Nama")) {
                             TextField(tr("商户 / 对方 / 用途", "Merchant / recipient / purpose", "Peniaga / pihak lain / tujuan"), text: $party)
                         }

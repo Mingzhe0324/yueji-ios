@@ -141,3 +141,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 01:59 Notices build (b943f50): pictures good, all unit tests pass. Since then: Challenges, empty states, income kinds and purposes as tiles, version 1.88.0 (133). Lane a (5fd1a80): challenges and empty states; lane b: income, purposes, forms.
 - 02:06 The new Challenges page CRASHED in lane a (5fd1a80): its list row never settled in height (UICollectionView layout loop; `LazyVGrid` with a GeometryReader in it, or `.fixedSize` around the whole headline). Rebuilt with plain rows and a Shape; lane a checks it. **Do not ship 1.88.0 before a_challenges shows the page.**
 - 02:10 Full build of **1.87.0 (132) passed** (run 51479171073): it can be installed.
+- 02:17 Challenges fixed: its pictures are good at every size, light and dark. Final files of the 1.88.0 (133) candidate = this branch: lane a pictures, units, walk; lane b forms.
