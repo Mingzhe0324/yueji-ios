@@ -78,7 +78,7 @@ struct PriceScanView: View {
                     Section(tr("收据", "Receipt", "Resit")) {
                         TextField(tr("商店名称", "Shop name", "Nama kedai"), text: $shop)
                         DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date(), displayedComponents: .date)
-                        if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(.orange) }
+                        if !notice.isEmpty { Text(notice).font(.caption).foregroundStyle(IslandPalette.pumpkin) }
                         if let receiptImage {
                             DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
                                 Image(uiImage: receiptImage).resizable().scaledToFit()

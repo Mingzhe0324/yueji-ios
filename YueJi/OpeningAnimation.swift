@@ -1,31 +1,36 @@
 import SwiftUI
 
-/// The opening, "the moon of the month", about 1.1 s to the reveal. 月记 is a moon (月)
+/// The opening, "the moon of the month", about 1.15 s to the reveal. 月记 is a moon (月)
 /// that is also a month, and a record (记) kept day by day:
 ///
 /// 1. Dusk. The page lights up, a few gold stars come out, and this month's days appear
 ///    around the centre one by one, clockwise from the 1st, with a gold thread running from
 ///    the 1st to today. Days gone are brighter than days to come; today is a gold bead.
-/// 2. Moonrise. The glass moon of the app icon rises into the middle of the days.
-/// 3. Waxing. The gold crescent grows from a new moon into the icon's crescent, and the
-///    icon's three entries are written across the glass, one stroke after another.
-/// 4. Named. The name settles in letter by letter, its line beneath, and today's bead
-///    sends out one ripple.
+/// 2. Moonrise. The moon, still dark, rises into the middle of the days.
+/// 3. Waxing. Its gold light grows from a new moon to as much of it as the month has passed,
+///    while the name settles in beneath it letter by letter, then its line.
+/// 4. Named. Today's bead sends out one ripple.
+///
+/// The moon, the name and its line are at rest before the app is built behind them: the screen can
+/// stand still for a moment then, and must not be caught with half a name on it.
 ///
 /// Once the ledger has loaded, MainView reveals the app through the moon: it opens like
-/// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`).
-/// Before iOS 26, and with Reduce Transparency, the moon is solid blue rather than glass;
-/// with Animations off or Reduce Motion the finished picture shows at once and fades.
+/// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`),
+/// while the moon itself glides to its place beside the Overview's total (`MoonStage`).
+/// With Animations off or Reduce Motion the finished picture shows at once and fades.
 struct OpeningAnimationView: View {
     @Environment(\.locale) private var uiLocale
     var sound = true
     /// Whether the ledger has loaded. The reveal waits for it, so it never opens onto a blank screen.
     var ready = true
+    /// The moon leaves for the Overview, so this one makes way for it as the reveal starts.
+    var handsOver = false
+    /// Tapped away before its end.
+    var skipped = false
     var onFinished: () -> Void
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorScheme) private var scheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage("playfulAnimations") private var playful = true
     @State private var playedSound = false
     @State private var stage = OpeningStage.start
@@ -38,18 +43,14 @@ struct OpeningAnimationView: View {
     /// This month, read once: the dial must not change under the animation at midnight.
     @State private var month = OpeningMonth()
     private var animates: Bool { playful && !reduceMotion }
+    /// The app is being revealed: the words go out first, so that they never lie across the page's own.
+    private var leaving: Bool { revealed || (skipped && ready) }
     /// The step to draw: without animation, the finished picture straight away.
     private var shown: OpeningStage { animates ? stage : .named }
 
     /// The moon's diameter, and the radius of the ring of days around it.
-    private static let moonSize: CGFloat = 116
+    private static let moonSize: CGFloat = MoonStage.openingSize
     private static let ringRadius: CGFloat = 96
-    /// The icon's three entries in units of the moon's radius: rows from the centre,
-    /// lengths, thickness and their shared leading edge (from `generate_icon.py`).
-    private static let entryRows: [CGFloat] = [-0.403, -0.097, 0.208]
-    private static let entryLengths: [CGFloat] = [0.944, 0.75, 0.556]
-    private static let entryThickness: CGFloat = 0.144
-    private static let entryLeading: CGFloat = -0.33
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -61,16 +62,16 @@ struct OpeningAnimationView: View {
                 .animation(.smooth(duration: 0.5), value: shown)
             moonlight
             stars
-            worldWelcome
+            worldWelcome.modifier(OpeningWords(leaving: leaving && animates))
             ZStack {
-                dial
+                dial.modifier(OpeningWords(leaving: leaving && animates))
                 moon
-                moonDetail
                 VStack(spacing: 6) {
                     wordmark
                     tagline
                 }
                 .offset(y: Self.ringRadius + 58)
+                .modifier(OpeningWords(leaving: leaving && animates))
             }
         }
         .ignoresSafeArea()
@@ -89,17 +90,17 @@ struct OpeningAnimationView: View {
                 stage = .dusk
                 try await Task.sleep(for: .milliseconds(170))
                 stage = .moonrise
-                try await Task.sleep(for: .milliseconds(290))
+                try await Task.sleep(for: .milliseconds(240))
                 stage = .waxing
                 try await Task.sleep(for: .milliseconds(200))
                 // On its own beat: a step changing at the same moment would replace the
                 // repeating twinkle with that step's one-off animation.
                 twinkling = true
-                try await Task.sleep(for: .milliseconds(130))
+                try await Task.sleep(for: .milliseconds(220))
                 stage = .named
                 // The crescent completes about now: one soft tap to go with it.
                 if sound { FeedbackHaptics.pop() }
-                try await Task.sleep(for: .milliseconds(300))
+                try await Task.sleep(for: .milliseconds(290))
                 // Hold while the ledger loads: the reveal only opens onto real content.
                 while !ledgerReady { try await Task.sleep(for: .milliseconds(50)) }
                 finish()
@@ -248,13 +249,13 @@ struct OpeningAnimationView: View {
                 .offset(y: -Self.ringRadius)
                 .rotationEffect(.degrees(month.angle(of: day)))
             }
-            // Today's ripple as the name arrives.
+            // Today's ripple once the name is in.
             Circle()
                 .stroke(OpeningPalette.gold, lineWidth: 1)
                 .frame(width: 10, height: 10)
                 .scaleEffect(shown >= .named ? 3.2 : 1)
                 .opacity(shown >= .named ? 0 : (shown >= .waxing ? 0.9 : 0))
-                .animation(shown >= .named ? .easeOut(duration: 0.9) : .smooth(duration: 0.3), value: shown)
+                .animation(shown >= .named ? .easeOut(duration: 0.7) : .smooth(duration: 0.3), value: shown)
                 .offset(y: -Self.ringRadius)
                 .rotationEffect(.degrees(month.angle(of: month.today)))
         }
@@ -264,61 +265,22 @@ struct OpeningAnimationView: View {
 
     // MARK: The moon
 
-    /// The icon's glass moon, rising into place. One glass circle on iOS 26 and later, so it
-    /// takes the system's own Liquid Glass; a solid blue disc otherwise.
-    @ViewBuilder private var moonDisc: some View {
-        if #available(iOS 26.0, *), !reduceTransparency {
-            Color.clear.frame(width: Self.moonSize, height: Self.moonSize)
-                .glassEffect(.regular.tint(IslandTheme.accent), in: Circle())
-        } else {
-            Circle().fill(IslandTheme.accent.gradient).frame(width: Self.moonSize, height: Self.moonSize)
-        }
-    }
-
+    /// The moon rises dark, then its light grows as far as the month has passed.
     private var moon: some View {
-        moonDisc
-            .scaleEffect(shown >= .moonrise ? 1 : 0.55)
-            .offset(y: shown >= .moonrise ? 0 : 34)
-            .opacity(shown >= .moonrise ? 1 : 0)
-            .animation(.spring(duration: 0.6, bounce: 0.22), value: shown)
+        let up: Bool = shown >= .moonrise
+        let lit: Double = shown >= .waxing ? month.elapsed : 0
+        return MoonPhotograph(phase: lit)
+            .frame(width: Self.moonSize, height: Self.moonSize)
+            .background { MoonHalo(size: Self.moonSize).opacity(0.3 + 0.7 * lit) }
+            .animation(.easeInOut(duration: 0.6), value: lit)
+            .scaleEffect(up ? 1 : 0.55)
+            .offset(y: up ? 0 : 34)
+            .opacity(up ? 1 : 0)
+            .animation(.spring(duration: 0.6, bounce: 0.22), value: up)
+            .opacity(leaving && handsOver ? 0 : 1)
+            // The moon that flies is already drawn over it.
+            .animation(.linear(duration: 0.06), value: leaving)
             .accessibilityHidden(true)
-    }
-
-    /// The icon's moon on the glass: the gold crescent (月) waxing from a new moon, and the
-    /// three white entries (记) written left to right just clear of it, as in the icon.
-    private var moonDetail: some View {
-        let r = Self.moonSize / 2
-        let rounding = r * 0.033
-        let thickness = r * Self.entryThickness
-        let waxed = shown >= .waxing
-        return ZStack {
-            ForEach(0..<3, id: \.self) { index in
-                let length = r * Self.entryLengths[index]
-                let x = r + r * Self.entryLeading
-                let y = r + r * Self.entryRows[index]
-                Path { path in
-                    // Round caps add half the thickness at each end, so the stroke spans the
-                    // icon's capsule exactly.
-                    path.move(to: CGPoint(x: x + thickness / 2, y: y))
-                    path.addLine(to: CGPoint(x: x + length - thickness / 2, y: y))
-                }
-                .trim(from: 0, to: waxed ? 1 : 0)
-                .stroke(Color.white, style: StrokeStyle(lineWidth: thickness, lineCap: .round))
-                .shadow(color: OpeningPalette.ink.opacity(0.25), radius: 2, y: 1)
-                .opacity(waxed ? 1 : 0)
-                .animation(.easeOut(duration: 0.26).delay(0.2 + Double(index) * 0.09), value: shown)
-            }
-            MoonCrescent(phase: waxed ? 1 : 0, rounding: rounding)
-                .fill(OpeningPalette.gold)
-                .overlay {
-                    MoonCrescent(phase: waxed ? 1 : 0, rounding: rounding)
-                        .stroke(OpeningPalette.gold, style: StrokeStyle(lineWidth: rounding * 2, lineJoin: .round))
-                }
-                .shadow(color: OpeningPalette.ink.opacity(0.35), radius: r * 0.05, x: r * 0.028, y: r * 0.05)
-                .animation(.easeInOut(duration: 0.55), value: shown)
-        }
-        .frame(width: Self.moonSize, height: Self.moonSize)
-        .accessibilityHidden(true)
     }
 
     // MARK: The name
@@ -326,14 +288,14 @@ struct OpeningAnimationView: View {
     /// The name, its letters settling in one after another out of a soft blur.
     private var wordmark: some View {
         let letters = Array(tr("月记", "YueJi", "YueJi")).map(String.init)
-        let named = shown >= .named
+        let named: Bool = shown >= .waxing
         return HStack(spacing: AppLanguage.code == "zh" ? 4 : 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
                 Text(letter)
                     .blur(radius: named ? 0 : 8)
                     .offset(y: named ? 0 : 10)
                     .opacity(named ? 1 : 0)
-                    .animation(.smooth(duration: 0.45).delay(Double(index) * 0.06), value: shown)
+                    .animation(.smooth(duration: 0.38).delay(0.08 + Double(index) * 0.045), value: named)
             }
         }
         .font(.system(size: 34, weight: .bold))
@@ -346,9 +308,9 @@ struct OpeningAnimationView: View {
             .font(.subheadline)
             .tracking(0.4)
             .foregroundStyle(.secondary)
-            .opacity(shown >= .named ? 1 : 0)
-            .offset(y: shown >= .named ? 0 : 6)
-            .animation(.smooth(duration: 0.5).delay(0.22), value: shown)
+            .opacity(shown >= .waxing ? 1 : 0)
+            .offset(y: shown >= .waxing ? 0 : 6)
+            .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .waxing)
     }
 }
 
@@ -360,9 +322,9 @@ private enum OpeningStage: Int, Comparable {
     case dusk
     /// The glass moon rises into the middle of the days.
     case moonrise
-    /// The crescent waxes and the three entries are written.
+    /// The crescent waxes, and the name and its line settle beneath it.
     case waxing
-    /// The name and its line settle; today's bead ripples.
+    /// All of it is there; today's bead ripples.
     case named
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
 }
@@ -379,6 +341,8 @@ private struct OpeningMonth {
     }
     /// A day's place on the dial: degrees clockwise from twelve o'clock.
     func angle(of day: Int) -> Double { Double(day - 1) / Double(days) * 360 }
+    /// How much of the month has passed, as the Overview's moon counts it.
+    var elapsed: Double { Double(today) / Double(days) }
     /// How far round the thread runs: from the 1st to today.
     var thread: CGFloat { CGFloat(today - 1) / CGFloat(days) }
 }
@@ -422,35 +386,8 @@ struct OpeningSparkle: Shape {
     }
 }
 
-/// The icon's lit crescent (月): the moon's disc minus a disc of 0.98 its radius, centred
-/// 0.45 of its radius away up and to the right (38°), as `generate_icon.py` draws it. The
-/// phase slides the cut from the centre (a new moon: nothing lit) out to that place, so the
-/// crescent waxes. Inset by `rounding`, so a round-joined stroke twice that wide rounds the horns.
-struct MoonCrescent: Shape {
-    var phase: CGFloat = 1
-    var rounding: CGFloat = 0
-    var animatableData: CGFloat {
-        get { phase }
-        set { phase = newValue }
-    }
-    func path(in rect: CGRect) -> Path {
-        let r = min(rect.width, rect.height) / 2
-        let angle = 38 * Double.pi / 180
-        let reach = r * 0.45 * min(max(phase, 0), 1)
-        let disc = Self.circle(CGPoint(x: rect.midX, y: rect.midY), r - rounding)
-        let cut = Self.circle(CGPoint(x: rect.midX + reach * CGFloat(cos(angle)),
-                                      y: rect.midY - reach * CGFloat(sin(angle))), r * 0.98 + rounding)
-        return disc.subtracting(cut)
-    }
-    private static func circle(_ centre: CGPoint, _ radius: CGFloat) -> Path {
-        Path(ellipseIn: CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2))
-    }
-}
-
 /// The icon's colours, shared by the opening and its reveal.
 private enum OpeningPalette {
-    /// The icon's shadow colour.
-    static let ink = Color(red: 6 / 255, green: 26 / 255, blue: 80 / 255)
     static let gold = MoonGold.gradient
     static let glow = MoonGold.glow
     /// Warm white stars at night, deeper gold ones on the light page.
@@ -461,29 +398,33 @@ private enum OpeningPalette {
 
 // MARK: - The moon as a loading indicator
 
-/// The opening's moon in miniature while something loads: its gold crescent waxes and
-/// wanes on a slow loop. Still, at the icon's crescent, with Reduce Motion or Animations off.
+/// The moon in miniature while something loads: it waxes and wanes on a slow loop. Still, a little past half, with
+/// Reduce Motion or Animations off.
 struct WaxingMoonIndicator: View {
     var size: CGFloat = 28
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var waxed = false
     var body: some View {
         let animates = !reduceMotion && ElegantMotion.enabled
-        ZStack {
-            Circle().fill(IslandTheme.accent.gradient)
-            MoonCrescent(phase: animates ? (waxed ? 1 : 0.12) : 1, rounding: size * 0.016)
-                .fill(OpeningPalette.gold)
-        }
+        MoonPhotograph(phase: animates ? (waxed ? 1 : 0.16) : 0.6)
         .frame(width: size, height: size)
         .onAppear {
             guard animates else { return }
-            withAnimation(.easeInOut(duration: 0.9).repeatForever(autoreverses: true)) { waxed = true }
+            withAnimation(.easeInOut(duration: 1.1).repeatForever(autoreverses: true)) { waxed = true }
         }
         .accessibilityHidden(true)
     }
 }
 
 // MARK: - The reveal
+
+/// The opening's words and days go out quickly as the app is revealed.
+private struct OpeningWords: ViewModifier {
+    let leaving: Bool
+    func body(content: Content) -> some View {
+        content.opacity(leaving ? 0 : 1).animation(.easeOut(duration: 0.18), value: leaving)
+    }
+}
 
 extension AnyTransition {
     /// The opening's exit: the app appears through the moon, which opens like an iris past

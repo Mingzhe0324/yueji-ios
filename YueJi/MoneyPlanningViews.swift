@@ -95,8 +95,8 @@ struct NetWorthView: View {
                 PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
                     let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
                     sides {
-                        Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(.green)
-                        Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(.red)
+                        Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(IslandPalette.mint)
+                        Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(IslandPalette.coral)
                     }
                     .labelStyle(.tight).font(.subheadline.monospacedDigit())
                     .accessibilityElement(children: .combine)
@@ -109,13 +109,13 @@ struct NetWorthView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 ForEach(snapshot.accounts) { account in
-                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? .red : .primary, hidden: hideAmounts)
+                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 {
                 Section(tr("朋友往来", "Friends", "Rakan")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: .green, hidden: hideAmounts) }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: .red, hidden: hideAmounts) }
+                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts) }
+                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts) }
                 }
             }
             itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
@@ -162,14 +162,14 @@ private struct NetWorthItemRow: View {
                 Text(item.name).foregroundStyle(.primary)
                 if item.isStale() {
                     Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
-                        .font(.caption).foregroundStyle(.orange)
+                        .font(.caption).foregroundStyle(IslandPalette.pumpkin)
                 } else {
                     Text(item.group.label).font(.caption).foregroundStyle(.secondary)
                 }
             }
             Spacer()
             Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
-                .monospacedDigit().foregroundStyle(item.group.isLiability ? Color.red : Color.primary)
+                .monospacedDigit().foregroundStyle(item.group.isLiability ? IslandPalette.coral : Color.primary)
             RowChevron()
         }
     }
@@ -285,7 +285,7 @@ struct CashForecastView: View {
                             let day: String = dateLabel(lowest.date)
                             Label(tr("约 \(day) 可能透支", LocalizedPhrase("May run short around \(day)"), "Mungkin tidak cukup sekitar \(day)"),
                                   systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                                .font(.subheadline).foregroundStyle(.orange)
+                                .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                         }
                     }
                     .pageRow(top: 12, bottom: 12)
@@ -295,10 +295,10 @@ struct CashForecastView: View {
                 }
                 Section {
                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
-                    PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: .red)
+                    PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: IslandPalette.coral)
                     PlanningAmountRow(title: tr("日常消费（\(money(forecast.dailySpending))／天 × \(forecast.days) 天）", LocalizedPhrase("Everyday spending (\(money(forecast.dailySpending))/day × \(forecast.days) days)"), "Belanja harian (\(money(forecast.dailySpending))/hari × \(forecast.days) hari)"),
-                                      cents: forecast.spendingTotal, sign: "−", tint: .red)
-                    PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: .green)
+                                      cents: forecast.spendingTotal, sign: "−", tint: IslandPalette.coral)
+                    PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint)
                 }
                 if !forecast.bills.isEmpty {
                     Section(tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
@@ -316,7 +316,7 @@ struct CashForecastView: View {
                 if !forecast.income.isEmpty {
                     Section(tr("预计收入", "Expected income", "Pendapatan dijangka")) {
                         ForEach(forecast.income) { income in
-                            PlanningAmountRow(title: dateLabel(income.date) + " · " + income.source, cents: income.cents, tint: .green)
+                            PlanningAmountRow(title: dateLabel(income.date) + " · " + income.source, cents: income.cents, tint: IslandPalette.mint)
                         }
                     }
                 }
@@ -363,7 +363,7 @@ private struct ForecastChart: View {
                         .interpolationMethod(.monotone)
                 }
                 if belowZero {
-                    RuleMark(y: .value("Zero", 0.0)).foregroundStyle(.red.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                    RuleMark(y: .value("Zero", 0.0)).foregroundStyle(IslandPalette.coral.opacity(0.6)).lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
                 if let day = selected {
                     RuleMark(x: .value("Day", day.date, unit: .day))
@@ -445,7 +445,7 @@ struct TaxReliefView: View {
                         Spacer(minLength: 8)
                         if let estimate, estimate.income > 0 {
                             Text((estimate.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs(estimate.balance)))
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(estimate.balance > 0 ? Color.orange : IslandPalette.mint)
+                                .font(.subheadline.monospacedDigit()).foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
                         }
                     }
                 }
@@ -770,7 +770,7 @@ private struct TaxEstimateView: View {
                     Text(estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")).font(.headline)
                     Spacer()
                     Text(money(abs(estimate.balance))).font(.title2.bold()).monospacedDigit()
-                        .foregroundStyle(estimate.balance > 0 ? Color.orange : IslandPalette.mint)
+                        .foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
                 }
             } header: {
                 Text(tr("估算", "Estimate", "Anggaran"))
@@ -1531,12 +1531,12 @@ private struct WarrantyRow: View {
     }
     var body: some View {
         let days = record.daysLeft()
-        let tint: Color = days < 0 ? .secondary : days <= 30 ? .orange : IslandPalette.mint
+        let tint: Color = days < 0 ? .secondary : days <= 30 ? IslandPalette.pumpkin : IslandPalette.mint
         let end: String = dateLabel(record.expiresAt)
         HStack(spacing: 12) {
             RecordRow(symbol: days < 0 ? "shield.slash.fill" : "checkmark.shield.fill", color: days < 0 ? IslandPalette.pebble : tint, title: record.item) {
                 Text(Self.left(days: days, until: record.expiresAt))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(days >= 0 && days <= 30 ? Color.orange : Color.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(days >= 0 && days <= 30 ? IslandPalette.pumpkin : Color.secondary)
             } details: {
                 if !record.merchant.isEmpty { Text(record.merchant).font(.footnote).foregroundStyle(.secondary) }
                 Text(tr("\(end)到期", LocalizedPhrase("Until \(end)"), "Hingga \(end)")).font(.footnote).foregroundStyle(.secondary)

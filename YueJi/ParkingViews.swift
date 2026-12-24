@@ -888,7 +888,7 @@ private struct ParkingStatus: View {
                 } else if let end = session.paidUntil {
                     if end <= context.date {
                         Label(tr("已确认的停车时间已到期", "Confirmed parking time expired", "Masa parkir disahkan telah tamat"), systemImage: "exclamationmark.clock")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(IslandPalette.coral)
                     } else {
                         Text(tr("已付费至", "Paid until", "Dibayar sehingga") + " " + end.appFormatted(date: .omitted, time: .shortened))
                             .foregroundStyle(.secondary)
@@ -896,7 +896,7 @@ private struct ParkingStatus: View {
                     }
                 } else {
                     Label(tr("缴费待确认", "Payment awaiting confirmation", "Bayaran menunggu pengesahan"), systemImage: "clock.badge.questionmark")
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(IslandPalette.pumpkin)
                 }
                 if let cents = session.paidCents { Text(money(cents)).font(.headline) }
             }.padding(.vertical, 8)
@@ -1088,7 +1088,7 @@ private struct ParkingHome: View {
                     ParkingMapCard(session: active ?? previewSession).padding(.top, 12)
                 }.padding(18).background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24))
                 if let message = locator.message { Text(message).font(.caption).foregroundStyle(.secondary) }
-                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
+                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(IslandPalette.coral) }
                 DisclosureGroup(tr("停车历史", "Parking history", "Sejarah parkir")) {
                     VStack(alignment: .leading, spacing: 16) {
                         TextField(tr("搜索地点、车牌或车位", "Search place, plate or bay", "Cari tempat, plat atau petak"), text: $search)
@@ -1380,7 +1380,7 @@ private struct ParkingVehicleEditor: View {
                         }
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(.red) }
+                if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             }
             .navigationTitle(tr("我的车辆", "My vehicle", "Kenderaan saya"))
             .navigationBarTitleDisplayMode(.inline).tint(parkingAccent)

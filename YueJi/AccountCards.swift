@@ -61,35 +61,35 @@ struct BankCardLook: Equatable {
     }
 
     static let banks: [String: BankCardLook] = [
-        "Maybank": BankCardLook(0xFFCB3A, 0xF7AC10, ink: 0x1F1A10),
-        "CIMB": BankCardLook(0xC20E1F, 0x7A0A14),
-        "Public Bank": BankCardLook(0xD0202B, 0x8E1519),
-        "RHB": BankCardLook(0x0067B1, 0x003F7D),
-        "Hong Leong": BankCardLook(0x0B4E96, 0x062B59),
-        "AmBank": BankCardLook(0xD3142A, 0x8F0F1E),
-        "Affin Bank": BankCardLook(0x0A68B3, 0x06417A),
-        "Alliance Bank": BankCardLook(0x0F4480, 0x072747),
-        "HSBC": BankCardLook(0xC9101A, 0x560C11),
-        "OCBC": BankCardLook(0xD62A1C, 0x9C1C10),
-        "UOB": BankCardLook(0x0B3F91, 0x062556),
-        "Standard Chartered": BankCardLook(0x0A63C9, 0x0E7A4E),
-        "Bank Islam": BankCardLook(0xA80F3F, 0x6B0828),
-        "Al Rajhi": BankCardLook(0x2A27E0, 0x1B1A94),
-        "GXBank": BankCardLook(0x7A22E6, 0xB3206E),
-        "Boost Bank": BankCardLook(0x2B2B31, 0x101013),
-        "AEON Bank": BankCardLook(0xCC1399, 0x8A0E73),
-        "Ryt Bank": BankCardLook(0x1D17D9, 0x0E0B8C),
-        "KAF Digital Bank": BankCardLook(0x8E1F2B, 0x5A1018),
-        "BSN": BankCardLook(0x007C8A, 0x00525C),
-        "Bank Rakyat": BankCardLook(0x0B5CA8, 0x073A6C),
-        "Bank of China": BankCardLook(0xA71E32, 0x6B1320),
-        "ICBC": BankCardLook(0xC00713, 0x7A050C),
-        "TNG": BankCardLook(0x0B62CC, 0x083F8C),
-        "YouTrip": BankCardLook(0x6C35AB, 0x45217D),
-        "GrabPay": BankCardLook(0x007F3B, 0x00572A),
-        "Grab Card": BankCardLook(0x007F3B, 0x00572A),
-        "ShopeePay": BankCardLook(0xD03A1B, 0x9C2A11),
-        "Wise": BankCardLook(0x9FE870, 0x7BD24C, ink: 0x143306),
+        "Maybank": BankCardLook(0xF0CA61, 0xE2A525, ink: 0x1F1A10),
+        "CIMB": BankCardLook(0xAB202E, 0x601521),
+        "Public Bank": BankCardLook(0xB9313A, 0x701F27),
+        "RHB": BankCardLook(0x12629C, 0x0D3867),
+        "Hong Leong": BankCardLook(0x194D86, 0x0F284C),
+        "AmBank": BankCardLook(0xBB2739, 0x701B2A),
+        "Affin Bank": BankCardLook(0x1B649F, 0x123A65),
+        "Alliance Bank": BankCardLook(0x1A4373, 0x0E243E),
+        "HSBC": BankCardLook(0xB2222B, 0x45141C),
+        "OCBC": BankCardLook(0xBE392F, 0x7A2521),
+        "UOB": BankCardLook(0x184181, 0x0F244A),
+        "Standard Chartered": BankCardLook(0x1D62B2, 0x186148),
+        "Bank Islam": BankCardLook(0x951E44, 0x54122D),
+        "Al Rajhi": BankCardLook(0x3B38C9, 0x24237A),
+        "GXBank": BankCardLook(0x7935CE, 0x8D2A64),
+        "Boost Bank": BankCardLook(0x2B2B30, 0x111118),
+        "AEON Bank": BankCardLook(0xB4258E, 0x6C1962),
+        "Ryt Bank": BankCardLook(0x2E2AC1, 0x191773),
+        "KAF Digital Bank": BankCardLook(0x802934, 0x481721),
+        "BSN": BankCardLook(0x0E6E7A, 0x0B424E),
+        "Bank Rakyat": BankCardLook(0x1A5995, 0x11345A),
+        "Bank of China": BankCardLook(0x952B3B, 0x551B28),
+        "ICBC": BankCardLook(0xA91924, 0x60111B),
+        "TNG": BankCardLook(0x1E62B5, 0x153A73),
+        "YouTrip": BankCardLook(0x6A3F9C, 0x3E2769),
+        "GrabPay": BankCardLook(0x0D6F3C, 0x0A452C),
+        "Grab Card": BankCardLook(0x0D6F3C, 0x0A452C),
+        "ShopeePay": BankCardLook(0xB9442D, 0x7A2E22),
+        "Wise": BankCardLook(0xAEE18A, 0x7FC658, ink: 0x143306),
     ]
     static let cash = BankCardLook(0x2F7D4F, 0x1D5334)
     /// For any other account: one of these, always the same one for the same name.
@@ -203,6 +203,11 @@ struct BankCardSurface: View {
     }
     var body: some View {
         shape.fill(colours)
+            // Lit from the corner the light comes from everywhere in the app.
+            .overlay {
+                shape.fill(RadialGradient(colors: [Color.white.opacity(look.darkInk ? 0.3 : 0.07), Color.white.opacity(0)],
+                                          center: .topLeading, startRadius: 0, endRadius: 280))
+            }
             .overlay {
                 GeometryReader { proxy in
                     let size: CGFloat = max(proxy.size.height * 2.1, 170)
@@ -216,7 +221,9 @@ struct BankCardSurface: View {
             }
             // A little quieter on a dark page.
             .overlay { if scheme == .dark { shape.fill(Color.black.opacity(0.12)) } }
-            .overlay { shape.strokeBorder(Color.white.opacity(0.22), lineWidth: 0.75) }
+            .overlay {
+                shape.strokeBorder(LinearGradient(colors: [Color.white.opacity(0.46), Color.white.opacity(0.08)], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.75)
+            }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
     }
@@ -361,7 +368,7 @@ struct BalanceChange: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: symbol).imageScale(.small)
-                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? Color.green : Color.secondary))
+                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : Color.secondary))
         }
         .labelStyle(.tight).font(.footnote.weight(.medium))
         // Its line stays, so nothing below moves when amounts are hidden.
@@ -400,7 +407,7 @@ struct AccountsHeader: View {
                         HideAmountsButton()
                     }
                     HeroAmount(cents: hidden ? nil : total, size: size)
-                        .foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.5)
+                        .lineLimit(1).minimumScaleFactor(0.5)
                         .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
                     BalanceChange(cents: monthChange, hidden: hidden)
                         .foregroundStyle(.secondary).padding(.top, 2)
@@ -510,7 +517,7 @@ struct AccountHeroCard: View {
                 }
             }
             Text(tr("账面余额", "Recorded balance", "Baki direkod")).font(.footnote.weight(.semibold)).padding(.top, 24)
-            HeroAmount(cents: hidden ? nil : summary.balance, size: size, unit: ink)
+            HeroAmount(cents: hidden ? nil : summary.balance, size: size, tint: ink, unit: ink)
                 .lineLimit(1).minimumScaleFactor(0.5)
             BalanceChange(cents: summary.monthChange, hidden: hidden, plain: true).padding(.top, 4)
         }
@@ -518,6 +525,7 @@ struct AccountHeroCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(20)
         .background { BankCardSurface(look: identity.look) }
+        .modifier(TiltCard())
         .accessibilityElement(children: .combine)
     }
 }
@@ -698,7 +706,7 @@ struct WaitingReceiptRow: View {
             }
         } details: {
             Text(when).font(.footnote).foregroundStyle(.secondary)
-            Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(Color.orange)
+            Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(IslandPalette.pumpkin)
         }
         .accessibilityElement(children: .combine)
     }

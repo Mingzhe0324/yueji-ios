@@ -539,7 +539,7 @@ struct MonthlyReviewView: View {
                     if review.budget > 0 {
                         LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
                         Text(budgetResult(review))
-                            .foregroundStyle(review.budgetSpent <= review.budget ? IslandPalette.mint : Color.orange)
+                            .foregroundStyle(review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin)
                     }
                     if review.income > 0 {
                         LabeledContent(tr("收入", "Income", "Pendapatan"), value: money(review.income))
@@ -556,7 +556,7 @@ struct MonthlyReviewView: View {
                             Text(money(part.cents))
                         } details: {
                             ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
-                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? Color.orange : Color.secondary)
+                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary)
                         }
                         .accessibilityElement(children: .combine)
                     }

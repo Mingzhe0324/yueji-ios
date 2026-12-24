@@ -188,10 +188,10 @@ struct TripRow: View {
             Text(clock.phase == .over ? TripMath.placeAndDates(trip) : clock.words + " · " + TripMath.placeAndDates(trip))
                 .font(.footnote).foregroundStyle(.secondary)
             if trip.budget > 0 {
-                ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? .orange : IslandPalette.sky).padding(.vertical, 3)
+                ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky).padding(.vertical, 3)
                 if !hidden {
                     Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                        .font(.footnote).monospacedDigit().foregroundStyle(over ? Color.orange : Color.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
                 }
             }
         }
@@ -278,9 +278,9 @@ struct TravelBookDetail: View {
             VStack(alignment: .leading, spacing: 12) {
                 PageHeadline(title: tr("我的消费", "My spending", "Belanja saya") + " · " + clock.words, cents: spent) {
                     if trip.budget > 0 {
-                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? .orange : IslandPalette.sky, height: 8).padding(.top, 6)
+                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
                         Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? Color.orange : Color.secondary)
+                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {
@@ -379,7 +379,7 @@ struct TravelBookDetail: View {
                             }
                             Spacer(minLength: 8)
                             Text(money(abs(debt.cents))).font(.body.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(debt.cents > 0 ? IslandPalette.mint : Color.orange)
+                                .foregroundStyle(debt.cents > 0 ? IslandPalette.mint : IslandPalette.pumpkin)
                         }
                         .padding(.vertical, 5)
                     }
@@ -483,11 +483,12 @@ private struct TripDayBars: View {
         let gap: CGFloat = days.count > 14 ? 3 : 8
         VStack(spacing: 6) {
             HStack(alignment: .bottom, spacing: gap) {
-                ForEach(days) { day in
+                ForEach(Array(days.enumerated()), id: \.element.id) { index, day in
                     RoundedRectangle(cornerRadius: 4, style: .continuous)
                         .fill(day.cents == 0 ? Color(uiColor: .tertiarySystemFill) : IslandPalette.sky.opacity(day.id == largest.id ? 1 : 0.42))
                         .frame(height: tall(day.cents)).frame(maxWidth: 34)
                         .frame(maxWidth: .infinity)
+                        .animation(ElegantMotion.allowed(BarWave.motion(index, of: days.count)), value: grown)
                 }
             }
             .frame(height: height, alignment: .bottom)
@@ -513,7 +514,7 @@ private struct TripDayBars: View {
         .accessibilityHidden(true)
         .onAppear {
             guard !grown else { return }
-            withAnimation(reduceMotion ? nil : YueJiMotion.meter.delay(0.1)) { grown = true }
+            grown = true
         }
     }
 }
@@ -603,7 +604,7 @@ struct TravelBookEditor: View {
                         }
                     }
                 } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
-                if let error { Section { Text(error).foregroundStyle(.red) } }
+                if let error { Section { Text(error).foregroundStyle(IslandPalette.coral) } }
                 if original != nil, onDelete != nil {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }

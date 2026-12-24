@@ -1035,7 +1035,7 @@ struct ReceiptScanView: View {
             TextField(tr("店铺地址（核对分店）", "Store address (verify branch)", "Alamat kedai (semak cawangan)"), text: $merchantAddress, axis: .vertical)
             TextField(tr("店铺电话", "Store phone", "Telefon kedai"), text: $merchantPhone)
             DatePicker(tr("消费日期", "Receipt date", "Tarikh resit"), selection: Binding(get: { date }, set: { date = $0; dateMissing = false }), displayedComponents: .date)
-            if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(.orange) }
+            if dateMissing { Text(tr("没有识别到日期，请按收据调整日期。", "Date not found. Set the date shown on the receipt.", "Tarikh tidak dikesan. Tetapkan tarikh pada resit.")).font(.caption).foregroundStyle(IslandPalette.pumpkin) }
             Picker(tr("收据货币", "Receipt currency", "Mata wang resit"), selection: $currency) {
                 ForEach(Currency.codes, id: \.self) { code in Text(code).tag(code) }
             }
@@ -1051,7 +1051,7 @@ struct ReceiptScanView: View {
                     if rateBusy { ProgressView().controlSize(.small) }
                 }
                 if let rateNote {
-                    Text(rateNote).font(.caption).foregroundStyle(.orange)
+                    Text(rateNote).font(.caption).foregroundStyle(IslandPalette.pumpkin)
                 } else {
                     Text(tr("今天的参考汇率，可改成银行卡或兑换处的实际汇率。", "Today's reference rate. Change it to your card's or money changer's actual rate.", "Kadar rujukan hari ini. Tukar kepada kadar sebenar kad atau pengurup wang anda.")).font(.caption).foregroundStyle(.secondary)
                 }
@@ -1168,7 +1168,7 @@ struct ReceiptScanView: View {
             }
             if item.wrappedValue.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || item.wrappedValue.amount.isEmpty {
                 Text(tr("请对照照片补上名称或金额", "Check the photo for the missing name or amount", "Semak foto untuk nama atau amaun yang tiada"))
-                    .font(.caption).foregroundStyle(.orange)
+                    .font(.caption).foregroundStyle(IslandPalette.pumpkin)
             }
             if let index = items.firstIndex(where: { $0.id == item.wrappedValue.id }), index > 0,
                (item.wrappedValue.amount.isEmpty || ((try? toCents(item.wrappedValue.amount)) == 0 && (try? toCents(items[index - 1].amount)) == 0)) {
@@ -1196,7 +1196,7 @@ struct ReceiptScanView: View {
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
-            if !scanNotice.isEmpty { Text(scanNotice).font(.caption).foregroundStyle(.orange) }
+            if !scanNotice.isEmpty { Text(scanNotice).font(.caption).foregroundStyle(IslandPalette.pumpkin) }
             if let receiptImage {
                 DisclosureGroup(tr("对照收据照片", "Compare receipt photo", "Banding foto resit")) {
                     Image(uiImage: receiptImage).resizable().scaledToFit()
@@ -1217,7 +1217,7 @@ struct ReceiptScanView: View {
                 let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
                 LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: receiptMoney(sum))
                 if let base = try? toCents(subtotal), base != sum {
-                    Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + receiptMoney(base - sum)).foregroundStyle(.orange).font(.caption)
+                    Text(tr("与小计相差：", "Difference from subtotal: ", "Beza daripada subjumlah: ") + receiptMoney(base - sum)).foregroundStyle(IslandPalette.pumpkin).font(.caption)
                 }
             }
             // The dishes in the middle of the table, once everyone has their own.
@@ -1275,7 +1275,7 @@ struct ReceiptScanView: View {
 
                 Text(tr("税费、服务费、折扣和舍入按各自的项目金额比例分摊；全部均分时平均分摊，尾数自动补齐。", "Charges, discounts and rounding follow each person's item amount, or are shared equally when splitting equally; cents are balanced automatically.", "Caj, diskaun dan pembundaran mengikut amaun item setiap orang, atau dibahagi sama rata jika dipilih; baki sen diseimbangkan.")).font(.caption).foregroundStyle(.secondary)
             } else {
-                Text(validationMessage).font(.caption).foregroundStyle(.orange)
+                Text(validationMessage).font(.caption).foregroundStyle(IslandPalette.pumpkin)
             }
             if !matches.isEmpty || !existingID.isEmpty {
                 if existingID.isEmpty, matches.count == 1, let match = matches.first {

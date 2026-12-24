@@ -516,13 +516,13 @@ private struct BackupStatusRow: View {
         let failed: Bool = !failure.isEmpty
         HStack(alignment: .top, spacing: 14) {
             IslandIconTile(symbol: failed ? "exclamationmark.icloud.fill" : (done ? "checkmark.icloud.fill" : "icloud"),
-                           color: failed ? Color.orange : (done ? IslandPalette.mint : IslandPalette.pebble), size: 38)
+                           color: failed ? IslandPalette.pumpkin : (done ? IslandPalette.mint : IslandPalette.pebble), size: 38)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(done ? tr("上次备份：", "Backed up: ", "Disandarkan: ") + when : tr("尚未备份", "Not backed up yet", "Belum disandarkan"))
                     .font(.body.weight(.semibold))
                 Text(folder).font(.subheadline).foregroundStyle(.secondary)
-                if failed { Text(failure).font(.footnote).foregroundStyle(.orange) }
+                if failed { Text(failure).font(.footnote).foregroundStyle(IslandPalette.pumpkin) }
             }
             .fixedSize(horizontal: false, vertical: true)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

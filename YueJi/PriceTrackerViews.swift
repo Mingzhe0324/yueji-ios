@@ -244,7 +244,7 @@ extension PriceTrend {
     }
     var color: Color {
         switch self {
-        case .dearer: return Color.orange
+        case .dearer: return IslandPalette.pumpkin
         case .cheaper: return IslandPalette.mint
         case .steady, .once: return Color.secondary
         }
@@ -297,7 +297,7 @@ private struct PriceSummaryCard: View {
             }
             if let rise = summary.biggestRise {
                 LabeledContent(tr("涨最多", "Biggest rise", "Naik paling banyak")) {
-                    Text(rise.name + " " + PriceTracker.percentText(rise.change)).foregroundStyle(Color.orange).lineLimit(1)
+                    Text(rise.name + " " + PriceTracker.percentText(rise.change)).foregroundStyle(IslandPalette.pumpkin).lineLimit(1)
                 }
                 .font(.subheadline)
             }

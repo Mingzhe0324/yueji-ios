@@ -274,7 +274,7 @@ private struct LanguagePackPreparation: View {
                         Text(tr("正在准备，请保留此页面。取消后可继续。", "Preparing; keep this page open. You can cancel and resume later.", "Sedang menyediakan; kekalkan halaman ini. Boleh batal dan sambung kemudian."))
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                    if let failure { Text(failure).foregroundStyle(.red) }
+                    if let failure { Text(failure).foregroundStyle(IslandPalette.coral) }
                     if checked && !supported {
                         Text(tr("此设备或系统暂不支持该翻译语言；保留原界面语言。", "This device or system does not support this translation language; your interface language is unchanged.", "Peranti atau sistem ini belum menyokong bahasa terjemahan ini; bahasa antara muka tidak berubah."))
                     }

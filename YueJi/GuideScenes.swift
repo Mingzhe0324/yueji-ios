@@ -319,7 +319,7 @@ private struct GuidePaymentRow: View {
     let cents: Int
     var first = false
     var body: some View {
-        GuideRow(title: shop, detail: categoryLabel(category) + " · " + detail, value: GuideEntry.spent(cents), ink: .red,
+        GuideRow(title: shop, detail: categoryLabel(category) + " · " + detail, value: GuideEntry.spent(cents), ink: IslandPalette.coral,
                  symbol: GuideEntry.symbol(category), color: GuideEntry.tint(category), first: first)
     }
 }
@@ -351,7 +351,7 @@ private struct GuideOverview: View {
             .padding(.top, 2)
             if scene == .overviewWaiting {
                 GuideCard {
-                    GuideRow(title: "Amy", detail: "TNG · " + tr("需要确认", "Needs review", "Perlu semakan"), value: AccountDirection.incoming.formattedAmount(1_000), ink: .green,
+                    GuideRow(title: "Amy", detail: "TNG · " + tr("需要确认", "Needs review", "Perlu semakan"), value: AccountDirection.incoming.formattedAmount(1_000), ink: IslandPalette.mint,
                              symbol: "arrow.down.left", color: IslandPalette.mint, arrow: true, first: true)
                 }
                 .guideSpot()
@@ -446,7 +446,7 @@ private struct GuideLedger: View {
         case .entrySaved:
             GuideCaption(text: tr("今天", "Today", "Hari ini"))
             GuideCard {
-                GuideRow(title: "Lunch Cafe", detail: categoryLabel(GuideEntry.food) + " · 12:30 PM", value: GuideEntry.spent(1_800), ink: .red,
+                GuideRow(title: "Lunch Cafe", detail: categoryLabel(GuideEntry.food) + " · 12:30 PM", value: GuideEntry.spent(1_800), ink: IslandPalette.coral,
                          symbol: GuideEntry.symbol(GuideEntry.food), color: GuideEntry.tint(GuideEntry.food), first: true)
                     .background(IslandPalette.mint.opacity(0.13), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     .guideSpot()
@@ -673,7 +673,7 @@ private struct GuideFriends: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
-                Text(money(settled ? 0 : cents)).font(.headline).monospacedDigit().foregroundStyle(settled ? Color.secondary : Color.green)
+                Text(money(settled ? 0 : cents)).font(.headline).monospacedDigit().foregroundStyle(settled ? Color.secondary : IslandPalette.mint)
                 if !settled { pill.guideSpot(first && scene == .friendsSettle) }
             }
             RowChevron()
@@ -812,7 +812,7 @@ private struct GuideBills: View {
         HStack(spacing: 12) {
             Text(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba")).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 8)
-            Capsule().fill(Color.green).frame(width: 62, height: 28)
+            Capsule().fill(IslandPalette.mint).frame(width: 62, height: 28)
                 .overlay(alignment: .trailing) { Capsule().fill(Color.white).frame(width: 38, height: 24).padding(2) }
         }
         .padding(.horizontal, 16).padding(.vertical, 13)

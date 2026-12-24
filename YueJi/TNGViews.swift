@@ -378,7 +378,7 @@ struct TNGNoticeView: View {
                 }
                 if hasDetails(notice) { Section {
                     if let reference = notice.bankReference { LabeledContent(tr("参考编号", "Reference", "Rujukan"), value: reference) }
-                    if let reason = notice.reviewReason { Text(localizedError(reason)).foregroundStyle(.orange) }
+                    if let reason = notice.reviewReason { Text(localizedError(reason)).foregroundStyle(IslandPalette.pumpkin) }
                     if let suggestion = notice.aiSuggestion { Text(tr("AI 建议（请核对）：", "AI suggestion (please review): ", "Cadangan AI (sila semak): ") + localizedAppText(suggestion)).font(.caption) }
                     if notice.kind == "unknown" {
                         Button(analyzing ? tr("AI 分析中…", "AI is analysing…", "AI sedang menganalisis…") : tr("AI 辅助判断", "Review with AI", "Semak dengan AI")) {
@@ -410,7 +410,7 @@ struct TNGNoticeView: View {
                             }, completion: { _ in model.showSaved() }, failure: { self.error = $0.localizedDescription })
                         }
                     }
-                    if notice.possibleDuplicate { Text(tr("请对照已有账目，确认是另一笔真实付款后再入账。", "Check existing entries and record only if this is a separate payment.", "Semak rekod sedia ada; rekod hanya jika bayaran berasingan.")).foregroundStyle(.orange) }
+                    if notice.possibleDuplicate { Text(tr("请对照已有账目，确认是另一笔真实付款后再入账。", "Check existing entries and record only if this is a separate payment.", "Semak rekod sedia ada; rekod hanya jika bayaran berasingan.")).foregroundStyle(IslandPalette.pumpkin) }
                 } }
                 if notice.resolution != nil { NoticeResolutionSection(notice: notice) }
                 if !notice.byHand { NoticeSourceSection(notice: notice) }
@@ -784,7 +784,7 @@ struct TNGIncomingView: View {
                     Toggle(tr("确认多收金额作为尾差", "Accept the extra amount as rounding", "Terima amaun tambahan sebagai pembundaran"), isOn: $acceptRounding)
                     LabeledContent(tr("多收尾差", "Excess rounding", "Lebihan pembundaran"), value: money(roundingCandidate))
                 } else if let cents = notice?.cents, !selectedDebts.isEmpty, cents > selectedReceiptCapacity {
-                    Text(tr("所选欠款不足以抵扣这笔收款，请核对或选择其他账目。", "Select enough debt to cover this receipt, or review its purpose.", "Pilih hutang mencukupi untuk penerimaan ini atau semak tujuannya.")).foregroundStyle(.orange)
+                    Text(tr("所选欠款不足以抵扣这笔收款，请核对或选择其他账目。", "Select enough debt to cover this receipt, or review its purpose.", "Pilih hutang mencukupi untuk penerimaan ini atau semak tujuannya.")).foregroundStyle(IslandPalette.pumpkin)
                 }
                 if roundingCandidate == 0, let cents = notice?.cents {
                     if !selectedDebts.isEmpty && cents <= selectedBalance { LabeledContent(tr("所选账目确认后尚欠", "Selected balance after confirmation", "Baki dipilih selepas pengesahan"), value: money(selectedBalance - cents)) }
@@ -899,7 +899,7 @@ struct NoticeHeadline: View {
                     Text(facts).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle.fill").labelStyle(.tight)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(pending ? Color.orange : Color.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -1173,7 +1173,7 @@ struct TNGStatusFeedback: View {
     var body: some View {
         let _ = uiLocale.identifier
         Label(tngStatus(notice), systemImage: notice.status == "pending" ? "clock" : "checkmark.circle.fill")
-            .font(.headline).foregroundStyle(notice.status == "pending" ? Color.orange : Color.green)
+            .font(.headline).foregroundStyle(notice.status == "pending" ? IslandPalette.pumpkin : IslandPalette.mint)
             .contentTransition(.opacity)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: notice.status)
     }

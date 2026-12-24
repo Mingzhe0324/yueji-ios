@@ -87,10 +87,10 @@ struct FriendsView: View {
                             .accessibilityLabel(money(onlyPayable ? payable : owed))
                         if owed == 0 && payable == 0 {
                             Label(tr("都结清了", "All settled up", "Semua sudah selesai"), systemImage: "checkmark.circle.fill").labelStyle(.tight)
-                                .font(.subheadline.weight(.medium)).foregroundStyle(.green)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.mint)
                         } else if payable > 0 && !onlyPayable {
                             Text(tr("你欠朋友：", "You owe friends: ", "Anda berhutang kepada rakan: ") + money(payable))
-                                .font(.subheadline.weight(.medium)).foregroundStyle(.orange)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.pumpkin)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -113,11 +113,13 @@ struct FriendsView: View {
                         .listRowBackground(Color.clear)
                     }
                     let oldest: [String: Date] = oldestOwed
-                    ForEach(visible) { friend in
+                    let shownFriends: [FriendBalance] = visible
+                    ForEach(shownFriends) { friend in
+                        let place: Int = shownFriends.firstIndex { $0.id == friend.id } ?? 0
                         // The row opens the friend and the pill on it settles: two buttons, never one inside the other.
                         Button { opened = friend.id } label: {
                             HStack(spacing: 8) {
-                                FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settles: !settled)
+                                FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settles: !settled, order: place)
                                 RowChevron()
                             }
                             .contentShape(Rectangle())
@@ -229,6 +231,8 @@ struct FriendBalanceRow: View {
     var overdueDays: Int? = nil
     /// Keeps the room under the amount for the button that settles.
     var settles = false
+    /// Its place in the list, for the faces landing one after another.
+    var order = 0
     @Environment(\.dynamicTypeSize) private var typeSize
     private var large: Bool { typeSize.isAccessibilitySize }
     private var columns: AnyLayout {
@@ -236,7 +240,7 @@ struct FriendBalanceRow: View {
     }
     private var net: Int { friend.owed - friend.payable }
     private var settled: Bool { friend.owed == 0 && friend.payable == 0 }
-    private var netColor: Color { settled || net == 0 ? .secondary : (net > 0 ? .green : .orange) }
+    private var netColor: Color { settled || net == 0 ? .secondary : (net > 0 ? IslandPalette.mint : IslandPalette.pumpkin) }
     private var status: String {
         if settled { return tr("已结清", "Settled", "Selesai") }
         if friend.owed > 0 && friend.payable > 0 {
@@ -249,6 +253,7 @@ struct FriendBalanceRow: View {
         let _ = uiLocale.identifier
         HStack(spacing: 12) {
             IslandAvatar(name: friend.name, settled: settled)
+                .modifier(IconArrival(page: .friends, order: order))
                 .accessibilityHidden(true)
             columns {
                 VStack(alignment: .leading, spacing: 3) {
@@ -302,9 +307,9 @@ struct OverdueChip: View {
     let days: Int
     var body: some View {
         Label(tr("已等 \(days) 天", LocalizedPhrase("Waiting \(days) days"), "Menunggu \(days) hari"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
-            .font(.caption.weight(.semibold)).foregroundStyle(.orange)
+            .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin)
             .padding(.horizontal, 8).padding(.vertical, 3)
-            .background(Capsule().fill(Color.orange.opacity(0.14)))
+            .background(Capsule().fill(IslandPalette.pumpkin.opacity(0.14)))
     }
 }
 
@@ -366,14 +371,14 @@ struct FriendActivityRow: View {
     private var color: Color {
         switch event.kind {
         case .split: return IslandPalette.lavender
-        case .repaid: return .green
-        case .friendPaid: return .orange
+        case .repaid: return IslandPalette.mint
+        case .friendPaid: return IslandPalette.pumpkin
         }
     }
     var body: some View {
         let _ = uiLocale.identifier
         RecordRow(symbol: symbol, color: color, title: event.title) {
-            Text(money(event.cents)).foregroundStyle(event.kind == .repaid ? Color.green : Color.primary)
+            Text(money(event.cents)).foregroundStyle(event.kind == .repaid ? IslandPalette.mint : Color.primary)
         } details: {
             Text(event.detail + " · " + recordDay(event.date)).font(.footnote).foregroundStyle(.secondary)
         }

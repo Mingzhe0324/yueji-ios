@@ -218,7 +218,7 @@ struct IncomeAllocationSheet: View {
                         }
                         if let entered, entered > maximum {
                             Text(tr("最多 ", "No more than ", "Tidak melebihi ") + money(maximum) + tr("：这是这笔收入尚未加入预算的金额。", ": what this income has left to add.", ": baki pendapatan ini."))
-                                .font(.footnote).foregroundStyle(.orange)
+                                .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                         }
                     } header: {
                         Text(adjusting ? tr("此月份的金额", "Amount for this month", "Amaun untuk bulan ini") : tr("加入金额", "Amount to add", "Amaun untuk ditambah"))
@@ -231,7 +231,7 @@ struct IncomeAllocationSheet: View {
                             Label(tr("「" + duplicate.name + "」金额相同、日期相近，已经加入预算。若是同一笔钱，请勿重复加入。",
                                      duplicate.name + " has the same amount, a close date and is already in a budget. If it's the same money, don't add it twice.",
                                      duplicate.name + " mempunyai amaun sama, tarikh hampir dan sudah dalam bajet. Jika wang yang sama, jangan tambah dua kali."),
-                                  systemImage: "exclamationmark.triangle.fill").foregroundStyle(.orange)
+                                  systemImage: "exclamationmark.triangle.fill").foregroundStyle(IslandPalette.pumpkin)
                             Toggle(tr("已核对：这是另一笔收入", "Checked: this is separate income", "Disemak: ini pendapatan berasingan"), isOn: $distinct)
                         }
                     }
@@ -350,7 +350,7 @@ struct IncomeBudgetSection: View {
                     }
                     .accessibilityElement(children: .combine)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button { removing = allocation } label: { Label(tr("移除", "Remove", "Buang"), systemImage: "minus.circle") }.tint(.red)
+                        Button { removing = allocation } label: { Label(tr("移除", "Remove", "Buang"), systemImage: "minus.circle") }.tint(IslandPalette.coral)
                         Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
                             Label(tr("修改", "Change", "Ubah"), systemImage: "slider.horizontal.3")
                         }.tint(IncomeStyle.tint)
@@ -514,7 +514,7 @@ struct IncomeEditor: View {
                 }
                 if !adjustments.isEmpty {
                     Section {
-                        Text(budgetAdjustmentSummary(adjustments)).foregroundStyle(.orange).monospacedDigit()
+                        Text(budgetAdjustmentSummary(adjustments)).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
                     } header: {
                         Text(tr("预算变化", "Budget change", "Perubahan bajet"))
                     } footer: {
@@ -739,7 +739,7 @@ struct MonthlyBudgetBreakdown: View {
         VStack(spacing: 6) {
             row(tr("基本预算", "Base budget", "Bajet asas"), amount(budget.base))
             row(tr("收入加入", "Income added", "Pendapatan ditambah"), "+" + amount(budget.income), tint: IncomeStyle.tint)
-            row(tr("计入预算的消费", "Eligible spending", "Belanja dikira"), "−" + amount(spent), tint: .red)
+            row(tr("计入预算的消费", "Eligible spending", "Belanja dikira"), "−" + amount(spent), tint: IslandPalette.coral)
             Divider()
             row(remaining >= 0 ? tr("剩余", "Remaining", "Baki") : tr("超出", "Over budget", "Melebihi"), amount(abs(remaining)), bold: true)
         }

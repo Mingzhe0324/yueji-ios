@@ -3,7 +3,7 @@ import UniformTypeIdentifiers
 import UIKit
 
 extension AccountDirection {
-    var amountColor: Color { self == .incoming ? IncomeStyle.tint : (self == .outgoing ? .red : .primary) }
+    var amountColor: Color { self == .incoming ? IncomeStyle.tint : (self == .outgoing ? IslandPalette.coral : .primary) }
 }
 
 /// Use the same signs and colors for manual entries, bank notices and settlements.
@@ -172,7 +172,7 @@ private struct RestoredRecordHighlight: ViewModifier {
     @State private var highlighted = false
     func body(content: Content) -> some View {
         content.overlay {
-            RoundedRectangle(cornerRadius: 14).fill(Color.accentColor.opacity(highlighted ? 0.14 : 0))
+            RoundedRectangle(cornerRadius: 14).fill(IslandTheme.accent.opacity(highlighted ? 0.14 : 0))
                 .allowsHitTesting(false).accessibilityHidden(true)
         }
         .task(id: model.restoredFeedback?.id) {
@@ -231,7 +231,7 @@ private struct LedgerFilterChip: View {
                 Text(title)
                 Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
             }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 9)
-                .background(Color.accentColor.opacity(0.10), in: Capsule())
+                .background(IslandTheme.accent.opacity(0.10), in: Capsule())
                 .frame(minHeight: 44)
         }.buttonStyle(.borderless)
             .accessibilityLabel(tr("移除筛选：", "Remove filter: ", "Buang penapis: ") + title)
@@ -388,7 +388,9 @@ private struct LedgerMonthSummary: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
-                HeroAmount(cents: shown, size: totalSize, rolls: looked == nil)
+                LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
+                    .modifier(StarLanding(tab: 1))
+                    .foregroundStyle(IslandTheme.ink)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
                     .minimumScaleFactor(0.6).lineLimit(1)
@@ -423,6 +425,9 @@ private struct LedgerDayStrip: View {
     @GestureState private var finger: Int?
     /// The day VoiceOver reads; swiping up or down moves it.
     @State private var spoken: Int?
+    @Environment(\.ambientActive) private var active
+    /// The bars have stood up; from then on they only move with their figures.
+    @State private var grown = false
     private let height: CGFloat = 38
     var body: some View {
         let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
@@ -434,10 +439,12 @@ private struct LedgerDayStrip: View {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(amounts.indices, id: \.self) { index in
                     let cents: Int = amounts[index]
+                    let stands: Bool = cents > 0 && (grown || reduceMotion)
                     Capsule()
                         .fill(fill(day: index + 1, cents: cents, current: current))
-                        .frame(height: cents == 0 ? 3 : max(5, height * CGFloat(cents) / CGFloat(largest)))
+                        .frame(height: stands ? max(5, height * CGFloat(cents) / CGFloat(largest)) : 3)
                         .frame(maxWidth: .infinity)
+                        .animation(reduceMotion ? nil : BarWave.motion(index, of: amounts.count), value: grown)
                 }
             }
             .frame(height: height, alignment: .bottom)
@@ -468,6 +475,12 @@ private struct LedgerDayStrip: View {
         .onChange(of: finger) { _, day in
             if day != nil { FeedbackHaptics.selection() }
             look(day)
+        }
+        .task(id: active) {
+            guard active, !grown else { return }
+            // The tab has only just come into view.
+            if ElegantMotion.allowed(YueJiMotion.tone) != nil { try? await Task.sleep(for: .milliseconds(60)) }
+            grown = true
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)
@@ -617,6 +630,14 @@ struct ExpensesView: View {
         } label: { ToolbarSymbol(name: "ellipsis", ringed: "ellipsis.circle") }
         .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
     }
+    /// An entry of today just saved, with the whole month in view: a star takes it to the total at the top.
+    private func carrySavedEntry() {
+        guard isActive, path.isEmpty, !filtering, search.isEmpty, !reduceMotion, ElegantMotion.enabled,
+              let id = model.restoredFeedback?.savedExpenseID, let entry = model.expense(id: id),
+              Calendar.app.isDateInToday(entry.date), Calendar.app.isDate(entry.date, equalTo: month, toGranularity: .month),
+              entry.personalSpending != 0 else { return }
+        MoonStage.shared.carrySaved(to: 1)
+    }
     private func clearFilters() {
         withAnimation(reduceMotion ? nil : YueJiMotion.rows) { filter = LedgerFilter(); providerFilter = "all" }
     }
@@ -708,7 +729,7 @@ struct ExpensesView: View {
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button { deletingIncome = entry } label: {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-                                    }.tint(.red)
+                                    }.tint(IslandPalette.coral)
                                 }
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
@@ -718,21 +739,21 @@ struct ExpensesView: View {
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
                                     Button { sheet = .categories([entry]) } label: {
                                         Label(tr("改分类", "Category", "Kategori"), systemImage: "tag")
-                                    }.tint(.teal).disabled(!model.ledger.canQuickCategorise(entry))
+                                    }.tint(IslandPalette.lagoon).disabled(!model.ledger.canQuickCategorise(entry))
                                     if entry.canStartSplit && entry.shares.isEmpty {
                                         Button { if sheet == nil { sheet = .entry(.split(entry)) } } label: {
                                             Label(tr("分账", "Split", "Bahagi"), systemImage: "person.2")
-                                        }.tint(.blue)
+                                        }.tint(IslandPalette.sky)
                                     }
                                 }
                                 // Two round actions, as in the kit's Messages swipe actions.
                                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                                     Button { deleting = entry } label: {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-                                    }.tint(.red)
+                                    }.tint(IslandPalette.coral)
                                     Button { if sheet == nil { sheet = .entry(.edit(entry)) } } label: {
                                         Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil")
-                                    }.tint(.indigo)
+                                    }.tint(IslandPalette.leaf)
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
                                     open: { form in if sheet == nil { sheet = .entry(form) } },
@@ -780,6 +801,7 @@ struct ExpensesView: View {
                 }
             }
                 .coordinateSpace(name: "ledger-list")
+                .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
                 .task(id: savedFocusTarget) {
                     guard let target = savedFocusTarget else { return }
                     await Task.yield()
@@ -957,7 +979,7 @@ struct TNGTimelineRow: View {
             }
             Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle")
                 .labelStyle(.tight).font(.footnote)
-                .foregroundStyle(pending ? Color.orange : Color.secondary)
+                .foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
         }
     }
     private var tint: Color {

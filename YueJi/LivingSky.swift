@@ -9,9 +9,10 @@ import SwiftUI
 /// between them and across midnight.
 enum DaylightPalette {
     typealias Tone = (red: Double, green: Double, blue: Double)
-    private static let night: [Tone] = [(0.24, 0.26, 0.66), (0.40, 0.30, 0.74), (0.18, 0.36, 0.72)]
+    private static let night: [Tone] = [(0.27, 0.31, 0.76), (0.46, 0.33, 0.76), (0.22, 0.36, 0.76)]
     private static let dawn: [Tone] = [(0.98, 0.66, 0.46), (0.95, 0.58, 0.66), (0.62, 0.62, 0.94)]
-    private static let noon: [Tone] = [(0.30, 0.70, 0.98), (0.36, 0.82, 0.86), (0.50, 0.68, 0.98)]
+    // Clear blue and lilac, with the sun's warmth at one side.
+    private static let noon: [Tone] = [(0.40, 0.58, 0.98), (0.66, 0.62, 0.98), (0.98, 0.78, 0.58)]
     private static let dusk: [Tone] = [(0.98, 0.62, 0.34), (0.94, 0.44, 0.56), (0.56, 0.42, 0.88)]
 
     static func rgb(hour: Double, tab: Int, layer: Int) -> (Double, Double, Double) {
@@ -50,7 +51,7 @@ struct LivingSky: View {
                 let time: Double = context.date.timeIntervalSinceReferenceDate
                 ZStack(alignment: .top) {
                     light(size: size, time: time)
-                    if stars { StarField(time: time).frame(height: size.height * 0.44) }
+                    if stars { StarField(time: time).frame(height: size.height * 0.44).modifier(TiltDepth(points: -9)) }
                 }
                 .frame(width: size.width, height: size.height, alignment: .top)
             }
@@ -96,6 +97,55 @@ struct LivingSky: View {
         Circle()
             .fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: .center, startRadius: 0, endRadius: diameter / 2))
             .frame(width: diameter, height: diameter)
+    }
+}
+
+/// Now and then a star falls across the night sky: a thin streak, gone within a second.
+struct FallingStar: View {
+    @State private var along: Double = 0
+    @State private var lane: Double = 0.5
+    var body: some View {
+        FallingStreak(along: along, lane: lane)
+            .allowsHitTesting(false)
+            .task {
+                var wait: Double = 4
+                while !Task.isCancelled {
+                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
+                    var still = Transaction(animation: nil)
+                    still.disablesAnimations = true
+                    withTransaction(still) { along = 0; lane = Double.random(in: 0...1) }
+                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
+                    withAnimation(.easeOut(duration: 0.95)) { along = 1 }
+                    wait = Double.random(in: 9...19)
+                }
+            }
+    }
+}
+private struct FallingStreak: View, Animatable {
+    var along: Double
+    let lane: Double
+    var animatableData: Double {
+        get { along }
+        set { along = newValue }
+    }
+    var body: some View {
+        Canvas { context, size in
+            guard along > 0.001, along < 0.999 else { return }
+            // From the upper right towards the lower left, somewhere above the page's words.
+            let start = CGPoint(x: size.width * CGFloat(0.55 + 0.5 * lane), y: size.height * CGFloat(0.02 + 0.06 * lane))
+            let reach: CGFloat = size.width * 0.62
+            let head = CGPoint(x: start.x - reach * CGFloat(along), y: start.y + reach * 0.42 * CGFloat(along))
+            let tail: CGFloat = 96 * CGFloat(sin(along * Double.pi))
+            let end = CGPoint(x: head.x + tail * 0.92, y: head.y - tail * 0.39)
+            var line = Path()
+            line.move(to: head)
+            line.addLine(to: end)
+            let shine: Double = sin(along * Double.pi)
+            let light = Color(red: 1, green: 0.95, blue: 0.84)
+            context.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * shine), light.opacity(0)]), startPoint: head, endPoint: end),
+                           style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
+            context.fill(Path(ellipseIn: CGRect(x: head.x - 1.6, y: head.y - 1.6, width: 3.2, height: 3.2)), with: .color(light.opacity(shine)))
+        }
     }
 }
 
