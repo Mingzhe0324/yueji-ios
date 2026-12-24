@@ -522,6 +522,9 @@ final class DesignTests: XCTestCase {
         ledger.trips = [trip]
         XCTAssertEqual(TripMath.continuing(ledger, on: try day(24)), "trip")
         XCTAssertNil(TripMath.continuing(ledger, on: try day(28)), "The trip is over")
+        XCTAssertEqual(TripMath.entryDate(trip, today: try day(24)), try day(24))
+        XCTAssertEqual(TripMath.entryDate(trip, today: try day(20)), try day(20), "Booked before leaving")
+        XCTAssertEqual(TripMath.entryDate(trip, today: try day(28)), trip.end, "Remembered afterwards")
         XCTAssertNil(TripMath.continuing(ledger, on: try day(22)), "Nothing recorded yet at that time")
         // A payment that recorded itself was never asked about the trip.
         ledger.expenses.append(Expense(id: "auto", merchant: "Grab", cents: 1_200, date: try day(23, 18), category: "交通", source: "TNG eWallet"))

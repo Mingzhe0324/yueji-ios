@@ -210,6 +210,8 @@ struct ExpenseEditor: View {
     private var draftStorageID: String? { pendingNotice.map { "notice-" + $0.id } ?? original?.id ?? (screenshotImport ? initialDraft?.id : nil) }
     private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
     var startWithSplit = false
+    /// The trip whose page it was opened from.
+    var startingTrip: String? = nil
     var onSaved: (() -> Void)? = nil
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var foreignExpanded = false
@@ -325,7 +327,7 @@ struct ExpenseEditor: View {
     }
     /// The trips of the entry's day, and the one it is on or was started from, so a switch turned off stays in place.
     private var tripSwitches: [TravelBook] {
-        let own: [String?] = [tripID, original?.tripID, initialDraft?.tripID]
+        let own: [String?] = [tripID, original?.tripID, initialDraft?.tripID, startingTrip]
         return model.ledger.trips.filter { own.contains($0.id) || TripMath.covers($0, date) }
     }
     /// The trip as a person picks it. From then on the date no longer changes it.
@@ -999,7 +1001,10 @@ struct ExpenseEditor: View {
         if original == nil {
             date = initialDate; splitting = startWithSplit
             reimbursementEnabled = startsReimbursement
-            if initialDraft == nil { tripID = TripMath.continuing(model.ledger, on: initialDate); tripFollowsDate = true }
+            if initialDraft == nil {
+                tripID = startingTrip ?? TripMath.continuing(model.ledger, on: initialDate)
+                tripFollowsDate = startingTrip == nil
+            }
         }
         if let e = original ?? initialDraft {
             name = e.merchant; date = e.date; category = e.category; fuel = e.fuel
@@ -1018,7 +1023,10 @@ struct ExpenseEditor: View {
             itemDrafts = (e.items ?? []).map(ExpenseItemDraft.init)
             splitting = !e.shares.isEmpty; equal = e.shares.isEmpty
             if splitting { people = e.shares.map(FriendDraft.init) }
-            currency = e.foreign?.currency ?? "MYR"; amount = Currency.input(e.foreign?.minor ?? e.cents, currency)
+            currency = e.foreign?.currency ?? "MYR"
+            // A draft without an amount starts empty: typing after "0.00" would make it 0.0045.
+            let minor: Int = e.foreign?.minor ?? e.cents
+            amount = original == nil && minor == 0 ? "" : Currency.input(minor, currency)
             if let charges = e.charges {
                 chargesEnabled = true
                 chargeSubtotal = Currency.input(charges.subtotal, charges.currency)

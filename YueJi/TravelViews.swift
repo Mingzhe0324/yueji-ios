@@ -151,6 +151,10 @@ enum TripMath {
         }
         return nil
     }
+    /// The day a new payment on the trip most likely was: today, or its last day once it is over.
+    static func entryDate(_ trip: TravelBook, today: Date = Date()) -> Date {
+        TripClock(trip, today: today).phase == .over ? trip.end : today
+    }
     /// What a trip's budget has left once a payment is saved: "Penang · RM 320.00 left".
     static func leftWords(_ trip: TravelBook, spent: Int) -> String {
         guard trip.budget > 0 else { return trip.name }
@@ -251,7 +255,7 @@ struct TravelBookDetail: View {
     @State private var deleting = false
     @State private var choosing = false
     @State private var mapping = false
-    @State private var newEntry: Expense?
+    @State private var adding = false
     private var trip: TravelBook? { model.ledger.trips.first(where: { $0.id == id }) }
     private var entries: [Expense] { model.ledger.expenses.filter { $0.tripID == id }.sorted { $0.date > $1.date } }
     private static func payments(_ day: LedgerDayGroup) -> [Expense] {
@@ -259,11 +263,6 @@ struct TravelBookDetail: View {
             if case .expense(let entry) = item { return entry }
             return nil
         }
-    }
-    private func addExpense() {
-        var draft = Expense(merchant: "", cents: 0)
-        draft.tripID = id
-        newEntry = draft
     }
     /// What it cost me against its budget, when and where, who came along, and what there is to do.
     private func headline(_ trip: TravelBook, _ entries: [Expense]) -> some View {
@@ -298,7 +297,7 @@ struct TravelBookDetail: View {
             }
             .pageRow(top: 12, bottom: 8)
             QuickActionBar {
-                QuickActionButton(title: tr("记一笔", "Add expense", "Tambah belanja"), symbol: "plus", tint: IslandPalette.sky, identifier: "trip.add", action: addExpense)
+                QuickActionButton(title: tr("记一笔", "Add expense", "Tambah belanja"), symbol: "plus", tint: IslandPalette.sky, identifier: "trip.add") { adding = true }
                 QuickActionButton(title: tr("挑选账目", "Choose entries", "Pilih rekod"), symbol: "checklist", tint: IslandPalette.lavender, identifier: "trip.choose") { choosing = true }
                 if located {
                     QuickActionButton(title: tr("消费地图", "Spending map", "Peta belanja"), symbol: "map.fill", tint: IslandPalette.mint, identifier: "trip.map") { mapping = true }
@@ -410,7 +409,7 @@ struct TravelBookDetail: View {
             TravelBookEditor(original: trip, onDelete: { deleting = true })
         }
         .sheet(isPresented: $choosing) { TravelEntrySelection(tripID: id) }
-        .sheet(item: $newEntry) { ExpenseEditor(original: nil, initialDraft: $0) }
+        .sheet(isPresented: $adding) { ExpenseEditor(original: nil, initialDate: trip.map { TripMath.entryDate($0) } ?? Date(), startingTrip: id) }
     }
     /// Once the editor has closed, go back to the list, then delete the book there, so this
     /// page never shows emptied out on the way.
