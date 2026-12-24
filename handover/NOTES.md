@@ -138,3 +138,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 
 ## Third cloud session (24 Dec, from 01:20)
 - 01:37 Survey of pages not looked at (lane a, f6aaa87): Malay pages look good. Bank notices, review list, net settlement, Backup page and Challenges redesigned for 1.88.0 (133); lane b (b943f50) builds the first half. "RM" instead of "MYR" on pages (`Currency.shown`).
+- 01:59 Notices build (b943f50): pictures good, all unit tests pass. Since then: Challenges, empty states, income kinds and purposes as tiles, version 1.88.0 (133). Lane a (5fd1a80): challenges and empty states; lane b: income, purposes, forms.
