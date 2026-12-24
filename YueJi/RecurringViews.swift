@@ -584,7 +584,7 @@ struct RecurringEditor: View {
                 else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(.secondary) }
             }
             .pageRow(top: 12, bottom: 12)
-        }
+        }.listSectionSpacing(8)
     }
     private var nameSection: some View {
         Section {
@@ -642,7 +642,7 @@ struct RecurringEditor: View {
                          ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
-            }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }

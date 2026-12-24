@@ -474,7 +474,7 @@ struct IncomeEditor: View {
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
                     .pageRow(top: 0, bottom: 12)
-                }
+                }.listSectionSpacing(8)
                 if currency != "MYR" {
                     Section {
                         HStack {
@@ -518,7 +518,7 @@ struct IncomeEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface().underInlineTitle().entryFormSpacing()
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -26,9 +26,10 @@ struct ForegroundLedgerNotice: Identifiable, Equatable {
 @MainActor enum SavedWords {
     /// The eye on the Overview hides amounts here too.
     static var hidden: Bool { UserDefaults.standard.bool(forKey: "hideOverviewAmounts") }
-    static func payment(_ entry: Expense, hidden: Bool) -> String {
+    static func payment(_ entry: Expense, hidden: Bool) -> String { amount(entry.purchaseDisplayCents, hidden: hidden) }
+    static func amount(_ cents: Int, hidden: Bool) -> String {
         let saved: String = tr("已保存", "Saved", "Disimpan")
-        return hidden ? saved : saved + " · " + money(entry.purchaseDisplayCents)
+        return hidden ? saved : saved + " · " + money(cents)
     }
     /// For one of today's payments what is left to spend today, for any other the shop.
     static func afterPayment(_ entry: Expense, ledger: Ledger, hidden: Bool, now: Date = Date()) -> String {

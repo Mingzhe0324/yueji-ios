@@ -542,6 +542,11 @@ struct TNGIncomingView: View {
     private var selectedReceiptCapacity: Int {
         repaymentItems.filter { selectedDebts.contains($0.expense.id) }.reduce(0) { $0 + model.ledger.incomingRepaymentCapacity($1) }
     }
+    /// The ticked debts take all of the money: nothing to hand back, nothing to round, so there is no second page to check.
+    private var plainRepayment: Bool {
+        guard purpose == "repayment", let cents = notice?.cents else { return false }
+        return !selectedDebts.isEmpty && cents <= selectedBalance
+    }
     @State private var date = Date()
     @State private var distinct = false
     @State private var initialized = false
@@ -804,18 +809,19 @@ struct TNGIncomingView: View {
     }
     private var confirmSection: some View {
         Section {
-            Button(PurposeAnswer.action(purpose)) {
+            Button(plainRepayment ? tr("记下还款", "Record repayment", "Rekod bayaran balik") : PurposeAnswer.action(purpose)) {
                 if purpose == "ownTransfer", let notice { ownTransferRoute = .notice(notice) }
                 else if purpose == "repayment" {
                     do {
                         previewRounding = acceptRounding ? roundingCandidate : 0
                         repaymentPreview = try model.ledger.previewIncomingRepayment(friend: friend, cents: (notice?.cents ?? 0) - previewRounding, date: date, selected: selectedDebts)
-                        reviewingRepayment = true
+                        if plainRepayment { save() } else { reviewingRepayment = true }
                     } catch { self.error = error.localizedDescription }
                 } else if purpose == "reimbursement" {
                     do {
                         reimbursementPreview = try model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)
-                        confirm = true
+                        // Money above the claims becomes income: that is asked about. Otherwise the button said it all.
+                        if reimbursementRounding > 0 { confirm = true } else { save() }
                     } catch { self.error = error.localizedDescription }
                 } else { save() }
             }
@@ -851,7 +857,8 @@ struct TNGIncomingView: View {
             if let outcome { model.presentIncomeOutcome(outcome) }
             else {
                 let payer: FriendBalance? = purpose == "repayment" ? model.friends.first { $0.id == friend } : nil
-                model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan"), detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
+                let done: String = purpose == "repayment" ? SavedWords.amount(model.notice(id: id)?.cents ?? 0, hidden: SavedWords.hidden) : tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")
+                model.showSaved(message: done, detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
             }
             // Recorded: this screen goes away by itself. Let the repayment sheet close first.
             if reviewingRepayment { finishAfterRepaymentSheet = true; reviewingRepayment = false } else { finishReview() }

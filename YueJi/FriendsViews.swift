@@ -543,7 +543,7 @@ struct RepaymentView: View {
                         }
                     }
                     .pageRow(top: 12, bottom: 12)
-                }
+                }.listSectionSpacing(8)
                 Section {
                     LabeledContent(target.share.name, value: FriendWords.owes(balance) + " " + money(abs(balance)))
                     LabeledContent(tr("账目", "Expense", "Belanja"), value: target.expense.displayName)
@@ -551,7 +551,7 @@ struct RepaymentView: View {
                 } footer: {
                     Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
                 }
-            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; amount = Currency.input(abs(balance), "MYR") } }
                 .toolbar {

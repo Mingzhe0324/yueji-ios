@@ -477,7 +477,7 @@ struct ExpenseEditor: View {
                     }
                 }
                 }
-            }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
                 .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryTypeMenu.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
@@ -652,7 +652,7 @@ struct ExpenseEditor: View {
             }
             .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
             .pageRow(top: 0, bottom: 12)
-        }.disabled(locked)
+        }.listSectionSpacing(8).disabled(locked)
     }
     private func chooseCurrency(_ code: String) {
         currency = code

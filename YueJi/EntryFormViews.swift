@@ -152,6 +152,12 @@ struct EntryAmountRow<Field: View>: View {
     }
 }
 
+extension View {
+    /// The forms behind + and the ones like them: their cards sit closer together than on other pages, so the amount,
+    /// the category and the shop are in view at the same time while the number pad is up.
+    func entryFormSpacing() -> some View { listSectionSpacing(20) }
+}
+
 /// A short sideways shake that says "this is still missing".
 struct MissingShake: GeometryEffect {
     var progress: CGFloat

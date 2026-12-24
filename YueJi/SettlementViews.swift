@@ -275,7 +275,10 @@ struct ManualEntryTypeSection<Amount: View>: View {
             if showsType { EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 0) }
             amount().pageRow(top: 0, bottom: 12)
         }
+        .listSectionSpacing(spacing)
     }
+    /// The amount belongs to the first card; without one, what follows starts with a heading and needs its room.
+    private var spacing: ListSectionSpacing { Amount.self == EmptyView.self ? .default : .custom(8) }
 }
 extension ManualEntryTypeSection where Amount == EmptyView {
     init(selection: Binding<String>) { self.init(selection: selection, showsType: true) { EmptyView() } }
@@ -297,9 +300,30 @@ struct ManualReceiptEntryView: View {
     @State private var filledAmount = ""
     @State private var incomeKind: IncomeKind = .salary
     @State private var error: String?
-    /// Income and a living allowance have nothing left to ask after this page, so they are saved from here. The rest
-    /// goes on to the page that links the money to what it was for.
-    private var savesHere: Bool { entryType == "income" || entryType == "allowance" }
+    /// What a friend's repayment pays back, shown before it is saved; empty while something is left to ask.
+    @State private var payback: [IncomingRepaymentLine] = []
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    /// Income, a living allowance and a repayment with clear debts have nothing left to ask after this page, so they
+    /// are saved from here. The rest goes on to the page that links the money to what it was for.
+    private var savesHere: Bool {
+        if entryType == "income" || entryType == "allowance" { return true }
+        return entryType == "repayment" && (missing != nil || !payback.isEmpty)
+    }
+    private var receivedCents: Int { (try? toCents(amount)) ?? 0 }
+    private struct PaybackQuestion: Equatable { let type: String; let sender: String; let cents: Int; let date: Date; let revision: Int }
+    private var paybackQuestion: PaybackQuestion {
+        PaybackQuestion(type: entryType, sender: friendKey(sender), cents: receivedCents, date: date, revision: model.ledgerRevision)
+    }
+    private func findPayback() {
+        let lines: [IncomingRepaymentLine] = entryType == "repayment" ? model.ledger.clearRepayment(friend: sender, cents: receivedCents, date: date) : []
+        guard lines != payback else { return }
+        withAnimation(reduceMotion ? nil : YueJiMotion.rows) { payback = lines }
+    }
+    /// The friend owes more than this, for other things too, so it may have been for one of those.
+    private var otherDebts: Bool {
+        guard !payback.isEmpty, let friend = model.friends.first(where: { $0.id == friendKey(sender) }), friend.owed > receivedCents else { return false }
+        return model.ledger.incomingRepaymentItems(friend: friend.id, date: date).count > 1
+    }
     private var workKey: String { "manual-receipt-" + draftID }
     private var senderPrompt: String {
         switch entryType {
@@ -347,6 +371,45 @@ struct ManualReceiptEntryView: View {
             dismiss()
         }, failure: { error = $0.localizedDescription })
     }
+    /// The money and what it pays back, in one write.
+    private func saveRepayment() {
+        guard missing == nil, !payback.isEmpty, let accountID else { return }
+        let id: String = draftID, sender: String = sender, cents: Int = receivedCents, date: Date = date
+        let lines: [IncomingRepaymentLine] = payback
+        let friend: String = friendKey(sender)
+        model.perform(key: workKey, action: { (ledger: inout Ledger) throws -> Bool in
+            let noticeID: String = try ledger.addManualReceipt(id: id, sender: sender, cents: cents, date: date, accountID: accountID)
+            if ledger.tngNotices.contains(where: { $0.id == noticeID && $0.possibleDuplicate }) { return true }
+            guard ledger.clearRepayment(friend: friend, cents: cents, date: date) == lines else {
+                throw reviewError("欠款已改变，请重新核对。", "The debts changed. Check them again.", "Hutang berubah. Semak semula.")
+            }
+            try ledger.resolveTNGIncoming(id: noticeID, purpose: "repayment", friend: friend, date: date, selectedExpenseIDs: Set(lines.map { $0.expense.id }))
+            return false
+        }, completion: { doubtful in
+            if doubtful { savedID = id; return }
+            let balance: FriendBalance? = model.friends.first { $0.id == friend }
+            model.showSaved(message: SavedWords.amount(cents, hidden: SavedWords.hidden), detail: SavedWords.friend(balance, name: sender), sound: .deposit)
+            dismiss()
+        }, failure: { error = $0.localizedDescription })
+    }
+    /// Keeps the money and goes on to the page that links it.
+    private func goOn() {
+        guard let accountID else { return }
+        let draftID = draftID, sender = sender, amount = amount, date = date
+        model.perform(key: workKey, action: { ledger in
+            try ledger.addManualReceipt(id: draftID, sender: sender, cents: toCents(amount), date: date, accountID: accountID)
+        }, completion: { savedID = $0 })
+    }
+    private var paybackSection: some View {
+        Section(tr("还的是", "This pays back", "Ini membayar balik")) {
+            ForEach(payback) { line in PaybackRow(line: line) }
+            if otherDebts {
+                Button(tr("换成别的账目", "Choose other entries", "Pilih rekod lain")) { goOn() }
+                    .disabled(missing != nil || model.isWorking(workKey))
+                    .accessibilityIdentifier("receipt.others")
+            }
+        }
+    }
     private func choose(_ face: FriendFaces.Face) {
         sender = face.name
         guard amount.isEmpty || amount == filledAmount else { return }
@@ -384,18 +447,14 @@ struct ManualReceiptEntryView: View {
                 } footer: {
                     Text(hint)
                 }
-                if !savesHere { Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) {
-                    guard let accountID else { return }
-                    let draftID = draftID, sender = sender, amount = amount, date = date
-                    model.perform(key: workKey, action: { ledger in
-                        try ledger.addManualReceipt(id: draftID, sender: sender, cents: toCents(amount), date: date, accountID: accountID)
-                    }, completion: { savedID = $0 })
-                }.buttonStyle(LedgerPrimaryActionStyle())
+                if !payback.isEmpty { paybackSection }
+                if !savesHere { Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) { goOn() }
+                    .buttonStyle(LedgerPrimaryActionStyle())
                     .disabled(missing != nil || model.isWorking(workKey))
                     .accessibilityIdentifier("receipt.next")
                     .pageRow(top: 3, bottom: 3)
                 } }
-            }.yuejiListSurface().underInlineTitle().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
                 .onAppear {
                     guard !initialized else { return }
                     initialized = true
@@ -403,11 +462,12 @@ struct ManualReceiptEntryView: View {
                     // With one account there is nothing to choose.
                     if model.ledger.bankAccounts.count == 1 { accountID = model.ledger.bankAccounts.first?.id }
                 }
+                .onChange(of: paybackQuestion, initial: true) { _, _ in findPayback() }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                     if savesHere {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { saveIncome() } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
+                            Button { if entryType == "repayment" { saveRepayment() } else { saveIncome() } } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
                                 .yuejiPrimaryButton().disabled(missing != nil || model.isWorking(workKey))
                                 .accessibilityIdentifier("receipt.save")
                         }
@@ -415,6 +475,28 @@ struct ManualReceiptEntryView: View {
                 }
                 .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
+    }
+}
+
+/// One debt a repayment pays back: how much of it, and whether anything stays open.
+private struct PaybackRow: View {
+    @EnvironmentObject private var model: LedgerModel
+    let line: IncomingRepaymentLine
+    private var state: String {
+        let left: Int = line.before - line.applied
+        if left <= 0 { return tr("还清", "Paid in full", "Dibayar penuh") }
+        let rest: String = money(left)
+        return tr("还剩 \(rest)", LocalizedPhrase("\(rest) still open"), "Baki \(rest)")
+    }
+    var body: some View {
+        let entry: Expense = line.expense
+        RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+            Text(money(line.applied))
+        } details: {
+            Text(recordDay(entry.date) + " · " + state).font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("repayment.payback")
     }
 }
 
@@ -459,7 +541,7 @@ struct LendingEntryView: View {
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(showsTypePicker ? EntryTypeMenu.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
+        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(showsTypePicker ? EntryTypeMenu.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(model.isWorking(workKey))
             .onAppear {
@@ -533,7 +615,7 @@ struct ManualSettlementEntryView: View {
                     Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
     }
 }
@@ -1056,7 +1138,7 @@ struct SettlementSelectionView: View {
                     .pageRow(top: 3, bottom: 3)
                 }
             }
-        }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively).navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
             .yuejiHaptic(.selection, trigger: selected)
             .onAppear {
                 if initialized { selected.formIntersection(Set(items.map(\.id))) }
@@ -1136,7 +1218,7 @@ struct RefundFriendPaymentView: View {
     }
     var body: some View {
         refundForm
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface().underInlineTitle().entryFormSpacing()
             .navigationTitle(entryType != nil ? EntryTypeMenu.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }

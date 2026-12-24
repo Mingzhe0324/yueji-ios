@@ -614,6 +614,36 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(ledger.suggestedRepaymentDebts(friend: friendKey("Ben"), cents: 2_000, date: now).isEmpty)
     }
 
+    func testAClearRepaymentIsSavedFromOnePageLikeFromThree() throws {
+        let day = Date(timeIntervalSince1970: 1_790_000_000)
+        func lunch(_ id: String, _ days: Double, _ cents: Int, _ friend: String = "Amy") -> Expense {
+            Expense(id: id, merchant: id, cents: cents * 2, date: day.addingTimeInterval(days * 86_400), shares: [Share(name: friend, cents: cents)])
+        }
+        let account = BankAccount(name: "Maybank", openingCents: 10_000, openingDate: day.addingTimeInterval(-86_400))
+        var ledger = Ledger()
+        ledger.bankAccounts = [account]
+        ledger.expenses = [lunch("old", 1, 1_000), lunch("mid", 2, 2_000), lunch("ben", 2, 1_500, "Ben")]
+        ledger.expenses.append(Expense(id: "ben paid", merchant: "KFC", cents: 800, date: day.addingTimeInterval(3 * 86_400), shares: [Share(name: "Ben", cents: 400)], paidByFriend: "Ben"))
+        ledger = try ledger.validated()
+        let now = day.addingTimeInterval(5 * 86_400), amy = friendKey("Amy")
+        XCTAssertEqual(ledger.clearRepayment(friend: "Amy", cents: 3_000, date: now).map(\.applied), [1_000, 2_000])
+        XCTAssertEqual(ledger.clearRepayment(friend: "amy ", cents: 1_500, date: now).map(\.applied), [1_000, 500], "Part of the second stays open")
+        XCTAssertEqual(ledger.clearRepayment(friend: "Amy", cents: 2_000, date: now).map(\.expense.id), ["mid"], "Exactly this one")
+        XCTAssertTrue(ledger.clearRepayment(friend: "Amy", cents: 3_001, date: now).isEmpty, "More than Amy owes: a question for the next page")
+        XCTAssertTrue(ledger.clearRepayment(friend: "Ben", cents: 1_500, date: now).isEmpty, "Ben and I owe each other: it may be the difference")
+        XCTAssertTrue(ledger.clearRepayment(friend: "Cara", cents: 500, date: now).isEmpty)
+        XCTAssertTrue(ledger.clearRepayment(friend: "Amy", cents: 0, date: now).isEmpty)
+        // One write from the form and the pages after it leave the same debts and the same balance.
+        let lines = ledger.clearRepayment(friend: "Amy", cents: 1_500, date: now)
+        let before: Int = ledger.bankBalance(account)
+        let id = try ledger.addManualReceipt(id: "paid", sender: "Amy", cents: 1_500, date: now, accountID: account.id)
+        XCTAssertEqual(ledger.clearRepayment(friend: "Amy", cents: 1_500, date: now), lines, "The money waiting for review changes no debt")
+        try ledger.resolveTNGIncoming(id: id, purpose: "repayment", friend: amy, date: now, selectedExpenseIDs: Set(lines.map { $0.expense.id }))
+        XCTAssertEqual(ledger.friendDebtItems.filter { friendKey($0.friend) == amy }.map(\.balance), [0, 1_500])
+        XCTAssertEqual(ledger.tngNotices.first { $0.id == id }?.status, "repayment")
+        XCTAssertEqual(ledger.bankBalance(account) - before, 1_500)
+    }
+
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
