@@ -142,6 +142,19 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    /// The widgets can't reach the app's palette, so they carry its values: the two must stay the same.
+    @MainActor func testTheWidgetsWearTheAppsColours() {
+        let pairs: [(String, Color, Color)] = [("accent", WidgetLook.accent, IslandTheme.accent), ("ink", WidgetLook.ink, IslandTheme.ink),
+                                               ("overspent", WidgetLook.overspent, IslandPalette.coral), ("scan", WidgetLook.scan, IslandPalette.lagoon),
+                                               ("income", WidgetLook.income, IncomeStyle.tint), ("transfer", WidgetLook.transfer, IslandPalette.sky)]
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let trait = UITraitCollection(userInterfaceStyle: style)
+            for (name, widget, app) in pairs {
+                XCTAssertEqual(UIColor(widget).resolvedColor(with: trait), UIColor(app).resolvedColor(with: trait), name)
+            }
+        }
+    }
+
     // MARK: The headline amount
 
     func testHeadlineAmountSplitsCurrencyRinggitAndSen() {

@@ -451,7 +451,9 @@ struct DashboardView: View {
     /// A new or changed entry of the month in view: a star takes it to the total, which rolls as it lands. The page then
     /// stays where it is, instead of moving down to the entry's row.
     private func carrySavedEntry() {
-        guard isActive, path.isEmpty, !hideAmounts, !reduceMotion, ElegantMotion.enabled,
+        // Saved on another tab, which has shown it already: this page keeps its place, with the total in view.
+        guard isActive else { focusedSave = model.restoredFeedback?.id; return }
+        guard path.isEmpty, !hideAmounts, !reduceMotion, ElegantMotion.enabled,
               let feedback = model.restoredFeedback, let id = feedback.savedExpenseID, let entry = model.expense(id: id),
               Calendar.app.isDate(entry.date, equalTo: month, toGranularity: .month), entry.personalSpending != 0 else { return }
         if MoonStage.shared.carrySaved(to: 0) { focusedSave = feedback.id }
