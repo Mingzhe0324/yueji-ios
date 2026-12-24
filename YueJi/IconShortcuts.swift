@@ -48,8 +48,12 @@ final class YueJiAppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
-/// And this which one was tapped while the app was already open.
+/// And this which one was tapped while the app was already open, or after iOS had closed it in the background: a window
+/// it remembers connects again without asking for a configuration. Hearing the same shortcut twice opens one form.
 final class IconShortcutScene: NSObject, UIWindowSceneDelegate {
+    func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        if let item = connectionOptions.shortcutItem { IconShortcut.open(item) }
+    }
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {
         completionHandler(IconShortcut.open(shortcutItem))
     }
