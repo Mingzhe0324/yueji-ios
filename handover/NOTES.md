@@ -145,3 +145,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 02:17 Draft for 1.89.0 (134) in `handover/drafts/next.patch` (git apply after 1.88.0 has shipped; not compiled): Add account with bank tiles, splitting with friend chips and shares beside the names, shopping total on the page, import screenshot fields with names.
 - 02:38 Candidate 1.88.0 (4796c60): BUILD OK, no warnings, all unit tests pass, pictures good. Walkthrough (lane a) and forms (lane b, ff5d50b) running; when both pass: ship 1.88.0 with ship.py (ios-money-parking is free). `drafts/next.patch` now brings version 1.89.0 (134) with it.
 - 02:42 Walkthrough of the 1.88.0 candidate: 56 of 56, nothing to check. Only forms (lane b) left. Lane a builds the 1.89.0 draft.
+- 02:50 Forms pass on the 1.88.0 files (7 of 7). Shipping 1.88.0 (133).
