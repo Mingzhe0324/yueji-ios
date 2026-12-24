@@ -24,7 +24,7 @@ def put(path, data, mode='100644'):
     git('update-index', '--add', '--cacheinfo', f'{mode},{blob},{path}')
 def lf(path): return path.read_bytes().replace(b'\r\n', b'\n')
 put('.github/workflows/design-preview.yml', lf(HERE / 'design-preview.yml'))
-for name in ('run.sh', 'publish.sh', 'sheet.swift'): put('preview/' + name, lf(HERE / name), '100755' if name.endswith('.sh') else '100644')
+for name in ('run.sh', 'publish.sh', 'sheet.swift', 'tree.py'): put('preview/' + name, lf(HERE / name), '100755' if name.endswith('.sh') else '100644')
 put('preview/plan.sh', lf(plan))
 def patch(path, pairs, tail=b''):
     text = lf(REPO / path)

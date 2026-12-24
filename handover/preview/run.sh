@@ -38,7 +38,7 @@ COMMON=(-appLanguage en -completedUsageGuide YES -openingAnimationEnabled NO -au
 # clock HOUR: the app's own clock reads about that hour, through its time zone; clock off: the machine's.
 clock() { if [ "$1" = off ]; then unset SIMCTL_CHILD_TZ; return; fi; local o=$(( ($1 - 10#$(date -u +%H) + 36) % 24 - 12 )); if [ $o -ge 0 ]; then export SIMCTL_CHILD_TZ="Etc/GMT-$o"; else export SIMCTL_CHILD_TZ="Etc/GMT+$((-o))"; fi; stamp "clock $1 $SIMCTL_CHILD_TZ"; }
 launch() { xcrun simctl launch --terminate-running-process "$ID" $APPID "${COMMON[@]}" "$@" >/dev/null 2>&1; }
-jpg() { sips -Z "${2:-1050}" -s format jpeg -s formatOptions 72 "$1" --out "${1%.png}.jpg" >/dev/null 2>&1 && rm -f "$1"; }
+jpg() { sips -Z "${2:-${Z:-1050}}" -s format jpeg -s formatOptions 72 "$1" --out "${1%.png}.jpg" >/dev/null 2>&1 && rm -f "$1"; }
 # still NAME SECONDS ARGS...: launch, wait, one screenshot.
 still() { local n=$1 w=$2; shift 2; launch "$@"; sleep "$w"; xcrun simctl io "$ID" screenshot "$OUT/$n.png" >/dev/null 2>&1; jpg "$OUT/$n.png"; stamp "$n"; }
 # film NAME SECONDS FPS ARGS...: launch while recording, then a contact sheet of the frames.
@@ -104,6 +104,14 @@ for t in (json.load(open(m)) if os.path.exists(m) else []):
         if n.startswith('motion_'): subprocess.run(['sips','-Z','900','-s','format','jpeg','-s','formatOptions','65',s,'--out',os.path.join(out,n+'.jpg')],stdout=subprocess.DEVNULL)
 PY
   stamp "motion sheets"; }
+# profile: runs a tapping test while the app's main thread is sampled every millisecond; the call tree goes to prof_NAME.txt.
+profile() { rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & local run=$!
+  local pid=""; for i in $(seq 1 240); do grep -q "PROFILE-READY" prof.log && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
+  pid=$(pgrep -f "YueJi.app/YueJi" | tail -1); echo "profile pid $pid" >> "$OUT/status.txt"
+  [ -n "$pid" ] && sample "$pid" "${2:-30}" 1 -mayDie -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
+  wait $run; stamp "profile exit $?"
+  grep -h -E "PROFILE|error:" prof.log | sort -u | head -60 >> "$OUT/motion.txt"
+  [ -f /tmp/prof.txt ] && python3 preview/tree.py /tmp/prof.txt > "$OUT/prof_$1.txt" 2>&1; stamp "profile tree"; }
 crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i yueji | head; }
 source preview/plan.sh
 crashes > "$OUT/crashes.txt"

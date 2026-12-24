@@ -228,6 +228,72 @@ final class MotionWalk: XCTestCase {
         tap(item, "settleItem")
         shot("settle_after")
     }
+    /// Which button in a row gets the tap, in every arrangement; then the real Friends page: the pill settles, the row opens.
+    func testTaps() {
+        continueAfterFailure = true
+        let arguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                         "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES"]
+        app.launchArguments = arguments + ["-previewScreen", "taps"]
+        app.terminate(); app.launch(); sleep(4)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("lab")
+        for name in ["a", "b", "c", "d", "e", "f", "g", "h"] {
+            let pill = app.buttons["lab." + name].firstMatch
+            guard pill.waitForExistence(timeout: 5) else { print("MOTION-LAB|" + name + "|missing"); continue }
+            let frame: CGRect = pill.frame
+            pill.tap(); sleep(2)
+            let away: Bool = app.navigationBars["Opened"].exists
+            if away { app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(2) }
+            print("MOTION-LAB|\(name)|pill \(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))x\(Int(frame.height))|opened the row: \(away)|said: " + app.staticTexts["lab.said"].firstMatch.label)
+        }
+        app.launchArguments = arguments + ["-previewTab", "3"]
+        app.terminate(); app.launch(); sleep(4)
+        let pills = app.buttons.matching(identifier: "friends.settle")
+        let rows = app.buttons.matching(identifier: "friends.open")
+        print("MOTION-FRIENDS|\(rows.count) rows, \(pills.count) pills; first row: " + rows.firstMatch.label + "; first pill: " + pills.firstMatch.label)
+        tap(pills.element(boundBy: 1), "settleOpen", wait: 3)
+        let item = app.buttons.matching(identifier: "settle.item").firstMatch
+        print("MOTION-FRIENDS|settle form: \(item.exists)")
+        tap(item, "settleItem")
+        shot("settle_after")
+        let cancel = app.navigationBars.buttons["Cancel"].firstMatch
+        if cancel.exists { mark("settleCancel"); cancel.tap(); sleep(2); shot("settle_cancelled") }
+        tap(rows.element(boundBy: 1), "friendOpen", wait: 3)
+        print("MOTION-FRIENDS|friend page: \(app.navigationBars["Friend balance"].exists)")
+        back("friendBack")
+        print("MOTION-FRIENDS|back on the list: \(app.navigationBars["Friends"].exists)")
+    }
+    /// How long the new-entry form takes from the tap to its first field, three times over; sampled from outside.
+    func testOpenForm() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-screenshotSample", "YES",
+                               "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(3)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        print("PROFILE-READY"); fflush(stdout); sleep(3)
+        for round in 1...4 {
+            let plus = app.buttons["overview.manualEntry"].firstMatch
+            guard plus.waitForExistence(timeout: 5) else { print("PROFILE|no plus \(round)"); return }
+            plus.tap()
+            let start = Date()
+            let there: Bool = app.textFields["transaction.amount"].firstMatch.waitForExistence(timeout: 8)
+            print(String(format: "PROFILE|form %d: %.2f s, there %@", round, Date().timeIntervalSince(start), there ? "yes" : "no"))
+            sleep(2)
+            app.navigationBars.buttons["Cancel"].firstMatch.tap(); sleep(2)
+        }
+        let transfer = app.buttons["overview.transfer"].firstMatch
+        if transfer.exists {
+            transfer.tap()
+            let start = Date()
+            let there: Bool = app.navigationBars["Record transfer"].firstMatch.waitForExistence(timeout: 8)
+            print(String(format: "PROFILE|transfer: %.2f s, there %@", Date().timeIntervalSince(start), there ? "yes" : "no"))
+        }
+    }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     func testEntry() {
         continueAfterFailure = true

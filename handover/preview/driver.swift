@@ -118,6 +118,43 @@ struct PreviewMoons: View {
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
     }
 }
+/// Which of two buttons in one list row gets the tap: a link or button for the row and a small one in or on it.
+struct TapLab: View {
+    @State private var said = ""
+    @State private var opened: String?
+    @Namespace private var zoom
+    private func pill(_ name: String) -> some View {
+        Button { said += name + "! " } label: {
+            Text("Do").padding(.horizontal, 12).padding(.vertical, 5).background(Color.blue.opacity(0.15), in: Capsule()).contentShape(Rectangle())
+        }.accessibilityIdentifier("lab." + name)
+    }
+    private func words(_ name: String) -> some View { Text("Row " + name).frame(maxWidth: .infinity, alignment: .leading) }
+    @ViewBuilder private func everything<Row: View>(_ name: String, _ row: Row) -> some View {
+        row.yuejiZoomSource(id: name, namespace: zoom)
+            .swipeActions(edge: .leading, allowsFullSwipe: true) { Button("Swipe") {} }
+            .contextMenu { Button("Menu") {} }
+    }
+    var body: some View {
+        NavigationStack {
+            List {
+                Text(said.isEmpty ? "nothing" : said).accessibilityIdentifier("lab.said")
+                NavigationLink { Text("a").navigationTitle("Opened") } label: { HStack { words("a"); pill("a").buttonStyle(TilePressStyle()) } }
+                NavigationLink { Text("b").navigationTitle("Opened") } label: { HStack { words("b"); pill("b").buttonStyle(TilePressStyle()) } }.contextMenu { Button("Menu") {} }
+                NavigationLink { Text("c").navigationTitle("Opened") } label: { HStack { words("c"); pill("c").buttonStyle(TilePressStyle()) } }.yuejiZoomSource(id: "c", namespace: zoom)
+                everything("d", NavigationLink { Text("d").navigationTitle("Opened") } label: { HStack { words("d"); pill("d").buttonStyle(.borderless) } })
+                everything("e", NavigationLink { Text("e").navigationTitle("Opened") } label: { HStack { words("e"); pill("e").hidden().rowActionSpot() } }
+                    .rowAction { pill("e").buttonStyle(TilePressStyle()) })
+                everything("f", Button { opened = "f" } label: { HStack { words("f"); pill("f").hidden().rowActionSpot() }.contentShape(Rectangle()) }
+                    .rowAction { pill("f").buttonStyle(TilePressStyle()) })
+                everything("g", Button { opened = "g" } label: { HStack { words("g"); pill("g").hidden().rowActionSpot() }.contentShape(Rectangle()) }
+                    .buttonStyle(ElegantPressStyle()).rowAction { pill("g").buttonStyle(TilePressStyle()) })
+                everything("h", NavigationLink { Text("h").navigationTitle("Opened") } label: { HStack { words("h"); pill("h").buttonStyle(TilePressStyle()) } })
+            }
+            .navigationTitle("Lab").navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $opened) { name in Text(name).navigationTitle("Opened") }
+        }
+    }
+}
 struct PreviewScreens: View {
     let name: String
     @EnvironmentObject private var model: LedgerModel
@@ -192,6 +229,7 @@ struct PreviewScreens: View {
         case "transferedit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankTransferEditor(original: model.ledger.bankTransfers.first) }
         case "transferentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { BankTransferForm(entryType: .constant("ownTransfer")) } }
         case "travel": NavigationStack { TravelBooksView() }
+        case "taps": TapLab()
         default: Text(name)
         }
     }
