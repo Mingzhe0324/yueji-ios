@@ -73,7 +73,7 @@ than every few minutes. A push while it runs cancels it, so keep pushes to `ios-
    except ones you added, script and backend tests pass.
 2. In a picture lane, on exactly the files you ship: BUILD OK, no new warnings, `units` all pass, `walk` passes, and `forms` passes if the
    batch touches the entry form, accounts or anything those tests use. Look at the pictures in light, dark and accessibility size.
-3. Version: next is **1.96.0 (141)**, then 1.97.0 (142) and so on. Three places: `YueJi/Info.plist`, `YueJiWidgets/Info.plist`, and the assert line
+3. Version: next is **1.97.0 (142)**, then 1.98.0 (143) and so on. Three places: `YueJi/Info.plist`, `YueJiWidgets/Info.plist`, and the assert line
    (two numbers and its text) in `.github/workflows/build-ios.yml`.
 4. New or changed English with values in it: regenerate `YueJi/AppLanguageTemplates.json` with `scripts/extract_language_templates.py`
    (its header says how). Changed screens: `node scripts/audit_android_parity.mjs --write`. Rules that changed: `docs/apple-native-design.md`.
