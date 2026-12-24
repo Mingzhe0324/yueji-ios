@@ -90,7 +90,7 @@ struct ReceiptAllocationView: View {
                     }
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().numberPadBar()
             .underInlineTitle().navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
@@ -199,7 +199,7 @@ private struct ReceiptCreditUseView: View {
                         .disabled(mode == "return" && !paymentID.isEmpty)
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("使用余额", "Use credit", "Guna baki"))
+        }.yuejiListSurface().numberPadBar().navigationTitle(tr("使用余额", "Use credit", "Guna baki"))
             .safeAreaInset(edge: .bottom) {
                 Button(tr("确认处理", "Confirm", "Sahkan")) {
                     let mode = mode, amount = amount, date = date, expenseID = expenseID, paymentID = paymentID, accountID = accountID
@@ -272,7 +272,7 @@ struct ManualEntryTypeSection<Amount: View>: View {
     var body: some View {
         let _ = uiLocale.identifier
         Section {
-            if showsType { EntryTypeMenu(selection: $selection).pageRow(top: 3, bottom: 0) }
+            if showsType { EntryKindButton(selection: $selection).pageRow(top: 3, bottom: 0) }
             amount().pageRow(top: 0, bottom: 12)
         }
         .listSectionSpacing(spacing)
@@ -302,6 +302,7 @@ struct ManualReceiptEntryView: View {
     @State private var error: String?
     /// What a friend's repayment pays back, shown before it is saved; empty while something is left to ask.
     @State private var payback: [IncomingRepaymentLine] = []
+    @FocusState private var typing: Bool
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// Income, a living allowance and a repayment with clear debts have nothing left to ask after this page, so they
     /// are saved from here. The rest goes on to the page that links the money to what it was for.
@@ -348,6 +349,11 @@ struct ManualReceiptEntryView: View {
         if let missing { return missing }
         if savesHere { return tr("都填好了，点 ✓ 保存。", "All set. Tap ✓ to save.", "Semua siap. Ketik ✓ untuk simpan.") }
         return tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan.")
+    }
+    /// The amount, once this page can save it.
+    private var readyCents: Int? { savesHere && missing == nil && !model.isWorking(workKey) ? receivedCents : nil }
+    private func save() {
+        if entryType == "repayment" { saveRepayment() } else { saveIncome() }
     }
     private func fill(from entry: IncomeEntry) {
         sender = entry.source
@@ -427,7 +433,7 @@ struct ManualReceiptEntryView: View {
             Form {
                 ManualEntryTypeSection(selection: $entryType) {
                     EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("receipt.amount")
                     }
                 }
@@ -454,8 +460,11 @@ struct ManualReceiptEntryView: View {
                     .accessibilityIdentifier("receipt.next")
                     .pageRow(top: 3, bottom: 3)
                 } }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
                 .carriesAmount($amount)
+                // Who paid back comes before how much: a friend's face brings the amount along.
+                .startsTyping($typing, form: entryType) { amount.isEmpty && (entryType != "repayment" || payers.isEmpty) }
+                .numberPadBar(saves: readyCents, action: save)
                 .onAppear {
                     guard !initialized else { return }
                     initialized = true
@@ -468,7 +477,7 @@ struct ManualReceiptEntryView: View {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                     if savesHere {
                         ToolbarItem(placement: .confirmationAction) {
-                            Button { if entryType == "repayment" { saveRepayment() } else { saveIncome() } } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
+                            Button { save() } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
                                 .yuejiPrimaryButton().disabled(missing != nil || model.isWorking(workKey))
                                 .accessibilityIdentifier("receipt.save")
                         }
@@ -518,12 +527,19 @@ struct LendingEntryView: View {
     @State private var distinct = false
     @State private var initialized = false
     @State private var error: String?
+    @FocusState private var typing: Bool
     private var workKey: String { notice.map { "notice-" + $0.id } ?? original.map { "loan-" + $0.id } ?? "new-loan" }
+    /// The amount, once nothing is missing.
+    private var readyCents: Int? {
+        guard !borrower.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, !model.isWorking(workKey),
+              distinct || notice?.possibleDuplicate != true else { return nil }
+        return try? toCents(amount)
+    }
     var body: some View {
         Form {
             ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker) {
                 EntryAmountRow(amount: amount, currency: "MYR") {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).accessibilityIdentifier("loan.amount")
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing).accessibilityIdentifier("loan.amount")
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                 }
             }
@@ -542,9 +558,11 @@ struct LendingEntryView: View {
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
             }
-        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(showsTypePicker ? EntryTypeMenu.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
+        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(showsTypePicker ? EntryKindButton.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
             .carriesAmount($amount, active: showsTypePicker)
+            .startsTyping($typing) { showsTypePicker && amount.isEmpty }
+            .numberPadBar(saves: readyCents, action: save)
             .disabled(model.isWorking(workKey))
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -558,7 +576,7 @@ struct LendingEntryView: View {
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { EditorSaveLabel(saving: model.isWorking(workKey)) }
                         .yuejiPrimaryButton()
-                        .disabled(borrower.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? toCents(amount)) == nil || (notice?.possibleDuplicate == true && !distinct) || model.isWorking(workKey))
+                        .disabled(readyCents == nil)
                 }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
@@ -617,7 +635,7 @@ struct ManualSettlementEntryView: View {
                     Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
     }
 }
@@ -1099,7 +1117,7 @@ struct SettlementSelectionView: View {
         }
         // Nothing turns grey for the half second it takes: the button alone says what is going on.
         .allowsHitTesting(!saving).interactiveDismissDisabled(saving)
-        .yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
+        .yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
         .navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
         .yuejiHaptic(.selection, trigger: selected)
     }
@@ -1342,8 +1360,8 @@ struct RefundFriendPaymentView: View {
     }
     var body: some View {
         refundForm
-            .yuejiListSurface().underInlineTitle().entryFormSpacing()
-            .navigationTitle(entryType != nil ? EntryTypeMenu.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
+            .yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing()
+            .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }
             .onAppear(perform: initializeSelection)

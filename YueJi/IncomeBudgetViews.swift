@@ -245,7 +245,7 @@ struct IncomeAllocationSheet: View {
                     Text(tr("这笔记录已删除，或尚未确认为收入。", "This record was deleted or isn't confirmed as income.", "Rekod ini dipadam atau belum disahkan sebagai pendapatan."))
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface().numberPadBar().underInlineTitle()
             .navigationTitle(adjusting ? tr("修改预算金额", "Change budget amount", "Ubah amaun bajet") : tr("加入预算", "Add to budget", "Tambah ke bajet"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -434,6 +434,7 @@ struct IncomeEditor: View {
     @State private var initialized = false
     @State private var confirmingBudgetChange = false
     @State private var error: String?
+    @FocusState private var typing: Bool
     private var operationKey: String { "income-" + (original?.id ?? draftID) }
     private var saving: Bool { model.isWorking(operationKey) }
     private func draft() throws -> IncomeEntry {
@@ -474,7 +475,7 @@ struct IncomeEditor: View {
             Form {
                 Section {
                     EntryAmountRow(amount: amount, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
                     .pageRow(top: 0, bottom: 12)
@@ -503,7 +504,7 @@ struct IncomeEditor: View {
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
                     BankAccountPicker(selection: $bankAccountID, side: .into)
-                    DatePicker(tr("收到日期", "Date received", "Tarikh diterima"), selection: $date, in: ...Date())
+                    DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
                     if kind == .interest {
@@ -525,6 +526,8 @@ struct IncomeEditor: View {
             .yuejiListSurface().underInlineTitle().entryFormSpacing()
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
+            .startsTyping($typing) { original == nil && amount.isEmpty }
+            .numberPadBar(saves: saving ? nil : (try? draft())?.cents, action: save)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -802,7 +805,7 @@ struct BudgetSavingsView: View {
                     withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
                 }.pageRow()
                 if !counted.isEmpty { headline(counted).pageRow(top: 4, bottom: 12) }
-            }
+            }.listSectionSpacing(8)
             if counted.isEmpty {
                 IslandEmptyState(title: tr("\(String(year)) 年没有预算", LocalizedPhrase("No budgets in \(String(year))"), "Tiada bajet pada \(String(year))"),
                                  message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."))

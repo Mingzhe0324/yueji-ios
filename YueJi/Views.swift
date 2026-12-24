@@ -1234,6 +1234,15 @@ struct NotificationDestinationView: View {
             } else if target.kind == "add" {
                 // The budget widget and the Control Center button open a new expense.
                 ExpenseEditor(original: nil)
+            } else if target.kind == IconShortcut.income.rawValue {
+                IncomeEditor()
+            } else if target.kind == IconShortcut.transfer.rawValue {
+                BankTransferEditor()
+            } else if target.kind == IconShortcut.scan.rawValue {
+                NavigationStack {
+                    ReceiptScanView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
+                }
             } else if target.kind == "review" {
                 NavigationStack {
                     MonthlyReviewView(month: MonthlyReviewReminder.previousMonth())

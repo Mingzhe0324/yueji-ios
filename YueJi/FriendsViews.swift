@@ -268,8 +268,8 @@ struct FriendBalanceRow: View {
     }
 }
 
-/// The one thing a row on this page is for, said on a small pill at its end.
-private struct RowPill: View {
+/// The one thing a row is for, said on a small pill at its end.
+struct RowPill: View {
     let title: String
     var body: some View {
         Text(title).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
@@ -551,7 +551,7 @@ struct RepaymentView: View {
                 } footer: {
                     Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; amount = Currency.input(abs(balance), "MYR") } }
                 .toolbar {

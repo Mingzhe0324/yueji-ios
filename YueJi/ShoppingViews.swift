@@ -847,7 +847,7 @@ struct BarcodeLookupView: View {
                 }
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().numberPadBar()
         .navigationTitle(tr("扫描条码", "Scan a barcode", "Imbas kod bar"))
         .toolbar {
             if code != nil {

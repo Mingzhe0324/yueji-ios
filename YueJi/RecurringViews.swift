@@ -79,7 +79,7 @@ struct RatesView: View {
                     Text(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang."))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
+        }.yuejiListSurface().numberPadBar().underInlineTitle().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
             .task(id: currency) {
                 guard !model.isPreview else { return }
                 let request = UUID(), code = currency, submittedRate = rate
@@ -222,6 +222,8 @@ struct RecurringView: View {
                     Section {
                         ForEach(rules) { rule in
                             RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                            // Its question is answered where it is asked, not a page further on.
+                            if let payment = model.ledger.possibleRenewal(for: rule) { RenewalQuestionRow(rule: rule, payment: payment) }
                         }
                     }
                 }
@@ -330,7 +332,7 @@ struct RecurringScheduleRow: View {
             return (tr("先设置汇率才能记账", "Set an exchange rate to record it", "Tetapkan kadar pertukaran untuk merekodnya"), true)
         }
         if model.ledger.possibleRenewal(for: rule) != nil {
-            return (tr("找到可能的付款，请确认", "Possible payment found. Confirm it", "Kemungkinan bayaran ditemui. Sahkan"), true)
+            return (tr("找到可能的付款", "Possible payment found", "Kemungkinan bayaran ditemui"), true)
         }
         if let awaited = model.ledger.awaitedPayment(of: rule) {
             let day = dateLabel(awaited.date)
@@ -346,6 +348,45 @@ struct RecurringScheduleRow: View {
             return tr(" · " + lead + "提醒", " · Reminder " + lead.lowercased(), " · Peringatan " + lead.lowercased())
         } ?? ""
         return (tr("下次预计 \(day)", LocalizedPhrase("Next expected \(day)"), "Seterusnya dijangka \(day)") + reminder, false)
+    }
+}
+
+/// Under a schedule: the recorded payment that may be this time's, with the two answers. A different price is said before it is taken over.
+private struct RenewalQuestionRow: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @EnvironmentObject private var model: LedgerModel
+    let rule: RecurringExpense
+    let payment: Expense
+    private var differs: Bool { rule.paymentMinor(payment).map { $0 != rule.minor } ?? true }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let answers: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(payment.displayName + " · " + Currency.shown(payment.chargedMinor, payment.chargedCurrency))
+                    .font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.caption).foregroundStyle(.secondary)
+                if differs {
+                    let expected: String = Currency.shown(rule.minor, rule.currency)
+                    Text(tr("与预计金额 \(expected) 不同；确认后按新金额提醒。", LocalizedPhrase("Differs from the expected \(expected); confirming uses the new amount from now on."), "Berbeza daripada \(expected) yang dijangka; pengesahan menggunakan amaun baharu selepas ini."))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+            answers {
+                Button(tr("是这次的付款", "This is the payment", "Ini bayarannya")) {
+                    FeedbackHaptics.selection()
+                    model.change { [ruleID = rule.id, expenseID = payment.id] in try $0.useRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
+                }
+                .yuejiActionButton().accessibilityIdentifier("bills.payment.yes")
+                Button(tr("不是", "Not this one", "Bukan yang ini")) {
+                    model.change { [ruleID = rule.id, expenseID = payment.id] in $0.ignoreRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
+                }
+                .yuejiSecondaryButton().accessibilityIdentifier("bills.payment.no")
+            }
+            .font(.subheadline.weight(.semibold))
+        }
+        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 52).padding(.vertical, 6)
     }
 }
 
@@ -642,7 +683,7 @@ struct RecurringEditor: View {
                          ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }
@@ -931,7 +972,7 @@ struct UpcomingView: View {
                 PageHeadline(title: tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"), cents: upcoming.compactMap(\.myr).reduce(0, +))
                 .accessibilityElement(children: .combine)
                 .pageRow(top: 8, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             Section {
             if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(.orange) }
             if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }

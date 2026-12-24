@@ -643,7 +643,14 @@
       "evidence": []
     },
     {
-      "id": "EntryFormViews.swift:EntryTypeMenu",
+      "id": "EntryFormViews.swift:EntryKindButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:EntryKindSheet",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2488,6 +2495,13 @@
       "evidence": []
     },
     {
+      "id": "RecurringViews.swift:RenewalQuestionRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "RecurringViews.swift:SubscriptionSuggestionRow",
       "android": [],
       "behavior": "unreviewed",
@@ -2608,6 +2622,13 @@
       ],
       "behavior": "partial",
       "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "SavingsViews.swift:SavingsGoalRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
       "evidence": []
     },
     {

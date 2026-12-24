@@ -1428,7 +1428,7 @@ struct FinancialNoticeReviewView: View {
                 }
                 NoticeSourceSection(notice: notice)
             } else { Text(tr("通知已删除或清理。", "The notification has been deleted or cleared.", "Notifikasi telah dipadam atau dikosongkan.")) }
-        }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
+        }.yuejiListSurface().numberPadBar().disabled(model.isWorking("notice-" + id))
             .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
             .underInlineTitle().navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $transferNotice, onDismiss: {

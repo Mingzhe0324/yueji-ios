@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// What the entry forms share: the amount in large type at the top, the category as tiles, and shops offered while
 /// their name is typed. An everyday payment is an amount, one tap on a tile, and Save above the keyboard.
@@ -42,10 +43,14 @@ enum QuickForm: String, Identifiable {
 // MARK: - What is being recorded
 
 /// The kind of entry, as a quiet capsule on the page: nearly every entry is an expense, so it takes little room.
-struct EntryTypeMenu: View {
+/// A tap shows all the kinds at once.
+struct EntryKindButton: View {
     @Binding var selection: String
     @Environment(\.locale) private var uiLocale
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.chooseEntryKind) private var choose
+    /// What every form with this capsule is called: the capsule says the rest, so the title stays put while the kind changes.
+    static var pageTitle: String { tr("新增账目", "New entry", "Rekod baharu") }
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
@@ -57,54 +62,162 @@ struct EntryTypeMenu: View {
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
     }
-    static func symbol(_ type: String) -> String {
+    /// The symbol and colour a kind has here are the ones it has as the answer to a bank notice.
+    static func look(_ type: String) -> (symbol: String, color: Color) {
         switch type {
-        case "friendPaid": return "person.crop.circle.badge.checkmark"
-        case "loan": return "arrow.up.right"
-        case "receipt", "repayment", "income", "allowance", "reimbursement": return "arrow.down.left"
-        case "refund": return "arrow.uturn.backward"
-        case "ownTransfer": return "arrow.left.arrow.right"
-        case "settlement", "friendRefund": return "person.2"
-        default: return "cart"
+        case "friendPaid": return ("person.fill.checkmark", IslandPalette.berry)
+        case "receipt": return ("tray.and.arrow.down.fill", IslandPalette.leaf)
+        case "settlement": return ("equal.circle.fill", IslandPalette.mint)
+        default:
+            let answer: PurposeAnswer = PurposeAnswer.answer(type, incoming: true)
+            return (answer.symbol, answer.color)
         }
     }
-    /// What every form with this menu is called: the capsule says the rest, so the title stays put while the kind changes.
-    static var pageTitle: String { tr("新增账目", "New entry", "Rekod baharu") }
-    /// Money out, money in, and what neither spends nor earns.
-    private static let groups: [[String]] = [
-        ["expense", "friendPaid", "loan"],
-        ["receipt", "income", "allowance", "repayment", "refund", "reimbursement"],
-        ["ownTransfer", "settlement", "friendRefund"]]
     var body: some View {
         let _ = uiLocale.identifier
-        Menu {
-            Picker(tr("记录类型", "Entry type", "Jenis rekod"), selection: $selection) {
-                ForEach(Self.groups, id: \.self) { group in
-                    Section {
-                        ForEach(group, id: \.self) { type in
-                            Label(Self.title(type), systemImage: Self.symbol(type)).tag(type)
-                        }
-                    }
-                }
-            }
-            .pickerStyle(.inline).labelsHidden()
-        } label: {
-            HStack(spacing: 6) {
-                Image(systemName: Self.symbol(selection)).imageScale(.small).foregroundStyle(Color.secondary)
+        let look: (symbol: String, color: Color) = Self.look(selection)
+        Button { choose?() } label: {
+            HStack(spacing: 7) {
+                Image(systemName: look.symbol).imageScale(.small).foregroundStyle(look.color)
                 Text(Self.title(selection)).foregroundStyle(Color.primary)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(Color.secondary)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 8)
             .background(IslandTheme.card, in: Capsule())
             .frame(minHeight: 44).contentShape(Rectangle())
         }
+        .buttonStyle(TilePressStyle())
         .accessibilityLabel(tr("记录类型", "Entry type", "Jenis rekod"))
         .accessibilityValue(Self.title(selection))
-        // The row reports its whole width as this button's frame, so VoiceOver would press beside the capsule.
+        // The row may report its whole width as this button's frame, so VoiceOver would press beside the capsule.
         .accessibilityActivationPoint(UnitPoint(x: direction == .rightToLeft ? 0.9 : 0.1, y: 0.5))
         .accessibilityIdentifier("entry.type")
     }
+}
+
+/// Opens the sheet with the kinds. The add screen holds that sheet, because the form around the capsule is replaced
+/// as soon as another kind is chosen, and a sheet leaves with the view that showed it.
+private struct ChooseEntryKindKey: EnvironmentKey { static let defaultValue: (() -> Void)? = nil }
+extension EnvironmentValues {
+    var chooseEntryKind: (() -> Void)? {
+        get { self[ChooseEntryKindKey.self] }
+        set { self[ChooseEntryKindKey.self] = newValue }
+    }
+}
+
+/// Every kind of entry at a glance, by its symbol, colour and full name.
+struct EntryKindSheet: View {
+    @Binding var selection: String
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    /// The tile just tapped. It fills before the sheet leaves, so it is seen which one it was.
+    @State private var tapped: String?
+    @ScaledMetric(relativeTo: .caption) private var line: CGFloat = 16
+    @ScaledMetric(relativeTo: .subheadline) private var heading: CGFloat = 20
+    /// Money out, money in, and what neither spends nor earns.
+    static let kinds: [[String]] = [
+        ["expense", "friendPaid", "loan"],
+        ["income", "repayment", "refund", "allowance", "reimbursement", "receipt"],
+        ["ownTransfer", "settlement", "friendRefund"]]
+    private func title(ofGroup index: Int) -> String {
+        switch index {
+        case 0: return tr("钱出去", "Money out", "Wang keluar")
+        case 1: return tr("钱进来", "Money in", "Wang masuk")
+        default: return tr("账户和朋友之间", "Between accounts and friends", "Antara akaun dan rakan")
+        }
+    }
+    /// As tall as its tiles: four rows of them, three headings and the bar.
+    private var height: CGFloat { 4 * (51 + 2 * line) + 3 * (heading + 10) + 142 }
+    private func choose(_ kind: String) {
+        guard tapped == nil else { return }
+        tapped = kind
+        Task { @MainActor in
+            if !reduceMotion { try? await Task.sleep(for: .milliseconds(140)) }
+            // The form changes underneath while the sheet still covers it.
+            if selection != kind { selection = kind }
+            dismiss()
+        }
+    }
+    @ViewBuilder private func tile(_ kind: String) -> some View {
+        let look: (symbol: String, color: Color) = EntryKindButton.look(kind)
+        let chosen: Bool = kind == (tapped ?? selection)
+        Button { choose(kind) } label: {
+            ChoiceTile(title: EntryKindButton.title(kind), symbol: look.symbol, color: look.color, chosen: chosen, lines: 2)
+        }
+        .accessibilityLabel(EntryKindButton.title(kind))
+        .accessibilityAddTraits(chosen ? .isSelected : [])
+        .accessibilityIdentifier("entry.kind." + kind)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 8, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 3)
+        let detents: Set<PresentationDetent> = typeSize.isAccessibilitySize ? [.large] : [.height(height), .large]
+        NavigationStack {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(Self.kinds.indices, id: \.self) { index in
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                                .accessibilityAddTraits(.isHeader)
+                            LazyVGrid(columns: columns, spacing: 14) {
+                                ForEach(Self.kinds[index], id: \.self) { kind in tile(kind) }
+                            }
+                        }
+                    }
+                }
+                .buttonStyle(TilePressStyle())
+                .padding(.horizontal, 20).padding(.top, 4).padding(.bottom, 20)
+            }
+            .animation(reduceMotion ? nil : YueJiMotion.pop, value: tapped)
+            .yuejiHaptic(.selection, trigger: tapped)
+            .navigationTitle(tr("记什么？", "What are you recording?", "Apa yang anda rekod?"))
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents(detents)
+        .yuejiSheetSurface()
+    }
+}
+
+// MARK: - Typing
+
+extension View {
+    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
+    /// amount as soon as nothing is missing. Leave `cents` nil until then.
+    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                if let cents, cents > 0 {
+                    Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) {
+                        KeyboardFocus.leave()
+                        action()
+                    }
+                    .fontWeight(.semibold).accessibilityIdentifier("entry.keyboardSave")
+                }
+                Spacer()
+                Button(tr("完成", "Done", "Selesai")) { KeyboardFocus.leave() }
+            }
+        }
+    }
+    /// A new entry starts with its amount: the number pad comes up by itself, once the sheet has settled and the
+    /// answer to `wanted` is still yes. VoiceOver reads the page first.
+    func startsTyping(_ focus: FocusState<Bool>.Binding, form: String = "", when wanted: @escaping () -> Bool) -> some View {
+        task(id: form) {
+            guard wanted(), !UIAccessibility.isVoiceOverRunning else { return }
+            do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+            if wanted() { focus.wrappedValue = true }
+        }
+    }
+}
+@MainActor enum KeyboardFocus {
+    static func leave() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
 
 // MARK: - The amount
@@ -276,12 +389,15 @@ struct ChoiceTile: View {
     let symbol: String
     let color: Color
     let chosen: Bool
+    /// Two where the full name is needed to choose; the room is kept, so tiles beside each other stay level.
+    var lines = 1
     var body: some View {
         VStack(spacing: 5) {
             IslandIconTile(symbol: symbol, color: color, size: 46, filled: chosen)
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
                 .foregroundStyle(chosen ? Color.primary : Color.secondary)
-                .lineLimit(1).minimumScaleFactor(0.75)
+                .multilineTextAlignment(.center)
+                .lineLimit(lines, reservesSpace: lines > 1).minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity).contentShape(Rectangle())
     }

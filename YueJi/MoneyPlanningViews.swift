@@ -102,7 +102,7 @@ struct NetWorthView: View {
                     .accessibilityElement(children: .combine)
                 }
                 .pageRow(top: 12, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
                 if snapshot.accounts.isEmpty {
                     Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik."))
@@ -216,7 +216,7 @@ private struct NetWorthItemEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -289,7 +289,7 @@ struct CashForecastView: View {
                         }
                     }
                     .pageRow(top: 12, bottom: 12)
-                }
+                }.listSectionSpacing(8)
                 if forecast.timeline.count > 1 {
                     Section { ForecastChart(forecast: forecast).modifier(ChartHeight(height: 190)).padding(.vertical, 6) }
                 }
@@ -437,7 +437,7 @@ struct TaxReliefView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 .pageRow(top: 4, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             Section {
                 NavigationLink { TaxEstimateView(year: year) } label: {
                     HStack(spacing: 12) {
@@ -786,7 +786,7 @@ private struct TaxEstimateView: View {
                 }
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().numberPadBar()
         .navigationTitle(tr("税务估算", "Tax estimate", "Anggaran cukai"))
         .onAppear { load() }
         .onChange(of: inputs) { _, value in if loaded { TaxEstimateStore.save(value, year: year) } }
@@ -1344,7 +1344,7 @@ private struct TaxReliefClaimEditor: View {
                     Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
                 }
             }
-            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加扣税项目", "Add relief item", "Tambah item pelepasan") : tr("扣税项目", "Relief item", "Item pelepasan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

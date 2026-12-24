@@ -249,6 +249,7 @@ struct ExpenseEditor: View {
     @State private var entryType = "expense"
     /// The amount, for the form that comes when the kind of entry changes.
     @State private var carry = EntryCarry()
+    @State private var choosingKind = false
     @State private var friendPays = false
     @State private var payerName = ""
     @State private var friendPaidMode = "equal"
@@ -482,7 +483,7 @@ struct ExpenseEditor: View {
             }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
-                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryTypeMenu.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryKindButton.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)
                 }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil || splitUnfinished) } }
@@ -605,6 +606,14 @@ struct ExpenseEditor: View {
             })
             .environment(\.finishEntry, { finishDraft(); dismiss() })
             .environment(\.entryCarry, original == nil && initialDraft == nil ? carry : nil)
+            .environment(\.chooseEntryKind, { finishKeyboard(); choosingKind = true })
+            .sheet(isPresented: $choosingKind, onDismiss: resumeTyping) { EntryKindSheet(selection: $entryType) }
+    }
+    /// After a look at the kinds the number pad comes back, as long as the amount is still to be typed.
+    private func resumeTyping() {
+        guard blankEntry, recoverable == nil, amount.isEmpty, !UIAccessibility.isVoiceOverRunning,
+              entryType == "expense" || entryType == "friendPaid" else { return }
+        focusedField = .amount
     }
     private func persistDraft() {
         guard initialized, !model.isPreview, !draftFinished, recoverable == nil else { return }
@@ -642,7 +651,7 @@ struct ExpenseEditor: View {
     private var amountSection: some View {
         Section {
             if original == nil && initialDraft == nil {
-                EntryTypeMenu(selection: $entryType).pageRow(top: 3, bottom: 0)
+                EntryKindButton(selection: $entryType).pageRow(top: 3, bottom: 0)
             }
             VStack(alignment: .leading, spacing: 2) {
                 EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
