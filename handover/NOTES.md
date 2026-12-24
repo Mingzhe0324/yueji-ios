@@ -195,3 +195,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 1.93.0 (138) is in this branch now, compile not confirmed: the draft v193.patch (goals, bills, headlines) plus a sheet of tiles for the kind of entry, a bar with Save and Done above every number pad,
   shortcuts on the app icon (add, income, transfer, scan), a tidier settlement page. Builds: 523861a (design-preview), d66a4af (design-preview-b); the draft alone 9e2c221 (claude/design-preview).
 - The held-back LocalStore change stays out.
+- 10:22 The files of 1.93.0 are final in this branch (187e6af plus this note): BUILD OK without warnings, pictures of the changed pages good in light and dark. Running: units, icon shortcuts, walkthrough (7932c49, claude/design-preview),
+  forms (a1ad50f, claude/design-preview-b), the sheet of kinds recorded (c174581, design-preview), every page dark and in Chinese (2f8d98b, design-preview-b). To ship at 11:05 or later if all pass.
+- 1.94.0 (139) is only on the laptop so far: the trip pages and the savings goal form.
