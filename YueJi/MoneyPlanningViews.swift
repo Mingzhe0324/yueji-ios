@@ -266,7 +266,7 @@ struct CashForecastView: View {
         forecastList.navigationDestination(isPresented: $openingAccounts) { BankAccountsPage() }
     }
     @State private var openingAccounts = false
-    private var forecastList: some View {
+    @ViewBuilder private var forecastList: some View {
         let forecast = model.ledger.cashForecast()
         let monthEnd = Calendar.app.dateInterval(of: .month, for: Date()).map { $0.end.addingTimeInterval(-1) } ?? Date()
         List {

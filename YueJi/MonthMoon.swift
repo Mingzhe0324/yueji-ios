@@ -35,7 +35,7 @@ struct MoonLitSide: Shape {
 }
 
 /// The moon's seas: a few soft patches that make a disc read as the moon.
-private struct MoonSeas: Shape {
+struct MoonSeas: Shape {
     /// Centre and size of each patch in units of the radius.
     private static let patches: [(x: CGFloat, y: CGFloat, w: CGFloat, h: CGFloat)] = [
         (-0.30, -0.28, 0.52, 0.44), (0.22, -0.38, 0.40, 0.34), (0.34, 0.06, 0.44, 0.40),
