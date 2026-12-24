@@ -87,11 +87,8 @@ final class MotionWalk: XCTestCase {
            tap(app.buttons["Settle"].firstMatch, "openSettle") {
             tap(app.buttons["settle.item"].firstMatch, "settleUntick")
             tap(app.buttons["settle.item"].firstMatch, "settleTick")
-            if tap(app.buttons["settle.review"].firstMatch, "settleReview", scroll: true) {
-                let account = app.buttons.matching(identifier: "account.choice").firstMatch
-                if account.exists { account.tap(); sleep(1); shot("settle_account") }
-                tap(app.buttons["settle.confirm"].firstMatch, "settleConfirm", wait: 3)
-            }
+            shot("settle_page")
+            tap(app.buttons["settle.confirm"].firstMatch, "settleConfirm", wait: 3)
         }
     }
     /// Why the walkthrough misses the last row of Insights & plans: its own launch and swipes, one line for each.
@@ -145,7 +142,6 @@ final class MotionWalk: XCTestCase {
         let settle = app.buttons["Settle"].firstMatch
         if settle.exists, settle.isHittable { tap(settle, "realSettle") }
         shot("real_sheet")
-        tap(app.buttons["settle.review"].firstMatch, "realReview", scroll: true)
         mark("realConfirm")
         let confirm = app.buttons["settle.confirm"].firstMatch
         if confirm.exists { confirm.tap(); usleep(900_000); shot("real_confirmed"); sleep(3) }
@@ -294,6 +290,189 @@ final class MotionWalk: XCTestCase {
             print(String(format: "PROFILE|transfer: %.2f s, there %@", Date().timeIntervalSince(start), there ? "yes" : "no"))
         }
     }
+    /// Income from + on one page, in a small real ledger: amount, kind, who paid, tick.
+    func testIncome() {
+        guard openSeeded("incomeForm") else { return }
+        chooseType(["Income"], "income")
+        let amount = app.textFields["receipt.amount"].firstMatch
+        guard amount.waitForExistence(timeout: 5) else { print("MOTIONMISS|income page"); shot("miss_income_page"); return }
+        shot("income_empty")
+        amount.tap(); amount.typeText("2500"); sleep(1)
+        let kind = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Salary")).firstMatch
+        print("MOTION-INCOME|salary there: \(kind.exists) chosen: \(kind.exists && kind.isSelected)")
+        let sender = app.textFields["receipt.sender"].firstMatch
+        find(sender); sender.tap(); sender.typeText("ACME"); sleep(1); shot("income_filled")
+        let accounts = app.buttons.matching(identifier: "account.choice")
+        if accounts.count > 0, !accounts.element(boundBy: 0).isSelected { find(accounts.element(boundBy: 0)); accounts.element(boundBy: 0).tap(); sleep(1) }
+        shot("income_ready")
+        tap(app.buttons["receipt.save"].firstMatch, "savingIncome", wait: 5)
+        print("MOTION-INCOME|form gone: \(!amount.exists)")
+        app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(2); shot("income_accounts")
+    }
+    /// A shared meal: the message after saving offers "Split", which opens the page to share it.
+    func testSplitOffer() {
+        guard openSeeded("offerForm") else { return }
+        let amount = app.textFields["transaction.amount"].firstMatch
+        if !app.keyboards.firstMatch.exists { amount.tap() }
+        amount.typeText("86.40")
+        let food = app.buttons.matching(identifier: "transaction.category.tile").matching(NSPredicate(format: "label == %@", "Food")).firstMatch
+        if food.exists { food.tap(); sleep(1) }
+        shot("offer_filled")
+        tap(app.buttons["transaction.keyboardSave"].firstMatch, "savingOffer", wait: 3)
+        let offer = app.buttons["Split"].firstMatch
+        print("MOTION-OFFER|offered: \(offer.waitForExistence(timeout: 4))"); shot("offer_message")
+        guard tap(offer, "offerSplit", wait: 3) else { return }
+        let amy = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Amy")).firstMatch
+        if amy.exists { tap(amy, "offerFriend", wait: 2) } else { print("MOTIONMISS|no Amy to pick"); shot("miss_offer_amy") }
+        tap(app.navigationBars.buttons["Save"].firstMatch, "savingShare", wait: 5)
+        app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(2); shot("offer_friends")
+    }
+    /// "A friend paid me back": who, how much and what for on one page, saved from it.
+    func testRepayment() {
+        guard openSeeded("repayForm", notice: true) else { return }
+        guard chooseType(["A friend paid me back"], "repay") else { return }
+        shot("repay_empty")
+        tap(app.buttons.matching(identifier: "friend.face").firstMatch, "repayFace", wait: 2)
+        let rows = app.descendants(matching: .any).matching(identifier: "repayment.payback")
+        print("MOTION-REPAY|debts shown \(rows.count), amount \(app.textFields["receipt.amount"].firstMatch.value ?? "none"), save on \(app.buttons["receipt.save"].firstMatch.isEnabled)")
+        tap(app.buttons["receipt.save"].firstMatch, "savingRepay", wait: 4)
+        print("MOTION-REPAY|form gone \(!app.buttons["receipt.save"].firstMatch.exists)")
+        app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(2); shot("repay_friends")
+    }
+    /// The same by a bank's notification: the answer, the ticked debts, one button.
+    func testNoticeRepayment() {
+        guard openSeeded(nil, notice: true) else { return }
+        shot("notice_overview")
+        let waiting = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Amy")).firstMatch
+        find(waiting)
+        guard tap(waiting, "noticeOpen", wait: 3) else { return }
+        let answer = app.buttons["notice.purpose.repayment"].firstMatch
+        if answer.exists, !answer.isSelected { tap(answer, "noticeAnswer", wait: 2) }
+        let confirm = app.buttons["notice.confirm"].firstMatch
+        find(confirm); print("MOTION-NOTICE|button says " + confirm.label); shot("notice_ready")
+        tap(confirm, "savingNotice", wait: 4)
+        print("MOTION-NOTICE|page gone \(!confirm.exists), second page \(app.navigationBars["Review repayment"].exists)")
+    }
+    /// Settling from a friend's own page: once confirmed it comes back there by itself.
+    func testSettleOnPage() {
+        guard openSeeded("pageForm") else { return }
+        app.navigationBars.buttons["Cancel"].firstMatch.tap(); sleep(1)
+        app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(2)
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Amy")).firstMatch, "pageOpen", wait: 3)
+        tap(app.buttons["Settle"].firstMatch, "pageSettle", wait: 3)
+        // A part of it first, to see what stays open; then all of it.
+        let amount = app.textFields["settle.amount"].firstMatch
+        if amount.exists {
+            let all = amount.value as? String ?? ""
+            replace(amount, with: "20"); shot("page_part")
+            replace(amount, with: all); shot("page_all")
+        }
+        let confirm = app.buttons["settle.confirm"].firstMatch
+        find(confirm); tap(confirm, "savingPage", wait: 5); shot("page_back")
+        print("MOTION-PAGE|back on the friend's page: \(app.navigationBars["Friend balance"].exists)")
+    }
+    private func replace(_ field: XCUIElement, with text: String) {
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap(); usleep(600_000)
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 9) + text); sleep(1)
+    }
+    /// The app with a small real ledger, the entry form open.
+    private func openSeeded(_ name: String?, notice: Bool = false) -> Bool {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-previewNotice", notice ? "YES" : "NO", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch(); sleep(6)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        guard let name else { return true }
+        let opened = tap(app.buttons["overview.manualEntry"].firstMatch, name, wait: 3)
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        return opened
+    }
+    /// Picks a kind of entry from the menu on the form, by any of the names it has had.
+    @discardableResult private func chooseType(_ names: [String], _ type: String) -> Bool {
+        let menu = app.buttons["entry.type"].firstMatch
+        for _ in 0..<3 where !menu.isHittable { app.swipeDown(); sleep(1) }
+        guard menu.exists, menu.isHittable else { print("MOTIONMISS|menu " + type); shot("miss_menu_" + type); return false }
+        // Two kinds only the menu lists: a page behind the form may have an "Income" of its own.
+        let open = app.buttons.matching(NSPredicate(format: "label IN %@", ["Transfer or top-up", "Lend money"])).firstMatch
+        for attempt in 1...3 {
+            mark("menu_\(type)_\(attempt)")
+            // On the words themselves: the row may report its whole width as the frame of the capsule.
+            menu.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: menu.frame.height / 2)).tap()
+            guard open.waitForExistence(timeout: 3) else { continue }
+            sleep(1)
+            let choices = app.buttons.matching(NSPredicate(format: "label IN %@", names)).allElementsBoundByIndex
+            guard let choice = choices.first(where: { $0.isHittable }) else { break }
+            print("MOTION-MENU|" + type + ": open after \(attempt)"); choice.tap(); sleep(2); return true
+        }
+        print("MOTIONMISS|choice " + type); shot("miss_choice_" + type); return false
+    }
+    /// How long saving takes, from the tap to the form being gone and the message being there, in a small real ledger.
+    func testSaveSpeed() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-previewSeed", "YES", "-expense-draft-v1.new", "none"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(3)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        print("PROFILE-READY"); fflush(stdout); sleep(2)
+        for round in 1...3 {
+            app.buttons["overview.manualEntry"].firstMatch.tap()
+            let amount = app.textFields["transaction.amount"].firstMatch
+            guard amount.waitForExistence(timeout: 8) else { print("PROFILE|no form \(round)"); return }
+            sleep(1)
+            if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            if !app.keyboards.firstMatch.exists { amount.tap() }
+            amount.typeText("4\(round).50"); sleep(1)
+            let save = app.buttons["transaction.keyboardSave"].firstMatch
+            guard save.waitForExistence(timeout: 3) else { print("PROFILE|no save \(round)"); return }
+            mark("saveSpeed\(round)")
+            let start = Date()
+            save.tap()
+            let tapped = Date()
+            while amount.exists, Date().timeIntervalSince(start) < 12 { usleep(30_000) }
+            print(String(format: "PROFILE|save %d: tap %.2f s, form gone after %.2f s", round, tapped.timeIntervalSince(start), Date().timeIntervalSince(start)))
+            sleep(8)
+        }
+    }
+    /// Whether the menu with the kinds of entry opens under a finger, with the keyboard up and with it put away.
+    func testTypeMenu() {
+        guard openSeeded("typeForm") else { return }
+        let menu = app.buttons["entry.type"].firstMatch
+        let lend = app.buttons["Lend money"].firstMatch
+        let press = { menu.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: menu.frame.height / 2)).tap() }
+        // Beside the amount there is nothing to press, so a tap there only closes the menu.
+        let away = { self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.26)).tap(); sleep(2) }
+        var round = 0
+        let open: (String) -> Void = { what in
+            round += 1
+            let before = menu.frame
+            self.mark("type\(round)"); press()
+            let opened = lend.waitForExistence(timeout: 4)
+            print("MOTION-TYPE|\(round) \(what): \(opened), row \(before), keyboard \(self.app.keyboards.firstMatch.exists)")
+            self.shot("type_\(round)")
+            if opened { away() }
+        }
+        let hide = {
+            let done = self.app.buttons["Done"].firstMatch
+            if done.exists, done.isHittable { done.tap(); sleep(2) }
+        }
+        open("number pad up, first time")
+        open("number pad up, again")
+        hide()
+        open("number pad hidden")
+        open("number pad hidden, again")
+        app.textFields.firstMatch.tap(); sleep(2)
+        open("number pad back")
+        hide()
+        press()
+        if lend.waitForExistence(timeout: 4) { tap(lend, "typeLend", wait: 3) }
+        open("after choosing a kind")
+        mark("typeRow"); menu.tap()
+        print("MOTION-TYPE|pressed by its name: \(lend.waitForExistence(timeout: 3))"); shot("type_row")
+    }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     /// The guide as a new user meets it: the list, one topic to its end, the tick, and the settings page's Apple Pay steps.
     func testGuide() {
@@ -352,13 +531,7 @@ final class MotionWalk: XCTestCase {
         tap(app.buttons["overview.manualEntry"].firstMatch, "formsOpen", wait: 3)
         if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
         for (names, type) in [(["A friend paid me back", "Repayment received"], "received"), (["Lend money"], "lend"), (["Return money to a friend", "Return money"], "return"), (["Settle with a friend", "Repayment / net settlement"], "settle")] {
-            let menu = app.buttons["entry.type"].firstMatch
-            for _ in 0..<3 where !menu.isHittable { app.swipeDown(); sleep(1) }
-            guard menu.exists, menu.isHittable else { print("MOTIONMISS|menu " + type); shot("miss_menu_" + type); continue }
-            menu.tap(); sleep(1)
-            let choice = app.buttons.matching(NSPredicate(format: "label IN %@", names)).firstMatch
-            guard choice.waitForExistence(timeout: 4) else { print("MOTIONMISS|choice " + type); shot("miss_choice_" + type); continue }
-            choice.tap(); sleep(2)
+            guard chooseType(names, type) else { continue }
             let face = app.buttons.matching(identifier: "friend.face").firstMatch
             if face.exists, face.isHittable {
                 tap(face, "face_" + type, wait: 2)
