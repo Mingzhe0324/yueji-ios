@@ -54,9 +54,18 @@ index db05edb..3b97a4d 100644
  /// a fine edge. Flat, like every other card. The crescent only ever moves the colour away from the ink.
  struct BankCardSurface: View {
 diff --git a/YueJi/BankAccountViews.swift b/YueJi/BankAccountViews.swift
-index badd0a7..e68fb98 100644
+index badd0a7..801b83e 100644
 --- a/YueJi/BankAccountViews.swift
 +++ b/YueJi/BankAccountViews.swift
+@@ -890,7 +890,7 @@ private struct TransferBalancePreview: View {
+     }
+ }
+ 
+-private struct BankAccountEditor: View {
++struct BankAccountEditor: View {
+     @EnvironmentObject var model: LedgerModel
+     @Environment(\.dismiss) private var dismiss
+     var original: BankAccount? = nil
 @@ -908,6 +908,18 @@ private struct BankAccountEditor: View {
      var body: some View {
          NavigationStack {
