@@ -264,7 +264,9 @@ extension View {
     func rowInk() -> some View {
         foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
     }
-    /// A switcher or a headline that sits on the page itself, in line with the title, above the cards.
+    /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
+    /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
+    /// 12 points above them, and words that end one need 12 below.
     func pageRow(top: CGFloat = 3, bottom: CGFloat = 4) -> some View {
         listRowInsets(EdgeInsets(top: top, leading: 0, bottom: bottom, trailing: 0))
             .listRowBackground(Color.clear).listRowSeparator(.hidden)

@@ -298,8 +298,9 @@ struct ExpenseEditor: View {
         if let original {
             Section {
                 PageHeadline(title: original.displayName + " · " + recordDay(original.date), cents: original.purchaseDisplayCents)
-                    .pageRow(top: 12, bottom: 4)
+                    .pageRow(top: 12, bottom: 12)
             }
+            .listSectionSpacing(10)
         }
     }
     private func requestClose() {

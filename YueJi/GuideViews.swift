@@ -292,7 +292,7 @@ struct UsageGuideView: View {
         let done: Set<String> = GuideProgress.finished(finished)
         NavigationStack {
             List {
-                Section { heading.pageRow(top: 12, bottom: 4) }.listSectionSpacing(8)
+                Section { heading.pageRow(top: 12, bottom: 12) }.listSectionSpacing(0)
                 ForEach(GuideTopic.groups) { group in
                     Section {
                         ForEach(group.topics) { topic in
