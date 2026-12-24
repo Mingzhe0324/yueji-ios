@@ -821,6 +821,41 @@ struct ExpenseEditor: View {
             }
         }.disabled((original?.refunded ?? 0) > 0)
     }
+    /// A friend from the chips takes the first line still without a name, or a new one.
+    private func addFriend(_ name: String) {
+        if let blank = people.firstIndex(where: { $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }) { people[blank].name = name }
+        else { var draft = FriendDraft(); draft.name = name; people.append(draft) }
+    }
+    /// One friend of the split: who, and what they pay: worked out when it is equal, typed when it is not.
+    private func splitRow(_ person: FriendDraft, shares: [Int]?) -> some View {
+        let p: Binding<FriendDraft> = rowBinding(person, in: $people)
+        let index: Int = people.firstIndex { $0.id == person.id } ?? 0
+        return HStack(spacing: 10) {
+            IslandAvatar(name: person.name, size: 32).accessibilityHidden(true)
+            TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
+            if equal {
+                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary) }
+            } else {
+                HStack(spacing: 4) {
+                    Text("RM").foregroundStyle(.secondary)
+                    TextField("0.00", text: p.amount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
+                        .frame(minWidth: 56).fixedSize(horizontal: true, vertical: false)
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun"))
+                }
+            }
+            Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
+                // Only the icon removes the friend, not a tap elsewhere in the row.
+                .buttonStyle(.borderless)
+                .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
+                .disabled(!person.repayments.isEmpty || people.count == 1)
+        }
+    }
+    /// Typing own amounts starts from the equal ones, so only what differs has to be changed.
+    private func startCustomAmounts() {
+        guard original == nil, !equal, people.allSatisfy({ ((try? toCents($0.amount)) ?? 0) == 0 }), let whole = try? total(), whole > 0 else { return }
+        let values: [Int] = equalShares(total: whole, count: people.count, includeMe: includeMe)
+        for index in people.indices where values.indices.contains(index) { people[index].amount = Currency.input(values[index], "MYR") }
+    }
     private var friendSplitSection: some View {
         Section {
             if !itemDrafts.contains(where: { $0.ownership != nil }) {
@@ -837,9 +872,10 @@ struct ExpenseEditor: View {
                     LabeledContent(tr("朋友自己的份额", "Friend's own share", "Bahagian rakan sendiri"), value: money(theirs))
                 }
             } else {
-            Button(tr("全是我的", "Entirely mine", "Sepenuhnya milik saya")) { splitting = false }
-            Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
             Toggle(tr("分账与往来", "Split with friends", "Bahagi dengan rakan"), isOn: $splitting).guideTarget("expense.split")
+            if !splitting {
+                Button(tr("全是朋友的", "Entirely my friend's", "Sepenuhnya milik rakan")) { splitting = true; equal = true; includeMe = false; people = Array(people.prefix(1)) }
+            }
             if splitting {
                 if original == nil, people.allSatisfy({ $0.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }),
                    let last = model.ledger.expenses.filter({ !$0.shares.isEmpty && $0.paidByFriend == nil }).max(by: { $0.date < $1.date }) {
@@ -847,27 +883,22 @@ struct ExpenseEditor: View {
                         people = last.shares.map { share in var draft = FriendDraft(); draft.name = share.name; return draft }
                     }
                 }
-                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
                 Picker(tr("分摊方式", "Split method", "Cara pembahagian"), selection: $equal) { Text(tr("平均", "Equal", "Sama rata")).tag(true); Text(tr("自定", "Custom", "Tersuai")).tag(false) }.pickerStyle(.segmented)
+                    .onChange(of: equal) { _, _ in startCustomAmounts() }
+                let offered: [String] = SplitFriends.offered(model.ledger, taken: people.map(\.name))
+                if !offered.isEmpty { SplitFriendChips(names: offered) { addFriend($0) } }
+                let whole: Int? = try? total()
+                let shares: [Int] = equal ? equalShares(total: whole ?? 0, count: people.count, includeMe: includeMe) : people.map { (try? toCents($0.amount)) ?? 0 }
+                ForEach(people) { person in splitRow(person, shares: whole == nil ? nil : shares) }
+                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
                 if equal { Toggle(tr("我也参与分摊", "Include my share", "Termasuk bahagian saya"), isOn: $includeMe) }
-                ForEach(people) { person in
-                    let p: Binding<FriendDraft> = rowBinding(person, in: $people)
-                    HStack {
-                        TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
-                        if !equal { TextField("MYR", text: p.amount).keyboardType(.decimalPad) }
-                        Button(role: .destructive) { people.removeAll { $0.id == person.id } } label: { Image(systemName: "minus.circle").frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()) }
-                            // Only the icon removes the friend, not a tap elsewhere in the row.
-                            .buttonStyle(.borderless)
-                            .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
-                            .disabled(!person.repayments.isEmpty || people.count == 1)
+                if let whole {
+                    let mine: Int = whole - shares.reduce(0, +)
+                    LabeledContent(tr("我的份额", "My share", "Bahagian saya")) {
+                        Text(money(mine)).monospacedDigit().fontWeight(.semibold).foregroundStyle(mine < 0 ? Color.orange : Color.primary)
                     }
                 }
-                Button(tr("添加朋友", "Add friend", "Tambah rakan")) { people.append(FriendDraft()) }
-                if equal, let n = try? total() {
-                    let values = equalShares(total: n, count: people.count, includeMe: includeMe)
-                    ForEach(Array(values.enumerated()), id: \.offset) { i, v in Text("\(people[i].name): \(money(v))") }
-                    Text(tr("我的份额：", "My share: ", "Bahagian saya: ") + money(n - values.reduce(0, +)))
-                }
+                Toggle(tr("行程油费", "Trip fuel cost", "Kos minyak perjalanan"), isOn: $fuel).onChange(of: fuel) { _, value in if value { category = "交通" } }
             }
             }
             }

@@ -890,7 +890,7 @@ private struct TransferBalancePreview: View {
     }
 }
 
-private struct BankAccountEditor: View {
+struct BankAccountEditor: View {
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     var original: BankAccount? = nil
@@ -908,6 +908,18 @@ private struct BankAccountEditor: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        EntryAmountRow(amount: amount, currency: "MYR") {
+                            TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
+                                .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
+                                .accessibilityIdentifier("bankAccount.openingBalance")
+                        }
+                    }
+                    .pageRow(top: 12, bottom: 12)
+                }.listSectionSpacing(8)
+                if original == nil { Section { BankTileGrid(selection: $institution).padding(.vertical, 4) } }
                 Section {
                 Picker(tr("选择银行／钱包", "Choose bank / wallet", "Pilih bank / dompet"), selection: $institution) {
                     Text(tr("其他银行／钱包（自定义）", "Other bank / wallet (custom)", "Bank / dompet lain (tersuai)")).tag("")
@@ -935,11 +947,11 @@ private struct BankAccountEditor: View {
                         if new == "TNG Card" { automaticSource = ""; automaticSuffix = "" }
                         else if original == nil { automaticSource = financialProvider(new) ?? ""; automaticSuffix = "" }
                     }
-                TextField(tr("例如 Maybank 储蓄账户", "e.g. Maybank savings", "cth. Simpanan Maybank"), text: $name)
-                    .accessibilityIdentifier("bankAccount.name")
-                    .autocorrectionDisabled()
-                TextField(tr("期初余额 MYR", "Opening balance MYR", "Baki awal MYR"), text: $amount).keyboardType(.numbersAndPunctuation)
-                    .accessibilityIdentifier("bankAccount.openingBalance")
+                NamedField(name: tr("名称", "Name", "Nama")) {
+                    TextField(tr("例如 Maybank 储蓄账户", "e.g. Maybank savings", "cth. Simpanan Maybank"), text: $name)
+                        .accessibilityIdentifier("bankAccount.name")
+                        .autocorrectionDisabled()
+                }
                 DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
@@ -966,7 +978,7 @@ private struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
                 }
-            }.yuejiListSurface()
+            }.yuejiListSurface().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

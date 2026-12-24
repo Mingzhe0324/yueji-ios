@@ -172,6 +172,10 @@ struct PreviewScreens: View {
         case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }
         case "allocate": NavigationStack { ReceiptAllocationView(noticeID: "more-n2") }
         case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }
+        case "addaccount": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankAccountEditor() }
+        case "editaccount": BankAccountEditor(original: model.ledger.bankAccounts.first)
+        case "split": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, initialDraft: Expense(merchant: "Haidilao", cents: 15_600, date: Date(), category: "餐饮"), startWithSplit: true) }
+        case "shopping": NavigationStack { ShoppingListView() }
         default: Text(name)
         }
     }
