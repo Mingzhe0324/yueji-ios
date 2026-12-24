@@ -562,7 +562,7 @@ struct DealtCard: ViewModifier {
     @Environment(\.ambientActive) private var active
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var drawn: Bool
-    @State private var light: CGFloat = CardLight.away
+    @State private var gleam = CardGleam()
     @MainActor init(index: Int) {
         let after: Double = Self.after(index)
         self.after = after
@@ -572,7 +572,7 @@ struct DealtCard: ViewModifier {
     static func after(_ index: Int) -> Double { 0.05 + 0.04 * Double(min(max(index, 0), 8)) }
     func body(content: Content) -> some View {
         content
-            .environment(\.cardLight, light)
+            .environment(\.cardGleam, gleam)
             .rotation3DEffect(.degrees(drawn ? 0 : -38), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.6)
             .offset(y: drawn ? 0 : 54)
             .opacity(drawn ? 1 : 0)
@@ -581,25 +581,50 @@ struct DealtCard: ViewModifier {
                 guard active, !drawn else { return }
                 guard let wait = Entrance.cards.wait(after) else { drawn = true; return }
                 withAnimation(.spring(duration: 0.62, bounce: 0.2).delay(wait)) { drawn = true }
-                withAnimation(.easeInOut(duration: 1.05).delay(wait + 0.32)) { light = 1.5 }
+                gleam = CardGleam(beat: 1, wait: wait + 0.32)
             }
             .onChange(of: reduceMotion) { _, reduced in if reduced { drawn = true } }
     }
 }
 
-private struct CardLightKey: EnvironmentKey { static let defaultValue: CGFloat = CardLight.away }
+/// When light is to cross a bank's card.
+struct CardGleam: Equatable {
+    /// Goes up each time it sets out.
+    var beat = 0
+    /// Seconds until then: the card has only just come to rest.
+    var wait: Double = 0
+}
+private struct CardGleamKey: EnvironmentKey { static let defaultValue = CardGleam() }
 extension EnvironmentValues {
-    /// Where the light that crosses a bank's card is.
-    var cardLight: CGFloat {
-        get { self[CardLightKey.self] }
-        set { self[CardLightKey.self] = newValue }
+    var cardGleam: CardGleam {
+        get { self[CardGleamKey.self] }
+        set { self[CardGleamKey.self] = newValue }
     }
 }
 
-/// A slanted band of light on a card's surface, under its words, from before its leading edge (-0.5) to past its trailing
-/// one (1.5).
+/// Light crossing a bank's card once. It keeps its own time: set out in the same step as the card's rise, an ordinary
+/// animation would take the card's quick spring and be over before the card stands.
+struct PassingLight: View {
+    nonisolated static let length: Double = 1.05
+    let gleam: CardGleam
+    let pale: Bool
+    var body: some View {
+        Color.clear
+            .keyframeAnimator(initialValue: CardLight.away, trigger: gleam.beat) { (view, place: CGFloat) in
+                view.overlay { CardLight(place: place, pale: pale) }
+            } keyframes: { _ in
+                KeyframeTrack {
+                    LinearKeyframe(CardLight.away, duration: gleam.wait)
+                    LinearKeyframe(CardLight.gone, duration: Self.length, timingCurve: .easeInOut)
+                }
+            }
+    }
+}
+
+/// A slanted band of light on a card's surface, under its words, from before its leading edge to past its trailing one.
 struct CardLight: View {
     nonisolated static let away: CGFloat = -0.5
+    nonisolated static let gone: CGFloat = 1.5
     /// White light hardly shows on a pale card (Wise's green, Maybank's yellow), so there it is stronger: the gleam looks
     /// the same on every bank's.
     nonisolated static func strength(pale: Bool) -> Double { pale ? 0.85 : 0.34 }

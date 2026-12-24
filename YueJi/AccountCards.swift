@@ -198,7 +198,7 @@ struct BankCardSurface: View {
     static let radius: CGFloat = 22
     let look: BankCardLook
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.cardLight) private var light
+    @Environment(\.cardGleam) private var gleam
     private var shape: RoundedRectangle { RoundedRectangle(cornerRadius: Self.radius, style: .continuous) }
     private var colours: LinearGradient {
         LinearGradient(colors: [look.top.color, look.bottom.color], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -216,7 +216,7 @@ struct BankCardSurface: View {
                 }
                 .clipShape(shape)
             }
-            .overlay { CardLight(place: light, pale: look.darkInk) }
+            .overlay { PassingLight(gleam: gleam, pale: look.darkInk) }
             .overlay { TiltLight(pale: look.darkInk) }
             // A little quieter on a dark page.
             .overlay { if scheme == .dark { shape.fill(Color.black.opacity(0.12)) } }
