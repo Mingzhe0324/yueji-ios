@@ -615,6 +615,27 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:ChoiceTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:IncomeKindGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:IncomeSourceChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "EntryFormViews.swift:CategoryListPage",
       "android": [],
       "behavior": "unreviewed",

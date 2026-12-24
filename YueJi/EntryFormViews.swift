@@ -185,6 +185,17 @@ struct CategoryTileGrid: View {
         .yuejiHaptic(.selection, trigger: selection)
     }
     private func tile(title: String, symbol: String, color: Color, chosen: Bool) -> some View {
+        ChoiceTile(title: title, symbol: symbol, color: color, chosen: chosen)
+    }
+}
+
+/// One choice of a grid: a tinted tile with its name, solid once chosen.
+struct ChoiceTile: View {
+    let title: String
+    let symbol: String
+    let color: Color
+    let chosen: Bool
+    var body: some View {
         VStack(spacing: 5) {
             IslandIconTile(symbol: symbol, color: color, size: 46, filled: chosen)
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
@@ -192,6 +203,83 @@ struct CategoryTileGrid: View {
                 .lineLimit(1).minimumScaleFactor(0.75)
         }
         .frame(maxWidth: .infinity).contentShape(Rectangle())
+    }
+}
+
+/// What kind of income it is, one tap away like an expense's category.
+struct IncomeKindGrid: View {
+    @Binding var selection: IncomeKind
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 4)
+    /// A tile has room for one or two words.
+    private static func title(_ kind: IncomeKind) -> String {
+        switch kind {
+        case .freelance: return tr("自由职业", "Freelance", "Bebas")
+        case .partTime: return tr("兼职", "Part-time", "Sambilan")
+        case .allowance: return tr("生活费", "Allowance", "Sara hidup")
+        case .interest: return tr("利息", "Interest", "Faedah")
+        case .other: return tr("其他", "Other", "Lain-lain")
+        default: return kind.label
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(IncomeKind.allCases) { kind in
+                let chosen: Bool = kind == selection
+                Button { selection = kind } label: {
+                    ChoiceTile(title: Self.title(kind), symbol: kind.symbol, color: chosen ? IncomeStyle.tint : IslandPalette.pebble, chosen: chosen)
+                }
+                .accessibilityLabel(kind.label)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("income.kind." + kind.rawValue)
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
+    }
+}
+
+/// Who paid before: the newest income of each payer, newest first.
+enum IncomeSuggestions {
+    static func recent(_ ledger: Ledger, limit: Int = 3) -> [IncomeEntry] {
+        var seen: Set<String> = []
+        var result: [IncomeEntry] = []
+        for entry in ledger.incomes.sorted(by: { $0.date > $1.date }) where entry.kind != .interest {
+            if result.count == limit { break }
+            if seen.insert(friendKey(entry.source)).inserted { result.append(entry) }
+        }
+        return result
+    }
+}
+
+/// Payers from before as chips: one tap fills in the name, the kind and the account.
+struct IncomeSourceChips: View {
+    let entries: [IncomeEntry]
+    let pick: (IncomeEntry) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(entries) { entry in
+                    Button { pick(entry) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
+                                .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
+                            Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
+                    .accessibilityIdentifier("income.source.suggestion")
+                }
+            }
+        }
+        .scrollClipDisabled()
     }
 }
 
