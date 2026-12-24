@@ -158,3 +158,10 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 04:15 **1.89.0 (134) shipped** to ios-money-parking; its full build runs until about 05:15, nobody has read the result yet. No push there before 05:21.
 - Tools added: plan_survey.sh, plan_notices.sh, plan_split.sh, plan_final_a.sh; driver screens for notices, backups, challenges, split, addaccount; bank notices in the picture ledger.
 - Cloud session ends.
+
+## Laptop session (24 Dec, from 04:18)
+- 05:05 Full build of **1.89.0 (134) FAILED** (run 51507415585) without naming a test or a compiler error. The version to install is still 1.88.0 (133). The build now says why it failed.
+- 05:22 1.90.0: unit tests pass (fa04166). A recording showed that tapping Settle in the Friends list opened the friend's page: a button inside a link's row loses its tap on iOS 26.
+  The row and the pill are two buttons now (93095d1); the recording 1f5e3d1 confirms: Settle opens the settle form, the row the friend, and back works.
+- 05:32 Forms pass (7 of 7) on fa04166. The walkthrough with its new step "Settle with Amy" runs in the laptop's lane (939440c, branch design-preview, results on design-preview-shots).
+- 05:39 1.91.0 is being compiled for the first time in the laptop's second lane (9cd2187).
