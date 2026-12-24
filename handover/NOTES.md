@@ -198,3 +198,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 10:22 The files of 1.93.0 are final in this branch (187e6af plus this note): BUILD OK without warnings, pictures of the changed pages good in light and dark. Running: units, icon shortcuts, walkthrough (7932c49, claude/design-preview),
   forms (a1ad50f, claude/design-preview-b), the sheet of kinds recorded (c174581, design-preview), every page dark and in Chinese (2f8d98b, design-preview-b). To ship at 11:05 or later if all pass.
 - 1.94.0 (139) is only on the laptop so far: the trip pages and the savings goal form.
+- 10:48 1.93.0: units pass; kinds sheet, quick income, goal and bill in one tap and the settlement page recorded and good. **Open:** a shortcut from the icon opens its form while the app runs, but in the recording
+  nothing opened with the app closed (menu still open 20 s after the tap). `testIconCold` (e8924ae, design-preview-b) looks at that second by second. If it is the app: fix it or take the shortcuts out before 1.93.0 ships.
+- 1.94.0 (139), still only on the laptop: also the month comparison (biggest changes first), soft tiles in the medium widget (links checked, open and closed), a trip switch in the entry form.
