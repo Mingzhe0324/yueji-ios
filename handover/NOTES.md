@@ -229,3 +229,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 13:22 **1.95.0 (140) shipped** (952f2b3), full build running. On exactly these files: compiles without errors or warnings (ac6d17a), 715 unit tests pass (b500c86), pictures of 22 pages in the light look good. Still running beside it: pictures by night,
   in Chinese and Malay and with large text (ac6d17a, design-preview), recordings (b500c86, design-preview-b), walkthrough (32e6fef, claude/design-preview), forms (474f9dd, claude/design-preview-b). **No push to ios-money-parking before 14:27**
   unless one of these finds a fault worth cancelling the build for.
+- 13:27 **1.95.0 (140) shipped again** (c86f964), same version: the dark sky by day, dawn and dusk had a brown corner; it has its own colours now, blue to violet and rose, and a test that says so (`testDarkSkyIsNeverBrown`).
+  That push cancelled the build of 952f2b3; the new full build is **51594625261**. The night pictures, Chinese, Malay and large text are good (ac6d17a). Dark pictures by day and unit tests of the final files: 7ea3405, design-preview.
+  **No push to ios-money-parking before 14:32** unless something real is found.
