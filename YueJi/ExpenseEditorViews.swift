@@ -331,11 +331,7 @@ struct ExpenseEditor: View {
             } else if original == nil && initialDraft == nil && entryType == "friendRefund" {
                 RefundFriendPaymentView(entryType: $entryType)
             } else if original == nil && initialDraft == nil && entryType == "ownTransfer" {
-                Form {
-                    ManualEntryTypeSection(selection: $entryType)
-                    NavigationLink(EntryPurpose.ownTransfer.label) { BankTransferEditor(onSaved: { finishDraft(); dismiss() }) }
-                }.yuejiListSurface()
-                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
+                BankTransferForm(entryType: $entryType, initialDate: initialDate, onSaved: { finishDraft(); dismiss() })
             } else if original == nil && initialDraft == nil && EntryPurpose.receiptTypes.contains(entryType) {
                 ManualReceiptEntryView(entryType: $entryType, initialDate: initialDate)
             } else {

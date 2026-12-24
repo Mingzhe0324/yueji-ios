@@ -114,7 +114,9 @@ struct FriendsView: View {
                     ForEach(visible) { friend in
                         NavigationLink {
                             FriendDetailView(key: friend.id).yuejiZoom(id: "friend|" + friend.id, namespace: friendTransition)
-                        } label: { FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest)) }
+                        } label: {
+                            FriendBalanceRow(friend: friend, overdueDays: overdueDays(friend, oldest: oldest), settle: settled ? nil : { settling = friend })
+                        }
                             .yuejiZoomSource(id: "friend|" + friend.id, namespace: friendTransition)
                             .guideTarget(friend.id == "amy" ? "friends.person" : "friends.other")
                             .swipeActions(edge: .leading, allowsFullSwipe: true) {
@@ -137,10 +139,6 @@ struct FriendsView: View {
                                     Button { remind(friend) } label: { Label(tr("发送提醒", "Send a reminder", "Hantar peringatan"), systemImage: "bell") }
                                 }
                             }
-                    }
-                } footer: {
-                    if !settled && balances.contains(where: { $0.owed > $0.payable }) {
-                        Text(tr("向右滑动朋友可以结算，向左滑动可以发送提醒。", "Swipe right on a friend to settle, left to send a reminder.", "Leret rakan ke kanan untuk selesaikan, ke kiri untuk hantar peringatan."))
                     }
                 }
                 if !settled {
@@ -219,9 +217,12 @@ struct FriendBalanceRow: View {
     let friend: FriendBalance
     /// Days the oldest amount has been waiting, once it counts as overdue.
     var overdueDays: Int? = nil
+    /// Nil where there is nothing to settle, or nowhere to do it.
+    var settle: (() -> Void)? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var heading: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var columns: AnyLayout {
+        large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
     }
     private var net: Int { friend.owed - friend.payable }
     private var settled: Bool { friend.owed == 0 && friend.payable == 0 }
@@ -239,17 +240,40 @@ struct FriendBalanceRow: View {
         HStack(spacing: 12) {
             IslandAvatar(name: friend.name, settled: settled)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                heading {
+            columns {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(friend.name).font(.headline).lineLimit(1)
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                    AnimatedMoney(cents: abs(net)).font(.subheadline.weight(.semibold)).foregroundStyle(netColor)
+                    Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
+                    if let overdueDays { OverdueChip(days: overdueDays) }
                 }
-                Text(status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-                if let overdueDays { OverdueChip(days: overdueDays) }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                // The amount and what to do about it, one above the other.
+                VStack(alignment: large ? .leading : .trailing, spacing: 6) {
+                    AnimatedMoney(cents: abs(net)).font(.headline).foregroundStyle(netColor)
+                    if let settle { SettleButton(name: friend.name, action: settle) }
+                }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }.padding(.vertical, 4)
+    }
+}
+
+/// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
+private struct SettleButton: View {
+    let name: String
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
+                .padding(.horizontal, 12).padding(.vertical, 5)
+                .background(IslandTheme.accent.opacity(0.13), in: Capsule())
+                // Easier to hit than it looks.
+                .padding(.leading, 14).padding(.vertical, 5).contentShape(Rectangle())
+                .padding(.vertical, -5)
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(tr("和 \(name) 结算", LocalizedPhrase("Settle with \(name)"), "Selesaikan dengan \(name)"))
+        .accessibilityIdentifier("friends.settle")
     }
 }
 

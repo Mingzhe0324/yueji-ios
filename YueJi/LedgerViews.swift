@@ -450,9 +450,9 @@ private struct LedgerDayStrip: View {
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { location in tap(at: location.x, width: proxy.size.width, count: amounts.count) }
                     // Sideways only: a finger moving up or down is scrolling the page.
-                    .simultaneousGesture(DragGesture(minimumDistance: 12).updating($finger) { value, state, _ in
-                        guard state != nil || isChartScrub(value.translation) else { return }
-                        state = min(last, Self.day(at: value.location.x, width: proxy.size.width, count: amounts.count))
+                    .simultaneousGesture(DragGesture(minimumDistance: 15).updating($finger) { value, state, _ in
+                        state = isChartScrub(value.translation)
+                            ? min(last, Self.day(at: value.location.x, width: proxy.size.width, count: amounts.count)) : nil
                     })
             }
         }
@@ -460,6 +460,7 @@ private struct LedgerDayStrip: View {
             if day != nil { FeedbackHaptics.selection() }
             look(day)
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("每天的消费", "Spending by day", "Belanja mengikut hari"))
         .accessibilityValue(spokenValue(amounts, last: last))
