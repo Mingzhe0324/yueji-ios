@@ -127,3 +127,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   Fix for 1.87.0: `DragGesture(minimumDistance: 0)` in SpendingTrendChart and YearMonthsChart -> a tap plus a sideways drag; check with `motion testInsightsEnd` (plan_settle.sh).
   Also for 1.87.0: settlement details say "Linked: 手动" in every language (use sourceLabel).
 - 00:00 1.86.0 (131) shipped to ios-money-parking (4d9ee23); no push there before 01:05. 1.87.0 (132) started in this branch: charts no longer hold the page, a friend's spending page, "Linked: Manual". Lane a: pictures, testInsightsEnd, units; lane b: walk.
+- 00:13 1.87.0 so far compiles without warnings; pictures of a friend's spending page good. Waiting for the chart check, units, walk.
