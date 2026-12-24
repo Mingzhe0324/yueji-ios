@@ -45,6 +45,7 @@ enum QuickForm: String, Identifiable {
 struct EntryTypeMenu: View {
     @Binding var selection: String
     @Environment(\.locale) private var uiLocale
+    @Environment(\.layoutDirection) private var direction
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
@@ -100,6 +101,8 @@ struct EntryTypeMenu: View {
         }
         .accessibilityLabel(tr("记录类型", "Entry type", "Jenis rekod"))
         .accessibilityValue(Self.title(selection))
+        // The row reports its whole width as this button's frame, so VoiceOver would press beside the capsule.
+        .accessibilityActivationPoint(UnitPoint(x: direction == .rightToLeft ? 0.9 : 0.1, y: 0.5))
         .accessibilityIdentifier("entry.type")
     }
 }
