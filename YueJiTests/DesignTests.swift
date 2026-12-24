@@ -454,6 +454,65 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(HeatMonthRange.months(spentDays: [], through: 0), 1...1)
     }
 
+    func testTripClockCountsItsDays() throws {
+        let calendar = Calendar.app
+        // Kept with whatever time the pickers gave: only the days count.
+        let start: Date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 18)))
+        let end: Date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 26, hour: 1)))
+        func clock(on day: Int) throws -> TripClock {
+            let today: Date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: 9)))
+            return TripClock(start: start, end: end, today: today)
+        }
+        XCTAssertEqual(try clock(on: 24).days, 5)
+        XCTAssertEqual(try clock(on: 20).phase, .ahead(inDays: 2))
+        XCTAssertEqual(try clock(on: 20).daysLeft, 5)
+        XCTAssertEqual(try clock(on: 22).phase, .underWay(day: 1))
+        XCTAssertEqual(try clock(on: 26).phase, .underWay(day: 5))
+        XCTAssertEqual(try clock(on: 26).daysLeft, 1)
+        XCTAssertEqual(try clock(on: 27).phase, .over)
+        XCTAssertEqual(try clock(on: 27).daysLeft, 0)
+    }
+    func testTripPagesAddUp() throws {
+        let calendar = Calendar.app
+        func day(_ number: Int, _ hour: Int = 12) throws -> Date { try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: number, hour: hour))) }
+        let today: Date = try day(24)
+        let now = TravelBook(id: "now", name: "Penang", start: try day(22), end: try day(26), budget: 120_000)
+        let next = TravelBook(id: "next", name: "Ipoh", start: try day(28), end: try day(29))
+        let later = TravelBook(id: "later", name: "Japan", start: try day(30), end: try day(31))
+        let past = TravelBook(id: "past", name: "Melaka", start: try day(1), end: try day(3))
+        let recent = TravelBook(id: "recent", name: "Kuantan", start: try day(10), end: try day(12))
+        let all: [TravelBook] = [later, past, now, next, recent]
+        XCTAssertEqual(TripShelf.now.trips(in: all, today: today).map(\.id), ["now"])
+        XCTAssertEqual(TripShelf.ahead.trips(in: all, today: today).map(\.id), ["next", "later"], "The next one first")
+        XCTAssertEqual(TripShelf.over.trips(in: all, today: today).map(\.id), ["recent", "past"], "The latest first")
+
+        // A flight booked before the trip counts for its categories, not for its days.
+        let entries: [Expense] = [
+            Expense(id: "flight", merchant: "AirAsia", cents: 20_000, date: try day(2), category: "交通"),
+            Expense(id: "food", merchant: "Tek Sen", cents: 9_000, date: try day(23), category: "餐饮", shares: [Share(id: "s", name: "Amy", cents: 3_000)]),
+            Expense(id: "taxi", merchant: "Grab", cents: 1_000, date: try day(24, 23), category: "交通")]
+        XCTAssertEqual(TripMath.parts(entries).map(\.id), ["交通", "餐饮"])
+        XCTAssertEqual(TripMath.parts(entries).map(\.cents), [21_000, 6_000], "My part only")
+        XCTAssertEqual(TripMath.days(entries, trip: now).map(\.cents), [0, 6_000, 1_000, 0, 0])
+        XCTAssertTrue(TripMath.days([entries[1]], trip: now).isEmpty, "One day alone needs no bars")
+        XCTAssertTrue(TripMath.covers(now, try day(26, 23)))
+        XCTAssertFalse(TripMath.covers(now, try day(27, 0)))
+
+        // Three days are left on the 24th, today included.
+        let clock = TripClock(now, today: today)
+        let line: String = TripMath.budgetLine(spent: 60_000, budget: 120_000, clock: clock)
+        XCTAssertTrue(line.contains(money(60_000).unbrokenAmounts), line)
+        XCTAssertTrue(line.contains(money(20_000).unbrokenAmounts), line)
+        XCTAssertTrue(TripMath.budgetLine(spent: 125_000, budget: 120_000, clock: clock).contains(money(5_000).unbrokenAmounts))
+
+        let debts: [TripMath.Debt] = TripMath.debts([
+            FriendDebtItem(expense: entries[1], shareID: "s", friend: "Amy", balance: 3_000),
+            FriendDebtItem(expense: entries[0], shareID: "a", friend: "amy ", balance: 1_000),
+            FriendDebtItem(expense: entries[2], shareID: nil, friend: "Ben", balance: -9_000),
+            FriendDebtItem(expense: entries[2], shareID: "b", friend: "Cara", balance: 0)])
+        XCTAssertEqual(debts.map(\.cents), [-9_000, 4_000], "One line a friend, the largest first; nothing for what is settled")
+        XCTAssertEqual(debts.last?.count, 2)
+    }
     func testDayStripFollowsTheMonth() throws {
         let calendar = Calendar.app
         let month = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 10, hour: 12)))

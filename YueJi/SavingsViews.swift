@@ -211,7 +211,48 @@ private enum SavingsAIStatus {
     }
 }
 
-private struct SavingsGoalEditor: View {
+/// What people save for, one tap each while the goal has no name yet.
+private struct GoalIdea: Identifiable {
+    let name: String
+    let symbol: String
+    var id: String { symbol }
+    static var all: [GoalIdea] {
+        [GoalIdea(name: tr("应急金", "Emergency fund", "Tabung kecemasan"), symbol: "umbrella.fill"),
+         GoalIdea(name: tr("旅行", "Holiday", "Percutian"), symbol: "airplane"),
+         GoalIdea(name: tr("新手机", "New phone", "Telefon baharu"), symbol: "iphone"),
+         GoalIdea(name: tr("电脑", "Laptop", "Komputer riba"), symbol: "laptopcomputer"),
+         GoalIdea(name: tr("买车", "Car", "Kereta"), symbol: "car.fill"),
+         GoalIdea(name: tr("买房首付", "House deposit", "Deposit rumah"), symbol: "house.fill"),
+         GoalIdea(name: tr("婚礼", "Wedding", "Perkahwinan"), symbol: "heart.fill"),
+         GoalIdea(name: tr("过年过节", "Festivals", "Perayaan"), symbol: "gift.fill")]
+    }
+}
+
+private struct GoalIdeaChips: View {
+    let pick: (GoalIdea) -> Void
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(GoalIdea.all) { idea in
+                    Button { pick(idea) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
+                            Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
+                    }
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityIdentifier("goal.idea")
+                }
+            }
+        }
+        .scrollClipDisabled()
+    }
+}
+
+struct SavingsGoalEditor: View {
     @Environment(\.locale) private var uiLocale
     var original: SavingsGoal? = nil
     @EnvironmentObject private var model: LedgerModel
@@ -238,53 +279,100 @@ private struct SavingsGoalEditor: View {
         guard months > 0, months <= 1200 else { return nil }
         return Calendar.app.date(byAdding: .month, value: months, to: Date())
     }
+    @FocusState private var typingAmount: Bool
+    @State private var describing = false
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    init(original: SavingsGoal? = nil) { self.original = original }
+    /// Save stands above the number pad once the goal has an amount and a name.
+    private var readyCents: Int? {
+        guard !requesting, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+        return try? toCents(amount)
+    }
+    /// What the plan comes to: how much a month, or when it would be done.
+    private var planLine: String {
+        var lines: [String] = []
+        if hasDeadline && count > 0 && remaining > 0 {
+            lines.append(tr("每月 \(money(needed))，共 \(count) 次。", LocalizedPhrase("\(money(needed)) a month, \(count) times."), "\(money(needed)) sebulan, \(count) kali.").unbrokenAmounts)
+        }
+        if let projected, contribution != needed || !hasDeadline {
+            lines.append(tr("按每月 \(money(contribution))，大约 \(dateLabel(projected)) 完成。", LocalizedPhrase("With \(money(contribution)) a month it is done around \(dateLabel(projected))."), "Dengan \(money(contribution)) sebulan, siap sekitar \(dateLabel(projected)).").unbrokenAmounts)
+        } else if projected == nil && contribution > 0 && remaining > 0 {
+            lines.append(tr("这样要存超过 100 年，请调整金额。", "That would take more than 100 years. Try another amount.", "Itu mengambil lebih 100 tahun. Cuba amaun lain."))
+        }
+        lines.append(tr("这只是计划，不会移动任何钱。", "It is only a plan: no money moves.", "Ini hanya pelan: tiada wang berpindah."))
+        return lines.joined(separator: " ")
+    }
+    private func use(_ idea: GoalIdea) {
+        withAnimation(reduceMotion ? nil : YueJiMotion.rows) { name = idea.name }
+        FeedbackHaptics.selection()
+    }
+    private var amountSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                EntryAmountRow(amount: amount, currency: "MYR") {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                        .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
+                }
+            }
+            .pageRow(top: 12, bottom: 12)
+        }.listSectionSpacing(8)
+    }
+    private var planSection: some View {
+        Section {
+            Toggle(tr("设定完成日期", "Set deadline", "Tetapkan tarikh"), isOn: $hasDeadline)
+            if hasDeadline { DatePicker(tr("完成日期", "Deadline", "Tarikh sasaran"), selection: $deadline, in: min(deadline, Date())..., displayedComponents: .date) }
+            LabeledContent(tr("每月存", "Each month", "Setiap bulan") + " · RM") {
+                TextField(needed > 0 && hasDeadline ? Currency.input(needed, "MYR") : tr("选填", "Optional", "Pilihan"), text: $monthly)
+                    .keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityIdentifier("goal.monthly")
+            }
+            if hasDeadline && needed > 0 && contribution != needed {
+                Button(tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan")) { monthly = Currency.input(needed, "MYR") }
+            }
+            if let projected, hasDeadline && projected > deadline {
+                Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
+            }
+        } header: { Text(tr("计划", "Plan", "Pelan")) } footer: { Text(planLine) }
+    }
+    /// For those who would rather say it in a sentence.
+    private var sentenceSection: some View {
+        Section {
+            DisclosureGroup(tr("用一句话说", "Say it in a sentence", "Terangkan dalam satu ayat"), isExpanded: $describing) {
+                TextField(tr("六个月存 RM3000 买电脑", "Save RM3000 in six months for a computer", "Simpan RM3000 dalam enam bulan untuk komputer"), text: $prompt, axis: .vertical)
+                    .lineLimit(2...4).disabled(requesting)
+                Button { requestTask = Task { await interpret() } } label: {
+                    HStack { Image(systemName: "sparkles"); Text(SavingsAIStatus.available ? tr("AI 整理成草稿", "Create AI draft", "Cipta draf AI") : tr("本地规则整理", "Create local draft", "Cipta draf tempatan")); if requesting { Spacer(); ProgressView() } }
+                }.disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
+                if SavingsAIStatus.available {
+                    Button(tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)")) { applyLocalDraft() }
+                        .disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
+                }
+                if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
+                if prompt.count > 500 {
+                    Text(tr("请缩短至 500 字以内，再生成草稿。", "Shorten your description to 500 characters to create a draft.", "Pendekkan penerangan kepada 500 aksara untuk mencipta draf."))
+                        .font(.footnote).foregroundStyle(.orange)
+                }
+                Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Section(tr("一句话建立目标", "Describe your goal", "Terangkan matlamat")) {
-                    Text(SavingsAIStatus.message).id(aiRefresh).font(.caption).foregroundStyle(.secondary)
-                    TextField(tr("六个月存 RM3000 买电脑", "Save RM3000 in six months for a computer", "Simpan RM3000 dalam enam bulan untuk komputer"), text: $prompt, axis: .vertical)
-                        .lineLimit(2...4).disabled(requesting)
-                    Button { requestTask = Task { await interpret() } } label: {
-                        HStack { Image(systemName: "sparkles"); Text(SavingsAIStatus.available ? tr("AI 整理成草稿", "Create AI draft", "Cipta draf AI") : tr("本地规则整理", "Create local draft", "Cipta draf tempatan")); if requesting { ProgressView() } }
-                    }.disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
-                    Button(tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)")) { applyLocalDraft() }
-                        .disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
-                    if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
-                    if prompt.count > 500 {
-                        Text(tr("请缩短至 500 字以内，再生成草稿。", "Shorten your description to 500 characters to create a draft.", "Pendekkan penerangan kepada 500 aksara untuk mencipta draf."))
-                            .font(.caption).foregroundStyle(.orange)
+                Group {
+                    amountSection
+                    Section {
+                        TextField(tr("为了什么？例如日本旅行", "What for? e.g. a trip to Japan", "Untuk apa? cth. bercuti ke Jepun"), text: $name)
+                            .submitLabel(.done).accessibilityIdentifier("goal.name")
+                        if name.isEmpty { GoalIdeaChips { use($0) }.transition(.opacity) }
                     }
-                    Text(notice.isEmpty ? tr("仅处理这句话。请核对下方草稿后保存。", "Only this description is processed. Review the draft before saving.", "Hanya penerangan ini diproses. Semak draf sebelum menyimpan.") : notice).font(.caption).foregroundStyle(.secondary)
-                }
-                Section(tr("核对目标", "Review goal", "Semak matlamat")) {
-                    TextField(tr("目标名称", "Goal name", "Nama matlamat"), text: $name)
-                    TextField(tr("目标金额 · RM", "Target amount · RM", "Amaun sasaran · RM"), text: $amount).keyboardType(.decimalPad)
-                    Toggle(tr("设定完成日期", "Set deadline", "Tetapkan tarikh"), isOn: $hasDeadline)
-                    if hasDeadline { DatePicker(tr("完成日期", "Deadline", "Tarikh sasaran"), selection: $deadline, in: min(deadline, Date())..., displayedComponents: .date) }
-                    TextField(tr("每月可存 · RM（选填）", "Monthly amount · RM (optional)", "Amaun bulanan · RM (pilihan)"), text: $monthly).keyboardType(.decimalPad)
+                    planSection
                 }.disabled(requesting)
-                Section(tr("计划预览", "Plan preview", "Pratonton pelan")) {
-                    LabeledContent(tr("距离目标", "Remaining", "Baki"), value: money(remaining))
-                    if hasDeadline && count > 0 && remaining > 0 {
-                        LabeledContent(tr("每月需要", "Needed monthly", "Diperlukan setiap bulan"), value: money(needed))
-                        Text(tr("共 \(count) 次，最后一次按剩余金额存入。", LocalizedPhrase("\(count) contributions; the last is capped at the remaining amount."), "\(count) simpanan; yang terakhir mengikut baki.")).font(.caption)
-                        Button(tr("采用此每月金额", "Use this monthly amount", "Gunakan amaun bulanan ini")) { monthly = Currency.input(needed, "MYR") }
-                    }
-                    if let projected {
-                        LabeledContent(tr("按填写金额预计完成", "Estimated completion", "Anggaran selesai"), value: dateLabel(projected))
-                        if hasDeadline && projected > deadline {
-                            Text(tr("按目前填写的金额，需要更长时间。", "This monthly amount needs more time.", "Amaun bulanan ini memerlukan lebih masa.")).foregroundStyle(.secondary)
-                            Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
-                        }
-                    } else if contribution > 0 && remaining > 0 {
-                        Text(tr("预计超过 100 年，请调整金额或目标。", "Estimate exceeds 100 years. Adjust the amount or goal.", "Anggaran melebihi 100 tahun. Ubah amaun atau sasaran."))
-                    }
-                    Text(tr("下个月开始，每月存一次。这只是计划，不会新增存款记录。", "One amount a month from next month. This is a plan; it doesn't record deposits.", "Satu simpanan sebulan mulai bulan depan. Ini rancangan sahaja; ia tidak merekod deposit.")).font(.caption).foregroundStyle(.secondary)
-                }.disabled(requesting)
+                sentenceSection
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.underInlineTitle().entryFormSpacing().yuejiSheetSurface()
+            .startsTyping($typingAmount) { original == nil && amount.isEmpty }
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

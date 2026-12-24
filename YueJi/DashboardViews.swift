@@ -536,25 +536,8 @@ struct DashboardView: View {
     }
     private func tripSection(_ trip: TravelBook) -> some View {
         Section {
-            let spent = model.ledger.tripSpending(trip.id)
             NavigationLink { TravelBookDetail(id: trip.id) } label: {
-                VStack(alignment: .leading, spacing: 10) {
-                    HStack(spacing: 12) {
-                        IslandIconTile(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, size: 40)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(trip.name).font(.body.weight(.semibold)).lineLimit(1)
-                            Text((trip.destination.isEmpty ? "" : trip.destination + " · ") + dateLabel(trip.start) + " – " + dateLabel(trip.end))
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        Spacer(minLength: 8)
-                        Text(amountText(spent) + (trip.budget > 0 ? " / " + amountText(trip.budget) : ""))
-                            .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    }
-                    if trip.budget > 0 {
-                        SpendingMeter(value: spent, total: trip.budget, color: spent > trip.budget ? .orange : IslandPalette.sky)
-                    }
-                }.padding(.vertical, 6)
+                TripRow(trip: trip, spent: model.ledger.tripSpending(trip.id), hidden: hideAmounts)
             }
         } header: {
             DashboardSectionHeader(title: tr("旅行账本", "Travel books", "Buku perjalanan"), actionTitle: viewAllTitle) {

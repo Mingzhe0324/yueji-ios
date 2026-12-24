@@ -290,7 +290,7 @@ private enum LedgerPage: Hashable { case receipt, duplicates }
 
 /// A day of the Ledger: its date and what it cost me. The same personal spending the
 /// month's total adds up, so the days of a month add up to it.
-private struct LedgerDayHeader: View {
+struct LedgerDayHeader: View {
     let day: LedgerDayGroup
     let today: Date
     @Environment(\.dynamicTypeSize) private var typeSize
