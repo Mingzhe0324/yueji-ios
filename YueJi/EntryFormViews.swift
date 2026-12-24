@@ -160,7 +160,9 @@ struct CategoryTileGrid: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 4)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Four beside each other; two at the largest text sizes, where four names would be cut.
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4) }
     var body: some View {
         let _ = uiLocale.identifier
         LazyVGrid(columns: columns, spacing: 12) {
@@ -211,7 +213,9 @@ struct IncomeKindGrid: View {
     @Binding var selection: IncomeKind
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: 4)
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// Four beside each other; two at the largest text sizes, where four names would be cut.
+    private var columns: [GridItem] { Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4) }
     /// A tile has room for one or two words.
     private static func title(_ kind: IncomeKind) -> String {
         switch kind {
