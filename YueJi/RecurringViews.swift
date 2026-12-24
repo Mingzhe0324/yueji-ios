@@ -601,9 +601,7 @@ struct RecurringEditor: View {
             Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
                 ForEach(RecurringKind.allCases, id: \.self) { Text($0.label).tag($0) }
             }.pickerStyle(.segmented)
-            Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { category }, set: { category = $0; categoryChosen = true })) {
-                ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
-            }
+            CategoryField(selection: Binding(get: { category }, set: { category = $0; categoryChosen = true }), identifier: "recurring.category")
         }
     }
     var body: some View {

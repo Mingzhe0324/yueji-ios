@@ -291,10 +291,12 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
+        [WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
+                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir.")),
+         WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
                   detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
-         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像分收据", "Tap a face to share a receipt", "Ketik muka untuk kongsi resit"),
-                  detail: tr("每样东西下面都有朋友的头像，点谁吃了就好。", "Your friends are under every item. Tap who had it.", "Rakan anda ada di bawah setiap item. Ketik siapa yang mengambilnya.")),
+         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像就能分", "Tap a face to share", "Ketik muka untuk kongsi"),
+                  detail: tr("收据的每样东西下面、结算和借款里，朋友都是头像，点谁就选谁。", "Friends are faces under every receipt item, and when you settle or lend. Tap the one you mean.", "Rakan ialah muka di bawah setiap item resit, serta semasa menyelesaikan atau meminjamkan. Ketik yang berkenaan.")),
          WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
                   detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab.")),
          WhatsNew(symbol: "book.fill", color: IslandPalette.leaf, title: tr("看图就会的指南", "A guide in pictures", "Panduan bergambar"),

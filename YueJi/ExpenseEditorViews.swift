@@ -480,7 +480,7 @@ struct ExpenseEditor: View {
             }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
-                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+                .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryTypeMenu.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)
                 }.yuejiPrimaryButton().disabled(rateLoading || saving || recoverable != nil || splitUnfinished) } }

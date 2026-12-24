@@ -1207,11 +1207,9 @@ struct ReceiptScanView: View {
                 itemRow(item)
                 if savesCategories {
                     AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
-                    Picker(tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
+                    CategoryField(title: tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
                         manualItemCategories.insert(item.wrappedValue.id); item.wrappedValue.category = $0
-                    })) {
-                        ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
-                    }
+                    }), identifier: "receipt.item.category")
                 }
             }
             Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
@@ -1294,11 +1292,7 @@ struct ReceiptScanView: View {
                 }
             }
             if existingID.isEmpty && !savesCategories {
-                Picker(tr("分类", "Category", "Kategori"), selection: $category) {
-                    ForEach(model.ledger.categoryNames, id: \.self) { item in
-                        model.ledger.categoryChoice(item).tag(item)
-                    }
-                }.accessibilityIdentifier("receipt.category")
+                CategoryField(selection: $category, identifier: "receipt.category")
             }
             Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
             Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave(split, matches))

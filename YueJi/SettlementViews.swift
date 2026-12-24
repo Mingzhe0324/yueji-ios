@@ -300,6 +300,13 @@ struct ManualReceiptEntryView: View {
         guard entryType == "repayment" || entryType == "receipt" else { return [] }
         return model.friends.filter { $0.owed > 0 }.map { FriendFaces.Face(id: $0.id, name: $0.name, note: money($0.owed)) }
     }
+    /// What Next still waits for, said under the form instead of leaving a grey button to guess at.
+    private var missing: String? {
+        if (try? toCents(amount)) == nil { return tr("先填金额。", "Enter the amount first.", "Isi amaun dahulu.") }
+        if sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { return tr("还差是谁转来的。", "Now say who sent it.", "Sekarang nyatakan pengirimnya.") }
+        if accountID == nil { return tr("还差钱进了哪个账户。", "Now choose the account it went into.", "Sekarang pilih akaun yang menerimanya.") }
+        return nil
+    }
     private func choose(_ face: FriendFaces.Face) {
         sender = face.name
         guard amount.isEmpty || amount == filledAmount else { return }
@@ -330,18 +337,27 @@ struct ManualReceiptEntryView: View {
                     BankAccountPicker(selection: $accountID, side: .into)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
-                    Text(tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan."))
+                    Text(missing ?? tr("下一步核对用途及关联账目。", "Next, review the purpose and linked entries.", "Seterusnya semak tujuan dan rekod berkaitan."))
                 }
-                Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) {
+                Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) {
                     guard let accountID else { return }
                     let draftID = draftID, sender = sender, amount = amount, date = date
                     model.perform(key: "manual-receipt-" + draftID, action: { ledger in
                         try ledger.addManualReceipt(id: draftID, sender: sender, cents: toCents(amount), date: date, accountID: accountID)
                     }, completion: { savedID = $0 })
                 }.buttonStyle(LedgerPrimaryActionStyle())
-                    .disabled(accountID == nil || sender.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || (try? toCents(amount)) == nil || model.isWorking("manual-receipt-" + draftID))
-            }.yuejiListSurface().navigationTitle(EntryPurpose(rawValue: entryType)?.label ?? tr("别人转账给我", "Money received", "Wang diterima"))
-                .onAppear { if !initialized { date = min(initialDate, Date()); initialized = true } }
+                    .disabled(missing != nil || model.isWorking("manual-receipt-" + draftID))
+                    .accessibilityIdentifier("receipt.next")
+                    .pageRow(top: 3, bottom: 3)
+                }
+            }.yuejiListSurface().underInlineTitle().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
+                .onAppear {
+                    guard !initialized else { return }
+                    initialized = true
+                    date = min(initialDate, Date())
+                    // With one account there is nothing to choose.
+                    if model.ledger.bankAccounts.count == 1 { accountID = model.ledger.bankAccounts.first?.id }
+                }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
         }
     }
@@ -374,12 +390,12 @@ struct LendingEntryView: View {
                 }
             }
             Section {
-                TextField(tr("借款人", "Borrower", "Peminjam"), text: $borrower)
-                    .accessibilityIdentifier("loan.borrower")
                 if !model.friends.isEmpty {
                     FriendFaces(title: tr("借给谁？", "Who borrows it?", "Siapa yang meminjam?"), faces: model.friends.map { FriendFaces.Face(id: $0.id, name: $0.name) },
                                 chosen: friendKey(borrower)) { borrower = $0.name }
                 }
+                TextField(tr("借款人", "Borrower", "Peminjam"), text: $borrower)
+                    .accessibilityIdentifier("loan.borrower")
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
                 BankAccountPicker(selection: $accountID, side: .from)
             } footer: {
@@ -388,7 +404,7 @@ struct LendingEntryView: View {
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("借钱给人", "Lend money", "Pinjamkan wang"))
+        }.yuejiListSurface().underInlineTitle().navigationTitle(showsTypePicker ? EntryTypeMenu.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(model.isWorking(workKey))
             .onAppear {
@@ -461,7 +477,7 @@ struct ManualSettlementEntryView: View {
                     Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(EntryPurpose.settlement.label).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(EntryTypeMenu.pageTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
     }
 }
@@ -1058,7 +1074,7 @@ struct RefundFriendPaymentView: View {
     var body: some View {
         refundForm
             .yuejiListSurface().underInlineTitle()
-            .navigationTitle(tr("退钱给对方", "Return money to a friend", "Pulangkan wang kepada rakan"))
+            .navigationTitle(entryType != nil ? EntryTypeMenu.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }
             .onAppear(perform: initializeSelection)

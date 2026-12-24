@@ -48,7 +48,11 @@ struct EntryTypeMenu: View {
     static func title(_ type: String) -> String {
         switch type {
         case "friendPaid": return tr("他人代付", "Someone paid for me", "Orang lain bayar untuk saya")
-        case "receipt": return tr("收款 · 多个用途", "Receipt · multiple purposes", "Penerimaan · pelbagai tujuan")
+        case "receipt": return tr("收款 · 多个用途", "Money in, for several things", "Wang masuk, pelbagai tujuan")
+        case "repayment": return tr("朋友还我钱", "A friend paid me back", "Rakan membayar saya balik")
+        case "settlement": return tr("和朋友结算", "Settle with a friend", "Selesaikan dengan rakan")
+        case "friendRefund": return tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan")
+        case "ownTransfer": return tr("转账 / 充值", "Transfer or top-up", "Pindahan atau tambah nilai")
         default: return EntryPurpose(rawValue: type)?.label ?? EntryPurpose.expense.label
         }
     }
@@ -63,6 +67,8 @@ struct EntryTypeMenu: View {
         default: return "cart"
         }
     }
+    /// What every form with this menu is called: the capsule says the rest, so the title stays put while the kind changes.
+    static var pageTitle: String { tr("新增账目", "New entry", "Rekod baharu") }
     /// Money out, money in, and what neither spends nor earns.
     private static let groups: [[String]] = [
         ["expense", "friendPaid", "loan"],
@@ -429,6 +435,41 @@ struct IncomeSourceChips: View {
             }
         }
         .scrollClipDisabled()
+    }
+}
+
+/// A category as one row of a form: its name beside its symbol in its own colour, and all the others in a menu.
+struct CategoryField: View {
+    var title: String? = nil
+    @Binding var selection: String
+    var identifier = "category.field"
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var name: String { title ?? tr("分类", "Category", "Kategori") }
+    private var choices: some View {
+        Picker(name, selection: $selection) {
+            ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        if typeSize.isAccessibilitySize {
+            choices.pickerStyle(.navigationLink).accessibilityIdentifier(identifier)
+        } else {
+            LabeledContent(name) {
+                Menu { choices.pickerStyle(.inline).labelsHidden() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.ledger.categorySymbol(selection)).imageScale(.small).foregroundStyle(model.ledger.categoryTint(selection))
+                        Text(categoryLabel(selection)).lineLimit(1).contentTransition(.opacity)
+                        Image(systemName: "chevron.up.chevron.down").imageScale(.small)
+                    }
+                    .foregroundStyle(IslandTheme.accent)
+                    .frame(minHeight: 32).contentShape(Rectangle())
+                }
+                .accessibilityLabel(name).accessibilityValue(categoryLabel(selection)).accessibilityIdentifier(identifier)
+            }
+        }
     }
 }
 
