@@ -263,13 +263,19 @@ struct CashForecastView: View {
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
         let _ = uiLocale.identifier
+        forecastList.navigationDestination(isPresented: $openingAccounts) { BankAccountsPage() }
+    }
+    @State private var openingAccounts = false
+    private var forecastList: some View {
         let forecast = model.ledger.cashForecast()
         let monthEnd = Calendar.app.dateInterval(of: .month, for: Date()).map { $0.end.addingTimeInterval(-1) } ?? Date()
         List {
             if model.ledger.bankAccounts.isEmpty {
                 IslandEmptyState(title: tr("先添加账户", "Add an account first", "Tambah akaun dahulu"),
                                  message: tr("预测从你在「账户」页记录的余额开始。", "The forecast starts from the balances on the Accounts tab.", "Ramalan bermula daripada baki di tab Akaun."),
-                                 mood: .sleepy) { EmptyView() }
+                                 mood: .sleepy) {
+                    Button(tr("打开账户", "Open accounts", "Buka akaun")) { openingAccounts = true }.yuejiActionButton()
+                }
                     .listRowBackground(Color.clear)
             } else {
                 Section {

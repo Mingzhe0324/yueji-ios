@@ -421,6 +421,24 @@ struct CategoryShareChip: View {
 
 // MARK: - Empty and loading states
 
+/// The month's moon as a thin crescent, for a page where nothing has been recorded yet. It stands still.
+struct EmptyMoon: View {
+    @Environment(\.colorScheme) private var scheme
+    var size: CGFloat = 56
+    var body: some View {
+        ZStack {
+            Circle().fill(Color.secondary.opacity(scheme == .dark ? 0.22 : 0.14))
+            MoonLitSide(fraction: 0.24)
+                .fill(LinearGradient(colors: [MoonGold.light, MoonGold.deep], startPoint: .trailing, endPoint: .leading))
+                .rotationEffect(.degrees(142))
+            MoonSeas().fill(Color.black.opacity(scheme == .dark ? 0.16 : 0.05)).clipShape(Circle())
+        }
+        .frame(width: size, height: size)
+        .padding(.bottom, 4)
+        .accessibilityHidden(true)
+    }
+}
+
 /// An empty state, drawn by the system's own `ContentUnavailableView` exactly as in Apple's
 /// apps: a symbol, a title, a message and optional actions.
 struct IslandEmptyState<Actions: View>: View {
@@ -442,7 +460,11 @@ struct IslandEmptyState<Actions: View>: View {
     }
     var body: some View {
         ContentUnavailableView {
-            Label(title, systemImage: symbol)
+            if mood == .sleepy {
+                Label { Text(title) } icon: { EmptyMoon() }
+            } else {
+                Label(title, systemImage: symbol)
+            }
         } description: {
             if let message { Text(message) }
         } actions: {

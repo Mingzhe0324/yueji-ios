@@ -130,10 +130,11 @@ struct YearReviewView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
+                    // An empty year ends the section here, whose rounded corner needs a little more room below the words.
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 8, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
                         Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
                             Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)

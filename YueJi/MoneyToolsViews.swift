@@ -640,7 +640,9 @@ struct ChallengesView: View {
         let _ = uiLocale.identifier
         let now = Date()
         let streak = SpendingChallenges.streak(model.ledger, now: now)
-        let noSpend: [Date] = SpendingChallenges.noSpendDays(model.ledger, now: now)
+        // Days before the first record say nothing about spending, so a new ledger doesn't open with its goal reached.
+        let firstDay: Date = Calendar.app.startOfDay(for: model.ledger.expenses.map(\.date).min() ?? now)
+        let noSpend: [Date] = SpendingChallenges.noSpendDays(model.ledger, now: now).filter { $0 >= firstDay }
         let week: ChallengeWeek = SpendingChallenges.week(model.ledger, settings: settings, now: now)
         let record = SpendingChallenges.record(model.ledger, settings: settings, now: now)
         let goal: Int = max(settings.noSpendGoal, 1)
