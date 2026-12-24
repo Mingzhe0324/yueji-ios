@@ -375,7 +375,11 @@ enum Moment: Equatable {
         FeedbackHaptics.play(.tick(weight))
         FeedbackSounds.shared.pluck(weight)
     }
-    static func slide(_ cents: Int, of largest: Int) { slide(largest > 0 ? min(1, Double(abs(cents)) / Double(largest)) : 0) }
+    /// A day or a month without spending is felt, faintly, and not heard.
+    static func slide(_ cents: Int, of largest: Int) {
+        guard cents != 0, largest > 0 else { FeedbackHaptics.play(.tick(0)); return }
+        slide(min(1, Double(abs(cents)) / Double(largest)))
+    }
 }
 
 /// What was just saved is told when it arrives. If a star carries it to the total, the chime waits and sounds as the star
