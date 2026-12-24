@@ -1096,7 +1096,7 @@ private struct LedgerFeedbackHost: ViewModifier {
             } else if model.undoEntries.isEmpty, let token = model.savedNotice {
                 SwipeDismissBanner(onDismiss: { model.dismissSavedNotice(id: token) },
                     onInteraction: { model.setBannerInteraction(id: token.uuidString, active: $0) }) { interaction in
-                    NotificationBannerCard(title: model.feedbackMessage, interaction: interaction)
+                    NotificationBannerCard(title: model.feedbackMessage, message: model.feedbackDetail, interaction: interaction)
                 }.id(token).transition(bannerTransition)
             }
         }

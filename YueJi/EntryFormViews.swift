@@ -55,7 +55,7 @@ struct EntryTypeMenu: View {
     static func symbol(_ type: String) -> String {
         switch type {
         case "friendPaid": return "person.crop.circle.badge.checkmark"
-        case "loan": return "hand.raised"
+        case "loan": return "arrow.up.right"
         case "receipt", "repayment", "income", "allowance", "reimbursement": return "arrow.down.left"
         case "refund": return "arrow.uturn.backward"
         case "ownTransfer": return "arrow.left.arrow.right"
@@ -328,6 +328,66 @@ struct SplitFriendChips: View {
             }
         }
         .scrollClipDisabled()
+    }
+}
+
+/// Friends to tap, in place of a menu of names: the face, the name and, where it tells who it is, the open amount.
+struct FriendFaces: View {
+    struct Face: Identifiable, Equatable {
+        let id: String
+        let name: String
+        var note = ""
+    }
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    /// The question the faces answer.
+    let title: String
+    let faces: [Face]
+    /// The chosen friend's id; empty while nobody is chosen.
+    let chosen: String
+    let pick: (Face) -> Void
+    private func face(_ face: Face) -> some View {
+        let on: Bool = face.id == chosen
+        return Button { pick(face) } label: {
+            VStack(spacing: 4) {
+                IslandAvatar(name: face.name, settled: on, size: 46)
+                    .padding(4)
+                    .overlay(Circle().strokeBorder(IslandTheme.accent, lineWidth: 2).opacity(on ? 1 : 0))
+                Text(face.name).font(.footnote.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+                if !face.note.isEmpty {
+                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                }
+            }
+            .opacity(chosen.isEmpty || on ? 1 : 0.6)
+            .frame(minWidth: 66, maxWidth: typeSize.isAccessibilitySize ? 220 : 110)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(face.note.isEmpty ? face.name : face.name + ", " + face.note)
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .accessibilityIdentifier("friend.face")
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        VStack(alignment: .leading, spacing: 8) {
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+            ScrollViewReader { row in
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(alignment: .top, spacing: 6) { ForEach(faces) { item in face(item) } }
+                }
+                .scrollClipDisabled()
+                // Somebody chosen for the person may stand further along the row.
+                .onAppear { if !chosen.isEmpty { row.scrollTo(chosen, anchor: .center) } }
+                .onChange(of: chosen) { _, next in
+                    guard !next.isEmpty else { return }
+                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { row.scrollTo(next, anchor: .center) }
+                }
+            }
+        }
+        .padding(.vertical, 4)
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: chosen)
+        .yuejiHaptic(.selection, trigger: chosen)
     }
 }
 

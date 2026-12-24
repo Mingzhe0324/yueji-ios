@@ -1103,7 +1103,10 @@ struct ExpenseEditor: View {
             dismiss(); onSaved?()
             await model.refresh(postRecurring: false)
             model.highlightSavedExpense(entry.id)
-            model.showSaved(firstEntry: original == nil)
+            if original == nil {
+                let hidden: Bool = SavedWords.hidden
+                model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), firstEntry: true)
+            } else { model.showSaved(detail: entry.displayName) }
         } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
     }
 }

@@ -737,9 +737,11 @@ struct TNGIncomingView: View {
                 ReimbursementMatchFields(party: notice?.party ?? "", cents: notice?.cents ?? 0, selected: $reimbursementExpenseIDs)
             }
             if purpose == "repayment" {
-                Picker(tr("对象", "Person", "Individu"), selection: $friend) {
-                    Text(tr("请选择对象", "Choose a friend", "Pilih rakan")).tag("")
-                    ForEach(friends) { f in Text(f.name + " · " + money(f.owed)).tag(f.id) }
+                if friends.isEmpty {
+                    Text(tr("没有朋友欠你钱。", "No friend owes you anything.", "Tiada rakan yang berhutang.")).foregroundStyle(.secondary)
+                } else {
+                    FriendFaces(title: tr("谁还的？", "Who paid you back?", "Siapa yang membayar balik?"),
+                                faces: friends.map { FriendFaces.Face(id: $0.id, name: $0.name, note: $0.owed > 0 ? money($0.owed) : "") }, chosen: friend) { friend = $0.id }
                 }
                 if let selected = friends.first(where: { $0.id == friend }), selected.payable > 0 {
                     NavigationLink { NoticeNetSettlementView(noticeID: id, friend: friend) } label: {
@@ -851,7 +853,11 @@ struct TNGIncomingView: View {
             let earned = purpose == "income" || (purpose == "reimbursement" && reimbursementRounding > 0)
             return earned ? try ledger.settleNewIncome(source: IncomeSourceKey.notice(id), autoPercent: percent) : nil
         }, completion: { outcome in
-            if let outcome { model.presentIncomeOutcome(outcome) } else { model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan")) }
+            if let outcome { model.presentIncomeOutcome(outcome) }
+            else {
+                let payer: FriendBalance? = purpose == "repayment" ? model.friends.first { $0.id == friend } : nil
+                model.showSaved(message: tr("用途已确认", "Purpose confirmed", "Tujuan disahkan"), detail: payer.map { SavedWords.friend($0, name: $0.name) } ?? "")
+            }
             // Recorded: this screen goes away by itself. Let the repayment sheet close first.
             if reviewingRepayment { finishAfterRepaymentSheet = true; reviewingRepayment = false } else { finishReview() }
         }, failure: { reviewingRepayment = false; self.error = $0.localizedDescription })

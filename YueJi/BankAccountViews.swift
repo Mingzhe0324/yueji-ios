@@ -710,9 +710,12 @@ struct BankTransferForm: View {
         }
         return true
     }
-    /// Close this form, or the whole add screen it was opened from.
+    /// Close this form, or the whole add screen it was opened from, and say what moved where.
     private func finishSave() {
+        let route: String = accountName(fromID) + " → " + accountName(toID)
+        let moved: String? = hidden ? nil : cents.map { tr("已转 ", "Moved ", "Dipindahkan ") + money($0) }
         if let onSaved { onSaved() } else { dismiss() }
+        model.showSaved(message: moved, detail: route)
     }
     /// A transfer that notifications belong to keeps the amount and time they gave.
     private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }

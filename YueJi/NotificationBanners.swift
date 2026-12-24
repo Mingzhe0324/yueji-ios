@@ -22,6 +22,32 @@ struct ForegroundLedgerNotice: Identifiable, Equatable {
     }
 }
 
+/// What the message after saving says: what was saved and, in its second line, what that changed.
+@MainActor enum SavedWords {
+    /// The eye on the Overview hides amounts here too.
+    static var hidden: Bool { UserDefaults.standard.bool(forKey: "hideOverviewAmounts") }
+    static func payment(_ entry: Expense, hidden: Bool) -> String {
+        let saved: String = tr("已保存", "Saved", "Disimpan")
+        return hidden ? saved : saved + " · " + money(entry.purchaseDisplayCents)
+    }
+    /// For one of today's payments what is left to spend today, for any other the shop.
+    static func afterPayment(_ entry: Expense, ledger: Ledger, hidden: Bool, now: Date = Date()) -> String {
+        let counts: Bool = entry.countsTowardDailyBudget && Calendar.app.isDate(entry.date, inSameDayAs: now)
+        guard counts, !hidden, let today = TodayBudget(BudgetSnapshot(ledger: ledger, now: now), now: now) else { return entry.displayName }
+        return TodaySpendingRow.leftTitle(today) + " " + money(abs(today.left))
+    }
+    /// Once money passed between friends: what is still open, or that nothing is.
+    static func friend(_ balance: FriendBalance?, name: String) -> String {
+        let owed: Int = balance?.owed ?? 0
+        let payable: Int = balance?.payable ?? 0
+        if owed == 0 && payable == 0 { return tr("和 \(name) 全部结清了", LocalizedPhrase("All settled with \(name)"), "Semua selesai dengan \(name)") }
+        let rest: String = money(abs(owed - payable))
+        if owed > payable { return tr("\(name) 还欠你 \(rest)", LocalizedPhrase("\(name) still owes you \(rest)"), "\(name) masih berhutang \(rest)") }
+        if owed < payable { return tr("你还欠 \(name) \(rest)", LocalizedPhrase("You still owe \(name) \(rest)"), "Anda masih berhutang \(rest) kepada \(name)") }
+        return tr("你和 \(name) 互欠的一样多", LocalizedPhrase("You and \(name) owe each other the same"), "Anda dan \(name) saling berhutang jumlah yang sama")
+    }
+}
+
 struct BannerExpirationKey: Hashable {
     let id: UUID?
     let paused: Bool

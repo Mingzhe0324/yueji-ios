@@ -105,6 +105,32 @@ final class DesignTests: XCTestCase {
         XCTAssertNil(TodayBudget(snapshot(budget: 0, spent: 2_000, today: 2_000, on: date), now: date))
     }
 
+    @MainActor func testSavedMessageSaysWhatIsLeft() {
+        let now = day(2026, 12, 22)
+        var ledger = Ledger()
+        ledger.budgets[monthKey(now)] = 100_000
+        let lunch = Expense(id: "saved-lunch", merchant: "Nasi Lemak", cents: 1_200, date: now, category: "餐饮")
+        ledger.expenses = [lunch]
+        XCTAssertTrue(SavedWords.payment(lunch, hidden: false).contains("12.00"))
+        XCTAssertFalse(SavedWords.payment(lunch, hidden: true).contains("12.00"))
+        // RM 1,000 for the ten days from the 22nd is RM 100 a day; lunch took RM 12 of it.
+        XCTAssertTrue(SavedWords.afterPayment(lunch, ledger: ledger, hidden: false, now: now).contains("88.00"))
+        XCTAssertEqual(SavedWords.afterPayment(lunch, ledger: ledger, hidden: true, now: now), "Nasi Lemak")
+        // An older payment and one outside the budget change nothing about today.
+        var older = lunch; older.date = day(2026, 12, 20)
+        XCTAssertEqual(SavedWords.afterPayment(older, ledger: ledger, hidden: false, now: now), "Nasi Lemak")
+        var outside = lunch; outside.excludedFromBudget = true
+        XCTAssertEqual(SavedWords.afterPayment(outside, ledger: ledger, hidden: false, now: now), "Nasi Lemak")
+    }
+
+    @MainActor func testSavedMessageAfterMoneyBetweenFriends() {
+        XCTAssertTrue(SavedWords.friend(nil, name: "Amy").contains("Amy"))
+        XCTAssertFalse(SavedWords.friend(nil, name: "Amy").contains("RM"))
+        XCTAssertTrue(SavedWords.friend(FriendBalance(id: "amy", name: "Amy", owed: 5_000, payable: 3_000), name: "Amy").contains("20.00"))
+        XCTAssertTrue(SavedWords.friend(FriendBalance(id: "amy", name: "Amy", owed: 0, payable: 700), name: "Amy").contains("7.00"))
+        XCTAssertFalse(SavedWords.friend(FriendBalance(id: "amy", name: "Amy", owed: 700, payable: 700), name: "Amy").contains("0.00"))
+    }
+
     @MainActor func testAppAndWidgetReadTheSameBudget() {
         var ledger = Ledger()
         let now = day(2026, 12, 22)

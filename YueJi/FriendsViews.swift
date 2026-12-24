@@ -563,7 +563,8 @@ struct RepaymentView: View {
                         if returning { try ledger.returnToFriend(expenseID: capturedTarget.expense.id, shareID: capturedTarget.share.id, cents: n, date: recordedDate) }
                         else { try ledger.repay(expenseID: capturedTarget.expense.id, shareID: capturedTarget.share.id, cents: n, date: recordedDate) }
                     }
-                    model.showSaved(); dismiss()
+                    let name: String = capturedTarget.share.name
+                    model.showSaved(detail: SavedWords.friend(model.friends.first { $0.id == friendKey(name) }, name: name)); dismiss()
                 } catch { self.error = error.localizedDescription }
             }
         } catch { self.error = error.localizedDescription }
