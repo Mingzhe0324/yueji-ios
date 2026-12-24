@@ -523,6 +523,9 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(TripMath.continuing(ledger, on: try day(24)), "trip")
         XCTAssertNil(TripMath.continuing(ledger, on: try day(28)), "The trip is over")
         XCTAssertNil(TripMath.continuing(ledger, on: try day(22)), "Nothing recorded yet at that time")
+        // A payment that recorded itself was never asked about the trip.
+        ledger.expenses.append(Expense(id: "auto", merchant: "Grab", cents: 1_200, date: try day(23, 18), category: "交通", source: "TNG eWallet"))
+        XCTAssertEqual(TripMath.continuing(ledger, on: try day(24)), "trip")
         // Once a payment was kept out of it, the next one starts outside as well.
         ledger.expenses.append(Expense(id: "b", merchant: "Shopee", cents: 2_000, date: try day(24, 9), category: "购物"))
         XCTAssertNil(TripMath.continuing(ledger, on: try day(24)))

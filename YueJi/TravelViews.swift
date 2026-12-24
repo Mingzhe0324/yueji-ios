@@ -140,9 +140,13 @@ enum TripMath {
         return calendar.startOfDay(for: trip.start) <= day && day <= calendar.startOfDay(for: trip.end)
     }
     /// The trip the last payment on its days was put on. The next one most likely belongs there too.
+    /// Payments that recorded themselves never asked about a trip, so they don't count as an answer.
     static func continuing(_ ledger: Ledger, on date: Date, calendar: Calendar = .app) -> String? {
         for trip in ledger.trips where covers(trip, date, calendar: calendar) {
-            let last: Expense? = ledger.expenses.filter { $0.date <= date && covers(trip, $0.date, calendar: calendar) }.max { $0.date < $1.date }
+            let answered: [Expense] = ledger.expenses.filter { entry in
+                (entry.source == "手动" || entry.tripID != nil) && entry.date <= date && covers(trip, entry.date, calendar: calendar)
+            }
+            let last: Expense? = answered.max { $0.date < $1.date }
             if last?.tripID == trip.id { return trip.id }
         }
         return nil
