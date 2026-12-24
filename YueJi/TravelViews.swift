@@ -303,6 +303,19 @@ struct TravelBookDetail: View {
         }
         .listSectionSpacing(8)
     }
+    /// Payments that were recorded on its days, by hand or by themselves, are one tap away.
+    private func nothingYet(_ trip: TravelBook) -> some View {
+        let waiting: Int = model.ledger.expenses.filter { $0.tripID == nil && TripMath.covers(trip, $0.date) }.count
+        let words: String
+        switch waiting {
+        case 0: words = tr("旅行时记的每一笔都会在这里。", "Everything you record on this trip will be here.", "Semua yang anda rekod dalam perjalanan ini akan ada di sini.")
+        case 1: words = tr("这几天已经记了 1 笔，看看是不是这趟旅行的。", "You recorded 1 payment on these days. Does it belong to the trip?", "Anda merekod 1 bayaran pada hari-hari ini. Adakah ia milik perjalanan ini?")
+        default: words = tr("这几天已经记了 \(waiting) 笔，挑出这趟旅行的。", LocalizedPhrase("You recorded \(waiting) payments on these days. Pick the ones that belong to the trip."), "Anda merekod \(waiting) bayaran pada hari-hari ini. Pilih yang milik perjalanan ini.")
+        }
+        return IslandEmptyState(title: tr("还没有账目", "No entries yet", "Belum ada rekod"), message: words) {
+            if waiting > 0 { Button(tr("挑选账目", "Choose entries", "Pilih rekod")) { choosing = true }.yuejiActionButton() }
+        }
+    }
     /// The days as bars: which ones were the expensive ones.
     @ViewBuilder private func dayBars(_ trip: TravelBook, _ entries: [Expense]) -> some View {
         let days: [TripMath.Day] = TripMath.days(entries, trip: trip)
@@ -362,11 +375,7 @@ struct TravelBookDetail: View {
             if let trip {
                 headline(trip, entries)
                 if entries.isEmpty {
-                    Section {
-                        IslandEmptyState(title: tr("还没有账目", "No entries yet", "Belum ada rekod"),
-                                         message: tr("记一笔，或把旅行期间已有的账目加进来。", "Add an expense, or bring in the ones you already have from those days.", "Tambah belanja, atau masukkan rekod sedia ada dari hari-hari itu."))
-                            .listRowBackground(Color.clear)
-                    }
+                    Section { nothingYet(trip).listRowBackground(Color.clear) }
                 } else {
                     dayBars(trip, entries)
                     categories(entries)
