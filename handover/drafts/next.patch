@@ -1,3 +1,16 @@
+diff --git a/.github/workflows/build-ios.yml b/.github/workflows/build-ios.yml
+index 1a46646..3380f0d 100644
+--- a/.github/workflows/build-ios.yml
++++ b/.github/workflows/build-ios.yml
+@@ -41,7 +41,7 @@ jobs:
+           from pathlib import Path
+           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
+           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
+-          assert (version,build)==('1.88.0','133'), 'Wrong source version; expected 1.88.0 build 133'
++          assert (version,build)==('1.89.0','134'), 'Wrong source version; expected 1.89.0 build 134'
+           # Views live in several files; the check only needs them somewhere in the app.
+           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
+           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
 diff --git a/YueJi/AccountCards.swift b/YueJi/AccountCards.swift
 index db05edb..3b97a4d 100644
 --- a/YueJi/AccountCards.swift
@@ -53,6 +66,26 @@ index db05edb..3b97a4d 100644
  /// The card itself: the bank's colours lit from one corner, a crescent at the far end like the one on the app's icon, and
  /// a fine edge. Flat, like every other card. The crescent only ever moves the colour away from the ink.
  struct BankCardSurface: View {
+diff --git a/YueJi/AppLanguageTemplates.json b/YueJi/AppLanguageTemplates.json
+index 0e65337..855553f 100644
+--- a/YueJi/AppLanguageTemplates.json
++++ b/YueJi/AppLanguageTemplates.json
+@@ -185,6 +185,7 @@
+   "Address needs review",
+   "Adds a scheduled expense on each expected date. It doesn't prove a payment was made. When the real payment comes in through Apple Pay or a bank notification, YueJi puts it in the scheduled entry's place, and asks you when it isn't sure.",
+   "Adds an entry on ⟦0⟧",
++  "Adds this friend to the split",
+   "Adjust your selection to cover this receipt.",
+   "Ads, verification codes and failed transactions: ignored",
+   "Advanced · Use your own files",
+@@ -1868,7 +1869,6 @@
+   "Open your receive-money QR in your bank app, take a screenshot, then choose it here.",
+   "Opening TNG does not confirm payment. Check these fields against your receipt.",
+   "Opening balance",
+-  "Opening balance MYR",
+   "Opening balance difference",
+   "Opening date",
+   "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.",
 diff --git a/YueJi/BankAccountViews.swift b/YueJi/BankAccountViews.swift
 index badd0a7..801b83e 100644
 --- a/YueJi/BankAccountViews.swift
@@ -270,6 +303,22 @@ index accd908..a304b91 100644
              }
              }
              }
+diff --git a/YueJi/Info.plist b/YueJi/Info.plist
+index 1d2221f..ed1c682 100644
+--- a/YueJi/Info.plist
++++ b/YueJi/Info.plist
+@@ -43,9 +43,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>APPL</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>1.88.0</string>
++	<string>1.89.0</string>
+ 	<key>CFBundleVersion</key>
+-	<string>133</string>
++	<string>134</string>
+ 	<key>LSRequiresIPhoneOS</key>
+ 	<true/>
+ 	<key>UIApplicationSceneManifest</key>
 diff --git a/YueJi/ScreenshotImportViews.swift b/YueJi/ScreenshotImportViews.swift
 index da3f5f3..a46c357 100644
 --- a/YueJi/ScreenshotImportViews.swift
@@ -346,3 +395,64 @@ index b4e2d65..8392701 100644
 +        XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
 +    }
  }
+diff --git a/YueJiWidgets/Info.plist b/YueJiWidgets/Info.plist
+index b6bdd4a..edc8f62 100644
+--- a/YueJiWidgets/Info.plist
++++ b/YueJiWidgets/Info.plist
+@@ -15,9 +15,9 @@
+ 	<key>CFBundlePackageType</key>
+ 	<string>XPC!</string>
+ 	<key>CFBundleShortVersionString</key>
+-	<string>1.88.0</string>
++	<string>1.89.0</string>
+ 	<key>CFBundleVersion</key>
+-	<string>133</string>
++	<string>134</string>
+ 	<key>ALTAppGroups</key>
+ 	<array>
+ 		<string>group.com.yueji.personal.ledger</string>
+diff --git a/android/ios-view-parity.json b/android/ios-view-parity.json
+index feeb8b9..a84c690 100644
+--- a/android/ios-view-parity.json
++++ b/android/ios-view-parity.json
+@@ -44,6 +44,13 @@
+       "design": "unreviewed",
+       "evidence": []
+     },
++    {
++      "id": "AccountCards.swift:BankTileGrid",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
+     {
+       "id": "AccountCards.swift:BankCardSurface",
+       "android": [],
+@@ -628,6 +635,13 @@
+       "design": "unreviewed",
+       "evidence": []
+     },
++    {
++      "id": "EntryFormViews.swift:SplitFriendChips",
++      "android": [],
++      "behavior": "unreviewed",
++      "design": "unreviewed",
++      "evidence": []
++    },
+     {
+       "id": "EntryFormViews.swift:IncomeSourceChips",
+       "android": [],
+diff --git a/docs/apple-native-design.md b/docs/apple-native-design.md
+index dbf698e..882653a 100644
+--- a/docs/apple-native-design.md
++++ b/docs/apple-native-design.md
+@@ -126,6 +126,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
+ - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
+   when, and its state), then the question what the money was for, then the account, then the button.
+   Rarer ways to record it wait below. A filled-in value keeps its name beside it (`NamedField`).
++- Splitting: friends split with before are chips, each person's share stands beside their name, and own
++  amounts start from the equal ones. Adding an account: the balance on the page, common banks as tiles.
+ - Backups: the state of the last copy is the first row; how backups work is one tap away
+   (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
+ - Challenges: the month's no-spend days against the goal are the headline; days in a row join into one
