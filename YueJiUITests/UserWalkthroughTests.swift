@@ -143,7 +143,12 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkFriends() {
         walkTab("Friends")
         walkLook("Friends")
-        walkOpen("Friend (Amy)", walkButton(containing: "Amy"))
+        let amy = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "friends.open", "Amy")
+        walkOpen("Friend (Amy)", app.buttons.matching(amy).firstMatch)
+        // The pill in the same row settles instead of opening the friend.
+        walkOpen("Settle with Amy", walkButton(containing: "Settle with Amy")) {
+            if !self.app.buttons["settle.item"].firstMatch.waitForExistence(timeout: 3) { self.walkNote("Settle with Amy", "opened something else") }
+        }
         walkOpen("My payment QR", app.buttons["friends.paymentQR"].firstMatch)
     }
 
