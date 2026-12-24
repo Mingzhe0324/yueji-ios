@@ -699,6 +699,13 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:CategoryField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "EntryFormViews.swift:CategoryListPage",
       "android": [],
       "behavior": "unreviewed",
