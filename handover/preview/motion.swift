@@ -123,8 +123,8 @@ final class MotionWalk: XCTestCase {
         app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(4); shot("new_ledger")
         let plus = app.navigationBars.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Add")).firstMatch
         if plus.exists { plus.tap(); sleep(2); enter("7.30", "savingLedger") } else { print("MOTIONMISS|ledger plus") }
-        // Back on the Overview after other tabs: the star still finds the total.
-        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(3)
+        // Back on the Overview after a save on the Ledger: the page is at its total, and the star finds it.
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(3); shot("backOnOverview")
         app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
         enter("5", "savingAgain")
         // With the total scrolled away there is nothing to fly to: the page shows the new entry's row instead.
