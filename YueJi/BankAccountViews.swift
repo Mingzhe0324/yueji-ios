@@ -794,6 +794,11 @@ struct BankTransferForm: View {
     /// A transfer that notifications belong to keeps the amount and time they gave.
     private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }
     private var cents: Int? { try? toCents(amount) }
+    private var ready: Bool {
+        if saving || amount.isEmpty || fromID.isEmpty || toID.isEmpty || fromID == toID { return false }
+        if duplicateNeedsReview && !distinct { return false }
+        return notice == nil || noticeIsIncoming != nil
+    }
     private func side(_ id: String, sending: Bool) -> TransferRoute.Side {
         guard let account = model.ledger.bankAccounts.first(where: { $0.id == id }) else { return TransferRoute.Side(account: nil) }
         guard !hidden, let balance = model.accountSummaries[id]?.balance else { return TransferRoute.Side(account: account) }
@@ -914,24 +919,20 @@ struct BankTransferForm: View {
                 }
             }.yuejiListSurface().underInlineTitle().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
-            .navigationTitle(entryType != nil ? EntryTypeMenu.pageTitle : original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
+            .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
-                        .disabled(saving || fromID.isEmpty || toID.isEmpty || fromID == toID || amount.isEmpty || (duplicateNeedsReview && !distinct) || (notice != nil && noticeIsIncoming == nil))
+                        .disabled(!ready)
                 }
             }
             .interactiveDismissDisabled(saving)
             .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
-            .task {
-                // The amount comes first, once the sheet has risen.
-                guard original == nil, notice == nil, entryType == nil, amount.isEmpty, !UIAccessibility.isVoiceOverRunning else { return }
-                do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
-                if amount.isEmpty { amountFocused = true }
-            }
+            .startsTyping($amountFocused) { original == nil && notice == nil && amount.isEmpty }
+            .numberPadBar(saves: ready ? cents : nil, action: save)
             // An account added from here is the one that was missing.
             .onChange(of: model.ledger.bankAccounts.map(\.id)) { before, now in
                 guard let added = now.first(where: { !before.contains($0) }) else { return }
@@ -1340,7 +1341,7 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

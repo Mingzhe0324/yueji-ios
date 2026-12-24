@@ -514,7 +514,7 @@ struct MonthlyReviewView: View {
                     .accessibilityElement(children: .combine)
                     .pageRow(top: 8, bottom: 12)
                 }
-            }
+            }.listSectionSpacing(8)
             if review.entries == 0 {
                 IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
                     .listRowBackground(Color.clear)

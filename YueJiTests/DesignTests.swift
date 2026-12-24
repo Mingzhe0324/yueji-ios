@@ -683,6 +683,39 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    @MainActor func testEveryKindOfEntryHasOneTileOfItsOwn() {
+        let shown: [String] = EntryKindSheet.kinds.flatMap { $0 }
+        XCTAssertEqual(Set(shown).count, shown.count, "No kind twice")
+        let known: Set<String> = Set(EntryPurpose.allCases.map(\.rawValue)).union(EntryPurpose.receiptTypes).union(["friendPaid"])
+        XCTAssertEqual(Set(shown), known, "Every kind the add screen has a form for")
+        XCTAssertEqual(Set(shown.map { EntryKindButton.title($0) }).count, shown.count, "Names that can be told apart")
+        for group in EntryKindSheet.kinds {
+            let looks: [String] = group.map { EntryKindButton.look($0).symbol }
+            XCTAssertEqual(Set(looks).count, looks.count, "Symbols beside each other differ: \(looks)")
+            XCTAssertTrue(looks.allSatisfy { UIImage(systemName: $0) != nil }, "Every symbol exists: \(looks)")
+        }
+    }
+
+    /// A long press on the app's icon: each shortcut waits like a tapped notification, until the app is ready to open it.
+    func testIconShortcutsWaitUntilTheAppIsReady() {
+        let key = "pendingNotificationDestination"
+        let before = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(before, forKey: key) }
+        let items: [UIApplicationShortcutItem] = IconShortcut.items
+        XCTAssertEqual(items.count, 4, "iOS shows four")
+        XCTAssertEqual(Set(items.map(\.localizedTitle)).count, 4)
+        var kinds: [String] = []
+        for item in items {
+            UserDefaults.standard.removeObject(forKey: key)
+            XCTAssertTrue(IconShortcut.open(item))
+            kinds.append(UserDefaults.standard.dictionary(forKey: key)?["kind"] as? String ?? "none")
+        }
+        XCTAssertEqual(kinds, ["add", "income", "transfer", "scan"])
+        UserDefaults.standard.removeObject(forKey: key)
+        XCTAssertFalse(IconShortcut.open(UIApplicationShortcutItem(type: "com.example.other", localizedTitle: "Other")))
+        XCTAssertNil(UserDefaults.standard.object(forKey: key))
+    }
+
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")

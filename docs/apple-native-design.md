@@ -162,7 +162,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   band in the calendar; a weekly limit shows a meter and what is left of it.
 - Ringgit reads "RM" on every page (`Currency.shown`); other currencies keep their code.
 - Empty pages: a thin crescent (`EmptyMoon`), what will appear, and the button that starts it.
-- Entry forms (`EntryFormViews.swift`): the kind of entry is a capsule (`EntryTypeMenu`) and the amount
+- Entry forms (`EntryFormViews.swift`): the kind of entry is a capsule (`EntryKindButton`) and the amount
   is typed on the page itself at 52 pt (`EntryAmountRow`); its unit opens the currencies. A
   blank new expense starts with the keyboard on the amount, its category is one tap on a
   tile (`CategoryTileGrid`: seven categories, then All), and Save sits above the keyboard.
@@ -175,7 +175,14 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   (`Ledger.clearRepayment`: the friend is owed nothing and the open debts take all of the money), list what they do and are
   saved with the tick. Anything doubtful still goes on to the page with the questions. The same rule lets a bank notice be
   recorded with one button.
+- The capsule opens every kind at once (`EntryKindSheet`): twelve tiles with full names, in three groups (money out, money
+  in, between accounts and friends), each with the symbol and colour it has as the answer to a bank notice. The tapped tile
+  fills, the form changes behind the sheet, the sheet leaves. The add screen holds the sheet (`\.chooseEntryKind`). Its
+  background is solid: through glass the form's own tiles smudge the title.
 - When the kind of entry changes, the amount already typed goes along (`carriesAmount`).
+- Typing: a new income, loan or transfer starts with the number pad up, like an expense (`startsTyping`); a friend's
+  repayment doesn't, because a tap on the face brings the amount. Every page with a number pad has `numberPadBar`: Done
+  puts the pad away, and in a form "Save RM 50.00" stands beside it as soon as nothing is missing.
 - Cards of a form stand 20 pt apart (`entryFormSpacing`), so the shop's field shows above the number pad.
 - The category of a form without tiles is one row (`CategoryField`): its name beside its symbol in its own colour, and
   the others in a menu.
@@ -195,7 +202,9 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
 - Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
   to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is
-  open on it, who owes it and who paid. Settling (`SettlementSelectionView`) is one page: the
+  open on it, who owes it and who paid. A finished settlement's page (`SettlementDetailView`) says where the money
+  went and what it covered (`SettlementLineRow`); the full calculation is folded away. A record made by hand
+  (`TNGNotice.byHand`) never shows notification wording. Settling (`SettlementSelectionView`) is one page: the
   amount, the account (the one the last settlement with that friend used is chosen,
   `FriendTools.settlementAccount`), the date and the button, whose words say who paid
   ("Confirm I was paid"). Below it is everything open, ticked. A smaller amount says what stays
@@ -206,6 +215,13 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   way (15 pt). A gesture that begins at the first touch holds the list still.
 - Ledger days (`LedgerDayStrip`): the month as thin bars, one a day, today in full colour. A
   tap goes to the nearest day with records.
+- A question is answered where it is asked: a payment that may be a bill's stands under the bill with both answers
+  (`RenewalQuestionRow`), and an unfinished savings goal has Add on its row (`SavingsMoney` saves for the list and the page).
+- A savings goal's row reads "RM 1,800.00 of RM 6,000.00", the bar, then what is still missing and by when.
+- A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
+- Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
+- Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the
+  road of a tapped notification, so they wait until the app is ready, and never close a form that is open.
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.

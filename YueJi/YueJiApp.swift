@@ -6,6 +6,7 @@ import AVFoundation
 
 @main
 struct YueJiApp: App {
+    @UIApplicationDelegateAdaptor(YueJiAppDelegate.self) private var appDelegate
     @StateObject private var model = LedgerModel.starting()
     @AppStorage("appLanguage") private var language = "system"
     @AppStorage("languagePackRevision") private var languagePackRevision = 0

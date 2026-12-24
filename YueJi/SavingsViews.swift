@@ -12,6 +12,29 @@ import CoreImage
 import PhotosUI
 import CryptoKit
 
+/// Money put into a goal or taken out of it: from the goal's page, or straight from the list.
+@MainActor enum SavingsMoney {
+    /// `completion` hears whether this reached the goal.
+    static func record(_ text: String, withdrawal: Bool, goalID: String, model: LedgerModel,
+                       completion: @escaping @MainActor (Bool) -> Void, failure: @escaping @MainActor (Error) -> Void) {
+        do {
+            let cents = try toCents(text)
+            guard cents > 0 else { throw LedgerError.invalid("金额必须大于零 / Enter an amount above zero") }
+            model.perform(key: "goal-" + goalID, postRecurring: false, action: { ledger -> Bool in
+                guard let index = ledger.savingsGoals.firstIndex(where: { $0.id == goalID }) else { throw LedgerError.invalid("目标已不存在 / Goal no longer exists") }
+                let before = ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
+                try ledger.savingsGoals[index].record(cents: withdrawal ? -cents : cents)
+                return !before && ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
+            }, completion: { reached in
+                completion(reached)
+                model.showSaved(message: reached ? tr("目标完成！", "Goal complete!", "Matlamat tercapai!") :
+                    (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
+                    sound: reached ? .goal : (withdrawal ? .saved : .deposit))
+            }, failure: { failure($0); FeedbackHaptics.error() })
+        } catch { failure(error); FeedbackHaptics.error() }
+    }
+}
+
 struct SavingsGoalsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -20,6 +43,11 @@ struct SavingsGoalsView: View {
     @State private var celebrate = 0
     @State private var goalText = ""
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    @State private var opened: String?
+    @State private var saving: SavingsGoal?
+    @State private var asking = false
+    @State private var amount = ""
+    @State private var error: String?
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -37,27 +65,18 @@ struct SavingsGoalsView: View {
                 }.listSectionSpacing(8)
             }
             ForEach(model.ledger.savingsGoals) { goal in
-                NavigationLink { SavingsGoalDetail(id: goal.id) } label: {
-                    let reached = goal.balance >= goal.target
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack {
-                            IslandRowLabel(title: goal.name, symbol: reached ? "trophy.fill" : "target",
-                                           color: reached ? IslandPalette.mint : IslandPalette.pumpkin)
-                                .font(.headline)
-                            Spacer()
-                            if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
-                        }
-                        let share: Double = Double(goal.balance) / Double(max(1, goal.target))
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(money(goal.balance)).font(.title3.weight(.semibold)).monospacedDigit().ledgerAmountMotion(goal.balance)
-                                .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
-                            // Rounded down, so it says 100% only when it is.
-                            Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
-                        }
-                        ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
-                        Text(goalLine(goal)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    }.padding(.vertical, 8)
+                // The row opens the goal and the pill on it adds money: two buttons, never one inside the other.
+                Button { opened = goal.id } label: {
+                    HStack(spacing: 8) {
+                        SavingsGoalRow(goal: goal)
+                        RowChevron()
+                    }
+                    .contentShape(Rectangle())
                 }
+                .buttonStyle(ElegantPressStyle())
+                .accessibilityIdentifier("savings.open")
+                .rowAction { if goal.balance < goal.target { addButton(goal) } }
+                .disabled(model.isWorking("goal-" + goal.id))
             }
             // What's left of each month's budget lives here, beside the goals it can go towards.
             Section {
@@ -75,21 +94,82 @@ struct SavingsGoalsView: View {
         .yuejiListSurface().navigationTitle(tr("储蓄目标", "Savings goals", "Matlamat simpanan"))
         .toolbar { Button { adding = true } label: { Image(systemName: "plus") }.accessibilityLabel(tr("创建目标", "Create goal", "Cipta matlamat")) }
         .sheet(isPresented: $adding) { SavingsGoalEditor().ledgerFeedback(modal: true) }
-        .celebration(trigger: celebrate, message: goalText)
-        .onAppear {
-            // Coming back from a goal after adding money also lands here.
-            guard !model.isPreview, let name = Celebrations.newlyReachedGoals(model.ledger).first else { return }
-            goalText = tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
-            celebrate += 1
+        .navigationDestination(item: $opened) { id in SavingsGoalDetail(id: id) }
+        .alert(tr("存入 ", "Add to ", "Tambah ke ") + (saving?.name ?? "") + " · RM", isPresented: $asking) {
+            TextField("0.00", text: $amount).keyboardType(.decimalPad)
+            Button(tr("确认", "Confirm", "Sahkan")) { add() }
+            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
         }
+        .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button(tr("重新输入", "Edit amount", "Edit amaun")) { asking = true }
+            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+        } message: { Text(error ?? "") }
+        .celebration(trigger: celebrate, message: goalText)
+        // Coming back from a goal after adding money also lands here.
+        .onAppear { celebrateReached() }
     }
-    /// What is missing, of how much, and by when.
-    private func goalLine(_ goal: SavingsGoal) -> String {
-        let target: String = tr("目标 ", "Target ", "Sasaran ") + money(goal.target)
-        guard goal.balance < goal.target else { return target }
-        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance), target]
+    private func addButton(_ goal: SavingsGoal) -> some View {
+        Button { saving = goal; amount = ""; asking = true } label: { SavingsGoalRow.pill.target }
+            .buttonStyle(TilePressStyle())
+            .accessibilityLabel(tr("存入", "Add savings", "Tambah simpanan") + ", " + goal.name)
+            .accessibilityIdentifier("savings.add")
+    }
+    private func add() {
+        guard let saving else { return }
+        SavingsMoney.record(amount, withdrawal: false, goalID: saving.id, model: model) { reached in
+            if reached { celebrateReached() }
+        } failure: { self.error = $0.localizedDescription }
+    }
+    private func celebrateReached() {
+        guard !model.isPreview, let name = Celebrations.newlyReachedGoals(model.ledger).first else { return }
+        goalText = tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
+        celebrate += 1
+    }
+}
+
+/// A goal in the list: what is saved, how far that is, what is missing, and the room for the button that adds to it.
+private struct SavingsGoalRow: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let goal: SavingsGoal
+    static var pill: RowPill { RowPill(title: tr("存入", "Add", "Tambah")) }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let reached: Bool = goal.balance >= goal.target
+        let share: Double = Double(goal.balance) / Double(max(1, goal.target))
+        let last: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
+        VStack(alignment: .leading, spacing: 10) {
+            HStack {
+                IslandRowLabel(title: goal.name, symbol: reached ? "trophy.fill" : "target",
+                               color: reached ? IslandPalette.mint : IslandPalette.pumpkin)
+                    .font(.headline)
+                Spacer()
+                if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
+            }
+            HStack(alignment: .firstTextBaseline) {
+                (Text(money(goal.balance)).font(.title3.weight(.semibold))
+                 + Text(tr("／", " of ", " daripada ") + money(goal.target)).font(.footnote).foregroundColor(.secondary))
+                    .monospacedDigit().ledgerAmountMotion(goal.balance)
+                    .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
+                // Rounded down, so it says 100% only when it is.
+                Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+            }
+            ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
+            last {
+                Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if !reached { Self.pill.rowActionSpot() }
+            }
+        }
+        .foregroundStyle(Color.primary)
+        .padding(.vertical, 8)
+    }
+    /// What is missing, and by when.
+    private var goalLine: String {
+        guard goal.balance < goal.target else { return tr("目标达成了", "Goal reached", "Matlamat tercapai") }
+        var parts: [String] = [tr("还差 ", "Still to save ", "Masih perlu ") + money(goal.target - goal.balance)]
         if let deadline = goal.deadline { parts.append(dateLabel(deadline)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " · ").unbrokenAmounts
     }
 }
 
@@ -204,7 +284,7 @@ private struct SavingsGoalEditor: View {
                     Text(tr("下个月开始，每月存一次。这只是计划，不会新增存款记录。", "One amount a month from next month. This is a plan; it doesn't record deposits.", "Satu simpanan sebulan mulai bulan depan. Ini rancangan sahaja; ia tidak merekod deposit.")).font(.caption).foregroundStyle(.secondary)
                 }.disabled(requesting)
             }
-            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -405,24 +485,11 @@ private struct SavingsGoalDetail: View {
         }
     }
     private func record() {
-        do {
-            let cents = try toCents(amount)
-            guard cents > 0 else { throw LedgerError.invalid("金额必须大于零 / Enter an amount above zero") }
-            let withdrawal = withdrawing, goalID = id
-            model.perform(key: "goal-" + goalID, postRecurring: false, action: { ledger -> Bool in
-                guard let index = ledger.savingsGoals.firstIndex(where: { $0.id == goalID }) else { throw LedgerError.invalid("目标已不存在 / Goal no longer exists") }
-                let before = ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
-                try ledger.savingsGoals[index].record(cents: withdrawal ? -cents : cents)
-                return !before && ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
-            }, completion: { reached in
-                withAnimation(reduceMotion ? nil : YueJiMotion.pop) { celebrated = reached }
-                if reached && !reduceMotion && ElegantMotion.enabled {
-                    withAnimation(.easeInOut(duration: 1.1).delay(0.15)) { sweep += 1 }
-                }
-                model.showSaved(message: reached ? tr("目标完成！", "Goal complete!", "Matlamat tercapai!") :
-                    (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
-                    sound: reached ? .goal : (withdrawal ? .saved : .deposit))
-            }, failure: { self.error = $0.localizedDescription; FeedbackHaptics.error() })
-        } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+        SavingsMoney.record(amount, withdrawal: withdrawing, goalID: id, model: model) { reached in
+            withAnimation(reduceMotion ? nil : YueJiMotion.pop) { celebrated = reached }
+            if reached && !reduceMotion && ElegantMotion.enabled {
+                withAnimation(.easeInOut(duration: 1.1).delay(0.15)) { sweep += 1 }
+            }
+        } failure: { self.error = $0.localizedDescription }
     }
 }

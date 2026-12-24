@@ -34,10 +34,7 @@ struct SavedTransactionItemsSection: View {
         let _ = uiLocale.identifier
         if !entry.isLoan {
         Section(tr("物品", "Items", "Item")) {
-            if (entry.items ?? []).isEmpty {
-                Text(tr("交易已保存，可稍后补充物品。", "Transaction saved; add items whenever you are ready.", "Transaksi disimpan; tambah item apabila anda bersedia."))
-                    .font(.footnote).foregroundStyle(.secondary)
-            } else {
+            if !(entry.items ?? []).isEmpty {
                 ExpenseItemsBreakdown(entry: entry, onSelect: { onEdit($0) })
                     .disabled(!presentationAllowed)
             }

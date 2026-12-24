@@ -473,7 +473,7 @@ struct CarCostsView: View {
                     }
                 }
                 .pageRow(top: 12, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
             Section(tr("本月明细", "This month", "Bulan ini")) {
                 if total == 0 {
@@ -921,7 +921,7 @@ struct DebtPlannerView: View {
             } else {
                 Section {
                     DebtResult(plan: plan, baseline: baseline, extra: extraCents, missingTerms: missingTerms).pageRow(top: 12, bottom: 12)
-                }
+                }.listSectionSpacing(8)
                 Section {
                     Picker(tr("还款顺序", "Order", "Susunan"), selection: $strategyRaw) {
                         Text(tr("利息高的先还", "Highest interest", "Faedah tertinggi")).tag(DebtStrategy.avalanche.rawValue)
@@ -956,7 +956,7 @@ struct DebtPlannerView: View {
                 }
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().numberPadBar()
         .navigationTitle(tr("还债计划", "Debt payoff", "Pelan bayar hutang"))
         .sheet(item: $editing) { item in DebtTermsEditor(item: item).ledgerFeedback(modal: true) }
         .onAppear { if extraText.isEmpty && extraCents > 0 { extraText = Currency.input(extraCents, "MYR") } }
@@ -1116,7 +1116,7 @@ private struct DebtTermsEditor: View {
                     Text(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
                 }
             }
-            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

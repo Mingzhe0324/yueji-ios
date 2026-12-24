@@ -434,7 +434,7 @@ struct MoneyHealthView: View {
                     }
                 }
                 .pageRow(top: 12, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             // The weakest first: that is where a change helps most.
             if !scored.isEmpty {
                 Section(tr("分数怎么来的", "What makes the score", "Asas skor")) {
@@ -553,7 +553,7 @@ struct FuelSubsidyView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
                 .pageRow(top: 8, bottom: 12)
-            }
+            }.listSectionSpacing(8)
             Section(tr("价格", "Prices", "Harga")) {
                 LabeledContent(tr("BUDI95 补贴价", "BUDI95 price", "Harga BUDI95"), value: String(format: "RM %.2f / L", subsidisedPrice))
                 LabeledContent(tr("RON95 市场价", "RON95 market price", "Harga pasaran RON95"),

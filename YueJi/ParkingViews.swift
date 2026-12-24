@@ -1633,7 +1633,7 @@ private struct ParkingDetail: View {
                 if busy { ProgressView() }
                 if !message.isEmpty { Text(message).font(.footnote) }
             }
-        }.navigationTitle(tr("停车详情", "Parking details", "Butiran parkir"))
+        }.navigationTitle(tr("停车详情", "Parking details", "Butiran parkir")).numberPadBar()
         .tint(parkingAccent).navigationBarTitleDisplayMode(.inline)
         .modifier(ParkingPaymentReturn(store: store, sessionID: session.id, review: {
             session.awaitingPaymentReview = false

@@ -291,12 +291,16 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
+        [WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),
+                  detail: tr("点新账目最上面的名称，12 种都在眼前。数字键盘会自己打开，上面就有“保存”和“完成”。", "Tap the name at the top of a new entry: all 12 kinds are there as tiles. The number pad opens by itself, with Save and Done right above it.", "Ketik nama di atas rekod baharu: semua 12 jenis ada di situ. Pad nombor terbuka sendiri, dengan Simpan dan Selesai di atasnya.")),
+         WhatsNew(symbol: "hand.tap.fill", color: IslandPalette.lagoon, title: tr("按住图标就开始", "Start from the app icon", "Mula dari ikon app"),
+                  detail: tr("在主屏幕按住月记的图标：记一笔、记收入、转账或扫描小票。", "Hold the YueJi icon on the Home Screen: add an entry, income or a transfer, or scan a receipt.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, pendapatan atau pindahan, atau imbas resit.")),
+         WhatsNew(symbol: "target", color: IslandPalette.coral, title: tr("目标和账单，当场搞定", "Goals and bills, answered in the list", "Matlamat dan bil, terus dari senarai"),
+                  detail: tr("在储蓄目标点“存入”就能加钱。找到可能的账单付款时，下面直接点“是”或“不是”。", "Tap Add on a savings goal to put money in. When a bill's payment may have been found, say yes or no right under it.", "Ketik Tambah pada matlamat simpanan untuk menyimpan. Apabila bayaran bil mungkin ditemui, jawab ya atau tidak di bawahnya.")),
+         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
                   detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir.")),
          WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
                   detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
-         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像就能分", "Tap a face to share", "Ketik muka untuk kongsi"),
-                  detail: tr("收据的每样东西下面、结算和借款里，朋友都是头像，点谁就选谁。", "Friends are faces under every receipt item, and when you settle or lend. Tap the one you mean.", "Rakan ialah muka di bawah setiap item resit, serta semasa menyelesaikan atau meminjamkan. Ketik yang berkenaan.")),
          WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.berry, title: tr("朋友还钱，一页记完", "Paid back, on one page", "Dibayar balik, satu halaman"),
                   detail: tr("点谁还的，就列出还了哪几笔，再点 ✓。结算也是一页就好。", "Tap who paid you, see which entries it covers, tap ✓. Settling up is one page too.", "Ketik siapa yang membayar, lihat rekod yang dilangsaikan, ketik ✓. Penyelesaian pun satu halaman.")),
          WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),

@@ -170,7 +170,7 @@ private struct TravelBookEditor: View {
                         Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
                     }
                 }
-            }.yuejiListSurface().navigationTitle(tr("旅行资料", "Trip details", "Butiran perjalanan"))
+            }.yuejiListSurface().numberPadBar().navigationTitle(tr("旅行资料", "Trip details", "Butiran perjalanan"))
                 .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
                                     isPresented: $confirmingDelete, titleVisibility: .visible) {
                     Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
