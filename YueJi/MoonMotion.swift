@@ -44,10 +44,10 @@ import CoreMotion
             if moonFrame != nil {
                 withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }
                 try? await Task.sleep(for: .seconds(Self.flight * 0.98))
+                FeedbackHaptics.pop()
             }
             moonFlying = false
             moonLandings += 1
-            FeedbackHaptics.pop()
         }
     }
 
