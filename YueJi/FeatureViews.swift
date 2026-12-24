@@ -7,6 +7,8 @@ struct DuplicateReviewView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
     @State private var deleting: Expense?
+    /// The entry whose page is open.
+    @State private var opened: String?
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -18,8 +20,8 @@ struct DuplicateReviewView: View {
             }
             ForEach(pairs) { pair in
                 Section {
-                    DuplicateEntryRow(entry: pair.first) { deleting = pair.first }
-                    DuplicateEntryRow(entry: pair.second) { deleting = pair.second }
+                    DuplicateEntryRow(entry: pair.first, open: { opened = pair.first.id }) { deleting = pair.first }
+                    DuplicateEntryRow(entry: pair.second, open: { opened = pair.second.id }) { deleting = pair.second }
                     Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
@@ -33,6 +35,7 @@ struct DuplicateReviewView: View {
                 }
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $opened) { id in ExpenseDetailView(id: id, embeddedInNavigation: true) }
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
                     guard let entry = deleting else { return }
@@ -51,32 +54,46 @@ private struct DuplicateEntryRow: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: Expense
+    let open: () -> Void
     let delete: () -> Void
+    private var pill: some View {
+        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(Color.red)
+            .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
+            .background(Color.red.opacity(0.12), in: Capsule())
+    }
     private var origin: String {
         var parts: [String] = [sourceLabel(entry.source), recordDay(entry.date)]
         if let time = recordTime(entry.date) { parts.append(time) }
         return parts.joined(separator: " · ")
     }
     var body: some View {
-        NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
-            RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
-                TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
-            } details: {
-                let large: Bool = typeSize.isAccessibilitySize
-                let line: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
-                line {
-                    Text(origin).font(.footnote).foregroundStyle(.secondary)
-                    if !large { Spacer(minLength: 0) }
-                    Button(action: delete) {
-                        Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(Color.red)
-                            .padding(.horizontal, 12).padding(.vertical, 5)
-                            .background(Color.red.opacity(0.12), in: Capsule())
-                            .contentShape(Rectangle())
+        Button(action: open) {
+            HStack(spacing: 8) {
+                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                    TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+                } details: {
+                    let large: Bool = typeSize.isAccessibilitySize
+                    let line: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
+                    line {
+                        Text(origin).font(.footnote).foregroundStyle(.secondary)
+                        if !large { Spacer(minLength: 0) }
+                        pill.rowActionSpot()
                     }
-                    .buttonStyle(TilePressStyle())
-                    .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
                 }
+                RowChevron()
             }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(ElegantPressStyle())
+        .accessibilityIdentifier("duplicate.open")
+        .rowAction {
+            Button(action: delete) {
+                pill.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+                    .padding(.horizontal, -12).padding(.vertical, -9)
+            }
+            .buttonStyle(TilePressStyle())
+            .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
+            .accessibilityIdentifier("duplicate.delete")
         }
     }
 }
