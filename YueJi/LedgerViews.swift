@@ -464,7 +464,7 @@ private struct LedgerDayStrip: View {
         .overlay {
             GeometryReader { proxy in
                 Color.clear.contentShape(Rectangle())
-                    .onTapGesture { location in tap(at: location.x, width: proxy.size.width, count: amounts.count) }
+                    .onTapGesture { location in tap(at: location.x, width: proxy.size.width, amounts: amounts, largest: largest) }
                     // Sideways only: a finger moving up or down is scrolling the page.
                     .simultaneousGesture(DragGesture(minimumDistance: 15).updating($finger) { value, state, _ in
                         state = isChartScrub(value.translation)
@@ -473,7 +473,7 @@ private struct LedgerDayStrip: View {
             }
         }
         .onChange(of: finger) { _, day in
-            if day != nil { FeedbackHaptics.selection() }
+            if let day, amounts.indices.contains(day - 1) { Feedback.slide(amounts[day - 1], of: largest) }
             look(day)
         }
         .task(id: active) {
@@ -513,12 +513,13 @@ private struct LedgerDayStrip: View {
         guard width > 0, count > 0 else { return 1 }
         return min(count, max(1, Int(x / width * CGFloat(count)) + 1))
     }
-    private func tap(at x: CGFloat, width: CGFloat, count: Int) {
-        guard width > 0, count > 0 else { return }
-        let day: Int = Self.day(at: x, width: width, count: count)
+    private func tap(at x: CGFloat, width: CGFloat, amounts: [Int], largest: Int) {
+        guard width > 0, !amounts.isEmpty else { return }
+        let day: Int = Self.day(at: x, width: width, count: amounts.count)
         let numbers: [Int] = days.map { Calendar.app.component(.day, from: $0.date) }
         guard let wanted = LedgerDayStripPlan.nearest(day, among: numbers), let index = numbers.firstIndex(of: wanted) else { return }
-        FeedbackHaptics.selection()
+        // The bar that was chosen is heard and felt, as on the charts.
+        Feedback.slide(amounts.indices.contains(wanted - 1) ? amounts[wanted - 1] : 0, of: largest)
         open(days[index])
     }
 }

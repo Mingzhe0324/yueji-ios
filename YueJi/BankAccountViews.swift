@@ -251,7 +251,7 @@ struct BankAccountsPage: View {
                     ForEach(accounts) { account in
                         let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
-                            .modifier(DealtCard(index: place))
+                            .modifier(DealtCard(index: place, of: accounts.count))
                     }
                     .onMove(perform: reorder)
                     .moveDisabled(model.isWorking("account-order"))
@@ -791,7 +791,7 @@ struct BankTransferForm: View {
         let route: String = accountName(fromID) + " → " + accountName(toID)
         let moved: String? = hidden ? nil : cents.map { tr("已转 ", "Moved ", "Dipindahkan ") + money($0) }
         if let onSaved { onSaved() } else { dismiss() }
-        model.showSaved(message: moved, detail: route)
+        model.showSaved(message: moved, detail: route, moment: .saved(cents: cents))
     }
     /// A transfer that notifications belong to keeps the amount and time they gave.
     private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }

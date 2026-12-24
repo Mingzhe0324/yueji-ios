@@ -180,7 +180,7 @@ struct MonthMoonColumn: View {
         .accessibilityIdentifier("overview.moon")
     }
     private func tell() {
-        FeedbackHaptics.pop()
+        Feedback.play(.moon)
         withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }
         taps += 1
     }

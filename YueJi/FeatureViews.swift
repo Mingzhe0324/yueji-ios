@@ -154,7 +154,7 @@ struct RefundsView: View {
                             let accountID = e.paidByFriend == nil || refundReceivedByMe ? refundAccountID : nil
                             model.perform(key: "refund-" + expenseID, action: { [expenseID, date] in
                                 try $0.addRefund(expenseID: expenseID, cents: n, date: date, custom: distribution, receivedByMe: receivedByMe, bankAccountID: accountID)
-                            }, completion: { _ in amount = ""; allocations = [:]; model.showSaved() }, failure: { self.error = $0.localizedDescription })
+                            }, completion: { _ in amount = ""; allocations = [:]; model.showSaved(moment: .received) }, failure: { self.error = $0.localizedDescription })
                         } catch { self.error = error.localizedDescription }
                     }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
                 } header: {
@@ -227,7 +227,7 @@ struct RefundsView: View {
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
             .confirmationDialog(tr("撤销退款？若已退钱给对方，请先核对返款记录。", "Undo refund? Check any money already returned to friends first.", "Batalkan bayaran balik? Semak wang yang sudah dipulangkan kepada rakan dahulu."), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
-                Button(tr("撤销", "Undo", "Batal"), role: .destructive) { if let r = undo { model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved() }) }; undo = nil }
+                Button(tr("撤销", "Undo", "Batal"), role: .destructive) { if let r = undo { model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved(moment: .returned) }) }; undo = nil }
             }
     }
 }

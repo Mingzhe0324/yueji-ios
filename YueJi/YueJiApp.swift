@@ -87,7 +87,10 @@ struct RestoredLedgerFeedback {
             defer { operationKeys.remove(key); operations.removeValue(forKey: key) }
             do { let result = try await mutate(action, using: worker, postRecurring: postRecurring); completion(result) }
             catch is CancellationError { return }
-            catch { if let failure { failure(error) } else { self.error = error.localizedDescription } }
+            catch {
+                Feedback.play(.refused)
+                if let failure { failure(error) } else { self.error = error.localizedDescription }
+            }
         }
         operations[key] = task
     }
@@ -250,8 +253,7 @@ struct RestoredLedgerFeedback {
         savedNotice = nil
         scheduleUndoExpiry()
         // The committed snapshot is already published; do not animate the whole navigation tree.
-        FeedbackHaptics.success()
-        FeedbackSounds.shared.play(.deleted)
+        Feedback.play(.removed)
     }
     func undoDeletion() async {
         guard !isPreview, !undoEntries.isEmpty, !deletionInFlight else { return }
@@ -264,20 +266,21 @@ struct RestoredLedgerFeedback {
                 expenseIDs: Set(entries.flatMap { $0.before.map(\.id) }),
                 noticeIDs: Set(entries.flatMap { $0.notices.map(\.id) }))
             undoExpiry?.cancel(); undoEntries = []
-            showSaved(message: tr("已恢复", "Restored", "Dipulihkan"), sound: .restored)
+            showSaved(message: tr("已恢复", "Restored", "Dipulihkan"), moment: .returned)
         } catch { self.error = error.localizedDescription }
     }
     func highlightSavedExpense(_ id: String) {
         restoredFeedback = RestoredLedgerFeedback(expenseIDs: [id], noticeIDs: [], savedExpenseID: id)
     }
-    func showSaved(message: String? = nil, detail: String = "", sound: FeedbackSounds.Cue = .saved, firstEntry: Bool = false, split: Expense? = nil) {
+    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil) {
         feedbackMessage = message ?? tr("已保存", "Saved", "Disimpan")
         feedbackDetail = detail
         feedbackSplit = split
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {
-            FeedbackSounds.shared.play(sound); FeedbackHaptics.success()
+            // A star may be about to carry it to the total: then the chime sounds as it lands.
+            ArrivalCue.shared.offer(moment)
             if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: detail.isEmpty ? feedbackMessage : feedbackMessage + ". " + detail) }
         }
     }
@@ -403,7 +406,7 @@ struct RestoredLedgerFeedback {
         let prompt = IncomeBudgetPrompt(outcome: outcome)
         incomePrompt = prompt
         guard !isPreview else { return }
-        FeedbackSounds.shared.play(.deposit); FeedbackHaptics.success()
+        Feedback.play(.received)
         if UIAccessibility.isVoiceOverRunning {
             UIAccessibility.post(notification: .announcement, argument: prompt.title + ". " + prompt.message)
         }
@@ -433,7 +436,7 @@ struct RestoredLedgerFeedback {
             return left
         }, completion: { added in
             self.dismissIncomePrompt(id: prompt.id)
-            self.showSaved(message: incomeAddedMessage(added, month: month), sound: .deposit)
+            self.showSaved(message: incomeAddedMessage(added, month: month), moment: .received)
         }, failure: { error in
             self.dismissIncomePrompt(id: prompt.id)
             self.error = error.localizedDescription
@@ -446,93 +449,4 @@ struct RestoredLedgerFeedback {
         let deletion = try await mutate({ try $0.deleteIncome(entry) }, postRecurring: false)
         finishDeletion(deletion)
     }
-}
-
-/// Ambient audio respects silent mode, mixes with music, and never requests a microphone.
-@MainActor final class FeedbackSounds {
-    static let shared = FeedbackSounds()
-    enum Cue: String {
-        case launch = "LaunchChime", saved = "SavedChime", goal = "GoalChime", deleted = "DeleteCue", restored = "RestoreCue", deposit = "DepositCue"
-    }
-    static func permits(_ cue: Cue, mode: String, enabled: Bool) -> Bool {
-        enabled && mode != "off" && (mode != "success" || cue == .saved || cue == .goal)
-    }
-    private let playback = FeedbackAudioPlayback()
-    private var revision: UInt64 = 0
-    func play(_ cue: Cue) {
-        let enabled = UserDefaults.standard.object(forKey: "animationSounds") as? Bool ?? true
-        let mode = UserDefaults.standard.string(forKey: "soundFeedbackMode") ?? "full"
-        guard Self.permits(cue, mode: mode, enabled: enabled), UIApplication.shared.applicationState == .active,
-              let asset = NSDataAsset(name: cue.rawValue) else { return }
-        revision += 1
-        let request = revision
-        let data = asset.data
-        let volume: Float = cue == .launch ? 0.85 : 0.55
-        Task { await playback.play(data: data, volume: volume, revision: request) }
-    }
-    func stop() {
-        revision += 1
-        let request = revision
-        Task { await playback.stop(revision: request) }
-    }
-}
-
-/// Session activation and player setup can block in the simulator or audio
-/// service. Serialize them away from the main actor; stale requests cannot
-/// restart a cue after a newer stop or replace a newer sound.
-private actor FeedbackAudioPlayback {
-    private var revision: UInt64 = 0
-    private var player: AVAudioPlayer?
-    private var releaseTask: Task<Void, Never>?
-    private var sessionActive = false
-
-    func play(data: Data, volume: Float, revision request: UInt64) {
-        guard request > revision else { return }
-        revision = request
-        releaseTask?.cancel(); releaseTask = nil
-        player?.stop(); player = nil
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.ambient, mode: .default)
-            try session.setActive(true)
-            sessionActive = true
-            let audio = try AVAudioPlayer(data: data)
-            audio.volume = volume
-            audio.prepareToPlay()
-            player = audio
-            guard audio.play() else { release(); return }
-            let duration = audio.duration
-            releaseTask = Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(duration + 0.1)) } catch { return }
-                await self?.finish(revision: request)
-            }
-        } catch { release() }
-    }
-    func stop(revision request: UInt64) {
-        guard request > revision else { return }
-        revision = request
-        release()
-    }
-    private func finish(revision request: UInt64) {
-        guard request == revision else { return }
-        release()
-    }
-    private func release() {
-        releaseTask?.cancel(); releaseTask = nil
-        player?.stop(); player = nil
-        if sessionActive {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            sessionActive = false
-        }
-    }
-}
-
-@MainActor enum FeedbackHaptics {
-    static var enabled: Bool { UserDefaults.standard.object(forKey: "feedbackHaptics") as? Bool ?? true }
-    static func success() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.success) } }
-    static func error() { if enabled { UINotificationFeedbackGenerator().notificationOccurred(.error) } }
-    static func selection() { if enabled { UISelectionFeedbackGenerator().selectionChanged() } }
-    /// A light physical click for button presses.
-    static func tap() { if enabled { UIImpactFeedbackGenerator(style: .light).impactOccurred(intensity: 0.8) } }
-    static func pop() { if enabled { UIImpactFeedbackGenerator(style: .soft).impactOccurred() } }
 }

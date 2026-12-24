@@ -2753,6 +2753,13 @@
       "evidence": []
     },
     {
+      "id": "SettingsViews.swift:FeedbackSamples",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "SettingsViews.swift:SimpleSettingsRow",
       "android": [],
       "behavior": "unreviewed",

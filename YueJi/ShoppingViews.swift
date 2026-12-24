@@ -264,7 +264,14 @@ struct ShoppingListView: View {
     private func toggle(_ item: ShoppingItem) {
         let id: String = item.id
         let done: Bool = !item.done
+        tell(bought: done)
         model.change { $0.setShoppingItem(id, done: done) }
+    }
+    /// Each thing in the basket sounds a note higher than the one before, and the last one completes the list.
+    private func tell(bought: Bool) {
+        let all: Int = model.ledger.shoppingList.count
+        let inBasket: Int = model.ledger.shoppingList.filter(\.done).count + (bought ? 1 : -1)
+        if bought && inBasket == all && all > 2 { Feedback.play(.reached) } else { Feedback.slide(inBasket, of: all) }
     }
     private func deleteButton(_ id: String) -> some View {
         Button(role: .destructive) {
@@ -343,7 +350,6 @@ struct ShoppingLineRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .yuejiHaptic(.selection, trigger: item.done)
         .accessibilityAddTraits(item.done ? .isSelected : [])
     }
 }

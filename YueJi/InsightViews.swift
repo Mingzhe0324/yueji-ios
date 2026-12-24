@@ -644,6 +644,9 @@ private struct YearMonthsChart: View {
     }
     private var bars: [Bar] { months.enumerated().map { Bar(month: $0.offset + 1, cents: $0.element) } }
     private func label(_ month: Int) -> String { calendar.shortStandaloneMonthSymbols[month - 1] }
+    private func slide(over month: Int) {
+        Feedback.slide(months.indices.contains(month - 1) ? months[month - 1] : 0, of: months.max() ?? 0)
+    }
     /// The axis shows the one-letter names; the bars keep the unique short ones.
     private func axisLabel(_ name: String) -> String {
         guard let index = calendar.shortStandaloneMonthSymbols.firstIndex(of: name) else { return name }
@@ -694,7 +697,7 @@ private struct YearMonthsChart: View {
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
                     .onTapGesture { location in
                         guard let chosen = month(at: location, proxy: proxy, geometry: geometry) else { return }
-                        FeedbackHaptics.selection()
+                        slide(over: chosen)
                         onSelect(chosen)
                     }
                     .simultaneousGesture(DragGesture(minimumDistance: 15)
@@ -710,7 +713,7 @@ private struct YearMonthsChart: View {
             }
         }
         .frame(height: 190)
-        .onChange(of: scrubbed) { _, value in if value != nil { FeedbackHaptics.selection() } }
+        .onChange(of: scrubbed) { _, value in if let value { slide(over: value) } }
         .animation(reduceMotion ? nil : YueJiMotion.content, value: selected)
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: scrubbed)
         .animation(reduceMotion ? nil : YueJiMotion.content, value: months)

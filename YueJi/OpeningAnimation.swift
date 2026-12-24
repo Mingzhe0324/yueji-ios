@@ -88,8 +88,11 @@ struct OpeningAnimationView: View {
                 }
                 // Each layer animates its own part of every step (see the views below).
                 stage = .dusk
+                if sound { Feedback.expectOpening() }
                 try await Task.sleep(for: .milliseconds(170))
                 stage = .moonrise
+                // It swells as the moon rises; its second note falls on the name.
+                greet()
                 try await Task.sleep(for: .milliseconds(240))
                 stage = .waxing
                 try await Task.sleep(for: .milliseconds(200))
@@ -98,8 +101,6 @@ struct OpeningAnimationView: View {
                 twinkling = true
                 try await Task.sleep(for: .milliseconds(220))
                 stage = .named
-                // The crescent completes about now: one soft tap to go with it.
-                if sound { FeedbackHaptics.pop() }
                 try await Task.sleep(for: .milliseconds(290))
                 // Hold while the ledger loads: the reveal only opens onto real content.
                 while !ledgerReady { try await Task.sleep(for: .milliseconds(50)) }
@@ -108,9 +109,7 @@ struct OpeningAnimationView: View {
         }
         .task(id: phase) {
             // Sound still waits for foreground activation; screen readiness does not.
-            guard phase == .active, sound, !playedSound else { return }
-            FeedbackSounds.shared.play(.launch)
-            playedSound = true
+            if phase == .active, stage >= .moonrise || !animates { greet() }
         }
         .accessibilityElement(children: .ignore).accessibilityLabel(tr("月记 YueJi", "YueJi", "YueJi"))
         .accessibilityAction { finish() }
@@ -118,6 +117,13 @@ struct OpeningAnimationView: View {
         // the full-screen element lingers during the reveal and makes the newly mounted
         // toolbar (Add Entry) look covered to accessibility hit-testing and UI tests.
         .accessibilityHidden(revealed)
+    }
+
+    /// The opening's one sound and touch.
+    private func greet() {
+        guard sound, !playedSound, UIApplication.shared.applicationState == .active else { return }
+        playedSound = true
+        Feedback.play(.opening)
     }
 
     private func finish() {

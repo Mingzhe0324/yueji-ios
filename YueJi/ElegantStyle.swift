@@ -587,6 +587,9 @@ struct SpendingTrendChart: View {
     private func label(_ month: Date) -> String {
         month.formatted(.dateTime.month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
     }
+    private func slide(over id: String) {
+        Feedback.slide(points.first { $0.id == id }?.cents ?? 0, of: points.map(\.cents).max() ?? 0)
+    }
     /// In ringgit, like the bars; none until two months have spending.
     private var average: Double? {
         let spent = points.map(\.cents).filter { $0 > 0 }
@@ -634,7 +637,7 @@ struct SpendingTrendChart: View {
                     .onTapGesture { location in
                         guard let id = pointID(at: location, proxy: proxy, geometry: geometry),
                               let point = points.first(where: { $0.id == id }) else { return }
-                        FeedbackHaptics.selection()
+                        slide(over: id)
                         onSelect(point.month)
                     }
                     .simultaneousGesture(DragGesture(minimumDistance: 15)
@@ -651,7 +654,7 @@ struct SpendingTrendChart: View {
             }
         }
         .frame(height: 180)
-        .onChange(of: scrubbed) { _, value in if value != nil { FeedbackHaptics.selection() } }
+        .onChange(of: scrubbed) { _, value in if let value { slide(over: value) } }
         .animation(reduceMotion ? nil : YueJiMotion.content, value: selectedKey)
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: scrubbed)
         .animation(reduceMotion ? nil : YueJiMotion.content, value: points)
@@ -957,8 +960,8 @@ private struct CelebrationModifier: ViewModifier {
                     .allowsHitTesting(false)
                 }
             }
-            .yuejiHaptic(.success, trigger: trigger)
             .onChange(of: trigger) { _, _ in
+                ArrivalCue.shared.follow { Feedback.play(.reached) }
                 token += 1
                 let current: Int = token
                 if let message, UIAccessibility.isVoiceOverRunning {
@@ -1200,6 +1203,11 @@ enum Festival: String, CaseIterable, Identifiable {
     static func showing(on date: Date, preview: String) -> Festival? {
         if let chosen = Festival(rawValue: preview) { return chosen }
         return current(on: date)
+    }
+    /// The one the app is dressed for at this moment, if any.
+    static var now: Festival? {
+        guard UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true else { return nil }
+        return showing(on: Date(), preview: UserDefaults.standard.string(forKey: previewKey) ?? "")
     }
     var title: String {
         switch self {

@@ -440,7 +440,7 @@ struct TravelBookDetail: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(450))
             model.perform(key: "delete-trip-" + tripID, action: { try $0.deleteTrip(tripID) },
-                          completion: { _ in model.showSaved(message: tr("已删除旅行账本", "Travel book deleted", "Buku perjalanan dipadam")) })
+                          completion: { _ in model.showSaved(message: tr("已删除旅行账本", "Travel book deleted", "Buku perjalanan dipadam"), moment: .removed) })
         }
     }
 }

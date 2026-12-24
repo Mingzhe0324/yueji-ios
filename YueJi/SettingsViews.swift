@@ -133,14 +133,24 @@ struct SettingsView: View {
                     Text(tr("正在预览：回到概览就能看到。看完记得改回“不预览”。", "Previewing now: go back to the Overview to see it. Set it back to None when you're done.", "Sedang pratonton: kembali ke Ringkasan untuk melihatnya. Tetapkan semula kepada Tiada apabila selesai."))
                         .font(.caption).foregroundStyle(.secondary)
                 }
-                Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
-                Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
             } header: {
-                Text(tr("动画与反馈", "Motion & feedback", "Gerakan & maklum balas"))
+                Text(tr("动画", "Motion", "Gerakan"))
             } footer: {
                 Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah."))
             }
+            Section {
+                Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
+                Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
+                if sounds || haptics { FeedbackSamples().padding(.vertical, 6) }
+            } header: {
+                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan"))
+            } footer: {
+                Text(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda."))
+            }
         }.yuejiListSurface().navigationTitle(tr("外观与语言", "Appearance & language", "Paparan & bahasa"))
+            // Switched on, each says hello.
+            .onChange(of: sounds) { _, on in if on { FeedbackSounds.shared.play(.saved) } }
+            .onChange(of: haptics) { _, on in if on { FeedbackHaptics.play(.saved(0.5)) } }
     }
     private var backupPage: some View {
         Form {
@@ -286,6 +296,18 @@ private struct AccountSecurityRow: View {
     }
 }
 
+/// Four of the app's sounds and touches, to try where they are switched on.
+private struct FeedbackSamples: View {
+    var body: some View {
+        QuickActionBar {
+            QuickActionButton(title: tr("小额", "Small", "Kecil"), symbol: "checkmark", tint: IslandPalette.sky) { Feedback.sample(.saved(cents: 500)) }
+            QuickActionButton(title: tr("大额", "Large", "Besar"), symbol: "banknote.fill", tint: IslandPalette.lavender) { Feedback.sample(.saved(cents: 100_000)) }
+            QuickActionButton(title: tr("进账", "Money in", "Wang masuk"), symbol: "arrow.down.left", tint: IslandPalette.mint) { Feedback.sample(.received) }
+            QuickActionButton(title: tr("达成目标", "Goal reached", "Matlamat"), symbol: "star.fill", tint: IslandPalette.pumpkin) { Feedback.sample(.reached) }
+        }
+    }
+}
+
 /// What the newest versions brought, a line each, for the About page. Shortcuts that can't be seen are named here.
 struct WhatsNew: Identifiable {
     let symbol: String
@@ -300,7 +322,9 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("真实的月亮，陪你过完这个月", "A real moon for your month", "Bulan sebenar untuk bulan anda"),
+        [WhatsNew(symbol: "waveform", color: IslandPalette.sky, title: tr("听得见，摸得到", "Hear it, feel it", "Dengar dan rasa"),
+                  detail: tr("每次保存都有轻轻的一声和一下触感，金额越大，越低沉、越厚重。手指滑过图表，柱子越高，音也越高。在设置的外观与语言里可以试听，也可以关掉。", "Every save has its own soft chime and touch, and the more money it was, the deeper they go. Slide a finger over a chart and taller bars sound higher. Try them or switch them off in Settings, under Appearance & language.", "Setiap simpanan ada bunyi dan sentuhan lembutnya sendiri; lebih besar jumlahnya, lebih dalam. Luncurkan jari pada carta dan bar yang lebih tinggi berbunyi lebih tinggi. Cuba atau matikannya dalam Tetapan, di Paparan & bahasa.")),
+         WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("真实的月亮，陪你过完这个月", "A real moon for your month", "Bulan sebenar untuk bulan anda"),
                   detail: tr("概览的月亮会随着这个月慢慢变圆，点一下就知道是第几天。保存一笔账，金色的星会把它带到总额。转动手机，银行卡上的光也会跟着动。", "The moon on the Overview fills as the month goes by; tap it for the day. Save an entry and a gold star takes it to your total. Tilt your iPhone and light slides over your bank cards.", "Bulan di Ringkasan mengembang bersama bulan ini; ketik untuk melihat harinya. Simpan rekod dan bintang emas membawanya ke jumlah anda. Sengetkan iPhone dan cahaya bergerak di atas kad bank anda.")),
          WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
