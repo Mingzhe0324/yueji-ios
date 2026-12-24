@@ -216,3 +216,8 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   (a List maps every anchor that is not top or bottom to the centre). Its heading is tinted for 2.5 s now (not built yet).
 - 11:56 Being tested: the icon's shortcuts after an UPDATE (plan_94u.sh, 5035b51, design-preview-b): 1.92.0 opened, 1.94.0 installed over it. iOS may keep the old window and never ask for a scene
   configuration; then nobody registers the shortcuts until the app is closed in the app switcher once.
+- 12:20 **1.94.0 (139) shipped** (9bec0cd). 1.93.0's full build passed at 12:12 (run 51575774387, 42 min). The icon after an update, tested with 1.92.0 → 1.94.0: the app opens normally, and all four
+  shortcuts are there after the first start; "Transfer" with the app closed opens the form (5035b51). No push to ios-money-parking before 13:25.
+- 12:20 The owner's NEW wish (24 Dec, 20:05 and 20:10 local): "make the app visual look more elegant and beautiful, fulfil user satisfaction" and "Animation have to be cool and amaze user, give user the best ever
+  experience". That is **1.95.0 (140)**, done by the laptop in another folder (branch laptop/moon, not pushed yet): one matched set of softer colours, the sky on every page, a real photographed moon (NASA) that waxes,
+  calmer bank cards; motion: the opening's moon flies to its place, a gold star from Save to the total, light over the cards. Name, icon, layout stay. Cloud: don't start a second look.
