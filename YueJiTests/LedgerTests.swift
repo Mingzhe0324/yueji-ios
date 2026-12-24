@@ -6273,6 +6273,16 @@ final class DuitNowNotificationTests: XCTestCase {
 }
 
 final class FeedbackPolicyTests: XCTestCase {
+    func testRecordsMadeByHandAreNotAnnouncedAsNew() {
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        var byHand = TNGNotice(body: "Manual receipt", title: "", date: date, usesReceivedDate: false, kind: "incoming", status: "pending", cents: 1_000, party: "Amy")
+        byHand.sourceBank = "手动"
+        let bank = TNGNotice(body: "You received RM10.00", title: "TNG", date: date, usesReceivedDate: false, kind: "incoming", status: "pending", cents: 1_000, party: "Amy")
+        XCTAssertEqual(TNGReviewTracker.arrivals([byHand, bank]), [bank.id])
+        var tracker = TNGReviewTracker(observed: [bank.id])
+        tracker.observe(TNGReviewTracker.arrivals([byHand, bank]))
+        XCTAssertTrue(tracker.pending.isEmpty, "A settlement shows its own message")
+    }
     func testNoticeReviewSurvivesRepeatedReadsAndRemovesDeletedItems() {
         var tracker = TNGReviewTracker(observed: nil)
         tracker.observe(["old"])
