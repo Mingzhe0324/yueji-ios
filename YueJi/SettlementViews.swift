@@ -1365,7 +1365,7 @@ struct SettlementDetailView: View {
                         if let noticeID = record.paymentNoticeID, let notice = model.ledger.tngNotices.first(where: { $0.id == noticeID }) {
                             LabeledContent {
                                 TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-                            } label: { Text(tr("已关联：", "Linked: ", "Dipautkan: ") + notice.provider) }
+                            } label: { Text(tr("已关联：", "Linked: ", "Dipautkan: ") + sourceLabel(notice.provider)) }
                             DisclosureGroup(tr("付款原文", "Payment notification", "Notifikasi bayaran")) { Text(notice.body).textSelection(.enabled) }
                         } else if record.transfer != 0 {
                             NavigationLink(tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual")) { SettlementPaymentLinkView(settlementID: id) }

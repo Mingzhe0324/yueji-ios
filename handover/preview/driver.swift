@@ -137,6 +137,7 @@ struct PreviewScreens: View {
             if let plan = try? model.ledger.settlementPlan(friend: "chong wei", selected: Set(model.ledger.friendDebtItems.filter { friendKey($0.friend) == "chong wei" && $0.balance != 0 }.map(\.id)), payment: 10_000, date: Date()) {
                 NavigationStack { SettlementReviewView(plan: plan, suggestedAccountID: "tour-maybank") }
             }
+        case "friendspending": NavigationStack { FriendSpendingView(friend: "chong wei") }
         case "splits": NavigationStack { SplitHistoryView() }
         case "repay":
             if let entry = model.expense(id: "tour-e8"), let share = entry.shares.first { RepaymentView(target: RepayTarget(expense: entry, share: share)) }

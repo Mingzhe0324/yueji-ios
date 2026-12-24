@@ -536,9 +536,16 @@ struct SpendingTrendChart: View {
         .chartYAxis(hidden ? .hidden : .automatic)
         .chartOverlay { proxy in
             GeometryReader { geometry in
-                // Simultaneous, so a vertical drag that starts on the chart still scrolls the page.
+                // A tap picks a bar; a drag scrubs only once it is under way. One that begins at the first touch would take
+                // the finger from the list, and a page dragged by its chart would not scroll.
                 Rectangle().fill(Color.clear).contentShape(Rectangle())
-                    .simultaneousGesture(DragGesture(minimumDistance: 0)
+                    .onTapGesture { location in
+                        guard let id = pointID(at: location, proxy: proxy, geometry: geometry),
+                              let point = points.first(where: { $0.id == id }) else { return }
+                        FeedbackHaptics.selection()
+                        onSelect(point.month)
+                    }
+                    .simultaneousGesture(DragGesture(minimumDistance: 15)
                         .updating($scrubbed) { value, state, _ in
                             state = isChartScrub(value.translation) ? pointID(at: value.location, proxy: proxy, geometry: geometry) : nil
                         }

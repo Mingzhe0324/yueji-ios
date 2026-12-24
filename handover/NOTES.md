@@ -126,3 +126,4 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - **Chart bug found** (older than this run): a slow drag that begins on the trend chart in Insights & plans does not scroll the page (moved 0 points); a quick swipe does, sometimes. Most likely why the walkthrough misses the last row.
   Fix for 1.87.0: `DragGesture(minimumDistance: 0)` in SpendingTrendChart and YearMonthsChart -> a tap plus a sideways drag; check with `motion testInsightsEnd` (plan_settle.sh).
   Also for 1.87.0: settlement details say "Linked: 手动" in every language (use sourceLabel).
+- 00:00 1.86.0 (131) shipped to ios-money-parking (4d9ee23); no push there before 01:05. 1.87.0 (132) started in this branch: charts no longer hold the page, a friend's spending page, "Linked: Manual". Lane a: pictures, testInsightsEnd, units; lane b: walk.

@@ -117,6 +117,13 @@ final class MotionWalk: XCTestCase {
         chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).press(forDuration: 0.02, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -0.8)))
         sleep(1)
         print("MOTION-CHART|before \(before), after \(chart.exists ? chart.frame.minY : -1)")
+        // Sideways, from December's bar to November's, and then a tap back: both still choose the month.
+        for _ in 0..<8 { app.swipeDown() }
+        find(chart); sleep(1)
+        print("MOTION-PICK|value before: \(app.staticTexts["Where it went"].exists)")
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.79, dy: 0.5)).press(forDuration: 0.1, thenDragTo: chart.coordinate(withNormalizedOffset: CGVector(dx: 0.66, dy: 0.5)))
+        sleep(2); shot("pick_drag")
+        chart.coordinate(withNormalizedOffset: CGVector(dx: 0.79, dy: 0.5)).tap(); sleep(2); shot("pick_tap")
     }
     /// Settling in a real ledger, from the swipe to the empty list.
     func testSettle() {

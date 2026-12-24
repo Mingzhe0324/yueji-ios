@@ -476,46 +476,64 @@ struct FriendSpendingView: View {
     @State private var entries: [Expense] = []
     @State private var loadedQuery: LedgerTimelineQuery?
     private var query: LedgerTimelineQuery { LedgerTimelineQuery(revision: model.ledgerRevision, month: month, search: String(allMonths), filter: LedgerFilter(), provider: friend) }
-    private var total: FriendBalance? { model.friends.first { $0.id == friend } }
+    /// Largest first; equal amounts keep the app's order.
+    private var rankedCategories: [String] {
+        let names: [String] = model.ledger.categoryNames.filter { (breakdown.categories[$0] ?? 0) > 0 }
+        let ranked = names.enumerated().sorted { a, b in
+            let left: Int = breakdown.categories[a.element] ?? 0
+            let right: Int = breakdown.categories[b.element] ?? 0
+            return left == right ? a.offset < b.offset : left > right
+        }
+        return ranked.map(\.element)
+    }
     private var name: String { model.friends.first { $0.id == friend }?.name ?? friend }
     var body: some View {
         let _ = uiLocale.identifier
         let requestedQuery = query, selectedMonth = allMonths ? nil : month
         List {
-            Section(tr("当前欠款 · 全部月份", "Current balance · all months", "Baki semasa · semua bulan")) {
-                LabeledContent(tr("尚欠我", "Still owes me", "Masih berhutang saya"), value: money(total?.owed ?? 0))
-                LabeledContent(tr("我欠对方", "I owe this friend", "Saya berhutang rakan"), value: money(total?.payable ?? 0))
-            }
             Section {
-                Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $allMonths)
-                if !allMonths { MonthPicker(month: $month) }
-                LabeledContent(tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), value: money(breakdown.net))
-                LabeledContent(tr("已分配退款", "Refunds allocated", "Bayaran balik diagih"), value: money(breakdown.refunds))
+                Picker(tr("期间", "Period", "Tempoh"), selection: $allMonths) {
+                    Text(tr("全部月份", "All months", "Semua bulan")).tag(true)
+                    Text(tr("按月", "By month", "Mengikut bulan")).tag(false)
+                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 8)
+                if !allMonths { MonthPicker(month: $month).pageRow() }
+                PageHeadline(title: tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), cents: breakdown.net) {
+                    if breakdown.refunds > 0 {
+                        Text(tr("已扣退款 ", "After refunds of ", "Selepas bayaran balik ") + money(breakdown.refunds))
+                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                }
+                // Hidden until known, and a view of its own then, so it never rolls up from zero.
+                .id(loadedQuery == nil).opacity(loadedQuery == nil ? 0 : 1)
+                .pageRow(top: 8, bottom: 12)
             } footer: {
                 Text(tr("按这位朋友在你记录的账目中的份额统计，不代表他的全部个人消费。退款回算原消费月份，还款不会改变花费分类。", "Uses this friend's share of entries in your ledger, not all their personal spending. Refunds reduce the original month; repayments do not change categories.", "Menggunakan bahagian rakan dalam lejar anda, bukan semua belanja peribadinya. Bayaran balik mengurangkan bulan asal; pembayaran hutang tidak mengubah kategori."))
             }
             Section(tr("分别花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
-                if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")) }
-                ForEach(model.ledger.categoryNames, id: \.self) { category in
-                    let n = breakdown.categories[category] ?? 0
-                    if n > 0 {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack { CategoryBadge(name: category); Spacer(); AnimatedMoney(cents: n) }
-                            SpendingMeter(value: n, total: max(breakdown.net, 1), color: model.ledger.categoryTint(category))
-                        }
+                if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(.secondary) }
+                ForEach(rankedCategories, id: \.self) { category in
+                    let n: Int = breakdown.categories[category] ?? 0
+                    RecordRow(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), title: categoryLabel(category)) {
+                        AnimatedMoney(cents: n)
+                    } details: {
+                        ThinMeter(value: Double(n) / Double(max(breakdown.net, 1)), tint: model.ledger.categoryTint(category)).padding(.vertical, 2)
                     }
+                    .accessibilityElement(children: .combine)
                 }
             }
             Section(tr("消费明细", "Spending entries", "Butiran belanja")) {
                 ForEach(entries) { e in
                     let share = e.shares.filter { friendKey($0.name) == friend }.reduce(0) { $0 + $1.cents - $1.refunded }
-                    VStack(alignment: .leading) {
-                        HStack { Text(e.displayName); Spacer(); Text(money(share)) }
-                        Text(dateLabel(e.date) + " · " + e.categorySummary).font(.caption).foregroundStyle(.secondary)
+                    NavigationLink { ExpenseDetailView(id: e.id, embeddedInNavigation: true) } label: {
+                        RecordRow(symbol: model.ledger.categorySymbol(e.category), color: model.ledger.categoryTint(e.category), title: e.displayName) {
+                            Text(money(share))
+                        } details: {
+                            Text(e.categorySummary + " · " + recordDay(e.date)).font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
-        }.yuejiListSurface().navigationTitle(name)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
             .task(id: requestedQuery) {
                 guard loadedQuery != requestedQuery else { return }

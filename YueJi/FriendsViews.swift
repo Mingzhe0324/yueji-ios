@@ -182,7 +182,7 @@ struct FriendsView: View {
             }.yuejiDashboardSurface()
                 .animation(reduceMotion ? nil : YueJiMotion.rows, value: settled)
                 .navigationTitle(tr("分账", "Friends", "Rakan")).navigationBarTitleDisplayMode(.large)
-                .yuejiSubtitle(tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
+                .yuejiSubtitle(unsettled == 0 ? "" : tr("\(unsettled) 位待结清", LocalizedPhrase("\(unsettled) to settle up"), "\(unsettled) belum selesai"))
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
                         Button { showingPayment = true } label: { Label(tr("我的收款码", "My payment QR", "QR bayaran saya"), systemImage: "qrcode") }
