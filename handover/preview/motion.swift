@@ -145,6 +145,112 @@ final class MotionWalk: XCTestCase {
         mark("newFaces"); app.tabBars.buttons["Friends"].firstMatch.tap(); sleep(4); shot("full_friends")
         mark("newTools"); app.tabBars.buttons["Tools"].firstMatch.tap(); sleep(4); shot("full_tools")
     }
+    /// Nine accounts: does every card come in alike, Wise's too, on the first screen and further down?
+    func testCards() {
+        continueAfterFailure = true
+        for place in ["low", "high"] {
+            app.terminate()
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-previewStill", "YES",
+                                   "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-expense-draft-v1.new", "none", "-screenshotSample", "YES",
+                                   "-previewTab", "0", "-previewWise", place]
+            app.launch()
+            _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(4)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            mark("cards_" + place + "_open"); app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(4); shot("cards_" + place)
+            mark("cards_" + place + "_scroll"); app.swipeUp(velocity: .slow); sleep(3); shot("cards_" + place + "_scrolled")
+            mark("cards_" + place + "_up"); app.swipeDown(velocity: .slow); sleep(2)
+            // Away and back: nothing plays a second time.
+            app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(1)
+            mark("cards_" + place + "_again"); app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(2); shot("cards_" + place + "_again")
+        }
+    }
+    /// The bank cards coming in, three times slower, Wise third: for the page that shows it.
+    func testCardsSlow() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-previewStill", "YES", "-previewSlow", "3",
+                               "-automationNotifications", "NO", "-festivalThemes", "NO", "-expense-draft-v1.new", "none", "-screenshotSample", "YES", "-previewTab", "0", "-previewWise", "high"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(4)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(8); shot("slow_cards")
+    }
+    /// 1.98.0: what is heard and felt, and when. The app writes each down itself (MOTIONCARD), at its own speed.
+    func testHear() {
+        continueAfterFailure = true
+        let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                      "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "YES"]
+        app.launchArguments = common + ["-previewSeed", "YES"]
+        app.terminate(); app.launch(); sleep(7)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        app.terminate(); app.launchArguments = common; sleep(2)
+        func step(_ name: String) { print(String(format: "MOTIONCARD|STEP %@||%.3f", name, Date().timeIntervalSince1970)) }
+        step("opening"); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(4)
+        for (amount, name) in [("8.90", "hearSmall"), ("88", "hearMiddle"), ("1200", "hearLarge")] {
+            app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
+            let field = app.textFields["transaction.amount"].firstMatch
+            guard field.waitForExistence(timeout: 6) else { print("MOTIONMISS|form " + name); continue }
+            if !app.keyboards.firstMatch.exists { field.tap() }
+            field.typeText(amount)
+            let save = app.buttons["transaction.keyboardSave"].firstMatch
+            guard save.waitForExistence(timeout: 6) else { print("MOTIONMISS|save " + name); continue }
+            step("save " + amount); save.tap(); sleep(4); shot(name)
+        }
+        let moon = app.descendants(matching: .any)["overview.moon"].firstMatch
+        if moon.waitForExistence(timeout: 4) { step("moon"); moon.tap(); sleep(3) } else { print("MOTIONMISS|moon") }
+        step("cards"); app.tabBars.buttons["Accounts"].firstMatch.tap(); sleep(3)
+        app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(3)
+        let strip = app.descendants(matching: .any)["ledger.days"].firstMatch
+        if strip.waitForExistence(timeout: 4) {
+            step("slide")
+            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.05, dy: 0.5)).press(forDuration: 0.2, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)))
+            sleep(2); shot("hear_slide")
+            strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1); strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); sleep(1)
+        } else { print("MOTIONMISS|strip") }
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(2)
+        if tap(app.buttons["overview.settings"].firstMatch, "hearSettings") {
+            let looks = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Appearance")).firstMatch
+            if tap(looks, "hearLooks", scroll: true) {
+                find(app.buttons["Goal reached"].firstMatch); shot("hear_page")
+                for name in ["Small", "Large", "Money in", "Goal reached"] {
+                    let button = app.buttons[name].firstMatch
+                    guard button.exists, button.isHittable else { print("MOTIONMISS|" + name); continue }
+                    step("sample " + name); button.tap(); sleep(2)
+                }
+                shot("hear_tapped")
+            }
+        }
+    }
+    /// A finger sliding over the bars, slowly after the audio has gone to sleep, then fast, then one tap.
+    func testSlide() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-screenshotSample", "YES"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(3)
+        func step(_ name: String) { print(String(format: "MOTIONCARD|STEP %@||%.3f", name, Date().timeIntervalSince1970)) }
+        func slide(_ bars: XCUIElement, _ name: String) {
+            let from = bars.coordinate(withNormalizedOffset: CGVector(dx: 0.04, dy: 0.5)), to = bars.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5))
+            sleep(9); step(name + " slowly")
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3); sleep(2)
+            step(name + " fast")
+            to.press(forDuration: 0.05, thenDragTo: from, withVelocity: .fast, thenHoldForDuration: 0.1); sleep(2)
+            step(name + " tap")
+            bars.coordinate(withNormalizedOffset: CGVector(dx: 0.45, dy: 0.5)).tap(); sleep(2); shot("slide_" + name)
+        }
+        app.tabBars.buttons["Ledger"].firstMatch.tap(); sleep(2)
+        let strip = app.descendants(matching: .any)["ledger.days"].firstMatch
+        if strip.waitForExistence(timeout: 6) { slide(strip, "days") } else { print("MOTIONMISS|strip") }
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(2)
+        let door = app.buttons["overview.insights"].firstMatch.exists ? app.buttons["overview.insights"].firstMatch : app.buttons["overview.whereItWent"].firstMatch
+        find(door); door.tap(); sleep(3)
+        let chart = app.otherElements["Spending trend"].firstMatch
+        find(chart)
+        if chart.exists { slide(chart, "trend") } else { print("MOTIONMISS|trend") }
+    }
     /// Why the walkthrough misses the last row of Insights & plans: its own launch and swipes, one line for each.
     func testInsightsEnd() {
         continueAfterFailure = true

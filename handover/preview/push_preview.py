@@ -5,15 +5,13 @@ Pictures arrive on claude/design-preview-shots (or -shots-b with --b): see wait_
 import os, subprocess, sys, tempfile
 from pathlib import Path
 HERE = Path(__file__).resolve().parent
-REPO = HERE.parent / os.environ.get('YUEJI_TREE', 'tree' if (HERE.parent / 'tree').exists() else '..')
-REPO = REPO.resolve()
+REPO = HERE.parent / os.environ.get('YUEJI_TREE', 'tree')
 args = [a for a in sys.argv[1:] if not a.startswith('--')]
 plan, message = Path(args[0]), args[1]
 # Four lanes: a (none), --b, and the two of the cloud, --c and --d, for when the cloud isn't using them.
 LANE = next((x for x in 'bcd' if '--' + x in sys.argv), 'a')
-if REPO == HERE.parent.parent: LANE = {'a': 'c', 'b': 'd'}.get(LANE, LANE)  # run from the repository itself (the cloud): its own two lanes
 BRANCH = {'a': 'design-preview', 'b': 'design-preview-b', 'c': 'claude/design-preview', 'd': 'claude/design-preview-b'}[LANE]
-INDEX = Path(tempfile.gettempdir()) / ('yueji-' + LANE + '.index')
+INDEX = HERE / (LANE + '.index')
 env = dict(os.environ, GIT_INDEX_FILE=str(INDEX))
 def git(*args, data=None):
     r = subprocess.run(['git', *args], cwd=REPO, env=env, input=data, capture_output=True)
@@ -71,8 +69,9 @@ if (REPO / 'YueJi/MoonMotion.swift').exists():
         ('try? await Task.sleep(for: .milliseconds(800))', 'try? await Task.sleep(for: .milliseconds(Int(800' + S + ')))'),
         ('withAnimation(.easeInOut(duration: 0.95)) { light = 1.39 }', 'withAnimation(.easeInOut(duration: 0.95' + S + ')) { light = 1.39 }'),
         ('try? await Task.sleep(for: .milliseconds(1000))', 'try? await Task.sleep(for: .milliseconds(Int(1000' + S + ')))'),
-        ('withAnimation(.spring(duration: 0.62, bounce: 0.2)) { drawn = true }', 'if index == 0 { PreviewMarks.mark("appCards") }; withAnimation(.spring(duration: 0.62' + S + ', bounce: 0.2)) { drawn = true }'),
-        ('withAnimation(.easeInOut(duration: 1.05)) { light = 1.5 }', 'withAnimation(.easeInOut(duration: 1.05' + S + ')) { light = 1.5 }'),
+        ('withAnimation(.spring(duration: 0.62, bounce: 0.2).delay(wait)) { drawn = true }', 'if after < 0.06 { PreviewMarks.mark("appCards") }; withAnimation(.spring(duration: 0.62' + S + ', bounce: 0.2).delay(wait' + S + ')) { drawn = true }'),
+        ('CardGleam(beat: 1, wait: wait + 0.32)', 'CardGleam(beat: 1, wait: (wait + 0.32)' + S + ')'),
+        ('nonisolated static let length: Double = 1.05', 'nonisolated static let length: Double = 1.05' + S),
         ('@Published private(set) var lean: CGPoint = .zero', '@Published private(set) var lean = CGPoint(x: UserDefaults.standard.double(forKey: "previewTiltX"), y: UserDefaults.standard.double(forKey: "previewTiltY"))'),
         ('    func follow(_ wanted: Bool) {\n', '    func follow(_ wanted: Bool) {\n        if UserDefaults.standard.object(forKey: "previewTiltX") != nil { return }\n'),
     ], lf(HERE / 'marks.swift'))
@@ -85,6 +84,11 @@ if (REPO / 'YueJi/MoonMotion.swift').exists():
         '        PreviewMarks.mark("appTap"); withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n')])
     patch('YueJi/OpeningAnimation.swift', [('                stage = .dusk\n', '                stage = .dusk; PreviewMarks.mark("appOpening")\n'),
         ('.animation(.easeInOut(duration: 0.62))', '.animation(.easeInOut(duration: 0.62' + S + '))')])
+# What each bank card does and when, for testCards.
+EXTRA = HERE / 'card_notes.py'
+if EXTRA.exists() and (REPO / 'YueJi/MoonMotion.swift').exists(): exec(EXTRA.read_text(encoding='utf-8'))
+EXTRA = HERE / 'feedback_notes.py'
+if EXTRA.exists() and (REPO / 'YueJi/Feedback.swift').exists(): exec(EXTRA.read_text(encoding='utf-8'))
 tree = git('write-tree')
 # On top of the lane's last commit, so no push has to be forced.
 last = git('ls-remote', 'origin', 'refs/heads/' + BRANCH).split('\t')[0]

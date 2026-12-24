@@ -91,7 +91,7 @@ motion() { rm -f /tmp/motionapp.txt; xcrun simctl io "$ID" recordVideo --codec h
   kill -INT $rec; wait $rec 2>/dev/null
   # What the app itself marked, beside what the test did.
   [ -f /tmp/motionapp.txt ] && cat /tmp/motionapp.txt >> motion.log
-  grep -h -E "MOTION|error:" motion.log | sort -u | head -80 >> "$OUT/motion.txt"
+  grep -h -E "MOTION|error:" motion.log | sort -u | head -400 >> "$OUT/motion.txt"
   xcrun swiftc -O preview/sheet.swift -o /tmp/sheet >/dev/null 2>&1
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue

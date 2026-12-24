@@ -59,7 +59,8 @@ Arguments for `still`: `-previewTab N` (0 Overview, 1 Ledger, 6 Tools, 5 Account
 (editor, category, year, savings, health, detail, settings, opening, moons; add more in `preview/driver.swift`),
 `-previewScreen account -previewAccount ID` (tour-maybank, tour-tng, more-cimb, more-cash, more-wise, more-koop), `-hideOverviewAmounts YES`, `-previewScroll POINTS`, `-festivalThemes NO` (always, unless the festival look is what you check), `-appLanguage ms|zh-Hans`.
 The lane patches a few lines of the app for its own use (see push_preview.py); if you edit one of those lines, fix the patch.
-From 1.95.0 on, pass the newest driver after the message (`push_preview.py plan.sh "what" driver96.swift`). It ends with a copy of `BudgetWidget.swift` (screen `widgets`): renew the copy when that file changes. `-previewTiltX N -previewTiltY N` (-1 to 1) hold the
+From 1.95.0 on, pass the newest driver after the message (`push_preview.py plan.sh "what" driver98.swift`; `plan_98*.sh` are the plans of 1.98.0). `testHear` and `testSlide` in `motion.swift` write down when every sound and touch plays beside what is seen (`feedback_notes.py`
+  adds the marks: sort the `MOTIONCARD` lines of `motion.txt` by their time); `testCardsSlow` films the bank cards at a third of their speed. `tools/clips2.py` cuts looping clips from the single frames. It ends with a copy of `BudgetWidget.swift` (screen `widgets`): renew the copy when that file changes. `-previewTiltX N -previewTiltY N` (-1 to 1) hold the
 phone at an angle. `-previewSlow 3` plays the new motions three times slower and the app itself marks where each begins (`marks.swift`): `motion testNewLook` then gives
 a sheet for each, `m_appMoon1.jpg`, `m_appStar1.jpg`, `m_appCards1.jpg`, `m_appTap1.jpg`, `m_appRing1.jpg`, `m_appDays1.jpg`, and its single frames in `clip_app.../` (12 a second).
 `push_old.py` builds the app as it was in 1.83.0 for before-and-after pictures.
