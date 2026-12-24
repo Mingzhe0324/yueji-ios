@@ -218,6 +218,15 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - A question is answered where it is asked: a payment that may be a bill's stands under the bill with both answers
   (`RenewalQuestionRow`), and an unfinished savings goal has Add on its row (`SavingsMoney` saves for the list and the page).
 - A savings goal's row reads "RM 1,800.00 of RM 6,000.00", the bar, then what is still missing and by when.
+- A savings goal's form (`SavingsGoalEditor`) starts with the amount, then what it is for, with common goals as chips; the
+  plan says what a month comes to. Describing it in a sentence (on-device AI or local rules) is folded away below.
+- Trips (`TravelViews.swift`): the list has the trip that is on now, the ones coming up and the ones that are over
+  (`TripShelf`). A trip's page opens with my spending, which day it is and what the budget leaves for each day (`TripMath`),
+  then what to do (add, choose entries, map), the days as bars, where the money went, who still has to settle (one tap to
+  the friend) and the entries by day. The form asks for a name first; friends are tapped, not typed. Choosing entries
+  shows the ones made during the trip first, with Select all.
+- Monthly comparison: both months as two bars on one scale, the category that changed most first; a tap opens its payments.
+- Dates under a chart are three (`DayAxisMarks`): four ran into each other in Chinese on a short stretch of days.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
 - Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
 - Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the

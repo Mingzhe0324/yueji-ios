@@ -1015,13 +1015,6 @@
       "evidence": []
     },
     {
-      "id": "FeatureViews.swift:ComparisonRow",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "FeatureViews.swift:AnimatedMoney",
       "android": [],
       "behavior": "unreviewed",
@@ -2632,6 +2625,13 @@
       "evidence": []
     },
     {
+      "id": "SavingsViews.swift:GoalIdeaChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "SavingsViews.swift:SavingsGoalEditor",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/PlanViews.kt"
@@ -3137,6 +3137,13 @@
       "evidence": []
     },
     {
+      "id": "TravelViews.swift:TripRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TravelViews.swift:TravelBooksView",
       "android": [],
       "behavior": "unreviewed",
@@ -3151,7 +3158,28 @@
       "evidence": []
     },
     {
+      "id": "TravelViews.swift:TripFaces",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TravelViews.swift:TripDayBars",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TravelViews.swift:TravelBookEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TravelViews.swift:TripPeopleChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

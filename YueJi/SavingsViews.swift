@@ -148,9 +148,9 @@ private struct SavingsGoalRow: View {
             }
             HStack(alignment: .firstTextBaseline) {
                 (Text(money(goal.balance)).font(.title3.weight(.semibold))
-                 + Text(tr("／", " of ", " daripada ") + money(goal.target)).font(.footnote).foregroundColor(.secondary))
+                 + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
                     .monospacedDigit().ledgerAmountMotion(goal.balance)
-                    .lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).minimumScaleFactor(0.6).frame(maxWidth: .infinity, alignment: .leading)
                 // Rounded down, so it says 100% only when it is.
                 Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
             }
@@ -270,6 +270,10 @@ struct SavingsGoalEditor: View {
     @State private var notice = ""
     @State private var error: String?
     @State private var initialized = false
+    @State private var initialFields: [String] = []
+    @State private var confirming = false
+    private var fields: [String] { [name, amount, monthly, hasDeadline ? String(deadline.timeIntervalSince1970) : "", prompt] }
+    private var hasChanges: Bool { initialized && fields != initialFields }
     private var remaining: Int { max(0, ((try? toCents(amount)) ?? 0) - (original?.balance ?? 0)) }
     private var count: Int { SavingsPlanMath.installments(until: deadline, from: Date()) }
     private var needed: Int { SavingsPlanMath.monthly(remaining: remaining, installments: count) }
@@ -376,7 +380,7 @@ struct SavingsGoalEditor: View {
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(model.isWorking("goal-editor")) }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if hasChanges { confirming = true } else { dismiss() } }.disabled(model.isWorking("goal-editor")) }
                 ToolbarItem(placement: .confirmationAction) { Button(tr("确认保存", "Confirm", "Sahkan"), systemImage: "checkmark") { save() }.yuejiPrimaryButton().disabled(requesting) }
             }
             .onAppear {
@@ -385,10 +389,12 @@ struct SavingsGoalEditor: View {
                 monthly = original?.monthlyContribution.map { Currency.input($0, "MYR") } ?? ""
                 hasDeadline = original?.deadline != nil
                 if let date = original?.deadline { deadline = date }
+                initialFields = fields
             }
             .onChange(of: aiPhase) { _, phase in if phase == .active { aiRefresh += 1 } }
             .onDisappear { requestTask?.cancel() }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
+            .editorDismissal(hasChanges: hasChanges, saving: model.isWorking("goal-editor"), confirming: $confirming) { dismiss() }
         }
     }
     @MainActor private func interpret() async {

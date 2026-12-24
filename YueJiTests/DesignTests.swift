@@ -513,6 +513,14 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(debts.map(\.cents), [-9_000, 4_000], "One line a friend, the largest first; nothing for what is settled")
         XCTAssertEqual(debts.last?.count, 2)
     }
+    func testComparisonPutsTheBiggestChangeFirst() {
+        let changes: [CategoryChange] = CategoryChange.list(["购物": 42_340, "餐饮": 26_220, "交通": 5_000], ["购物": 9_280, "账单": 40_000, "交通": 5_000, "娱乐": 0])
+        XCTAssertEqual(changes.map(\.id), ["账单", "购物", "餐饮", "交通"])
+        XCTAssertEqual(changes.map(\.difference), [-40_000, 33_060, 26_220, 0])
+        XCTAssertTrue(CategoryChange.words(42_340, 9_280).hasSuffix("+356%"))
+        XCTAssertTrue(CategoryChange.words(5_000, 10_000).hasPrefix("−"))
+        XCTAssertFalse(CategoryChange.words(26_220, 0).contains("%"), "Nothing to compare with")
+    }
     func testDayStripFollowsTheMonth() throws {
         let calendar = Calendar.app
         let month = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 2, day: 10, hour: 12)))
