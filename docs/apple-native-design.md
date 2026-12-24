@@ -353,6 +353,9 @@ A screen names the moment (`Feedback.play(.received)`) and never a sound or a vi
   events around −23 dB, the opening −19.5, things under a finger −30. Nothing peaks above half of full scale.
 - **Off the main thread.** `HapticHand` and `SoundVoice` are actors. Waking the audio session on the main thread once held
   up the opening and Save (see `simulator-ui-failures.md`).
+- **Late is worse than silent.** Waking the audio takes a moment. A sound that can't start within half a second is left out
+  (the opening's chime may take 1.2 s), and notes that queued up behind a sliding finger never ring all at once
+  (`Cue.fits`).
 
 The simulator has no haptics and says nothing about how a sound feels at a till: listen on a phone, in a pocket and in a
 shop, before changing levels.
