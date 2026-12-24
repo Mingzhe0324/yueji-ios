@@ -236,3 +236,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   came after the new one's `onGeometryChange` and wiped out its place; on the Ledger always, on the Overview by chance, and after a change of tab too. Each total has its own `StagePlace` now (`StageMark`), with a test.
   Also: the Ledger's "Loading" row lets the sky through. Walkthrough 32e6fef: 57 screens, never stopped, nothing to check. Being recorded with three saves: dc4aa6f, design-preview-b.
   That push cancelled the build of c86f964. **No push to ios-money-parking before 14:40** unless something real is found.
+- 13:55 **1.95.0 (140) shipped a fourth time** (651c281), same version. dc4aa6f proved: the star flies from the Overview and from the Ledger, but not after a change of tab: a list row gets `onDisappear` with its tab and no `onAppear`
+  when the tab comes back. A total now keeps its place for as long as its view lives (`StageMark` only listens to the geometry; the stage holds it weakly). Forms 474f9dd: 7 of 7; units 7ea3405: 716 pass; dark sky good at 7, 13, 18 and 21 h.
+  Being recorded with four saves (Overview, Ledger, Overview again, Overview scrolled down): 0d5da71, design-preview-b. That push cancelled the build of 3e3541e. **No push to ios-money-parking before 15:05.**

@@ -127,6 +127,11 @@ final class MotionWalk: XCTestCase {
         app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(3)
         app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
         enter("5", "savingAgain")
+        // With the total scrolled away there is nothing to fly to: the page shows the new entry's row instead.
+        app.swipeUp(); sleep(2)
+        app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
+        enter("3", "savingScrolled")
+        app.swipeDown(); sleep(2)
         let door = app.buttons["overview.whereItWent"].firstMatch
         if door.waitForExistence(timeout: 4) { door.tap(); sleep(6); shot("new_ring") } else { print("MOTIONMISS|insights") }
         // A full month: its days stand up like a wave, six cards come in one after another, the faces and tools land.
