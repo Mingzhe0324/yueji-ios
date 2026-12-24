@@ -177,7 +177,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   recorded with one button.
 - The capsule opens every kind at once (`EntryKindSheet`): twelve tiles with full names, in three groups (money out, money
   in, between accounts and friends), each with the symbol and colour it has as the answer to a bank notice. The tapped tile
-  fills, the form changes behind the sheet, the sheet leaves. The add screen holds the sheet (`\.chooseEntryKind`).
+  fills, the form changes behind the sheet, the sheet leaves. The add screen holds the sheet (`\.chooseEntryKind`). Its
+  background is solid: through glass the form's own tiles smudge the title.
 - When the kind of entry changes, the amount already typed goes along (`carriesAmount`).
 - Typing: a new income, loan or transfer starts with the number pad up, like an expense (`startsTyping`); a friend's
   repayment doesn't, because a tap on the face brings the amount. Every page with a number pad has `numberPadBar`: Done
@@ -201,7 +202,9 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Entry details: the amount in ink on the page; fields left empty are not listed.
 - Friends: the largest balance first, "Owes you" or "You owe" under each name, a swipe right
   to settle and left to remind. `FriendDebtRow` shows one shared expense everywhere: what is
-  open on it, who owes it and who paid. Settling (`SettlementSelectionView`) is one page: the
+  open on it, who owes it and who paid. A finished settlement's page (`SettlementDetailView`) says where the money
+  went and what it covered (`SettlementLineRow`); the full calculation is folded away. A record made by hand
+  (`TNGNotice.byHand`) never shows notification wording. Settling (`SettlementSelectionView`) is one page: the
   amount, the account (the one the last settlement with that friend used is chosen,
   `FriendTools.settlementAccount`), the date and the button, whose words say who paid
   ("Confirm I was paid"). Below it is everything open, ticked. A smaller amount says what stays
@@ -214,7 +217,11 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tap goes to the nearest day with records.
 - A question is answered where it is asked: a payment that may be a bill's stands under the bill with both answers
   (`RenewalQuestionRow`), and an unfinished savings goal has Add on its row (`SavingsMoney` saves for the list and the page).
+- A savings goal's row reads "RM 1,800.00 of RM 6,000.00", the bar, then what is still missing and by when.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
+- Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
+- Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the
+  road of a tapped notification, so they wait until the app is ready, and never close a form that is open.
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.
