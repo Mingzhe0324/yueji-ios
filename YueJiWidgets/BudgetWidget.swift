@@ -81,6 +81,7 @@ struct BudgetProvider: TimelineProvider {
 
 struct BudgetWidgetView: View {
     @Environment(\.widgetFamily) private var placed
+    @Environment(\.widgetRenderingMode) private var rendering
     let entry: BudgetEntry
     /// Set only to look at a size outside the Home Screen.
     var size: WidgetFamily?
@@ -130,7 +131,7 @@ struct BudgetWidgetView: View {
                 Text(monthLine).lineLimit(1)
                 Text(monthParts.joined(separator: "\n")).lineLimit(2)
             }
-            .font(.caption2).foregroundStyle(.secondary).minimumScaleFactor(0.8).privacySensitive()
+            .font(.caption2).foregroundStyle(WidgetLook.quiet).minimumScaleFactor(0.8).privacySensitive()
             .accessibilityElement(children: .ignore).accessibilityLabel(monthLine)
         }
     }
@@ -142,7 +143,7 @@ struct BudgetWidgetView: View {
         guard snapshot?.hidden != true, let unitEnd = words.range(of: "RM ")?.upperBound else {
             return Text(amount(cents)).font(.system(size: size * 0.8, weight: .semibold))
         }
-        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? WidgetLook.overspent : Color.secondary)
+        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? WidgetLook.overspent : WidgetLook.quiet)
         // Large figures sit a little closer together, as in the app (`HeroAmount`).
         let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .semibold)).kerning(-size * 0.022)
         let sen: Text = Text(String(words.suffix(3))).font(.system(size: size * 0.56, weight: .semibold))
@@ -168,10 +169,10 @@ struct BudgetWidgetView: View {
     private var small: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
                 Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(WidgetLook.accent)
-                    .frame(width: 28, height: 28).background(WidgetLook.accent.opacity(0.14), in: Circle())
+                    .frame(width: 28, height: 28).background { ground(WidgetLook.accent, in: Circle()) }
                     .widgetAccentable().accessibilityLabel(label("记一笔", "Add expense", "Tambah belanja", language))
             }
             if current {
@@ -181,7 +182,7 @@ struct BudgetWidgetView: View {
                 monthText
             } else {
                 Spacer(minLength: 0)
-                Text(stale).font(.footnote).foregroundStyle(.secondary)
+                Text(stale).font(.footnote).foregroundStyle(WidgetLook.quiet)
             }
         }
         // A small widget has one tap target: it opens a new expense, as the plus says.
@@ -193,19 +194,19 @@ struct BudgetWidgetView: View {
     private var medium: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8)
                 if current {
                     headlineFigure(size: 30)
                     if today != nil {
                         Text(label("今天已花 ", "Spent today ", "Belanja hari ini ", language) + amount(spentToday))
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
+                            .font(.caption2).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
                     }
                     Spacer(minLength: 0)
                     meter
                     monthText.padding(.top, 2)
                 } else {
                     Spacer(minLength: 0)
-                    Text(stale).font(.footnote).foregroundStyle(.secondary)
+                    Text(stale).font(.footnote).foregroundStyle(WidgetLook.quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -221,6 +222,14 @@ struct BudgetWidgetView: View {
         }
         .frame(width: 144)
     }
+    /// What a tile and the plus stand on. The Home Screen's tinted and clear looks turn every colour into one, so there the
+    /// veil would only wash out the words.
+    private func ground<S: Shape>(_ tint: Color, in shape: S) -> some View {
+        ZStack {
+            if rendering == .fullColor { shape.fill(WidgetLook.veil) }
+            shape.fill(tint.opacity(0.14))
+        }
+    }
     private func tile(_ link: QuickLink) -> some View {
         Link(destination: link.url) {
             VStack(spacing: 4) {
@@ -230,7 +239,7 @@ struct BudgetWidgetView: View {
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(link.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background { ground(link.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
         }
     }
 
