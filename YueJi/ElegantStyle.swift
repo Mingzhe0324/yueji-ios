@@ -1010,6 +1010,25 @@ struct ReceiptScanningCard: View {
     }
 }
 
+/// The dates under a chart of consecutive days: evenly spread, the first and the last standing inside the ends so that
+/// neither is cut off.
+struct DayAxisMarks: AxisContent {
+    let ticks: [Date]
+    init(_ days: [Date], count: Int = 4) { ticks = Self.spread(days, count: count) }
+    static func spread(_ days: [Date], count: Int) -> [Date] {
+        guard count > 1, days.count > count else { return days }
+        var result: [Date] = []
+        for step in 0..<count { result.append(days[(days.count - 1) * step / (count - 1)]) }
+        return result
+    }
+    var body: some AxisContent {
+        AxisMarks(values: ticks) { value in
+            let anchor: UnitPoint = value.index == 0 ? .topLeading : value.index == ticks.count - 1 ? .topTrailing : .top
+            AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)), anchor: anchor)
+        }
+    }
+}
+
 /// The value under the finger while scrubbing a chart, shown above it.
 struct ChartReadout: View {
     let title: String

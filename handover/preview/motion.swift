@@ -153,6 +153,46 @@ final class MotionWalk: XCTestCase {
         print("MOTION-REAL|alert \(app.alerts.count), sheet still open \(app.buttons["settle.confirm"].exists)")
         app.tabBars.buttons["Accounts"].tap(); sleep(2); shot("real_accounts_after")
     }
+    /// The Ledger's days under a finger, the choices behind the +, and a transfer being filled in.
+    func testDays() {
+        continueAfterFailure = true
+        let arguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                         "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-previewStill", "YES", "-expense-draft-v1.new", "none"]
+        app.launchArguments = arguments + ["-screenshotSample", "YES"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Ledger"].waitForExistence(timeout: 25); sleep(2)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        app.tabBars.buttons["Ledger"].tap(); sleep(2)
+        let strip = app.otherElements["ledger.days"].firstMatch
+        guard strip.waitForExistence(timeout: 5) else { print("MOTIONMISS|days"); return }
+        print("MOTION-DAYS|value \(strip.value ?? "none"), frame \(strip.frame)")
+        mark("days")
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.12, dy: 0.4)).press(forDuration: 0.05, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.62, dy: 0.4)), withVelocity: .slow, thenHoldForDuration: 1.2)
+        sleep(2); shot("days_after")
+        // Up from the strip itself: the page has to move.
+        let before = strip.frame.minY
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 0.02, thenDragTo: strip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: -3)))
+        sleep(1); print("MOTION-DAYS|scroll before \(before), after \(strip.exists ? strip.frame.minY : -1)")
+        app.swipeDown(); app.swipeDown(); sleep(1)
+        mark("dayTap")
+        strip.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.4)).tap(); sleep(2); shot("days_tap")
+        app.swipeDown(); app.swipeDown(); app.swipeDown(); sleep(1)
+        app.buttons["ledger.filters.toggle"].firstMatch.tap(); sleep(1); shot("ledger_menu")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)).tap(); sleep(1)
+        app.tabBars.buttons["Overview"].tap(); sleep(2)
+        app.buttons["overview.manualEntry"].firstMatch.press(forDuration: 0.9); sleep(1); shot("plus_menu")
+        let choice = app.buttons["Transfer"].firstMatch
+        if choice.waitForExistence(timeout: 3) { tap(choice, "plusTransfer", wait: 3) } else { print("MOTIONMISS|plus transfer") }
+        shot("transfer_new")
+        let amount = app.textFields["transfer.amount"].firstMatch
+        print("MOTION-TRANSFER|keyboard \(app.keyboards.firstMatch.exists), amount \(amount.exists)")
+        tap(app.buttons.matching(identifier: "transfer.amount.usual").element(boundBy: 1), "transferChip")
+        tap(app.buttons["transfer.swap"].firstMatch, "transferSwap")
+        shot("transfer_swapped")
+        app.swipeDown(velocity: .slow); sleep(1)
+        app.buttons["transfer.from"].firstMatch.tap(); sleep(1); shot("transfer_menu")
+    }
     /// The entry form as a person meets it: a real, empty ledger, so the keyboard opens by itself.
     func testEntry() {
         continueAfterFailure = true

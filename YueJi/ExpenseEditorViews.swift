@@ -454,7 +454,7 @@ struct ExpenseEditor: View {
                         }
                     }
                 }
-            }.yuejiListSurface().scrollDismissesKeyboard(.interactively)
+            }.yuejiListSurface().underInlineTitle().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
                 .navigationTitle(original == nil ? tr("新增账目", "New entry", "Rekod baharu") : tr("编辑账目", "Edit expense", "Edit belanja")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()

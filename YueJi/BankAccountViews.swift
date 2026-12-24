@@ -435,7 +435,7 @@ private struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().disabled(saving)
+            .yuejiListSurface().underInlineTitle().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -835,7 +835,7 @@ struct BankTransferForm: View {
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
                 }
-            }.yuejiListSurface().disabled(saving)
+            }.yuejiListSurface().underInlineTitle().disabled(saving)
             .navigationTitle(original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1232,7 +1232,7 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
                 }
-            }.yuejiListSurface().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().underInlineTitle().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

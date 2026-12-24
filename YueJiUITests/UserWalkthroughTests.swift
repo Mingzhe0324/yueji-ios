@@ -147,7 +147,7 @@ final class UserWalkthroughTests: XCTestCase {
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
                     if page == "Spending categories" {
-                        self.walkOpen("Manage categories", self.walkButton(beginning: "Manage categories"))
+                        self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))
                     }
                     if page == "Automatic recording" {
                         self.walkOpen("Recent automatic entries", self.walkButton(beginning: "Recent automatic entries"))

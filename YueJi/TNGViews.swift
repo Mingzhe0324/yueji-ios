@@ -47,7 +47,7 @@ struct FilteredNotificationsView: View {
             if model.ledger.filteredNotifications.isEmpty {
                 Text(tr("暂无已过滤通知", "No filtered notifications", "Tiada notifikasi ditapis"))
             }
-        }.yuejiListSurface().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -68,7 +68,7 @@ private struct FilteredNotificationDetail: View {
                     try ledger.restoreFilteredNotification(id: item.id)
                 }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
             }.disabled(model.isWorking("filtered-" + item.id))
-        }.yuejiListSurface().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
             .navigationBarTitleDisplayMode(.inline)
             .alert(tr("无法处理", "Unable to process", "Tidak dapat diproses"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -261,7 +261,7 @@ private struct IgnoredBookkeepingView: View {
                     .disabled(model.isWorking("review-restore-" + item.id))
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -320,7 +320,7 @@ struct NoticeSourceSection: View {
                             Text(tr("时间来自通知或自动化接收时刻；补录旧通知时请修改账目日期。", "Uses received time; body has no transaction date. Edit the entry date when importing an old notice.", "Menggunakan masa diterima; teks tiada tarikh transaksi. Ubah tarikh rekod bagi notifikasi lama."))
                         }
                     }
-                }.yuejiListSurface().navigationTitle(tr("通知详情", "Notification details", "Butiran notifikasi"))
+                }.yuejiListSurface().underInlineTitle().navigationTitle(tr("通知详情", "Notification details", "Butiran notifikasi"))
                     .navigationBarTitleDisplayMode(.inline)
             }
         }

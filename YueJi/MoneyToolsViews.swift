@@ -1116,7 +1116,7 @@ private struct DebtTermsEditor: View {
                     Text(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
                 }
             }
-            .yuejiListSurface().yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

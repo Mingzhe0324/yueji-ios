@@ -173,7 +173,7 @@ struct YearReviewView: View {
             .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
             .underInlineTitle()
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)

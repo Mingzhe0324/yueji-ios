@@ -718,7 +718,7 @@ struct LedgerRecoveryView: View {
                     }
                 }
             }
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(working)
@@ -842,7 +842,7 @@ struct BackupWelcomeView: View {
                 BackupRecoverySection()
                 AutoBackupSection()
             }
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("保留你的账本", "Keep your ledger", "Simpan lejar anda"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

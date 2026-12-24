@@ -1,7 +1,7 @@
 #!/bin/bash
 # Waits until a lane has published a line from ITS OWN build, so a cancelled run's last publish is not mistaken for it.
 # Usage: wait_for.sh SOURCE_SHA(7) "words in status.txt" OUTDIR [-b] [minutes]    e.g. wait_for.sh 88be598 "walk exit" /tmp/w
-B="claude/design-preview-shots$( [ "$4" = -b ] && echo -b )"; LAST=
+B="${LANE_PREFIX-claude/}design-preview-shots$( [ "$4" = -b ] && echo -b )"; LAST=
 for i in $(seq 1 $((${5:-90} * 2))); do
   NEW=$(timeout 25 git ls-remote origin "refs/heads/$B" 2>/dev/null | cut -f1)
   if [ -n "$NEW" ] && [ "$NEW" != "$LAST" ]; then

@@ -736,7 +736,7 @@ struct MonthPicker: View {
                     DatePicker(tr("选择月份", "Choose month", "Pilih bulan"), selection: $selectedDate, in: Date.distantPast...(latest ?? Date.distantFuture), displayedComponents: .date)
                         .datePickerStyle(.graphical)
                     Button(tr("回到本月", "Back to this month", "Kembali ke bulan ini")) { choose(Date()) }
-                }.yuejiListSurface()
+                }.yuejiListSurface().underInlineTitle()
                     .navigationTitle(tr("月份", "Month", "Bulan")).navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { choosingMonth = false } }

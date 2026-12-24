@@ -929,7 +929,7 @@ struct CategoryPaymentsView: View {
             }
         }
             .underInlineTitle()
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .tint(tint)
             .navigationTitle(categoryLabel(category)).navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refresh(postRecurring: false) }

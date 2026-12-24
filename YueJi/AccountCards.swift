@@ -771,11 +771,7 @@ struct AccountBalanceChart: View {
                     }
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
-                }
-            }
+            .chartXAxis { DayAxisMarks(days.map(\.date)) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 150)

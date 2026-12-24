@@ -456,7 +456,7 @@ struct PriceCheckDetailView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(check?.shop ?? tr("收据", "Receipt", "Resit"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }

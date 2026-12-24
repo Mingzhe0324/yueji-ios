@@ -241,7 +241,7 @@ struct IncomeAllocationSheet: View {
                     Text(tr("这笔记录已删除，或尚未确认为收入。", "This record was deleted or isn't confirmed as income.", "Rekod ini dipadam atau belum disahkan sebagai pendapatan."))
                 }
             }
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(adjusting ? tr("修改预算金额", "Change budget amount", "Ubah amaun bajet") : tr("加入预算", "Add to budget", "Tambah ke bajet"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -518,7 +518,7 @@ struct IncomeEditor: View {
                     }
                 }
             }
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -642,7 +642,7 @@ struct IncomeDetailView: View {
                 Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui"))
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)
         .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
         .sheet(item: $editing) { IncomeEditor(original: $0).environmentObject(model) }
@@ -815,7 +815,7 @@ struct BudgetSavingsView: View {
                 Text(tr("结余 = 基本预算 + 加入预算的收入 − 计入预算的消费。旅行消费另计；未设预算和未来月份不计入。这是预算结余，不代表银行存款；修改历史账目或预算时会重新计算。", "Savings = base budget + allocated income − eligible spending. Travel, unbudgeted and future months are excluded. This is budget savings, not bank deposits; historical edits recalculate the totals.", "Baki = bajet asas + pendapatan diperuntukkan − belanja dikira. Perjalanan, bulan tanpa bajet dan bulan akan datang tidak dikira. Ini baki bajet, bukan deposit bank; suntingan mengira semula jumlah."))
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("预算结余", "Budget savings", "Baki bajet"))
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -28,9 +28,16 @@ struct RatesView: View {
             Section {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: $currency) { ForEach(Currency.codes.filter { $0 != "MYR" }, id: \.self) { Text($0).tag($0) } }.disabled(busy)
                     .onChange(of: currency) { _, _ in load() }
-                Text("1 \(currency) = ? MYR").font(.headline)
-                TextField(tr("每单位外币折合 MYR", "MYR per foreign unit", "MYR bagi setiap unit asing"), text: $rate).keyboardType(.decimalPad)
-                Button(tr("获取参考汇率", "Fetch reference rate", "Dapatkan kadar rujukan")) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("1 \(currency) =").foregroundStyle(.secondary)
+                    TextField("0.00", text: $rate).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                        .font(.title2.weight(.semibold)).monospacedDigit()
+                        .accessibilityLabel(tr("每单位外币折合 MYR", "MYR per foreign unit", "MYR bagi setiap unit asing"))
+                        .accessibilityIdentifier("rates.value")
+                    Text("RM").foregroundStyle(.secondary)
+                }
+                if let q = quote { Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(.secondary) }
+                Button {
                     busy = true; let code = currency, request = UUID(), submittedRate = rate
                     rateRequest = request
                     Task { @MainActor in
@@ -41,29 +48,38 @@ struct RatesView: View {
                             quote = q; if rate == submittedRate { rate = q.text }
                         } catch { if rateRequest == request { self.error = error.localizedDescription } }
                     }
+                } label: {
+                    HStack {
+                        Text(tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"))
+                        Spacer(minLength: 8)
+                        if busy { ProgressView() }
+                    }
                 }.disabled(busy)
-                if busy { ProgressView() }
-                if let q = quote { Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.caption) }
-                Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy)
+                // Only once there is something to save.
+                if rate != (quote?.text ?? "") || model.ledger.rates[currency] == nil {
+                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy || rate.isEmpty)
+                }
             } footer: {
-                Text(tr("联网仅查询币种，不发送账目。Frankfurter 提供每日参考汇率，并非银行实时成交价。可手动填写实际汇率，断网可用已保存汇率。", "Only currency codes are sent online, never your ledger. Frankfurter provides daily reference rates, not live bank rates. You can enter actual rates manually and use saved rates offline.", "Hanya kod mata wang dihantar dalam talian, bukan lejar. Frankfurter menyediakan kadar rujukan harian, bukan kadar langsung bank. Isi kadar sebenar secara manual dan guna kadar disimpan di luar talian."))
+                Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只查询币种，不会发送账目。", "A daily reference rate from Frankfurter, not your bank's. Type the rate you really got if it differs. Only the currency is looked up; your ledger is never sent.", "Kadar rujukan harian daripada Frankfurter, bukan kadar bank anda. Taip kadar sebenar jika berbeza. Hanya mata wang dicari; lejar tidak pernah dihantar."))
             }
-            Section {
-                ForEach(model.ledger.rates.keys.sorted(), id: \.self) { code in
-                    if let q = model.ledger.rates[code] {
-                        VStack(alignment: .leading) {
-                            Text("1 \(code) = \(q.text) MYR")
-                            Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.caption).foregroundStyle(.secondary)
-                            if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.caption).foregroundStyle(.orange) }
+            if !model.ledger.rates.isEmpty {
+                Section {
+                    ForEach(model.ledger.rates.keys.sorted(), id: \.self) { code in
+                        if let q = model.ledger.rates[code] {
+                            VStack(alignment: .leading, spacing: 2) {
+                                LabeledContent("1 \(code)") { Text("RM\(q.text)").monospacedDigit() }
+                                Text(sourceLabel(q.source) + " · " + dateLabel(q.date)).font(.footnote).foregroundStyle(.secondary)
+                                if Date().timeIntervalSince(q.date) > 7 * 86400 { Text(tr("超过 7 天，请检查是否需要更新。", "Over 7 days old. Check before using.", "Lebih 7 hari. Semak sebelum digunakan.")).font(.footnote).foregroundStyle(.orange) }
+                            }
                         }
                     }
+                } header: {
+                    Text(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
+                } footer: {
+                    Text(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang."))
                 }
-            } header: {
-                Text(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
-            } footer: {
-                Text(tr("历史账目保留原汇率，不会重算。固定消费补记时采用当前保存的汇率，请检查较早月份的补记。", "Existing entries keep their rates. Recurring catch-up uses the currently saved rate; review entries for older periods.", "Rekod sedia ada mengekalkan kadarnya. Rekod berulang tertunggak menggunakan kadar simpanan semasa; semak tempoh lama."))
             }
-        }.yuejiListSurface().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
             .task(id: currency) {
                 guard !model.isPreview else { return }
                 let request = UUID(), code = currency, submittedRate = rate
@@ -546,7 +562,7 @@ struct RecurringEditor: View {
                 DisclosureGroup(tr("周期与修改说明", "Schedule details", "Butiran jadual")) {
                     Text(tr("编辑金额只影响未来未入账项目。每月 29–31 日会在较短的月份落到月底，之后再回到原日期。", "Amount edits affect future occurrences only. The 29th–31st fall on the last day of shorter months, then return to the original day.", "Perubahan amaun hanya untuk tempoh akan datang. Tarikh 29–31 jatuh pada hari terakhir bulan pendek, kemudian kembali ke tarikh asal.")).font(.footnote)
                 }
-            }.yuejiListSurface().navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }
@@ -802,7 +818,7 @@ struct NextPaymentSheet: View {
                 Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
                     .font(.footnote)
             }
-            .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -853,7 +869,7 @@ struct UpcomingView: View {
             } footer: {
             Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记项目请在固定页检查。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Review overdue entries in Recurring.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Semak rekod tertunggak dalam Berulang."))
             }
-        }.yuejiListSurface().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }
             .yuejiUpdating(loadedQuery != query)
             .task(id: query) {
                 guard loadedQuery != query else { return }

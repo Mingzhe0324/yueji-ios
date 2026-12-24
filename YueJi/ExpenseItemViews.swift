@@ -118,7 +118,7 @@ struct ExpenseItemsEditor: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-            }.yuejiListSurface()
+            }.yuejiListSurface().underInlineTitle()
                 .navigationTitle(tr("编辑物品", "Edit items", "Edit item"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -433,7 +433,7 @@ struct ItemOwnershipPicker: View {
                     }
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("属于谁", "Belongs to", "Milik siapa")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
             .alert(tr("添加朋友", "Add friend", "Tambah rakan"), isPresented: $addingFriend) {
