@@ -174,7 +174,8 @@ struct PreviewScreens: View {
         case "netsettle": NavigationStack { NoticeNetSettlementView(noticeID: "more-n2", friend: "chong wei") }
         case "addaccount": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankAccountEditor() }
         case "editaccount": BankAccountEditor(original: model.ledger.bankAccounts.first)
-        case "split": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, initialDraft: Expense(merchant: "Haidilao", cents: 15_600, date: Date(), category: "餐饮"), startWithSplit: true) }
+        case "split": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, initialDraft: Expense(merchant: "Haidilao", cents: 15_600, date: Date(), category: "餐饮", shares: [Share(name: "Amy", cents: 5_200), Share(name: "Ben", cents: 4_000)]), startWithSplit: true) }
+        case "splitnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil, startWithSplit: true) }
         case "shopping": NavigationStack { ShoppingListView() }
         default: Text(name)
         }
