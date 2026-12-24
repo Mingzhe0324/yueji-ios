@@ -848,7 +848,7 @@ struct ReceiptScanView: View {
     /// An amount as typed on the receipt, in its own currency.
     private func receiptMoney(_ cents: Int) -> String {
         if currency == "MYR" { return money(cents) }
-        return Currency.display(Currency.scale(currency) == 1 ? cents / 100 : cents, currency)
+        return Currency.shown(Currency.scale(currency) == 1 ? cents / 100 : cents, currency)
     }
     /// Ringgit for one unit of the receipt's currency, fetched or typed.
     private var rate: RateQuote? {

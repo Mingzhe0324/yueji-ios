@@ -122,6 +122,27 @@
       "evidence": []
     },
     {
+      "id": "AutoBackup.swift:BackupStatusRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AutoBackup.swift:BackupDetailsLink",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AutoBackup.swift:BackupDetailsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "AutoBackup.swift:BackupRecoverySection",
       "android": [],
       "behavior": "unreviewed",
@@ -482,6 +503,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:EmptyMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:IslandEmptyState",
       "android": [],
       "behavior": "unreviewed",
@@ -581,6 +609,27 @@
     },
     {
       "id": "EntryFormViews.swift:CategoryTileGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:ChoiceTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:IncomeKindGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:IncomeSourceChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1716,7 +1765,7 @@
       "evidence": []
     },
     {
-      "id": "MoneyToolsViews.swift:StreakCard",
+      "id": "MoneyToolsViews.swift:NoSpendHeadline",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1724,13 +1773,6 @@
     },
     {
       "id": "MoneyToolsViews.swift:ChallengeStatus",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MoneyToolsViews.swift:NoSpendProgress",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2431,6 +2473,13 @@
       "evidence": []
     },
     {
+      "id": "SettlementViews.swift:SettlementLineRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "SettlementViews.swift:SettlementReviewView",
       "android": [],
       "behavior": "unreviewed",
@@ -2663,6 +2712,27 @@
       ],
       "behavior": "partial",
       "design": "partial",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticeHeadline",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:IncomingPurposeGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NamedField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
       "evidence": []
     },
     {

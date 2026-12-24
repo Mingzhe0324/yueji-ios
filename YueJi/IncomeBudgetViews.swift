@@ -124,7 +124,7 @@ private struct IncomeSummaryRow: View {
                 Text(income.kind.label + " · " + sourceLabel(income.provider) + " · " + dateLabel(income.date))
                     .font(.caption).foregroundStyle(.secondary)
                 if let fx = income.foreign {
-                    Text(Currency.display(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
+                    Text(Currency.shown(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
@@ -490,21 +490,23 @@ struct IncomeEditor: View {
                         Text(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
                     }
                 }
+                Section { IncomeKindGrid(selection: $kind).padding(.vertical, 4) }
                 Section {
                     TextField(kind == .interest ? tr("银行或利息说明", "Bank or interest description", "Bank atau penerangan faedah") : tr("雇主、客户或说明", "Employer, client or description", "Majikan, pelanggan atau penerangan"), text: $source)
                         .accessibilityIdentifier("income.source")
-                    Picker(tr("类型", "Type", "Jenis"), selection: $kind) {
-                        ForEach(IncomeKind.allCases) { Text($0.label).tag($0) }
+                    if original == nil, kind != .interest, source.isEmpty {
+                        let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
+                        if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
                     BankAccountPicker(selection: $bankAccountID)
-                    if kind == .interest {
-                        Text(tr("填写银行实际到账的利息和日期。保存后计入所选账户余额，不自动加入消费预算；已包含在期初余额中的利息无需再记。", "Enter the interest actually credited and its date. It updates the selected account without automatic budget allocation. Do not re-enter interest already included in the opening balance.", "Isi faedah sebenar diterima dan tarikhnya. Baki akaun dikemas kini tanpa peruntukan bajet automatik. Jangan rekod semula faedah yang sudah termasuk dalam baki awal."))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
                     DatePicker(tr("收到日期", "Date received", "Tarikh diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
-                    Text(tr("只记录赚到的钱：工资、自由职业、兼职或奖金等。自己账户之间的转账、充值、退款和朋友还款都不是收入。", "Record money you earned: salary, freelance, part-time work, bonuses and similar. Transfers between your own accounts, top-ups, refunds and friends' repayments aren't income.", "Rekod wang yang anda peroleh: gaji, kerja bebas, kerja sambilan, bonus dan seumpamanya. Pindahan antara akaun sendiri, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
+                    if kind == .interest {
+                        Text(tr("填写银行实际到账的利息和日期。保存后计入所选账户余额，不自动加入消费预算；已包含在期初余额中的利息无需再记。", "Enter the interest actually credited and its date. It updates the selected account without automatic budget allocation. Do not re-enter interest already included in the opening balance.", "Isi faedah sebenar diterima dan tarikhnya. Baki akaun dikemas kini tanpa peruntukan bajet automatik. Jangan rekod semula faedah yang sudah termasuk dalam baki awal."))
+                    } else {
+                        Text(tr("只记录赚到的钱：工资、自由职业、兼职或奖金等。自己账户之间的转账、充值、退款和朋友还款都不是收入。", "Record money you earned: salary, freelance, part-time work, bonuses and similar. Transfers between your own accounts, top-ups, refunds and friends' repayments aren't income.", "Rekod wang yang anda peroleh: gaji, kerja bebas, kerja sambilan, bonus dan seumpamanya. Pindahan antara akaun sendiri, tambah nilai, bayaran balik dan bayaran rakan bukan pendapatan."))
+                    }
                 }
                 if !adjustments.isEmpty {
                     Section {
@@ -559,6 +561,12 @@ struct IncomeEditor: View {
             } message: { Text(error ?? "") }
         }
         .yuejiSheetSurface().ledgerFeedback(modal: true)
+    }
+    /// The payer as last time. The account stays if one was chosen already; the amount is always typed anew.
+    private func fill(from entry: IncomeEntry) {
+        source = entry.source
+        kind = entry.kind
+        if bankAccountID == nil, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { bankAccountID = last }
     }
     private func save() {
         do {
@@ -618,7 +626,7 @@ struct IncomeDetailView: View {
                     }
                     TransactionAmount(cents: entry.cents, direction: .incoming).font(.largeTitle.bold())
                     if let fx = entry.foreign {
-                        LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.display(fx.minor, fx.currency))
+                        LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.shown(fx.minor, fx.currency))
                         LabeledContent(tr("汇率", "Exchange rate", "Kadar pertukaran"), value: "1 \(fx.currency) = \(fx.quote.text) MYR")
                     }
                     LabeledContent(tr("收到日期", "Date received", "Tarikh diterima"), value: dateLabel(entry.date))

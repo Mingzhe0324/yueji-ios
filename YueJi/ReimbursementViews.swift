@@ -212,8 +212,11 @@ struct ReimbursementsView: View {
                     mood: .sleepy).listRowBackground(Color.clear)
             } else if displayed.isEmpty {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
-                    message: tr("点右上角“新增报销”，选择已有账目或手动新增。已自动记账的付款直接选择即可。", "Tap Add claim at the top right to choose an existing entry or add one manually. Reuse automatically recorded payments.", "Ketik Tambah tuntutan di kanan atas untuk memilih rekod sedia ada atau menambah secara manual. Gunakan bayaran yang telah direkod automatik."),
-                    mood: .happy).listRowBackground(Color.clear)
+                    message: tr("替别人先付的钱，记在这里跟进到账。", "Money you paid for someone else, followed until it is back.", "Wang yang anda dahulukan untuk orang lain, dijejak sehingga diterima."),
+                    mood: .sleepy) {
+                    Button(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")) { choosingEntry = true }.yuejiActionButton()
+                    Button(tr("手动新增", "Add one manually", "Tambah secara manual")) { addingManual = true }.yuejiActionButton()
+                }.listRowBackground(Color.clear)
             }
             ForEach(displayed) { entry in
                 NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {

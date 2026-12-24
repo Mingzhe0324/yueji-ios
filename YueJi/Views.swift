@@ -846,8 +846,10 @@ private struct YueJiSolidButtonBody: View {
         let wash: Double = color == nil ? 0.05 : 0.13
         configuration.label
             .font(.body.weight(.semibold))
+            .multilineTextAlignment(.center)
             .foregroundStyle(ink)
-            .padding(.horizontal, 16)
+            // The vertical part only shows at large text, where a label takes two lines.
+            .padding(.horizontal, 16).padding(.vertical, 8)
             .frame(minHeight: 44)
             .background {
                 Capsule().fill(Color(uiColor: .secondarySystemGroupedBackground))

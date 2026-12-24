@@ -35,10 +35,9 @@ struct ReceiptAllocationView: View {
     var body: some View {
         Form {
             if let notice {
-                Section {
-                    LabeledContent(tr("实际到账", "Actual receipt", "Penerimaan sebenar"), value: money(notice.cents ?? 0))
-                    Text(notice.party ?? notice.provider)
-                    if notice.bankAccountID == nil {
+                NoticeHeadline(notice: notice)
+                if notice.bankAccountID == nil {
+                    Section {
                         Text(tr("请先返回选择到账账户。", "Go back and choose the receiving account first.", "Kembali dan pilih akaun penerimaan dahulu.")).foregroundStyle(.orange)
                     }
                 }
@@ -92,7 +91,7 @@ struct ReceiptAllocationView: View {
                 }
             }
         }.yuejiListSurface()
-            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan"))
+            .underInlineTitle().navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
                     Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
@@ -121,9 +120,13 @@ private struct ReceiptPartFields: View {
             Picker(tr("用途", "Purpose", "Tujuan"), selection: $draft.purpose) {
                 ForEach(["repayment", "reimbursement", "income", "credit"], id: \.self) { Text(receiptPurposeLabel($0)).tag($0) }
             }
-            TextField("MYR", text: $draft.amount).keyboardType(.decimalPad)
+            NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
+                TextField("0.00", text: $draft.amount).keyboardType(.decimalPad).monospacedDigit()
+            }
             if ["repayment", "credit"].contains(draft.purpose) {
-                TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
+                NamedField(name: tr("对象", "Person", "Individu")) {
+                    TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
+                }
                 if !model.friends.isEmpty {
                     Menu(tr("选择已有对象", "Choose a person", "Pilih individu")) {
                         ForEach(model.friends) { person in Button(person.name) { draft.person = person.name; draft.expenseID = "" } }
@@ -189,7 +192,9 @@ private struct ReceiptCreditUseView: View {
                         }
                         if paymentID.isEmpty { BankAccountPicker(selection: $accountID) }
                     }
-                    TextField("MYR", text: $amount).keyboardType(.decimalPad).disabled(mode == "return" && !paymentID.isEmpty)
+                    NamedField(name: tr("金额", "Amount", "Amaun"), unit: "RM") {
+                        TextField("0.00", text: $amount).keyboardType(.decimalPad).monospacedDigit().disabled(mode == "return" && !paymentID.isEmpty)
+                    }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: notice.date...max(notice.date, Date()))
                         .disabled(mode == "return" && !paymentID.isEmpty)
                 }
@@ -1050,7 +1055,7 @@ struct RefundFriendPaymentView: View {
         Form {
             if let entryType { ManualEntryTypeSection(selection: entryType) }
             friendSection
-            if !selected.isEmpty { paymentSection }
+            if !selected.isEmpty { paymentSection; reviewAction }
         }
     }
 
@@ -1089,9 +1094,11 @@ struct RefundFriendPaymentView: View {
             LabeledContent(tr("本次所选待退金额", "Selected amount to return", "Amaun dipilih untuk dipulangkan"), value: money(due))
             if initialNoticeID == nil { paymentPicker }
             paymentFields
-            reviewAction
         } footer: {
-            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
+            if !planError.isEmpty {
+                Text(planError).foregroundStyle(.orange)
+                    .accessibilityIdentifier("friendRefund.validation")
+            }
         }
     }
 
@@ -1123,17 +1130,17 @@ struct RefundFriendPaymentView: View {
         }
     }
 
-    @ViewBuilder private var reviewAction: some View {
+    private var reviewAction: some View {
+        Section {
         Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) {
             if let currentPlan = try? makePlan() { beginReview(currentPlan) }
         }
         .buttonStyle(LedgerPrimaryActionStyle())
         .disabled(plan == nil)
         .accessibilityIdentifier("friendRefund.review")
-        if !planError.isEmpty {
-            Text(planError)
-                .font(.caption).foregroundStyle(.orange)
-                .accessibilityIdentifier("friendRefund.validation")
+        .pageRow(top: 3, bottom: 3)
+        } footer: {
+            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
         }
     }
 
@@ -1172,6 +1179,23 @@ struct RefundFriendPaymentView: View {
         reviewPlan = plan
         reviewNoticeID = paymentID
         reviewing = true
+    }
+}
+
+/// One entry of a settlement: which way it was owed, how much of it this payment covers and what stays open.
+struct SettlementLineRow: View {
+    @EnvironmentObject private var model: LedgerModel
+    let line: SettlementLine
+    var body: some View {
+        let left: Int = abs(line.before - line.applied)
+        RecordRow(symbol: model.ledger.categorySymbol(line.expense.category), color: model.ledger.categoryTint(line.expense.category), title: line.expense.displayName) {
+            Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? Color.secondary : Color.primary)
+        } details: {
+            Text(FriendWords.owes(line.before) + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
+            if left > 0 {
+                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
+            }
+        }
     }
 }
 
@@ -1243,7 +1267,7 @@ struct SettlementReviewView: View {
                         }
                     }
                     Section(tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
-                        ForEach(plan.lines) { line in lineRow(line) }
+                        ForEach(plan.lines) { line in SettlementLineRow(line: line) }
                     }
                 }.disabled(saving).interactiveDismissDisabled(saving)
                     .yuejiListSurface().underInlineTitle().navigationTitle(tr("预览结算", "Review settlement", "Semak penyelesaian")).navigationBarTitleDisplayMode(.inline)
@@ -1256,17 +1280,6 @@ struct SettlementReviewView: View {
                 if accountID == nil { accountID = suggestedAccountID }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
-    }
-    private func lineRow(_ line: SettlementLine) -> some View {
-        let left: Int = abs(line.before - line.applied)
-        return RecordRow(symbol: model.ledger.categorySymbol(line.expense.category), color: model.ledger.categoryTint(line.expense.category), title: line.expense.displayName) {
-            Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? Color.secondary : Color.primary)
-        } details: {
-            Text(FriendWords.owes(line.before) + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
-            if left > 0 {
-                Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(.orange).monospacedDigit()
-            }
-        }
     }
     private var paymentReady: Bool {
         if let paymentNoticeID {
@@ -1512,39 +1525,52 @@ struct NoticeNetSettlementView: View {
             if let savedID { SettlementDetailView(id: savedID, celebrateConfirmation: true) }
             else {
                 Form {
-                    if let notice = model.notice(id: noticeID) { NoticeAccountSection(notice: notice) }
                     if let plan {
-                        LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya"), value: money(plan.receivable))
-                        LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka"), value: money(plan.payable))
-                        LabeledContent(plan.transfer > 0 ? tr("本次收款", "Received now", "Diterima sekarang") : tr("本次付款", "Paid now", "Dibayar sekarang"), value: money(abs(plan.transfer) + rounding))
-                        if rounding > 0 {
-                            LabeledContent(tr("用于结清欠款", "Applied to debt", "Digunakan untuk hutang"), value: money(abs(plan.transfer)))
-                            LabeledContent(tr("尾差", "Rounding", "Pembundaran"), value: money(rounding))
-                            Toggle(tr("确认差额作为尾差", "Accept the difference as rounding", "Terima perbezaan sebagai pembundaran"), isOn: $acceptRounding)
-                        }
-                        LabeledContent(tr("剩余欠款", "Remaining debt", "Baki hutang"), value: money(abs(plan.fullNet - plan.transfer)))
-                        DisclosureGroup(tr("关联账目", "Linked entries", "Rekod dipautkan")) {
-                            ForEach(plan.lines) { line in
-                                LabeledContent(line.expense.displayName, value: money(abs(line.applied)))
+                        Section {
+                            PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: abs(plan.transfer) + rounding) {
+                                Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .pageRow(top: 18, bottom: 12)
+                        }.listSectionSpacing(8)
+                        if let notice = model.notice(id: noticeID) { NoticeAccountSection(notice: notice) }
+                        let duplicate: Bool = model.notice(id: noticeID)?.possibleDuplicate == true
+                        if rounding > 0 || duplicate {
+                            Section {
+                                if rounding > 0 {
+                                    LabeledContent(tr("用于结清欠款", "Applied to debt", "Digunakan untuk hutang"), value: money(abs(plan.transfer)))
+                                    LabeledContent(tr("尾差", "Rounding", "Pembundaran"), value: money(rounding))
+                                    Toggle(tr("确认差额作为尾差", "Accept the difference as rounding", "Terima perbezaan sebagai pembundaran"), isOn: $acceptRounding)
+                                }
+                                if duplicate {
+                                    Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
+                                }
                             }
                         }
-                        if model.notice(id: noticeID)?.possibleDuplicate == true {
-                            Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
-                        }
-                        Button(tr("确认净结算", "Confirm net settlement", "Sahkan penyelesaian bersih")) {
+                        Section { Button(tr("确认净结算", "Confirm net settlement", "Sahkan penyelesaian bersih")) {
                             let distinctConfirmed = distinct
                             let confirmedRounding = acceptRounding ? rounding : 0
                             model.perform(key: "notice-" + noticeID, action: { ledger in
                                 try ledger.confirmNoticeNetSettlement(noticeID: noticeID, plan: plan, distinctConfirmed: distinctConfirmed, roundingCents: confirmedRounding)
                             }, completion: { savedID = $0 }, failure: { error = $0.localizedDescription })
                         }.buttonStyle(LedgerPrimaryActionStyle())
-                            .disabled(model.isWorking("notice-" + noticeID) || (rounding > 0 && !acceptRounding) || model.notice(id: noticeID)?.bankAccountID == nil || (model.notice(id: noticeID)?.possibleDuplicate == true && !distinct))
+                            .disabled(model.isWorking("notice-" + noticeID) || (rounding > 0 && !acceptRounding) || model.notice(id: noticeID)?.bankAccountID == nil || (duplicate && !distinct))
+                            .pageRow(top: 3, bottom: 3)
+                        }
+                        Section(tr("怎么算出来的", "How it adds up", "Cara pengiraan")) {
+                            LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya"), value: money(plan.receivable))
+                            LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka"), value: money(plan.payable))
+                            LabeledContent(tr("剩余欠款", "Remaining debt", "Baki hutang"), value: money(abs(plan.fullNet - plan.transfer)))
+                        }
+                        Section(tr("结算明细", "Settlement details", "Butiran penyelesaian")) {
+                            ForEach(plan.lines) { line in SettlementLineRow(line: line) }
+                        }
                     } else {
-                        Text(planError)
+                        if let notice = model.notice(id: noticeID) { NoticeHeadline(notice: notice); NoticeAccountSection(notice: notice) }
+                        Section { Text(planError).foregroundStyle(.secondary) }
                     }
                 }.yuejiListSurface()
             }
-        }.navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
+        }.underInlineTitle().navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
             .onChange(of: plan) { _, _ in acceptRounding = false }
             .navigationBarTitleDisplayMode(.inline)
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }

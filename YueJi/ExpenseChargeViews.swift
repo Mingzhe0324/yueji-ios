@@ -1112,9 +1112,9 @@ struct ExpenseChargeFields: View {
                         .accessibilityIdentifier("transaction.charges.rounding")
                 }
                 if let draft, let calculation = try? draft.breakdown() {
-                    LabeledContent("SST \(ExpenseCharges.percentText(draft.sstBasisPoints))%", value: Currency.display(calculation.sst, currency))
-                    LabeledContent("Service Charge \(ExpenseCharges.percentText(draft.serviceBasisPoints))%", value: Currency.display(calculation.service, currency))
-                    LabeledContent(tr("含税费总额", "Total with charges", "Jumlah termasuk caj"), value: Currency.display(calculation.total, currency))
+                    LabeledContent("SST \(ExpenseCharges.percentText(draft.sstBasisPoints))%", value: Currency.shown(calculation.sst, currency))
+                    LabeledContent("Service Charge \(ExpenseCharges.percentText(draft.serviceBasisPoints))%", value: Currency.shown(calculation.service, currency))
+                    LabeledContent(tr("含税费总额", "Total with charges", "Jumlah termasuk caj"), value: Currency.shown(calculation.total, currency))
                         .fontWeight(.semibold).monospacedDigit()
                         .accessibilityIdentifier("transaction.charges.total")
                     Button(tr("使用计算出的付款总额", "Use calculated payment total", "Gunakan jumlah bayaran dikira")) {
@@ -1125,7 +1125,7 @@ struct ExpenseChargeFields: View {
                         LabeledContent(actualMinor > calculation.total
                             ? tr("实付比计算总额多", "Payment exceeds calculated total", "Bayaran melebihi jumlah dikira")
                             : tr("实付比计算总额少", "Payment is below calculated total", "Bayaran kurang daripada jumlah dikira"),
-                            value: Currency.display(abs(actualMinor - calculation.total), currency))
+                            value: Currency.shown(abs(actualMinor - calculation.total), currency))
                             .foregroundStyle(.orange).monospacedDigit()
                             .accessibilityIdentifier("transaction.charges.difference")
                         Button(tr("检查尾数调整", "Check rounding", "Semak pembundaran")) {
@@ -1164,17 +1164,17 @@ struct ExpenseChargeDetails: View {
         let _ = locale.identifier
         if let charges = entry.charges, let calculation = try? charges.breakdown() {
             Section {
-                LabeledContent(tr("税前小计", "Subtotal before charges", "Subtotal sebelum caj"), value: Currency.display(charges.subtotal, charges.currency))
-                LabeledContent("SST \(ExpenseCharges.percentText(charges.sstBasisPoints))%", value: Currency.display(calculation.sst, charges.currency))
-                LabeledContent("Service Charge \(ExpenseCharges.percentText(charges.serviceBasisPoints))%", value: Currency.display(calculation.service, charges.currency))
-                LabeledContent(tr("尾数调整", "Rounding", "Pembundaran"), value: Currency.display(charges.roundingMinor ?? 0, charges.currency))
+                LabeledContent(tr("税前小计", "Subtotal before charges", "Subtotal sebelum caj"), value: Currency.shown(charges.subtotal, charges.currency))
+                LabeledContent("SST \(ExpenseCharges.percentText(charges.sstBasisPoints))%", value: Currency.shown(calculation.sst, charges.currency))
+                LabeledContent("Service Charge \(ExpenseCharges.percentText(charges.serviceBasisPoints))%", value: Currency.shown(calculation.service, charges.currency))
+                LabeledContent(tr("尾数调整", "Rounding", "Pembundaran"), value: Currency.shown(charges.roundingMinor ?? 0, charges.currency))
                 Divider()
-                LabeledContent(tr("含税费合计", "Calculated total", "Jumlah dikira"), value: Currency.display(calculation.total, charges.currency))
+                LabeledContent(tr("含税费合计", "Calculated total", "Jumlah dikira"), value: Currency.shown(calculation.total, charges.currency))
                 let actual = entry.foreign?.minor ?? entry.cents
-                LabeledContent(tr("实付金额", "Amount paid", "Amaun dibayar"), value: Currency.display(actual, charges.currency)).fontWeight(.semibold)
+                LabeledContent(tr("实付金额", "Amount paid", "Amaun dibayar"), value: Currency.shown(actual, charges.currency)).fontWeight(.semibold)
                 if actual != calculation.total {
                     LabeledContent(tr("差额（实付 − 合计）", "Difference (paid − total)", "Perbezaan (dibayar − jumlah)"),
-                        value: Currency.display(actual - calculation.total, charges.currency)).foregroundStyle(.orange)
+                        value: Currency.shown(actual - calculation.total, charges.currency)).foregroundStyle(.orange)
                 }
             } header: { Text("SST & Service Charge") } footer: {
                 Text(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian."))

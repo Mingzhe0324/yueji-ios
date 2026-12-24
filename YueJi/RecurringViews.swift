@@ -265,6 +265,16 @@ struct RecurringView: View {
 
 /// A schedule in the list: what it is, how much, and its state in one line. It opens the
 /// schedule's details.
+extension RecurringExpense {
+    /// Kind, cycle and category; the category is left out where it only repeats the kind ("Bill · Monthly · Bill").
+    var factsLine: String {
+        let kind: String = displayKind.label
+        let group: String = categoryLabel(category)
+        let same: Bool = group.localizedCaseInsensitiveContains(kind) || kind.localizedCaseInsensitiveContains(group)
+        return ([kind, cycle.label] + (same ? [] : [group])).joined(separator: " · ")
+    }
+}
+
 struct RecurringScheduleRow: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
@@ -282,14 +292,14 @@ struct RecurringScheduleRow: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(rule.name).font(.headline)
-                    Text(rule.displayKind.label + " · " + rule.cycle.label + " · " + categoryLabel(rule.category))
+                    Text(rule.factsLine)
                         .font(.caption).foregroundStyle(.secondary)
                     if !state.text.isEmpty {
                         Text(state.text).font(.caption).foregroundStyle(state.attention ? Color.orange : Color.secondary)
                     }
                 }
                 Spacer(minLength: 8)
-                Text(Currency.display(rule.minor, rule.currency)).font(.headline).monospacedDigit()
+                Text(Currency.shown(rule.minor, rule.currency)).font(.headline).monospacedDigit()
             }
             .padding(.vertical, 6)
         }
@@ -340,7 +350,7 @@ struct SubscriptionSuggestionRow: View {
     private var detail: String {
         var parts = [candidate.kind.label, candidate.cycle?.label ?? tr("周期待确认", "Cycle to confirm", "Kitaran perlu disahkan")]
         if let previous = candidate.previousMinor {
-            parts.append(tr("曾为 ", "was ", "dahulu ") + Currency.display(previous, candidate.currency))
+            parts.append(tr("曾为 ", "was ", "dahulu ") + Currency.shown(previous, candidate.currency))
         }
         return parts.joined(separator: " · ")
     }
@@ -364,7 +374,7 @@ struct SubscriptionSuggestionRow: View {
                     Text(timing).font(.caption).foregroundStyle(candidate.overdue ? Color.orange : Color.secondary)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text(Currency.display(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
+                Text(Currency.shown(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
             }
             HStack(spacing: 10) {
                 Button(tr("加入", "Add", "Tambah"), action: add).yuejiActionButton()
@@ -396,7 +406,7 @@ struct HiddenSubscriptionsView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 3) {
                             Text(candidate.name).font(.headline)
-                            Text(candidate.kind.label + " · " + Currency.display(candidate.minor, candidate.currency))
+                            Text(candidate.kind.label + " · " + Currency.shown(candidate.minor, candidate.currency))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
@@ -658,9 +668,9 @@ struct RecurringDetailView: View {
         return List {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(rule.displayKind.label + " · " + rule.cycle.label + " · " + categoryLabel(rule.category))
+                    Text(rule.factsLine)
                         .font(.subheadline).foregroundStyle(.secondary)
-                    Text(Currency.display(rule.minor, rule.currency)).font(.largeTitle.bold()).monospacedDigit()
+                    Text(Currency.shown(rule.minor, rule.currency)).font(.largeTitle.bold()).monospacedDigit()
                     if rule.isTracking, let next = rule.upcomingDate() {
                         Label(tr("下次预计付款：", "Next payment expected: ", "Bayaran seterusnya dijangka: ") + dateLabel(next), systemImage: "calendar").labelStyle(.tight)
                             .font(.subheadline)
@@ -722,11 +732,11 @@ struct RecurringDetailView: View {
     }
     /// A recorded payment that may be this one's, for the user to confirm.
     private func possibleSection(_ rule: RecurringExpense, _ payment: Expense) -> some View {
-        let expected = Currency.display(rule.minor, rule.currency)
+        let expected = Currency.shown(rule.minor, rule.currency)
         let differs = rule.paymentMinor(payment).map { $0 != rule.minor } ?? true
         return Section {
             VStack(alignment: .leading, spacing: 4) {
-                Text(payment.displayName + " · " + Currency.display(payment.chargedMinor, payment.chargedCurrency))
+                Text(payment.displayName + " · " + Currency.shown(payment.chargedMinor, payment.chargedCurrency))
                     .font(.headline).monospacedDigit()
                 Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.subheadline).foregroundStyle(.secondary)
                 if differs {
@@ -831,7 +841,7 @@ struct UpcomingView: View {
             if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }
             ForEach(upcoming) { charge in
                 RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
-                    Text(Currency.display(charge.minor, charge.currency))
+                    Text(Currency.shown(charge.minor, charge.currency))
                 } details: {
                     // A forecast, never a confirmed charge.
                     Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)

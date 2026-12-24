@@ -105,7 +105,7 @@ struct ExpenseItemsEditor: View {
                 Section {
                     Text(original.displayName).font(.headline)
                     LabeledContent(tr("交易总额", "Transaction total", "Jumlah transaksi")) {
-                        Text(Currency.display(paymentMinor, currency)).monospacedDigit()
+                        Text(Currency.shown(paymentMinor, currency)).monospacedDigit()
                     }
                 }
                 ExpenseChargeFields(enabled: $chargesEnabled, subtotal: $chargeSubtotal, sst: $sstPercent, service: $servicePercent, rounding: $chargeRounding,
@@ -611,6 +611,15 @@ struct PendingBookkeepingCard: View {
 struct BookkeepingReviewRow: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let item: BookkeepingReviewItem
+    /// With its sign, as in the Ledger, so money in and money out are told apart before opening one.
+    @ViewBuilder private var amount: some View {
+        if let cents = item.cents {
+            switch item.record {
+            case .notice(let notice): TransactionAmount(cents: cents, direction: notice.accountDirection)
+            case .expense(let entry): TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
+            }
+        } else { Text("—").foregroundStyle(.secondary) }
+    }
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             IslandIconTile(symbol: item.reason.symbol, color: IslandPalette.pumpkin, size: 38).accessibilityHidden(true)
@@ -619,11 +628,10 @@ struct BookkeepingReviewRow: View {
                 layout {
                     Text(item.title).fontWeight(.semibold).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(item.cents.map { money($0) } ?? "—").monospacedDigit().fixedSize()
+                    amount.fontWeight(.semibold).fixedSize()
                 }
                 // The tile already shows the reason's symbol.
-                Text(item.reason.title).font(.subheadline).foregroundStyle(.secondary)
-                Text(dateLabel(item.date)).font(.caption).foregroundStyle(.secondary)
+                Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }.padding(.vertical, 6).accessibilityElement(children: .combine)

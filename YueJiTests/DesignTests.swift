@@ -426,4 +426,33 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(LedgerDayStripPlan.nearest(4, among: [5, 3]), 5, "Equally near: the later day")
         XCTAssertNil(LedgerDayStripPlan.nearest(4, among: []))
     }
+
+    func testIncomeSuggestionsKeepTheNewestOfEachPayer() {
+        let day: TimeInterval = 86_400
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        func income(_ id: String, _ source: String, _ days: Double, _ kind: IncomeKind = .salary) -> IncomeEntry {
+            IncomeEntry(id: id, source: source, cents: 1_000, date: start.addingTimeInterval(days * day), kind: kind)
+        }
+        var ledger = Ledger()
+        XCTAssertTrue(IncomeSuggestions.recent(ledger).isEmpty)
+        ledger.incomes = [income("1", "Acme", 1), income("2", "acme ", 30, .bonus), income("3", "Maybank", 40, .interest),
+                          income("4", "Shop", 20, .partTime), income("5", "Aunt", 10, .allowance), income("6", "Old", 0)]
+        XCTAssertEqual(IncomeSuggestions.recent(ledger).map(\.id), ["2", "4", "5"], "One per payer, newest first; bank interest has no payer")
+    }
+
+    @MainActor func testChallengeLimitsSayWhatIsLeft() {
+        XCTAssertEqual(ChallengesView.share(1, of: 4), 0.25)
+        XCTAssertEqual(ChallengesView.share(9, of: 4), 1, "Past the limit the meter is full")
+        XCTAssertEqual(ChallengesView.share(0, of: 0), 0)
+        XCTAssertEqual(ChallengesView.share(1, of: 0), 1, "A limit of nothing is used up by anything")
+        XCTAssertTrue(ChallengesView.capText(4_000, cap: 10_000).contains(money(6_000)))
+        XCTAssertTrue(ChallengesView.capText(12_500, cap: 10_000).contains(money(2_500)))
+        XCTAssertNotEqual(ChallengesView.capText(0, cap: 1_000), ChallengesView.capText(2_000, cap: 1_000))
+    }
+
+    func testPagesWriteRinggitOneWay() {
+        XCTAssertEqual(Currency.shown(12_900, "MYR"), money(12_900))
+        XCTAssertEqual(Currency.shown(123_456, "USD"), Currency.display(123_456, "USD"))
+        XCTAssertEqual(Currency.shown(1_200, "JPY"), "JPY 1,200")
+    }
 }

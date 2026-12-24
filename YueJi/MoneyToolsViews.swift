@@ -294,7 +294,7 @@ struct ToolsGlance: View {
         LazyVGrid(columns: columns, spacing: 12) {
             Button { open(.health) } label: {
                 source(.health, GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText,
-                           caption: tr("财务健康", "Money health", "Kesihatan kewangan") + " · " + healthCaption,
+                           caption: tr("财务健康", "Money health", "Kesihatan wang") + " · " + healthCaption,
                            picture: .ring(healthProgress, healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))))
             }
             Button { open(.challenges) } label: {
@@ -403,7 +403,8 @@ private struct GlanceTile: View {
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: value)
             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        // As tall as its neighbour, also when that one's caption takes two lines.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(14)
         .yuejiTile()
         .contentShape(RoundedRectangle(cornerRadius: YueJiShape.tile, style: .continuous))
@@ -639,23 +640,23 @@ struct ChallengesView: View {
         let _ = uiLocale.identifier
         let now = Date()
         let streak = SpendingChallenges.streak(model.ledger, now: now)
-        let noSpend: [Date] = SpendingChallenges.noSpendDays(model.ledger, now: now)
+        // Days before the first record say nothing about spending, so a new ledger doesn't open with its goal reached.
+        let firstDay: Date = Calendar.app.startOfDay(for: model.ledger.expenses.map(\.date).min() ?? now)
+        let noSpend: [Date] = SpendingChallenges.noSpendDays(model.ledger, now: now).filter { $0 >= firstDay }
         let week: ChallengeWeek = SpendingChallenges.week(model.ledger, settings: settings, now: now)
         let record = SpendingChallenges.record(model.ledger, settings: settings, now: now)
         let goal: Int = max(settings.noSpendGoal, 1)
         List {
-            Section { StreakCard(current: streak.current, best: streak.best) }
             Section {
-                VStack(alignment: .leading, spacing: 14) {
-                    NoSpendCalendar(month: now, noSpendDays: Set(noSpend))
-                    NoSpendProgress(kept: noSpend.count, goal: goal)
-                }
-                .padding(.vertical, 6)
+                NoSpendHeadline(kept: noSpend.count, goal: goal, current: streak.current, best: streak.best)
+                    .pageRow(top: 12, bottom: 8)
+            }.listSectionSpacing(8)
+            Section {
+                NoSpendCalendar(month: now, noSpendDays: Set(noSpend)).padding(.vertical, 6)
+                    .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Stepper(value: $settings.noSpendGoal, in: 1...31) {
                     LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                 }
-            } header: {
-                Text(tr("无消费日", "No-spend days", "Hari tanpa belanja"))
             } footer: {
                 Text(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
             }
@@ -670,8 +671,8 @@ struct ChallengesView: View {
                         Text(tr("每周最多 \(limit) 次", LocalizedPhrase("Up to \(limit) a week"), "Sehingga \(limit) seminggu"))
                     }
                     ChallengeStatus(good: week.coffees <= limit,
-                                    text: tr("本周 \(week.coffees) 次", LocalizedPhrase("\(week.coffees) this week"), "\(week.coffees) minggu ini"),
-                                    record: record.coffee)
+                                    text: tr("本周 \(week.coffees) / \(limit) 次", LocalizedPhrase("\(week.coffees) of \(limit) this week"), "\(week.coffees) daripada \(limit) minggu ini"),
+                                    record: record.coffee, used: Self.share(week.coffees, of: limit))
                 }
                 Toggle(tr("给一个分类设每周上限", "Weekly cap on a category", "Had mingguan untuk kategori"), isOn: capOn)
                 if let category = settings.capCategory {
@@ -681,9 +682,8 @@ struct ChallengesView: View {
                     Stepper(value: $settings.capCents, in: 1_000...500_000, step: 1_000) {
                         LabeledContent(tr("每周上限", "Weekly cap", "Had mingguan"), value: money(settings.capCents))
                     }
-                    ChallengeStatus(good: week.capped <= settings.capCents,
-                                    text: tr("本周已花 ", "Spent this week ", "Dibelanja minggu ini ") + money(week.capped),
-                                    record: record.cap)
+                    ChallengeStatus(good: week.capped <= settings.capCents, text: Self.capText(week.capped, cap: settings.capCents),
+                                    record: record.cap, used: Self.share(week.capped, of: settings.capCents))
                 }
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
@@ -700,6 +700,15 @@ struct ChallengesView: View {
             celebrationText = text
             celebrate += 1
         }
+    }
+    /// How much of a limit is used, 0–1; with a limit of nothing, anything at all fills it.
+    static func share(_ used: Int, of limit: Int) -> Double {
+        limit > 0 ? min(1, Double(used) / Double(limit)) : (used > 0 ? 1 : 0)
+    }
+    /// What can still be spent, which is the question while standing in a shop.
+    static func capText(_ spent: Int, cap: Int) -> String {
+        spent <= cap ? tr("本周还可花 ", "Left this week: ", "Baki minggu ini: ") + money(cap - spent)
+            : tr("本周超出 ", "Over the cap by ", "Melebihi had sebanyak ") + money(spent - cap)
     }
     static func deliveryText(_ count: Int) -> String {
         if count == 0 { return tr("本周还没叫外卖", "No delivery yet this week", "Belum ada penghantaran minggu ini") }
@@ -721,69 +730,87 @@ struct ChallengesView: View {
     }
 }
 
-private struct StreakCard: View {
+/// The month's no-spend days against the goal, on the page itself, then how the current run stands.
+private struct NoSpendHeadline: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var flameSize: CGFloat = 40
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+    let kept: Int
+    let goal: Int
     let current: Int
     let best: Int
     var body: some View {
-        HStack(spacing: 16) {
-            Image(systemName: current > 0 ? "flame.fill" : "flame")
-                .font(.system(size: flameSize))
-                .foregroundStyle(current > 0 ? Color.orange : Color.secondary)
-                .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                // Today's spending ended the run, so say when the next one can start instead of showing a zero.
-                Text(current > 0
-                     ? tr("连续 \(current) 天没有日常消费", LocalizedPhrase("\(current) days in a row without everyday spending"), "\(current) hari berturut-turut tanpa belanja harian")
-                     : tr("今天花过了，明天重新开始", "You spent today. A new run can start tomorrow.", "Anda berbelanja hari ini. Rentetan baharu boleh bermula esok."))
-                    .font(.headline)
-                Text(tr("最长纪录 \(best) 天", LocalizedPhrase("Best: \(best) days"), "Terbaik: \(best) hari")).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 6)
-    }
-}
-
-private struct ChallengeStatus: View {
-    let good: Bool
-    let text: String
-    let record: Int
-    var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: good ? "checkmark.seal.fill" : "exclamationmark.circle.fill").foregroundStyle(good ? IslandPalette.mint : Color.orange)
-                .accessibilityHidden(true)
-            Text(text).font(.subheadline)
-            Spacer()
-            Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// How many no-spend days the month has so far against its goal, in words and a bar.
-private struct NoSpendProgress: View {
-    let kept: Int
-    let goal: Int
-    var body: some View {
         let reached: Bool = kept >= goal
         VStack(alignment: .leading, spacing: 8) {
+            Text(tr("本月无消费日", "No-spend days this month", "Hari tanpa belanja bulan ini"))
+                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(tr("本月 \(kept) 天没有消费", LocalizedPhrase("\(kept) no-spend days so far"), "\(kept) hari tanpa belanja setakat ini"))
-                    .font(.subheadline.weight(.semibold))
+                Text(String(kept)).font(.system(size: size, weight: .bold)).monospacedDigit()
+                Text(tr("/ \(goal) 天", LocalizedPhrase("of \(goal)"), "daripada \(goal)")).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
                 Spacer(minLength: 0)
                 if reached {
                     Label(tr("已达标", "Goal reached", "Matlamat dicapai"), systemImage: "checkmark.circle.fill")
-                        .labelStyle(.tight).font(.footnote.weight(.medium)).foregroundStyle(IslandPalette.mint)
+                        .labelStyle(.tight).font(.subheadline.weight(.medium)).foregroundStyle(IslandPalette.mint)
                 } else {
                     Text(tr("还差 \(goal - kept) 天", LocalizedPhrase("\(goal - kept) more to go"), "\(goal - kept) lagi"))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
             ThinMeter(value: Double(kept) / Double(max(goal, 1)), tint: IslandPalette.mint)
+            Label {
+                // Today's spending ended the run, so say when the next one can start instead of showing a zero.
+                Text((current > 0
+                      ? tr("连续 \(current) 天没有日常消费", LocalizedPhrase("\(current) days in a row without everyday spending"), "\(current) hari berturut-turut tanpa belanja harian")
+                      : tr("今天花过了，明天重新开始", "You spent today. A new run can start tomorrow.", "Anda berbelanja hari ini. Rentetan baharu boleh bermula esok."))
+                     + "\n" + tr("最长纪录 \(best) 天", LocalizedPhrase("Best: \(best) days"), "Terbaik: \(best) hari"))
+                    .font(.footnote).foregroundStyle(.secondary)
+            } icon: {
+                Image(systemName: current > 0 ? "flame.fill" : "flame").font(.footnote)
+                    .foregroundStyle(current > 0 ? Color.orange : Color.secondary)
+                    .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
+            }
+            .labelStyle(.tight).padding(.top, 4)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// How a weekly challenge stands: a sentence, the last weeks, and for one with a limit how much of it is used.
+private struct ChallengeStatus: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let good: Bool
+    let text: String
+    let record: Int
+    var used: Double? = nil
+    var body: some View {
+        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        VStack(alignment: .leading, spacing: 8) {
+            layout {
+                Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : Color.orange)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
+            }
+            if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : Color.orange) }
+        }
+        .padding(.vertical, 2)
+        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A circle for a day alone; towards a kept neighbour it runs on to the edge of its column.
+private struct KeptDayBand: Shape {
+    let size: CGFloat
+    let left: Bool
+    let right: Bool
+    func path(in rect: CGRect) -> Path {
+        let start: CGFloat = left ? rect.minX : rect.midX - size / 2
+        let end: CGFloat = right ? rect.maxX : rect.midX + size / 2
+        let round: CGFloat = size / 2
+        let body = CGRect(x: start, y: rect.midY - round, width: max(0, end - start), height: size)
+        return UnevenRoundedRectangle(topLeadingRadius: left ? 0 : round, bottomLeadingRadius: left ? 0 : round,
+                                      bottomTrailingRadius: right ? 0 : round, topTrailingRadius: right ? 0 : round).path(in: body)
     }
 }
 
@@ -795,28 +822,50 @@ private struct NoSpendCalendar: View {
         let calendar: Calendar = SpendingChallenges.weekCalendar()
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
         let today: Date = calendar.startOfDay(for: Date())
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 6) {
-            ForEach(Array(Self.weekdays(calendar).enumerated()), id: \.offset) { pair in
-                Text(pair.element).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+        let weeks: [[Date?]] = stride(from: 0, to: cells.count, by: 7).map { start in
+            let week: [Date?] = Array(cells[start..<min(start + 7, cells.count)])
+            return week + Array(repeating: nil, count: 7 - week.count)
+        }
+        // Plain rows, not a lazy grid: a grid in a list row guesses its height, and the list then never settled.
+        // No gaps between the columns: kept days that follow each other join into one band, so a run is seen as a run.
+        VStack(spacing: 6) {
+            HStack(spacing: 0) {
+                ForEach(Array(Self.weekdays(calendar).enumerated()), id: \.offset) { pair in
+                    Text(pair.element).font(.caption2.weight(.medium)).foregroundStyle(.secondary).frame(maxWidth: .infinity)
+                }
             }
-            ForEach(Array(cells.enumerated()), id: \.offset) { pair in
-                if let day = pair.element {
-                    let kept: Bool = noSpendDays.contains(day)
-                    Text(String(calendar.component(.day, from: day)))
-                        .font(.caption.weight(kept ? .semibold : .regular).monospacedDigit())
-                        .minimumScaleFactor(0.6)
-                        .frame(width: cell, height: cell)
-                        .background(Circle().fill(kept ? IslandPalette.mint.opacity(0.26) : Color.clear))
-                        .overlay(Circle().stroke(calendar.isDate(day, inSameDayAs: today) ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
-                        .foregroundStyle(Self.textColor(kept: kept, future: day > today))
-                } else {
-                    Color.clear.frame(height: cell)
+            ForEach(weeks.indices, id: \.self) { row in
+                HStack(spacing: 0) {
+                    ForEach(0..<7, id: \.self) { column in
+                        if let day = weeks[row][column] { dayCell(day, column: column, today: today, calendar: calendar) }
+                        else { Color.clear.frame(maxWidth: .infinity).frame(height: size) }
+                    }
                 }
             }
         }
         .padding(.vertical, 4)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("本月无消费日 \(noSpendDays.count) 天", LocalizedPhrase("\(noSpendDays.count) no-spend days this month"), "\(noSpendDays.count) hari tanpa belanja bulan ini"))
+    }
+    private func isKept(_ day: Date, by offset: Int, _ calendar: Calendar) -> Bool {
+        guard let other = calendar.date(byAdding: .day, value: offset, to: day) else { return false }
+        return noSpendDays.contains(other)
+    }
+    /// Seven columns have to fit beside each other, so the days stop growing before the largest text sizes.
+    private var size: CGFloat { min(cell, 42) }
+    private func dayCell(_ day: Date, column: Int, today: Date, calendar: Calendar) -> some View {
+        let kept: Bool = noSpendDays.contains(day)
+        let joinsLeft: Bool = kept && column > 0 && isKept(day, by: -1, calendar)
+        let joinsRight: Bool = kept && column < 6 && isKept(day, by: 1, calendar)
+        let isToday: Bool = calendar.isDate(day, inSameDayAs: today)
+        return Text(String(calendar.component(.day, from: day)))
+            .font(.caption.weight(kept ? .semibold : .regular).monospacedDigit())
+            .lineLimit(1).minimumScaleFactor(0.5)
+            .frame(width: size, height: size)
+            .overlay(Circle().stroke(isToday ? IslandTheme.accent : Color.clear, lineWidth: 1.5))
+            .foregroundStyle(Self.textColor(kept: kept, future: day > today))
+            .frame(maxWidth: .infinity)
+            .background(KeptDayBand(size: size, left: joinsLeft, right: joinsRight).fill(kept ? IslandPalette.mint.opacity(0.26) : Color.clear))
     }
     /// Ink on the tinted circle of a kept day; days with spending step back.
     static func textColor(kept: Bool, future: Bool) -> Color {
