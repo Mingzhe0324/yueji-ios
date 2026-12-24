@@ -346,6 +346,22 @@ actor LedgerRefreshWorker {
     }
 }
 
+/// The ledger read last, beside the exact bytes it came from. After a change the app, its reminders, widgets, backup and
+/// cloud sync all read the same file within a moment, just while a form closes; only the first of them has to decode it.
+/// Any other bytes, from another account or another writer, are always decoded afresh.
+enum LedgerReading {
+    private static let lock = NSLock()
+    private static var last: (ledger: Ledger, data: Data)?
+    static func open(_ data: Data) throws -> (ledger: Ledger, data: Data) {
+        lock.lock()
+        defer { lock.unlock() }
+        if let last, last.data == data { return last }
+        let ledger: Ledger = try LocalStore.decode(data)
+        last = (ledger, data)
+        return (ledger, data)
+    }
+}
+
 /// App UI and App Intent use the same sandbox file. File coordination serializes read-modify-write.
 /// No App Group or paid iCloud entitlement is required. Explicit exports use the Files document picker.
 final class LocalStore {
@@ -421,7 +437,7 @@ final class LocalStore {
     }
     private func readUnlocked() throws -> Ledger {
         guard FileManager.default.fileExists(atPath: file.path) else { return try emptyWhenNew() }
-        return try Self.decode(Data(contentsOf: file)) // Corrupt data is never silently replaced with an empty ledger.
+        return try LedgerReading.open(Data(contentsOf: file)).ledger // Corrupt data is never silently replaced with an empty ledger.
     }
     func read() throws -> Ledger {
         try readSnapshot().ledger
@@ -434,8 +450,8 @@ final class LocalStore {
         var error: NSError?
         NSFileCoordinator().coordinate(readingItemAt: file, options: [], error: &error) { _ in
             output = Result {
-                let data = try Data(contentsOf: self.file)
-                return (try Self.decode(data), data)
+                let read = try LedgerReading.open(Data(contentsOf: self.file))
+                return (read.ledger, read.data)
             }
         }
         if let error { throw error }
