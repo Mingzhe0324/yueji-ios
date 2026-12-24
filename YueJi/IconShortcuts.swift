@@ -5,6 +5,9 @@ import UIKit
 enum IconShortcut: String, CaseIterable {
     case add, income, transfer, scan
     private static let prefix = "yueji."
+    /// False while iOS still shows a window that a version from before the shortcuts had opened: it keeps that window
+    /// through an update, with nobody listening, until the app is closed in the app switcher once.
+    static var listening = false
     private var title: String {
         switch self {
         case .add: return tr("记一笔", "New entry", "Rekod baharu")
@@ -52,6 +55,7 @@ final class YueJiAppDelegate: NSObject, UIApplicationDelegate {
 /// it remembers connects again without asking for a configuration. Hearing the same shortcut twice opens one form.
 final class IconShortcutScene: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options connectionOptions: UIScene.ConnectionOptions) {
+        IconShortcut.listening = true
         if let item = connectionOptions.shortcutItem { IconShortcut.open(item) }
     }
     func windowScene(_ windowScene: UIWindowScene, performActionFor shortcutItem: UIApplicationShortcutItem, completionHandler: @escaping (Bool) -> Void) {

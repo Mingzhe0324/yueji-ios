@@ -69,7 +69,8 @@ struct RecordRow<Amount: View, Details: View>: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 headingLayout {
-                    Text(title).font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
+                    // The whole name at the largest text: an `AnyLayout` would cut it to one line.
+                    Text(title).font(.body.weight(.semibold)).lineLimit(large ? nil : 2).fixedSize(horizontal: false, vertical: large)
                     if !large { Spacer(minLength: 0) }
                     amount().font(.body.weight(.semibold)).monospacedDigit().fixedSize(horizontal: true, vertical: false)
                 }
@@ -290,9 +291,11 @@ private enum LedgerPage: Hashable { case receipt, duplicates }
 
 /// A day of the Ledger: its date and what it cost me. The same personal spending the
 /// month's total adds up, so the days of a month add up to it.
-private struct LedgerDayHeader: View {
+struct LedgerDayHeader: View {
     let day: LedgerDayGroup
     let today: Date
+    /// Tinted: the day somebody just asked for, among others on the page.
+    var pointed = false
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let spent = day.spending
@@ -308,7 +311,7 @@ private struct LedgerDayHeader: View {
                     .ledgerAmountMotion(-spent)
             }
         }
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(pointed ? IslandTheme.accent : Color.secondary)
         .textCase(nil)
         .accessibilityElement(children: .combine)
     }

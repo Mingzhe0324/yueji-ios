@@ -1017,31 +1017,98 @@ struct CategoryEditor: View {
         }
     }
 }
+/// A category in two months next to each other.
+struct CategoryChange: Identifiable, Equatable {
+    let id: String
+    let current: Int
+    let previous: Int
+    var difference: Int { current - previous }
+    /// The ones that changed most come first: they are what the page is opened for.
+    static func list(_ current: [String: Int], _ previous: [String: Int]) -> [CategoryChange] {
+        Set(current.keys).union(previous.keys)
+            .map { CategoryChange(id: $0, current: current[$0] ?? 0, previous: previous[$0] ?? 0) }
+            .filter { $0.current > 0 || $0.previous > 0 }
+            .sorted { abs($0.difference) == abs($1.difference) ? $0.id < $1.id : abs($0.difference) > abs($1.difference) }
+    }
+    /// "+RM 330.60 · +356%"
+    static func words(_ current: Int, _ previous: Int) -> String {
+        let difference: Int = current - previous
+        if difference == 0 { return tr("没有变化", "No change", "Tiada perubahan") }
+        let sign: String = difference > 0 ? "+" : "−"
+        guard previous > 0 else { return (sign + money(abs(difference))).unbrokenAmounts }
+        let percent: Int = Int((Double(abs(difference)) / Double(previous) * 100).rounded())
+        return (sign + money(abs(difference)) + " · " + sign + "\(percent)%").unbrokenAmounts
+    }
+}
 struct SpendingComparisonView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State var month: Date
     @State private var currentSummary = OverviewSnapshot()
     @State private var priorSummary = OverviewSnapshot()
     @State private var loadedQuery: LedgerTimelineQuery?
     private var previous: Date { shiftedMonth(month, by: -1) }
+    private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
+    /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
+    private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
+        let largest: Double = Double(max(1, current, prior))
+        // Spending less than the month before is good news; more is a gentle caution.
+        let ink: Color = current < prior ? IslandPalette.mint : (current > prior && prior > 0 ? IslandPalette.pumpkin : Color.secondary)
+        return VStack(alignment: .leading, spacing: 5) {
+            ThinMeter(value: Double(current) / largest, tint: tint)
+            ThinMeter(value: Double(prior) / largest, tint: IslandPalette.pebble)
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) { before(prior); Spacer(minLength: 8); difference(current, prior, ink) }
+                VStack(alignment: .leading, spacing: 2) { before(prior); difference(current, prior, ink) }
+            }
+            .font(.footnote).monospacedDigit()
+        }
+        .padding(.vertical, 2)
+    }
+    private func before(_ cents: Int) -> some View {
+        Text((previousName + " " + money(cents)).unbrokenAmounts).foregroundStyle(.secondary)
+    }
+    private func difference(_ current: Int, _ prior: Int, _ ink: Color) -> some View {
+        Text(CategoryChange.words(current, prior)).fontWeight(.medium).foregroundStyle(ink)
+    }
+    private func row(_ change: CategoryChange) -> some View {
+        let tint: Color = model.ledger.categoryTint(change.id)
+        return RecordRow(symbol: model.ledger.categorySymbol(change.id), color: tint, title: categoryLabel(change.id)) {
+            AnimatedMoney(cents: change.current)
+        } details: {
+            pair(change.current, change.previous, tint: tint)
+        }
+        .accessibilityElement(children: .combine)
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
+        let changes: [CategoryChange] = CategoryChange.list(currentSummary.categoryTotals, priorSummary.categoryTotals)
         List {
             Section {
                 MonthPicker(month: $month).pageRow()
-                ComparisonRow(name: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), current: currentSummary.personal, previous: priorSummary.personal)
-                    .pageRow(top: 8, bottom: 12)
-            } footer: {
-                Text(tr("比较两个月里记下的账。还没过完的月份，只算到目前为止。", "Compares what you recorded in the two months. A month that is still running counts so far only.", "Membandingkan rekod dalam dua bulan itu. Bulan yang masih berjalan dikira setakat ini sahaja."))
-            }
-            Section(tr("分类变化", "Category changes", "Perubahan kategori")) {
-                ForEach(model.ledger.categoryNames, id: \.self) { category in
-                    let current = currentSummary.categoryTotals[category] ?? 0
-                    let prior = priorSummary.categoryTotals[category] ?? 0
-                    if current > 0 || prior > 0 { ComparisonRow(name: categoryLabel(category), current: current, previous: prior) }
+                PageHeadline(title: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), cents: currentSummary.personal) {
+                    pair(currentSummary.personal, priorSummary.personal, tint: IslandPalette.lagoon).padding(.top, 6)
+                }
+                .pageRow(top: 8, bottom: 12)
+            }.listSectionSpacing(8)
+            if changes.isEmpty, loadedQuery != nil {
+                IslandEmptyState(title: tr("这两个月没有消费记录", "No spending in either month", "Tiada belanja dalam kedua-dua bulan"), mood: .sleepy)
+                    .listRowBackground(Color.clear)
+            } else if !changes.isEmpty {
+                Section {
+                    ForEach(changes) { change in
+                        // Only a month with something in it has a page to open.
+                        if change.current > 0 {
+                            NavigationLink { CategoryPaymentsView(category: change.id, month: month) } label: { row(change) }
+                        } else { row(change) }
+                    }
+                } header: {
+                    Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu"))
+                } footer: {
+                    if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
+                        Text(tr("这个月还没过完，只算到目前为止。", "This month is still running, so it counts so far only.", "Bulan ini masih berjalan, jadi dikira setakat ini sahaja."))
+                    }
                 }
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(tr("月度对比", "Monthly comparison", "Perbandingan bulanan")).navigationBarTitleDisplayMode(.inline)
@@ -1057,32 +1124,6 @@ struct SpendingComparisonView: View {
                 } catch is CancellationError { return }
                 catch { model.error = error.localizedDescription }
             }
-    }
-}
-private struct ComparisonRow: View {
-    @Environment(\.locale) private var uiLocale
-    let name: String
-    let current: Int
-    let previous: Int
-    private var change: String {
-        let difference = current - previous
-        if previous == 0 { return current == 0 ? tr("无变化", "No change", "Tiada perubahan") : tr("上月为零，新增 ", "Previous month zero; added ", "Bulan lalu sifar; tambahan ") + money(current) }
-        let percent = String(format: "%.1f%%", Double(abs(difference)) / Double(previous) * 100)
-        let prefix = difference >= 0 ? "+" : "−"
-        return prefix + money(abs(difference)) + " · " + prefix + percent
-    }
-    var body: some View {
-        let _ = uiLocale.identifier
-        VStack(alignment: .leading, spacing: 8) {
-            Text(name).font(.headline)
-            HStack { Text(tr("所选月", "Selected", "Dipilih")); Spacer(); AnimatedMoney(cents: current) }
-            ThinMeter(value: Double(current) / Double(max(1, current, previous)), tint: IslandPalette.lagoon)
-            HStack { Text(tr("上个月", "Previous", "Bulan lalu")); Spacer(); Text(money(previous)) }.foregroundStyle(.secondary)
-            ThinMeter(value: Double(previous) / Double(max(1, current, previous)), tint: IslandPalette.pebble)
-            // Spending less than last month is good news; more is a gentle caution.
-            Text(change).font(.caption.weight(.semibold))
-                .foregroundStyle(current < previous ? IslandPalette.mint : (current > previous && previous > 0 ? IslandPalette.pumpkin : Color.secondary))
-        }.padding(.vertical, 6)
     }
 }
 struct AnimatedMoney: View {

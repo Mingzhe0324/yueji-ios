@@ -401,6 +401,9 @@ struct SubscriptionSuggestionRow: View {
     private var layout: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
     }
+    private var answers: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+    }
     /// What it may be and the cycle: seen in the payments, or still to confirm after one.
     private var detail: String {
         var parts = [candidate.kind.label, candidate.cycle?.label ?? tr("周期待确认", "Cycle to confirm", "Kitaran perlu disahkan")]
@@ -425,13 +428,13 @@ struct SubscriptionSuggestionRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(candidate.name).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
-                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? Color.orange : Color.secondary)
+                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? Color.orange : Color.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                 Text(Currency.shown(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
             }
-            HStack(spacing: 10) {
+            answers {
                 Button(tr("加入", "Add", "Tambah"), action: add).yuejiActionButton()
                 Button(tr("不是订阅", "Not a subscription", "Bukan langganan"), action: dismiss).yuejiSecondaryButton()
             }

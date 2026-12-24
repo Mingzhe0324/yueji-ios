@@ -1086,7 +1086,7 @@ struct ReceiptScanningCard: View {
 }
 
 /// The dates under a chart of consecutive days: evenly spread, the first and the last standing inside the ends so that
-/// neither is cut off.
+/// neither is cut off. Three are enough: a fourth ran into its neighbour on a short stretch of days.
 enum DayAxisMarks {
     static func spread(_ days: [Date], count: Int) -> [Date] {
         guard count > 1, days.count > count else { return days }
@@ -1098,7 +1098,7 @@ enum DayAxisMarks {
         if index == 0 { return .topLeading }
         return index == count - 1 ? .topTrailing : .top
     }
-    @MainActor @AxisContentBuilder static func marks(_ days: [Date], count: Int = 4) -> some AxisContent {
+    @MainActor @AxisContentBuilder static func marks(_ days: [Date], count: Int = 3) -> some AxisContent {
         let ticks: [Date] = spread(days, count: count)
         let style: Date.FormatStyle = .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))
         AxisMarks(values: ticks) { value in

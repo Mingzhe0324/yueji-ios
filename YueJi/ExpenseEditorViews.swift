@@ -210,6 +210,8 @@ struct ExpenseEditor: View {
     private var draftStorageID: String? { pendingNotice.map { "notice-" + $0.id } ?? original?.id ?? (screenshotImport ? initialDraft?.id : nil) }
     private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
     var startWithSplit = false
+    /// The trip whose page it was opened from.
+    var startingTrip: String? = nil
     var onSaved: (() -> Void)? = nil
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var foreignExpanded = false
@@ -224,6 +226,8 @@ struct ExpenseEditor: View {
     @State private var place: ExpensePlace?
     @State private var bankAccountID: String?
     @State private var tripID: String?
+    /// The form put the entry on the trip itself and keeps that in step with the date, until somebody chooses.
+    @State private var tripFollowsDate = false
     @StateObject private var placeLocator = ExpensePlaceLocator()
     @State private var editingPlace = false
     @State private var startedLocation = false
@@ -321,24 +325,29 @@ struct ExpenseEditor: View {
         guard chargesEnabled else { return nil }
         return try? ExpenseCharges.draft(currency: currency, subtotal: chargeSubtotal, sst: sstPercent, service: servicePercent, rounding: chargeRounding)
     }
-    private var suggestedTrips: [TravelBook] {
-        let calendar = Calendar.app
-        let day = calendar.startOfDay(for: date)
-        return model.ledger.trips.filter { trip in
-            day >= calendar.startOfDay(for: trip.start) && day <= calendar.startOfDay(for: trip.end)
-        }
+    /// The trips of the entry's day, and the one it is on or was started from, so a switch turned off stays in place.
+    private var tripSwitches: [TravelBook] {
+        let own: [String?] = [tripID, original?.tripID, initialDraft?.tripID, startingTrip]
+        return model.ledger.trips.filter { own.contains($0.id) || TripMath.covers($0, date) }
     }
-    @ViewBuilder private var suggestedTripSection: some View {
-                if original == nil && tripID == nil {
-                    let suggestions = suggestedTrips
-                    if !suggestions.isEmpty {
-                        Section(tr("可能属于这次旅行", "Possible travel book", "Mungkin buku perjalanan ini")) {
-                            ForEach(suggestions) { trip in
-                                Button(trip.name) { tripID = trip.id; moreDetails = true }
-                            }
-                        }
+    /// The trip as a person picks it. From then on the date no longer changes it.
+    private var chosenTrip: Binding<String?> {
+        Binding(get: { tripID }, set: { tripID = $0; tripFollowsDate = false })
+    }
+    /// On, the entry counts towards the trip instead of the month.
+    @ViewBuilder private var tripRows: some View {
+        ForEach(tripSwitches) { trip in
+            Toggle(isOn: Binding(get: { tripID == trip.id }, set: { chosenTrip.wrappedValue = $0 ? trip.id : nil })) {
+                HStack(spacing: 12) {
+                    Image(systemName: "suitcase.rolling.fill").foregroundStyle(IslandPalette.sky).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(trip.name)
+                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+            }
+            .accessibilityIdentifier("entry.trip")
+        }
     }
     private var itemBase: Int { chargesDraft.flatMap { try? $0.myrSubtotal(foreign: try? foreign()) } ?? ((try? total()) ?? 0) }
     var body: some View {
@@ -378,13 +387,13 @@ struct ExpenseEditor: View {
                 amountSection
                 categorySection
                 merchantSection
-                suggestedTripSection
                 Section {
                     if !friendPays {
                         BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
+                    tripRows
                     if tripID == nil {
                         Toggle(tr("不计入预算", "Exclude from budget", "Tidak termasuk bajet"), isOn: $excludedFromBudget)
                             .accessibilityIdentifier("transaction.excludeBudget")
@@ -437,7 +446,7 @@ struct ExpenseEditor: View {
                 if friendPays && !splitByItem { friendSplitSection }
                 if !model.ledger.trips.isEmpty {
                     Section(tr("旅行账本", "Travel book", "Buku perjalanan")) {
-                        Picker(tr("预算归属", "Budget", "Bajet"), selection: $tripID) {
+                        Picker(tr("预算归属", "Budget", "Bajet"), selection: chosenTrip) {
                             Text(tr("日常月预算", "Daily monthly budget", "Bajet bulanan harian")).tag(String?.none)
                             ForEach(model.ledger.trips) { trip in Text(trip.name).tag(Optional(trip.id)) }
                         }
@@ -585,6 +594,7 @@ struct ExpenseEditor: View {
             }
             .onChange(of: date) { _, value in
                 guard initialized, original == nil else { return }
+                if tripFollowsDate { tripID = TripMath.continuing(model.ledger, on: value) }
                 if abs(value.timeIntervalSinceNow) > 300 { placeLocator.cancel() }
                 if let place, !place.belongsToRecordingTime(value) {
                     self.place = nil; initialSnapshot?.place = nil
@@ -628,7 +638,7 @@ struct ExpenseEditor: View {
     }
     private func restoreDraft(_ draft: SavedExpenseDraft) {
         place = draft.fields.place
-        tripID = draft.fields.tripID
+        tripID = draft.fields.tripID; tripFollowsDate = false
         bankAccountID = draft.fields.bankAccountID
         guard draft.supported, draft.base == original else { return }
         let t = draft.fields.text, f = draft.fields.flags
@@ -991,6 +1001,10 @@ struct ExpenseEditor: View {
         if original == nil {
             date = initialDate; splitting = startWithSplit
             reimbursementEnabled = startsReimbursement
+            if initialDraft == nil {
+                tripID = startingTrip ?? TripMath.continuing(model.ledger, on: initialDate)
+                tripFollowsDate = startingTrip == nil
+            }
         }
         if let e = original ?? initialDraft {
             name = e.merchant; date = e.date; category = e.category; fuel = e.fuel
@@ -1009,7 +1023,10 @@ struct ExpenseEditor: View {
             itemDrafts = (e.items ?? []).map(ExpenseItemDraft.init)
             splitting = !e.shares.isEmpty; equal = e.shares.isEmpty
             if splitting { people = e.shares.map(FriendDraft.init) }
-            currency = e.foreign?.currency ?? "MYR"; amount = Currency.input(e.foreign?.minor ?? e.cents, currency)
+            currency = e.foreign?.currency ?? "MYR"
+            // A draft without an amount starts empty: typing after "0.00" would make it 0.0045.
+            let minor: Int = e.foreign?.minor ?? e.cents
+            amount = original == nil && minor == 0 ? "" : Currency.input(minor, currency)
             if let charges = e.charges {
                 chargesEnabled = true
                 chargeSubtotal = Currency.input(charges.subtotal, charges.currency)
