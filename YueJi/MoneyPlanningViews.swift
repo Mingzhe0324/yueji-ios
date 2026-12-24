@@ -47,7 +47,7 @@ private struct PlanningExpensePicker: View {
             }
         }
         .searchable(text: $search)
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("选择账目", "Choose entry", "Pilih rekod"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -216,7 +216,7 @@ private struct NetWorthItemEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -370,7 +370,7 @@ private struct ForecastChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
-            .chartXAxis { AxisMarks(values: .stride(by: .day, count: 7)) { _ in AxisGridLine(); AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))) } }
+            .chartXAxis { DayAxisMarks.marks(forecast.timeline.map(\.date)) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
@@ -1075,7 +1075,7 @@ private struct TaxReliefCategoryView: View {
                     claimSection(part, isMain: part.id == category.id, line: part.id == category.id ? nil : line.children.first(where: { $0.id == part.id }))
                 }
             }
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(category.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1171,7 +1171,7 @@ private struct TaxReliefCategoryPicker: View {
                 }
             }
         }
-        .yuejiListSurface()
+        .yuejiListSurface().underInlineTitle()
         .navigationTitle(tr("选择扣税项目", "Choose relief", "Pilih pelepasan"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1342,7 +1342,7 @@ private struct TaxReliefClaimEditor: View {
                     Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
                 }
             }
-            .yuejiListSurface().yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加扣税项目", "Add relief item", "Tambah item pelepasan") : tr("扣税项目", "Relief item", "Item pelepasan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1514,13 +1514,26 @@ private struct WarrantySuggestionRow: View {
 
 private struct WarrantyRow: View {
     let record: WarrantyRecord
+    /// Days while they are few; a far-off end is easier to picture in years and months.
+    private static func left(days: Int, until end: Date) -> String {
+        if days < 0 { return tr("已过期", "Ended", "Tamat") }
+        if days == 0 { return tr("今天到期", "Ends today", "Tamat hari ini") }
+        if days < 60 { return tr("剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi") }
+        let today: Date = Calendar.app.startOfDay(for: Date())
+        let parts: DateComponents = Calendar.app.dateComponents([.year, .month], from: today, to: end)
+        let years: Int = parts.year ?? 0
+        let months: Int = parts.month ?? 0
+        if years == 0 { return tr("剩 \(months) 个月", LocalizedPhrase("\(months) months left"), "\(months) bulan lagi") }
+        if months == 0 { return tr("剩 \(years) 年", LocalizedPhrase("\(years) years left"), "\(years) tahun lagi") }
+        return tr("剩 \(years) 年 \(months) 个月", LocalizedPhrase("\(years) yr \(months) mo left"), "\(years) thn \(months) bln lagi")
+    }
     var body: some View {
         let days = record.daysLeft()
         let tint: Color = days < 0 ? .secondary : days <= 30 ? .orange : IslandPalette.mint
         let end: String = dateLabel(record.expiresAt)
         HStack(spacing: 12) {
             RecordRow(symbol: days < 0 ? "shield.slash.fill" : "checkmark.shield.fill", color: days < 0 ? IslandPalette.pebble : tint, title: record.item) {
-                Text(days < 0 ? tr("已过期", "Ended", "Tamat") : days == 0 ? tr("今天到期", "Ends today", "Tamat hari ini") : tr("剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi"))
+                Text(Self.left(days: days, until: record.expiresAt))
                     .font(.subheadline.weight(.medium)).foregroundStyle(days >= 0 && days <= 30 ? Color.orange : Color.secondary)
             } details: {
                 if !record.merchant.isEmpty { Text(record.merchant).font(.footnote).foregroundStyle(.secondary) }
@@ -1617,7 +1630,7 @@ private struct WarrantyEditor: View {
                     Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
                 }
             }
-            .yuejiListSurface().yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加保修", "Add warranty", "Tambah waranti") : tr("保修", "Warranty", "Waranti"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

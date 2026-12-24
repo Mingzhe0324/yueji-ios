@@ -370,7 +370,7 @@ struct LendingEntryView: View {
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
             }
-        }.yuejiListSurface().navigationTitle(tr("借钱给人", "Lend money", "Pinjamkan wang"))
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(model.isWorking(workKey))
             .onAppear {
@@ -450,7 +450,7 @@ struct ManualSettlementEntryView: View {
                     SettlementSelectionView(friend: friend, repaymentDirection: mode.direction, initialDate: initialDate)
                 }.disabled(!friends.contains(where: { $0.id == friend }))
             }
-        }.yuejiListSurface().navigationTitle(EntryPurpose.settlement.label).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(EntryPurpose.settlement.label).navigationBarTitleDisplayMode(.inline)
             .onChange(of: mode) { _, _ in friend = "" }
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
     }
@@ -1041,7 +1041,7 @@ struct RefundFriendPaymentView: View {
     }
     var body: some View {
         refundForm
-            .yuejiListSurface()
+            .yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("退钱给对方", "Return money to a friend", "Pulangkan wang kepada rakan"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }
@@ -1476,7 +1476,7 @@ struct SettlementPaymentLinkView: View {
                     if saving { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) }
                 }
             }
-        }.yuejiListSurface().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if selectedID == nil { selectedID = initialNoticeID } }
             .alert(tr("无法关联", "Unable to link", "Tidak dapat memautkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }

@@ -265,19 +265,22 @@ private struct LedgerActiveFilters: View {
 }
 
 private enum LedgerSheetRoute: Identifiable {
-    case new(Date), filter, edit(Expense), income, categories([Expense])
+    case new(Date), filter, edit(Expense), income, transfer, categories([Expense])
     var id: String {
         switch self {
         case .new: return "manual-entry"
         case .filter: return "filters"
         case .edit(let entry): return "edit-" + entry.id
         case .income: return "manual-income"
+        case .transfer: return "manual-transfer"
         case .categories: return "quick-categories"
         }
     }
 }
 
 struct LedgerExpenseDestination: Hashable { let id: String }
+/// Pages the Ledger's toolbar opens.
+private enum LedgerPage: Hashable { case receipt, duplicates }
 
 /// A day of the Ledger: its date and what it cost me. The same personal spending the
 /// month's total adds up, so the days of a month add up to it.
@@ -326,27 +329,104 @@ enum LedgerDayStripPlan {
     }
 }
 
-/// The month as a row of thin bars, one a day. It shows where the expensive days are, and a tap goes to that day.
+/// The month's total as the Overview writes it, with its days underneath. A finger sliding along the days reads each one
+/// where the total stands, so a dear day can be looked at without leaving the top of the page; a tap goes to that day.
+private struct LedgerMonthSummary: View {
+    let title: String
+    let timeline: LedgerTimelineSnapshot
+    let loaded: Bool
+    /// The month whose figures are shown, for the slide from one month to the next.
+    let shownMonth: String?
+    let showsDays: Bool
+    let month: Date
+    let today: Date
+    let open: (LedgerDayGroup) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 36
+    /// The day under the finger, and for a moment after it lifts.
+    @State private var looked: Int?
+    @State private var release: Task<Void, Never>?
+    private var lookedGroup: LedgerDayGroup? {
+        guard let looked else { return nil }
+        return timeline.days.first { Calendar.app.component(.day, from: $0.date) == looked }
+    }
+    private var caption: String {
+        guard let looked, let start = Calendar.app.dateInterval(of: .month, for: month)?.start,
+              let date = Calendar.app.date(byAdding: .day, value: looked - 1, to: start) else { return title }
+        return date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+    }
+    private var count: String {
+        let number: Int = looked == nil ? timeline.count : (lookedGroup?.entries.count ?? 0)
+        return tr("\(number) 笔记录", LocalizedPhrase("\(number) entries"), "\(number) rekod")
+    }
+    private func look(_ day: Int?) {
+        release?.cancel()
+        if let day { looked = day; return }
+        release = Task { @MainActor in
+            do { try await Task.sleep(for: .milliseconds(900)) } catch { return }
+            withAnimation(reduceMotion ? nil : YueJiMotion.content) { looked = nil }
+        }
+    }
+    var body: some View {
+        let shown: Int = looked == nil ? timeline.personal : (lookedGroup?.spending ?? 0)
+        let captions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                captions {
+                    Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
+                    Text(count).font(.footnote).foregroundStyle(.secondary)
+                }
+                HeroAmount(cents: shown, size: totalSize, rolls: looked == nil)
+                    .id(!loaded)
+                    .opacity(loaded ? 1 : 0)
+                    .minimumScaleFactor(0.6).lineLimit(1)
+                    .accessibilityLabel(money(shown))
+                if timeline.reimbursementOutstanding > 0 {
+                    Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .modifier(MonthSummaryMotion(month: shownMonth))
+            if showsDays {
+                LedgerDayStrip(days: timeline.days, month: month, today: today, looked: looked, look: { look($0) }, open: open)
+            }
+        }
+        .onChange(of: shownMonth) { _, _ in release?.cancel(); looked = nil }
+    }
+}
+
+/// The month as a row of thin bars, one a day. It shows where the expensive days are.
 private struct LedgerDayStrip: View {
     let days: [LedgerDayGroup]
     let month: Date
     let today: Date
+    let looked: Int?
+    /// The day under a sliding finger, then nil once it lifts.
+    let look: (Int?) -> Void
     let open: (LedgerDayGroup) -> Void
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .caption2) private var markHeight: CGFloat = 14
-    private let height: CGFloat = 30
+    @GestureState private var finger: Int?
+    /// The day VoiceOver reads; swiping up or down moves it.
+    @State private var spoken: Int?
+    private let height: CGFloat = 38
     var body: some View {
         let amounts: [Int] = LedgerDayStripPlan.amounts(days, month: month)
         let largest: Int = max(1, amounts.max() ?? 1)
         let current: Int = Calendar.app.isDate(month, equalTo: today, toGranularity: .month) ? Calendar.app.component(.day, from: today) : 0
+        let last: Int = current > 0 ? current : amounts.count
         let marks: [Int] = typeSize.isAccessibilitySize ? [1, 15] : [1, 8, 15, 22, 29]
         VStack(spacing: 4) {
             HStack(alignment: .bottom, spacing: 3) {
                 ForEach(amounts.indices, id: \.self) { index in
                     let cents: Int = amounts[index]
                     Capsule()
-                        .fill(cents == 0 ? Color.secondary.opacity(0.22) : IslandTheme.accent.opacity(index + 1 == current ? 1 : 0.5))
+                        .fill(fill(day: index + 1, cents: cents, current: current))
                         .frame(height: cents == 0 ? 3 : max(5, height * CGFloat(cents) / CGFloat(largest)))
                         .frame(maxWidth: .infinity)
                 }
@@ -369,15 +449,51 @@ private struct LedgerDayStrip: View {
             GeometryReader { proxy in
                 Color.clear.contentShape(Rectangle())
                     .onTapGesture { location in tap(at: location.x, width: proxy.size.width, count: amounts.count) }
+                    // Sideways only: a finger moving up or down is scrolling the page.
+                    .simultaneousGesture(DragGesture(minimumDistance: 15).updating($finger) { value, state, _ in
+                        state = isChartScrub(value.translation)
+                            ? min(last, Self.day(at: value.location.x, width: proxy.size.width, count: amounts.count)) : nil
+                    })
             }
         }
+        .onChange(of: finger) { _, day in
+            if day != nil { FeedbackHaptics.selection() }
+            look(day)
+        }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("每天的消费", "Spending by day", "Belanja mengikut hari"))
+        .accessibilityValue(spokenValue(amounts, last: last))
+        .accessibilityAdjustableAction { direction in
+            let now: Int = spoken ?? last
+            spoken = direction == .increment ? min(last, now + 1) : max(1, now - 1)
+        }
         .accessibilityIdentifier("ledger.days")
+    }
+    /// Today stands out until a finger points at another day.
+    private func fill(day: Int, cents: Int, current: Int) -> Color {
+        if let looked {
+            if day == looked { return cents == 0 ? Color.secondary.opacity(0.7) : IslandTheme.accent }
+            return cents == 0 ? Color.secondary.opacity(0.18) : IslandTheme.accent.opacity(0.28)
+        }
+        if cents == 0 { return Color.secondary.opacity(0.22) }
+        return IslandTheme.accent.opacity(day == current ? 1 : 0.5)
+    }
+    private func spokenValue(_ amounts: [Int], last: Int) -> String {
+        let day: Int = min(max(1, spoken ?? last), max(1, amounts.count))
+        guard amounts.indices.contains(day - 1), let start = Calendar.app.dateInterval(of: .month, for: month)?.start,
+              let date = Calendar.app.date(byAdding: .day, value: day - 1, to: start) else { return "" }
+        let name: String = date.formatted(.dateTime.day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        return name + ", " + money(amounts[day - 1])
+    }
+    /// The day under a point of the strip, from 1.
+    static func day(at x: CGFloat, width: CGFloat, count: Int) -> Int {
+        guard width > 0, count > 0 else { return 1 }
+        return min(count, max(1, Int(x / width * CGFloat(count)) + 1))
     }
     private func tap(at x: CGFloat, width: CGFloat, count: Int) {
         guard width > 0, count > 0 else { return }
-        let day: Int = min(count, max(1, Int(x / width * CGFloat(count)) + 1))
+        let day: Int = Self.day(at: x, width: width, count: count)
         let numbers: [Int] = days.map { Calendar.app.component(.day, from: $0.date) }
         guard let wanted = LedgerDayStripPlan.nearest(day, among: numbers), let index = numbers.firstIndex(of: wanted) else { return }
         FeedbackHaptics.selection()
@@ -426,7 +542,6 @@ struct ExpensesView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 36
     @EnvironmentObject var model: LedgerModel
     var isActive: Bool = true
     /// A month to show, from the Overview's "View all"; cleared once shown.
@@ -472,30 +587,26 @@ struct ExpensesView: View {
         LedgerTimelineQuery(revision: model.ledgerRevision, month: month, search: search, filter: filter, provider: providerFilter)
     }
     private var filtering: Bool { filter.active || providerFilter != "all" }
-    /// The month's total as the Overview writes it, with the number of records on the caption's line.
-    private var monthTotal: some View {
-        let count: String = tr("\(timeline.count) 笔记录", LocalizedPhrase("\(timeline.count) entries"), "\(timeline.count) rekod")
-        let captions = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        return VStack(alignment: .leading, spacing: 2) {
-            captions {
-                Text(totalTitle)
-                    .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                    .textCase(.uppercase)
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text(count).font(.footnote).foregroundStyle(.secondary)
+    /// What isn't an ordinary expense, and the check for doubles.
+    private var moreMenu: some View {
+        Menu {
+            Button { if sheet == nil { sheet = .income } } label: {
+                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "arrow.down.left")
             }
-            HeroAmount(cents: timeline.personal, size: totalSize)
-                .id(loadedQuery == nil)
-                .opacity(loadedQuery == nil ? 0 : 1)
-                .minimumScaleFactor(0.6).lineLimit(1)
-                .accessibilityLabel(money(timeline.personal))
-            if timeline.reimbursementOutstanding > 0 {
-                Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
-                    .font(.footnote).foregroundStyle(.secondary)
+            if model.ledger.bankAccounts.count > 1 {
+                Button { if sheet == nil { sheet = .transfer } } label: {
+                    Label(tr("转账", "Transfer", "Pindah wang"), systemImage: "arrow.left.arrow.right")
+                }
             }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
+            Button { path.append(LedgerPage.receipt) } label: {
+                Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder")
+            }
+            Divider()
+            Button { path.append(LedgerPage.duplicates) } label: {
+                Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
+            }
+        } label: { ToolbarSymbol(name: "ellipsis", ringed: "ellipsis.circle") }
+        .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
     }
     private func clearFilters() {
         withAnimation(reduceMotion ? nil : YueJiMotion.rows) { filter = LedgerFilter(); providerFilter = "all" }
@@ -516,21 +627,16 @@ struct ExpensesView: View {
                     MonthPicker(month: monthBinding)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                    monthTotal
-                        .modifier(MonthSummaryMotion(month: loadedQuery?.month))
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    if days.count > 2 && search.isEmpty {
-                        LedgerDayStrip(days: days, month: days.first?.date ?? month, today: today) { day in
-                            guard let first = day.entries.first else { return }
-                            // Just under the day's heading, which stays pinned at the top.
-                            withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
-                                listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.015))
-                            }
+                    LedgerMonthSummary(title: totalTitle, timeline: timeline, loaded: loadedQuery != nil, shownMonth: loadedQuery?.month,
+                                       showsDays: days.count > 2 && search.isEmpty, month: days.first?.date ?? month, today: today) { day in
+                        guard let first = day.entries.first else { return }
+                        // Just under the day's heading, which stays pinned at the top.
+                        withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
+                            listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.015))
                         }
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 2, trailing: 16))
                     }
+                    .listRowSeparator(.hidden)
+                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
                     LedgerActiveFilters(filter: $filter, provider: $providerFilter)
                         .listRowSeparator(.hidden)
                     LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
@@ -674,6 +780,12 @@ struct ExpensesView: View {
                     ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
                         .yuejiZoom(id: "expense:" + destination.id, namespace: expenseTransition)
                 }
+                .navigationDestination(for: LedgerPage.self) { page in
+                    switch page {
+                    case .receipt: ReceiptScanView()
+                    case .duplicates: DuplicateReviewView()
+                    }
+                }
                 .task(id: isActive ? query : nil) {
                     guard isActive, loadedQuery != query else { return }
                     do {
@@ -726,6 +838,7 @@ struct ExpensesView: View {
                     case .new(let date): ExpenseEditor(original: nil, initialDate: date)
                     case .edit(let expense): ExpenseEditor(original: expense)
                     case .income: IncomeEditor()
+                    case .transfer: BankTransferEditor()
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
                     }
                 }
@@ -758,24 +871,16 @@ struct ExpensesView: View {
                                 }
                             }
                         } label: {
-                            Image(systemName: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
+                            ToolbarSymbol(name: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease",
+                                          ringed: filtering ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle")
                         }
                         .accessibilityLabel(filtering ? tr("筛选已启用", "Filters active", "Penapis aktif") : tr("筛选", "Filter", "Tapis"))
                         .accessibilityIdentifier("ledger.filters.toggle")
                         .guideTarget("ledger.filter")
                     }
+                    ToolbarItem(placement: .topBarTrailing) { moreMenu }
                     ToolbarItem(placement: .topBarTrailing) {
-                        Menu {
-                            Button { if sheet == nil { sheet = .income } } label: {
-                                Label(tr("记录收入", "Record income", "Rekod pendapatan"), systemImage: "plus.circle.fill")
-                            }
-                            NavigationLink(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua")) { DuplicateReviewView() }
-                        } label: { Image(systemName: "ellipsis.circle") }
-                            .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
-                    }
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } } label: { Image(systemName: "plus") }
-                            .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+                        NewEntryButton { if sheet == nil { sheet = .new(dateForNewExpense(in: month)) } }
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }

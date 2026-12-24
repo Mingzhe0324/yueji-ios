@@ -89,7 +89,7 @@ private struct ReimbursementMatchPicker: View {
             NavigationLink { ReimbursementEntryPicker() } label: {
                 Text(tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"))
             }
-        }.yuejiListSurface().searchable(text: $search)
+        }.yuejiListSurface().underInlineTitle().searchable(text: $search)
             .onChange(of: model.ledgerRevision) { _, _ in selected.formIntersection(Set(entries.map(\.id))) }
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -235,7 +235,7 @@ struct ReimbursementsView: View {
                     }
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -302,7 +302,7 @@ private struct ReimbursementEntryPicker: View {
                 Text(tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
                     .foregroundStyle(.secondary)
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .searchable(text: $search)
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -392,7 +392,7 @@ struct ReimbursementDetailView: View {
                 IslandEmptyState(title: tr("账目已删除", "Entry deleted", "Rekod dipadam"), mood: .sad)
                     .listRowBackground(Color.clear)
             }
-        }.yuejiListSurface().disabled(busy)
+        }.yuejiListSurface().underInlineTitle().disabled(busy)
             .navigationTitle(tr("报销详情", "Reimbursement details", "Butiran tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { route in
@@ -501,7 +501,7 @@ private struct ReimbursementEditor: View {
                         }
                     }
                 }
-            }.yuejiListSurface().disabled(saving)
+            }.yuejiListSurface().underInlineTitle().disabled(saving)
                 .navigationTitle(receiptMode ? tr("记录到账", "Record receipt", "Rekod penerimaan") : tr("编辑报销", "Edit reimbursement", "Edit tuntutan"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

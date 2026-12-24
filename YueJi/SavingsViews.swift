@@ -204,7 +204,7 @@ private struct SavingsGoalEditor: View {
                     Text(tr("从一个月后开始，每月一次；不足一个月的目标按截止日存一次。这里不会新增存款记录。", "One contribution each month starting next month; deadlines under one month use one contribution on the deadline. This does not record deposits.", "Satu simpanan sebulan bermula bulan depan; sasaran bawah sebulan menggunakan tarikh akhir. Ini tidak merekod deposit.")).font(.caption).foregroundStyle(.secondary)
                 }.disabled(requesting)
             }
-            .yuejiListSurface().yuejiSheetSurface()
+            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

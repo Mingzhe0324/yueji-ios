@@ -16,6 +16,18 @@ struct BankAccountPicker: View {
     }
 }
 
+extension LedgerModel {
+    /// Every account's balance and what this month did to it, worked out once for each change of the ledger.
+    var accountSummaries: [String: AccountSummary] {
+        let ledger: Ledger = self.ledger
+        return DerivedCache.shared.value("accounts.summary", revision: ledgerRevision) {
+            var result: [String: AccountSummary] = [:]
+            for account in ledger.bankAccounts { result[account.id] = ledger.accountSummary(account) }
+            return result
+        }
+    }
+}
+
 /// The Accounts tab.
 struct BankAccountsView: View {
     var body: some View { NavigationStack { BankAccountsPage(root: true) } }
@@ -33,9 +45,15 @@ struct BankAccountsPage: View {
     /// The tab itself, which also leads to the account tools.
     var root = false
     private enum Route: Hashable { case account(String), investment, parking }
-    private enum Editor: String, Identifiable {
-        case account, transfer
-        var id: String { rawValue }
+    private enum Editor: Identifiable {
+        case account, transfer, record(BankTransfer)
+        var id: String {
+            switch self {
+            case .account: return "account"
+            case .transfer: return "transfer"
+            case .record(let transfer): return "record-" + transfer.id
+            }
+        }
     }
     @State private var route: Route?
     @State private var editor: Editor?
@@ -60,13 +78,10 @@ struct BankAccountsPage: View {
             ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
         })
     }
-    private var summaries: [String: AccountSummary] {
+    private var latest: [LatestMovement] {
         let ledger: Ledger = model.ledger
-        return DerivedCache.shared.value("accounts.summary", revision: model.ledgerRevision) {
-            var result: [String: AccountSummary] = [:]
-            for account in ledger.bankAccounts { result[account.id] = ledger.accountSummary(account) }
-            return result
-        }
+        let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest"
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { LatestMovement.of(ledger) }
     }
 
     private func header(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> some View {
@@ -101,15 +116,11 @@ struct BankAccountsPage: View {
         .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) { moveAccount(account.id, by: -1) }
         .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) { moveAccount(account.id, by: 1) }
     }
-    @ViewBuilder private var links: some View {
+    /// Only while something waits for an account.
+    @ViewBuilder private var review: some View {
         let waiting: Int = model.readIndex.reviewItems.filter { $0.reason == .account }.count
-        Section {
-            NavigationLink { BankTransfersView() } label: {
-                IslandRowLabel(title: tr("转账／TNG 充值", "Transfers / TNG top-ups", "Pindahan / tambah nilai TNG"),
-                               symbol: "arrow.left.arrow.right", color: IslandPalette.sky)
-            }.accessibilityIdentifier("bankAccount.transfers")
-            // Only while something waits for an account.
-            if waiting > 0 {
+        if waiting > 0 {
+            Section {
                 NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
                     LabeledContent {
                         Text(String(waiting)).monospacedDigit()
@@ -119,6 +130,21 @@ struct BankAccountsPage: View {
                     }
                 }
             }
+        }
+    }
+    /// What just came in or went out, whichever account it was, and the way to every transfer.
+    private var movements: some View {
+        let rows: [LatestMovement] = latest
+        return Section {
+            ForEach(rows) { movement in
+                BankMovementLink(entry: movement.entry, hidden: hidden, place: movement.account) { editor = .record($0) }
+            }
+            NavigationLink { BankTransfersView() } label: {
+                IslandRowLabel(title: tr("转账／TNG 充值", "Transfers / TNG top-ups", "Pindahan / tambah nilai TNG"),
+                               symbol: "arrow.left.arrow.right", color: IslandPalette.sky)
+            }.accessibilityIdentifier("bankAccount.transfers")
+        } header: {
+            if !rows.isEmpty { DashboardSectionHeader(title: tr("最近进出", "Latest movements", "Pergerakan terkini")) }
         }
     }
     private var tools: some View {
@@ -137,7 +163,7 @@ struct BankAccountsPage: View {
     var body: some View {
         let _ = uiLocale.identifier
         let accounts: [BankAccount] = model.ledger.bankAccounts
-        let summaries: [String: AccountSummary] = self.summaries
+        let summaries: [String: AccountSummary] = model.accountSummaries
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
@@ -155,7 +181,8 @@ struct BankAccountsPage: View {
                     .moveDisabled(model.isWorking("account-order"))
                 }
             }
-            links
+            review
+            movements
         }
         .yuejiDashboardSurface()
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
@@ -172,6 +199,7 @@ struct BankAccountsPage: View {
             switch form {
             case .account: BankAccountEditor()
             case .transfer: BankTransferEditor()
+            case .record(let transfer): BankTransferEditor(original: transfer)
             }
         }
         .navigationDestination(item: $route) { destination in
@@ -407,7 +435,7 @@ private struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().disabled(saving)
+            .yuejiListSurface().underInlineTitle().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -550,14 +578,32 @@ struct NoticeOwnTransferSection: View {
     }
 }
 
+/// The transfer form over a page.
 struct BankTransferEditor: View {
-    @EnvironmentObject var model: LedgerModel
-    @Environment(\.dismiss) private var dismiss
     var original: BankTransfer? = nil
     var initialAccountID: String? = nil
     var notice: TNGNotice? = nil
-    /// Set when opened from the add screen: saving closes that whole screen, not just this form.
+    var body: some View {
+        NavigationStack { BankTransferForm(original: original, initialAccountID: initialAccountID, notice: notice) }
+            .ledgerFeedback(modal: true)
+    }
+}
+
+/// Money moved between the person's own accounts: how much, from where to where. The entry form shows it in its own place.
+struct BankTransferForm: View {
+    @EnvironmentObject var model: LedgerModel
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.locale) private var uiLocale
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    var original: BankTransfer? = nil
+    var initialAccountID: String? = nil
+    var notice: TNGNotice? = nil
+    /// Set inside the entry form, whose menu can turn this into another kind of entry.
+    var entryType: Binding<String>? = nil
+    var initialDate: Date? = nil
+    /// Set inside the entry form: saving closes that whole screen.
     var onSaved: (() -> Void)? = nil
+    @FocusState private var amountFocused: Bool
     @State private var countBeforeStart = false
     @State private var fromID = ""
     @State private var toID = ""
@@ -668,60 +714,96 @@ struct BankTransferEditor: View {
     private func finishSave() {
         if let onSaved { onSaved() } else { dismiss() }
     }
-    var body: some View {
-        NavigationStack {
-            Form {
-                if let notice {
-                    Section {
-                        Picker(tr("这边通知", "This notification", "Notifikasi ini"), selection: $noticeIsIncoming) {
-                            if notice.kind == "unknown" { Text(tr("请选择", "Choose", "Pilih")).tag(nil as Bool?) }
-                            Text(tr("转出", "Money out", "Wang keluar")).tag(false as Bool?)
-                            Text(tr("转入", "Money in", "Wang masuk")).tag(true as Bool?)
-                        }
-                    } footer: {
-                        // The wording is shown so a reload that reads like a payment can be set to Money in.
-                        Text(noticeSummary(notice)).lineLimit(4)
+    /// A transfer that notifications belong to keeps the amount and time they gave.
+    private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }
+    private var cents: Int? { try? toCents(amount) }
+    private func side(_ id: String, sending: Bool) -> TransferRoute.Side {
+        guard let account = model.ledger.bankAccounts.first(where: { $0.id == id }) else { return TransferRoute.Side(account: nil) }
+        guard !hidden, let balance = model.accountSummaries[id]?.balance else { return TransferRoute.Side(account: account) }
+        // A saved transfer and a notice may be in the balance already; one from before the opening date doesn't change it.
+        guard original == nil, notice == nil, let cents, account.openingDate <= date || countBeforeStart else {
+            return TransferRoute.Side(account: account, balance: balance)
+        }
+        return TransferRoute.Side(account: account, balance: balance, after: sending ? balance - cents : balance + cents)
+    }
+    private func turnAround() {
+        let before: String = fromID
+        fromID = toID
+        toID = before
+        FeedbackHaptics.selection()
+    }
+    @ViewBuilder private var amountSection: some View {
+        ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil) {
+            VStack(alignment: .leading, spacing: 8) {
+                EntryAmountRow(amount: amount, currency: "MYR") {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
+                        .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
+                }
+                if original == nil && notice == nil {
+                    TransferAmountChips(amounts: TransferDefaults.amounts(model.ledger, from: fromID, to: toID), chosen: cents) { picked in
+                        amount = Currency.input(picked, "MYR")
+                        FeedbackHaptics.selection()
                     }
                 }
-                if notice != nil, !existingTransfers.isEmpty {
-                    Section {
-                        Picker(tr("这笔转账", "This transfer", "Pindahan ini"), selection: $existingID) {
-                            Text(tr("新增转账", "New transfer", "Pindahan baharu")).tag("")
-                            ForEach(existingTransfers) { transfer in
-                                Text(transferTitle(transfer)).tag(transfer.id)
-                            }
-                        }
-                    } footer: {
-                        Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+            }
+        }
+        .listSectionSpacing(8).disabled(!existingID.isEmpty)
+    }
+    @ViewBuilder private func noticeSections(_ notice: TNGNotice) -> some View {
+        Section {
+            Picker(tr("这边通知", "This notification", "Notifikasi ini"), selection: $noticeIsIncoming) {
+                if notice.kind == "unknown" { Text(tr("请选择", "Choose", "Pilih")).tag(nil as Bool?) }
+                Text(tr("转出", "Money out", "Wang keluar")).tag(false as Bool?)
+                Text(tr("转入", "Money in", "Wang masuk")).tag(true as Bool?)
+            }
+        } footer: {
+            // The wording is shown so a reload that reads like a payment can be set to Money in.
+            Text(noticeSummary(notice)).lineLimit(4)
+        }
+        if !existingTransfers.isEmpty {
+            Section {
+                Picker(tr("这笔转账", "This transfer", "Pindahan ini"), selection: $existingID) {
+                    Text(tr("新增转账", "New transfer", "Pindahan baharu")).tag("")
+                    ForEach(existingTransfers) { transfer in
+                        Text(transferTitle(transfer)).tag(transfer.id)
                     }
                 }
-                Section {
-                    Picker(tr("转出账户", "From account", "Akaun asal"), selection: $fromID) {
-                        Text(tr("请选择", "Choose", "Pilih")).tag("")
-                        ForEach(model.ledger.bankAccounts) { Text($0.name).tag($0.id) }
-                    }
-                    Picker(tr("转入账户", "To account", "Akaun penerima"), selection: $toID) {
-                        Text(tr("请选择", "Choose", "Pilih")).tag("")
-                        ForEach(model.ledger.bankAccounts) { Text($0.name).tag($0.id) }
-                    }
-                    TextField(tr("转账金额 MYR", "Transfer amount MYR", "Amaun pindahan MYR"), text: $amount).keyboardType(.decimalPad)
-                        .disabled(!(original?.noticeIDs ?? []).isEmpty)
-                    DatePicker(tr("转账时间", "Transfer date", "Tarikh pindahan"), selection: $date, in: ...Date())
-                        .disabled(!(original?.noticeIDs ?? []).isEmpty)
-                    TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
-                    if !fromID.isEmpty, !toID.isEmpty, let cents = try? toCents(amount) {
-                        TransferBalancePreview(from: accountName(fromID), to: accountName(toID), cents: cents)
-                    }
-                    if let accountMismatch {
-                        Label(accountMismatch, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
-                            .font(.footnote).foregroundStyle(.orange)
-                    }
-                } footer: {
-                    Text(tr("同步记下两边余额变化，不计收入或消费。", "Records both balance changes, not income or spending.", "Merekod perubahan kedua-dua baki, bukan pendapatan atau belanja."))
-                }.disabled(!existingID.isEmpty)
-                // A TNG card is its own account: a reload moves money onto it, spending comes later.
+            } footer: {
+                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+            }
+        }
+    }
+    @ViewBuilder private var routeSections: some View {
+        Section {
+            TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.ledger.bankAccounts,
+                          pickFrom: { picked in if picked == toID { turnAround() } else { fromID = picked } },
+                          pickTo: { picked in if picked == fromID { turnAround() } else { toID = picked } },
+                          swap: notice == nil && !fromID.isEmpty && !toID.isEmpty ? { turnAround() } : nil,
+                          add: { addingAccount = true })
+                .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
+            if let accountMismatch {
+                Label(accountMismatch, systemImage: "exclamationmark.triangle.fill").labelStyle(.tight)
+                    .font(.footnote).foregroundStyle(.orange)
+            }
+            // A TNG card is its own account: a reload moves money onto it, spending comes later.
+            if notice != nil || model.ledger.bankAccounts.count < 2 {
                 Button(model.ledger.bankAccounts.count < 2 ? tr("添加账户", "Add account", "Tambah akaun")
                        : tr("添加账户（如 TNG 实体卡）", "Add an account (e.g. a TNG card)", "Tambah akaun (cth. kad TNG)")) { addingAccount = true }
+            }
+        }.disabled(!existingID.isEmpty)
+        Section {
+            DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date()).disabled(fixed)
+            TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
+        } footer: {
+            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
+        }.disabled(!existingID.isEmpty)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+            Form {
+                amountSection
+                if let notice { noticeSections(notice) }
+                routeSections
                 if notice != nil, existingID.isEmpty, !pairedNotices.isEmpty {
                     Section {
                         Picker(requiredPairedID == nil
@@ -753,8 +835,9 @@ struct BankTransferEditor: View {
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
                 }
-            }.yuejiListSurface().disabled(saving)
-            .navigationTitle(tr("记录转账", "Record transfer", "Rekod pindahan"))
+            }.yuejiListSurface().underInlineTitle().disabled(saving)
+            .navigationTitle(original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
+            .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
                 ToolbarItem(placement: .confirmationAction) {
@@ -765,6 +848,17 @@ struct BankTransferEditor: View {
             .interactiveDismissDisabled(saving)
             .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
+            .task {
+                // The amount comes first, once the sheet has risen.
+                guard original == nil, notice == nil, entryType == nil, amount.isEmpty, !UIAccessibility.isVoiceOverRunning else { return }
+                do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
+                if amount.isEmpty { amountFocused = true }
+            }
+            // An account added from here is the one that was missing.
+            .onChange(of: model.ledger.bankAccounts.map(\.id)) { before, now in
+                guard let added = now.first(where: { !before.contains($0) }) else { return }
+                if toID.isEmpty, added != fromID { toID = added } else if fromID.isEmpty, added != toID { fromID = added }
+            }
             .onChange(of: noticeIsIncoming) { _, incoming in
                 var existing = ""
                 var paired = ""
@@ -803,7 +897,6 @@ struct BankTransferEditor: View {
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
             } message: { Text(error ?? "") }
-        }.ledgerFeedback(modal: true)
     }
     private func initialize() {
         guard !initialized else { return }; initialized = true
@@ -822,8 +915,10 @@ struct BankTransferEditor: View {
                 if existingID.isEmpty, requiredPairedID == nil { pairedID = suggestedPairID(incoming: incoming) ?? "" }
             }
         } else {
-            fromID = initialAccountID ?? model.ledger.bankAccounts.first?.id ?? ""
-            toID = model.ledger.bankAccounts.first { $0.id != fromID }?.id ?? ""
+            let usual: (from: String, to: String) = TransferDefaults.route(model.ledger, from: initialAccountID)
+            fromID = usual.from
+            toID = usual.to
+            if let initialDate { date = min(initialDate, Date()) }
         }
     }
     private func save() {
@@ -861,31 +956,220 @@ struct BankTransferEditor: View {
     }
 }
 
-private struct TransferBalancePreview: View {
-    let from: String
-    let to: String
-    let cents: Int
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    var body: some View {
-        VStack(spacing: 14) {
-            movement(from, symbol: "arrow.up.right", direction: .outgoing)
-            Rectangle().fill(Color.secondary.opacity(0.12)).frame(height: 1).padding(.leading, 42)
-            movement(to, symbol: "arrow.down.left", direction: .incoming)
-        }.padding(.vertical, 10)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: cents)
-            .accessibilityElement(children: .combine)
+/// Where a new transfer starts: the way money last went, which is nearly always the way it goes next.
+enum TransferDefaults {
+    static func route(_ ledger: Ledger, from initial: String? = nil) -> (from: String, to: String) {
+        let accounts: [BankAccount] = ledger.bankAccounts
+        let ids: Set<String> = Set(accounts.map(\.id))
+        let newest: [BankTransfer] = ledger.bankTransfers
+            .filter { ids.contains($0.fromAccountID) && ids.contains($0.toAccountID) }
+            .sorted { $0.date > $1.date }
+        if let last = newest.first(where: { initial == nil || $0.fromAccountID == initial || $0.toAccountID == initial }) {
+            return (last.fromAccountID, last.toAccountID)
+        }
+        let first: BankAccount? = initial.flatMap { id in accounts.first { $0.id == id } } ?? accounts.first
+        guard let first else { return ("", "") }
+        let other: BankAccount? = accounts.first { $0.id != first.id && isWallet($0) != isWallet(first) } ?? accounts.first { $0.id != first.id }
+        // A wallet is filled from a bank far more often than the other way round.
+        if isWallet(first), let other, !isWallet(other) { return (other.id, first.id) }
+        return (first.id, other?.id ?? "")
     }
-    private func movement(_ account: String, symbol: String, direction: AccountDirection) -> some View {
+    private static func isWallet(_ account: BankAccount) -> Bool {
+        MalaysianBanks.walletsAndPayments.contains(account.institution ?? "")
+    }
+    /// Amounts moved this way lately, filled up with round ones, smallest first.
+    static func amounts(_ ledger: Ledger, from: String, to: String, limit: Int = 4) -> [Int] {
+        var result: [Int] = []
+        let same: [BankTransfer] = ledger.bankTransfers.filter { $0.fromAccountID == from && $0.toAccountID == to }.sorted { $0.date > $1.date }
+        for transfer in same where result.count < limit && !result.contains(transfer.cents) { result.append(transfer.cents) }
+        for usual in [5_000, 10_000, 20_000, 50_000] where result.count < limit && !result.contains(usual) { result.append(usual) }
+        return result.sorted()
+    }
+}
+
+/// The usual amounts of a transfer, one tap each.
+private struct TransferAmountChips: View {
+    let amounts: [Int]
+    let chosen: Int?
+    let pick: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private func title(_ cents: Int) -> String { cents % 100 == 0 ? String(money(cents).dropLast(3)) : money(cents) }
+    var body: some View {
+        let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 8), count: typeSize.isAccessibilitySize ? 2 : 4)
+        LazyVGrid(columns: columns, spacing: 8) {
+            ForEach(amounts, id: \.self) { cents in
+                let picked: Bool = cents == chosen
+                Button { pick(cents) } label: {
+                    Text(title(cents)).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
+                        .foregroundStyle(picked ? IslandTheme.accent : Color.primary)
+                        .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
+                        .background(picked ? IslandTheme.accent.opacity(0.14) : IslandTheme.card, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .accessibilityAddTraits(picked ? .isSelected : [])
+                .accessibilityIdentifier("transfer.amount.usual")
+            }
+        }
+        .buttonStyle(TilePressStyle())
+    }
+}
+
+/// Starts at the other one's place and travels home each time `turn` counts up; fainter halfway, where the two pass.
+private struct ChangePlaces: ViewModifier {
+    let turn: Int
+    let distance: CGFloat
+    func body(content: Content) -> some View {
+        content.keyframeAnimator(initialValue: CGFloat(0), trigger: turn) { [distance] view, place in
+            view.offset(y: place * distance)
+                .opacity(1 - 0.55 * Double(sin(CGFloat.pi * min(1, max(0, place)))))
+        } keyframes: { _ in
+            MoveKeyframe(1)
+            SpringKeyframe(0, duration: 0.55, spring: .smooth(duration: 0.45))
+        }
+    }
+}
+
+/// Which way the money goes: two accounts, one above the other. A tap on either picks another one, the round button turns
+/// the transfer around, and each balance shows what the amount makes of it.
+private struct TransferRoute: View {
+    struct Side {
+        var account: BankAccount?
+        /// Nil while amounts are hidden.
+        var balance: Int? = nil
+        /// The balance afterwards; nil without an amount, and where the transfer changes nothing.
+        var after: Int? = nil
+    }
+    let from: Side
+    let to: Side
+    let accounts: [BankAccount]
+    let pickFrom: (String) -> Void
+    let pickTo: (String) -> Void
+    /// Nil where something else says which way the money went.
+    let swap: (() -> Void)?
+    let add: () -> Void
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var turns: Double = 0
+    /// Counts how often the two have changed places, and how far apart they are.
+    @State private var crossings = 0
+    @State private var apart: CGFloat = 74
+    private static let mark: CGFloat = 40
+
+    var body: some View {
+        let _ = uiLocale.identifier
         HStack(spacing: 12) {
-            Image(systemName: symbol).font(.subheadline.weight(.semibold))
-                .foregroundStyle(direction == .incoming ? Color.green : Color.secondary)
-                .frame(width: 30, height: 30)
-                .background(Color.secondary.opacity(0.08), in: Circle())
-                .accessibilityHidden(true)
-            Text(account).font(.subheadline.weight(.medium)).fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 12)
-            TransactionAmount(cents: cents, direction: direction).font(.headline).monospacedDigit()
-                .contentTransition(.numericText())
+            VStack(spacing: 0) {
+                row(from, title: tr("从", "From", "Dari"), other: to, comesFrom: 1, identifier: "transfer.from", pick: pickFrom)
+                Rectangle().fill(Color(uiColor: .separator)).frame(height: 0.5).padding(.leading, Self.mark + 12)
+                row(to, title: tr("到", "To", "Ke"), other: from, comesFrom: -1, identifier: "transfer.to", pick: pickTo)
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height / 2 } action: { apart = $0 }
+            if let swap { turnButton(swap) }
+        }
+        .onChange(of: [from.account?.id ?? "", to.account?.id ?? ""]) { before, now in
+            guard !reduceMotion, before == [now[1], now[0]] else { return }
+            crossings += 1
+            withAnimation(YueJiMotion.pop) { turns += 180 }
+        }
+    }
+    private func turnButton(_ swap: @escaping () -> Void) -> some View {
+        Button(action: swap) {
+            // One size, like the circle around it.
+            Image(systemName: "arrow.up.arrow.down").font(.system(size: 17, weight: .semibold)).foregroundStyle(IslandPalette.sky)
+                .rotationEffect(.degrees(turns))
+                .frame(width: 44, height: 44)
+                .background(IslandPalette.sky.opacity(0.14), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(tr("对调两个账户", "Swap the accounts", "Tukar kedudukan akaun"))
+        .accessibilityIdentifier("transfer.swap")
+    }
+    /// One account and its place. `comesFrom` is where the other account is: 1 below, -1 above.
+    private func row(_ side: Side, title: String, other: Side, comesFrom: CGFloat, identifier: String, pick: @escaping (String) -> Void) -> some View {
+        let chosen: String = side.account?.id ?? ""
+        return content(side, title: title, comesFrom: comesFrom)
+        .frame(maxWidth: .infinity, minHeight: 74, alignment: .leading)
+        .accessibilityHidden(true)
+        // The menu lies over the row, so opening it never disturbs the balance rolling underneath.
+        .overlay {
+            Menu {
+                Picker(title, selection: Binding(get: { chosen }, set: { picked in
+                    // Picking the other side's account turns the transfer around, which has a motion of its own.
+                    if picked == other.account?.id || reduceMotion { pick(picked) } else { withAnimation(YueJiMotion.content) { pick(picked) } }
+                })) {
+                    ForEach(accounts) { Text($0.name).tag($0.id) }
+                }
+                .pickerStyle(.inline)
+                Button(tr("添加账户", "Add account", "Tambah akaun"), systemImage: "plus") { add() }
+            } label: {
+                Color.clear.contentShape(Rectangle())
+            }
+            .accessibilityLabel(title)
+            .accessibilityValue(spoken(side))
+            .accessibilityIdentifier(identifier)
+        }
+    }
+    private func name(_ side: Side) -> String { side.account?.name ?? tr("选择账户", "Choose an account", "Pilih akaun") }
+    private func spoken(_ side: Side) -> String {
+        var parts: [String] = [name(side)]
+        if let balance = side.balance { parts.append(money(balance)) }
+        if let after = side.after { parts.append(tr("之后 ", "afterwards ", "selepas ini ") + money(after)) }
+        return parts.joined(separator: ", ")
+    }
+    /// "From" and "To" stay where they are; what belongs to the account travels.
+    private func content(_ side: Side, title: String, comesFrom: CGFloat) -> some View {
+        let chosen: String = side.account?.id ?? ""
+        return HStack(spacing: 12) {
+            travelling(chosen, comesFrom) { mark(side.account) }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.footnote).foregroundStyle(Color.secondary)
+                travelling(chosen, comesFrom) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 5) {
+                            Text(name(side)).font(.headline).lineLimit(2)
+                                .foregroundStyle(side.account == nil ? Color.secondary : Color.primary)
+                            Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
+                                .foregroundStyle(Color(uiColor: .tertiaryLabel))
+                        }
+                        if let balance = side.balance { figures(balance, after: side.after) }
+                    }
+                }
+            }
+        }
+        .padding(.vertical, 8)
+    }
+    /// Crosses over when the two accounts change places, and fades when another account is picked.
+    private func travelling<Part: View>(_ id: String, _ comesFrom: CGFloat, @ViewBuilder part: () -> Part) -> some View {
+        ZStack(alignment: .leading) { part().id(id).transition(.opacity) }
+            .modifier(ChangePlaces(turn: crossings, distance: comesFrom * apart))
+    }
+    private func figures(_ balance: Int, after: Int?) -> some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        return layout {
+            Text(money(balance))
+            if let after {
+                if !typeSize.isAccessibilitySize { Image(systemName: "arrow.forward").font(.caption2.weight(.semibold)) }
+                // More than the account holds is worth a second look, not a refusal: an overdraft exists.
+                Text(money(after)).fontWeight(.semibold)
+                    .foregroundStyle(after < 0 && balance >= 0 ? Color.orange : Color.primary)
+                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(after)))
+            }
+        }
+        .font(.footnote).monospacedDigit().foregroundStyle(Color.secondary)
+        .lineLimit(1).minimumScaleFactor(0.7)
+        .animation(reduceMotion ? nil : YueJiMotion.content, value: after)
+    }
+    @ViewBuilder private func mark(_ account: BankAccount?) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Self.mark * 0.28, style: .continuous)
+        if let account {
+            BankMark(identity: BankIdentity.of(account), size: Self.mark)
+                .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+        } else {
+            shape.fill(Color(.tertiarySystemFill)).frame(width: Self.mark, height: Self.mark)
+                .overlay(Image(systemName: "questionmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary))
         }
     }
 }
@@ -978,7 +1262,7 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知有尾号才填写。保存后，会补齐期初时间之后能唯一匹配的未分配记录。", "Enter digits only when notices include them. Saving also links unassigned records after the opening date when the match is unique.", "Isi digit hanya jika ada dalam notifikasi. Menyimpan turut memautkan rekod selepas tarikh awal jika padanan unik."))
                 }
-            }.yuejiListSurface().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().underInlineTitle().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

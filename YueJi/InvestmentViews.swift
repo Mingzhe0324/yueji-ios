@@ -46,6 +46,13 @@ struct ObservedStock: Identifiable, Hashable {
     let symbol: String
     let name: String
     var id: String { symbol }
+    /// "NVIDIA · 英伟达" is the English and the Chinese name; other languages show the first alone.
+    var title: String { Self.title(name, chinese: AppLanguage.code.hasPrefix("zh")) }
+    static func title(_ name: String, chinese: Bool) -> String {
+        guard !chinese, let dot = name.range(of: " · ") else { return name }
+        let second: Substring = name[dot.upperBound...]
+        return second.unicodeScalars.contains { (0x4E00...0x9FFF).contains($0.value) } ? String(name[..<dot.lowerBound]) : name
+    }
     var market: String { String(symbol.split(separator: ":").first ?? "") }
     var profile: StockCompanyProfile? { StockCompanyProfile.directory[symbol] }
     // Mirrors the default official importer; availability still depends on deployment and source health.
@@ -207,7 +214,7 @@ struct InvestmentWatchView: View {
                                 HStack(spacing: 12) {
                                     StockCompanyLogo(stock: stock)
                                     VStack(alignment: .leading, spacing: 4) {
-                                        Text(stock.name).font(.subheadline.bold())
+                                        Text(stock.title).font(.subheadline.bold())
                                         Text(stock.symbol).font(.caption.monospaced())
                                     }
                                     Spacer()
@@ -222,7 +229,7 @@ struct InvestmentWatchView: View {
                                     NavigationLink { StockChartView(stock: stock).yuejiZoom(id: "hero" + stock.id, namespace: cards) } label: {
                                         VStack(alignment: .leading, spacing: 10) {
                                             StockCompanyLogo(stock: stock)
-                                            Text(stock.name).font(.headline).lineLimit(2)
+                                            Text(stock.title).font(.headline).lineLimit(2)
                                             Text(stock.symbol).font(.caption.monospaced())
                                             Text(stock.hasOfficialImporter ? tr("自动研究", "Auto research", "Penyelidikan automatik") : tr("需导入资料", "Import required", "Import diperlukan"))
                                                 .font(.caption).foregroundStyle(.white.opacity(0.8))
@@ -279,7 +286,7 @@ struct InvestmentWatchView: View {
                     NavigationLink { StockResearchView(symbols: [stock.symbol]) } label: {
                         HStack(spacing: 12) {
                             StockCompanyLogo(stock: stock)
-                            Text(stock.name).font(.subheadline.weight(.semibold))
+                            Text(stock.title).font(.subheadline.weight(.semibold))
                         }.padding(.vertical, 6)
                     }
                 }
@@ -370,7 +377,7 @@ struct InvestmentWatchView: View {
             HStack(spacing: 12) {
                 StockCompanyLogo(stock: stock)
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(stock.name).font(.headline)
+                    Text(stock.title).font(.headline)
                     Text(stock.symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
                     Text(stock.hasOfficialImporter
                          ? tr("支持自动研究", "Automatic research supported", "Penyelidikan automatik disokong")
@@ -413,7 +420,7 @@ private struct StockChartView: View {
                 HStack(spacing: 12) {
                     StockCompanyLogo(stock: stock, size: 56)
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(stock.name).font(.title2.bold())
+                        Text(stock.title).font(.title2.bold())
                         Text(stock.symbol).font(.subheadline.monospaced()).foregroundStyle(.secondary)
                     }
                 }
@@ -1634,7 +1641,7 @@ private struct StockComparisonPicker: View {
                 } label: {
                     HStack {
                         StockCompanyLogo(stock: stock, size: 40)
-                        VStack(alignment: .leading) { Text(stock.name); Text(stock.symbol).font(.caption).foregroundStyle(.secondary) }
+                        VStack(alignment: .leading) { Text(stock.title); Text(stock.symbol).font(.caption).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selected.contains(stock.symbol) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : Color.secondary)

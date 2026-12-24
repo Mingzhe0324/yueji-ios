@@ -960,7 +960,7 @@ struct ReceiptScanView: View {
                 }
             }
         } footer: {
-            Text(tr("把整张收据放入画面，调整四角再保存；每次只扫描一张。", "Fit the full receipt in the frame, adjust its corners, then save. Scan one page at a time.", "Letakkan seluruh resit dalam bingkai, laraskan penjuru dan simpan. Imbas satu halaman sahaja."))
+            Text(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata."))
         }
         // How it is read comes after the scan itself.
         Section {
@@ -1244,8 +1244,6 @@ struct ReceiptScanView: View {
         let _ = uiLocale.identifier
         ScrollViewReader { proxy in
         Form {
-            Section { PageIntroduction(title: tr("一张收据，分得清楚", "One receipt. Clear shares.", "Satu resit, bahagian jelas."), subtitle: tr("聚餐、购物或其他消费，核对后按项目或人数分账。", "Meals, shopping or other expenses: review, then split by items or equally.", "Makanan, beli-belah atau belanja lain: semak, kemudian bahagi mengikut item atau sama rata.")) }
-                .listRowBackground(Color.clear).listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
             captureSection.id(0)
             if hasReceipt {
                 reviewSection.id(1)
@@ -1253,7 +1251,7 @@ struct ReceiptScanView: View {
                 itemsSection.id(3)
                 resultSection.id(4)
             }
-        }.yuejiListSurface().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $comparingItem) { item in
                 if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item, unit: unitLabel).ledgerFeedback(modal: true) }
             }

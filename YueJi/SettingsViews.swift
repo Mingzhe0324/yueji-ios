@@ -38,7 +38,7 @@ struct SettingsView: View {
         let _ = uiLocale.identifier
         NavigationStack {
             if guideDestination == "appearance" { appearancePage }
-            else if guideDestination == "categories" { categoriesPage }
+            else if guideDestination == "categories" { CategoriesView() }
             else if guideDestination == "backup" { backupPage }
             else if guideDestination == "about" { aboutPage }
             else {
@@ -68,7 +68,7 @@ struct SettingsView: View {
                         SimpleSettingsRow(title: tr("自动记账", "Automatic recording", "Rekod automatik"), subtitle: "Apple Pay · TNG · Bank", symbol: "bolt.fill", color: IslandPalette.lagoon)
                     }
 
-                    NavigationLink { categoriesPage } label: {
+                    NavigationLink { CategoriesView() } label: {
                         SimpleSettingsRow(title: tr("消费分类", "Spending categories", "Kategori belanja"), subtitle: tr("整理每一笔消费", "Keep spending organized", "Susun setiap belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky)
                     }
                     NavigationLink { RatesView() } label: {
@@ -147,12 +147,6 @@ struct SettingsView: View {
             }
         }.yuejiListSurface().navigationTitle(tr("外观与语言", "Appearance & language", "Paparan & bahasa"))
     }
-    private var categoriesPage: some View {
-        List {
-            NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
-            NavigationLink(tr("记住商户分类", "Remember merchant categories", "Ingat kategori peniaga")) { MerchantRulesView() }
-        }.yuejiListSurface().navigationTitle(tr("消费分类", "Spending categories", "Kategori belanja"))
-    }
     private var backupPage: some View {
         Form {
                 BackupRecoverySection { loadBackups() }
@@ -184,18 +178,41 @@ struct SettingsView: View {
     private var aboutPage: some View {
         List {
             Section {
-                Text(installedVersionLabel)
-            } footer: {
-                Text(tr("如果通过 AltStore 安装，请按时刷新月记，以免无法打开或中断自动记账。", "If installed with AltStore, refresh YueJi on time to keep the app and automatic recording available.", "Jika dipasang melalui AltStore, segarkan YueJi tepat pada masanya supaya aplikasi dan rekod automatik terus tersedia."))
+                VStack(spacing: 10) {
+                    Image("LoginMoon").resizable().scaledToFit().frame(width: 92, height: 92)
+                        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
+                        .accessibilityHidden(true)
+                    Text(tr("月记", "YueJi", "YueJi")).font(.title2.weight(.bold))
+                    Text(installedVersionLabel.replacingOccurrences(of: "YueJi · ", with: "")).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity)
+                .accessibilityElement(children: .combine)
+                .pageRow(top: 12, bottom: 12)
+            }
+            Section {
+                ForEach(WhatsNew.latest) { item in
+                    HStack(alignment: .top, spacing: 12) {
+                        IslandIconTile(symbol: item.symbol, color: item.color, size: 36).accessibilityHidden(true)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(item.title).font(.headline)
+                            Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                    }
+                    .padding(.vertical, 4)
+                    .accessibilityElement(children: .combine)
+                }
+            } header: {
+                Text(tr("新功能", "What's new", "Yang baharu"))
             }
             Section {
                 let group: String? = SharedStore.connectedGroup
                 LabeledContent(tr("小组件", "Widget", "Widget"), value: group == nil ? tr("未连接", "Not connected", "Tidak bersambung") : tr("已连接", "Connected", "Bersambung"))
                 if let group { Text(group).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
             } footer: {
-                Text(tr("小组件通过共享的 App Group 读取预算。显示“未连接”时，请用 AltStore 重新安装（不是刷新）月记。", "The widget reads your budget through a shared App Group. If it says Not connected, reinstall YueJi with AltStore (not just refresh).", "Widget membaca bajet melalui App Group yang dikongsi. Jika tertulis Tidak bersambung, pasang semula YueJi dengan AltStore (bukan segar semula sahaja)."))
+                Text(tr("请用 AltStore 按时刷新月记，否则会无法打开或停止自动记账。小组件显示“未连接”时，请重新安装（不是刷新）。", "Refresh YueJi in AltStore on time, or it stops opening and recording. If the widget says Not connected, reinstall it instead of refreshing.", "Segarkan YueJi dalam AltStore tepat pada masanya, atau ia berhenti dibuka dan merekod. Jika widget Tidak bersambung, pasang semula, bukan segarkan."))
             }
-        }.yuejiListSurface().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi"))
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi")).navigationBarTitleDisplayMode(.inline)
     }
     private func loadBackups() {
         guard !model.isPreview else { return }
@@ -238,6 +255,25 @@ struct ShortcutHelpView: View {
     var body: some View {
         let _ = uiLocale.identifier
         ShortcutSetupGuide(provider: .applePay)
+    }
+}
+
+/// What the newest versions brought, a line each, for the About page. Shortcuts that can't be seen are named here.
+struct WhatsNew: Identifiable {
+    let symbol: String
+    let color: Color
+    let title: String
+    let detail: String
+    var id: String { symbol }
+    static var latest: [WhatsNew] {
+        [WhatsNew(symbol: "bell.badge.fill", color: IslandPalette.sky, title: tr("银行通知一点就记", "Answer a bank notice in one tap", "Jawab notis bank dengan satu ketikan"),
+                  detail: tr("直接点这笔钱的用途。退款会先列出最可能的那笔消费。", "Tap what the money was for. A refund lists the likeliest purchase first.", "Ketik tujuan wang itu. Bayaran balik menyenaraikan pembelian yang paling mungkin dahulu.")),
+         WhatsNew(symbol: "hand.draw.fill", color: IslandPalette.lavender, title: tr("在账本滑动日期", "Slide along the days", "Leret sepanjang hari"),
+                  detail: tr("手指滑过账本上方的细柱，就能看到每天花了多少；点一下跳到那天。", "Run a finger over the bars on top of the Ledger to read each day; tap one to go there.", "Leret jari di atas bar di bahagian atas Lejar untuk melihat setiap hari; ketik untuk ke hari itu.")),
+         WhatsNew(symbol: "arrow.up.arrow.down", color: IslandPalette.lagoon, title: tr("转账更快", "Faster transfers", "Pindahan lebih pantas"),
+                  detail: tr("自动填好上次的两个账户，常用金额一点就好，也能一键对调。", "Your last two accounts are filled in, usual amounts are one tap, and one button turns it around.", "Dua akaun terakhir sudah diisi, amaun biasa satu ketikan, dan satu butang menukar arahnya.")),
+         WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.mint, title: tr("在列表里结算", "Settle from the list", "Selesaikan dari senarai"),
+                  detail: tr("每位还没结清的朋友旁边都有「结算」。", "Every friend with something open has a Settle button.", "Setiap rakan yang belum selesai ada butang Selesaikan."))]
     }
 }
 
@@ -311,6 +347,6 @@ struct AutomationSetupView: View {
             Section {
                 NavigationLink(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")) { AutomationStatusView() }
             }
-        }.yuejiListSurface().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
     }
 }

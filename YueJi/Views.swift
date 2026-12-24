@@ -232,19 +232,6 @@ extension View {
     func ledgerGlass() -> some View { modifier(YueJiGlassSurface()) }
 
 }
-struct PageIntroduction: View {
-    @Environment(\.locale) private var uiLocale
-    let title: String
-    let subtitle: String
-    var body: some View {
-        let _ = uiLocale.identifier
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.largeTitle.weight(.bold)).fixedSize(horizontal: false, vertical: true)
-            Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-        }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
-            .padding(.horizontal, 20)
-    }
-}
 /// Navigation and tab bar look shared by every tab and by sheets opened from them.
 struct YueJiBarAppearance: ViewModifier {
     @Environment(\.colorScheme) private var scheme
@@ -308,9 +295,9 @@ private struct YueJiScrollEdge: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !reduceTransparency {
-            // Let the system dissolve scrolling content beneath floating
-            // controls instead of drawing another rectangular material panel.
-            content.scrollEdgeEffectStyle(.soft, for: .bottom)
+            // The bottom dissolves beneath the floating tab bar. The top ends in a clean edge, so a title or a
+            // pinned day is never read through the rows passing behind it.
+            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(.hard, for: .top)
         } else { content }
     }
 }
@@ -321,6 +308,7 @@ extension View {
     func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
     func yuejiPageSurface() -> some View {
         scrollDismissesKeyboard(.interactively)
+            .modifier(YueJiScrollEdge())
             .background(IslandBackdrop())
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
@@ -736,7 +724,7 @@ struct MonthPicker: View {
                     DatePicker(tr("选择月份", "Choose month", "Pilih bulan"), selection: $selectedDate, in: Date.distantPast...(latest ?? Date.distantFuture), displayedComponents: .date)
                         .datePickerStyle(.graphical)
                     Button(tr("回到本月", "Back to this month", "Kembali ke bulan ini")) { choose(Date()) }
-                }.yuejiListSurface()
+                }.yuejiListSurface().underInlineTitle()
                     .navigationTitle(tr("月份", "Month", "Bulan")).navigationBarTitleDisplayMode(.inline)
                     .toolbar {
                         ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { choosingMonth = false } }

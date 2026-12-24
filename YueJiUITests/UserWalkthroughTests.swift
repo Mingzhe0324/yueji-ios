@@ -98,7 +98,7 @@ final class UserWalkthroughTests: XCTestCase {
 
     private let toolTiles: [(id: String, name: String)] = [
         ("tools.receipt", "Scan receipt"), ("tools.screenshot", "Import screenshot"), ("tools.reimbursements", "Reimbursements"),
-        ("tools.recurring", "Bills & subscriptions"), ("tools.priceTracker", "Price tracker"),
+        ("tools.recurring", "Bills & subscriptions"), ("tools.priceTracker", "Price tracker"), ("tools.travel", "Travel books"),
         ("tools.parking", "Parking"), ("tools.carCosts", "Car costs"), ("tools.fuelSubsidy", "BUDI95 fuel"),
         ("tools.monthlyReview", "Monthly review"), ("tools.yearReview", "Year in review"), ("tools.chargeWatch", "Charge watch"),
         ("tools.savings", "Savings goals"), ("tools.challenges", "Challenges"), ("tools.debtPayoff", "Debt payoff"),
@@ -143,7 +143,12 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkFriends() {
         walkTab("Friends")
         walkLook("Friends")
-        walkOpen("Friend (Amy)", walkButton(containing: "Amy"))
+        let amy = NSPredicate(format: "identifier == %@ AND label CONTAINS %@", "friends.open", "Amy")
+        walkOpen("Friend (Amy)", app.buttons.matching(amy).firstMatch)
+        // The pill in the same row settles instead of opening the friend.
+        walkOpen("Settle with Amy", walkButton(containing: "Settle with Amy")) {
+            if !self.app.buttons["settle.item"].firstMatch.waitForExistence(timeout: 3) { self.walkNote("Settle with Amy", "opened something else") }
+        }
         walkOpen("My payment QR", app.buttons["friends.paymentQR"].firstMatch)
     }
 
@@ -156,7 +161,7 @@ final class UserWalkthroughTests: XCTestCase {
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
                     if page == "Spending categories" {
-                        self.walkOpen("Manage categories", self.walkButton(beginning: "Manage categories"))
+                        self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))
                     }
                     if page == "Automatic recording" {
                         self.walkOpen("Recent automatic entries", self.walkButton(beginning: "Recent automatic entries"))

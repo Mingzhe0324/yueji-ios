@@ -125,9 +125,23 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   left, as on a bank statement. Correct balance changes the opening balance only.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
+  What the money was for is one tap on a tile (`PurposeTiles`), the usual answers first and the rest
+  behind "Other answers"; the button then says what it will do ("Record refund"). An answer that belongs
+  to an earlier entry lists the likeliest ones first (`LinkedEntryRows`): the same amount, then the same
+  shop, then the newest. Only answers that touch a friend's debt or a reimbursement ask once more.
   Rarer ways to record it wait below. A filled-in value keeps its name beside it (`NamedField`).
 - Splitting: friends split with before are chips, each person's share stands beside their name, and own
   amounts start from the equal ones. Adding an account: the balance on the page, common banks as tiles.
+- Transfers (`BankTransferForm`): the amount first, then one card with both accounts and the balance each
+  is left with. The last pair of accounts is filled in, usual amounts are chips, and one button swaps the
+  sides: the two accounts change places on screen, so nobody has to read them again.
+- The Ledger's days (`LedgerDayStrip`): one thin bar a day. A finger along them reads each day in the
+  headline, whose digits then change at once instead of rolling; a tap goes to that day in the list.
+- The bar at the top: pages end at a clean edge under it, so a coloured card never shows through the
+  title. The + of a page is a plain button (`NewEntryButton`). A `Menu` with a primary action ignores the
+  tap on iOS 26, so nothing important may hang on one.
+- Dates under a chart of days: `DayAxisMarks.marks`, with the first and the last date inside the ends.
+- News: Settings > About lists what the newest versions brought (`WhatsNew.latest`); write it with each release.
 - Backups: the state of the last copy is the first row; how backups work is one tap away
   (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
 - Challenges: the month's no-spend days against the goal are the headline; days in a row join into one

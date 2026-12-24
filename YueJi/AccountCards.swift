@@ -395,8 +395,7 @@ struct AccountsHeader: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 0) {
                         Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                            .font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
-                            .textCase(.uppercase)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                             .fixedSize(horizontal: false, vertical: true)
                         HideAmountsButton()
                     }
@@ -525,6 +524,35 @@ struct AccountHeroCard: View {
 
 // MARK: - What moved the balance
 
+/// The newest movements across all accounts, for the Accounts page. Money moved between two of them is one line, from the
+/// side it left.
+struct LatestMovement: Identifiable {
+    let entry: BankHistory.Entry
+    let account: String
+    var id: BankRecord { entry.record }
+    static func of(_ ledger: Ledger, limit: Int = 5) -> [LatestMovement] {
+        var found: [LatestMovement] = []
+        for account in ledger.bankAccounts {
+            var mine: [LatestMovement] = []
+            ledger.eachBankMovement(account, since: account.openingDate) { date, cents, record in
+                mine.append(LatestMovement(entry: BankHistory.Entry(record: record, date: date, cents: cents, after: nil), account: account.name))
+            }
+            found += mine
+        }
+        found.sort { (a: LatestMovement, b: LatestMovement) -> Bool in
+            // The side the money left comes first, and is the one that is kept.
+            a.entry.date == b.entry.date ? a.entry.cents < b.entry.cents : a.entry.date > b.entry.date
+        }
+        var seen: Set<BankRecord> = []
+        var result: [LatestMovement] = []
+        for movement in found where seen.insert(movement.id).inserted {
+            result.append(movement)
+            if result.count == limit { break }
+        }
+        return result
+    }
+}
+
 /// One movement, as on a bank statement: what it was and its day, the amount, and the balance it left.
 struct BankMovementRow: View {
     private struct Look {
@@ -536,6 +564,8 @@ struct BankMovementRow: View {
     }
     let entry: BankHistory.Entry
     let hidden: Bool
+    /// The account's name, on a page that shows several.
+    var place: String? = nil
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -579,7 +609,9 @@ struct BankMovementRow: View {
     }
     @ViewBuilder private var facts: some View {
         let day: String = recordDay(entry.date)
-        if let after = entry.after, !hidden {
+        if let place {
+            Text(day + " · " + place)
+        } else if let after = entry.after, !hidden {
             let spoken: String = tr("之后余额 ", "Balance after ", "Baki selepas ") + money(after)
             if typeSize.isAccessibilitySize {
                 Text(day)
@@ -611,10 +643,11 @@ struct BankMovementRow: View {
 struct BankMovementLink: View {
     let entry: BankHistory.Entry
     let hidden: Bool
+    var place: String? = nil
     /// A transfer opens in its form, over the page.
     let openTransfer: (BankTransfer) -> Void
     @EnvironmentObject private var model: LedgerModel
-    private var row: BankMovementRow { BankMovementRow(entry: entry, hidden: hidden) }
+    private var row: BankMovementRow { BankMovementRow(entry: entry, hidden: hidden, place: place) }
     var body: some View {
         switch entry.record {
         case .transfer(let id):
@@ -738,11 +771,7 @@ struct AccountBalanceChart: View {
                     }
                 }
             }
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { _ in
-                    AxisValueLabel(format: .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
-                }
-            }
+            .chartXAxis { DayAxisMarks.marks(days.map(\.date)) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 150)

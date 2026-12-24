@@ -178,13 +178,16 @@ struct HeroAmount: View {
     let size: CGFloat
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
     var unit: Color = .secondary
+    /// Off while a finger moves from figure to figure: digits still rolling can't be read.
+    var rolls = true
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         let _ = uiLocale.identifier
+        let still: Bool = reduceMotion || !rolls
         Text(Self.styled(cents.map { money($0) } ?? DashboardView.maskedAmount, size: size, ink: unit))
-            .contentTransition(reduceMotion ? .identity : .numericText(value: Double(cents ?? 0)))
-            .animation(reduceMotion ? nil : YueJiMotion.content, value: cents)
+            .contentTransition(still ? .identity : .numericText(value: Double(cents ?? 0)))
+            .animation(still ? nil : YueJiMotion.content, value: cents)
             // Only a lack of width may shrink the figure; a row that offers little height would otherwise shrink it too.
             .fixedSize(horizontal: false, vertical: true)
     }

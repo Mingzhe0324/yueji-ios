@@ -34,7 +34,7 @@ struct DuplicateReviewView: View {
             } footer: {
                 Text(tr("相同原币金额、24 小时内同商户，或同日不同来源的记录会列为疑似重复；固定项目自动记的预计账目与同一期间的真实付款也会列出。这里只提示，不自动合并或删除。最多显示 200 组。", "Same original amount and merchant within 24 hours, or different sources on the same day, are flagged, as is a scheduled entry beside a real payment for the same billing period. Nothing is merged or deleted automatically. Up to 200 pairs.", "Amaun asal dan peniaga sama dalam 24 jam, atau sumber berbeza pada hari sama, ditandakan, begitu juga rekod berjadual di sebelah bayaran sebenar bagi tempoh bil yang sama. Tiada gabungan atau pemadaman automatik. Sehingga 200 pasangan."))
             }
-        }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
                 Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
                     guard let entry = deleting else { return }
@@ -174,7 +174,7 @@ struct RefundsView: View {
                     }
                 }
             } else { Text(tr("记录已删除", "Entry was deleted", "Rekod telah dipadam")) }
-        }.yuejiListSurface().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
             .confirmationDialog(tr("撤销退款？若已退钱给对方，请先核对返款记录。", "Undo refund? Check any money already returned to friends first.", "Batalkan bayaran balik? Semak wang yang sudah dipulangkan kepada rakan dahulu."), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
@@ -238,7 +238,7 @@ struct FriendSummaryView: View {
                     FriendBalanceRow(friend: friend)
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("朋友欠款汇总", "Friend balances", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("朋友欠款汇总", "Friend balances", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
     }
 }
 struct FuelCalculatorView: View {
@@ -334,7 +334,7 @@ struct FuelCalculatorView: View {
                 Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan.")).font(.caption)
             }
             Text(tr("停车费和过路费留空按零计算。保存到账本会打开确认页面，可修改行程名称、日期、金额并填写朋友姓名。朋友人数为 0 时全部记为个人花费。若加油或行程付款已经入账，请编辑原账目分账，避免重复计费。", "Blank parking and tolls count as zero. Save to ledger opens a review where you can edit the trip, date, amount and friends' names. With zero friends, the full amount is personal spending. If the fuel or trip payment is already recorded, split the existing entry to avoid double counting.", "Parkir dan tol kosong dikira sifar. Simpan ke lejar membuka semakan nama perjalanan, tarikh, amaun dan nama rakan. Dengan sifar rakan, semua kos ialah belanja sendiri. Jika bayaran minyak atau perjalanan sudah direkod, bahagikan rekod sedia ada supaya tidak dikira dua kali.")).font(.footnote)
-        }.yuejiListSurface().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !initialized else { return }; initialized = true
                 if let defaults = model.ledger.tripDefaults {
@@ -452,7 +452,7 @@ struct AutomationStatusView: View {
             Section {
                 NavigationLink(tr("查看设置步骤", "Setup instructions", "Langkah persediaan")) { AutomationSetupView() }
             }
-        }.yuejiListSurface().navigationTitle(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")).navigationBarTitleDisplayMode(.inline)
             .task { loadRecoveryInputs() }
             .refreshable { recoveryError = nil; await model.refresh(postRecurring: false); loadRecoveryInputs() }
     }
@@ -556,17 +556,22 @@ struct MerchantRulesView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Text(tr("记账时开启「以后此商户使用这个分类」，下次在同一家消费，月记会优先选用你记住的分类。", "Turn on the merchant category option when recording. YueJi will prefer that category next time you spend at the same merchant.", "Aktifkan pilihan kategori peniaga semasa merekod. YueJi akan mengutamakan kategori itu untuk belanja seterusnya di peniaga sama.")).font(.footnote)
             if model.ledger.merchantCategories.isEmpty {
-                Text(tr("还没有记住的商户", "No remembered merchants yet", "Belum ada peniaga diingati")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("还没有记住的商户", "No remembered shops yet", "Belum ada kedai diingati"),
+                                 message: tr("保存账目后，这家店下次会自动用同一个分类。", "Save an entry, and its shop gets the same category next time.", "Simpan rekod, dan kedai itu mendapat kategori yang sama lain kali."),
+                                 mood: .sleepy)
+                    .listRowBackground(Color.clear)
             }
             ForEach(model.ledger.merchantCategories.keys.sorted(), id: \.self) { merchant in
-                HStack {
-                    Text(merchant); Spacer()
-                    Text(categoryLabel(model.ledger.merchantCategories[merchant] ?? "其他"))
+                HStack(spacing: 12) {
+                    let category: String = model.ledger.merchantCategories[merchant] ?? "其他"
+                    IslandIconTile(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), size: 32).accessibilityHidden(true)
+                    Text(merchant).lineLimit(2)
+                    Spacer(minLength: 8)
+                    Text(categoryLabel(category)).foregroundStyle(.secondary)
                 }.swipeActions { Button(role: .destructive) { model.change { [merchant] in $0.merchantCategories.removeValue(forKey: merchant) } } label: { Label(tr("不再记住", "Forget category", "Lupakan kategori"), systemImage: "trash") } }
             }
-        }.yuejiListSurface().navigationTitle(tr("记住商户分类", "Remember merchant categories", "Ingat kategori peniaga")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
     }
 }
 struct FriendStatementView: View {
@@ -586,7 +591,7 @@ struct FriendStatementView: View {
             if !all { MonthPicker(month: $month) }
             Text(statement).textSelection(.enabled)
             ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }.disabled(loadedQuery != requestedQuery || statement.isEmpty)
-        }.yuejiListSurface().navigationTitle(tr("分账账单", "Friend statement", "Penyata rakan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("分账账单", "Friend statement", "Penyata rakan")).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
             .task(id: requestedQuery) {
                 guard loadedQuery != requestedQuery else { return }
@@ -634,7 +639,7 @@ struct RestorePreviewView: View {
                     Text(tr("恢复会替换账本。当前数据另存为「上次导入前的数据」，不受 30 份备份轮换影响；下次恢复时会更新这份副本。通知设置属于本机设置，不随账本恢复。", "Restoring replaces the ledger. Current data is kept separately as data before last restore, outside the 30-snapshot rotation. The next restore replaces that recovery copy. Notification preferences remain on this device.", "Pemulihan menggantikan lejar. Data semasa disimpan berasingan daripada 30 sandaran sebagai data sebelum pemulihan terakhir. Pemulihan seterusnya menggantikan salinan itu. Pilihan notifikasi kekal pada peranti ini."))
                     Button(tr("恢复这份备份", "Restore this backup", "Pulihkan sandaran ini"), role: .destructive) { confirm = true }
                 }
-            }.yuejiListSurface().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
+            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
                 .overlay { if restoring { ProgressView().accessibilityLabel(tr("正在恢复", "Restoring", "Memulihkan")) } }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(restoring) } }
                 .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
@@ -749,7 +754,7 @@ struct NotificationSettingsView: View {
                 Text(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan."))
             }
 
-        }.yuejiListSurface().navigationTitle(tr("通知与提醒", "Notifications", "Notifikasi")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("通知与提醒", "Notifications", "Notifikasi")).navigationBarTitleDisplayMode(.inline)
             .task {
                 await refreshPermission()
             }
@@ -898,21 +903,28 @@ struct CategoriesView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
-                ForEach(categories, id: \.self) { CategoryBadge(name: $0) }
+            Section {
+                NavigationLink { MerchantRulesView() } label: {
+                    LabeledContent(tr("记住的商户", "Remembered shops", "Kedai yang diingati"), value: String(model.ledger.merchantCategories.count))
+                }
             }
             Section {
                 ForEach(model.ledger.customCategories) { item in
-                    Button { editing = item } label: { CategoryBadge(name: item.name) }
+                    Button { editing = item } label: {
+                        HStack { CategoryBadge(name: item.name); Spacer(minLength: 8); RowChevron() }.rowInk()
+                    }
                         .swipeActions { Button(role: .destructive) { model.change { [item] in try $0.deleteCategory(item.id) } } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") } }
                 }
                 Button(tr("新增分类", "Add category", "Tambah kategori")) { editing = CustomCategory(name: "") }
             } header: {
                 Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
             } footer: {
-                Text(tr("改名会同步已有账目、固定消费和商户规则；正在使用的分类不能直接删除。自定义名称保留你输入的语言。", "Renaming updates entries, recurring bills and merchant rules. Categories in use cannot be deleted. Custom names retain the language you enter.", "Penamaan semula mengemas kini rekod, bil berulang dan peraturan peniaga. Kategori yang digunakan tidak boleh dipadam. Nama sendiri kekal dalam bahasa yang diisi."))
+                Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
             }
-        }.yuejiListSurface().navigationTitle(tr("管理分类", "Manage categories", "Urus kategori")).navigationBarTitleDisplayMode(.inline)
+            Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
+                ForEach(categories, id: \.self) { CategoryBadge(name: $0) }
+            }
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("消费分类", "Spending categories", "Kategori belanja")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { CategoryEditor(initial: $0).ledgerFeedback(modal: true) }
     }
 }
@@ -939,7 +951,7 @@ struct CategoryEditor: View {
                     ForEach(CustomCategory.colors, id: \.self) { value in Label(categoryColorLabel(value), systemImage: "circle.fill").foregroundStyle(categoryColor(value)).tag(value) }
                 }
                 Label(name.isEmpty ? tr("分类预览", "Preview", "Pratonton") : name, systemImage: icon).foregroundStyle(categoryColor(color)).font(.title2).padding()
-            }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }
@@ -986,7 +998,7 @@ struct SpendingComparisonView: View {
                     if current > 0 || prior > 0 { ComparisonRow(name: categoryLabel(category), current: current, previous: prior) }
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("月度对比", "Monthly comparison", "Perbandingan bulanan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("月度对比", "Monthly comparison", "Perbandingan bulanan")).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != query)
             .task(id: query) {
                 guard loadedQuery != query else { return }
@@ -1058,7 +1070,7 @@ struct LedgerFilterEditor: View {
                 TextField(tr("最高金额 · MYR（选填）", "Maximum · MYR (optional)", "Maksimum · MYR (pilihan)"), text: $value.maximum).keyboardType(.decimalPad)
                 Text(tr("按当前月份、原入账总金额 MYR 筛选，包含朋友份额，未扣退款。商户和物品可在账本搜索。物品按各自分类筛选，列表金额仍是整笔总额。", "Filters the selected month by original total MYR, including friends' shares and before refunds. Search merchants and items in the ledger. Item categories are included; rows still show the transaction total.", "Menapis bulan dipilih mengikut jumlah asal MYR termasuk bahagian rakan sebelum pulangan. Cari peniaga dan item dalam lejar. Kategori item disertakan; baris masih menunjukkan jumlah transaksi.")).font(.footnote)
                 Button(tr("清除筛选", "Clear filters", "Kosongkan penapis")) { value = LedgerFilter(); apply(value); dismiss() }
-            }.yuejiListSurface().navigationTitle(tr("筛选账目", "Filter entries", "Tapis rekod")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+            }.yuejiListSurface().underInlineTitle().navigationTitle(tr("筛选账目", "Filter entries", "Tapis rekod")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button(tr("应用", "Apply", "Guna"), systemImage: "checkmark") { do { try value.validate(); apply(value); dismiss() } catch { self.error = error.localizedDescription } }.yuejiPrimaryButton() }
@@ -1126,7 +1138,7 @@ struct CSVExportView: View {
                 } label: { Label(tr("导出 CSV 文件", "Export CSV file", "Eksport fail CSV"), systemImage: "square.and.arrow.up") }
             }
             Text(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran.")).font(.footnote)
-        }.yuejiListSurface().disabled(preparing).overlay { if preparing { ProgressView().accessibilityLabel(tr("正在准备导出", "Preparing export", "Menyediakan eksport")) } }.navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().disabled(preparing).overlay { if preparing { ProgressView().accessibilityLabel(tr("正在准备导出", "Preparing export", "Menyediakan eksport")) } }.navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText, defaultFilename: "YueJi-\(splits ? "splits" : "expenses")-\(all ? "all" : monthKey(month))") { result in
                 if case .failure(let error) = result { model.error = error.localizedDescription }
             }

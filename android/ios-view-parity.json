@@ -247,7 +247,21 @@
       "evidence": []
     },
     {
-      "id": "BankAccountViews.swift:TransferBalancePreview",
+      "id": "BankAccountViews.swift:BankTransferForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:TransferAmountChips",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "BankAccountViews.swift:TransferRoute",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -595,6 +609,20 @@
     },
     {
       "id": "ElegantStyle.swift:FestivalScene",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:NewEntryButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:ToolbarSymbol",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1015,6 +1043,20 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:SettlePill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:SettleButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:OverdueChip",
       "android": [],
       "behavior": "unreviewed",
@@ -1416,6 +1458,13 @@
     },
     {
       "id": "LedgerViews.swift:LedgerDayHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "LedgerViews.swift:LedgerMonthSummary",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2736,7 +2785,35 @@
       "evidence": []
     },
     {
+      "id": "TNGViews.swift:ChosenPurposeRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:PurposeTiles",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TNGViews.swift:IncomingPurposeGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:NoticePurposeGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "TNGViews.swift:LinkedEntryRows",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2848,13 +2925,6 @@
     },
     {
       "id": "Views.swift:EditorSaveLabel",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "Views.swift:PageIntroduction",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

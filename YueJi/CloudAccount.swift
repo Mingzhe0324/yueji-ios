@@ -1097,7 +1097,7 @@ struct AccountSecurityView: View {
                     }
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("账号安全", "Account security", "Keselamatan akaun"))
             .navigationBarTitleDisplayMode(.inline)
     }

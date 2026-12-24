@@ -273,6 +273,31 @@ extension View {
     func underInlineTitle() -> some View { contentMargins(.top, 10, for: .scrollContent) }
 }
 
+/// Where a row keeps room for a small button of its own.
+private struct RowActionSpot: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) {
+        if value == nil { value = nextValue() }
+    }
+}
+extension View {
+    /// The room for a small button in a row that opens something itself. iOS 26 gives a tap on a button inside a link's
+    /// label to the link, so the row only keeps the room and `rowAction` lays the real button on it.
+    func rowActionSpot() -> some View {
+        hidden().anchorPreference(key: RowActionSpot.self, value: .bounds) { $0 }
+    }
+    func rowAction<Action: View>(@ViewBuilder _ action: @escaping () -> Action) -> some View {
+        overlayPreferenceValue(RowActionSpot.self) { spot in
+            GeometryReader { proxy in
+                if let spot {
+                    let place: CGRect = proxy[spot]
+                    action().frame(width: place.width, height: place.height).position(x: place.midX, y: place.midY)
+                }
+            }
+        }
+    }
+}
+
 /// The arrow a button row draws itself when tapping it opens an editor, as a navigation row does.
 struct RowChevron: View {
     var body: some View {
@@ -1007,6 +1032,28 @@ struct ReceiptScanningCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+}
+
+/// The dates under a chart of consecutive days: evenly spread, the first and the last standing inside the ends so that
+/// neither is cut off.
+enum DayAxisMarks {
+    static func spread(_ days: [Date], count: Int) -> [Date] {
+        guard count > 1, days.count > count else { return days }
+        var result: [Date] = []
+        for step in 0..<count { result.append(days[(days.count - 1) * step / (count - 1)]) }
+        return result
+    }
+    private static func anchor(_ index: Int, of count: Int) -> UnitPoint {
+        if index == 0 { return .topLeading }
+        return index == count - 1 ? .topTrailing : .top
+    }
+    @MainActor @AxisContentBuilder static func marks(_ days: [Date], count: Int = 4) -> some AxisContent {
+        let ticks: [Date] = spread(days, count: count)
+        let style: Date.FormatStyle = .dateTime.day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))
+        AxisMarks(values: ticks) { value in
+            AxisValueLabel(format: style, anchor: anchor(value.index, of: ticks.count))
+        }
     }
 }
 

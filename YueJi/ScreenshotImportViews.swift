@@ -286,7 +286,7 @@ struct TransactionScreenshotView: View {
                     }.transition(.opacity)
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.24), value: busy)
             .navigationTitle(tr("导入交易截图", "Import transaction screenshot", "Import tangkapan skrin transaksi"))
             .navigationBarTitleDisplayMode(.inline)

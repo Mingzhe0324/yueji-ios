@@ -21,7 +21,7 @@ struct AIFeaturesSettingsView: View {
                     Label(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank"), systemImage: "building.columns")
                 }
             }
-        }.yuejiListSurface()
+        }.yuejiListSurface().underInlineTitle()
             .navigationTitle(tr("AI 功能", "AI features", "Ciri AI"))
             .navigationBarTitleDisplayMode(.inline)
     }

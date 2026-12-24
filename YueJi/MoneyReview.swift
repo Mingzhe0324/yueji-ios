@@ -535,7 +535,7 @@ struct MonthlyReviewView: View {
                         Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik."))
                     }
                 }
-                Section(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) {
+                Section {
                     if review.budget > 0 {
                         LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
                         Text(budgetResult(review))
@@ -546,6 +546,8 @@ struct MonthlyReviewView: View {
                         LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"), value: signed(review.income - review.spent))
                     }
                     LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)")
+                } header: {
+                    if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
                     ForEach(review.categories) { part in

@@ -3,6 +3,42 @@ import SwiftUI
 /// What the entry forms share: the amount in large type at the top, the category as tiles, and shops offered while
 /// their name is typed. An everyday payment is an amount, one tap on a tile, and Save above the keyboard.
 
+// MARK: - Starting an entry
+
+/// The + of a page: opens the entry form. Keep it a plain button. A `Menu` with a primary action ignores the tap on
+/// iOS 26 and only answers a long press.
+struct NewEntryButton: View {
+    let add: () -> Void
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        Button(action: add) { ToolbarSymbol(name: "plus") }
+            .accessibilityLabel(tr("记一笔", "Add entry", "Tambah rekod"))
+    }
+}
+
+/// A symbol in the bar at the top, as easy to hit as it can be: iOS 26 gives every button there a full circle of its own.
+struct ToolbarSymbol: View {
+    let name: String
+    /// The same symbol in a ring, for the systems before iOS 26, whose bar gives a button no shape.
+    var ringed: String? = nil
+    var body: some View {
+        if #available(iOS 26.0, *) { Image(systemName: name) } else { Image(systemName: ringed ?? name).frame(minWidth: 44, minHeight: 44) }
+    }
+}
+
+/// The forms that open over a page without passing the entry form first.
+enum QuickForm: String, Identifiable {
+    case income, transfer
+    var id: String { rawValue }
+    @MainActor @ViewBuilder var editor: some View {
+        switch self {
+        case .income: IncomeEditor()
+        case .transfer: BankTransferEditor()
+        }
+    }
+}
+
 // MARK: - What is being recorded
 
 /// The kind of entry, as a quiet capsule on the page: nearly every entry is an expense, so it takes little room.
