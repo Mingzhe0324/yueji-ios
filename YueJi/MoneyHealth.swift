@@ -223,7 +223,10 @@ extension Ledger {
             tip = tr("房贷、车贷和 PTPTN 等长期贷款不算在这里。", "Long-term loans such as a home, car or PTPTN loan aren't counted here.", "Pinjaman jangka panjang seperti rumah, kereta atau PTPTN tidak dikira di sini.")
         } else {
             let shown: String = String(format: "%.1f", ratio)
-            summary = tr("信用卡与短期欠款 \(money(owed))，约 \(shown) 个月收入", LocalizedPhrase("Card and short-term debt \(money(owed)), about \(shown) months of income"), "Hutang kad dan jangka pendek \(money(owed)), kira-kira \(shown) bulan pendapatan")
+            // Under a tenth of a month the figure would round to "0.0 months".
+            summary = ratio < 0.05 ? tr("信用卡与短期欠款 ", "Card and short-term debt ", "Hutang kad dan jangka pendek ") + money(owed)
+                + tr("，只占一个月收入的一小部分", ", a small part of a month's income", ", sebahagian kecil pendapatan sebulan")
+                : tr("信用卡与短期欠款 \(money(owed))，约 \(shown) 个月收入", LocalizedPhrase("Card and short-term debt \(money(owed)), about \(shown) months of income"), "Hutang kad dan jangka pendek \(money(owed)), kira-kira \(shown) bulan pendapatan")
             tip = tr("每月全额还清信用卡，避免利息；先还利息最高的。", "Pay card balances in full each month to avoid interest, and clear the most expensive debt first.", "Bayar penuh baki kad setiap bulan untuk elak faedah, dan jelaskan hutang paling mahal dahulu.")
         }
         return MoneyHealth.Part(kind: .debt, score: score, summary: summary, tip: tip)

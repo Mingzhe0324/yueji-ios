@@ -62,6 +62,9 @@ enum PreviewExtras {
             Expense(id: "more-f2", merchant: "Jaya Grocer", cents: 9_000, date: day(4), category: "购物", shares: [Share(id: "more-f2a", name: "Chong Wei", cents: 4_500)]),
             Expense(id: "more-f3", merchant: "Haidilao", cents: 15_600, date: day(9), category: "餐饮", shares: [Share(id: "more-f3a", name: "Chong Wei", cents: 7_800)], paidByFriend: "Chong Wei"),
             Expense(id: "more-f4", merchant: "Grab", cents: 3_600, date: day(2), category: "交通", shares: [Share(id: "more-f4a", name: "Farah", cents: 1_800)], paidByFriend: "Farah")]
+        ledger.expenses.append(Expense(id: "more-f5", merchant: "Concert tickets", cents: 40_000, date: day(12), category: "娱乐",
+            shares: [Share(id: "more-f5a", name: "Diana", cents: 20_000, repayments: [Repayment(id: "more-f5r", cents: 20_000, date: day(10))], refundCents: 20_000)],
+            refunds: [RefundRecord(id: "more-f5b", cents: 40_000, date: day(5), personalCents: 20_000, shares: ["more-f5a": 20_000])]))
         let cash: Set<String> = ["more-0", "more-2", "more-7", "more-11", "more-13"]
         for index in ledger.expenses.indices where cash.contains(ledger.expenses[index].id) { ledger.expenses[index].bankAccountID = "more-cash" }
     }
@@ -138,6 +141,7 @@ struct PreviewScreens: View {
                 NavigationStack { SettlementReviewView(plan: plan, suggestedAccountID: "tour-maybank") }
             }
         case "friendspending": NavigationStack { FriendSpendingView(friend: "chong wei") }
+        case "refund": NavigationStack { RefundFriendPaymentView(expenseID: "more-f5", shareID: "more-f5a") }
         case "splits": NavigationStack { SplitHistoryView() }
         case "repay":
             if let entry = model.expense(id: "tour-e8"), let share = entry.shares.first { RepaymentView(target: RepayTarget(expense: entry, share: share)) }

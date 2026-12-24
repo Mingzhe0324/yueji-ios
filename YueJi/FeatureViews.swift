@@ -506,9 +506,7 @@ struct FriendSpendingView: View {
                 // Hidden until known, and a view of its own then, so it never rolls up from zero.
                 .id(loadedQuery == nil).opacity(loadedQuery == nil ? 0 : 1)
                 .pageRow(top: 8, bottom: 12)
-            } footer: {
-                Text(tr("按这位朋友在你记录的账目中的份额统计，不代表他的全部个人消费。退款回算原消费月份，还款不会改变花费分类。", "Uses this friend's share of entries in your ledger, not all their personal spending. Refunds reduce the original month; repayments do not change categories.", "Menggunakan bahagian rakan dalam lejar anda, bukan semua belanja peribadinya. Bayaran balik mengurangkan bulan asal; pembayaran hutang tidak mengubah kategori."))
-            }
+            }.listSectionSpacing(8)
             Section(tr("分别花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
                 if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(.secondary) }
                 ForEach(rankedCategories, id: \.self) { category in
@@ -521,7 +519,7 @@ struct FriendSpendingView: View {
                     .accessibilityElement(children: .combine)
                 }
             }
-            Section(tr("消费明细", "Spending entries", "Butiran belanja")) {
+            Section {
                 ForEach(entries) { e in
                     let share = e.shares.filter { friendKey($0.name) == friend }.reduce(0) { $0 + $1.cents - $1.refunded }
                     NavigationLink { ExpenseDetailView(id: e.id, embeddedInNavigation: true) } label: {
@@ -532,6 +530,10 @@ struct FriendSpendingView: View {
                         }
                     }
                 }
+            } header: {
+                Text(tr("消费明细", "Spending entries", "Butiran belanja"))
+            } footer: {
+                Text(tr("按这位朋友在你记录的账目中的份额统计，不代表他的全部个人消费。退款回算原消费月份，还款不会改变花费分类。", "Uses this friend's share of entries in your ledger, not all their personal spending. Refunds reduce the original month; repayments do not change categories.", "Menggunakan bahagian rakan dalam lejar anda, bukan semua belanja peribadinya. Bayaran balik mengurangkan bulan asal; pembayaran hutang tidak mengubah kategori."))
             }
         }.yuejiListSurface().underInlineTitle().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)

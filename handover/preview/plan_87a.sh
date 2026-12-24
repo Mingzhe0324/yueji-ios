@@ -1,15 +1,15 @@
 look light
 clock 13
 N="-festivalThemes NO"
-still g1_spending 5 -previewScreen friendspending $N
-still g2_year 6 -previewScreen year -previewScroll 900 $N
+still h1_refund 5 -previewScreen refund $N
+still h2_spending 6 -previewScreen friendspending -previewScroll 500 $N
+still h3_health 5 -previewScreen health $N
 look dark
-still g3_spending 5 -previewScreen friendspending $N
+still h4_refund 5 -previewScreen refund $N
 look light
 size accessibility-extra-large
-still g4_spending 5 -previewScreen friendspending $N
+still h5_refund 5 -previewScreen refund $N
 size large
-bash preview/publish.sh
-motion testInsightsEnd
-bash preview/publish.sh
 units
+bash preview/publish.sh
+forms
