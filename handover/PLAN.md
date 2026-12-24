@@ -17,12 +17,11 @@ A change goes in only if it saves a tap, makes something easier to read, or show
 - 1.91.0 (136): the waiting entry on the Overview, round buttons on a payment, Split as a page of its own, faces under receipt items, friends as faces in the forms,
   a guide in pictures, messages that say what happened, 28 shorter explanations. Shipped 24 Dec 07:06 UTC (4db7482); its full build ends about 08:05.
 
-## 1.92.0 (137): on the laptop (branch laptop/next), comes here after its next test round
+## 1.92.0 (137): shipped 24 Dec (without the laptop's LocalStore change, see NOTES)
 - "Paid from" and "Goes into": the accounts as logos to tap; a known shop brings the account it was paid from last time.
 - Income, a friend's repayment and settling with a friend are one page each. The settle page shows the amount, the account, the date, the button and what it covers.
 - A bank notice that is plainly a repayment is recorded without the extra page. The saved message offers "Split" after a meal, an outing or shopping.
 - The category as tiles in bills and receipts; closer cards in the forms, so the shop field shows above the number pad; 24 more explanations in short words.
-- Left: does the menu with the kinds of entry open every time (`motion testTypeMenu`, claude/design-preview 03794c7)? Then pictures, walkthrough, forms and unit tests on the final files.
 
 ## Later
 - The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
