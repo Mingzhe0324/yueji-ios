@@ -315,7 +315,7 @@ struct IncomeAllocationSheet: View {
         }, completion: { _ in
             let message = change > 0 ? incomeAddedMessage(change, month: target)
                 : tr("已从" + budgetMonthLabel(target) + "预算减少 " + money(-change), money(-change) + " taken out of the " + budgetMonthLabel(target) + " budget", money(-change) + " dikeluarkan daripada bajet " + budgetMonthLabel(target))
-            model.showSaved(message: message, sound: change > 0 ? .deposit : .saved)
+            model.showSaved(message: message, moment: change > 0 ? .received : .saved(cents: change))
             dismiss()
         }, failure: { error = $0.localizedDescription })
     }
@@ -407,7 +407,8 @@ struct IncomeBudgetPresentation: ViewModifier {
         model.perform(key: "allocation-" + allocation.source, action: { ledger in
             try ledger.setIncomeAllocation(source: allocation.source, month: allocation.month, cents: 0, expected: allocation.cents)
         }, completion: { _ in
-            model.showSaved(message: tr("已从" + budgetMonthLabel(allocation.month) + "预算移除 " + money(allocation.cents), money(allocation.cents) + " removed from the " + budgetMonthLabel(allocation.month) + " budget", money(allocation.cents) + " dibuang daripada bajet " + budgetMonthLabel(allocation.month)))
+            model.showSaved(message: tr("已从" + budgetMonthLabel(allocation.month) + "预算移除 " + money(allocation.cents), money(allocation.cents) + " removed from the " + budgetMonthLabel(allocation.month) + " budget", money(allocation.cents) + " dibuang daripada bajet " + budgetMonthLabel(allocation.month)),
+                            moment: .removed)
         }, failure: { failure = $0.localizedDescription })
     }
 }

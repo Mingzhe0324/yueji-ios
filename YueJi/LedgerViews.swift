@@ -473,7 +473,7 @@ private struct LedgerDayStrip: View {
             }
         }
         .onChange(of: finger) { _, day in
-            if day != nil { FeedbackHaptics.selection() }
+            if let day, amounts.indices.contains(day - 1) { Feedback.slide(amounts[day - 1], of: largest) }
             look(day)
         }
         .task(id: active) {

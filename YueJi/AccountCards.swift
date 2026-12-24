@@ -784,6 +784,8 @@ struct AccountBalanceChart: View {
             .frame(height: 150)
             .accessibilityLabel(tr("余额走势", "Balance trend", "Arah baki"))
         }
-        .yuejiHaptic(.selection, trigger: selected?.date)
+        .onChange(of: selected?.date) { _, _ in
+            if let selected { Feedback.slide((Double(selected.balance) / 100 - range.lowerBound) / max(range.upperBound - range.lowerBound, 0.01)) }
+        }
     }
 }

@@ -148,6 +148,89 @@ final class DesignTests: XCTestCase {
         }
     }
 
+    // MARK: Sound and touch
+
+    @MainActor func testEveryTouchCanBePlayed() throws {
+        let feels: [Feel] = [.press, .tick(0), .tick(1), .saved(0), .saved(0.5), .saved(1), .received, .reached, .removed, .returned,
+                             .ready, .opening, .landed, .moon, .dealt(9), .caution, .refused]
+        for feel in feels {
+            let beats: [TouchBeat] = feel.beats
+            XCTAssertFalse(beats.isEmpty, "\(feel)")
+            XCTAssertEqual(beats.map(\.at), beats.map(\.at).sorted(), "\(feel)")
+            XCTAssertTrue(beats.allSatisfy { (0...1).contains($0.force) && (0...1).contains($0.edge) }, "\(feel)")
+            XCTAssertLessThan((beats.map { $0.at + $0.length }.max() ?? 0), 1, "A touch is short: \(feel)")
+            XCTAssertNoThrow(try Feel.pattern(beats), "\(feel)")
+        }
+        XCTAssertTrue(Feel.dealt(0).beats.isEmpty)
+        XCTAssertEqual(Feel.dealt(40).beats.count, 9, "As many as come up together")
+    }
+
+    /// The more money was kept, the deeper it sounds and the heavier it feels.
+    func testMoreMoneyIsDeeperAndHeavier() {
+        XCTAssertEqual(Moment.weight(cents: 100), 0, accuracy: 0.0001)
+        XCTAssertEqual(Moment.weight(cents: 100_000), 1, accuracy: 0.0001)
+        XCTAssertEqual(Moment.weight(cents: -100_000), 1, accuracy: 0.0001, "Money going out weighs the same")
+        let amounts: [Int] = [500, 1_250, 4_000, 12_000, 40_000, 100_000, 900_000]
+        let weights: [Double] = amounts.map { Moment.weight(cents: $0) }
+        XCTAssertEqual(weights, weights.sorted())
+        XCTAssertEqual(Moment.saved(cents: 890).cue, .saved, "A coffee")
+        XCTAssertEqual(Moment.saved(cents: 12_000).cue, .savedMid, "The week's groceries")
+        XCTAssertEqual(Moment.saved(cents: 95_000).cue, .savedDeep, "The rent")
+        let strongest: [Double] = weights.map { Feel.saved($0).beats.map(\.force).max() ?? 0 }
+        XCTAssertEqual(strongest, strongest.sorted())
+    }
+
+    /// The chime of a save waits for the star that carries it to the total, and rings once.
+    @MainActor func testTheChimeRingsOnceAsTheStarLands() async throws {
+        var told: [Moment] = []
+        let cue = ArrivalCue { told.append($0) }
+        cue.offer(.saved(cents: 890))
+        XCTAssertTrue(cue.carry())
+        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.25))
+        XCTAssertEqual(told, [], "Still on its way")
+        // A budget now nearly used, then a goal reached: both are told, one after the other.
+        var after: [Double] = []
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        let landed: Double = ProcessInfo.processInfo.systemUptime
+        cue.land()
+        XCTAssertEqual(told, [.saved(cents: 890)])
+        XCTAssertTrue(after.isEmpty, "What follows from it waits for the chime")
+        cue.land()
+        for _ in 0..<60 where after.count < 2 { try await Task.sleep(for: .milliseconds(100)) }
+        XCTAssertEqual(told.count, 1, "Once")
+        guard after.count == 2 else { return XCTFail("Both are told") }
+        XCTAssertGreaterThan(after[0] - landed, ArrivalCue.breath * 0.95)
+        XCTAssertGreaterThan(after[1] - landed, ArrivalCue.breath * 1.95)
+        // No star: at once.
+        XCTAssertFalse(cue.carry(), "Nothing to take")
+        cue.offer(.received)
+        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.3))
+        XCTAssertEqual(told, [.saved(cents: 890), .received])
+    }
+
+    /// What comes too late no longer belongs to what is seen, and notes that had to wait never ring all at once.
+    func testLateSoundsAreLeftOut() {
+        let chime = FeedbackSounds.Cue.saved, pluck = FeedbackSounds.Cue.pluck3
+        XCTAssertTrue(chime.fits(asked: 10, now: 10.3, lastPluck: 0))
+        XCTAssertFalse(chime.fits(asked: 10, now: 10.6, lastPluck: 0))
+        XCTAssertTrue(FeedbackSounds.Cue.launch.fits(asked: 10, now: 11, lastPluck: 0), "The opening waits for its chime")
+        XCTAssertTrue(pluck.fits(asked: 10, now: 10.2, lastPluck: 0), "The first one sounds although the audio had to wake")
+        XCTAssertFalse(pluck.fits(asked: 10.05, now: 10.201, lastPluck: 10.2), "The ones that waited behind it do not")
+        XCTAssertTrue(pluck.fits(asked: 10.25, now: 10.25, lastPluck: 10.2))
+    }
+
+    @MainActor func testFestivalBellsFollowTheSettings() {
+        let store = UserDefaults.standard
+        let themes: Any? = store.object(forKey: Festival.settingKey), preview: Any? = store.object(forKey: Festival.previewKey)
+        defer { store.set(themes, forKey: Festival.settingKey); store.set(preview, forKey: Festival.previewKey) }
+        store.set("christmas", forKey: Festival.previewKey)
+        store.set(true, forKey: Festival.settingKey)
+        XCTAssertEqual(Festival.now, .christmas)
+        store.set(false, forKey: Festival.settingKey)
+        XCTAssertNil(Festival.now)
+    }
+
     // MARK: The headline amount
 
     func testHeadlineAmountSplitsCurrencyRinggitAndSen() {

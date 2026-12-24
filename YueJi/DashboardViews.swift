@@ -207,7 +207,10 @@ struct DashboardView: View {
             .navigationDestination(for: OverviewRoute.self) { route in screen(for: route) }
             .onChange(of: budgetStage) { old, new in
                 // Only a change within the month already shown: new spending, not navigation.
-                if old.month == new.month, old.loaded, new.loaded, new.level > old.level { budgetAlertBeat += 1 }
+                if old.month == new.month, old.loaded, new.loaded, new.level > old.level {
+                    // After the entry's own chime, never over it.
+                    ArrivalCue.shared.follow { budgetAlertBeat += 1; Feedback.play(.caution) }
+                }
             }
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
             .modifier(OverviewSubtitle(festive: festive, settingsOpen: showingSettings))
@@ -505,7 +508,6 @@ struct DashboardView: View {
                                 .foregroundStyle(budgetTint)
                                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                                 .modifier(AttentionWiggle(trigger: budgetAlertBeat))
-                                .yuejiHaptic(.warning, trigger: budgetAlertBeat)
                             Text(paceText(pace))
                                 .font(.footnote).foregroundStyle(.secondary)
                         }

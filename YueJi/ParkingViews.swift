@@ -955,6 +955,7 @@ private struct ParkingHome: View {
             if session.place == nil && session.name == automaticName { session.name = "" }
             try store.save(session)
             startingID = session.id; goToTNG = tng; error = ""
+            Feedback.play(.saved(cents: nil))
             if session.place != nil { finishLocation() }
             else { locator.start(automatic: true) }
         } catch { self.error = error.localizedDescription }
@@ -1501,6 +1502,7 @@ private struct ParkingDetail: View {
                 try store.save(updated)
                 session = updated
                 store.cancelReminder(updated)
+                Feedback.play(.saved(cents: updated.paidCents))
                 message = id == nil ? tr("已结束停车", "Parking ended", "Parkir ditamatkan") : tr("已结束停车并保存到账本", "Parking ended and saved to ledger", "Parkir ditamatkan dan disimpan dalam lejar")
             } catch { message = error.localizedDescription }
         }

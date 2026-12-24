@@ -183,9 +183,9 @@ struct ExpenseItemsEditor: View {
                     onClose()
                     await model.refresh(postRecurring: false)
                     model.showSaved(message: tr("物品已保存", "Items saved", "Item disimpan"))
-                } catch { saving = false; self.error = error.localizedDescription; FeedbackHaptics.error() }
+                } catch { saving = false; self.error = error.localizedDescription; Feedback.play(.refused) }
             }
-        } catch { self.error = error.localizedDescription; FeedbackHaptics.error() }
+        } catch { self.error = error.localizedDescription; Feedback.play(.refused) }
     }
 }
 

@@ -29,9 +29,9 @@ import CryptoKit
                 completion(reached)
                 model.showSaved(message: reached ? tr("目标完成！", "Goal complete!", "Matlamat tercapai!") :
                     (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
-                    sound: reached ? .goal : (withdrawal ? .saved : .deposit))
-            }, failure: { failure($0); FeedbackHaptics.error() })
-        } catch { failure(error); FeedbackHaptics.error() }
+                    moment: reached ? .reached : (withdrawal ? .saved(cents: cents) : .received))
+            }, failure: { failure($0) })
+        } catch { failure(error); Feedback.play(.refused) }
     }
 }
 
