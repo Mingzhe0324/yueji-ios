@@ -172,3 +172,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 06:50 1.91.0 (b47f407) in the lanes: forms in design-preview-b (4cd94b5), profile + walkthrough + units in design-preview (3b47ef3). Not shipped yet: the menu with the kinds of entry was never
   opened by a test, because the row reports its whole width as the capsule's frame and the test tapped beside it; a corrected test (taps 50 pt from the left) runs with 1.92.0 in claude/design-preview-b (6d04016).
 - 06:50 1.92.0 (988fe12) pictures good: income on one page, account logos in every form, one Save tick. Profile of tapping +: ~1.4 s of ordinary form building per opening in a debug build; to be measured in an optimised build.
+- 06:54 Full build of **1.90.0 (135) passed** (run 51522311623): it can be installed. 1.89.0's failure was probably the build machine. The Android preview job failed as before.
+- 07:06 Walkthrough (57 screens, nothing to check), forms (7 of 7) and unit tests pass on the 1.91.0 files. **1.91.0 (136) shipped** to ios-money-parking (4db7482). No push there before 08:12.
+- 07:06 The menu with the kinds of entry opens with a tap on the capsule while the number pad is up. After closing it and hiding the pad, a second tap did nothing in one recording;
+  a sharper test (six openings in a row, 03794c7 in claude/design-preview) says whether that is real.

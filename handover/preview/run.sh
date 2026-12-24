@@ -19,8 +19,11 @@ stamp "simulator $ID"
 ( xcrun simctl boot "$ID" 2>/dev/null; xcrun simctl bootstatus "$ID" -b >/dev/null 2>&1; echo booted > /tmp/booted ) &
 ACTION=build; grep -q '^walk' preview/plan.sh && ACTION=build-for-testing
 grep -q -E '^(gallery|motion|units|forms)' preview/plan.sh && ACTION=build-for-testing
+# optimised: compiled like the app people install, for measuring speed.
+EXTRA=(); grep -q '^optimised' preview/plan.sh && EXTRA=(SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule ENABLE_DEBUG_DYLIB=NO)
+optimised() { :; }
 xcodebuild $ACTION -project YueJi.xcodeproj -scheme YueJi -configuration Debug -destination "platform=iOS Simulator,id=$ID" \
-  -derivedDataPath dd ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
+  -derivedDataPath dd "${EXTRA[@]}" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
 RESULT=$?
 stamp "build exit $RESULT"
 grep -E '(error:|warning: unre)' build.log | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/errors.txt"
@@ -43,6 +46,9 @@ jpg() { sips -Z "${2:-${Z:-1050}}" -s format jpeg -s formatOptions 72 "$1" --out
 still() { local n=$1 w=$2; shift 2; launch "$@"; sleep "$w"; xcrun simctl io "$ID" screenshot "$OUT/$n.png" >/dev/null 2>&1; jpg "$OUT/$n.png"; stamp "$n"; }
 # film NAME SECONDS FPS ARGS...: launch while recording, then a contact sheet of the frames.
 film() { local n=$1 w=$2 f=$3; shift 3; xcrun simctl io "$ID" recordVideo --codec h264 --force "/tmp/$n.mp4" >/dev/null 2>&1 & local rec=$!; sleep 1.5; launch "$@"; sleep "$w"; kill -INT $rec; wait $rec 2>/dev/null; swift preview/sheet.swift "/tmp/$n.mp4" "$OUT/$n.jpg" "$f" "${FROM:-0}" "${TO:-99}" >> "$OUT/status.txt" 2>&1; stamp "$n film"; }
+# speed NAME ARGS...: the app's own stopwatch (SpeedRun in the driver): how long the screen stands still for each tab, page and save.
+speed() { local n=$1 f="" i; shift; f="$(xcrun simctl get_app_container "$ID" $APPID data 2>/dev/null)/Documents/speed.txt"; rm -f "$f"; launch -previewSpeed YES -previewBig YES -festivalThemes NO "$@"
+  for i in $(seq 1 180); do sleep 2; grep -q '^done' "$f" 2>/dev/null && break; done; cp "$f" "$OUT/speed_$n.txt" 2>/dev/null; stamp "speed $n"; }
 look() { xcrun simctl ui "$ID" appearance "$1"; }
 size() { xcrun simctl ui "$ID" content_size "$1"; }
 # walk: the app's own walkthrough test, every screen.

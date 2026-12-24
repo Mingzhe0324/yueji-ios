@@ -39,10 +39,27 @@ enum PreviewExtras {
             Expense(id: "more-" + String(index), merchant: row.0, cents: row.1, date: day(row.2), category: row.3)
         }
     }
+    /// Two years of everyday payments, three a day.
+    static func twoYears(_ day: (Int) -> Date) -> [Expense] {
+        let shops: [(String, String)] = [("FamilyMart", "餐饮"), ("99 Speedmart", "购物"), ("Grab", "交通"), ("Shell", "交通"), ("Tealive", "餐饮"), ("Mydin", "购物"), ("KFC", "餐饮"), ("Netflix", "娱乐"),
+                                        ("Watsons", "购物"), ("Unifi", "账单"), ("Aeon", "购物"), ("Oriental Kopi", "餐饮"), ("Parking KLCC", "交通"), ("TGV Cinemas", "娱乐"), ("Guardian", "购物"), ("Kopitiam Lama", "餐饮")]
+        var made: [Expense] = []
+        for index in 0..<2_000 {
+            let shop = shops[(index * 7) % shops.count]
+            var entry = Expense(id: "big-" + String(index), merchant: shop.0, cents: 300 + (index * 137) % 9_000, date: day(32 + index / 3), category: shop.1)
+            if index % 25 == 0 {
+                entry.shares = [Share(id: "big-s" + String(index), name: "Amy", cents: entry.cents / 2, repayments: [Repayment(id: "big-r" + String(index), cents: entry.cents / 2, date: day(31))])]
+            }
+            made.append(entry)
+        }
+        return made
+    }
     /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
         // Only for pictures: the unit tests check the app's own sample.
-        guard UserDefaults.standard.object(forKey: "previewTab") != nil || !PreviewDriver.screen.isEmpty else { return }
+        let big: Bool = UserDefaults.standard.bool(forKey: "previewBig")
+        guard UserDefaults.standard.object(forKey: "previewTab") != nil || !PreviewDriver.screen.isEmpty || big else { return }
+        if big { ledger.expenses += twoYears(day) }
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
@@ -89,7 +106,8 @@ struct PreviewDriverRoot<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         Group {
-            if PreviewDriver.screen.isEmpty { content() }
+            if SpeedLog.on { content().modifier(SpeedRun()) }
+            else if PreviewDriver.screen.isEmpty { content() }
             else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
         }
         .task {
@@ -100,6 +118,13 @@ struct PreviewDriverRoot<Content: View>: View {
                     ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
                     ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
                         shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                    if UserDefaults.standard.bool(forKey: "previewNotice") {
+                        ledger.expenses.append(Expense(id: "seed-f", merchant: "Seed Lunch", cents: 3_600, date: start.addingTimeInterval(3 * 86_400), category: "餐饮",
+                            shares: [Share(id: "seed-t", name: "Amy", cents: 1_800)]))
+                        var paid = TNGNotice(bankAccountID: "seed-a", id: "seed-n", body: "You received RM18.00 from Amy", title: "Money received", date: Date().addingTimeInterval(-7_200), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 1_800, party: "Amy")
+                        paid.sourceBank = "Maybank"
+                        ledger.tngNotices.append(paid)
+                    }
                 }
             }
             for _ in 0..<3 {
@@ -107,6 +132,128 @@ struct PreviewDriverRoot<Content: View>: View {
                 PreviewDriver.scrollNow()
             }
         }
+    }
+}
+/// How long the screen stands still: a stopwatch inside the app, away from a UI test, which slows everything down.
+@MainActor final class SpeedLog: NSObject {
+    static let shared = SpeedLog()
+    static var on: Bool { UserDefaults.standard.bool(forKey: "previewSpeed") }
+    private var link: CADisplayLink?
+    private var last: CFTimeInterval = 0
+    private var longest: CFTimeInterval = 0
+    private var lost: CFTimeInterval = 0
+    private var lines: [String] = []
+    @objc private func tick() {
+        let now: CFTimeInterval = CACurrentMediaTime()
+        let gap: CFTimeInterval = now - last
+        longest = max(longest, gap)
+        if gap > 0.034 { lost += gap - 0.0167 }
+        last = now
+    }
+    func measure(_ name: String, wait: Double = 1.4, _ act: () -> Void) async {
+        if link == nil {
+            let made = CADisplayLink(target: self, selector: #selector(tick))
+            made.add(to: .main, forMode: .common)
+            link = made
+        }
+        last = CACurrentMediaTime(); longest = 0; lost = 0
+        act()
+        try? await Task.sleep(for: .seconds(wait))
+        add(name + "|" + String(Int(longest * 1000)) + "|" + String(Int(lost * 1000)))
+    }
+    func add(_ line: String) {
+        lines.append(line)
+        let folder: URL = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+        try? lines.joined(separator: "\n").write(to: folder.appendingPathComponent("speed.txt"), atomically: true, encoding: .utf8)
+    }
+}
+struct SpeedPage: Identifiable, View {
+    let id: String
+    var body: some View {
+        switch id {
+        case "entry": ExpenseEditor(original: nil)
+        case "transferform": NavigationStack { BankTransferForm(entryType: .constant("ownTransfer")) }
+        case "billform": RecurringEditor(original: nil)
+        case "accountform": BankAccountEditor()
+        default: PreviewScreens(name: id)
+        }
+    }
+}
+struct SpeedRun: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @State private var page: SpeedPage?
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: $page) { (shown: SpeedPage) in shown.environmentObject(model) }
+            .task { if SpeedLog.on { await run() } }
+    }
+    private func ledgerList() -> UIScrollView? {
+        for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
+            for window in scene.windows {
+                if let found = PreviewDriver.scrollViews(in: window).first(where: { $0.window != nil && $0.contentSize.height > 3_000 }) { return found }
+            }
+        }
+        return nil
+    }
+    private func run() async {
+        try? await Task.sleep(for: .seconds(8))
+        let log = SpeedLog.shared
+        log.add("entries " + String(model.ledger.expenses.count))
+        await log.measure("nothing at all", wait: 2) {}
+        let names: [Int: String] = [0: "Overview", 1: "Ledger", 6: "Tools", 5: "Accounts", 3: "Friends"]
+        for round in 1...3 {
+            for tab in [1, 6, 5, 3, 0] {
+                await log.measure("tab " + (names[tab] ?? "") + " " + String(round)) { NotificationCenter.default.post(name: Notification.Name("speedTab"), object: tab) }
+                if tab == 1, let list = ledgerList() {
+                    for step in 1...3 {
+                        await log.measure("scroll Ledger " + String(step), wait: 1) { list.setContentOffset(CGPoint(x: 0, y: CGFloat(step) * 1_400), animated: true) }
+                    }
+                    list.setContentOffset(CGPoint(x: 0, y: -list.adjustedContentInset.top), animated: false)
+                }
+            }
+        }
+        let pages: [String] = ["entry", "settle", "friend", "detail", "transferform", "billform", "accountform", "scan", "scanned", "category", "review", "year", "health", "settings", "bills", "tax",
+                               "networth", "car", "savings", "inbox", "incomingrepay", "challenges", "fuel", "shopping", "travel", "duplicates", "guide"]
+        for name in pages {
+            for round in 1...2 {
+                await log.measure("open " + name + " " + String(round)) { page = SpeedPage(id: name) }
+                await log.measure("close " + name + " " + String(round), wait: 1) { page = nil }
+            }
+        }
+        let big: Ledger = model.ledger
+        let saves: [String] = await Task.detached { SpeedRun.saves(big) }.value
+        for line in saves { log.add(line) }
+        log.add("done")
+    }
+    /// What a save costs with this ledger, and which part of it takes the time.
+    nonisolated private static func saves(_ big: Ledger) -> [String] {
+        var lines: [String] = []
+        func time(_ name: String, _ work: () throws -> Void) {
+            let start: CFTimeInterval = CACurrentMediaTime()
+            var failed: String = ""
+            do { try work() } catch { failed = " " + error.localizedDescription }
+            lines.append("save " + name + "|" + String(Int((CACurrentMediaTime() - start) * 1000)) + "|0" + failed)
+        }
+        let store: LocalStore = LocalStore.shared
+        time("whole ledger, first") { try store.change { $0 = big } }
+        for index in 1...4 {
+            time("one entry " + String(index)) { try store.change { $0.expenses.append(Expense(id: "speed-" + String(index), merchant: "Speed", cents: 100, date: Date())) } }
+            time("read it back " + String(index)) { _ = try store.readSnapshot() }
+        }
+        var data = Data()
+        time("part: encode") { data = try LocalStore.encode(big) }
+        time("part: check") { _ = try big.validated() }
+        time("part: decode and check") { _ = try LocalStore.decode(data) }
+        time("part: snapshot copy") { _ = try LocalStore.exportData(big) }
+        let file: URL = FileManager.default.temporaryDirectory.appendingPathComponent("speed.json")
+        time("part: write the file") { try data.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication]) }
+        time("part: file coordination") {
+            var error: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: file, options: .forMerging, error: &error) { _ in }
+        }
+        time("part: page index") { _ = LedgerNavigationIndex(ledger: big) }
+        lines.append("bytes " + String(data.count))
+        return lines
     }
 }
 /// The month's moon at every age.

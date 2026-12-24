@@ -37,7 +37,10 @@ def patch(path, pairs, tail=b''):
     put(path, text + tail)
 driver = lf(Path(args[2]) if len(args) > 2 else HERE / 'driver.swift')
 patch('YueJi/YueJiApp.swift', [('WindowGroup { CloudEntryView()', 'WindowGroup { PreviewDriverRoot { CloudEntryView() }')], driver)
-patch('YueJi/Views.swift', [('@State private var selectedTab = 0', '@State private var selectedTab = UserDefaults.standard.integer(forKey: "previewTab")'),
+patch('YueJi/Views.swift', [
+    # The stopwatch changes the tab from inside the app.
+    ('}.tint(ink).modifier(YueJiTabBarMotion())\n', '}.tint(ink).modifier(YueJiTabBarMotion())\n            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("speedTab"))) { note in if let tab = note.object as? Int { selectedTab = tab } }\n'),
+    ('@State private var selectedTab = 0', '@State private var selectedTab = UserDefaults.standard.integer(forKey: "previewTab")'),
     ('animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled\n', 'animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UserDefaults.standard.bool(forKey: "previewStill")\n')])
 # The helper's own switch for continuous motion, which would keep the UI test waiting for the app to settle.
 STILL = ' && !UserDefaults.standard.bool(forKey: "previewStill")'
