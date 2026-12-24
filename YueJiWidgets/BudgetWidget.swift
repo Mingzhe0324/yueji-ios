@@ -4,12 +4,6 @@ import WidgetKit
 
 /// Opens a new expense in the app; handled by the app's root view.
 let quickAddURL = URL(string: "yueji://add")!
-/// The app's accent, a step brighter at night (`IslandTheme.accent`).
-private let budgetBlue = Color(uiColor: UIColor { trait in
-    trait.userInterfaceStyle == .dark
-        ? UIColor(red: 0.55, green: 0.63, blue: 1, alpha: 1)
-        : UIColor(red: 0.29, green: 0.36, blue: 0.85, alpha: 1)
-})
 
 /// The app's own three languages; any other falls back to English. Before the app has written anything the phone's
 /// language decides.
@@ -40,10 +34,10 @@ private struct QuickLink: Identifiable {
     let title: String
     var url: URL { URL(string: "yueji://" + id) ?? quickAddURL }
     static func all(_ language: String) -> [QuickLink] {
-        [QuickLink(id: "add", symbol: "plus", tint: budgetBlue, title: label("记一笔", "Add", "Tambah", language)),
-         QuickLink(id: "scan", symbol: "doc.viewfinder", tint: .teal, title: label("扫收据", "Scan", "Imbas", language)),
-         QuickLink(id: "income", symbol: "arrow.down.left", tint: .green, title: label("记收入", "Income", "Pendapatan", language)),
-         QuickLink(id: "transfer", symbol: "arrow.left.arrow.right", tint: .indigo, title: label("转账", "Transfer", "Pindah", language))]
+        [QuickLink(id: "add", symbol: "plus", tint: WidgetLook.accent, title: label("记一笔", "Add", "Tambah", language)),
+         QuickLink(id: "scan", symbol: "doc.viewfinder", tint: WidgetLook.scan, title: label("扫收据", "Scan", "Imbas", language)),
+         QuickLink(id: "income", symbol: "arrow.down.left", tint: WidgetLook.income, title: label("记收入", "Income", "Pendapatan", language)),
+         QuickLink(id: "transfer", symbol: "arrow.left.arrow.right", tint: WidgetLook.transfer, title: label("转账", "Transfer", "Pindah", language))]
     }
 }
 
@@ -87,6 +81,7 @@ struct BudgetProvider: TimelineProvider {
 
 struct BudgetWidgetView: View {
     @Environment(\.widgetFamily) private var placed
+    @Environment(\.widgetRenderingMode) private var rendering
     let entry: BudgetEntry
     /// Set only to look at a size outside the Home Screen.
     var size: WidgetFamily?
@@ -136,7 +131,7 @@ struct BudgetWidgetView: View {
                 Text(monthLine).lineLimit(1)
                 Text(monthParts.joined(separator: "\n")).lineLimit(2)
             }
-            .font(.caption2).foregroundStyle(.secondary).minimumScaleFactor(0.8).privacySensitive()
+            .font(.caption2).foregroundStyle(WidgetLook.quiet).minimumScaleFactor(0.8).privacySensitive()
             .accessibilityElement(children: .ignore).accessibilityLabel(monthLine)
         }
     }
@@ -146,22 +141,23 @@ struct BudgetWidgetView: View {
         let below: Bool = cents < 0 && today != nil
         let words: String = ringgit(cents)
         guard snapshot?.hidden != true, let unitEnd = words.range(of: "RM ")?.upperBound else {
-            return Text(amount(cents)).font(.system(size: size * 0.8, weight: .bold))
+            return Text(amount(cents)).font(.system(size: size * 0.8, weight: .semibold))
         }
-        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? .red : .secondary)
-        let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .bold))
+        let unit: Text = Text(String(words[..<unitEnd])).font(.system(size: size * 0.5, weight: .medium)).foregroundColor(below ? WidgetLook.overspent : WidgetLook.quiet)
+        // Large figures sit a little closer together, as in the app (`HeroAmount`).
+        let whole: Text = Text(String(words[unitEnd...].dropLast(3))).font(.system(size: size, weight: .semibold)).kerning(-size * 0.022)
         let sen: Text = Text(String(words.suffix(3))).font(.system(size: size * 0.56, weight: .semibold))
         return unit + whole + sen
     }
     private func headlineFigure(size: CGFloat) -> some View {
         figure(headlineAmount, size: size).monospacedDigit().minimumScaleFactor(0.5).lineLimit(1)
-            .foregroundStyle(headlineAmount < 0 && today != nil ? Color.red : Color.primary)
+            .foregroundStyle(headlineAmount < 0 && today != nil ? WidgetLook.overspent : WidgetLook.ink)
             .accessibilityLabel(amount(headlineAmount)).privacySensitive()
     }
     /// How much of the month's budget is used.
     @ViewBuilder private var meter: some View {
         if let snapshot, snapshot.budget > 0 {
-            let tint: Color = snapshot.used > 1 ? .red : budgetBlue
+            let tint: Color = snapshot.used > 1 ? WidgetLook.overspent : WidgetLook.accent
             GeometryReader { space in
                 Capsule().fill(tint).frame(width: max(6, space.size.width * min(snapshot.used, 1))).widgetAccentable()
             }
@@ -173,10 +169,10 @@ struct BudgetWidgetView: View {
     private var small: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8)
                 Spacer(minLength: 4)
-                Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(budgetBlue)
-                    .frame(width: 28, height: 28).background(budgetBlue.opacity(0.14), in: Circle())
+                Image(systemName: "plus").font(.footnote.weight(.bold)).foregroundStyle(WidgetLook.accent)
+                    .frame(width: 28, height: 28).background { ground(WidgetLook.accent, in: Circle()) }
                     .widgetAccentable().accessibilityLabel(label("记一笔", "Add expense", "Tambah belanja", language))
             }
             if current {
@@ -186,37 +182,37 @@ struct BudgetWidgetView: View {
                 monthText
             } else {
                 Spacer(minLength: 0)
-                Text(stale).font(.footnote).foregroundStyle(.secondary)
+                Text(stale).font(.footnote).foregroundStyle(WidgetLook.quiet)
             }
         }
         // A small widget has one tap target: it opens a new expense, as the plus says.
         .widgetURL(quickAddURL)
-        .containerBackground(.background, for: .widget)
+        .containerBackground(for: .widget) { WidgetSky() }
     }
 
     /// What is left on one side, the four things the app is opened for most on the other.
     private var medium: some View {
         HStack(spacing: 14) {
             VStack(alignment: .leading, spacing: 3) {
-                Text(headline).font(.caption.weight(.medium)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(headline).font(.caption.weight(.medium)).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8)
                 if current {
                     headlineFigure(size: 30)
                     if today != nil {
                         Text(label("今天已花 ", "Spent today ", "Belanja hari ini ", language) + amount(spentToday))
-                            .font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
+                            .font(.caption2).foregroundStyle(WidgetLook.quiet).lineLimit(1).minimumScaleFactor(0.8).privacySensitive()
                     }
                     Spacer(minLength: 0)
                     meter
                     monthText.padding(.top, 2)
                 } else {
                     Spacer(minLength: 0)
-                    Text(stale).font(.footnote).foregroundStyle(.secondary)
+                    Text(stale).font(.footnote).foregroundStyle(WidgetLook.quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             quickLinks
         }
-        .containerBackground(.background, for: .widget)
+        .containerBackground(for: .widget) { WidgetSky() }
     }
     private var quickLinks: some View {
         let links: [QuickLink] = QuickLink.all(language)
@@ -226,16 +222,24 @@ struct BudgetWidgetView: View {
         }
         .frame(width: 144)
     }
+    /// What a tile and the plus stand on. The Home Screen's tinted and clear looks turn every colour into one, so there the
+    /// veil would only wash out the words.
+    private func ground<S: Shape>(_ tint: Color, in shape: S) -> some View {
+        ZStack {
+            if rendering == .fullColor { shape.fill(WidgetLook.veil) }
+            shape.fill(tint.opacity(0.14))
+        }
+    }
     private func tile(_ link: QuickLink) -> some View {
         Link(destination: link.url) {
             VStack(spacing: 4) {
                 Image(systemName: link.symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(link.tint)
                     .frame(height: 20).widgetAccentable()
-                Text(link.title).font(.caption2.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+                Text(link.title).font(.caption2.weight(.medium)).foregroundStyle(WidgetLook.ink).lineLimit(1).minimumScaleFactor(0.7)
             }
             .padding(.horizontal, 4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(link.tint.opacity(0.14), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .background { ground(link.tint, in: RoundedRectangle(cornerRadius: 16, style: .continuous)) }
         }
     }
 
