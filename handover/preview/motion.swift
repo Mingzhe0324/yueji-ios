@@ -511,7 +511,7 @@ final class MotionWalk: XCTestCase {
     func testIconShortcuts() {
         guard openSeeded(nil) else { return }
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let icon = home.icons["YueJi"].firstMatch
+        let icon = home.icons.matching(NSPredicate(format: "label IN %@", ["月记", "YueJi"])).firstMatch
         func press(_ title: String, _ name: String) -> Bool {
             XCUIDevice.shared.press(.home); sleep(2)
             for _ in 0..<3 where !(icon.exists && icon.isHittable) { home.swipeLeft(); sleep(1) }

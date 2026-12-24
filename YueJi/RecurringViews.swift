@@ -332,7 +332,7 @@ struct RecurringScheduleRow: View {
             return (tr("先设置汇率才能记账", "Set an exchange rate to record it", "Tetapkan kadar pertukaran untuk merekodnya"), true)
         }
         if model.ledger.possibleRenewal(for: rule) != nil {
-            return (tr("找到可能的付款", "Possible payment found", "Kemungkinan bayaran ditemui"), true)
+            return (tr("这是它的付款吗？", "Is this the payment?", "Adakah ini bayarannya?"), true)
         }
         if let awaited = model.ledger.awaitedPayment(of: rule) {
             let day = dateLabel(awaited.date)
@@ -374,15 +374,15 @@ private struct RenewalQuestionRow: View {
                 }
             }
             answers {
-                Button(tr("是这笔", "Yes, this one", "Ya, yang ini")) {
+                Button(tr("是", "Yes", "Ya")) {
                     FeedbackHaptics.selection()
                     model.change { [ruleID = rule.id, expenseID = payment.id] in try $0.useRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
                 }
-                .yuejiActionButton().accessibilityIdentifier("bills.payment.yes")
-                Button(tr("不是这笔", "Not this one", "Bukan yang ini")) {
+                .yuejiActionButton().accessibilityLabel(tr("是这次的付款", "This is the payment", "Ini bayarannya")).accessibilityIdentifier("bills.payment.yes")
+                Button(tr("不是", "No", "Bukan")) {
                     model.change { [ruleID = rule.id, expenseID = payment.id] in $0.ignoreRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
                 }
-                .yuejiSecondaryButton().accessibilityIdentifier("bills.payment.no")
+                .yuejiSecondaryButton().accessibilityLabel(tr("不是", "Not this one", "Bukan yang ini")).accessibilityIdentifier("bills.payment.no")
             }
             .font(.subheadline.weight(.semibold))
         }
