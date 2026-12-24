@@ -15,15 +15,14 @@ import CoreMotion
 
     /// What the moon and the star fly to.
     enum Spot: Hashable { case moon, total(Int) }
-    private var places: [Spot: StagePlace] = [:]
+    private struct Seen { weak var place: StagePlace? }
+    private var seen: [Spot: Seen] = [:]
     var moonFrame: CGRect? { frame(of: .moon) }
-    /// Where it is on the screen, while it is shown.
-    func frame(of spot: Spot) -> CGRect? { places[spot]?.frame }
-    func show(_ place: StagePlace, at spot: Spot) { places[spot] = place }
-    /// A total is made anew once its figures are read, and the old one may say goodbye last: it takes only itself away.
-    func hide(_ place: StagePlace, at spot: Spot) {
-        if places[spot] === place { places[spot] = nil }
-    }
+    /// Where it was last seen on the screen, for as long as its view lives. A total is made anew once its figures are
+    /// read; the newest one counts. Nothing is taken away when a view disappears: a row that comes back with its tab
+    /// doesn't say that it is there again.
+    func frame(of spot: Spot) -> CGRect? { seen[spot]?.place?.frame }
+    func show(_ place: StagePlace, at spot: Spot) { seen[spot] = Seen(place: place) }
 
     /// The opening's moon is on its way; the Overview's own waits, hidden, for it to land.
     @Published private(set) var moonFlying = false
@@ -90,8 +89,7 @@ import CoreMotion
 @MainActor final class StagePlace {
     var frame: CGRect?
 }
-/// Tells the stage where a view is, as long as it is on the screen. Coming back from another tab or page counts too: the
-/// view hasn't moved then, so its place is remembered rather than measured again.
+/// Tells the stage where a view is, each time it moves.
 struct StageMark: ViewModifier {
     let spot: MoonStage.Spot
     @State private var place = StagePlace()
@@ -101,8 +99,6 @@ struct StageMark: ViewModifier {
                 place.frame = frame
                 MoonStage.shared.show(place, at: spot)
             }
-            .onAppear { MoonStage.shared.show(place, at: spot) }
-            .onDisappear { MoonStage.shared.hide(place, at: spot) }
     }
 }
 
