@@ -201,3 +201,8 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 10:48 1.93.0: units pass; kinds sheet, quick income, goal and bill in one tap and the settlement page recorded and good. **Open:** a shortcut from the icon opens its form while the app runs, but in the recording
   nothing opened with the app closed (menu still open 20 s after the tap). `testIconCold` (e8924ae, design-preview-b) looks at that second by second. If it is the app: fix it or take the shortcuts out before 1.93.0 ships.
 - 1.94.0 (139), still only on the laptop: also the month comparison (biggest changes first), soft tiles in the medium widget (links checked, open and closed), a trip switch in the entry form.
+- 11:01 Full build of **1.92.0 (137) passed** (run 51560753384): IPA `YueJi-1.92.0-build137-run283`, kept until 31 December.
+- 11:14 1.93.0: walkthrough 57 of 57, forms 7 of 7, units pass. Found while reading: a window that iOS remembers (the app was closed in the background) connects again without `configurationForConnecting`,
+  so the icon's shortcut was lost there. `IconShortcutScene` now listens in `willConnectTo` as well (9b6f50c). Test with the app closed four ways: de0013b, claude/design-preview. Ship after that.
+- 1.94.0 (139), laptop only: walkthrough of the second build 57 of 57, nothing to check; pictures light, dark, largest text, Malay, Chinese good. Running: units and a whole trip (ea794ec, design-preview-b),
+  pictures for the before-and-after page (0c293b8, design-preview), walkthrough again (c470cf7, claude/design-preview-b).
