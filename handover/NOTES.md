@@ -206,3 +206,6 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   so the icon's shortcut was lost there. `IconShortcutScene` now listens in `willConnectTo` as well (9b6f50c). Test with the app closed four ways: de0013b, claude/design-preview. Ship after that.
 - 1.94.0 (139), laptop only: walkthrough of the second build 57 of 57, nothing to check; pictures light, dark, largest text, Malay, Chinese good. Running: units and a whole trip (ea794ec, design-preview-b),
   pictures for the before-and-after page (0c293b8, design-preview), walkthrough again (c470cf7, claude/design-preview-b).
+- 11:30 **1.93.0 (138) shipped** (365933b). The icon's shortcut with the app closed works: tapped by its place, "New entry" starts the app and opens the form in 2 s (de0013b). XCUITest's own `tap()` on something of the Home Screen
+  does nothing after `app.terminate()`, not even on the icon itself: tap by coordinates there. No push to ios-money-parking before 12:35.
+- 1.94.0 (139): found in the recording of a whole trip: "Add expense" on a trip's page opened with "0.00" typed in, so 45 became 0.0045. It starts empty now, with the number pad up and the trip on (`startingTrip`). Forms: 3e90551, claude/design-preview-b.
