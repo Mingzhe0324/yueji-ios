@@ -294,14 +294,14 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "bell.badge.fill", color: IslandPalette.sky, title: tr("银行通知一点就记", "Answer a bank notice in one tap", "Jawab notis bank dengan satu ketikan"),
-                  detail: tr("直接点这笔钱的用途。退款会先列出最可能的那笔消费。", "Tap what the money was for. A refund lists the likeliest purchase first.", "Ketik tujuan wang itu. Bayaran balik menyenaraikan pembelian yang paling mungkin dahulu.")),
-         WhatsNew(symbol: "hand.draw.fill", color: IslandPalette.lavender, title: tr("在账本滑动日期", "Slide along the days", "Leret sepanjang hari"),
-                  detail: tr("手指滑过账本上方的细柱，就能看到每天花了多少；点一下跳到那天。", "Run a finger over the bars on top of the Ledger to read each day; tap one to go there.", "Leret jari di atas bar di bahagian atas Lejar untuk melihat setiap hari; ketik untuk ke hari itu.")),
-         WhatsNew(symbol: "arrow.up.arrow.down", color: IslandPalette.lagoon, title: tr("转账更快", "Faster transfers", "Pindahan lebih pantas"),
-                  detail: tr("自动填好上次的两个账户，常用金额一点就好，也能一键对调。", "Your last two accounts are filled in, usual amounts are one tap, and one button turns it around.", "Dua akaun terakhir sudah diisi, amaun biasa satu ketikan, dan satu butang menukar arahnya.")),
-         WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.mint, title: tr("在列表里结算", "Settle from the list", "Selesaikan dari senarai"),
-                  detail: tr("每位还没结清的朋友旁边都有「结算」。", "Every friend with something open has a Settle button.", "Setiap rakan yang belum selesai ada butang Selesaikan."))]
+        [WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
+                  detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
+         WhatsNew(symbol: "doc.viewfinder", color: IslandPalette.lagoon, title: tr("点头像分收据", "Tap a face to share a receipt", "Ketik muka untuk kongsi resit"),
+                  detail: tr("每样东西下面都有朋友的头像，点谁吃了就好。", "Your friends are under every item. Tap who had it.", "Rakan anda ada di bawah setiap item. Ketik siapa yang mengambilnya.")),
+         WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
+                  detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab.")),
+         WhatsNew(symbol: "book.fill", color: IslandPalette.leaf, title: tr("看图就会的指南", "A guide in pictures", "Panduan bergambar"),
+                  detail: tr("在设置打开“使用指南”，选想做的事，跟着图片点几下。", "Open Getting started in Settings, pick what you want to do and follow the pictures.", "Buka Panduan penggunaan dalam Tetapan, pilih apa yang anda mahu buat dan ikut gambar."))]
     }
 }
 

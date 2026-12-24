@@ -755,6 +755,13 @@
       "evidence": []
     },
     {
+      "id": "ExpenseDetailViews.swift:PaymentActions",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseDetailViews.swift:ExpenseDetailView",
       "android": [],
       "behavior": "unreviewed",
@@ -858,6 +865,13 @@
     },
     {
       "id": "FeatureViews.swift:DuplicateReviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:DuplicateEntryRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1043,6 +1057,13 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:SettlePill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:SettleButton",
       "android": [],
       "behavior": "unreviewed",
@@ -1092,7 +1113,182 @@
       "evidence": []
     },
     {
-      "id": "GuideViews.swift:ShortcutSetupGuide",
+      "id": "GuideScenes.swift:GuidePicture",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideTouch",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideSceneView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideBarButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideTabPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideTabBar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideSmallPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideWideButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideCaption",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideHeading",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuidePaymentRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideOverview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideEntryForm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideLedger",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideReceipt",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuidePayment",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideFriends",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideFriendPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideTools",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideBills",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideHomeScreen",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideAnswer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideShortcut",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideSettings",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1106,21 +1302,21 @@
       "evidence": []
     },
     {
-      "id": "GuideViews.swift:GuideTouchIndicator",
+      "id": "GuideViews.swift:GuideTopicRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
       "evidence": []
     },
     {
-      "id": "GuideViews.swift:GuideScreenFrame",
+      "id": "GuideViews.swift:GuideTopicPage",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
       "evidence": []
     },
     {
-      "id": "GuideViews.swift:GuideDemoScene",
+      "id": "GuideViews.swift:ShortcutSetupGuide",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2213,6 +2409,13 @@
       "evidence": []
     },
     {
+      "id": "ReceiptScanViews.swift:ItemFaces",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ReceiptScanViews.swift:ReceiptScanView",
       "android": [],
       "behavior": "unreviewed",
@@ -2404,6 +2607,20 @@
     },
     {
       "id": "SettingsViews.swift:ShortcutHelpView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettingsViews.swift:RecoveryPlace",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettingsViews.swift:AccountSecurityRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

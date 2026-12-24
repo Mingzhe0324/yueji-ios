@@ -142,6 +142,20 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tap on iOS 26, so nothing important may hang on one.
 - Dates under a chart of days: `DayAxisMarks.marks`, with the first and the last date inside the ends.
 - News: Settings > About lists what the newest versions brought (`WhatsNew.latest`); write it with each release.
+- A payment's page (`PaymentActions`): what people do with a payment are round buttons under the amount: Split, Refund,
+  Claim back, Repeat. The menu of a long press in a list holds the same. Split opens the form's split part as
+  a page of its own, titled "Split", with nothing else to scroll past.
+- A receipt's items (`ItemFaces`): the friends' round initials stand under each item; a tap gives it to somebody or
+  takes it back, and "Share the rest" divides what nobody took.
+- What waits for an answer (`PendingBookkeepingCard`): the newest entry itself is on the Overview, one tap from its
+  question; the others are behind one line.
+- Nothing left to do: a full moon with a tick (`EmptyMoon(full: true)`). Nothing there yet: a new moon.
+- A small button in a list row never sits inside the row's link: iOS 26 gives its tap to the link. The row is a
+  button, the small one lies on it (`rowActionSpot`, `rowAction`).
+- The guide (`UsageGuideView`): a list of things people want to do, each two to seven steps (`GuideTopic`). A step is a
+  picture (`GuidePicture`), one sentence, and at most one more. The pictures are drawn with the app's own pieces and the
+  reader's language, size and colours; the hand finds the control itself (`guideSpot`), so it is never beside it. Tapping the picture
+  goes on. With Reduce Motion a still ring marks the spot. A finished topic gets a tick. When a page changes, change its picture.
 - Backups: the state of the last copy is the first row; how backups work is one tap away
   (`BackupDetailsView`), and the footer keeps only what can cost somebody their data.
 - Challenges: the month's no-spend days against the goal are the headline; days in a row join into one
