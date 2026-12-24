@@ -224,7 +224,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   (`TripShelf`). A trip's page opens with my spending, which day it is and what the budget leaves for each day (`TripMath`),
   then what to do (add, choose entries, map), the days as bars, where the money went, who still has to settle (one tap to
   the friend) and the entries by day. The form asks for a name first; friends are tapped, not typed. Choosing entries
-  shows the ones made during the trip first, with Select all. In an entry's form a trip of that day is a switch beside the
+  shows the ones made during the trip first, with Select all. A tap on a day's bar
+  takes the list to that day, as in the Ledger. In an entry's form a trip of that day is a switch beside the
   date; it is on already when the last payment was put on that trip (`TripMath.continuing`), and after saving the message
   says what the trip's budget has left.
 - The medium Home Screen widget: what is left on one side, four soft tiles on the other (add, scan, income, transfer),

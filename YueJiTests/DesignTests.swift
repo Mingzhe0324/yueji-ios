@@ -805,6 +805,16 @@ final class DesignTests: XCTestCase {
         UserDefaults.standard.removeObject(forKey: key)
         XCTAssertFalse(IconShortcut.open(UIApplicationShortcutItem(type: "com.example.other", localizedTitle: "Other")))
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
+        // Right after an update nobody listens yet: What's new then says what to do first.
+        let heard: Bool = IconShortcut.listening
+        defer { IconShortcut.listening = heard }
+        func line() -> String { WhatsNew.latest.first { $0.symbol == "hand.tap.fill" }?.detail ?? "" }
+        IconShortcut.listening = true
+        let usual: String = line()
+        IconShortcut.listening = false
+        XCTAssertFalse(usual.isEmpty)
+        XCTAssertTrue(line().hasPrefix(usual))
+        XCTAssertGreaterThan(line().count, usual.count)
     }
 
     @MainActor func testBankTilesAreBanksTheListKnows() {

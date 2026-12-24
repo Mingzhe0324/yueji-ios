@@ -257,6 +257,8 @@ struct TravelBookDetail: View {
     @State private var choosing = false
     @State private var mapping = false
     @State private var adding = false
+    /// The day whose bar was tapped.
+    @State private var pointed: Date?
     private var trip: TravelBook? { model.ledger.trips.first(where: { $0.id == id }) }
     private var entries: [Expense] { model.ledger.expenses.filter { $0.tripID == id }.sorted { $0.date > $1.date } }
     private static func payments(_ day: LedgerDayGroup) -> [Expense] {
@@ -321,12 +323,16 @@ struct TravelBookDetail: View {
             if waiting > 0 { Button(tr("挑选账目", "Choose entries", "Pilih rekod")) { choosing = true }.yuejiActionButton() }
         }
     }
-    /// To a day's payments, with its heading still in view.
+    /// To a day's payments, in the middle of the page. Its heading is tinted for a moment, so the eye finds it.
     private func go(to date: Date, in groups: [LedgerDayGroup], _ list: ScrollViewProxy) {
         guard let day = groups.first(where: { Calendar.app.isDate($0.date, inSameDayAs: date) }), let first = Self.payments(day).first else { return }
         FeedbackHaptics.selection()
-        withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
-            list.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.12))
+        let motion: Animation? = !reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil
+        pointed = day.date
+        withAnimation(motion) { list.scrollTo(first.id, anchor: .center) }
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(2.5))
+            if pointed == day.date { withAnimation(motion) { pointed = nil } }
         }
     }
     /// The days as bars: which ones were the expensive ones. A tap takes the list to that day, as in the Ledger.
@@ -401,7 +407,7 @@ struct TravelBookDetail: View {
                                 NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry, timeOnly: true) }
                                     .id(entry.id)
                             }
-                        } header: { LedgerDayHeader(day: day, today: Date()) }
+                        } header: { LedgerDayHeader(day: day, today: Date(), pointed: pointed == day.date) }
                     }
                 }
                 Section {} footer: {

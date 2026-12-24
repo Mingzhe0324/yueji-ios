@@ -294,6 +294,8 @@ private enum LedgerPage: Hashable { case receipt, duplicates }
 struct LedgerDayHeader: View {
     let day: LedgerDayGroup
     let today: Date
+    /// Tinted: the day somebody just asked for, among others on the page.
+    var pointed = false
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let spent = day.spending
@@ -309,7 +311,7 @@ struct LedgerDayHeader: View {
                     .ledgerAmountMotion(-spent)
             }
         }
-        .foregroundStyle(Color.secondary)
+        .foregroundStyle(pointed ? IslandTheme.accent : Color.secondary)
         .textCase(nil)
         .accessibilityElement(children: .combine)
     }
