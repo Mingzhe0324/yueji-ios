@@ -111,7 +111,7 @@ profile() { rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi
   [ -n "$pid" ] && sample "$pid" "${2:-30}" 1 -mayDie -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
   wait $run; stamp "profile exit $?"
   grep -h -E "PROFILE|error:" prof.log | sort -u | head -60 >> "$OUT/motion.txt"
-  [ -f /tmp/prof.txt ] && python3 preview/tree.py /tmp/prof.txt > "$OUT/prof_$1.txt" 2>&1; stamp "profile tree"; }
+  [ -f /tmp/prof.txt ] && python3 preview/tree.py /tmp/prof.txt > "$OUT/prof_$1.txt" 2>&1 && head -c 9000 /tmp/prof.txt > "$OUT/prof_$1.head.txt"; stamp "profile tree"; }
 crashes() { ls ~/Library/Logs/DiagnosticReports/ 2>/dev/null | grep -i yueji | head; }
 source preview/plan.sh
 crashes > "$OUT/crashes.txt"

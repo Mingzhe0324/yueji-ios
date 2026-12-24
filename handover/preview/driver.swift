@@ -69,6 +69,10 @@ enum PreviewExtras {
             TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
+        if PreviewDriver.screen == "duplicatesfull" {
+            ledger.expenses.append(Expense(id: "more-d1", merchant: "99 Speedmart", cents: 2_360, date: day(1), category: "购物"))
+            ledger.expenses.append(Expense(id: "more-d2", merchant: "Grab", cents: 1_420, date: day(21), category: "交通"))
+        }
         // Only for their own pages: they would change the count on the Overview.
         if PreviewDriver.screen.hasPrefix("notice") {
             ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "more-n4", body: "RM 89.90 received from Shopee.", title: "Money in", date: day(10), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_990, party: "Shopee"))
@@ -155,6 +159,37 @@ struct TapLab: View {
         }
     }
 }
+/// Every picture of the guide, six to a screen.
+struct GuideWall: View {
+    let page: Int
+    private static var scenes: [GuideScene] {
+        let plain: [GuideScene] = [.overviewAdd, .overviewScan, .overviewGear, .overviewWaiting, .entryForm, .entrySaved,
+            .ledgerSearch, .ledgerDays, .ledgerCategory, .receiptChoose, .receiptCheck, .receiptItems,
+            .receiptShares, .payment, .splitPage, .friendsOwed, .friendsSettle, .settleForm,
+            .friendsSettled, .friendsOpen, .friendPage, .reminder, .tools, .toolsBills,
+            .billsAdd, .billForm, .homeWidget, .controlCentre, .answer, .settingsAppearance,
+            .settingsBackup, .appearance, .backupFolder]
+        let pay: [GuideScene] = (0..<5).map { GuideScene.shortcut(.applePay, $0) }
+        let tng: [GuideScene] = (0..<5).map { GuideScene.shortcut(.tng, $0) }
+        return plain + pay + tng
+    }
+    var body: some View {
+        let six: [GuideScene] = Array(Self.scenes.dropFirst(page * 6).prefix(6))
+        VStack(spacing: 8) {
+            ForEach(0..<3, id: \.self) { row in
+                HStack(spacing: 8) {
+                    ForEach(0..<2, id: \.self) { column in
+                        let index: Int = row * 2 + column
+                        if index < six.count { GuidePicture(scene: six[index], active: true) } else { Color.clear }
+                    }
+                }
+            }
+        }
+        .padding(6)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+    }
+}
 struct PreviewScreens: View {
     let name: String
     @EnvironmentObject private var model: LedgerModel
@@ -230,8 +265,53 @@ struct PreviewScreens: View {
         case "transferentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { BankTransferForm(entryType: .constant("ownTransfer")) } }
         case "travel": NavigationStack { TravelBooksView() }
         case "taps": TapLab()
+        case "guide": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { UsageGuideView().yuejiSheetSurface() }
+        case "guidetopic": NavigationStack { GuideTopicPage(topic: GuideTopic.named(UserDefaults.standard.string(forKey: "previewTopic") ?? "expense") ?? GuideTopic.shortcut(.applePay), step: UserDefaults.standard.integer(forKey: "previewStep")) }
+        case "guidewall": GuideWall(page: UserDefaults.standard.integer(forKey: "previewStep"))
+        case "paysplit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: model.ledger.expenses.first { $0.id == "more-7" }, startWithSplit: true) }
+        case "scanned": NavigationStack { ReceiptScanView(guideSection: 3) }
+        case "settleentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualSettlementEntryView(entryType: .constant("settlement"), initialDate: Date()) } }
+        case "received": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { ManualReceiptEntryView(entryType: .constant("repayment"), initialDate: Date()) } }
+        case "returnmoney": NavigationStack { RefundFriendPaymentView() }
+        case "billnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { RecurringEditor(original: nil) }
+        case "noticefriend": NavigationStack { NoticeSettlementFriendView(noticeID: "more-n2") }
+        case "flab": EffLab()
+        case "entrynew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
+        case "settings": SettingsView(onClose: {})
+        case "about": SettingsView(guideDestination: "about")
+        case "backups": SettingsView(guideDestination: "backup")
+        case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }
+        case "screenshots": NavigationStack { TransactionScreenshotBatchView() }
+        case "automation": NavigationStack { AutomationSetupView() }
         default: Text(name)
         }
     }
 }
 #endif
+
+/// Why a line that starts with an f loses part of it: the same words in a page row, in a card's row and outside a list.
+private struct EffLab: View {
+    private let words: String = "Pick one and follow the pictures. Each takes a few taps. For friends, food and fuel, find a few of the first four."
+    private let widths: [CGFloat] = [210, 250, 290, 330, 366]
+    var body: some View {
+        List {
+            ForEach(widths, id: \.self) { width in
+                Section {
+                    Text(words).font(.subheadline).fixedSize(horizontal: false, vertical: true).frame(width: width, alignment: .leading).pageRow(top: 2, bottom: 2)
+                }
+            }
+            Section {
+                Text(words).font(.subheadline).frame(width: 290, alignment: .leading)
+                Text(words).font(.subheadline).frame(width: 250, alignment: .leading)
+            }
+            Section {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text(words).font(.subheadline).frame(width: 290, alignment: .leading)
+                    Text(words).font(.subheadline).frame(width: 250, alignment: .leading)
+                }
+                .padding(.leading, 6).pageRow(top: 2, bottom: 2)
+            }
+        }
+        .listSectionSpacing(4)
+    }
+}

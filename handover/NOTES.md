@@ -165,3 +165,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
   The row and the pill are two buttons now (93095d1); the recording 1f5e3d1 confirms: Settle opens the settle form, the row the friend, and back works.
 - 05:32 Forms pass (7 of 7) on fa04166. The walkthrough with its new step "Settle with Amy" runs in the laptop's lane (939440c, branch design-preview, results on design-preview-shots).
 - 05:39 1.91.0 is being compiled for the first time in the laptop's second lane (9cd2187).
+- 05:58 **1.90.0 (135) shipped** to ios-money-parking (a656fca); full build run 51522311623, expected to end about 07:00. No push there before 07:05.
+- 06:12 1.91.0 (12e9c3b): compiles without warnings; pictures good in light, dark and the largest text. Cut letters at the start of a line explained: iOS 26 rounds the corners (26 pt) of every
+  section of a list, also of sections with a clear background. A text that starts or ends a section needs 12 pt of room (README, section 8).
+- 06:22 A recording showed "1 new record - Bank - TNG" after settling with a friend; fixed, with a unit test (b47f407). 1.92.0 compiles (22475c4), account logos look right; `testAccountRow` passes.

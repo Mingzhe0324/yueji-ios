@@ -3,11 +3,13 @@ import re, sys
 lines = open(sys.argv[1], encoding='utf-8', errors='replace').read().split('\n')
 out, on = [], False
 for l in lines:
-    if re.search(r'Thread_\d+.*(main-thread|DispatchQueue_1\b)', l): on = True
+    if not on and re.search(r'Thread_\w+.*(main-thread|Main Thread|DispatchQueue_1\b)', l): on = True
     elif on and re.match(r'\s*\d+ Thread_', l): break
     elif l.startswith('Total number in stack'): break
     if on: out.append(l)
 print(len(lines), 'lines,', len(out), 'on the main thread')
+for l in lines:
+    if re.match(r'\s*\d+ Thread_', l): print('  thread:', l.strip()[:150])
 idle = 0
 for l in out:
     m = re.match(r'^([ +!:|]*)(\d+) (.*)$', l)
