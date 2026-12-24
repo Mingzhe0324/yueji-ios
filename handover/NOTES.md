@@ -195,3 +195,17 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 1.93.0 (138) is in this branch now, compile not confirmed: the draft v193.patch (goals, bills, headlines) plus a sheet of tiles for the kind of entry, a bar with Save and Done above every number pad,
   shortcuts on the app icon (add, income, transfer, scan), a tidier settlement page. Builds: 523861a (design-preview), d66a4af (design-preview-b); the draft alone 9e2c221 (claude/design-preview).
 - The held-back LocalStore change stays out.
+- 10:22 The files of 1.93.0 are final in this branch (187e6af plus this note): BUILD OK without warnings, pictures of the changed pages good in light and dark. Running: units, icon shortcuts, walkthrough (7932c49, claude/design-preview),
+  forms (a1ad50f, claude/design-preview-b), the sheet of kinds recorded (c174581, design-preview), every page dark and in Chinese (2f8d98b, design-preview-b). To ship at 11:05 or later if all pass.
+- 1.94.0 (139) is only on the laptop so far: the trip pages and the savings goal form.
+- 10:48 1.93.0: units pass; kinds sheet, quick income, goal and bill in one tap and the settlement page recorded and good. **Open:** a shortcut from the icon opens its form while the app runs, but in the recording
+  nothing opened with the app closed (menu still open 20 s after the tap). `testIconCold` (e8924ae, design-preview-b) looks at that second by second. If it is the app: fix it or take the shortcuts out before 1.93.0 ships.
+- 1.94.0 (139), still only on the laptop: also the month comparison (biggest changes first), soft tiles in the medium widget (links checked, open and closed), a trip switch in the entry form.
+- 11:01 Full build of **1.92.0 (137) passed** (run 51560753384): IPA `YueJi-1.92.0-build137-run283`, kept until 31 December.
+- 11:14 1.93.0: walkthrough 57 of 57, forms 7 of 7, units pass. Found while reading: a window that iOS remembers (the app was closed in the background) connects again without `configurationForConnecting`,
+  so the icon's shortcut was lost there. `IconShortcutScene` now listens in `willConnectTo` as well (9b6f50c). Test with the app closed four ways: de0013b, claude/design-preview. Ship after that.
+- 1.94.0 (139), laptop only: walkthrough of the second build 57 of 57, nothing to check; pictures light, dark, largest text, Malay, Chinese good. Running: units and a whole trip (ea794ec, design-preview-b),
+  pictures for the before-and-after page (0c293b8, design-preview), walkthrough again (c470cf7, claude/design-preview-b).
+- 11:30 **1.93.0 (138) shipped** (365933b). The icon's shortcut with the app closed works: tapped by its place, "New entry" starts the app and opens the form in 2 s (de0013b). XCUITest's own `tap()` on something of the Home Screen
+  does nothing after `app.terminate()`, not even on the icon itself: tap by coordinates there. No push to ios-money-parking before 12:35.
+- 1.94.0 (139): found in the recording of a whole trip: "Add expense" on a trip's page opened with "0.00" typed in, so 45 became 0.0045. It starts empty now, with the number pad up and the trip on (`startingTrip`). Forms: 3e90551, claude/design-preview-b.
