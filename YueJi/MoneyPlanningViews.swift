@@ -121,7 +121,11 @@ struct NetWorthView: View {
             itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
             itemSection(tr("负债", "Debts", "Hutang"), items: snapshot.items.filter(\.group.isLiability))
             Section {
-                Button { adding = true } label: { Label(tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), systemImage: "plus.circle.fill") }
+                if snapshot.items.isEmpty {
+                    Button { adding = true } label: {
+                        IslandRowLabel(title: tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), symbol: "plus", color: IslandPalette.mint).rowInk()
+                    }
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if snapshot.setAside > 0 && !hideAmounts {

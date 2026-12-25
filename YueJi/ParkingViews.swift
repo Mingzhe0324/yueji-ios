@@ -316,7 +316,8 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         stopTracking()
         location.stopMonitoringSignificantLocationChanges()
         for region in location.monitoredRegions where region.identifier == Self.carRegion { location.stopMonitoring(for: region) }
-        activity.stopActivityUpdates()
+        // Even stopping these updates makes iOS ask about Motion & Fitness, so it is only done where they were started.
+        if running { activity.stopActivityUpdates() }
         location.allowsBackgroundLocationUpdates = false
         sessionsWatch = nil
         running = false; motion = .unknown; detector = ParkingDetection(); sessionID = nil
