@@ -231,14 +231,20 @@ struct EntryAmountRow<Field: View>: View {
     var tint: Color = .primary
     /// Nil where the currency can't be changed.
     var pickCurrency: ((String) -> Void)? = nil
+    /// Nothing above it and buttons right below it: it is as high as the moon then, which would sit on them otherwise.
+    var alone = false
     @ViewBuilder let field: () -> Field
     @ScaledMetric(relativeTo: .largeTitle) private var base: CGFloat = 52
-    /// Shrinks as digits are added, so the whole amount stays in view.
-    static func size(_ base: CGFloat, characters: Int) -> CGFloat {
+    /// What the moon beside it takes of the row.
+    @Environment(\.amountRoom) private var moon
+    /// Shrinks as digits are added, so the whole amount stays in view. `room` is the width there is for it.
+    static func size(_ base: CGFloat, characters: Int, room: CGFloat = 270) -> CGFloat {
         let largest: CGFloat = min(base, 68)
         guard characters > 0 else { return largest }
-        return max(24, min(largest, 270 / (0.6 * CGFloat(characters))))
+        return max(24, min(largest, room / (0.6 * CGFloat(characters))))
     }
+    /// The row without its currency and the moon.
+    private var room: CGFloat { moon > 0 ? UIScreen.main.bounds.width - 84 - moon : 270 }
     private var unit: String { currency == "MYR" ? "RM" : currency }
     @ViewBuilder private var unitLabel: some View {
         if let pickCurrency {
@@ -263,17 +269,21 @@ struct EntryAmountRow<Field: View>: View {
         HStack(alignment: .center, spacing: 8) {
             unitLabel
             field()
-                .font(.system(size: Self.size(base, characters: amount.count), weight: .bold))
+                .font(.system(size: Self.size(base, characters: amount.count, room: room), weight: .bold))
                 .monospacedDigit().foregroundStyle(tint)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.trailing, moon)
+        .frame(minHeight: alone && moon > 0 ? 82 : 0)
+        .anchorPreference(key: AmountHereKey.self, value: .bounds) { AmountHere(amount: amount, incoming: tint == IncomeStyle.tint, bounds: $0) }
     }
 }
 
 extension View {
     /// The forms behind + and the ones like them: their cards sit closer together than on other pages, so the amount,
     /// the category and the shop are in view at the same time while the number pad is up.
-    func entryFormSpacing() -> some View { listSectionSpacing(20) }
+    /// The words of the moon beside the amount lie over them.
+    func entryFormSpacing() -> some View { listSectionSpacing(20).overlay { AmountWordsLayer() } }
 }
 
 /// The amount typed so far. Each kind of entry has a form of its own; when the kind changes, the amount goes along
