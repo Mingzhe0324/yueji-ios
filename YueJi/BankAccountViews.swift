@@ -819,7 +819,7 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR") {
+                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
