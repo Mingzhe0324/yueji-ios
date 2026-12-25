@@ -689,13 +689,18 @@ final class YearReviewTests: XCTestCase {
         // From 3 January to 10 February: 39 days, 5 with spending; 12 to 31 January is the longest quiet run.
         XCTAssertEqual(story.noSpendDays, 34)
         XCTAssertEqual(story.longestNoSpend, 20)
-        XCTAssertEqual(story.cards, [.opening, .total, .category, .place, .month, .biggest, .calm, .closing])
+        XCTAssertEqual(story.cards, [.opening, .total, .month, .category, .place, .biggest, .calm, .closing], "Five days written down are no sky of stars yet")
+        XCTAssertEqual(story.months.prefix(3), [12_000, 91_500, 0])
+        XCTAssertEqual(story.lastMonth, 2)
+        XCTAssertEqual(story.categories.map(\.category), ["购物", "交通"])
 
         let finished = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 5)), now: day(2027, 1, 5))
         XCTAssertFalse(finished.ongoing)
+        XCTAssertEqual(finished.lastMonth, 12)
         let single = Ledger(expenses: [Expense(merchant: "Grab", cents: 1500, date: day(2026, 3, 2), category: "交通")])
         let quiet = YearStory(ledger: single, snapshot: YearSnapshot(ledger: single, year: 2026, now: day(2026, 3, 2)), now: day(2026, 3, 2))
         XCTAssertFalse(quiet.cards.contains(.place), "One visit isn't a favourite")
+        XCTAssertFalse(quiet.cards.contains(.month), "The biggest of one month says nothing")
 
         XCTAssertEqual(YearStory.featuredYear(day(2026, 12, 20), calendar: calendar), 2026)
         XCTAssertEqual(YearStory.featuredYear(day(2027, 1, 5), calendar: calendar), 2026)

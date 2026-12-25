@@ -1,30 +1,39 @@
-# Pictures of 1.99.0 for the before-and-now page: the same sample ledger as in the pictures of 1.98.0.
+# 2.0.0: the year's story, scene by scene, and its card on the Overview.
 look light
 clock 13
-N="-previewStill YES -moon.greeted.v1 YES"
-F="-festivalThemes NO $N"
-S="-screenshotSample NO -previewSeed YES -previewRun 12"
-still p_warm 14 -previewTab 0 $F
-film f_greet 24 4 $S -festivalThemes NO -moon.greeted.v1 NO
+N="-festivalThemes NO -previewYear 1"
+still y_overview 14 -previewTab 0 $N
+S="-previewScreen scene"
+still y_open1 6 $S -previewScene opening -previewAt 1.9 $N
+still y_open2 5 $S -previewScene opening -previewAt 3.35 $N
+still y_open3 5 $S -previewScene opening -previewAt 5 $N
 bash preview/publish.sh
-still p_overview 9 -previewTab 0 $F
-still p_path 8 $S -previewScreen path $F
-still p_christmas 9 -previewTab 0 $N
+still y_total1 5 $S -previewScene total -previewAt 1.7 $N
+still y_total2 5 $S -previewScene total -previewAt 5.2 $N
+still y_month1 5 $S -previewScene month -previewAt 0.45 $N
+still y_month2 5 $S -previewScene month -previewAt 2 $N
+still y_cat1 5 $S -previewScene category -previewAt 1.3 $N
+still y_cat2 5 $S -previewScene category -previewAt 4.6 $N
+still y_place1 5 $S -previewScene place -previewAt 1.3 $N
+still y_place2 5 $S -previewScene place -previewAt 4 $N
 bash preview/publish.sh
-look dark
-clock 21
-still p_nwarm 9 -previewTab 0 $F
-still p_night 8 -previewTab 0 $F
-still p_naccounts 8 -previewTab 5 $F
-still p_nledger 8 -previewTab 1 $F
-still p_npath 8 $S -previewScreen path $F
-look light
+still y_big1 5 $S -previewScene biggest -previewAt 1.05 $N
+still y_big2 5 $S -previewScene biggest -previewAt 1.45 $N
+still y_big3 5 $S -previewScene biggest -previewAt 3.6 $N
+still y_calm 5 $S -previewScene calm -previewAt 3.6 $N
+still y_stars1 5 $S -previewScene stars -previewAt 1.6 $N
+still y_stars2 5 $S -previewScene stars -previewAt 5 $N
+still y_close 5 $S -previewScene closing -previewAt 2.4 $N
+still y_poster 6 -previewScreen poster $N
 bash preview/publish.sh
-clock 13
-motion testWidget
+still y_go1 5 $S -previewScene total -previewFrom opening -previewAt 0.45 $N
+still y_go2 5 $S -previewScene category -previewFrom month -previewAt 0.45 $N
+still y_go3 5 $S -previewScene place -previewFrom category -previewAt 0.5 $N
+still y_go4 5 $S -previewScene biggest -previewFrom place -previewAt 0.45 $N
+still y_go5 5 $S -previewScene calm -previewFrom biggest -previewAt 0.45 $N
+still y_go6 5 $S -previewScene stars -previewFrom calm -previewAt 0.5 $N
 bash preview/publish.sh
-# What the living moon costs while nothing happens, against the same page standing still.
-profile testIdle 12
+film y_film1 26 2 -previewScreen story $N
 bash preview/publish.sh
-profile testIdleStill 12
+FROM=24 film y_film2 64 1.2 -previewScreen story $N
 bash preview/publish.sh
