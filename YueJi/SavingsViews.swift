@@ -466,7 +466,7 @@ struct SavingsGoalEditor: View {
     }
 }
 
-private struct SavingsGoalDetail: View {
+struct SavingsGoalDetail: View {
     @Environment(\.locale) private var uiLocale
     let id: String
     @EnvironmentObject private var model: LedgerModel

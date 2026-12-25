@@ -1,5 +1,6 @@
 // Usage: sheet.swift video.mp4 out.jpg framesPerSecond from to [span]. Draws the video's frames side by side in one
 // picture. With a span, it first looks for the moment the picture starts to change and draws that long from there.
+// With a folder after the span, the same seconds are also written there as single pictures, twelve for each second.
 import AVFoundation
 import AppKit
 let a = CommandLine.arguments
@@ -51,6 +52,18 @@ let w = first.width, h = first.height
 let context = CGContext(data: nil, width: columns * w, height: rows * h, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
 for (i, frame) in frames.enumerated() {
     context.draw(frame, in: CGRect(x: (i % columns) * w, y: (rows - 1 - i / columns) * h, width: w, height: h))
+}
+if a.count > 7 {
+    try? FileManager.default.createDirectory(atPath: a[7], withIntermediateDirectories: true)
+    generator.maximumSize = CGSize(width: 0, height: 900)
+    var at = start, number = 0
+    while at < end, number < 110 {
+        if let image = try? generator.copyCGImage(at: CMTime(seconds: at, preferredTimescale: 600), actualTime: nil) {
+            try? NSBitmapImageRep(cgImage: image).representation(using: .jpeg, properties: [.compressionFactor: 0.8])?
+                .write(to: URL(fileURLWithPath: a[7] + String(format: "/%03d.jpg", number)))
+        }
+        number += 1; at += 1.0 / 12
+    }
 }
 let rep = NSBitmapImageRep(cgImage: context.makeImage()!)
 try! rep.representation(using: .jpeg, properties: [.compressionFactor: 0.7])!.write(to: URL(fileURLWithPath: a[2]))

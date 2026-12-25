@@ -519,7 +519,7 @@ private struct AccountLedgerContent: View {
 }
 
 /// First-run moonrise. The signed-in account/conflict screen remains available above.
-private struct CloudWelcomeView: View {
+struct CloudWelcomeView: View {
     @ObservedObject private var cloud = CloudAccount.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var phase
@@ -529,7 +529,7 @@ private struct CloudWelcomeView: View {
     /// It is glad to see somebody new, then calms down.
     @State private var greeted = false
     @State private var hops = 0
-    @State private var mode: Bool? // true: create account; false: returning account
+    @State private var mode: Bool? = UserDefaults.standard.object(forKey: "previewMode") as? Bool
     @State private var address = ""
     @State private var code = ""
     @FocusState private var field: Field?

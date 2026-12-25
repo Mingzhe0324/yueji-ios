@@ -84,19 +84,22 @@ units() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJ
 forms() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Forms.xcresult -only-testing:YueJiUITests/"${1:-TransactionFormTests}" > forms.log 2>&1; stamp "forms exit $?"
   grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ tests" forms.log | sed "s#$PWD/##" | head -120 > "$OUT/forms.txt"; }
 # motion: taps through the app with animations on while recording, then one sheet of frames per tap.
-motion() { xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp4 > /tmp/rec.log 2>&1 & local rec=$!
+motion() { rm -f /tmp/motionapp.txt; xcrun simctl io "$ID" recordVideo --codec h264 --force /tmp/motion.mp4 > /tmp/rec.log 2>&1 & local rec=$!
   for i in $(seq 1 60); do grep -q "Recording started" /tmp/rec.log && break; sleep 0.2; done
   local t0; t0=$(python3 -c 'import time; print(time.time())')
   xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Motion$1.xcresult -only-testing:YueJiUITests/MotionWalk${1:+/$1} > motion.log 2>&1; stamp "motion exit $?"
   kill -INT $rec; wait $rec 2>/dev/null
-  grep -h -E "MOTION|error:" motion.log | sort -u | head -80 >> "$OUT/motion.txt"
+  # What the app itself marked, beside what the test did.
+  [ -f /tmp/motionapp.txt ] && cat /tmp/motionapp.txt >> motion.log
+  grep -h -E "MOTION|error:" motion.log | sort -u | head -400 >> "$OUT/motion.txt"
   xcrun swiftc -O preview/sheet.swift -o /tmp/sheet >/dev/null 2>&1
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
     # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
-    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; entryMissing|plusTransfer) span=4 fps=12;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
-    echo -n "$name: " >> "$OUT/status.txt"; /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" >> "$OUT/status.txt" 2>&1
+    echo -n "$name: " >> "$OUT/status.txt"; local keep=; case $name in app*) keep="$OUT/clip_$name"; rm -rf "$keep";; esac
+    /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" ${keep:+"$keep"} >> "$OUT/status.txt" 2>&1
   done
   rm -rf mo; mkdir -p mo; xcrun xcresulttool export attachments --path Motion$1.xcresult --output-path mo >/dev/null 2>&1
   python3 - "$OUT" <<'PY'

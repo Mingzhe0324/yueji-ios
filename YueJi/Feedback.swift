@@ -104,6 +104,7 @@ enum Feel: Equatable {
     }
     static func play(_ feel: Feel) {
         guard enabled else { return }
+        PreviewMarks.card("touch", String(describing: feel))
         if let known = feel.system { notice.notificationOccurred(known); return }
         // Values passing under a finger: the generator made for quick single taps.
         if case .tick = feel, let beat = feel.beats.first {
@@ -210,6 +211,7 @@ private actor HapticHand {
     func play(_ cue: Cue, volume: Float = 1) {
         guard allowed(cue), UIApplication.shared.applicationState == .active, let data = file(cue) else { return }
         let asked: Double = ProcessInfo.processInfo.systemUptime
+        PreviewMarks.card("asked", cue.rawValue)
         Task { await voice.play(cue, data: data, asked: asked, volume: volume) }
     }
     /// Gets the sounds of a moment about to come ready, so that they start with it.
@@ -248,12 +250,12 @@ private actor SoundVoice {
     func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double, volume: Float) {
         wake()
         guard fits(cue, asked: asked), let player = free(cue.rawValue, data: data) else {
-            restLater(after: 0)
+            PreviewMarks.card("left out", cue.rawValue); restLater(after: 0)
             return
         }
         // The very first time, getting it ready can take a moment as well.
         if !player.isPlaying { player.prepareToPlay() }
-        guard fits(cue, asked: asked) else { restLater(after: 0); return }
+        guard fits(cue, asked: asked) else { PreviewMarks.card("left out, late", cue.rawValue); restLater(after: 0); return }
         if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = ProcessInfo.processInfo.systemUptime }
         player.volume = volume
         player.currentTime = 0
@@ -263,6 +265,7 @@ private actor SoundVoice {
             wake()
             player.play()
         }
+        PreviewMarks.card(player.isPlaying ? "rings" : "SILENT", cue.rawValue)
         restLater(after: player.duration)
     }
     private func fits(_ cue: FeedbackSounds.Cue, asked: Double) -> Bool {
@@ -417,7 +420,7 @@ enum Moment: Equatable {
     /// Long enough to learn whether a star sets out, too short to notice.
     static let patience: Double = 0.09
     /// A star that never lands doesn't swallow the chime. It takes a second; a busy phone may need longer.
-    static let longest: Double = 2.6
+    static let longest: Double = 2.6 * PreviewMarks.slow
     /// Between a chime and what follows from it.
     static let breath: Double = 0.55
     private let tell: @MainActor (Moment) -> Void

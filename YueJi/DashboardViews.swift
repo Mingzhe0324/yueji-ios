@@ -51,7 +51,7 @@ struct DashboardView: View {
               recentEntries.contains(where: { $0.id == id }) else { return nil }
         return "expense:" + id
     }
-    private var month: Date { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
+    private var month: Date { ShownMonth.date(monthTimestamp) }
     private var monthBinding: Binding<Date> { Binding(get: { month }, set: { monthTimestamp = ShownMonth.stored($0) }) }
     @State private var summary = OverviewSnapshot()
     @State private var loadedSummary: LedgerTimelineQuery?
