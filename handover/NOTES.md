@@ -253,3 +253,7 @@ Order from here: Accounts pictures and unit tests -> M1, M2, M3, M4, M6 -> the N
 - 16:45 **1.98.0 (143) shipped** (09ae9c0): `Feedback.swift`, one voice for ear and hand; 23 sounds and 3 notices of one family (`scripts/generate_sounds.py`); Settings › Appearance & language › Sound & touch with four samples.
   The bank cards now stand up inside their rows (before, each rose with its lower edge cut straight). The owner said "nope" to a melody of the month: not in the app.
   A private page to listen to them (today's beside the new ones) is with the owner.
+- 16:43 **1.97.0 (142) passed**: run 51618374330, 54 minutes. IPA `YueJi-1.97.0-build142-run292`, kept until 31 December. The owner has the link. 1.98.0 waited for it, because the owner had just asked for that link.
+- 17:36 **1.98.0 (143) passed**: run 51627660786, 51 minutes. IPA `YueJi-1.98.0-build143-run293`, kept until 31 December. The owner has the link. Final state in the lanes: 723 unit tests, 0 failures (9678959); sliding over the bars
+  (3ce7b3b); the bank cards standing up (e6b8ef3); when each sound and touch plays (396e0c5). Nobody has felt the touches on a real iPhone yet.
+- 25 December, 02:28 The before-and-after page and the listening page match 1.98.0. The laptop slept from about 17:00 to 02:26, so the owner got the link late: a watcher on the laptop doesn't run while it sleeps.
