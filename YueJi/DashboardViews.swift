@@ -345,7 +345,7 @@ struct DashboardView: View {
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listSectionSpacing(18)
+            .listSectionSpacing(20)
         }
     }
     private var showsThisMonth: Bool { Calendar.app.isDate(month, equalTo: today, toGranularity: .month) }
@@ -1013,11 +1013,7 @@ struct OverviewToolsView: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            } header: {
-                DashboardSectionHeader(title: tr("一眼看懂", "At a glance", "Sekilas pandang"))
+                ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }.pageRow(top: 4, bottom: 4)
             }
             let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in

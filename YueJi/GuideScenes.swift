@@ -274,7 +274,7 @@ private struct GuideCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(spacing: 0) { content() }
-            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
     }
 }
 
@@ -437,7 +437,7 @@ private struct GuideStars: View {
                 WeekStars(week: week, place: 5).padding(.horizontal, -8)
             }
             .padding(.horizontal, 18).padding(.vertical, 16)
-            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         }
     }
 
@@ -572,7 +572,7 @@ private struct GuideLedger: View {
             GuideCard {
                 GuideRow(title: "Lunch Cafe", detail: categoryLabel(GuideEntry.food) + " · 12:30 PM", value: GuideEntry.spent(1_800), ink: IslandPalette.coral,
                          symbol: GuideEntry.symbol(GuideEntry.food), color: GuideEntry.tint(GuideEntry.food), first: true)
-                    .background(IslandPalette.mint.opacity(0.13), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .background(IslandPalette.mint.opacity(0.13), in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                     .guideSpot()
                 GuidePaymentRow(shop: "Grab", category: GuideEntry.transport, detail: "8:05 AM", cents: 1_200)
                 GuidePaymentRow(shop: "99 Speedmart", category: GuideEntry.shopping, detail: "7:40 AM", cents: 2_360)
@@ -1165,8 +1165,8 @@ private struct GuideSettings: View {
             Text(title).font(.footnote.weight(.semibold)).foregroundStyle(ink)
         }
         .padding(16).frame(maxWidth: .infinity, alignment: .leading).frame(height: 168)
-        .background(page, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
+        .background(page, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous).strokeBorder(Color.primary.opacity(0.1), lineWidth: 1))
     }
     private var backup: some View {
         GuideSmallPage(title: tr("备份与导出", "Backups & export", "Sandaran & eksport")) {

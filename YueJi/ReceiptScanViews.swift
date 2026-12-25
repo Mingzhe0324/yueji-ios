@@ -779,6 +779,25 @@ private struct ItemFaces: View {
     }
 }
 
+/// Who reads the receipt, folded into one row: it is chosen once and seldom changed.
+struct ReceiptReaderRow: View {
+    let provider: String
+    @Binding var on: Bool
+    var busy = false
+    private var reader: String {
+        guard on else { return tr("只读文字", "Text only", "Teks sahaja") }
+        return YueJiAI.usesApple(provider) ? "Apple" : "Gemini"
+    }
+    var body: some View {
+        DisclosureGroup {
+            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $on).disabled(busy)
+            if on { AIProviderPicker(feature: .receipt).disabled(busy) }
+        } label: {
+            IslandRowLabel(title: tr("读取方式", "How it's read", "Cara dibaca"), symbol: "sparkles", color: IslandPalette.lavender, value: reader)
+        }
+    }
+}
+
 struct ReceiptScanView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     /// Room for an item's amount, growing with the text.
@@ -999,28 +1018,37 @@ struct ReceiptScanView: View {
     }
     @ViewBuilder private var captureSection: some View {
         Section {
-            Button { camera = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
-                .disabled(!VNDocumentCameraViewController.isSupported || busy)
-            PhotosPicker(selection: $photo, matching: .images) { Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo") }.disabled(busy)
-            if busy {
+            QuickActionBar {
+                QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon, identifier: "receipt.camera") { camera = true }
+                    .disabled(!VNDocumentCameraViewController.isSupported)
+                PhotosPicker(selection: $photo, matching: .images) {
+                    QuickActionLabel(title: tr("选择照片", "Choose photo", "Pilih foto"), symbol: "photo.fill", tint: IslandPalette.sky)
+                }.buttonStyle(TilePressStyle())
+            }
+            .disabled(busy)
+            .pageRow(top: 3, bottom: 4)
+        } footer: {
+            Text(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata."))
+        }
+        if busy {
+            Section {
                 if let scanningImage {
                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
                 } else {
                     ReadingRow(label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
                 }
             }
-            if let receiptImage {
-                DisclosureGroup(tr("查看收据照片", "View receipt photo", "Lihat foto resit")) {
-                    Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
-                }
-            }
-        } footer: {
-            Text(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata."))
         }
         // How it is read comes after the scan itself.
         Section {
-            Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
-            if receiptAI { AIProviderPicker(feature: .receipt).disabled(busy) }
+            if let receiptImage {
+                DisclosureGroup {
+                    Image(uiImage: receiptImage).resizable().scaledToFit().accessibilityLabel(tr("原收据照片", "Receipt photo", "Foto resit"))
+                } label: {
+                    IslandRowLabel(title: tr("查看收据照片", "View receipt photo", "Lihat foto resit"), symbol: "doc.text.image", color: IslandPalette.lagoon)
+                }
+            }
+            ReceiptReaderRow(provider: aiProvider, on: $receiptAI, busy: busy)
         } footer: {
             if useGemini {
                 Text(tr("扫描时会把收据照片发送给 Google Gemini。", "Scanning sends the receipt photo to Google Gemini.", "Imbasan menghantar foto resit ke Google Gemini."))
@@ -1240,9 +1268,9 @@ struct ReceiptScanView: View {
             if let result = split {
                 let ringgit: [Int]? = try? ringgitShares(result)
                 ForEach(Array(people.enumerated()), id: \.element.id) { index, person in
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack(spacing: 10) {
-                            IslandAvatar(name: person.name, size: 32).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 10) {
+                        HStack(spacing: 12) {
+                            IslandAvatar(name: person.name, size: 44).accessibilityHidden(true)
                             Text(person.name).font(.headline)
                             Spacer()
                             VStack(alignment: .trailing, spacing: 2) {
@@ -1267,7 +1295,7 @@ struct ReceiptScanView: View {
                         LabeledContent(tr("项目金额", "Items amount", "Amaun item"), value: receiptMoney(result.food[index]))
                         LabeledContent(tr("税费、折扣及舍入", "Charges, discount & rounding", "Caj, diskaun & pembundaran"), value: receiptMoney(result.totals[index] - result.food[index]))
                             .foregroundStyle(.secondary)
-                    }.padding(14).background(IslandTheme.accent.opacity(0.06), in: RoundedRectangle(cornerRadius: 18))
+                    }.padding(.vertical, 6)
                 }
                 ShareLink(item: splitSummary(result)) {
                     Label(tr("分享分账明细", "Share split details", "Kongsi butiran pembahagian"), systemImage: "square.and.arrow.up")
@@ -1295,7 +1323,8 @@ struct ReceiptScanView: View {
                 CategoryField(selection: $category, identifier: "receipt.category")
             }
             Toggle(tr("已核对日期、项目和金额", "Date, items and amounts checked", "Tarikh, item dan amaun disemak"), isOn: $reviewed)
-            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }.disabled(!canSave(split, matches))
+            Button(tr("保存分账", "Save split", "Simpan pembahagian")) { save() }
+                .buttonStyle(LedgerPrimaryActionStyle()).disabled(!canSave(split, matches))
         }
     }
     private func itemShare(_ item: ScannedReceipt.Item, person: UUID) -> Int {

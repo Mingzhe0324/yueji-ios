@@ -841,7 +841,7 @@ private struct StockImportForm: View {
                         onConfirm(StockResearchImport(csv: csv, source: source, notes: notes)); dismiss()
                     }.disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 }
-            }.navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
+            }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
                 .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                     do {
@@ -949,7 +949,7 @@ private struct LocalMarketScanView: View {
                 }
             }
         }
-        .navigationTitle(tr("采集结果", "Scan results", "Hasil imbasan"))
+        .yuejiListSurface().navigationTitle(tr("采集结果", "Scan results", "Hasil imbasan"))
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
@@ -1063,7 +1063,7 @@ private struct InvestmentCoverageView: View {
                     }
                 }
             }
-        }.navigationTitle(tr("资料覆盖", "Data coverage", "Liputan data"))
+        }.yuejiListSurface().navigationTitle(tr("资料覆盖", "Data coverage", "Liputan data"))
             .onDisappear { task?.cancel() }
             .onChange(of: account.researchHistoryScope) { _, _ in task?.cancel(); result = nil; error = "" }
             .onChange(of: phase) { _, value in if value == .background { task?.cancel() } }
@@ -1105,7 +1105,7 @@ private struct BeginnerInvestmentView: View {
                     Label(tr("检查问题，再问 AI", "Review question, then ask AI", "Semak soalan, kemudian tanya AI"), systemImage: "bubble.left")
                 }
             }
-        }.navigationTitle(tr("新手起步", "Get started", "Mula belajar"))
+        }.yuejiListSurface().navigationTitle(tr("新手起步", "Get started", "Mula belajar"))
             .onChange(of: account.researchHistoryScope) { _, _ in horizon = 0; reserve = 0; debt = 0; loss = 0 }
     }
 }
@@ -1433,10 +1433,7 @@ private struct ResearchHistoryView: View {
                 NavigationLink {
                     ResearchHistoryDetail(entry: entry, scope: account.researchHistoryScope)
                 } label: {
-                    VStack(alignment: .leading) {
-                        Text(entry.symbols.joined(separator: " / "))
-                        Text(entry.generatedAt).font(.caption).foregroundStyle(.secondary)
-                    }
+                    IslandRowLabel(title: entry.symbols.joined(separator: " / "), symbol: "doc.text.magnifyingglass", color: IslandPalette.lavender, note: entry.generatedAt)
                 }
             }.onDelete { offsets in
                 do {
@@ -1445,7 +1442,7 @@ private struct ResearchHistoryView: View {
                     try ResearchHistory.write(next, scope: scope); entries = next
                 } catch { self.error = error.localizedDescription }
             }
-        }.navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
+        }.yuejiListSurface().navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
             .id(account.researchHistoryScope ?? "signed-out")
             .onAppear(perform: reload)
             .onChange(of: account.researchHistoryScope) { _, _ in reload() }
@@ -1465,15 +1462,17 @@ private struct ResearchHistoryDetail: View {
         ScrollView {
             if let scope, scope == account.researchHistoryScope, !ResearchHistory.retained([entry]).isEmpty {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(tr("历史原文 · 非最新建议", "Historical text · Not current advice", "Teks sejarah · Bukan nasihat terkini")).font(.headline)
-                    Text(entry.symbols.joined(separator: " / "))
-                    Text(entry.generatedAt).font(.caption)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.symbols.joined(separator: " / ")).font(.headline)
+                        Text(tr("历史原文 · 非最新建议", "Historical text · Not current advice", "Teks sejarah · Bukan nasihat terkini") + " · " + entry.generatedAt)
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text(entry.text).textSelection(.enabled)
-                }.padding()
+                }.elegantCard(padding: 18).padding(.horizontal, 16).padding(.vertical, 10)
             } else {
-                Text(tr("记录已过期或账号已切换", "Record expired or account changed", "Rekod tamat tempoh atau akaun berubah")).padding()
+                Text(tr("记录已过期或账号已切换", "Record expired or account changed", "Rekod tamat tempoh atau akaun berubah")).foregroundStyle(.secondary).padding()
             }
-        }
+        }.yuejiPageSurface().navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1507,16 +1506,16 @@ private struct StockComparisonPicker: View {
                     if selected.contains(stock.symbol) { selected.removeAll { $0 == stock.symbol } }
                     else if selected.count < 3 { selected.append(stock.symbol) }
                 } label: {
-                    HStack {
-                        StockCompanyLogo(stock: stock, size: 40)
-                        VStack(alignment: .leading) { Text(stock.title); Text(stock.symbol).font(.caption).foregroundStyle(.secondary) }
+                    HStack(spacing: 12) {
+                        StockCompanyLogo(stock: stock, size: 44)
+                        VStack(alignment: .leading, spacing: 2) { Text(stock.title); Text(stock.symbol).font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selected.contains(stock.symbol) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : Color.secondary)
                     }.rowInk()
                 }.disabled(selected.count == 3 && !selected.contains(stock.symbol))
             }
-        }.navigationTitle(tr("股票对比", "Compare stocks", "Banding saham"))
+        }.yuejiListSurface().navigationTitle(tr("股票对比", "Compare stocks", "Banding saham"))
             .searchable(text: $search, prompt: tr("公司或交易所:代码", "Company or EXCHANGE:SYMBOL", "Syarikat atau BURSA:KOD"))
     }
 }

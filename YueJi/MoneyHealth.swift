@@ -544,8 +544,7 @@ struct FuelSubsidyView: View {
                 MonthPicker(month: $month, latest: Date(), spending: false).pageRow()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                    HeroCount(figure: FuelSubsidy.litres(summary.used), rest: "/ " + FuelSubsidy.litres(summary.quota))
                     ThinMeter(value: summary.share, tint: quotaColor(summary.share), height: 8)
                     Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

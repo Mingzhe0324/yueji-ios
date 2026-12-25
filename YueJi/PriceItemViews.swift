@@ -42,21 +42,23 @@ struct PriceScanView: View {
                     .pickerStyle(.segmented)
                     .disabled(busy)
                     .accessibilityIdentifier("prices.scan.mode")
-                    Button { camera = true } label: { Label(scanTitle, systemImage: tags ? "tag" : "doc.viewfinder") }
-                        .disabled(!VNDocumentCameraViewController.isSupported || busy)
-                    if tags {
-                        PhotosPicker(selection: $tagPhotos, maxSelectionCount: 20, matching: .images) {
-                            Label(tr("选择标签照片（可多张）", "Choose tag photos (several at once)", "Pilih foto tanda (beberapa sekali gus)"), systemImage: "photo.on.rectangle")
-                        }.disabled(busy)
-                    } else {
-                        PhotosPicker(selection: $photo, matching: .images) {
-                            Label(tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), systemImage: "photo")
-                        }.disabled(busy)
+                    QuickActionBar(inCard: true) {
+                        QuickActionButton(title: scanTitle, symbol: tags ? "tag.fill" : "doc.viewfinder", tint: IslandPalette.lagoon) { camera = true }
+                            .disabled(!VNDocumentCameraViewController.isSupported)
+                        if tags {
+                            PhotosPicker(selection: $tagPhotos, maxSelectionCount: 20, matching: .images) {
+                                QuickActionLabel(title: tr("选择照片", "Choose photos", "Pilih foto"), symbol: "photo.fill.on.rectangle.fill", tint: IslandPalette.sky)
+                            }.buttonStyle(TilePressStyle())
+                        } else {
+                            PhotosPicker(selection: $photo, matching: .images) {
+                                QuickActionLabel(title: tr("选择照片", "Choose photo", "Pilih foto"), symbol: "photo.fill", tint: IslandPalette.sky)
+                            }.buttonStyle(TilePressStyle())
+                        }
+                        if !scanned {
+                            QuickActionButton(title: tr("手动输入", "By hand", "Secara manual"), symbol: "square.and.pencil", tint: IslandPalette.lavender) { startManually() }
+                        }
                     }
-                    if !scanned {
-                        Button { startManually() } label: { Label(tr("手动输入价格", "Enter prices by hand", "Masukkan harga secara manual"), systemImage: "square.and.pencil") }
-                            .disabled(busy)
-                    }
+                    .disabled(busy).padding(.vertical, 6)
                     if busy {
                         if let scanningImage {
                             ReceiptScanningCard(image: scanningImage, label: tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"))
@@ -68,12 +70,7 @@ struct PriceScanView: View {
                     Text(scanFooter)
                 }
                 // The same reader as receipt scanning: Apple on-device (free, offline) or Gemini.
-                Section {
-                    Toggle(tr("使用 AI 整理收据", "Organize receipt with AI", "Susun resit dengan AI"), isOn: $receiptAI).disabled(busy)
-                    if receiptAI { AIProviderPicker(feature: .receipt).disabled(busy) }
-                } header: {
-                    Text(tr("读取方式", "How it's read", "Cara dibaca"))
-                }
+                if !tags { Section { ReceiptReaderRow(provider: aiProvider, on: $receiptAI, busy: busy) } }
                 if scanned {
                     Section(tr("收据", "Receipt", "Resit")) {
                         TextField(tr("商店名称", "Shop name", "Nama kedai"), text: $shop)
@@ -101,7 +98,8 @@ struct PriceScanView: View {
                     }
                 }
             }
-            .navigationTitle(tr("只记价格", "Scan for prices", "Imbas untuk harga")).navigationBarTitleDisplayMode(.inline).numberPadBar()
+            .yuejiListSurface().yuejiSheetSurface()
+            .navigationTitle(tr("只记价格", "Scan for prices", "Imbas untuk harga")).numberPadBar()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { reading?.cancel(); dismiss() }

@@ -496,7 +496,8 @@ struct PaymentDetailsView: View {
                     Text(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
                 }
             }
-            .navigationTitle(tr("我的收款资料", "My payment details", "Butiran bayaran saya")).navigationBarTitleDisplayMode(.inline)
+            .yuejiListSurface().yuejiSheetSurface()
+            .navigationTitle(tr("我的收款资料", "My payment details", "Butiran bayaran saya"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
             .onChange(of: payTo) { _, value in
                 if value.count > 300 { payTo = String(value.prefix(300)) }

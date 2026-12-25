@@ -730,7 +730,6 @@ struct ChallengesView: View {
 /// The month's no-spend days against the goal, on the page itself, then how the current run stands.
 private struct NoSpendHeadline: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
     let kept: Int
     let goal: Int
     let current: Int
@@ -741,8 +740,7 @@ private struct NoSpendHeadline: View {
             Text(tr("本月无消费日", "No-spend days this month", "Hari tanpa belanja bulan ini"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(String(kept)).font(.system(size: size, weight: .bold)).monospacedDigit()
-                Text(tr("/ \(goal) 天", LocalizedPhrase("of \(goal)"), "daripada \(goal)")).font(.title3.weight(.semibold)).foregroundStyle(.secondary)
+                HeroCount(figure: String(kept), rest: tr("/ \(goal) 天", LocalizedPhrase("of \(goal)"), "daripada \(goal)"))
                 Spacer(minLength: 0)
                 if reached {
                     Label(tr("已达标", "Goal reached", "Matlamat dicapai"), systemImage: "checkmark.circle.fill")
@@ -974,7 +972,9 @@ private struct DebtResult: View {
         VStack(alignment: .leading, spacing: 6) {
             if let months = plan.months {
                 Text(tr("还清需要", "Debt-free in", "Bebas hutang dalam")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Text(tr("\(months) 个月", LocalizedPhrase("\(months) months"), "\(months) bulan")).font(.largeTitle.bold()).monospacedDigit()
+                HeroCount(figure: String(months), rest: tr("个月", "months", "bulan"))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(tr("\(months) 个月", LocalizedPhrase("\(months) months"), "\(months) bulan"))
                 Text(Self.interestLine(months: months, interest: plan.interest)).font(.footnote).foregroundStyle(.secondary)
                 if extra > 0 { Text(Self.comparison(plan: plan, baseline: baseline)).font(.footnote).foregroundStyle(IslandPalette.mint) }
             } else {

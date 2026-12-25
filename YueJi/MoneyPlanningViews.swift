@@ -724,6 +724,18 @@ private struct TaxEstimateView: View {
         let recorded = model.ledger.recordedTaxableIncome(year: year)
         Form {
             Section {
+                PageHeadline(title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
+                             cents: abs(estimate.balance)) {
+                    if amount(income) == 0 {
+                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
+            Section {
                 amountField(tr("全年总收入（扣公积金前）", "Gross income for the year (before EPF)", "Pendapatan kasar setahun (sebelum KWSP)"), text: $income)
                 if recorded > 0 {
                     Button(tr("用已记录的收入填写（到手 \(money(recorded))）", LocalizedPhrase("Fill from recorded income (\(money(recorded)) take-home)"), "Isi daripada pendapatan direkod (\(money(recorded)) bersih)")) {
@@ -755,12 +767,6 @@ private struct TaxEstimateView: View {
                 row(tr("税额", "Tax", "Cukai"), estimate.tax)
                 if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
                 row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
-                HStack {
-                    Text(estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")).font(.headline)
-                    Spacer()
-                    Text(money(abs(estimate.balance))).font(.title2.bold()).monospacedDigit()
-                        .foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
-                }
             } header: {
                 Text(tr("估算", "Estimate", "Anggaran"))
             } footer: {
