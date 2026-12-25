@@ -28,6 +28,7 @@ def lf(path): return path.read_bytes().replace(b'\r\n', b'\n')
 put('.github/workflows/design-preview.yml', lf(HERE / 'design-preview.yml'))
 for name in ('run.sh', 'publish.sh', 'sheet.swift', 'tree.py', 'trace.py'): put('preview/' + name, lf(HERE / name), '100755' if name.endswith('.sh') else '100644')
 put('preview/plan.sh', lf(plan))
+if (HERE / 'lab.swift').exists(): put('preview/lab.swift', lf(HERE / 'lab.swift'))
 def patch(path, pairs, tail=b''):
     text = lf(REPO / path)
     for old, new in pairs:
@@ -90,7 +91,8 @@ if (REPO / 'YueJi/MoonMotion.swift').exists():
         patch('YueJi/StarPath.swift', [('let moves: Bool = calling && active && !reduceMotion\n', 'let moves: Bool = calling && active && !reduceMotion' + STILL + '\n'),
             ('            // The page itself is still sliding in.\n', '            PreviewMarks.mark("appPath")\n'),
             ('            beats[filled, default: 0] += 1\n', '            PreviewMarks.mark("appJoin"); beats[filled, default: 0] += 1\n')])
-        patch('YueJi/InsightViews.swift', [('    @State private var index = 0\n    @State private var progress: Double = 0\n', '    @State private var index = UserDefaults.standard.integer(forKey: "previewStep")\n    @State private var progress: Double = 0\n')])
+        if b'@State private var progress: Double = 0' in lf(REPO / 'YueJi/InsightViews.swift'):
+            patch('YueJi/InsightViews.swift', [('    @State private var index = 0\n    @State private var progress: Double = 0\n', '    @State private var index = UserDefaults.standard.integer(forKey: "previewStep")\n    @State private var progress: Double = 0\n')])
         # The first page a new person sees, as a page of its own.
         patch('YueJi/SavingsViews.swift', [('private struct SavingsGoalDetail: View {', 'struct SavingsGoalDetail: View {')])
         patch('YueJi/CloudAccount.swift', [('private struct CloudWelcomeView: View {', 'struct CloudWelcomeView: View {'),
@@ -107,6 +109,9 @@ EXTRA = HERE / 'card_notes.py'
 if EXTRA.exists() and (REPO / 'YueJi/MoonMotion.swift').exists(): exec(EXTRA.read_text(encoding='utf-8'))
 EXTRA = HERE / 'feedback_notes.py'
 if EXTRA.exists() and (REPO / 'YueJi/Feedback.swift').exists(): exec(EXTRA.read_text(encoding='utf-8'))
+# Each time the story's player is made anew.
+if (REPO / 'YueJi/YearStoryViews.swift').exists():
+    patch('YueJi/YearStoryViews.swift', [('    private func begin() {\n', '    private func begin() {\n        PreviewMarks.note("story begins " + String(format: "%.2f", Date().timeIntervalSince1970))\n')])
 tree = git('write-tree')
 # On top of the lane's last commit, so no push has to be forced.
 last = git('ls-remote', 'origin', 'refs/heads/' + BRANCH).split('\t')[0]

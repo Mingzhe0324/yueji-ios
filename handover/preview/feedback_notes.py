@@ -7,7 +7,7 @@ def notes(path, pairs):
     put(path, text.encode('utf-8'))
 notes('YueJi/Feedback.swift', [
     ('    static let longest: Double = 2.6\n', '    static let longest: Double = 2.6 * PreviewMarks.slow\n'),
-    ('        Task { await voice.play(cue, data: data, asked: asked) }\n', '        PreviewMarks.card("asked", cue.rawValue)\n        Task { await voice.play(cue, data: data, asked: asked) }\n'),
+    ('        Task { await voice.play(cue, data: data, asked: asked, volume: volume) }\n', '        PreviewMarks.card("asked", cue.rawValue)\n        Task { await voice.play(cue, data: data, asked: asked, volume: volume) }\n'),
     ('            restLater(after: 0)\n            return\n', '            PreviewMarks.card("left out", cue.rawValue); restLater(after: 0)\n            return\n'),
     ('        guard fits(cue, asked: asked) else { restLater(after: 0); return }\n', '        guard fits(cue, asked: asked) else { PreviewMarks.card("left out, late", cue.rawValue); restLater(after: 0); return }\n'),
     ('        restLater(after: player.duration)\n', '        PreviewMarks.card(player.isPlaying ? "rings" : "SILENT", cue.rawValue)\n        restLater(after: player.duration)\n'),
