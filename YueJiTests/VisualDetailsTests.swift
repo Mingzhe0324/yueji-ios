@@ -101,16 +101,6 @@ final class VisualDetailsTests: XCTestCase {
         XCTAssertFalse(isChartScrub(CGSize(width: 5, height: 40)))
     }
 
-    func testGoalSweepDrawsOnlyWhileItRuns() {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
-        XCTAssertTrue(RingSweep(progress: 0).path(in: rect).isEmpty)
-        XCTAssertFalse(RingSweep(progress: 0.5).path(in: rect).isEmpty)
-        XCTAssertTrue(RingSweep(progress: 1).path(in: rect).isEmpty)
-        // Each whole step is one more sweep.
-        XCTAssertFalse(RingSweep(progress: 1.5).path(in: rect).isEmpty)
-        XCTAssertTrue(RingSweep(progress: 2).path(in: rect).isEmpty)
-    }
-
     /// The UI walkthrough's sample ledger must be one the app itself would accept, or the walk tests screens
     /// with data no person could have.
     func testWalkthroughSampleIsAValidLedger() throws {

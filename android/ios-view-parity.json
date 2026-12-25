@@ -122,6 +122,41 @@
       "evidence": []
     },
     {
+      "id": "AmountMoon.swift:AmountMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AmountMoon.swift:AmountWordsLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AmountMoon.swift:MoonSpeech",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AppIconViews.swift:AppIconPicture",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AppIconViews.swift:AppIconSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "AutoBackup.swift:AutoBackupSection",
       "android": [],
       "behavior": "unreviewed",
@@ -2395,6 +2430,20 @@
       "evidence": []
     },
     {
+      "id": "MoonMotion.swift:FlyingStar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:WaitingStar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoonMotion.swift:LandingFigure",
       "android": [],
       "behavior": "unreviewed",
@@ -3181,6 +3230,27 @@
     },
     {
       "id": "ShoppingViews.swift:BarcodeLookupView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarJar.swift:StarJar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarJar.swift:JarLight",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarJar.swift:MiniJar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -57,8 +57,7 @@ struct IncomeBudgetPromptCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .top, spacing: 12) {
                 if !typeSize.isAccessibilitySize {
-                    Image("YueJiLogo").resizable().scaledToFit().frame(width: 38, height: 38)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    AppIconPicture(size: 38)
                         .overlay(alignment: .bottomTrailing) {
                             Image(systemName: "plus").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
                                 .frame(width: 18, height: 18).background(Circle().fill(IncomeStyle.tint))
@@ -478,6 +477,7 @@ struct IncomeEditor: View {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
+                    .amountMoon(AmountCompany(picked: kind.rawValue, saving: saving))
                     .pageRow(top: 0, bottom: 12)
                 }.listSectionSpacing(8)
                 if currency != "MYR" {
