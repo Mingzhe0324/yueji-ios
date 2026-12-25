@@ -188,20 +188,28 @@ struct SettingsView: View {
             RecoveryPlace(first: model.ledger.expenses.isEmpty) { BackupRecoverySection { loadBackups() } } others: {
                 AutoBackupSection()
                 Section {
-                    NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
-                    Button(tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap")) { exportBackup() }
+                    NavigationLink { CSVExportView() } label: {
+                        IslandRowLabel(title: tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan"), symbol: "tablecells.fill", color: IslandPalette.leaf)
+                    }
+                    Button { exportBackup() } label: {
+                        HStack(spacing: 8) {
+                            IslandRowLabel(title: tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap"), symbol: "externaldrive.fill", color: IslandPalette.lavender)
+                            RowChevron()
+                        }.rowInk()
+                    }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
                         Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
                             previewBackup(LocalStore.shared.recoveryFile)
                         }
                     }
-                    DisclosureGroup(tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu")) {
-                    ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
-                        Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
-                    } }
+                    DisclosureGroup {
+                        ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
+                            Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
+                        } }
+                    } label: {
+                        IslandRowLabel(title: tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin,
+                                       value: backups.isEmpty ? nil : String(backups.count))
                     }
-                } header: {
-                    Text(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat"))
                 } footer: {
                     Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }

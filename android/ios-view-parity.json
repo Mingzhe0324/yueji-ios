@@ -1050,6 +1050,13 @@
       "evidence": []
     },
     {
+      "id": "FeatureViews.swift:AlertSwitch",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FeatureViews.swift:NotificationSettingsView",
       "android": [],
       "behavior": "unreviewed",

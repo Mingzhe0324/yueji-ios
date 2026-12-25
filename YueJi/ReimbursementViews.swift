@@ -220,8 +220,11 @@ struct ReimbursementsView: View {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
                     message: tr("替别人先付的钱，记在这里跟进到账。", "Money you paid for someone else, followed until it is back.", "Wang yang anda dahulukan untuk orang lain, dijejak sehingga diterima."),
                     mood: .sleepy) {
-                    Button(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")) { choosingEntry = true }.yuejiActionButton()
-                    Button(tr("手动新增", "Add one manually", "Tambah secara manual")) { addingManual = true }.yuejiActionButton()
+                    VStack(spacing: 10) {
+                        Button { choosingEntry = true } label: { Text(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")).frame(maxWidth: .infinity) }.yuejiActionButton()
+                        Button { addingManual = true } label: { Text(tr("手动新增", "Add one manually", "Tambah secara manual")).frame(maxWidth: .infinity) }.yuejiActionButton()
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }.listRowBackground(Color.clear)
             }
             if !entries.isEmpty {

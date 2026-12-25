@@ -709,6 +709,23 @@ struct RestorePreviewView: View {
 import UserNotifications
 import UIKit
 
+/// A switch with a line under its name about when it speaks up.
+private struct AlertSwitch: View {
+    let title: String
+    let note: String
+    @Binding var isOn: Bool
+    var body: some View {
+        Toggle(isOn: $isOn) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                Text(note).font(.footnote).foregroundStyle(.secondary)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityLabel(title).accessibilityHint(note)
+    }
+}
+
 struct NotificationSettingsView: View {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("automaticNoticeMode") private var noticeMode = "every"
@@ -743,8 +760,6 @@ struct NotificationSettingsView: View {
                 }
                 Toggle(tr("通知里隐藏金额和姓名", "Hide amounts and names in notifications", "Sembunyikan amaun dan nama dalam notifikasi"), isOn: $hideDetails)
                 if busy { ProgressView() }
-            } header: {
-                Text(tr("自动记账", "Automatic recording", "Rekod automatik"))
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
@@ -752,36 +767,25 @@ struct NotificationSettingsView: View {
                 }
             }.disabled(busy)
             Section {
-                Toggle(tr("达到月度预算时提醒", "Alert when monthly budget is reached", "Maklum apabila bajet bulanan dicapai"), isOn: $budgetAlerts)
+                AlertSwitch(title: tr("达到月度预算时提醒", "Alert when monthly budget is reached", "Maklum apabila bajet bulanan dicapai"),
+                            note: tr("按个人消费计算，每月最多提醒一次。", "Counts your personal spending. At most one alert a month.", "Mengira belanja peribadi anda. Paling banyak satu makluman sebulan."),
+                            isOn: $budgetAlerts)
                 if budgetAlerts {
                     Stepper(value: $budgetPercent, in: 1...200) {
                         LabeledContent(tr("提醒比例", "Alert at", "Ingatkan pada"), value: "\(budgetPercent)%")
                     }
                 }
-            } header: {
-                Text(tr("预算提醒", "Budget reminder", "Peringatan bajet"))
+                AlertSwitch(title: tr("消费异常时提醒", "Alert me to unusual spending", "Maklum belanja luar biasa"),
+                            note: tr("某类消费明显高于前 3 个月同期时提醒，每天最多一次。", "When a category is well above the same days of the last 3 months. At most one a day.", "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari."),
+                            isOn: $unusualAlerts)
+                AlertSwitch(title: tr("发现值得检查的扣款时提醒", "Alert me to charges worth checking", "Maklum caj yang perlu disemak"),
+                            note: tr("重复扣款、银行手续费与利息，以及比市场汇率高出不少的外币刷卡。", "Double charges, bank fees and interest, and foreign card payments well above the market rate.", "Caj berganda, yuran dan faedah bank, serta bayaran kad asing yang jauh melebihi kadar pasaran."),
+                            isOn: $chargeWatch)
+                Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
-                    Text(tr("按个人消费计算，每月最多提醒一次。", "Counts your personal spending. At most one alert a month.", "Mengira belanja peribadi anda. Paling banyak satu makluman sebulan."))
                 }
-            }
-            Section {
-                Toggle(tr("消费异常时提醒", "Alert me to unusual spending", "Maklum belanja luar biasa"), isOn: $unusualAlerts)
-            } header: {
-                Text(tr("异常消费", "Unusual spending", "Belanja luar biasa"))
-            } footer: {
-                Text(tr("某类消费明显高于前 3 个月同期时提醒，每天最多一次。", "When a category is well above the same days of the last 3 months. At most one a day.", "Apabila sesuatu kategori jauh melebihi hari yang sama dalam 3 bulan lalu. Paling banyak sekali sehari."))
-            }
-            Section {
-                Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
-                Toggle(tr("发现值得检查的扣款时提醒", "Alert me to charges worth checking", "Maklum caj yang perlu disemak"), isOn: $chargeWatch)
-            } header: {
-                Text(tr("回顾与扣款检查", "Review & charge watch", "Ulasan & pemantauan caj"))
-            } footer: {
-                Text(tr("扣款检查留意重复扣款、银行手续费与利息，以及比市场汇率高出不少的外币刷卡。订阅涨价另有提醒。",
-                        "Charge watch looks for double charges, bank fees and interest, and foreign card payments well above the market rate. Subscription price rises have their own alert.",
-                        "Pemantauan caj mencari caj berganda, yuran dan faedah bank, dan bayaran kad asing yang jauh melebihi kadar pasaran. Kenaikan harga langganan ada makluman sendiri."))
             }
             Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)
@@ -789,8 +793,6 @@ struct NotificationSettingsView: View {
                 Button(tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-            } header: {
-                Text(tr("iPhone 通知", "iPhone notifications", "Notifikasi iPhone"))
             } footer: {
                 Text(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan."))
             }
@@ -826,8 +828,6 @@ struct NotificationSettingsView: View {
                 DatePicker(tr("每天提醒时间", "Daily reminder time", "Masa peringatan harian"), selection: Binding(get: { time }, set: { guard !busy else { return }; time = $0; saveReminders() }), displayedComponents: .hourAndMinute)
                 if let next = nextReminder { ReminderPreview(item: next).listRowSeparator(.hidden, edges: .top) }
             }
-        } header: {
-            Text(tr("月亮的提醒", "Your moon's reminder", "Peringatan daripada bulan"))
         } footer: {
             Text(tr("只在当天还没有记录时提醒。连续两周没打开月记，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open YueJi for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika YueJi tidak dibuka selama dua minggu."))
         }.disabled(busy)
@@ -962,29 +962,42 @@ struct CategoriesView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section {
-                NavigationLink { MerchantRulesView() } label: {
-                    LabeledContent(tr("记住的商户", "Remembered shops", "Kedai yang diingati"), value: String(model.ledger.merchantCategories.count))
-                }
-            }
-            Section {
-                ForEach(model.ledger.customCategories) { item in
-                    Button { editing = item } label: {
-                        HStack { CategoryBadge(name: item.name); Spacer(minLength: 8); RowChevron() }.rowInk()
-                    }
+            if !model.ledger.customCategories.isEmpty {
+                Section {
+                    ForEach(model.ledger.customCategories) { item in
+                        Button { editing = item } label: {
+                            HStack(spacing: 8) { row(item.name); RowChevron() }.rowInk()
+                        }
                         .swipeActions { Button(role: .destructive) { model.change { [item] in try $0.deleteCategory(item.id) } } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") } }
+                    }
+                } header: {
+                    Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
+                } footer: {
+                    Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
                 }
-                Button(tr("新增分类", "Add category", "Tambah kategori")) { editing = CustomCategory(name: "") }
-            } header: {
-                Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
-            } footer: {
-                Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
             }
             Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
-                ForEach(categories, id: \.self) { CategoryBadge(name: $0) }
+                ForEach(categories, id: \.self) { row($0) }
+            }
+            Section {
+                NavigationLink { MerchantRulesView() } label: {
+                    let known: Int = model.ledger.merchantCategories.count
+                    IslandRowLabel(title: tr("记住的商户", "Remembered shops", "Kedai yang diingati"), symbol: "storefront.fill", color: IslandPalette.pumpkin,
+                                   value: known == 0 ? nil : String(known))
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("消费分类", "Spending categories", "Kategori belanja")).navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { editing = CustomCategory(name: "") } label: { ToolbarSymbol(name: "plus") }
+                        .accessibilityLabel(tr("新增分类", "Add category", "Tambah kategori"))
+                        .accessibilityIdentifier("categories.add")
+                }
+            }
             .sheet(item: $editing) { CategoryEditor(initial: $0).ledgerFeedback(modal: true) }
+    }
+    private func row(_ name: String) -> some View {
+        IslandRowLabel(title: categoryLabel(name), symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name))
     }
 }
 struct CategoryEditor: View {

@@ -838,7 +838,7 @@ struct CategoryPaymentsView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let category: String
     let month: Date
-    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 32
+    @ScaledMetric(relativeTo: .largeTitle) private var heroSize: CGFloat = 40
     private var tint: Color { model.ledger.categoryTint(category) }
     @State private var summary = OverviewSnapshot()
     @State private var entries: [Expense] = []
@@ -861,37 +861,34 @@ struct CategoryPaymentsView: View {
         let query = model.overviewQuery(month: month)
         List {
             Section {
-                // The category's own expenses card: its total beside the donut of where it
-                // went, merchant by merchant.
+                // The month's total on the page itself, like every other one, beside the donut of where it went.
                 headerLayout {
-                    VStack(alignment: .leading, spacing: 12) {
-                        CategoryBadge(name: category).font(.headline)
+                    VStack(alignment: .leading, spacing: 4) {
                         Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         // Its space is kept, but no figure shows until the month's own is known.
                         HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
                             .lineLimit(1).minimumScaleFactor(0.5)
                             .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                             .id(loadedQuery == nil)
                             .accessibilityLabel(money(summary.categoryTotals[category] ?? 0))
-                        if loadedQuery == query {
-                            Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
-                                .font(.headline).monospacedDigit()
-                                .accessibilityIdentifier("category.spending.percent")
+                        HStack(spacing: 0) {
+                            if loadedQuery == query {
+                                Text(String(format: "%.1f%%", Double(summary.categoryTotals[category] ?? 0) / Double(max(summary.personal, 1)) * 100))
+                                    .fontWeight(.semibold).foregroundStyle(Color.primary).monospacedDigit()
+                                    .accessibilityIdentifier("category.spending.percent")
+                                Text(verbatim: " · ")
+                            }
+                            Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
+                                .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                         }
-                        Text(tr("我的分类消费", "My category spending", "Belanja kategori saya"))
-                            .font(.caption).foregroundStyle(.secondary)
-                        Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran")).font(.caption).foregroundStyle(.secondary)
-                            .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
+                        .font(.footnote).foregroundStyle(.secondary)
                     }
-                    if !merchants.isEmpty {
-                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                        MerchantDonutChart(slices: merchants, selection: $selectedMerchant)
-                    }
-                }.padding(.vertical, 8)
-            } footer: {
-                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
-            }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    if !merchants.isEmpty { MerchantDonutChart(slices: merchants, selection: $selectedMerchant) }
+                }
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
             if !merchants.isEmpty {
                 // The donut's legend and its figures: one row per merchant, largest first.
                 Section {
@@ -916,6 +913,8 @@ struct CategoryPaymentsView: View {
                 }
             } header: {
                 DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
+            } footer: {
+                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
             }
         }
             .yuejiListSurface()

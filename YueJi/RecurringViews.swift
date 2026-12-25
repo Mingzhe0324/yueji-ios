@@ -220,7 +220,8 @@ struct RecurringView: View {
                 }
                 Section {
                     NavigationLink { UpcomingView(initialMonth: Date()) } label: {
-                        IslandRowLabel(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), symbol: "calendar", color: IslandPalette.coral, value: ahead.map { String($0.count) })
+                        IslandRowLabel(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), symbol: "calendar", color: IslandPalette.coral,
+                                       value: ahead.flatMap { $0.isEmpty ? nil : String($0.count) })
                     }
                     // Out of the way until asked for, without a switch above the list.
                     if !stopped.isEmpty {
@@ -402,9 +403,6 @@ struct SubscriptionSuggestionRow: View {
     let candidate: SubscriptionCandidate
     let add: () -> Void
     let dismiss: () -> Void
-    private var layout: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-    }
     private var answers: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
     }
@@ -429,22 +427,23 @@ struct SubscriptionSuggestionRow: View {
     var body: some View {
         let _ = uiLocale.identifier
         VStack(alignment: .leading, spacing: 10) {
-            layout {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(candidate.name).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary).fixedSize(horizontal: false, vertical: true)
+            RecordRow(symbol: "repeat", color: IslandPalette.lagoon, title: candidate.name) {
+                Text(Currency.shown(candidate.minor, candidate.currency))
+            } details: {
+                Group {
+                    Text(detail).foregroundStyle(.secondary)
+                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary)
                 }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text(Currency.shown(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
+                .font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             answers {
                 Button(tr("加入", "Add", "Tambah"), action: add).yuejiActionButton()
                 Button(tr("不是订阅", "Not a subscription", "Bukan langganan"), action: dismiss).yuejiSecondaryButton()
             }
             .font(.subheadline.weight(.semibold))
+            // Under the words, past the tile.
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : 56).padding(.bottom, 6)
         }
-        .padding(.vertical, 4)
     }
 }
 
