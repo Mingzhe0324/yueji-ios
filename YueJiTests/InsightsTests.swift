@@ -1300,3 +1300,213 @@ final class LedgerSafetyTests: XCTestCase {
         XCTAssertEqual(try LocalStore.decode(compact).expenses, ledger.expenses)
     }
 }
+
+/// The year's story as a film: what it is told from, and that the moon's journey through it has no jump and no gap.
+final class YearStoryTests: XCTestCase {
+    private let calendar = InsightCalendar.make()
+    private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
+        calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
+    }
+    /// A payment on most days of a year from a month on.
+    private func ledger(from month: Int = 1, through end: Date) -> Ledger {
+        let shops: [(String, String)] = [("Tealive", "餐饮"), ("Grab", "交通"), ("Lotus's", "购物"), ("Unifi", "账单"), ("TGV", "娱乐"), ("Klinik", "其他")]
+        var list: [Expense] = []
+        var now: Date = day(2026, month, 2)
+        while now <= end {
+            let index: Int = list.count
+            if index % 6 != 5 || list.isEmpty { list.append(Expense(id: "e" + String(index), merchant: shops[index % shops.count].0, cents: 1_000 + index * 37 % 9_000, date: now, category: shops[index % shops.count].1)) }
+            else { list.append(Expense(id: "e" + String(index), merchant: "Tealive", cents: 900, date: now, category: "餐饮")); now = now.addingTimeInterval(86_400) }
+            now = now.addingTimeInterval(86_400)
+        }
+        return Ledger(expenses: list)
+    }
+    private func stage(_ ledger: Ledger, now: Date, hidden: Bool = false) -> StoryStage {
+        StoryStage(story: YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now, stars: true), ledger: ledger, hidden: hidden)
+    }
+    private let pages: [StoryFrame] = [StoryFrame(width: 320, height: 568), StoryFrame(width: 375, height: 667), StoryFrame(width: 402, height: 874), StoryFrame(width: 440, height: 956), StoryFrame(width: 1_024, height: 1_366)]
+
+    func testTheDaysWrittenDownBecomeASky() {
+        let now: Date = day(2026, 3, 10)
+        var ledger = Ledger(expenses: (1...10).map { Expense(id: "d" + String($0), merchant: "Shop", cents: 500, date: day(2026, 3, $0), category: "餐饮") })
+        ledger.expenses.append(Expense(id: "ahead", merchant: "Shop", cents: 500, date: day(2026, 5, 1), category: "餐饮"))
+        ledger.expenses.append(Expense(id: "before", merchant: "Shop", cents: 500, date: day(2025, 12, 31), category: "餐饮"))
+        ledger.setQuiet(DayNumber.of(year: 2026, month: 1, day: 1), true)
+        let snapshot = YearSnapshot(ledger: ledger, year: 2026, now: now)
+        let story = YearStory(ledger: ledger, snapshot: snapshot, now: now, stars: true)
+        XCTAssertEqual(story.written.count, 365)
+        XCTAssertEqual(story.today, 68, "10 March is the 69th day")
+        XCTAssertEqual(story.daysWritten, 11, "Ten in March and a day without spending; neither the day ahead nor last year's")
+        XCTAssertEqual(story.longestWritten, 10)
+        XCTAssertTrue(story.written[0])
+        XCTAssertFalse(story.written[120], "A day ahead isn't written down yet")
+        XCTAssertTrue(story.cards.contains(.stars))
+        XCTAssertFalse(YearStory(ledger: ledger, snapshot: snapshot, now: now, stars: false).cards.contains(.stars), "Without daily stars there is no sky of them")
+        let whole = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 3)), now: day(2027, 1, 3), stars: true)
+        XCTAssertEqual(whole.today, 364)
+        XCTAssertEqual(YearStory.days(of: 2028, in: WrittenDays()).count, 366)
+        XCTAssertEqual(StoryGalaxy.lit(story.written, 0), 0)
+        XCTAssertEqual(StoryGalaxy.lit(story.written, StoryGalaxy.begins + StoryGalaxy.seconds), 11)
+    }
+
+    func testEveryYearCanBeWrittenByAStar() {
+        for year in [1987, 2026, 2027, 2034, 2056] {
+            let word = WrittenYear(year)
+            XCTAssertGreaterThanOrEqual(word.strokes.count, 4)
+            XCTAssertEqual(word.strokes.first?.from ?? 1, 0, accuracy: 0.0001)
+            XCTAssertEqual(word.strokes.last?.to ?? 0, 1, accuracy: 0.0001)
+            for (one, next) in zip(word.strokes, word.strokes.dropFirst()) { XCTAssertEqual(one.to, next.from, accuracy: 0.0001) }
+            for stroke in word.strokes {
+                for point in stroke.points { XCTAssertTrue(abs(Double(point.x)) <= word.width / 2 + 1 && abs(Double(point.y)) <= 76, "\(year): \(point)") }
+            }
+            XCTAssertEqual(word.pen(0), word.strokes[0].points[0])
+            XCTAssertEqual(word.pen(1), word.strokes[word.strokes.count - 1].points.last)
+        }
+        XCTAssertEqual(WrittenYear.written(0), 0)
+        XCTAssertEqual(WrittenYear.written(WrittenYear.ends), 1, accuracy: 0.0001)
+        var last: Double = 0
+        for step in 0...60 {
+            let part: Double = WrittenYear.written(Double(step) * 0.06)
+            XCTAssertGreaterThanOrEqual(part, last)
+            last = part
+        }
+    }
+
+    func testTheTownBeginsWhereSpendingBegan() {
+        let names: [String] = (1...12).map { "M" + String($0) }, letters: [String] = (1...12).map(String.init)
+        var months: [Int] = Array(repeating: 0, count: 12)
+        months[9] = 4_000; months[10] = 9_000; months[11] = 2_000
+        let autumn = StoryTown(months: months, through: 12, names: names, letters: letters)
+        XCTAssertEqual(autumn.towers.map(\.month), [10, 11, 12])
+        XCTAssertEqual(autumn.towers.map(\.name), ["M10", "M11", "M12"], "There is room for whole names")
+        XCTAssertEqual(autumn.chosen, 1)
+        XCTAssertEqual(autumn.counted(0), 0)
+        XCTAssertEqual(autumn.counted(autumn.done), 15_000)
+        XCTAssertLessThan(autumn.counted(1), 15_000)
+        let whole = StoryTown(months: (1...12).map { $0 * 1_000 }, through: 12, names: names, letters: letters)
+        XCTAssertEqual(whole.towers.count, 12)
+        XCTAssertEqual(whole.towers[0].name, "1")
+        XCTAssertLessThan(whole.done, 3.8, "The whole year rises in less than four seconds")
+        // January alone still stands in a small town, and an empty year draws nothing wrong.
+        var january: [Int] = Array(repeating: 0, count: 12)
+        january[0] = 700
+        XCTAssertEqual(StoryTown(months: january, through: 1, names: names, letters: letters).towers.count, 1)
+        XCTAssertEqual(StoryTown(months: Array(repeating: 0, count: 12), through: 6, names: names, letters: letters).towers.count, 6)
+        for frame in pages {
+            for index in whole.towers.indices {
+                let site: StoryTown.Site = whole.site(index, frame)
+                XCTAssertGreaterThan(site.x - site.width / 2, 0)
+                XCTAssertLessThan(site.x + site.width / 2, frame.width)
+                XCTAssertLessThan(site.height, frame.ground)
+            }
+        }
+    }
+
+    /// The moon never jumps, neither within a scene nor on its way to the next, and it stays on the page.
+    func testTheMoonTravelsWithoutAJump() {
+        let stages: [StoryStage] = [stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)), stage(ledger(from: 11, through: day(2026, 12, 24)), now: day(2027, 1, 4))]
+        for stage in stages {
+            XCTAssertEqual(stage.cards, [.opening, .total, .month, .category, .place, .biggest, .calm, .stars, .closing])
+            for frame in pages {
+                var before: StoryLeaving?
+                for card in stage.cards {
+                    let length: Double = stage.length(card)
+                    var last: StorySeat = before?.seat ?? stage.seat(StoryMoment(card: card, time: 0), frame)
+                    for step in 0...Int(length * 60) {
+                        let time: Double = Double(step) / 60
+                        let seat: StorySeat = stage.seat(StoryMoment(card: card, time: time, before: before), frame)
+                        let moved: Double = ((seat.x - last.x) * (seat.x - last.x) + (seat.y - last.y) * (seat.y - last.y)).squareRoot()
+                        XCTAssertLessThan(moved, 0.06 * (frame.width + frame.height), "\(card) at \(time) on \(frame.width)")
+                        XCTAssertLessThan(abs(seat.size - last.size), 14 * frame.k, "\(card) at \(time) on \(frame.width)")
+                        XCTAssertGreaterThan(seat.y, 40 * frame.k, "\(card) at \(time)")
+                        XCTAssertLessThan(seat.y, frame.height * 0.7, "\(card) at \(time)")
+                        if card != .place { XCTAssertTrue(seat.x > 0 && seat.x < frame.width, "\(card) at \(time): \(seat.x)") }
+                        last = seat
+                    }
+                    before = StoryLeaving(card: card, time: length, seat: last, forward: true)
+                }
+            }
+        }
+    }
+
+    func testEachSceneIsToldInOrder() {
+        let stage: StoryStage = stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25))
+        for card in stage.cards {
+            let beats: [StoryBeat] = stage.beats(card, still: false)
+            XCTAssertEqual(beats.map(\.at), beats.map(\.at).sorted())
+            XCTAssertEqual(beats.filter { $0.cue == .next }.count, card == .closing ? 0 : 1)
+            XCTAssertEqual(beats.contains { $0.cue == .ends }, card == .closing)
+            if card != .closing { XCTAssertEqual(beats.last?.cue, .next, "Nothing of a scene is left when it goes") }
+            // Its words are there well before it goes.
+            let text = stage.texts[card]
+            XCTAssertNotNil(text)
+            XCTAssertLessThan((text?.times.max() ?? 99) + 1.5, max(stage.length(card), 3.1), "\(card)")
+            XCTAssertEqual(text?.times.count, 1 + (text?.headline == nil ? 0 : 1) + (text?.details.count ?? 0), "\(card)")
+            XCTAssertFalse(text?.caption.isEmpty ?? true)
+            XCTAssertFalse(text?.spoken.contains("..") ?? true)
+            let still: [StoryBeat] = stage.beats(card, still: true)
+            XCTAssertEqual(still.count, 2)
+            XCTAssertEqual(still.last?.cue, card == .closing ? .ends : .next)
+        }
+        // What counts up arrives at what is true.
+        XCTAssertEqual(stage.headline(.total, 60), money(stage.story.total))
+        XCTAssertEqual(stage.headline(.total, 0), money(0))
+        XCTAssertEqual(stage.headline(.calm, 60), stage.texts[.calm]?.headline)
+        XCTAssertEqual(stage.headline(.stars, 60), stage.texts[.stars]?.headline)
+    }
+
+    func testHiddenAmountsStayHiddenInTheStory() {
+        let stage: StoryStage = stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25), hidden: true)
+        for card in stage.cards {
+            let words: String = stage.texts[card]?.spoken ?? ""
+            XCTAssertNil(words.range(of: "RM [0-9]", options: .regularExpression), words)
+        }
+        XCTAssertEqual(stage.headline(.total, 1), DashboardView.maskedAmount, "Nor do they count up")
+    }
+
+    func testAStoryCanBeHeld() {
+        var clock = StoryClock()
+        let now = Date()
+        clock.restart(now)
+        XCTAssertEqual(clock.time(now.addingTimeInterval(2)), 2, accuracy: 0.001)
+        clock.hold(now.addingTimeInterval(2))
+        XCTAssertTrue(clock.held)
+        XCTAssertEqual(clock.time(now.addingTimeInterval(50)), 2, accuracy: 0.001)
+        clock.go(now.addingTimeInterval(50))
+        XCTAssertEqual(clock.time(now.addingTimeInterval(51)), 3, accuracy: 0.001, "It goes on where it stopped")
+        let whole: Double = clock.whole(now.addingTimeInterval(51))
+        clock.restart(now.addingTimeInterval(51))
+        XCTAssertEqual(clock.time(now.addingTimeInterval(51)), 0, accuracy: 0.001)
+        XCTAssertEqual(clock.whole(now.addingTimeInterval(51)), whole, accuracy: 0.001, "The stars don't start again")
+        // From the ground up into the sky, down again, and along the ground.
+        XCTAssertEqual(StoryStage.way(from: .calm, to: .stars, forward: true), StoryWay(y: 1))
+        XCTAssertEqual(StoryStage.way(from: .category, to: .place, forward: true), StoryWay(y: -1))
+        XCTAssertEqual(StoryStage.way(from: .place, to: .biggest, forward: true), StoryWay(x: -1))
+        XCTAssertEqual(StoryStage.way(from: .biggest, to: .place, forward: false), StoryWay(x: 1))
+        XCTAssertNil(StoryStage.way(from: .total, to: .month, forward: true), "The same town")
+    }
+
+    func testTheStoryIsOfferedAroundNewYear() {
+        let enough: Ledger = ledger(through: day(2026, 12, 14))
+        XCTAssertNil(StorySeason.year(enough, now: day(2026, 12, 14), closed: ""))
+        XCTAssertEqual(StorySeason.year(enough, now: day(2026, 12, 15), closed: ""), 2026)
+        XCTAssertEqual(StorySeason.year(enough, now: day(2027, 1, 31), closed: ""), 2026)
+        XCTAssertNil(StorySeason.year(enough, now: day(2027, 2, 1), closed: ""))
+        XCTAssertNil(StorySeason.year(Ledger(expenses: Array(enough.expenses.prefix(9))), now: day(2026, 12, 20), closed: ""), "Nine payments are no story yet")
+        // Closed in December, it comes back once when the year is whole.
+        let closed: String = StorySeason.key(2026, now: day(2026, 12, 20))
+        XCTAssertNil(StorySeason.year(enough, now: day(2026, 12, 28), closed: closed))
+        XCTAssertEqual(StorySeason.year(enough, now: day(2027, 1, 1), closed: closed), 2026)
+        XCTAssertNil(StorySeason.year(enough, now: day(2027, 1, 9), closed: StorySeason.key(2026, now: day(2027, 1, 2))))
+    }
+
+    /// The picture to share is made, in its full size.
+    @MainActor func testTheYearsPictureCanBeShared() throws {
+        for stage in [stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)), stage(ledger(from: 12, through: day(2026, 12, 6)), now: day(2026, 12, 7))] {
+            let picture: StoryPicture = try StoryPoster.picture(stage)
+            let image = try XCTUnwrap(UIImage(contentsOfFile: picture.url.path))
+            XCTAssertEqual(image.size.width * image.scale, 1_080)
+            XCTAssertEqual(image.size.height * image.scale, 1_920)
+            try FileManager.default.removeItem(at: picture.url)
+        }
+    }
+}
