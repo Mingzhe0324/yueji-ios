@@ -151,11 +151,14 @@ struct MonthMoonColumn: View {
         }
         guard first else {
             guard let offer = offer() else { return }
-            offer.said()
             heart.feel(.cheer, for: 10)
             heart.hop()
             heart.sparkle()
             heart.say(offer.words, for: 10, offering: offer)
+            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: offer.words) }
+            // Scrolled or tapped away at once, it hasn't been seen yet, and comes again next time.
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            if heart.offer != nil { offer.seen() }
             return
         }
         UserDefaults.standard.set(true, forKey: Self.greetedKey)

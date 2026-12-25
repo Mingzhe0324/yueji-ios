@@ -284,8 +284,8 @@ private struct SparkRing: View, Animatable {
 struct MoonOffer {
     let words: String
     let button: String
-    /// It has been said, so it isn't said again.
-    let said: @MainActor () -> Void
+    /// It has been seen, so it isn't said again.
+    let seen: @MainActor () -> Void
     let accept: @MainActor () -> Void
 }
 
@@ -343,6 +343,7 @@ struct MoonOffer {
     func accept() {
         guard let offer else { return }
         hush()
+        offer.seen()
         Feedback.play(.moon)
         cheer()
         offer.accept()

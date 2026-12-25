@@ -52,7 +52,7 @@ struct LabPage: View {
         NavigationStack(path: $path) {
             ScrollViewReader { reader in
                 List {
-                    ForEach(0..<9, id: \.self) { row in Section { Text("Row \(row)").frame(height: 44) } }
+                    ForEach(0..<(Lab.has("scroll") ? 9 : 5), id: \.self) { row in Section { Text("Row \(row)").frame(height: 44) } }
                     LabCard(space: space, outer: $outer).id("card")
                     ForEach(9..<30, id: \.self) { row in Section { Text("Row \(row)").frame(height: 44) } }
                 }
@@ -80,9 +80,9 @@ struct LabCard: View {
                 .background(Color.indigo)
                 .modifier(Source(id: "story", space: space))
                 .onGeometryChange(for: String.self) { geometry in
-                    guard let page = geometry.bounds(of: .scrollView(axis: .vertical)) else { return "none" }
-                    return "\(Int(page.minY)) to \(Int(page.maxY))"
-                } action: { if Lab.has("scroll") { Lab.note("page seen from the card: " + $0) } }
+                    let place = geometry.frame(in: .global), page = geometry.bounds(of: .scrollView)
+                    return "\(Int(place.minY)) to \(Int(place.maxY)), scroll view \(page.map { "\(Int($0.minY)) to \(Int($0.maxY))" } ?? "none")"
+                } action: { if Lab.has("scroll") { Lab.note("the card is at " + $0) } }
                 .task {
                     guard !Lab.has("scroll") else { return }
                     try? await Task.sleep(for: .seconds(1.5))

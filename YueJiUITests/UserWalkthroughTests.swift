@@ -732,6 +732,29 @@ final class MotionWalk: XCTestCase {
         tap(app.buttons["overview.story.close"].firstMatch, "storyCardClose", wait: 2)
         print("MOTION-STORY|card gone: \(!app.buttons["overview.story"].firstMatch.exists)")
     }
+    /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
+    func testOffer() {
+        continueAfterFailure = true
+        let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                      "-feedbackSounds", "NO", "-festivalThemes", "NO", "-expense-draft-v1.new", "none", "-moon.greeted.v1", "YES", "-previewStill", "YES"]
+        func start(_ more: [String]) {
+            app.terminate(); app.launchArguments = common + more; app.launch()
+            _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start(["-previewSeed", "YES", "-previewRun", "14"]); sleep(1)
+        let play = app.buttons["moon.offer"].firstMatch
+        print("MOTION-STORY|the moon offers it: \(play.waitForExistence(timeout: 9))"); shot("offer_bubble")
+        if tap(play, "offerOpen", wait: 3) {
+            print("MOTION-STORY|opened from the moon: " + words())
+            mark("offerClose"); app.buttons["year.story.close"].firstMatch.tap(); sleep(3); shot("offer_closed")
+            print("MOTION-STORY|closed: \(!app.buttons["year.story.close"].firstMatch.exists)")
+        }
+        start([])
+        print("MOTION-STORY|offered again: \(app.buttons["moon.offer"].firstMatch.waitForExistence(timeout: 9))"); shot("offer_after")
+        app.swipeUp(velocity: .slow); sleep(1); mark("cardWrites"); sleep(4); shot("offer_card")
+    }
     /// The whole of it plays by itself, with the moon alive; and what that costs.
     func testStoryPlays() {
         guard openStory(["-previewStill", "NO"]) else { return }

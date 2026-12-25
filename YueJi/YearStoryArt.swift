@@ -517,9 +517,9 @@ struct StoryPlanet {
         let out: Double = StoryEase.back(StoryEase.part(time, 0.25, 0.9))
         let near: Double = StoryEase.both(StoryEase.part(time, chosen, 0.95))
         if !front {
-            // The way they go around.
+            // The way they go around. It rises with them as the largest one comes forward.
             var way = context
-            way.translateBy(x: CGFloat(middleX), y: CGFloat(middleY))
+            way.translateBy(x: CGFloat(middleX), y: CGFloat(middleY - 34 * k * near))
             way.rotate(by: .radians(-0.13))
             let orbit = CGRect(x: -158 * k * out, y: -50 * k * out, width: 316 * k * out, height: 100 * k * out)
             way.stroke(Path(ellipseIn: orbit), with: .color(StoryTone(190, 170, 255).color(0.2 * StoryEase.part(time, 0.3, 0.8))), lineWidth: 1.2)

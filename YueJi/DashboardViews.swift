@@ -241,9 +241,9 @@ struct DashboardView: View {
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
-        .modifier(StoryDoor(opening: $story, growth: navigationMotion))
-        // While the story plays, the moon underneath it rests.
+        // While the story plays, the moon underneath it rests; the story's own moon doesn't.
         .environment(\.ambientActive, isActive && story == nil)
+        .modifier(StoryDoor(opening: $story, growth: navigationMotion))
     }
     /// Loads the month's figures. The tasks belong to the whole stack, not to the Overview's list: Insights & plans changes
     /// the month too, and while it covers the list, the list's own tasks don't run.

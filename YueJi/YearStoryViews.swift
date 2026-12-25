@@ -185,6 +185,7 @@ private struct StoryPlayer: View {
     // MARK: What happens
 
     private func begin() {
+        PreviewMarks.note("story begins " + String(format: "%.2f", Date().timeIntervalSince1970))
         FeedbackHaptics.prepare()
         FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         // Nobody touches a story while it plays, and the screen shouldn't go dark over it.
@@ -569,13 +570,17 @@ enum StorySeason {
 extension StorySeason {
     /// The last time the moon offered it by itself: once in December, and once when the year is whole.
     static let offeredKey = "yearStory.offered.v1"
+    /// The year it still has to offer.
+    static func offering(_ ledger: Ledger, now: Date, closed: String, offered: String, calendar: Calendar = InsightCalendar.make()) -> Int? {
+        guard let year = year(ledger, now: now, closed: closed, calendar: calendar), offered != key(year, now: now, calendar: calendar) else { return nil }
+        return year
+    }
     @MainActor static func offer(_ model: LedgerModel, now: Date = Date(), open: @escaping @MainActor (YearStory) -> Void) -> MoonOffer? {
         let kept = UserDefaults.standard
-        guard let year = year(model.ledger, now: now, closed: kept.string(forKey: closedKey) ?? "") else { return nil }
+        guard let year = offering(model.ledger, now: now, closed: kept.string(forKey: closedKey) ?? "", offered: kept.string(forKey: offeredKey) ?? "") else { return nil }
         let key: String = self.key(year, now: now)
-        guard kept.string(forKey: offeredKey) != key else { return nil }
         return MoonOffer(words: tr("我把你的一年编成了故事！", "I made a story of your year!", "Saya dah siapkan kisah tahun anda!"), button: tr("播放", "Play", "Main"),
-                         said: { UserDefaults.standard.set(key, forKey: offeredKey) },
+                         seen: { UserDefaults.standard.set(key, forKey: offeredKey) },
                          accept: { Task { if let story = await story(model, year: year) { open(story) } } })
     }
     @MainActor static func story(_ model: LedgerModel, year: Int) async -> YearStory? {
@@ -706,6 +711,8 @@ private struct StoryPostcard: View {
     }
     var body: some View {
         let ongoing: Bool = Calendar.app.component(.year, from: Date()) <= year
+        // Where the tab bar begins; what is behind it isn't seen yet.
+        let bars: CGFloat = UIScreen.main.bounds.height - 92
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(width: 150, height: 50).accessibilityHidden(true)
             Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
@@ -730,8 +737,8 @@ private struct StoryPostcard: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi")) + ". " + tr("播放", "Play", "Main"))
         .onGeometryChange(for: Bool.self) { geometry in
-            guard let page = geometry.bounds(of: .scrollView(axis: .vertical)) else { return true }
-            return page.maxY > 175 && page.minY < -50
+            let card: CGRect = geometry.frame(in: .global)
+            return card.minY > 60 && card.minY + 170 < bars
         } action: { inView = $0 }
         .task(id: inView) {
             guard inView, !Self.written, !reduceMotion else { return }

@@ -72,6 +72,8 @@ struct MoonWordsLayer: View {
                 // A line of the moon's own gold instead of a shadow, so it stands out from a white card as well.
                 shape.fill(IslandTheme.card).overlay { shape.stroke(StarGold.thread, lineWidth: 1.5) }
             }
+            .contentShape(shape)
+            .onTapGesture { heart.accept() }
             .frame(maxWidth: 268, alignment: right ? .trailing : .leading)
     }
 }
