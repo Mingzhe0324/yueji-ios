@@ -656,6 +656,20 @@ struct PreviewDriverRoot<Content: View>: View {
                     try? await center.add(UNNotificationRequest(identifier: "preview-banner-\(index)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false)))
                 }
             }
+            // -previewReminder SECONDS: the moon's own reminder then, as it would come in the evening.
+            let ask: Double = UserDefaults.standard.double(forKey: "previewReminder")
+            if ask > 0 {
+                let center = UNUserNotificationCenter.current()
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+                LedgerNotifications.registerActions()
+                let run: Int = max(0, UserDefaults.standard.integer(forKey: "previewRun")), today: Int = DayNumber.of(Date())
+                let days = WrittenDays(entries: Set((0..<run).map { today - 1 - $0 }))
+                if let item = MoonReminder.plan(days, now: DayNumber.noon(today), minutes: 1_260, stars: true).first {
+                    let content = MoonReminder.request(item).content
+                    PreviewMarks.note("reminder: " + content.title + " | " + content.body)
+                    try? await center.add(UNNotificationRequest(identifier: "preview-reminder", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: ask, repeats: false)))
+                }
+            }
             // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
             if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
                 let start = Date().addingTimeInterval(-20 * 86_400)
@@ -664,6 +678,10 @@ struct PreviewDriverRoot<Content: View>: View {
                     ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
                     ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
                         shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                    if UserDefaults.standard.bool(forKey: "previewCards") {
+                        ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Maybank", openingCents: 325_040, openingDate: start), BankAccount(id: "seed-b", name: "TNG eWallet", openingCents: 4_810, openingDate: start),
+                                               BankAccount(id: "seed-c", name: "Wise", openingCents: 120_000, openingDate: start)]
+                    }
                     if UserDefaults.standard.object(forKey: "previewRun") != nil {
                         // Days in a row up to yesterday, one of them without spending; before them one missing day, then more.
                         for key in ["dailyStar.seen.v1", "dailyStar.reached.v1", "opening.wokeDay"] { UserDefaults.standard.removeObject(forKey: key) }

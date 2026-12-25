@@ -4387,31 +4387,34 @@ final class LedgerTests: XCTestCase {
         XCTAssertNotNil(UIImage(named: "YueJiLogo"))
     }
 
-    /// iPhone is asked again when it refuses a change of icon, and not for ever.
+    /// iPhone is asked again when it refuses a change of icon, not for ever, and not once the icon has changed.
     @MainActor func testAChangeOfIconIsTriedAgain() async throws {
         struct Busy: Error {}
         var asked: [String?] = []
-        try await AppIconChange.wear(.night, waits: [0.01, 0.01, 0.01]) { name in
+        try await AppIconChange.wear(.night, waits: [0.01, 0.01, 0.01], worn: { nil }) { name in
             asked.append(name)
             if asked.count < 3 { throw Busy() }
         }
         XCTAssertEqual(asked, ["AppIconNight", "AppIconNight", "AppIconNight"])
         asked = []
         do {
-            try await AppIconChange.wear(.moon, waits: [0.01]) { name in asked.append(name); throw Busy() }
+            try await AppIconChange.wear(.moon, waits: [0.01], worn: { "AppIconNight" }) { name in asked.append(name); throw Busy() }
             XCTFail("It was refused every time")
         } catch { XCTAssertTrue(error is Busy) }
         XCTAssertEqual(asked.count, 2)
         XCTAssertNil(asked[0], "The app's own icon has no name")
+        // An error, although the icon has changed.
+        asked = []
+        try await AppIconChange.wear(.hello, waits: [0.01, 0.01], worn: { asked.last ?? nil }) { name in asked.append(name); throw Busy() }
+        XCTAssertEqual(asked, ["AppIconHello"])
     }
-    /// Every icon that Settings offers has its picture and is declared to iOS, on the phone and on an iPad that runs it.
+    /// Every icon that Settings offers has its picture and is declared to iOS. An iPhone leaves the iPad's list out when
+    /// it reads this one, so scripts/check_project.py looks at that in the file.
     @MainActor func testEveryAppIconIsBuiltIn() throws {
-        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
-            let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any], key)
-            let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any], key)
-            XCTAssertEqual(Set(others.keys), Set(AppIconChoice.allCases.compactMap(\.iconSet)), key)
-            XCTAssertNotNil(icons["CFBundlePrimaryIcon"], key)
-        }
+        let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])
+        let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any])
+        XCTAssertEqual(Set(others.keys), Set(AppIconChoice.allCases.compactMap(\.iconSet)))
+        XCTAssertNotNil(icons["CFBundlePrimaryIcon"])
         for choice in AppIconChoice.allCases {
             XCTAssertNotNil(UIImage(named: choice.picture), choice.rawValue)
             XCTAssertEqual(AppIconChoice.wearing(choice.iconSet), choice)
