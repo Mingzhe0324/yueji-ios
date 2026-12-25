@@ -1,7 +1,7 @@
 # 1.99.0: does the widget build, what it looks like at its hours, and what changed since the last pictures.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES"
+N="-festivalThemes NO -previewStill YES -moon.greeted.v1 YES"
 still g_moon1 6 -previewScreen moonwidgets $N
 still g_moon2 6 -previewScreen moonwidgets2 $N
 bash preview/publish.sh
