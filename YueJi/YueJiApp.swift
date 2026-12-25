@@ -953,6 +953,7 @@ struct PreviewScreens: View {
         case "stars": StarWall()
         case "daycard": DayCardStage()
         case "reading": NavigationStack { ReadingStage() }
+        case "working": NavigationStack { WaitingStage() }
         case "empty": EmptyWall()
         case "welcome": CloudWelcomeView()
         case "goal": NavigationStack { SavingsGoalDetail(id: model.ledger.savingsGoals.first?.id ?? "") }
@@ -1432,6 +1433,8 @@ struct MoonWidgetView: View {
     @Environment(\.widgetFamily) private var placed
     @Environment(\.widgetRenderingMode) private var rendering
     @Environment(\.colorScheme) private var scheme
+    /// Off in StandBy and on a tinted or clear Home Screen, where iOS takes the sky away.
+    @Environment(\.showsWidgetContainerBackground) private var onSky
     let entry: BudgetEntry
     /// Set only to look at a size outside the Home Screen.
     var size: WidgetFamily?
@@ -1439,7 +1442,7 @@ struct MoonWidgetView: View {
     private var family: WidgetFamily { size ?? placed }
     private var moment: MoonMoment { MoonMoment(snapshot: entry.snapshot, date: entry.date) }
     private var coloured: Bool { rendering == .fullColor }
-    private var ink: Color { coloured ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
+    private var ink: Color { coloured && onSky ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
 
     var body: some View {
         switch family {
@@ -1720,6 +1723,19 @@ private struct DayCardStage: View {
                 try? await Task.sleep(for: .seconds(1))
                 DailyStars.shared.card = DayDone(days: PreviewStars.run(run), today: today)
             }
+    }
+}
+/// A page at work, and waits inside a page.
+private struct WaitingStage: View {
+    var body: some View {
+        List {
+            Section("Market price") { ReadingRow(label: "Loading market prices…", size: 56) }
+            Section("Shops nearby") { ReadingRow(label: "Loading prices at shops nearby…", size: 56, patient: true) }
+            Section("Entry") { Text("Lunch"); Text("RM 12.50"); Text("Food"); Text("Touch 'n Go"); Text("Today") }
+        }
+        .yuejiListSurface().disabled(true)
+        .overlay { MoonAtWork(label: "Saving") }
+        .navigationTitle("Incoming money").navigationBarTitleDisplayMode(.inline)
     }
 }
 private struct ReadingStage: View {

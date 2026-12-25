@@ -1,5 +1,4 @@
-# 1.99.0: every unit test.
+# The entry form's UI tests on the shipping tree.
 look light
-clock 13
-units
+forms
 bash preview/publish.sh
