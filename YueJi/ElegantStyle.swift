@@ -1118,14 +1118,65 @@ struct ReadingMoon: View {
 struct ReadingRow: View {
     let label: String
     var size: CGFloat = 78
+    /// Stays empty for the first moment: for what is usually there at once.
+    var patient = false
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
     var body: some View {
         HStack(spacing: 10) {
             ReadingMoon(size: size)
             Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .opacity(patient && !waited ? 0 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+        .task {
+            guard patient else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { waited = true }
+        }
+    }
+}
+
+/// The same with the words below, for the middle of an empty space.
+struct ReadingStack: View {
+    let label: String
+    var size: CGFloat = 78
+    var body: some View {
+        VStack(spacing: 8) {
+            ReadingMoon(size: size)
+            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A whole page at work: nothing for the first moment, because most saves take no longer and a flash only disturbs,
+/// then the moon busy on a card of its own.
+struct MoonAtWork: View {
+    let label: String
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited {
+                ReadingStack(label: label, size: 92)
+                    .padding(.horizontal, 28).padding(.vertical, 20)
+                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .padding(.horizontal, 32)
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.9)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22)) { waited = true }
+        }
     }
 }
 

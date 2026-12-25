@@ -1081,7 +1081,7 @@ private struct ParkingHome: View {
                 }
                 if startingID != nil {
                     VStack(spacing: 10) {
-                        ProgressView(tr("正在保存位置…", "Saving location…", "Menyimpan lokasi…"))
+                        ReadingStack(label: tr("正在保存位置…", "Saving location…", "Menyimpan lokasi…"), size: 64)
                         Button(tr("跳过定位，继续", "Skip location and continue", "Langkau lokasi dan teruskan")) { locator.cancel(); finishLocation() }
                     }.frame(maxWidth: .infinity)
                 }

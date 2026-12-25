@@ -689,7 +689,7 @@ struct RestorePreviewView: View {
                     Button(tr("恢复这份备份", "Restore this backup", "Pulihkan sandaran ini"), role: .destructive) { confirm = true }
                 }
             }.yuejiListSurface().underInlineTitle().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
-                .overlay { if restoring { ProgressView().accessibilityLabel(tr("正在恢复", "Restoring", "Memulihkan")) } }
+                .overlay { if restoring { MoonAtWork(label: tr("正在恢复", "Restoring", "Memulihkan")) } }
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(restoring) } }
                 .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
                     Button(tr("确认恢复", "Restore", "Pulihkan"), role: .destructive) {
@@ -1225,7 +1225,7 @@ struct CSVExportView: View {
                 } label: { Label(tr("导出 CSV 文件", "Export CSV file", "Eksport fail CSV"), systemImage: "square.and.arrow.up") }
             }
             Text(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran.")).font(.footnote)
-        }.yuejiListSurface().underInlineTitle().disabled(preparing).overlay { if preparing { ProgressView().accessibilityLabel(tr("正在准备导出", "Preparing export", "Menyediakan eksport")) } }.navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().underInlineTitle().disabled(preparing).overlay { if preparing { MoonAtWork(label: tr("正在准备导出", "Preparing export", "Menyediakan eksport")) } }.navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText, defaultFilename: "YueJi-\(splits ? "splits" : "expenses")-\(all ? "all" : monthKey(month))") { result in
                 if case .failure(let error) = result { model.error = error.localizedDescription }
             }
@@ -1293,7 +1293,7 @@ struct LedgerMonthStory: View {
     private var categories: [String] { summary.categoryTotals.keys.sorted { (summary.categoryTotals[$0] ?? 0) > (summary.categoryTotals[$1] ?? 0) } }
     var body: some View {
         List {
-            if !ready { ProgressView() }
+            if !ready { ReadingRow(label: tr("正在读取", "Loading", "Memuatkan"), size: 56, patient: true).listRowBackground(Color.clear) }
             else {
                 Section(tr("本月已记录消费", "Recorded spending this month", "Belanja direkod bulan ini")) {
                     Text(money(summary.personal)).font(.largeTitle.bold())

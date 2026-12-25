@@ -71,6 +71,8 @@ struct MoonWidgetView: View {
     @Environment(\.widgetFamily) private var placed
     @Environment(\.widgetRenderingMode) private var rendering
     @Environment(\.colorScheme) private var scheme
+    /// Off in StandBy and on a tinted or clear Home Screen, where iOS takes the sky away.
+    @Environment(\.showsWidgetContainerBackground) private var onSky
     let entry: BudgetEntry
     /// Set only to look at a size outside the Home Screen.
     var size: WidgetFamily?
@@ -78,7 +80,7 @@ struct MoonWidgetView: View {
     private var family: WidgetFamily { size ?? placed }
     private var moment: MoonMoment { MoonMoment(snapshot: entry.snapshot, date: entry.date) }
     private var coloured: Bool { rendering == .fullColor }
-    private var ink: Color { coloured ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
+    private var ink: Color { coloured && onSky ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
 
     var body: some View {
         switch family {
