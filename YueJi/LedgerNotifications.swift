@@ -18,6 +18,7 @@ enum AutomaticNoticeMode: String, CaseIterable, Identifiable {
 
 final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = LedgerNotifications()
+    static let dailyID = "yueji.daily-reminder"
     static let automationSoundName = "YueJiMoonDrop.wav"
     static let incomingSoundName = "YueJiIncoming.wav"
     static let outgoingSoundName = "YueJiOutgoing.wav"
@@ -39,23 +40,13 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         let view = UNNotificationAction(identifier: "view", title: tr("查看账目", "View record", "Lihat rekod"), options: [.foreground])
         let edit = UNNotificationAction(identifier: "edit", title: tr("编辑账目", "Edit entry", "Edit rekod"), options: [.foreground])
         let review = UNNotificationAction(identifier: "review", title: tr("确认用途", "Review purpose", "Semak tujuan"), options: [.foreground])
-        let entries: Set<UNNotificationCategory> = [
+        UNUserNotificationCenter.current().setNotificationCategories([
             UNNotificationCategory(identifier: "yueji.expense", actions: [view, edit], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: "yueji.review", actions: [review], intentIdentifiers: [], options: [])
-        ]
-        UNUserNotificationCenter.current().setNotificationCategories(entries.union(MoonReminder.categories))
+        ])
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if let day = info[MoonReminder.dayKey] as? Int {
-            let action: String = response.actionIdentifier
-            // iOS keeps the app awake until this is called, so the answer is saved first.
-            Task { @MainActor in
-                await MoonReminder.answer(action, day: day)
-                completionHandler()
-            }
-            return
-        }
         // Renewal reminders open their schedule ("recurring").
         guard response.actionIdentifier != UNNotificationDismissActionIdentifier,
               let recordID = info["recordID"] as? String, let kind = info["recordKind"] as? String,
@@ -91,23 +82,51 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         while let presented = current.presentedViewController, !presented.isBeingDismissed { current = presented }
         return requiresSystemBanner(current)
     }
-    static func configure(daily: Bool, results: Bool, hour: Int, minute: Int, budgetAlerts: Bool = false, days: WrittenDays) async throws {
+    static func configure(daily: Bool, results: Bool, hour: Int, minute: Int, budgetAlerts: Bool = false) async throws {
         let center = UNUserNotificationCenter.current()
         if daily || results || budgetAlerts {
             guard try await center.requestAuthorization(options: [.alert, .sound]) else {
                 throw reviewError("通知未获允许，请到 iPhone 设置开启月记通知。", "Notifications are not allowed. Enable YueJi notifications in iPhone Settings.", "Notifikasi tidak dibenarkan. Aktifkan notifikasi YueJi dalam Tetapan iPhone.")
             }
         }
+        if daily {
+            try await center.add(dailyReminderRequest(hour: hour, minute: minute))
+        } else { center.removePendingNotificationRequests(withIdentifiers: [dailyID]) }
         let defaults = UserDefaults.standard
         defaults.set(daily, forKey: "dailyReminder"); defaults.set(results, forKey: "automationNotifications")
         if !results { center.removePendingNotificationRequests(withIdentifiers: ["yueji.automatic.summary"]) }
         defaults.set(hour * 60 + minute, forKey: "reminderMinutes")
-        do { try await MoonReminderKeeper.shared.bringUpToDate(days) }
-        catch {
-            // Never a switch that is on with nothing behind it.
-            defaults.set(false, forKey: "dailyReminder")
-            throw error
+        defaults.set(dailyReminderVersion, forKey: "dailyReminderVersion")
+
+    }
+    private static func dailyReminderRequest(hour: Int, minute: Int) -> UNNotificationRequest {
+        let content = UNMutableNotificationContent()
+        content.title = tr("今天的消费记好了吗？", "Have you recorded today's spending?", "Sudah rekod belanja hari ini?")
+        content.body = tr("打开月记，补上今天的消费，也检查自动记账有没有遗漏。", "Open YueJi to record today's spending and check for missing automatic entries.", "Buka YueJi untuk merekod belanja hari ini dan semak rekod automatik yang terlepas.")
+        content.sound = LedgerNotifications.automationSound
+        var components = DateComponents(); components.hour = hour; components.minute = minute
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
+        return UNNotificationRequest(identifier: dailyID, content: content, trigger: trigger)
+    }
+    /// The build and language the pending daily reminder was scheduled with.
+    private static var dailyReminderVersion: String {
+        (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "") + "|" + AppLanguage.code + "|no-attachments-v1"
+    }
+    /// Replace saved reminder content after a build, language or presentation change.
+    /// The presentation version also removes old attachments when the build number is unchanged.
+    /// Keep the user's existing time; the same identifier replaces the pending request.
+    static func refreshDailyReminder() async {
+        let defaults = UserDefaults.standard
+        let version = dailyReminderVersion
+        guard defaults.string(forKey: "dailyReminderVersion") != version else { return }
+        let center = UNUserNotificationCenter.current()
+        if let pending = await center.pendingNotificationRequests().first(where: { $0.identifier == dailyID }),
+           let trigger = pending.trigger as? UNCalendarNotificationTrigger,
+           let hour = trigger.dateComponents.hour, let minute = trigger.dateComponents.minute {
+            // Try again on the next activation if iOS refuses it now.
+            do { try await center.add(dailyReminderRequest(hour: hour, minute: minute)) } catch { return }
         }
+        defaults.set(version, forKey: "dailyReminderVersion")
     }
     static func prepareAutomaticResultsAuthorization() async {
         // Requested migration: enable system result alerts once on this update.

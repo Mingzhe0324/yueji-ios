@@ -179,8 +179,7 @@ struct BankAccountsPage: View {
     private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
         let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
         return Button { route = .account(account.id) } label: {
-            AccountCard(account: account, summary: summary, hidden: hidden, inPlay: root)
-                .modifier(CardTouched(account: account.id))
+            AccountCard(account: account, summary: summary, hidden: hidden)
                 .yuejiZoomSource(id: "account|" + account.id, namespace: cards, cornerRadius: BankCardSurface.radius)
         }
         .buttonStyle(CardPressStyle())
@@ -275,7 +274,7 @@ struct BankAccountsPage: View {
         .sheet(item: $editor) { form in
             switch form {
             case .account: BankAccountEditor()
-            case .transfer: BankTransferEditor(overCards: root)
+            case .transfer: BankTransferEditor()
             case .record(let transfer): BankTransferEditor(original: transfer)
             }
         }
@@ -660,10 +659,8 @@ struct BankTransferEditor: View {
     var original: BankTransfer? = nil
     var initialAccountID: String? = nil
     var notice: TNGNotice? = nil
-    /// The cards lie under this form: once it has closed, a star takes the money from one to the other.
-    var overCards = false
     var body: some View {
-        NavigationStack { BankTransferForm(original: original, initialAccountID: initialAccountID, notice: notice, overCards: overCards) }
+        NavigationStack { BankTransferForm(original: original, initialAccountID: initialAccountID, notice: notice) }
             .ledgerFeedback(modal: true)
     }
 }
@@ -677,8 +674,6 @@ struct BankTransferForm: View {
     var original: BankTransfer? = nil
     var initialAccountID: String? = nil
     var notice: TNGNotice? = nil
-    var overCards = false
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// Set inside the entry form, whose menu can turn this into another kind of entry.
     var entryType: Binding<String>? = nil
     var initialDate: Date? = nil
@@ -797,7 +792,6 @@ struct BankTransferForm: View {
         let moved: String? = hidden ? nil : cents.map { tr("已转 ", "Moved ", "Dipindahkan ") + money($0) }
         if let onSaved { onSaved() } else { dismiss() }
         model.showSaved(message: moved, detail: route, moment: .saved(cents: cents))
-        MoonStage.shared.carryMove(from: fromID, to: toID)
     }
     /// A transfer that notifications belong to keeps the amount and time they gave.
     private var fixed: Bool { !(original?.noticeIDs ?? []).isEmpty }
@@ -825,7 +819,7 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR") {
+                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
@@ -1035,15 +1029,10 @@ struct BankTransferForm: View {
                 }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
                 return
             }
-            // Before it is saved: the cards then never show the new balances ahead of the star.
-            if overCards, before == nil, !reduceMotion, ElegantMotion.enabled { MoonStage.shared.expectMove(from: fromID, to: toID) }
             model.perform(key: key, action: { ledger in
                 if !moving.isEmpty { try ledger.moveOpening(accountIDs: moving, to: transfer.date, ignoringTransferID: ignoring) }
                 try ledger.saveBankTransfer(transfer, replacing: before)
-            }, completion: { _ in finishSave() }, failure: { failed in
-                MoonStage.shared.forgetMove()
-                error = failed.localizedDescription
-            })
+            }, completion: { _ in finishSave() }, failure: { error = $0.localizedDescription })
         } catch { self.error = error.localizedDescription }
     }
 }

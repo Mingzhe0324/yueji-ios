@@ -2451,13 +2451,6 @@
       "evidence": []
     },
     {
-      "id": "MoonMotion.swift:CardFigure",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "MoonMotion.swift:TiltLight",
       "android": [],
       "behavior": "unreviewed",
@@ -2480,27 +2473,6 @@
     },
     {
       "id": "MoonMotion.swift:CardPressBody",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MoonReminder.swift:ReminderPreview",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MoonShelf.swift:MoonShelf",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MoonShelf.swift:ShelfMoon",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -1,6 +1,5 @@
 import XCTest
 import SwiftUI
-import UserNotifications
 @testable import YueJi
 
 /// A star for each day that is written down: which days count, how days in a row are found, what is told and when, and
@@ -131,94 +130,6 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertThrowsError(try ledger.validated())
         ledger.quietDays = Set((0..<5_001).map { DayNumber.text(today - $0) })
         XCTAssertThrowsError(try ledger.validated())
-    }
-
-    // MARK: The months' moons
-
-    /// The first months fill an album that also has places for those still to come; later the last twelve are kept.
-    func testTheShelfHoldsAYearOfMoons() {
-        let new = ShelfMonth.shelf(WrittenDays(entries: [today, today - 1]), today: today)
-        XCTAssertEqual(new.count, 12)
-        XCTAssertEqual(new.first?.first, number(2026, 12, 1))
-        XCTAssertEqual(new.first?.written, 2)
-        XCTAssertEqual(new.first?.ahead, false)
-        XCTAssertTrue(new.dropFirst().allSatisfy { $0.ahead && $0.written == 0 && !$0.full })
-        XCTAssertEqual(new.last?.first, number(2027, 11, 1))
-        // Every day of October and November, one of them without spending, and one day two years ago.
-        var entries: Set<Int> = Set(number(2026, 10, 1)...number(2026, 11, 30))
-        entries.remove(number(2026, 11, 8))
-        entries.insert(number(2024, 12, 31))
-        entries.insert(today + 3)
-        let old = ShelfMonth.shelf(WrittenDays(entries: entries, quiet: [number(2026, 11, 8)]), today: today)
-        XCTAssertEqual(old.map(\.first), (1...12).map { number(2026, $0, 1) })
-        XCTAssertEqual(old.map(\.count), [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
-        XCTAssertEqual(old.filter(\.full).map(\.first), [number(2026, 10, 1), number(2026, 11, 1)])
-        XCTAssertEqual(old.last?.written, 0, "A day that hasn't come yet doesn't count")
-        XCTAssertFalse(old.contains(where: \.ahead))
-        XCTAssertEqual(old[9].light, 1); XCTAssertEqual(old[0].light, 0)
-        // Nothing at all yet: the album begins now.
-        XCTAssertEqual(ShelfMonth.shelf(WrittenDays(), today: today).first?.first, number(2026, 12, 1))
-    }
-
-    // MARK: The reminder
-
-    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        Calendar.app.date(bySettingHour: hour, minute: minute, second: 0, of: DayNumber.noon(day)) ?? DayNumber.noon(day)
-    }
-    /// Only days with nothing written down are asked about, for two weeks, and the last time the moon says goodbye.
-    func testTheReminderAsksOnlyAboutOpenDays() {
-        let days = WrittenDays(entries: Set((1...6).map { today - $0 }))
-        let morning = MoonReminder.plan(days, now: at(today, 9), minutes: 21 * 60, stars: true)
-        XCTAssertEqual(morning.map(\.day), Array(today..<(today + 14)))
-        XCTAssertEqual(morning[0].date, at(today, 21))
-        XCTAssertEqual(morning[0].identifier, "yueji.daily-reminder.2026-12-25")
-        // Today is written down: tomorrow is the first one asked about.
-        let written = WrittenDays(entries: Set((0...6).map { today - $0 }))
-        XCTAssertEqual(MoonReminder.plan(written, now: at(today, 9), minutes: 21 * 60, stars: true).map(\.day), Array((today + 1)..<(today + 14)))
-        // Its time has passed.
-        XCTAssertEqual(MoonReminder.plan(days, now: at(today, 21, 5), minutes: 21 * 60, stars: true).first?.day, today + 1)
-        // Never two evenings alike.
-        for (one, next) in zip(morning, morning.dropFirst()) { XCTAssertNotEqual(one.title, next.title) }
-        XCTAssertEqual(Set(morning.map(\.identifier)).count, 14)
-        XCTAssertFalse(morning.contains { $0.title.isEmpty || $0.body.isEmpty || ($0.title + $0.body).contains("RM") })
-    }
-    /// It knows how many days there are in a row, but only for the next one: after that the run would be broken.
-    func testTheReminderKnowsTheRun() {
-        let store = UserDefaults.standard
-        let before = store.object(forKey: "appLanguage")
-        defer { store.set(before, forKey: "appLanguage") }
-        store.set("en", forKey: "appLanguage")
-        func next(_ run: Int, stars: Bool = true) -> MoonReminder.Planned? {
-            MoonReminder.plan(WrittenDays(entries: Set((1...max(1, run)).map { today - $0 }.prefix(run))), now: at(today, 9), minutes: 1_260, stars: stars).first
-        }
-        XCTAssertEqual(next(4)?.title, "4 days in a row!")
-        XCTAssertEqual(next(4)?.body, "Tell me about today and I'll light star number 5.")
-        XCTAssertEqual(next(6)?.title, "One more day for the Big Dipper")
-        XCTAssertEqual(next(29)?.title, "One more day makes 30")
-        XCTAssertEqual(next(4, stars: false)?.title.contains("row"), false, "Nothing about stars once they are turned off")
-        XCTAssertEqual(next(1)?.title.contains("row"), false)
-        XCTAssertEqual(next(0)?.title.contains("row"), false)
-        let all = MoonReminder.plan(WrittenDays(entries: Set((1...4).map { today - $0 })), now: at(today, 9), minutes: 1_260, stars: true)
-        XCTAssertEqual(all.filter { $0.title.contains("in a row") }.count, 1)
-        XCTAssertEqual(all.last?.title, "I'll be quiet for a while")
-    }
-    /// A request that already says the same at the same time stays; the old repeating one doesn't count as one of them.
-    func testReminderRequestsAreKeptUntilTheyChange() throws {
-        let item = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_290, stars: true).first)
-        let request = MoonReminder.request(item)
-        XCTAssertTrue(MoonReminder.isCurrent(request, item))
-        XCTAssertEqual(request.content.categoryIdentifier, "yueji.daily")
-        XCTAssertEqual(request.content.userInfo[MoonReminder.dayKey] as? Int, today)
-        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
-        XCTAssertFalse(trigger.repeats)
-        XCTAssertEqual(trigger.dateComponents.hour, 21); XCTAssertEqual(trigger.dateComponents.minute, 30)
-        let later = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_291, stars: true).first)
-        XCTAssertFalse(MoonReminder.isCurrent(request, later))
-        let plain = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_290, stars: false).first)
-        XCTAssertFalse(MoonReminder.isCurrent(request, plain))
-        XCTAssertFalse(MoonReminder.isCurrent(nil, item))
-        XCTAssertNotEqual(item.identifier, MoonReminder.prefix)
-        XCTAssertEqual(MoonReminder.categories.first { $0.identifier == MoonReminder.category }?.actions.map(\.identifier), ["add", "nothing"])
     }
 
     // MARK: What is told
@@ -587,63 +498,6 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertNil(try decoder.decode(BudgetSnapshot.self, from: old).stars)
         snapshot.stars = StarSnapshot(today: today, run: 3, days: [today - 2, today - 1, today])
         XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: encoder.encode(snapshot)), snapshot)
-    }
-
-    /// The savings jars on the Home Screen: files from before them, and which goals a widget shows.
-    func testAWidgetShowsTheJarsItHasRoomFor() throws {
-        let encoder = JSONEncoder(), decoder = JSONDecoder()
-        encoder.dateEncodingStrategy = .iso8601; decoder.dateDecodingStrategy = .iso8601
-        let noon = Date(timeIntervalSince1970: 1_798_171_200)
-        var snapshot = BudgetSnapshot(month: "2026-12", day: noon, budget: 0, spent: 0, todaySpent: 0, language: "en", hidden: false, updatedAt: noon)
-        let old: Data = try encoder.encode(snapshot)
-        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("goals"))
-        XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: old).jars(chosen: nil, room: 3), [])
-        snapshot.goals = (1...4).map { JarSnapshot(id: "g\($0)", name: "Goal \($0)", saved: $0 * 10_000, target: 40_000) }
-        XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: encoder.encode(snapshot)), snapshot)
-        XCTAssertEqual(snapshot.jars(chosen: nil, room: 3).map(\.id), ["g1", "g2", "g3"])
-        XCTAssertEqual(snapshot.jars(chosen: "g4", room: 3).map(\.id), ["g4"], "The chosen goal stands alone")
-        XCTAssertEqual(snapshot.jars(chosen: "gone", room: 1).map(\.id), ["g1"], "A deleted goal makes room for the first")
-        // As on the goal's page: full only once it is reached.
-        let nearly = JarSnapshot(id: "n", name: "N", saved: 59_999, target: 60_000)
-        XCTAssertEqual(nearly.percent, 99); XCTAssertFalse(nearly.reached)
-        let over = JarSnapshot(id: "o", name: "O", saved: 70_000, target: 60_000)
-        XCTAssertEqual(over.percent, 100); XCTAssertEqual(over.share, 1); XCTAssertTrue(over.reached)
-        let broken = JarSnapshot(id: "b", name: "B", saved: -500, target: 0)
-        XCTAssertEqual(broken.percent, 0); XCTAssertEqual(broken.share, 0); XCTAssertFalse(broken.reached)
-        // Worked out once, and the same as in the app.
-        var physics = JarPhysics()
-        physics.settle(0.62)
-        for _ in 0..<2 {
-            let stars: [JarPhysics.Star] = JarPhysics.settled(0.62)
-            XCTAssertEqual(stars.map(\.x), physics.stars.map(\.x)); XCTAssertEqual(stars.map(\.y), physics.stars.map(\.y))
-        }
-        XCTAssertTrue(JarPhysics.settled(0).isEmpty)
-    }
-
-    /// The goal somebody has put money in last comes first; those nothing was put in yet keep their places.
-    func testTheJarSavedForLastComesFirst() {
-        func goal(_ id: String, _ entries: [(cents: Int, daysAgo: Int)]) -> SavingsGoal {
-            SavingsGoal(id: id, name: id, target: 100_000, entries: entries.map { SavingsEntry(cents: $0.cents, date: DayNumber.noon(today - $0.daysAgo)) })
-        }
-        let goals: [SavingsGoal] = [goal("empty", []), goal("old", [(5_000, 40), (2_500, 9)]), goal("new", [(1_000, 80), (30_000, 1)]), goal("other", [])]
-        let jars: [JarSnapshot] = BudgetSnapshot.goals(of: goals)
-        XCTAssertEqual(jars.map(\.id), ["new", "old", "empty", "other"])
-        XCTAssertEqual(jars.map(\.saved), [31_000, 7_500, 0, 0])
-        for (jar, id) in zip(jars, ["new", "old", "empty", "other"]) { XCTAssertEqual(jar.percent, goals.first { $0.id == id }?.percent) }
-        XCTAssertEqual(BudgetSnapshot.goals(of: (0..<30).map { goal("g\($0)", []) }).count, 12)
-        XCTAssertTrue(BudgetSnapshot.goals(of: []).isEmpty)
-    }
-
-    /// Links from the widgets, and what they open.
-    @MainActor func testAWidgetsLinkOpensItsPage() throws {
-        func opened(_ link: String) throws -> [String: String]? { MainView.destination(try XCTUnwrap(URL(string: link))) }
-        XCTAssertEqual(try opened("yueji://goal?id=ABC-1"), ["recordID": "ABC-1", "kind": "goal", "action": "view"])
-        XCTAssertEqual(try opened("yueji://goal"), ["recordID": "", "kind": "goal", "action": "view"], "The list of goals")
-        for shortcut in IconShortcut.allCases {
-            XCTAssertEqual(try opened("yueji://" + shortcut.rawValue), ["recordID": "new", "kind": shortcut.rawValue, "action": "view"])
-        }
-        XCTAssertNil(try opened("yueji://nowhere"))
-        XCTAssertNil(try opened("https://goal?id=ABC-1"))
     }
 
     @MainActor func testTheMoonCalmsDownByItself() async throws {

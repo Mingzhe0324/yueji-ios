@@ -49,12 +49,7 @@ extension BudgetSnapshot {
     }
     static var sample: BudgetSnapshot {
         BudgetSnapshot(month: monthKey(Date()), day: Calendar.app.startOfDay(for: Date()), budget: 150_000, spent: 62_000,
-                       todaySpent: 1_850, language: deviceLanguage, hidden: false, updatedAt: Date(), stars: sampleStars, goals: sampleGoals)
-    }
-    private static var sampleGoals: [JarSnapshot] {
-        [JarSnapshot(id: "sample-1", name: label("日本旅行", "Japan trip", "Percutian Jepun", deviceLanguage), saved: 372_000, target: 600_000),
-         JarSnapshot(id: "sample-2", name: label("新电脑", "Laptop", "Komputer riba", deviceLanguage), saved: 105_000, target: 350_000),
-         JarSnapshot(id: "sample-3", name: label("应急基金", "Emergency fund", "Dana kecemasan", deviceLanguage), saved: 500_000, target: 500_000)]
+                       todaySpent: 1_850, language: deviceLanguage, hidden: false, updatedAt: Date(), stars: sampleStars)
     }
 }
 

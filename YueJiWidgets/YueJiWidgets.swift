@@ -7,7 +7,6 @@ struct YueJiWidgets: WidgetBundle {
     var body: some Widget {
         ParkingLiveActivityWidget()
         MoonWidget()
-        JarWidget()
         BudgetWidget()
         if #available(iOS 18.0, *) {
             QuickAddControl()

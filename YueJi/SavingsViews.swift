@@ -469,7 +469,6 @@ struct SavingsGoalEditor: View {
     }
 }
 
-/// One goal: its jar, its plan and what was put in. Opened from the list, and from the jar on the Home Screen.
 struct SavingsGoalDetail: View {
     @Environment(\.locale) private var uiLocale
     let id: String
