@@ -4387,6 +4387,23 @@ final class LedgerTests: XCTestCase {
         XCTAssertNotNil(UIImage(named: "YueJiLogo"))
     }
 
+    /// iPhone is asked again when it refuses a change of icon, and not for ever.
+    @MainActor func testAChangeOfIconIsTriedAgain() async throws {
+        struct Busy: Error {}
+        var asked: [String?] = []
+        try await AppIconChange.wear(.night, waits: [0.01, 0.01, 0.01]) { name in
+            asked.append(name)
+            if asked.count < 3 { throw Busy() }
+        }
+        XCTAssertEqual(asked, ["AppIconNight", "AppIconNight", "AppIconNight"])
+        asked = []
+        do {
+            try await AppIconChange.wear(.moon, waits: [0.01]) { name in asked.append(name); throw Busy() }
+            XCTFail("It was refused every time")
+        } catch { XCTAssertTrue(error is Busy) }
+        XCTAssertEqual(asked.count, 2)
+        XCTAssertNil(asked[0], "The app's own icon has no name")
+    }
     /// Every icon that Settings offers has its picture and is declared to iOS, on the phone and on an iPad that runs it.
     @MainActor func testEveryAppIconIsBuiltIn() throws {
         for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
