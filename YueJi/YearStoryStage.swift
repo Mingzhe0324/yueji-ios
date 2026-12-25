@@ -242,8 +242,8 @@ struct StoryStage {
             // be a buzz: there it is for the highest of a few.
             let few: Int = max(1, Int((0.16 / town.step).rounded(.up)))
             var list: [StoryBeat] = stride(from: 0, to: town.towers.count, by: few).compactMap { first in
-                let some = town.towers.indices[first..<min(first + few, town.towers.count)]
-                guard let most = some.max(by: { town.towers[$0].cents < town.towers[$1].cents }), town.towers[most].cents > 0 else { return nil }
+                let group: Range<Int> = first..<min(first + few, town.towers.count)
+                guard let most = group.max(by: { town.towers[$0].cents < town.towers[$1].cents }), town.towers[most].cents > 0 else { return nil }
                 return beat(StoryTown.begins + town.step * Double(most) + 0.24, .touch(.tick(0.1 + 0.55 * town.towers[most].tall)))
             }
             let done: Double = town.done - 0.25
@@ -328,7 +328,7 @@ struct StoryStage {
     /// What only a month says, or says in other words than a year.
     private static func month(_ card: MoonStory.Card, story: MoonStory, town: StoryTown, hidden: Bool) -> StoryText? {
         func amount(_ cents: Int) -> String { hidden ? DashboardView.maskedAmount : money(cents) }
-        let name: String = name(of: story)
+        let name: String = Self.name(of: story)
         switch card {
         case .opening:
             let count: Int = story.entries, written: Int = story.daysWritten, passed: Int = story.today + 1

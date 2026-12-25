@@ -1482,9 +1482,9 @@ final class YearStoryTests: XCTestCase {
                 XCTAssertEqual(full.pen(part).x, 0, accuracy: 0.001, "From the 1st, at the top, back to it")
                 XCTAssertEqual(full.pen(part).y, -DayRing.radius, accuracy: 0.001)
             }
-            let some = DayRing(days: all, today: 9, full: false)
-            XCTAssertEqual(some.pen(1).x, some.place(9).x, accuracy: 0.001, "It stops at today")
-            XCTAssertEqual(some.pen(1).y, some.place(9).y, accuracy: 0.001)
+            let partly = DayRing(days: all, today: 9, full: false)
+            XCTAssertEqual(partly.pen(1).x, partly.place(9).x, accuracy: 0.001, "It stops at today")
+            XCTAssertEqual(partly.pen(1).y, partly.place(9).y, accuracy: 0.001)
             for step in 0...40 {
                 let at: CGPoint = full.pen(Double(step) / 40)
                 XCTAssertEqual((at.x * at.x + at.y * at.y).squareRoot(), DayRing.radius, accuracy: 0.001)
@@ -1608,7 +1608,7 @@ final class YearStoryTests: XCTestCase {
         XCTAssertEqual(stage.headline(.calm, 60), stage.texts[.calm]?.headline)
         XCTAssertEqual(stage.headline(.stars, 60), stage.texts[.stars]?.headline)
         // Taps in the hand come one by one, not as a buzz.
-        let taps: [Double] = stage.beats(.total, still: false).filter { if case .touch(.tick) = $0.cue { return true } else { return false } }.map(\.at)
+        let taps: [Double] = stage.beats(.total, still: false).filter { if case .touch(.tick(_)) = $0.cue { return true } else { return false } }.map(\.at)
         XCTAssertFalse(taps.isEmpty)
         for (one, next) in zip(taps, taps.dropFirst()) { XCTAssertGreaterThan(next - one, 0.07) }
         XCTAssertLessThanOrEqual(taps.count, 17)
