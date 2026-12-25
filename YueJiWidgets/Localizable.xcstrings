@@ -1,0 +1,54 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "储蓄目标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Savings goal"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matlamat simpanan"
+          }
+        }
+      }
+    },
+    "目标": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goal"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matlamat"
+          }
+        }
+      }
+    },
+    "选择要显示的储蓄目标。不选时，显示最近存过钱的。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the goal to show. Without a choice it's the one you last put money into."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pilih matlamat untuk ditunjukkan. Tanpa pilihan, ia matlamat yang terakhir anda simpan wang."
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

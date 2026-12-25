@@ -589,6 +589,63 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: encoder.encode(snapshot)), snapshot)
     }
 
+    /// The savings jars on the Home Screen: files from before them, and which goals a widget shows.
+    func testAWidgetShowsTheJarsItHasRoomFor() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        encoder.dateEncodingStrategy = .iso8601; decoder.dateDecodingStrategy = .iso8601
+        let noon = Date(timeIntervalSince1970: 1_798_171_200)
+        var snapshot = BudgetSnapshot(month: "2026-12", day: noon, budget: 0, spent: 0, todaySpent: 0, language: "en", hidden: false, updatedAt: noon)
+        let old: Data = try encoder.encode(snapshot)
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("goals"))
+        XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: old).jars(chosen: nil, room: 3), [])
+        snapshot.goals = (1...4).map { JarSnapshot(id: "g\($0)", name: "Goal \($0)", saved: $0 * 10_000, target: 40_000) }
+        XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: encoder.encode(snapshot)), snapshot)
+        XCTAssertEqual(snapshot.jars(chosen: nil, room: 3).map(\.id), ["g1", "g2", "g3"])
+        XCTAssertEqual(snapshot.jars(chosen: "g4", room: 3).map(\.id), ["g4"], "The chosen goal stands alone")
+        XCTAssertEqual(snapshot.jars(chosen: "gone", room: 1).map(\.id), ["g1"], "A deleted goal makes room for the first")
+        // As on the goal's page: full only once it is reached.
+        let nearly = JarSnapshot(id: "n", name: "N", saved: 59_999, target: 60_000)
+        XCTAssertEqual(nearly.percent, 99); XCTAssertFalse(nearly.reached)
+        let over = JarSnapshot(id: "o", name: "O", saved: 70_000, target: 60_000)
+        XCTAssertEqual(over.percent, 100); XCTAssertEqual(over.share, 1); XCTAssertTrue(over.reached)
+        let broken = JarSnapshot(id: "b", name: "B", saved: -500, target: 0)
+        XCTAssertEqual(broken.percent, 0); XCTAssertEqual(broken.share, 0); XCTAssertFalse(broken.reached)
+        // Worked out once, and the same as in the app.
+        var physics = JarPhysics()
+        physics.settle(0.62)
+        for _ in 0..<2 {
+            let stars: [JarPhysics.Star] = JarPhysics.settled(0.62)
+            XCTAssertEqual(stars.map(\.x), physics.stars.map(\.x)); XCTAssertEqual(stars.map(\.y), physics.stars.map(\.y))
+        }
+        XCTAssertTrue(JarPhysics.settled(0).isEmpty)
+    }
+
+    /// The goal somebody has put money in last comes first; those nothing was put in yet keep their places.
+    func testTheJarSavedForLastComesFirst() {
+        func goal(_ id: String, _ entries: [(cents: Int, daysAgo: Int)]) -> SavingsGoal {
+            SavingsGoal(id: id, name: id, target: 100_000, entries: entries.map { SavingsEntry(cents: $0.cents, date: DayNumber.noon(today - $0.daysAgo)) })
+        }
+        let goals: [SavingsGoal] = [goal("empty", []), goal("old", [(5_000, 40), (2_500, 9)]), goal("new", [(1_000, 80), (30_000, 1)]), goal("other", [])]
+        let jars: [JarSnapshot] = BudgetSnapshot.goals(of: goals)
+        XCTAssertEqual(jars.map(\.id), ["new", "old", "empty", "other"])
+        XCTAssertEqual(jars.map(\.saved), [31_000, 7_500, 0, 0])
+        for (jar, id) in zip(jars, ["new", "old", "empty", "other"]) { XCTAssertEqual(jar.percent, goals.first { $0.id == id }?.percent) }
+        XCTAssertEqual(BudgetSnapshot.goals(of: (0..<30).map { goal("g\($0)", []) }).count, 12)
+        XCTAssertTrue(BudgetSnapshot.goals(of: []).isEmpty)
+    }
+
+    /// Links from the widgets, and what they open.
+    @MainActor func testAWidgetsLinkOpensItsPage() throws {
+        func opened(_ link: String) throws -> [String: String]? { MainView.destination(try XCTUnwrap(URL(string: link))) }
+        XCTAssertEqual(try opened("yueji://goal?id=ABC-1"), ["recordID": "ABC-1", "kind": "goal", "action": "view"])
+        XCTAssertEqual(try opened("yueji://goal"), ["recordID": "", "kind": "goal", "action": "view"], "The list of goals")
+        for shortcut in IconShortcut.allCases {
+            XCTAssertEqual(try opened("yueji://" + shortcut.rawValue), ["recordID": "new", "kind": shortcut.rawValue, "action": "view"])
+        }
+        XCTAssertNil(try opened("yueji://nowhere"))
+        XCTAssertNil(try opened("https://goal?id=ABC-1"))
+    }
+
     @MainActor func testTheMoonCalmsDownByItself() async throws {
         let heart = MoonHeart()
         heart.feel(.cheer, for: 0.2)
