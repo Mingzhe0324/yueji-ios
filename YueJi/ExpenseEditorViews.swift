@@ -661,9 +661,9 @@ struct ExpenseEditor: View {
     private var locked: Bool { (original?.refunded ?? 0) > 0 }
     private var amountSection: some View {
         Section {
-            if original == nil && initialDraft == nil {
-                EntryKindButton(selection: $entryType).pageRow(top: 3, bottom: 0)
-            }
+            // The kind and the amount are one row, so that the moon has the height of both.
+            VStack(alignment: .leading, spacing: 0) {
+            if original == nil && initialDraft == nil { EntryKindButton(selection: $entryType) }
             VStack(alignment: .leading, spacing: 2) {
                 EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
                     TextField("0.00", text: $amount)
@@ -678,8 +678,28 @@ struct ExpenseEditor: View {
                 }
             }
             .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
-            .pageRow(top: 0, bottom: 12)
+            }
+            .amountMoon(company)
+            .pageRow(top: original == nil && initialDraft == nil ? 3 : 0, bottom: 12)
         }.listSectionSpacing(8).disabled(locked)
+    }
+    /// What the moon beside the amount knows about it: what it does to today's share and to the month, as far as this
+    /// payment counts towards them.
+    private var company: AmountCompany {
+        let meaning: AmountMeaning? = self.meaning
+        return AmountCompany(mood: meaning?.mood, words: meaning?.words(hidden: SavedWords.hidden), picked: category, missing: missingAmount, saving: saving)
+    }
+    private var meaning: AmountMeaning? {
+        let empty: Bool = amount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        if empty { return .empty }
+        // Only a plain payment of today changes what is left today; for the rest the moon just keeps company.
+        guard original == nil, !friendPays, !splitting, itemDrafts.isEmpty, !reimbursementEnabled, !excludedFromBudget, tripID == nil,
+              Calendar.app.isDateInToday(date), let cents = try? total() else { return nil }
+        let ledger: Ledger = model.ledger
+        let day: Date = Calendar.app.startOfDay(for: date)
+        let key: String = "entry.today." + String(DayNumber.of(day)) + (model.isPreview ? "|preview" : "")
+        let budget: BudgetSnapshot = DerivedCache.shared.value(key, revision: model.ledgerRevision) { BudgetSnapshot(ledger: ledger, now: day) }
+        return AmountMeaning.of(cents, todayLeft: budget.todayLeft(at: day), monthLeft: budget.monthLeft(at: day), spent: budget.spent)
     }
     private func chooseCurrency(_ code: String) {
         currency = code

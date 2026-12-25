@@ -732,6 +732,75 @@ final class MotionWalk: XCTestCase {
         tap(app.buttons["overview.story.close"].firstMatch, "storyCardClose", wait: 2)
         print("MOTION-STORY|card gone: \(!app.buttons["overview.story"].firstMatch.exists)")
     }
+    /// The moon beside the amount that is typed: it comes up with the form, follows the digits, says what the amount means
+    /// when it is tapped, looks at what is picked, worries when the month hasn't got that much, and lends its star to the
+    /// entry that is saved. Then the other kinds of entry, where it should simply be there.
+    func testCompany() {
+        continueAfterFailure = true
+        app.terminate(); sleep(1)
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+",
+                               "-expense-draft-v1.new", "none", "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "14"]
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        let amount = app.textFields["transaction.amount"].firstMatch
+        func ask(_ name: String) {
+            guard amount.exists else { return }
+            mark(name)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width - 68, dy: amount.frame.midY - 22)).tap()
+            usleep(900_000); shot(name); sleep(4)
+        }
+        func type(_ figure: String) {
+            if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+            amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + figure); sleep(1)
+        }
+        guard tap(app.buttons["overview.manualEntry"].firstMatch, "companyOpen", wait: 3) else { return }
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+        ask("companyEmpty")
+        mark("companyType"); for digit in ["1", "2", ".", "5"] { amount.typeText(digit); usleep(250_000) }
+        sleep(1); shot("company_typed"); sleep(1)
+        ask("companyFits")
+        tap(app.buttons.matching(identifier: "transaction.category.tile").matching(NSPredicate(format: "label == %@", "Shopping")).firstMatch, "companyPick", wait: 2)
+        type("300"); ask("companyDay")
+        type("900"); shot("company_worried"); ask("companyMonth")
+        type(""); tap(app.navigationBars["New entry"].buttons["Save"].firstMatch, "companyMissing", wait: 3)
+        type("12.50"); tap(app.buttons["transaction.keyboardSave"].firstMatch, "companySave", wait: 5)
+        guard tap(app.buttons["overview.manualEntry"].firstMatch, "companyAgain", wait: 3) else { return }
+        if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+        amount.typeText("45")
+        for (names, name) in [(["Income"], "companyIncome"), (["Transfer or top-up"], "companyTransfer"), (["Lend money"], "companyLoan")] {
+            chooseType(names, name); sleep(1); shot("company_" + name)
+        }
+    }
+    /// A goal's jar: its page opens, a finger taps it, money goes in and comes out, the goal is reached, and the phone leans.
+    func testJar() {
+        continueAfterFailure = true
+        func start(_ more: [String]) {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+"] + more
+            app.launch(); sleep(6)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start(["-screenshotSample", "NO", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", "savings"])
+        shot("jars")
+        guard tap(app.buttons["savings.open"].firstMatch, "jarOpen", wait: 4) else { return }
+        mark("jarTap"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap(); sleep(4)
+        func money(_ button: String, _ figure: String, _ name: String, wait: UInt32 = 5) {
+            guard tap(app.buttons[button].firstMatch, name + "Ask", wait: 1) else { return }
+            app.alerts.textFields.firstMatch.typeText(figure); sleep(1)
+            tap(app.alerts.buttons["Confirm"].firstMatch, name, wait: wait)
+        }
+        money("Add savings", "150", "jarAdd")
+        money("Withdraw", "100", "jarTake")
+        money("Add savings", "370", "jarFull", wait: 9)
+        start(["-screenshotSample", "YES", "-previewScreen", "goal", "-previewGoals", "62", "-previewLean", "YES"]); sleep(8)
+        shot("jar_after_shaking")
+    }
     /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
     func testOffer() {
         continueAfterFailure = true

@@ -53,6 +53,8 @@
 		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
 		"D8C00000000000000000001E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerSafety.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000054" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "StarJar.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000052" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "AmountMoon.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000050" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "YearStoryViews.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000004E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "YearStoryStage.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000004C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "YearStoryArt.swift"; "sourceTree" = "<group>"; };
@@ -71,6 +73,8 @@
 		"D8C000000000000000000022" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LivingSky.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000020" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MonthMoon.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001E"; };
+		"D8C000000000000000000055" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000054"; };
+		"D8C000000000000000000053" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000052"; };
 		"D8C000000000000000000051" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000050"; };
 		"D8C00000000000000000004F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000004E"; };
 		"D8C00000000000000000004D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000004C"; };
@@ -447,6 +451,8 @@
 				"D8C000000000000000000018",
 				"D8C00000000000000000001A",
 				"D8C00000000000000000001E",
+				"D8C000000000000000000054",
+				"D8C000000000000000000052",
 				"D8C000000000000000000050",
 				"D8C00000000000000000004E",
 				"D8C00000000000000000004C",
@@ -578,6 +584,8 @@
 				"D8C000000000000000000019",
 				"D8C00000000000000000001B",
 				"D8C00000000000000000001F",
+				"D8C000000000000000000055",
+				"D8C000000000000000000053",
 				"D8C000000000000000000051",
 				"D8C00000000000000000004F",
 				"D8C00000000000000000004D",
