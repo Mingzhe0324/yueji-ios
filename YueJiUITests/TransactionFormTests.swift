@@ -53,7 +53,7 @@ final class TransactionFormTests: XCTestCase {
         let app = XCUIApplication()
         runningApp = app
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
-                               "-openingAnimationEnabled", "YES", "-playfulAnimations", "NO",
+                               "-openingAnimationEnabled", "YES", "-playfulAnimations", "NO", "-dailyStar", "NO",
                                "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
         app.launch()
         let accounts = app.tabBars.buttons["Accounts"]
@@ -74,11 +74,45 @@ final class TransactionFormTests: XCTestCase {
         }
     }
 
-    func testBankInterestFirstPresentationAfterColdLaunch() {
+    /// A missing day is filled in on the star path, and taken back again.
+    func testAMissingDayIsFilledInOnTheStarPath() {
         let app = XCUIApplication()
         runningApp = app
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
                                "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
+        app.launch()
+        let chip = app.buttons["overview.stars"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        XCTAssertTrue(app.navigationBars["Star path"].waitForExistence(timeout: 10))
+        // A day of last month: no other test writes anything down there.
+        app.buttons["Previous month"].firstMatch.tap()
+        let day = app.buttons["stars.day.10"].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        reveal(day, in: app)
+        XCTAssertEqual(day.value as? String, "Missing")
+        day.tap()
+        let nothing = app.buttons["stars.card.nothing"].firstMatch
+        XCTAssertTrue(nothing.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["stars.card.add"].firstMatch.exists)
+        nothing.tap()
+        waitUntilGone(nothing)
+        let filled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Nothing spent"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [filled], timeout: 10), .completed, "The day keeps no star: \(day.debugDescription)")
+        day.tap()
+        let undo = app.buttons["stars.card.undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        let missing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Missing"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [missing], timeout: 10), .completed, "It can't be taken back: \(day.debugDescription)")
+    }
+
+    func testBankInterestFirstPresentationAfterColdLaunch() {
+        let app = XCUIApplication()
+        runningApp = app
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
+                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO", "-dailyStar", "NO",
                                "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
         app.launch()
         XCTAssertTrue(app.tabBars.buttons["Accounts"].waitForExistence(timeout: 20))
@@ -131,7 +165,7 @@ final class TransactionFormTests: XCTestCase {
         let app = XCUIApplication()
         runningApp = app
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "NO",
-                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO", "-dailyStar", "NO",
                                "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
         app.launch()
         let restore = app.buttons["backup.recover"]
@@ -166,7 +200,7 @@ final class TransactionFormTests: XCTestCase {
                                // only add idle waits to a suite that is close to its CI budget. The
                                // opening layer itself is still shown and must hand over the toolbar
                                // correctly; only its animation is skipped.
-                               "-playfulAnimations", "NO",
+                               "-playfulAnimations", "NO", "-dailyStar", "NO",
                                // A case that fails with a dirty New entry leaves its draft in the
                                // simulator's defaults, and every later New entry offers it back with
                                // Save disabled. Shadow the stored draft so each case starts empty.
@@ -370,7 +404,7 @@ final class TransactionFormTests: XCTestCase {
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
                                "-openingAnimationEnabled", opening ? "YES" : "NO",
                                // Decorative motion off for functional runs (see verifySavedItemEditing).
-                               "-playfulAnimations", "NO",
+                               "-playfulAnimations", "NO", "-dailyStar", "NO",
                                // No draft left by an earlier failed case (see verifySavedItemEditing).
                                "-expense-draft-v1.new", "none",
                                "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]

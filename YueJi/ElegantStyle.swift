@@ -52,7 +52,7 @@ extension View {
     func ledgerAmountMotion(_ cents: Int) -> some View { modifier(LedgerAmountMotion(cents: cents)) }
 }
 
-/// The tone of an empty or status state. It picks a fitting symbol; there is no character.
+/// The tone of an empty or status state. It picks the moon's face.
 enum IslandMood: String { case happy, excited, worried, sad, sleepy }
 
 // MARK: - Panels and buttons
@@ -475,44 +475,50 @@ struct CategoryShareChip: View {
 
 // MARK: - Empty and loading states
 
-/// The month's moon as a thin crescent, for a page where nothing has been recorded yet. It stands still.
+/// The app's moon on a page with nothing in it. It feels what the page says: curious about what will come here, thinking
+/// when something has to be found, sad when a record is gone. Everything done makes it jump, and a tick lands beside it.
 struct EmptyMoon: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    var size: CGFloat = 72
-    /// Everything is done: the crescent fills to the whole disc and a tick lands on it.
+    var size: CGFloat = 124
+    var mood: MoonMood = .curious
+    /// Everything is done.
     var full = false
     @State private var risen = false
+    @State private var calm = false
+    @State private var hops = 0
+    private var shown: MoonMood {
+        guard full else { return mood }
+        return risen ? (calm ? .proud : .cheer) : .happy
+    }
     var body: some View {
-        ZStack {
-            MoonHalo(size: size, reach: 0.78).opacity(full && risen ? 1 : 0.45)
-            MoonPhotograph(phase: full && risen ? 1 : 0.3).frame(width: size, height: size)
-        }
-        .frame(width: size, height: size)
-        .overlay(alignment: .bottomTrailing) {
-            if full { tick }
-        }
-        .padding(.bottom, 4)
-        .accessibilityHidden(true)
-        .onAppear {
-            guard full, !risen else { return }
-            if reduceMotion || !ElegantMotion.enabled { risen = true }
-            else { withAnimation(.easeInOut(duration: 0.8)) { risen = true } }
-        }
+        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8, star: !(full && risen))
+            .background { MoonGlow(size: size * 1.2) }
+            // A tick takes the place of its star, where it never covers the face.
+            .overlay(alignment: .topLeading) { if full { tick.position(x: size * 565 / 832, y: size * 284 / 832) } }
+            .padding(.bottom, 6)
+            .moonTap { hops += 1; Feedback.play(.moon) }
+            .accessibilityHidden(true)
+            .task {
+                guard full, !risen else { return }
+                guard !reduceMotion, ElegantMotion.enabled else { risen = true; calm = true; return }
+                do { try await Task.sleep(for: .milliseconds(420)) } catch { risen = true; calm = true; return }
+                risen = true
+                hops += 1
+                try? await Task.sleep(for: .seconds(2.2))
+                calm = true
+            }
     }
     private var tick: some View {
         Image(systemName: "checkmark.circle.fill")
             .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
-            .font(.system(size: size * 0.36, weight: .semibold))
-            .background(Circle().fill(IslandTheme.paper).padding(-2))
-            .offset(x: size * 0.08, y: size * 0.04)
+            .font(.system(size: size * 0.25, weight: .semibold))
             .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.3).delay(0.6), value: risen)
+            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.24), value: risen)
     }
 }
 
-/// An empty state, drawn by the system's own `ContentUnavailableView` exactly as in Apple's
-/// apps: a symbol, a title, a message and optional actions. `.excited` is for "all done"; where something can begin,
-/// `.sleepy` and `.happy` show the crescent.
+/// An empty state, laid out by the system's own `ContentUnavailableView` as in Apple's apps, with the app's moon in place
+/// of a symbol: a title, a message and optional actions. `.excited` is for "all done".
 struct IslandEmptyState<Actions: View>: View {
     let title: String
     let message: String?
@@ -521,20 +527,16 @@ struct IslandEmptyState<Actions: View>: View {
     init(title: String, message: String? = nil, mood: IslandMood = .sleepy, @ViewBuilder actions: () -> Actions) {
         self.title = title; self.message = message; self.mood = mood; self.actions = actions()
     }
-    private var symbol: String {
+    private var face: MoonMood {
         switch mood {
-        case .sleepy, .happy, .excited: return "moon"
-        case .worried: return "magnifyingglass"
-        case .sad: return "xmark.circle"
+        case .sleepy, .happy, .excited: return .curious
+        case .worried: return .think
+        case .sad: return .sad
         }
     }
     var body: some View {
         ContentUnavailableView {
-            if mood == .worried || mood == .sad {
-                Label(title, systemImage: symbol)
-            } else {
-                Label { Text(title) } icon: { EmptyMoon(full: mood == .excited) }
-            }
+            Label { Text(title) } icon: { EmptyMoon(mood: face, full: mood == .excited) }
         } description: {
             if let message { Text(message) }
         } actions: {
@@ -548,17 +550,33 @@ extension IslandEmptyState where Actions == EmptyView {
     }
 }
 
-/// Shown while the ledger loads when the opening is turned off: the icon's moon, its
-/// crescent waxing and waning until the ledger is ready.
+/// Shown while the ledger loads when the opening is turned off: the moon thinks until it is ready.
 struct YueJiLoadingView: View {
     var body: some View {
         VStack(spacing: 16) {
-            WaxingMoonIndicator(size: 56)
+            MoonFriend(mood: .think, size: 116).background { MoonGlow(size: 140) }
             Text(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
                 .font(.subheadline).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
+    }
+}
+
+/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then the moon thinking.
+struct PatientMoon: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
+        .task {
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { waited = true }
+        }
     }
 }
 
@@ -923,7 +941,7 @@ private struct YueJiTileBackground: ViewModifier {
 
 extension View {
     func yuejiTile(radius: CGFloat = YueJiShape.tile) -> some View { modifier(YueJiTileBackground(radius: radius)) }
-    /// A short burst and a success tap each time `trigger` changes, with an optional line of text.
+    /// The moon celebrates each time `trigger` changes, over a line of text.
     func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
     /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.
     func chartReveal(_ axis: Axis = .horizontal) -> some View { modifier(ChartReveal(axis: axis)) }
@@ -933,90 +951,28 @@ extension View {
 
 private struct CelebrationModifier: ViewModifier {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("playfulAnimations") private var animations = true
     let trigger: Int
     let message: String?
     @State private var showing = false
-    @State private var token = 0
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .top) {
-                if showing {
-                    VStack(spacing: 4) {
-                        if let message {
-                            Text(message)
-                                .font(.headline)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 18).padding(.vertical, 10)
-                                .background(.regularMaterial, in: Capsule())
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        if !reduceMotion && animations {
-                            CelebrationBurst().frame(height: 200)
-                        }
+            .overlay {
+                ZStack(alignment: .bottom) {
+                    if showing {
+                        MoonDusk { showing = false }
+                        CheerCard(message: message ?? "") { showing = false }
+                            .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
                     }
-                    .padding(.top, 8)
-                    .padding(.horizontal, 20)
-                    .allowsHitTesting(false)
                 }
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: showing)
             }
             .onChange(of: trigger) { _, _ in
-                ArrivalCue.shared.follow { Feedback.play(.reached) }
-                token += 1
-                let current: Int = token
                 if let message, UIAccessibility.isVoiceOverRunning {
                     UIAccessibility.post(notification: .announcement, argument: message)
                 }
-                withAnimation(reduceMotion ? nil : YueJiMotion.pop) { showing = true }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2.4))
-                    guard token == current else { return }
-                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { showing = false }
-                }
+                // A star may still be on its way with the money that did it.
+                ArrivalCue.shared.follow { showing = true }
             }
-    }
-}
-
-/// Stars and sparkles flying out from the middle, then fading.
-struct CelebrationBurst: View {
-    @State private var spread = false
-    @State private var faded = false
-    private let count = 16
-    var body: some View {
-        ZStack {
-            ForEach(0..<count, id: \.self) { index in
-                BurstPiece(index: index, count: count, spread: spread, faded: faded)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.9)) { spread = true }
-            withAnimation(.easeIn(duration: 0.6).delay(0.7)) { faded = true }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct BurstPiece: View {
-    let index: Int
-    let count: Int
-    let spread: Bool
-    let faded: Bool
-    private static let symbols: [String] = ["star.fill", "sparkle", "heart.fill", "circle.fill"]
-    private static let colors: [Color] = [IslandPalette.mint, IslandPalette.pumpkin, IslandPalette.sky, IslandPalette.berry, IslandPalette.lavender]
-    var body: some View {
-        let angle: Double = Double(index) / Double(count) * 2 * Double.pi
-        let distance: Double = 70 + Double(index % 3) * 26
-        let dx: CGFloat = spread ? CGFloat(cos(angle) * distance) : 0
-        let dy: CGFloat = spread ? CGFloat(sin(angle) * distance) : 0
-        let size: CGFloat = 11 + CGFloat(index % 3) * 4
-        Image(systemName: Self.symbols[index % Self.symbols.count])
-            .font(.system(size: size, weight: .bold))
-            .foregroundStyle(Self.colors[index % Self.colors.count])
-            .scaleEffect(spread ? 1 : 0.2)
-            .offset(x: dx, y: dy)
-            .opacity(faded ? 0 : 1)
     }
 }
 
@@ -1115,7 +1071,8 @@ struct ReceiptScanningCard: View {
                 .overlay {
                     GeometryReader { proxy in
                         let travel: CGFloat = max(0, proxy.size.height - 40)
-                        LinearGradient(colors: [IslandTheme.accent.opacity(0), IslandTheme.accent.opacity(0.5), IslandTheme.accent.opacity(0)],
+                        // The moon reads by its own light.
+                        LinearGradient(colors: [StarGold.middle.opacity(0), StarGold.middle.opacity(0.62), StarGold.middle.opacity(0)],
                                        startPoint: .top, endPoint: .bottom)
                             .frame(height: 40)
                             .offset(y: sweep ? travel : 0)
@@ -1123,9 +1080,9 @@ struct ReceiptScanningCard: View {
                     .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .opacity(reduceMotion ? 0 : 1)
                 }
-            HStack(spacing: 8) {
-                ProgressView()
-                Text(label).font(.footnote).foregroundStyle(.secondary)
+            HStack(spacing: 10) {
+                ReadingMoon()
+                Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -1136,6 +1093,99 @@ struct ReceiptScanningCard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+    }
+}
+
+/// The moon reads: its eyes go along a line, jump back and take the next one.
+struct ReadingMoon: View {
+    var size: CGFloat = 78
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var place = 0
+    private static let line: [CGFloat] = [-15, -8, -1, 5]
+    var body: some View {
+        MoonFriend(mood: .think, size: size, look: reduceMotion ? .zero : CGPoint(x: Self.line[place], y: 0))
+            .task {
+                guard !reduceMotion, ElegantMotion.enabled else { return }
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .milliseconds(place == Self.line.count - 1 ? 460 : 300))
+                    place = (place + 1) % Self.line.count
+                }
+            }
+    }
+}
+
+/// Something is being read: the moon at work, and what it is doing.
+struct ReadingRow: View {
+    let label: String
+    var size: CGFloat = 78
+    /// Stays empty for the first moment: for what is usually there at once.
+    var patient = false
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        HStack(spacing: 10) {
+            ReadingMoon(size: size)
+            Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .opacity(patient && !waited ? 0 : 1)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .task {
+            guard patient else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { waited = true }
+        }
+    }
+}
+
+/// The same with the words below, for the middle of an empty space.
+struct ReadingStack: View {
+    let label: String
+    var size: CGFloat = 78
+    var body: some View {
+        VStack(spacing: 8) {
+            ReadingMoon(size: size)
+            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A whole page at work: nothing for the first moment, because most saves take no longer and a flash only disturbs,
+/// then the page steps back behind a veil and the moon is busy in front of it.
+struct MoonAtWork: View {
+    let label: String
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited {
+                Rectangle().fill(.regularMaterial).ignoresSafeArea().transition(.opacity)
+                ReadingStack(label: label, size: 116)
+                    .background(alignment: .top) { MoonGlow(size: 176).offset(y: -30) }
+                    .padding(.horizontal, 32)
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.84)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22)) { waited = true }
+        }
+    }
+}
+extension View {
+    /// The moon works in front of this page while something is saved or made ready, and leaves as softly as it came.
+    func moonAtWork(_ working: Bool, _ label: String) -> some View {
+        overlay {
+            ZStack { if working { MoonAtWork(label: label).transition(.opacity) } }
+                .animation(.easeOut(duration: 0.24), value: working)
+        }
     }
 }
 

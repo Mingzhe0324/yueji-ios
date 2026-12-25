@@ -127,7 +127,7 @@ struct TransactionScreenshotBatchView: View {
                             Text(row.merchant.isEmpty ? tr("交易截图", "Transaction screenshot", "Tangkapan skrin transaksi") : row.merchant).font(.headline).lineLimit(2)
                             if row.loading {
                                 if row.id == activeScreenshot {
-                                    ProgressView(tr("本机识别中", "Reading on device", "Membaca setempat"))
+                                    ReadingRow(label: tr("本机识别中", "Reading on device", "Membaca setempat"), size: 40)
                                 } else {
                                     Label(tr("等待处理", "Queued", "Dalam giliran"), systemImage: "clock").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
                                 }
@@ -208,7 +208,7 @@ struct TransactionScreenshotView: View {
                     Label(tr("选择交易截图", "Choose transaction screenshot", "Pilih tangkapan skrin transaksi"), systemImage: "photo")
                 }.disabled(busy).accessibilityIdentifier("screenshot.choose")
                 if busy {
-                    ProgressView(tr("正在识别截图…", "Reading screenshot…", "Membaca tangkapan skrin…"))
+                    ReadingRow(label: tr("正在识别截图…", "Reading screenshot…", "Membaca tangkapan skrin…"))
                         .accessibilityIdentifier("screenshot.recognizing")
                 }
             } footer: {

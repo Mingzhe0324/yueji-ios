@@ -445,13 +445,16 @@ struct Ledger: Codable {
     var priceChecks: [PriceCheck] = []
     /// Things to buy next time (MoneyTools.swift). Missing in older backups.
     var shoppingList: [ShoppingItem] = []
+    /// Days marked "nothing spent", as "2026-12-25" (DailyStars.swift). Nil until the first one, so an older ledger reads and
+    /// writes as it did.
+    var quietDays: Set<String>? = nil
     /// Only in backup files: settings kept on the iPhone, put back by a restore. Never kept in the live ledger.
     var deviceSettings: DeviceSettings? = nil
     init(version: Int = 6, expenses: [Expense] = [], budgets: [String: Int] = [:], seenEvents: Set<String> = [], rates: [String: RateQuote] = [:], recurring: [RecurringExpense] = [], postedRecurring: Set<String> = []) {
         self.version = version; self.expenses = expenses; self.budgets = budgets; self.seenEvents = seenEvents
         self.rates = rates; self.recurring = recurring; self.postedRecurring = postedRecurring
     }
-    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, deviceSettings }
+    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, quietDays, deviceSettings }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bankAccounts = try c.decodeIfPresent([BankAccount].self, forKey: .bankAccounts) ?? []
@@ -487,6 +490,7 @@ struct Ledger: Codable {
         netWorthItems = try c.decodeIfPresent([NetWorthItem].self, forKey: .netWorthItems) ?? []
         priceChecks = try c.decodeIfPresent([PriceCheck].self, forKey: .priceChecks) ?? []
         shoppingList = try c.decodeIfPresent([ShoppingItem].self, forKey: .shoppingList) ?? []
+        quietDays = try c.decodeIfPresent(Set<String>.self, forKey: .quietDays)
         deviceSettings = try c.decodeIfPresent(DeviceSettings.self, forKey: .deviceSettings)
         // A restored or merged backup can never make the same income count twice.
         self = reconcilingBudgetAllocations()
@@ -503,6 +507,7 @@ struct Ledger: Codable {
         for purchase in coolingPurchases { try purchase.validate() }
         try validateTrips()
         try validateBookkeeping()
+        try validateQuietDays()
         guard savingsGoals.count <= 100, Set(savingsGoals.map(\.id)).count == savingsGoals.count else { throw LedgerError.invalid("储蓄目标无效 / Invalid savings goals") }
         for goal in savingsGoals { try goal.validate() }
         guard tngNotices.count <= 5000, tngNotices.reduce(0, { $0 + $1.body.utf8.count + $1.title.utf8.count }) <= 8_000_000, Set(tngNotices.map(\.id)).count == tngNotices.count else { throw LedgerError.invalid("账本格式或版本无效。") }

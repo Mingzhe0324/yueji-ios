@@ -147,7 +147,7 @@ private struct CommonsMerchantPhotoCard: View {
                 if loading {
                     ZStack {
                         RoundedRectangle(cornerRadius: 16).fill(.quaternary)
-                        ProgressView(tr("正在查找照片…", "Looking for photos…", "Mencari foto…"))
+                        ReadingStack(label: tr("正在查找照片…", "Looking for photos…", "Mencari foto…"), size: 64)
                     }.frame(height: 140).accessibilityElement(children: .combine)
                 }
                 if let image, let photo {
@@ -741,10 +741,8 @@ struct ExpensePlaceMapSheet: View {
                     if (editing && draft.googleMapsURL == nil) || coordinate != nil {
                         mapCard.transition(.opacity)
                     } else if merchantMatcher.loading {
-                        VStack(spacing: 14) {
-                            Image(systemName: "map").font(.largeTitle).foregroundStyle(.secondary)
-                            ProgressView(tr("正在查找店铺位置", "Finding store location", "Mencari lokasi kedai"))
-                        }.frame(maxWidth: .infinity).frame(height: 300)
+                        ReadingStack(label: tr("正在查找店铺位置", "Finding store location", "Mencari lokasi kedai"), size: 104)
+                            .frame(maxWidth: .infinity).frame(height: 300)
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 24))
                             .transition(.opacity)
                     }

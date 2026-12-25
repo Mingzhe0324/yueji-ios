@@ -156,7 +156,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   takes it back, and "Share the rest" divides what nobody took.
 - What waits for an answer (`PendingBookkeepingCard`): the newest entry itself is on the Overview, one tap from its
   question; the others are behind one line.
-- Nothing left to do: a full moon with a tick (`EmptyMoon(full: true)`). Nothing there yet: a new moon.
+- An empty page (`EmptyMoon`): the living moon wonders what will come here, thinks when something has to be found, is sad
+  when a record is gone, and jumps beside a tick when nothing is left to do.
 - A small button in a list row never sits inside the row's link: iOS 26 gives its tap to the link. The row is a
   button, the small one lies on it (`rowActionSpot`, `rowAction`).
 - The guide (`UsageGuideView`): a list of things people want to do, each two to seven steps (`GuideTopic`). A step is a
@@ -249,8 +250,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Navigation rows: `SimpleSettingsRow` and `IslandRowLabel` with Settings-style solid
   rounded-square icons; categories and transactions use tinted rounded-square tiles
   (`IslandIconTile`); people use monogram avatars.
-- Overview: month picker; the spending header with the month's moon (`MonthMoon`), lit for
-  the part of the month that has passed; the category ribbon (`CategoryRibbon`), which opens
+- Overview: month picker; the spending header with the living moon (`MonthMoonColumn`) and the days left; the category ribbon (`CategoryRibbon`), which opens
   Insights; Spent today; quick actions; the budget card with a native
   linear-capacity `Gauge`; recent entries; travel books (the current trip against its own
   budget; trips moved here from Ledger); where it went (the expenses card and category
@@ -308,7 +308,7 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   (`LandingFigure`), a gold star with a comet's tail flies from the form's place to it, and the figure rolls as the star
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits.
-- **The moon.** A tap waxes it once more and says the day of the month; pulling the page down brings it nearer.
+- **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
 - **Bank cards** stand up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
   it, light crosses them all once, and a card tilts under the finger. They turn around their lower edge, inside their own
   rows: a list cuts off whatever leaves a row, so a card that slides in from below rises with a straight cut edge. The
@@ -327,6 +327,71 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 - At night a star falls now and then behind the tabs (`FallingStar`).
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
+
+## The living moon and a star for each day (1.99.0)
+
+The owner asked for what makes Duolingo a joy to open. It comes from the app's own smiling moon and from the days, not from
+another app's look: colours, type, cards and pages stay as they were.
+
+**The moon** (`MoonFriend`). Its body is a picture (three sizes in `Assets.xcassets/MoonFriend`) and its face is drawn from
+ten numbers (`MoonPose`), so a spring takes one expression into the next. It breathes, blinks and looks about while it is
+in view; asleep it breathes slower.
+
+- It never says anything untrue. Its look comes from the ledger (`MoonMood.resting`): worried when the budget is nearly
+  gone, proud of a month that kept to it, curious in the evening while today is still open, asleep at night.
+- It reacts to what the person does: cheers as a saved entry lands, follows the star with its eyes, reads a receipt line by
+  line (`ReadingMoon`), closes its eyes while a password is typed. `MoonHeart` holds a passing feeling and brings the moon
+  back to its own by itself.
+- It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden. Once,
+  the first time the Overview is quietly in view, it says by itself that it can be tapped (`moon.greeted.v1`).
+- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, while a whole page is saving, in
+  front of that page, which steps back behind a veil (`.moonAtWork(saving, "Saving")`). What usually takes a moment stays
+  silent for the first third of a second, so nothing flashes.
+  Only the small spinner inside a button stays a spinner.
+- Every empty page is an `IslandEmptyState`, so the moon stands there too.
+- A small moon has a larger face (`MoonFace.scale`), or nobody could read it.
+- It takes no touches itself (`moonTap`), makes no list row taller, and stands still with Reduce Motion, Animations off or
+  Low Power Mode, with the same face.
+- The photographs of the real moon remain where the month itself is meant: at the end of the star path.
+
+**A star for each day.** A day is written down once it has an entry, or once the person says that nothing was spent
+(`Ledger.quietDays`, texts like "2026-12-25"). What a schedule posts by itself doesn't count. Days in a row are worked out
+from the ledger each time (`WrittenDays`), so they are there from the first day of using it, and a missing day can still be
+filled in: nobody loses a run because of one busy day, and nothing is ever for sale or lost for good.
+
+- **One question** (`TodaySpendingRow`): "Did you spend anything today?" with its two answers, until the day has its star.
+  Then the same card shows today's figures as before, with the week's stars under them (`WeekStars`).
+- **The day's card** (`DayCard`), once a day: the week's stars are plucked one after another, today's lands, the days in a
+  row go up by one, the moon jumps. 2.7 s after that it goes by itself; a tap sends it away at once. It waits for the
+  entry's own star and chime, and never opens over a page. What was recorded while the app was away is only seen to land.
+- **Runs worth stopping for** (`DailyStars.milestones`): 7, 30, 50, 100, 200 and 365 days in a row draw their figure in a
+  night sky, one star for each day (`StarFigure`): the Big Dipper, a crescent, a star, a full moon. Each once for a run.
+  The sheet with all of them (`StarMomentsView`) is a piece of the same sky and solid: on glass, the path's stars and the
+  tab bar shone through its figures. Every ring is drawn at the same moment, once the sheet is up.
+- **The star path** (`StarPathView`), behind the star at the top of the Overview: the month as a winding path, a gold
+  thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
+  own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
+  star, a day's words or a week's title, on any day, width or text size.
+- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card.
+- **Off** in Settings, under Appearance & language: no question, no stars, no card.
+- Gold (`StarGold`) means a day or an entry kept, and nothing else.
+
+**The moon on the Home Screen** (`MoonWidget`, the first of the app's widgets). The same moon under a sky that follows the
+hour (`MoonSky`: dawn, day, dusk, night; always night with the phone's dark appearance), with the days in a row.
+
+- It is awake by day, curious in the evening while today is open, proud once it has its star, asleep from eleven to five.
+  `MoonMoment` works that out for any hour from what the app wrote last (`BudgetSnapshot.stars`), so it stays true for days
+  without the app: a day nobody wrote down ends the run by itself.
+- The medium size asks the day's question from eleven in the morning. Its two answers open the app (`yueji://add`,
+  `yueji://quiet`), where the star is seen to land: the answer is worth more than saving one tap. Answered, it shows the week.
+- A widget can't move, so everything is in the pose, the face and the sky. On a tinted or clear Home Screen the moon is a
+  picture of itself and keeps its colours; the Lock Screen has the star, the number and the week in one colour. Where iOS
+  takes the sky away (StandBy, a tinted Home Screen) the words turn white (`showsWidgetContainerBackground`).
+- With the daily star off it shows the day and a greeting.
+- Drawing and day counting are compiled into both targets (`MoonDrawing.swift`, `DayNumbers.swift`), so the two moons can't
+  drift apart. The widget has one picture of its own (`YueJiWidgets/Assets.xcassets/Moon`).
+
+Functional UI tests launch with `-dailyStar NO`, because the day's card lies over the page after the first save of a day.
 
 ## Sound and touch (1.98.0)
 
@@ -367,9 +432,9 @@ shop, before changing levels.
 
 ## Opening
 
-The moon of the month, about 1.15 s to the reveal. The page lights up, this month's days appear around the centre with a
-gold thread from the 1st to today, the moon rises dark, and its light grows as far as the month has passed while the name
-settles in beneath. All of it is at rest before the app is built behind it, because the screen can stand still for a moment
+The moon wakes up, about 1.3 s to the reveal the first time each day and 0.9 s after that. The page lights up, this month's
+days appear around the centre with a gold thread from the 1st to today, which is a small gold star, and the moon rises,
+asleep the first time. It opens its eyes, its star comes out, the name settles in beneath, and it cheers. All of it is at rest before the app is built behind it, because the screen can stand still for a moment
 then. Once the ledger has loaded the words go out, the app opens through the moon like an iris, and the moon
 goes on to the Overview. Tapping skips it. With Animations off or Reduce Motion the finished picture shows, briefly. The opening layer
 never takes touches, and it leaves the accessibility tree as soon as the reveal starts (or on skip), which

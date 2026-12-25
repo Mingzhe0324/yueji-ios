@@ -27,9 +27,9 @@ import CryptoKit
                 return !before && ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
             }, completion: { reached in
                 completion(reached)
-                model.showSaved(message: reached ? tr("目标完成！", "Goal complete!", "Matlamat tercapai!") :
-                    (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
-                    moment: reached ? .reached : (withdrawal ? .saved(cents: cents) : .received))
+                // A goal that this reaches is celebrated right after, by the moon and with its own chime.
+                model.showSaved(message: (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
+                                moment: withdrawal ? .saved(cents: cents) : .received)
             }, failure: { failure($0) })
         } catch { failure(error); Feedback.play(.refused) }
     }
@@ -122,8 +122,11 @@ struct SavingsGoalsView: View {
     }
     private func celebrateReached() {
         guard !model.isPreview, let name = Celebrations.newlyReachedGoals(model.ledger).first else { return }
-        goalText = tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
+        goalText = Self.reachedText(name)
         celebrate += 1
+    }
+    static func reachedText(_ name: String) -> String {
+        tr("目标达成：\(name)", LocalizedPhrase("Goal reached: \(name)"), "Matlamat dicapai: \(name)")
     }
 }
 
@@ -475,10 +478,20 @@ private struct SavingsGoalDetail: View {
     @State private var withdrawing = false
     @State private var amount = ""
     @State private var error: String?
-    @State private var celebrated = false
+    /// Goes up when the goal is reached, for the moon's card.
+    @State private var celebrate = 0
+    /// The moon in the ring is glad about every contribution.
+    @State private var glad = false
+    @State private var hops = 0
     /// Whole steps of the gold sweep run around the ring (one per goal reached).
     @State private var sweep: CGFloat = 0
     private var goal: SavingsGoal? { model.ledger.savingsGoals.first { $0.id == id } }
+    @ViewBuilder private func buttons(_ goal: SavingsGoal) -> some View {
+        Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
+            .yuejiActionButton().buttonBorderShape(.capsule)
+        Button(tr("取出", "Withdraw", "Keluarkan")) { withdrawing = true; amount = ""; recording = true }
+            .yuejiSecondaryButton().buttonBorderShape(.capsule).disabled(goal.balance == 0)
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -501,11 +514,8 @@ private struct SavingsGoalDetail: View {
                                 .allowsHitTesting(false)
                                 .accessibilityHidden(true)
                             VStack(spacing: 2) {
-                                Image(systemName: reached ? "checkmark.seal.fill" : "target")
-                                    .font(.title3.weight(.semibold))
-                                    .foregroundStyle(reached ? IslandPalette.mint : IslandTheme.accent)
-                                    .modifier(AttentionBounce(trigger: celebrated))
-                                    .padding(.bottom, 4).accessibilityHidden(true)
+                                MoonFriend(mood: glad ? .cheer : (reached ? .proud : .happy), size: 66, hops: hops, high: 0.8)
+                                    .moonTap { hops += 1; Feedback.play(.moon) }
                                 Text("\(goal.percent)%").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
                                     .contentTransition(.numericText())
                                 Text(reached ? tr("已达成", "Reached", "Tercapai") : tr("已存下", "Saved", "Disimpan")).font(.caption).foregroundStyle(.secondary)
@@ -515,18 +525,10 @@ private struct SavingsGoalDetail: View {
                         AnimatedMoney(cents: goal.balance).font(.title.bold())
                         Text(tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).foregroundStyle(.secondary)
                         Text(tr("还差 ", "Remaining ", "Baki ") + money(max(0, goal.target - goal.balance))).font(.subheadline)
-                        if celebrated {
-                            Label(tr("目标达成！", "Goal reached!", "Matlamat tercapai!"), systemImage: "checkmark.seal.fill")
-                                .font(.headline).foregroundStyle(IslandPalette.mint)
-                                .padding(.horizontal, 14).padding(.vertical, 8)
-                                .background(IslandPalette.mint.opacity(0.14), in: Capsule())
-                                .transition(reduceMotion ? .opacity : .scale(scale: 0.6).combined(with: .opacity))
-                        }
-                        HStack {
-                            Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
-                                .yuejiActionButton().buttonBorderShape(.capsule)
-                            Button(tr("取出", "Withdraw", "Keluarkan")) { withdrawing = true; amount = ""; recording = true }
-                                .yuejiSecondaryButton().buttonBorderShape(.capsule).disabled(goal.balance == 0)
+                        // Beside each other while both fit on one line.
+                        ViewThatFits(in: .horizontal) {
+                            HStack { buttons(goal) }
+                            VStack(spacing: 10) { buttons(goal) }
                         }
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
@@ -575,15 +577,21 @@ private struct SavingsGoalDetail: View {
             }
         }
         .disabled(model.isWorking("goal-" + id))
-        .task(id: celebrated) {
-            guard celebrated else { return }
-            do { try await Task.sleep(for: .seconds(3)) } catch { return }
-            celebrated = false
+        .celebration(trigger: celebrate, message: SavingsGoalsView.reachedText(goal?.name ?? ""))
+        .task(id: hops) {
+            guard glad else { return }
+            do { try await Task.sleep(for: .seconds(2.2)) } catch { return }
+            glad = false
         }
     }
     private func record() {
         SavingsMoney.record(amount, withdrawal: withdrawing, goalID: id, model: model) { reached in
-            withAnimation(reduceMotion ? nil : YueJiMotion.pop) { celebrated = reached }
+            if !withdrawing { glad = true; hops += 1 }
+            if reached {
+                // The list, seen again on the way back, has nothing left to say about it.
+                _ = Celebrations.newlyReachedGoals(model.ledger)
+                celebrate += 1
+            }
             if reached && !reduceMotion && ElegantMotion.enabled {
                 withAnimation(.easeInOut(duration: 1.1).delay(0.15)) { sweep += 1 }
             }
