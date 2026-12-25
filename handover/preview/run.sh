@@ -96,7 +96,7 @@ motion() { rm -f /tmp/motionapp.txt; xcrun simctl io "$ID" recordVideo --codec h
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
     # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
-    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
     echo -n "$name: " >> "$OUT/status.txt"; local keep=; case $name in app*) keep="$OUT/clip_$name"; rm -rf "$keep";; esac
     /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" ${keep:+"$keep"} >> "$OUT/status.txt" 2>&1
@@ -117,6 +117,8 @@ PY
 profile() { sudo rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & local run=$!
   local pid=""; for i in $(seq 1 240); do grep -q "PROFILE-READY" prof.log && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
   pid=$(pgrep -f "YueJi.app/YueJi" | tail -1); echo "profile pid $pid" >> "$OUT/status.txt"
+  # How busy it is, in percent of one core: three spells of four seconds, the first of them counts nothing.
+  [ -n "$pid" ] && top -l 4 -s 4 -pid "$pid" -stats pid,cpu,threads,mem 2>/dev/null | grep "^$pid" | sed "s/^/$1 top /" >> "$OUT/status.txt"
   # As the superuser: without it `sample` writes an empty call graph for an app of the simulator.
   [ -n "$pid" ] && sudo sample "$pid" "${2:-30}" 1 -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
   wait $run; stamp "profile exit $?"

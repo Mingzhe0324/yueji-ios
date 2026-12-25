@@ -80,8 +80,26 @@ if (REPO / 'YueJi/MoonMotion.swift').exists():
         ('withAnimation(.smooth(duration: 0.95).delay(0.1)) { turn = 1 }', 'PreviewMarks.mark("appRing"); withAnimation(.smooth(duration: 0.95' + S + ').delay(0.1)) { turn = 1 }')])
     patch('YueJi/LedgerViews.swift', [('get { model.isPreview ? Date() : ShownMonth', 'get { ShownMonth'),
         ('            grown = true\n', '            grown = true; PreviewMarks.mark("appDays")\n')])
-    patch('YueJi/MonthMoon.swift', [('        withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n',
-        '        PreviewMarks.mark("appTap"); withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n')])
+    if (REPO / 'YueJi/MoonFriend.swift').exists():
+        patch('YueJi/MonthMoon.swift', [('        Feedback.play(.moon)\n        let fact: MoonFact', '        PreviewMarks.mark("appTap"); Feedback.play(.moon)\n        let fact: MoonFact')])
+        # From 1.99.0: the living moon, the stars that wait and today on the path also stand still for a UI test.
+        patch('YueJi/MoonFriend.swift', [('!reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled\n', '!reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled' + STILL + '\n')])
+        patch('YueJi/DailyStars.swift', [('let calling: Bool = waiting && state == .open && active && !reduceMotion\n', 'let calling: Bool = waiting && state == .open && active && !reduceMotion' + STILL + '\n'),
+            # The card can be shown on its own.
+            ('@Published private(set) var card: DayDone?', '@Published var card: DayDone?')])
+        patch('YueJi/StarPath.swift', [('let moves: Bool = calling && active && !reduceMotion\n', 'let moves: Bool = calling && active && !reduceMotion' + STILL + '\n'),
+            ('            // The page itself is still sliding in.\n', '            PreviewMarks.mark("appPath")\n'),
+            ('            beats[filled, default: 0] += 1\n', '            PreviewMarks.mark("appJoin"); beats[filled, default: 0] += 1\n')])
+        patch('YueJi/InsightViews.swift', [('    @State private var index = 0\n    @State private var progress: Double = 0\n', '    @State private var index = UserDefaults.standard.integer(forKey: "previewStep")\n    @State private var progress: Double = 0\n')])
+        # The first page a new person sees, as a page of its own.
+        patch('YueJi/SavingsViews.swift', [('private struct SavingsGoalDetail: View {', 'struct SavingsGoalDetail: View {')])
+        patch('YueJi/CloudAccount.swift', [('private struct CloudWelcomeView: View {', 'struct CloudWelcomeView: View {'),
+            ('    @State private var mode: Bool? // true: create account; false: returning account\n', '    @State private var mode: Bool? = UserDefaults.standard.object(forKey: "previewMode") as? Bool\n')])
+        patch('YueJi/MoonCelebration.swift', [('            // The card comes to rest first.\n', '            PreviewMarks.mark("appCard")\n'),
+            ('            // One note for each star of the Dipper as it takes its place; a scale for the many of a longer run.\n', '            PreviewMarks.mark("appMilestone")\n')])
+    else:
+        patch('YueJi/MonthMoon.swift', [('        withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n',
+            '        PreviewMarks.mark("appTap"); withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }\n')])
     patch('YueJi/OpeningAnimation.swift', [('                stage = .dusk\n', '                stage = .dusk; PreviewMarks.mark("appOpening")\n'),
         ('.animation(.easeInOut(duration: 0.62))', '.animation(.easeInOut(duration: 0.62' + S + '))')])
 # What each bank card does and when, for testCards.

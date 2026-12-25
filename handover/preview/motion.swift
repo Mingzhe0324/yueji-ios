@@ -224,6 +224,86 @@ final class MotionWalk: XCTestCase {
             }
         }
     }
+    /// 1.99.0: the moon wakes up, the day's question, the day's star and its card, the path, a day filled in, seven days in a row.
+    func testStars() {
+        continueAfterFailure = true
+        let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                      "-expense-draft-v1.new", "none", "-feedbackSounds", "NO", "-moon.greeted.v1", "YES"]
+        func start(_ more: [String], wait: UInt32) { app.terminate(); app.launchArguments = common + more; app.launch(); _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(wait) }
+        func pay(_ amount: String, _ name: String) {
+            app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
+            let field = app.textFields["transaction.amount"].firstMatch
+            guard field.waitForExistence(timeout: 6) else { print("MOTIONMISS|form " + name); return }
+            if !app.keyboards.firstMatch.exists { field.tap() }
+            field.typeText(amount)
+            let save = app.buttons["transaction.keyboardSave"].firstMatch
+            guard save.waitForExistence(timeout: 6) else { print("MOTIONMISS|save " + name); return }
+            save.tap()
+        }
+        start(["-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12"], wait: 6)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        // The opening, asleep first.
+        start(["-openingAnimationEnabled", "YES", "-previewStill", "YES"], wait: 5); shot("stars_question")
+        let moon = app.descendants(matching: .any)["overview.moon"].firstMatch
+        if moon.waitForExistence(timeout: 4) { moon.tap(); usleep(900_000); shot("stars_bubble"); sleep(4) } else { print("MOTIONMISS|moon") }
+        if tap(app.buttons["overview.today.nothing"].firstMatch, "nothingToday", wait: 1) { usleep(800_000); shot("stars_card"); sleep(6); shot("stars_landed") }
+        if tap(app.buttons["overview.stars"].firstMatch, "openPath", wait: 5) {
+            app.swipeDown(velocity: .slow); sleep(1); app.swipeDown(velocity: .slow); sleep(1); shot("path_up")
+            let calendar = Calendar(identifier: .gregorian)
+            let gap: Int = calendar.component(.day, from: Date().addingTimeInterval(-13 * 86_400))
+            if tap(app.buttons["stars.day." + String(gap)].firstMatch, "pathMissing", wait: 1) {
+                tap(app.buttons["stars.card.nothing"].firstMatch, "pathNothing", wait: 5)
+            }
+            if tap(app.navigationBars.buttons["overview.stars"].firstMatch, "openMoments", wait: 3) { app.swipeDown(velocity: .fast); sleep(2) }
+            back("closePath")
+        }
+        // Seven days in a row, with an entry.
+        start(["-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "6", "-previewStill", "YES"], wait: 7)
+        pay("18", "seven"); sleep(7); shot("stars_seven")
+        if app.buttons["stars.milestone.continue"].firstMatch.waitForExistence(timeout: 5) { app.buttons["stars.milestone.continue"].firstMatch.tap(); sleep(3); shot("stars_seven_after") } else { print("MOTIONMISS|milestone") }
+        // An ordinary day with an entry: the star to the total, then its card.
+        start(["-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "3", "-previewStill", "YES"], wait: 7)
+        pay("24.80", "ordinary"); sleep(9); shot("stars_ordinary_after")
+    }
+    /// The moon's widget as iOS shows it: in its list of widgets, then on the Home Screen.
+    func testWidget() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(24).map(\.label).joined(separator: " / ") }
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+        let question = home.alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        XCUIDevice.shared.press(.home); sleep(3)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2.4); sleep(2); shot("widget_edit")
+        let edit = home.buttons["Edit"].firstMatch
+        if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(2); shot("widget_menu") } else { print("MOTIONMISS|edit among " + labels(home.buttons)) }
+        let add = home.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add Widget'")).firstMatch
+        guard add.waitForExistence(timeout: 6) else { print("MOTIONMISS|add among " + labels(home.buttons)); return }
+        add.tap(); sleep(5); shot("widget_list")
+        let name = NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")
+        // Not the app's icon behind the list: the last one found is the list's row.
+        var row: XCUIElement? = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+        if row == nil || row?.isHittable == false {
+            let search = home.searchFields.firstMatch
+            if search.waitForExistence(timeout: 4) { search.tap(); sleep(1); search.typeText("月记"); sleep(3); shot("widget_search") }
+            row = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+        }
+        print("MOTIONWIDGET|cells " + labels(home.cells) + " || texts " + labels(home.staticTexts))
+        guard let row, row.exists else { print("MOTIONMISS|row"); return }
+        row.tap(); sleep(5); shot("widget_small")
+        for page in 2...5 { home.swipeLeft(velocity: .slow); sleep(3); shot("widget_page" + String(page)); if page == 2 { break } }
+        let place = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last
+        guard let place else { print("MOTIONMISS|place among " + labels(home.buttons)); return }
+        place.tap(); sleep(4); shot("widget_placed")
+        XCUIDevice.shared.press(.home); sleep(4); shot("widget_home")
+        // Its answers open the app.
+        let answer = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nothing today'")).firstMatch
+        if answer.waitForExistence(timeout: 3) { answer.tap(); sleep(6); shot("widget_answer") } else { print("MOTIONWIDGET|no answer pill, texts " + labels(home.staticTexts)) }
+    }
     /// A finger sliding over the bars, slowly after the audio has gone to sleep, then fast, then one tap.
     func testSlide() {
         continueAfterFailure = true
@@ -669,6 +749,23 @@ final class MotionWalk: XCTestCase {
         return tap(choice, "kind_" + type, wait: 2)
     }
     /// How long saving takes, from the tap to the form being gone and the message being there, in a small real ledger.
+    /// The Overview simply lying there: what the living moon costs, against the same page standing still.
+    private func idle(_ extra: [String], name: String) {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-previewSeed", "YES"] + extra
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(3)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        sleep(6)
+        print("PROFILE-READY \(name)"); fflush(stdout)
+        sleep(34)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "motion_idle_" + name; shot.lifetime = .keepAlways; add(shot)
+    }
+    func testIdle() { idle([], name: "alive") }
+    func testIdleStill() { idle(["-previewStill", "YES"], name: "still") }
     func testSaveSpeed() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",

@@ -38,6 +38,15 @@ A change goes in only if it saves a tap, makes something easier to read, or show
 - Everything is off with Reduce Motion or Animations off. Notes: docs/apple-native-design.md, "Colours and type" and "The moon's motion".
 - Before shipping: pictures light and dark, recordings (`testNewLook`), units, walkthrough 57, forms 7, checks.sh, templates, parity. Not before 1.94.0's full build is through (13:25 UTC).
 
+## 1.99.0 (144): the owner's wish of 25 December, "make it like duolingo", "Visual and animation put on top"
+- **The moon is alive** (`MoonFriend.swift`, `MoonDrawing.swift`): the app's own icon moon breathes, blinks, looks where something happens, is glad after an entry, sleepy at night, and says one true sentence when tapped.
+- **A star for every day** (`DayNumbers.swift`, `DailyStars.swift`): a day has its star when something is written down or the owner says "Nothing today". The week on the Overview, the days in a row in its bar.
+- **The star path** (`StarPath.swift`): the month as a path of days, the moon walks it to today; a missing day can be filled in or marked "nothing spent" from there.
+- **Moments** (`MoonCelebration.swift`): the first entry of a day brings a card with the moon; 7, 30, 50, 100, 200 and 365 days in a row a whole page (seven stars make the Big Dipper); a paid-off debt, a full savings goal and a month within budget too.
+- **Waits and empty pages** show the moon at work or asleep. **A Home Screen widget** with the moon and the days in a row (`MoonWidget.swift`).
+- Settings › Appearance & language › "Star of the day" turns the cards off. With Reduce Motion or Animations off everything stands still.
+- Idea for later, not promised: the daily reminder in the moon's voice, and only on days that are not written down yet (`LedgerNotifications.swift`, 7 to 14 single requests renewed whenever the ledger changes).
+
 ## Later
 - The new-entry form takes about 1.6 s to appear in the simulator (transfer form 0.2 s): find out why (`profile testOpenForm 45`) and make it quick.
 - Widgets and the Live Activity: the lane has no pictures of widgets, so change little.
