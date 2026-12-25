@@ -122,6 +122,12 @@
 		"D8C000000000000000000066" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000065"; };
 		"D8C000000000000000000067" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.json.xcstrings"; "path" = "Localizable.xcstrings"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000068" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000067"; };
+		"D8C000000000000000000069" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.iconcomposer.icon"; "name" = "AppIcon.icon"; "path" = "Icons/AppIcon.icon"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000006A" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000069"; };
+		"D8C00000000000000000006B" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.iconcomposer.icon"; "name" = "AppIconHello.icon"; "path" = "Icons/AppIconHello.icon"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000006C" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000006B"; };
+		"D8C00000000000000000006D" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.iconcomposer.icon"; "name" = "AppIconNight.icon"; "path" = "Icons/AppIconNight.icon"; "sourceTree" = "<group>"; };
+		"D8C00000000000000000006E" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000006D"; };
 		"D8C00000000000000000004A" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "folder.assetcatalog"; "path" = "Assets.xcassets"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000004B" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000004A"; };
 		"D2B000000000000000000008" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "text.plist.xml"; "path" = "Info.plist"; "sourceTree" = "<group>"; };
@@ -487,6 +493,9 @@
 				"D8C000000000000000000026",
 				"D8C000000000000000000022",
 				"D8C000000000000000000020",
+				"D8C000000000000000000069",
+				"D8C00000000000000000006B",
+				"D8C00000000000000000006D",
 			);
 			"path" = "YueJi";
 			"sourceTree" = "<group>";
@@ -638,6 +647,9 @@
 			"isa" = "PBXResourcesBuildPhase";
 			"buildActionMask" = 2147483647;
 			"files" = (
+				"D8C00000000000000000006A",
+				"D8C00000000000000000006C",
+				"D8C00000000000000000006E",
 				"CE6600000000000000000002",
 				"CE7300000000000000000002",
 				"CE7300000000000000000004",

@@ -156,30 +156,32 @@ struct JarWidgetView: View {
 
     private var small: some View {
         let jar: JarSnapshot? = shown(1).first
-        return ZStack(alignment: .topLeading) {
-            GeometryReader { space in
-                // Under the name, as large as it can stand there.
-                let width: CGFloat = max(40, (space.size.height - 18) * JarPhysics.size.width / JarPhysics.size.height)
+        return GeometryReader { space in
+            // Under the name, as large as it can stand there; without a goal the words take two lines.
+            let width: CGFloat = max(40, (space.size.height - (jar == nil ? 44 : 18)) * JarPhysics.size.width / JarPhysics.size.height)
+            // What the glass leaves free at its left.
+            let beside: CGFloat = max(36, space.size.width - width * 0.624 - 5)
+            ZStack(alignment: .topLeading) {
                 picture(jar, width: width)
                     .frame(width: space.size.width, height: space.size.height, alignment: .bottomTrailing)
                     .offset(x: width * 0.17, y: 4)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(jar?.name ?? empty).font(.subheadline.weight(.semibold))
-                    .lineLimit(jar == nil ? 2 : 1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                if let jar {
-                    Group {
-                        percent(jar, size: 25)
-                        if entry.snapshot?.hidden != true {
-                            Text(Self.whole(jar.saved)).font(.caption2.weight(.semibold)).monospacedDigit().opacity(0.86)
-                                .lineLimit(1).minimumScaleFactor(0.7)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(jar?.name ?? empty).font(.subheadline.weight(.semibold))
+                        .lineLimit(jar == nil ? 2 : 1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    if let jar {
+                        Group {
+                            percent(jar, size: 25)
+                            if entry.snapshot?.hidden != true {
+                                Text(Self.whole(jar.saved)).font(.caption2.weight(.semibold)).monospacedDigit().opacity(0.86)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
                         }
+                        .frame(maxWidth: beside, alignment: .leading)
                     }
-                    .frame(maxWidth: 56, alignment: .leading)
                 }
+                .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(14)
         .foregroundStyle(ink)
