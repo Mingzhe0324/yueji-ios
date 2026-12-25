@@ -587,6 +587,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:PatientMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:SpendingTrendChart",
       "android": [],
       "behavior": "unreviewed",
@@ -1204,6 +1211,13 @@
       "evidence": []
     },
     {
+      "id": "GuideScenes.swift:GuideStarChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "GuideScenes.swift:GuideTabPage",
       "android": [],
       "behavior": "unreviewed",
@@ -1268,6 +1282,13 @@
     },
     {
       "id": "GuideScenes.swift:GuideOverview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideStars",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2339,7 +2360,14 @@
       "evidence": []
     },
     {
-      "id": "MoonFriend.swift:GoldStar",
+      "id": "MoonDrawing.swift:GoldStar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonDrawing.swift:MoonSky",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2375,13 +2403,6 @@
     },
     {
       "id": "MoonMotion.swift:LandingFigure",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MoonMotion.swift:MoonRipple",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -4,6 +4,7 @@ import SwiftUI
 /// Nothing in them can be used; the spot a step is about carries `guideSpot`.
 enum GuideScene: Hashable {
     case overviewAdd, overviewScan, overviewGear, overviewWaiting
+    case starQuestion, starChip, starPath
     case entryForm, entrySaved
     case ledgerSearch, ledgerDays, ledgerCategory
     case receiptChoose, receiptCheck, receiptItems, receiptShares
@@ -128,6 +129,7 @@ struct GuideSceneView: View {
         let _ = uiLocale.identifier
         switch scene {
         case .overviewAdd, .overviewScan, .overviewGear, .overviewWaiting: GuideOverview(scene: scene)
+        case .starQuestion, .starChip, .starPath: GuideStars(scene: scene)
         case .entryForm: GuideEntryForm()
         case .entrySaved, .ledgerSearch, .ledgerDays, .ledgerCategory: GuideLedger(scene: scene)
         case .receiptChoose, .receiptCheck, .receiptItems, .receiptShares: GuideReceipt(scene: scene)
@@ -146,7 +148,7 @@ struct GuideSceneView: View {
 
 // MARK: - The parts of a page
 
-private enum GuideBarSpot { case leading, trailing }
+private enum GuideBarSpot { case leading, chip, trailing }
 
 private struct GuideBarButton: View {
     let symbol: String
@@ -161,11 +163,27 @@ private struct GuideBarButton: View {
     }
 }
 
+/// The days in a row at the top of the Overview.
+private struct GuideStarChip: View {
+    let days: Int
+    var body: some View {
+        HStack(spacing: 6) {
+            GoldStar().frame(width: 17, height: 19)
+            Text(verbatim: String(days)).font(.body.weight(.semibold)).monospacedDigit()
+        }
+        .padding(.horizontal, 13).frame(height: 42)
+        .background(Capsule().fill(IslandTheme.card))
+        .overlay(Capsule().strokeBorder(Color.primary.opacity(0.06), lineWidth: 1))
+    }
+}
+
 /// A tab's own page: round buttons, the large title, the tab bar floating over the end.
 private struct GuideTabPage<Content: View>: View {
     let title: String
     let tab: Int
     var leading = ""
+    /// The days in a row beside the buttons, on the Overview.
+    var chip: Int? = nil
     var trailing: [String] = []
     var spot: GuideBarSpot? = nil
     @ViewBuilder let content: () -> Content
@@ -174,6 +192,7 @@ private struct GuideTabPage<Content: View>: View {
             HStack(spacing: 8) {
                 if !leading.isEmpty { GuideBarButton(symbol: leading).guideSpot(spot == .leading) }
                 Spacer(minLength: 0)
+                if let chip { GuideStarChip(days: chip).guideSpot(spot == .chip) }
                 ForEach(trailing, id: \.self) { symbol in
                     GuideBarButton(symbol: symbol).guideSpot(spot == .trailing && symbol == trailing.last)
                 }
@@ -331,7 +350,7 @@ private struct GuideOverview: View {
     private var spot: GuideBarSpot? { scene == .overviewAdd ? .trailing : (scene == .overviewGear ? .leading : nil) }
     private static let ribbon = CategoryRibbonParts(totals: [GuideEntry.food: 24_000, GuideEntry.shopping: 18_250, GuideEntry.transport: 12_000, GuideEntry.bills: 10_000])
     var body: some View {
-        GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", trailing: ["plus"], spot: spot) {
+        GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: 12, trailing: ["plus"], spot: spot) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     GuideCaption(text: tr("本月个人消费", "Personal spending", "Belanja peribadi"))
@@ -361,6 +380,101 @@ private struct GuideOverview: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - A star for each day
+
+/// The day's question on the Overview, the star at the top, and the month as a path of stars.
+private struct GuideStars: View {
+    let scene: GuideScene
+    private static let places: [CGPoint] = [CGPoint(x: 112, y: 32), CGPoint(x: 64, y: 106), CGPoint(x: 118, y: 186), CGPoint(x: 222, y: 262), CGPoint(x: 268, y: 342)]
+    /// Monday, 21 December 2026.
+    private static let first: Int = DayNumber.of(year: 2026, month: 12, day: 21)
+    private var asks: Bool { scene == .starQuestion }
+
+    private var overview: some View {
+        let week: [DayStar] = [.written, .written, .quiet, .written, .written, asks ? .open : .written, .ahead]
+        return GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: asks ? 11 : 12, trailing: ["plus"], spot: asks ? nil : .chip) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    GuideCaption(text: tr("本月个人消费", "Personal spending", "Belanja peribadi"))
+                    HeroAmount(cents: 64_250, size: 42, rolls: false)
+                }
+                Spacer(minLength: 0)
+                MoonFriend(mood: asks ? .curious : .proud, size: 84)
+            }
+            VStack(alignment: .leading, spacing: 14) {
+                if asks {
+                    Text(StarWords.question).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
+                    HStack(spacing: 10) {
+                        AnswerPill(title: StarWords.addIt, gold: false) {}
+                        AnswerPill(title: StarWords.nothingToday, gold: true) {}.guideSpot()
+                    }
+                } else {
+                    HStack {
+                        VStack(alignment: .leading, spacing: 2) {
+                            GuideCaption(text: tr("今日消费", "Spent today", "Belanja hari ini"))
+                            Text(money(2_140)).font(.headline).monospacedDigit()
+                        }
+                        Spacer(minLength: 8)
+                        VStack(alignment: .trailing, spacing: 2) {
+                            GuideCaption(text: tr("今天还可花", "Left today", "Baki hari ini"))
+                            Text(money(3_458)).font(.headline).monospacedDigit()
+                        }
+                    }
+                }
+                WeekStars(week: week, place: 5).padding(.horizontal, -8)
+            }
+            .padding(.horizontal, 18).padding(.vertical, 16)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+        }
+    }
+
+    @ViewBuilder private func day(_ index: Int) -> some View {
+        let last: Bool = index == Self.places.count - 1
+        // The one in the middle was missed.
+        let missing: Bool = index == 2
+        let disc: CGFloat = last ? 76 : 60
+        let place: CGPoint = Self.places[index]
+        let onRight: Bool = place.x < 168
+        let away: CGFloat = disc / 2 + (last ? 18 : 12) + 55
+        ZStack {
+            if missing {
+                Circle().strokeBorder(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 2.5))
+                Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.36))
+            } else {
+                Circle().fill(IslandTheme.card)
+                GoldStar().frame(width: last ? 44 : 36, height: last ? 50 : 41)
+            }
+        }
+        .frame(width: disc, height: disc)
+        .background { if last { Circle().stroke(StarGold.middle, lineWidth: 4).frame(width: 88, height: 88) } }
+        .guideSpot(missing)
+        .position(place)
+        VStack(alignment: onRight ? .leading : .trailing, spacing: 1) {
+            Text(last ? tr("今天", "Today", "Hari ini") : StarWords.shortDay(Self.first + index)).font(.subheadline.weight(.bold))
+            if missing { Text(tr("漏了", "Missing", "Tertinggal")).font(.footnote).foregroundStyle(.secondary) }
+        }
+        .lineLimit(1)
+        .frame(width: 110, alignment: onRight ? .leading : .trailing)
+        .position(x: onRight ? place.x + away : place.x - away, y: place.y)
+    }
+    private var path: some View {
+        let thread = StrokeStyle(lineWidth: 6, lineCap: .round)
+        return GuideSmallPage(title: tr("星星之路", "Star path", "Laluan bintang")) {
+            ZStack(alignment: .topLeading) {
+                StarRoad(points: Self.places).stroke(Color.primary.opacity(0.06), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
+                StarRoad(points: Array(Self.places[0...1])).stroke(StarGold.thread, style: thread)
+                StarRoad(points: Array(Self.places[3...4])).stroke(StarGold.thread, style: thread)
+                ForEach(0..<Self.places.count, id: \.self) { day($0) }
+                MoonFriend(mood: .happy, size: 84).position(x: 60, y: 316)
+            }
+            .frame(width: 336, height: 396, alignment: .topLeading)
+        }
+    }
+    var body: some View {
+        if scene == .starPath { path } else { overview }
     }
 }
 

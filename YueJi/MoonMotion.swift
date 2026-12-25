@@ -362,31 +362,6 @@ struct StarLanding: ViewModifier {
 
 // MARK: - The moon in its place
 
-/// One ring of light leaving the moon: when it lands, and when it is tapped.
-struct MoonRipple: View {
-    let size: CGFloat
-    let beat: Int
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var spread: Double = 1
-    var body: some View {
-        Circle()
-            .stroke(MoonGold.glow, lineWidth: 1.5)
-            .frame(width: size, height: size)
-            // As far as the glow's own room: a list row cuts off what goes further.
-            .scaleEffect(1 + (MonthMoon.glowReach * 2 - 1) * spread)
-            .opacity(0.9 * (1 - spread))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onChange(of: beat) { _, _ in
-                guard !reduceMotion else { return }
-                var still = Transaction(animation: nil)
-                still.disablesAnimations = true
-                withTransaction(still) { spread = 0 }
-                withAnimation(.easeOut(duration: 0.9)) { spread = 1 }
-            }
-    }
-}
-
 /// How far the Overview is being pulled down past its top. Only the moon listens, so the page isn't drawn again.
 @MainActor final class MoonPull: ObservableObject {
     static let shared = MoonPull()
