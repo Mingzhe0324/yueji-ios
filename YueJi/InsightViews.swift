@@ -861,7 +861,7 @@ struct YearStoryView: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @EnvironmentObject private var model: LedgerModel
-    @State private var index = 0
+    @State private var index = UserDefaults.standard.integer(forKey: "previewStep")
     @State private var progress: Double = 0
     private static let seconds: Double = 5
     private static let confetti = FestivalEffect(motion: .fall, look: .confetti,

@@ -8,10 +8,10 @@ import CoreMotion
     static let shared = MoonStage()
     /// The opening's moon, before it leaves.
     static let openingSize: CGFloat = 150
-    static let flight: Double = 0.86
+    static let flight: Double = 0.86 * PreviewMarks.slow
     /// The star waits for the entry form to be on its way out, then flies.
     static let starWait: Double = 0.34
-    static let starFlight: Double = 0.66
+    static let starFlight: Double = 0.66 * PreviewMarks.slow
 
     /// What the moon and the star fly to.
     enum Spot: Hashable { case moon, total(Int) }
@@ -49,9 +49,9 @@ import CoreMotion
             // The Overview has only just been put on the screen; its place is known a moment later.
             for _ in 0..<30 where moonFrame == nil { try? await Task.sleep(for: .milliseconds(16)) }
             if moonFrame != nil {
-                withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }
+                PreviewMarks.mark("appMoon"); withAnimation(.smooth(duration: Self.flight, extraBounce: 0.06)) { moonAlong = 1 }
                 try? await Task.sleep(for: .seconds(Self.flight * 0.98))
-                FeedbackSounds.shared.play(.landed); FeedbackHaptics.play(.landed)
+                PreviewMarks.card("SEEN moon lands", ""); FeedbackSounds.shared.play(.landed); FeedbackHaptics.play(.landed)
                 if Festival.now != nil {
                     Task { @MainActor in
                         try? await Task.sleep(for: .milliseconds(180))
@@ -70,9 +70,10 @@ import CoreMotion
     @discardableResult func carrySaved(to tab: Int) -> Bool {
         let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         let screen: CGSize = window?.screen.bounds.size ?? .zero
+        PreviewMarks.note("save on tab \(tab), total at \(String(describing: frame(of: .total(tab)))), moon flying \(moonFlying)")
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
         starAlong = 0
-        starGoal = goal
+        starGoal = goal; PreviewMarks.mark("appStar")
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
         star?.cancel()
@@ -82,7 +83,7 @@ import CoreMotion
             withAnimation(.easeInOut(duration: Self.starFlight)) { starAlong = 1 }
             try? await Task.sleep(for: .seconds(Self.starFlight))
             // The total may have moved a little since it set out.
-            landed = frame(of: .total(tab)) ?? goal
+            landed = frame(of: .total(tab)) ?? goal; PreviewMarks.card("SEEN star lands", "tab " + String(tab))
             starGoal = nil
             starLandings += 1
             if tab == 0 { MoonHeart.shared.cheer() }
@@ -158,8 +159,8 @@ struct MoonFlightLayer: View {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(16))
                 // Not quite 1 while it plays: at 1 the sparks are taken off the screen.
-                withAnimation(.linear(duration: 0.75)) { spread = 0.9995 }
-                try? await Task.sleep(for: .milliseconds(800))
+                withAnimation(.linear(duration: 0.75 * PreviewMarks.slow)) { spread = 0.9995 }
+                try? await Task.sleep(for: .milliseconds(Int(800 * PreviewMarks.slow)))
                 spread = 1
             }
         }
@@ -352,8 +353,8 @@ struct StarLanding: ViewModifier {
                 withTransaction(still) { light = -0.4 }
                 Task { @MainActor in
                     try? await Task.sleep(for: .milliseconds(16))
-                    withAnimation(.easeInOut(duration: 0.95)) { light = 1.39 }
-                    try? await Task.sleep(for: .milliseconds(1000))
+                    withAnimation(.easeInOut(duration: 0.95 * PreviewMarks.slow)) { light = 1.39 }
+                    try? await Task.sleep(for: .milliseconds(Int(1000 * PreviewMarks.slow)))
                     light = 1.4
                 }
             }
@@ -429,12 +430,13 @@ struct MoonNearer: ViewModifier {
 @MainActor final class PhoneTilt: ObservableObject {
     static let shared = PhoneTilt()
     /// Sideways and towards or away from the person, each from -1 to 1.
-    @Published private(set) var lean: CGPoint = .zero
+    @Published private(set) var lean = CGPoint(x: UserDefaults.standard.double(forKey: "previewTiltX"), y: UserDefaults.standard.double(forKey: "previewTiltY"))
     /// Made when a page first asks for it, never while the app starts.
     private var sensor: CMMotionManager?
     private var rest: CGPoint?
 
     func follow(_ wanted: Bool) {
+        if UserDefaults.standard.object(forKey: "previewTiltX") != nil { return }
         guard wanted else {
             sensor?.stopDeviceMotionUpdates()
             rest = nil
@@ -598,14 +600,15 @@ struct DealtCard: ViewModifier {
             .rotation3DEffect(.degrees(drawn ? 0 : 66), axis: (x: 1, y: 0, z: 0), anchor: .bottom, perspective: 0.5)
             .scaleEffect(drawn ? 1 : 0.94, anchor: .bottom)
             .opacity(drawn ? 1 : 0)
-            .onAppear { if !drawn && Entrance.cards.missed(after) { drawn = true } }
+            .onAppear { if !drawn && Entrance.cards.missed(after) { drawn = true; PreviewMarks.card("simply there", String(Int(((after - 0.05) / 0.04).rounded()))) } }
             .task(id: active) {
                 guard active, !drawn else { return }
                 guard let wait = Entrance.cards.wait(after) else { drawn = true; return }
+                PreviewMarks.card("in view, comes up in " + String(Int(wait * 1000)) + " ms", String(Int(((after - 0.05) / 0.04).rounded())))
                 // The first card speaks for all of them: one soft tick for each as it comes to rest.
                 if after == Self.after(0) { FeedbackHaptics.play(.dealt(count)) }
-                withAnimation(.spring(duration: 0.62, bounce: 0.2).delay(wait)) { drawn = true }
-                gleam = CardGleam(beat: 1, wait: wait + 0.32)
+                if after < 0.06 { PreviewMarks.mark("appCards") }; withAnimation(.spring(duration: 0.62 * PreviewMarks.slow, bounce: 0.2).delay(wait * PreviewMarks.slow)) { drawn = true }
+                gleam = CardGleam(beat: 1, wait: (wait + 0.32) * PreviewMarks.slow)
             }
             .onChange(of: reduceMotion) { _, reduced in if reduced { drawn = true } }
     }
@@ -629,7 +632,7 @@ extension EnvironmentValues {
 /// Light crossing a bank's card once. It keeps its own time: set out in the same step as the card's rise, an ordinary
 /// animation would take the card's quick spring and be over before the card stands.
 struct PassingLight: View {
-    nonisolated static let length: Double = 1.05
+    nonisolated static let length: Double = 1.05 * PreviewMarks.slow
     let gleam: CardGleam
     let pale: Bool
     var body: some View {
@@ -682,5 +685,25 @@ private struct CardPressBody: View {
             .scaleEffect(down ? 0.97 : 1)
             .opacity(configuration.isPressed && reduceMotion ? 0.88 : 1)
             .animation(reduceMotion ? nil : .spring(duration: 0.32, bounce: 0.3), value: configuration.isPressed)
+    }
+}
+
+/// The preview's stopwatch; never part of the app. It tells the recorder on the Mac when a motion begins.
+enum PreviewMarks {
+    static let slow: Double = { let value = UserDefaults.standard.double(forKey: "previewSlow"); return value > 0 ? value : 1 }()
+    private static var counts: [String: Int] = [:]
+    static func mark(_ name: String) {
+        counts[name, default: 0] += 1
+        write("MOTION|" + name + String(counts[name] ?? 1) + "|" + String(format: "%.3f", Date().timeIntervalSince1970) + "\n")
+    }
+    /// What a bank card does, and when.
+    static func card(_ event: String, _ id: String) { write("MOTIONCARD|" + event + "|" + id + "|" + String(format: "%.3f", Date().timeIntervalSince1970) + "\n") }
+    /// A remark for the log, without a sheet of frames.
+    static func note(_ words: String) { write("MOTIONNOTE|" + words + "\n") }
+    private static func write(_ line: String) {
+        let path = "/tmp/motionapp.txt"
+        if let handle = FileHandle(forWritingAtPath: path) {
+            handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
+        } else { try? line.write(toFile: path, atomically: false, encoding: .utf8) }
     }
 }
