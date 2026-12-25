@@ -685,6 +685,7 @@ private struct StarDayCard: View {
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 30, height: 30).background(Color.primary.opacity(0.07), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -799,6 +800,7 @@ struct StarMomentsView: View {
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
                 Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.86))
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
                     .frame(width: 32, height: 32).background(Color.white.opacity(0.16), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
