@@ -137,7 +137,8 @@ import CoreMotion
               let here = card(first), let there = card(second) else { forgetMove(); return }
         takeUp()
         starGoal = here
-        let told: Bool = ArrivalCue.shared.carry()
+        // Two flights: what follows from it waits for the second to end, also on a busy phone.
+        let told: Bool = ArrivalCue.shared.carry(atMost: ArrivalCue.longest * 2)
         star?.cancel()
         star = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.starWait))
