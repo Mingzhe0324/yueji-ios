@@ -18,9 +18,10 @@ struct MoonWordsLayer: View {
             let right: Bool = moon.midX > proxy.size.width / 2
             let side: Alignment = right ? .topTrailing : .topLeading
             ZStack(alignment: side) {
-                Color.clear
+                Color.clear.allowsHitTesting(false)
                 SparkBurst(beat: heart.sparks, reach: 76, count: 11)
                     .position(x: moon.midX, y: moon.midY)
+                    .allowsHitTesting(false)
                 ZStack(alignment: side) {
                     if let words = heart.words {
                         bubble(words, tail: right ? proxy.size.width - 14 - moon.midX : moon.midX - 14, right: right)
@@ -35,8 +36,9 @@ struct MoonWordsLayer: View {
             .animation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.3), value: heart.words)
         }
         .ignoresSafeArea()
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        // Only an offer can be tapped; other words never stand in the way.
+        .allowsHitTesting(heart.offer != nil)
+        .accessibilityHidden(heart.offer == nil)
     }
     /// It grows out of its own tip.
     private func coming(right: Bool) -> AnyTransition {
@@ -47,9 +49,23 @@ struct MoonWordsLayer: View {
     }
     private func bubble(_ words: String, tail: CGFloat, right: Bool) -> some View {
         let shape = MoonBubble(tail: tail, trailing: right)
-        return EvenLines { Text(words.unbrokenAmounts) }
-            .font(.subheadline.weight(.semibold)).monospacedDigit()
-            .foregroundStyle(Color.primary)
+        return VStack(spacing: 10) {
+            EvenLines { Text(words.unbrokenAmounts) }
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(Color.primary)
+            if let offer = heart.offer {
+                Button { heart.accept() } label: {
+                    Label(offer.button, systemImage: "play.fill")
+                        .font(.subheadline.weight(.semibold)).foregroundStyle(StarGold.onFill)
+                        .padding(.horizontal, 26).frame(minHeight: 40)
+                        .background(StarGold.fill, in: Capsule())
+                        .frame(minHeight: 44)
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(TilePressStyle())
+                .accessibilityIdentifier("moon.offer")
+            }
+        }
             .padding(.horizontal, 16).padding(.vertical, 12)
             .padding(.top, MoonBubble.point)
             .background {
@@ -563,7 +579,7 @@ struct MilestoneView: View {
             Spacer(minLength: 12)
             Button(action: close) {
                 Text(tr("继续", "Continue", "Teruskan"))
-                    .font(.headline).foregroundStyle(Color(red: 74 / 255, green: 46 / 255, blue: 0))
+                    .font(.headline).foregroundStyle(StarGold.onFill)
                     .frame(maxWidth: 360, minHeight: 52)
                     .background(StarGold.fill, in: Capsule())
                     .contentShape(Capsule())

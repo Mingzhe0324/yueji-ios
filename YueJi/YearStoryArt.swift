@@ -458,10 +458,15 @@ struct StoryTown {
         let height: Double = site.height * up * (1 + 0.05 * lit)
         let x: Double = site.x - width / 2, y: Double = ground - height
         if lit > 0 { StoryBrush.glow(context, site.x, y + height * 0.4, 130 * k, .deep, 0.5 * lit) }
-        let above: StoryTone = StoryTone(126, 148, 255).mixed(.gold, lit).mixed(StoryTone(58, 60, 140), dim * 0.8)
-        let below: StoryTone = StoryTone(48, 60, 172).mixed(.deep, lit).mixed(StoryTone(40, 42, 116), dim * 0.8)
+        let above: StoryTone = Self.warmed(StoryTone(126, 148, 255), .gold, lit).mixed(StoryTone(58, 60, 140), dim * 0.8)
+        let below: StoryTone = Self.warmed(StoryTone(48, 60, 172), .deep, lit).mixed(StoryTone(40, 42, 116), dim * 0.8)
         context.fill(StoryBrush.box(x, y, width, height + 1, top: min(9 * k, width * 0.36), bottom: 0), with: StoryBrush.fade(above, below, from: y, to: ground))
         windows(index, at: site.x, width: width, height: height, time: time - begins, dim: dim, lit: lit, in: context, frame: frame)
+    }
+    /// From blue to gold by way of light: straight across, the two make grey.
+    private static func warmed(_ cold: StoryTone, _ warm: StoryTone, _ part: Double) -> StoryTone {
+        let light = StoryTone(255, 240, 214)
+        return part < 0.4 ? cold.mixed(light, part / 0.4) : light.mixed(warm, (part - 0.4) / 0.6)
     }
     /// Its windows light up from below.
     private func windows(_ index: Int, at middle: Double, width: Double, height: Double, time: Double, dim: Double, lit: Double, in context: GraphicsContext, frame: StoryFrame) {

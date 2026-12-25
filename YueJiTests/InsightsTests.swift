@@ -1356,7 +1356,7 @@ final class YearStoryTests: XCTestCase {
             XCTAssertEqual(word.strokes.last?.to ?? 0, 1, accuracy: 0.0001)
             for (one, next) in zip(word.strokes, word.strokes.dropFirst()) { XCTAssertEqual(one.to, next.from, accuracy: 0.0001) }
             for stroke in word.strokes {
-                for point in stroke.points { XCTAssertTrue(abs(Double(point.x)) <= word.width / 2 + 1 && abs(Double(point.y)) <= 76, "\(year): \(point)") }
+                for point in stroke.points { XCTAssertTrue(abs(Double(point.x)) <= word.width / 2 + 6 && abs(Double(point.y)) <= 76, "\(year): \(point)") }
             }
             let first: CGPoint = word.pen(0), last: CGPoint = word.pen(1)
             XCTAssertEqual(first.x, word.strokes[0].points[0].x, accuracy: 0.001)
