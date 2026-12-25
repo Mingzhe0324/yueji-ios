@@ -422,11 +422,8 @@ struct PaymentQRView: View {
                             .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     } else {
-                        ContentUnavailableView {
-                            Label(tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"), systemImage: "qrcode")
-                        } description: {
-                            Text(tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik."))
-                        } actions: {
+                        IslandEmptyState(title: tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"),
+                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik.")) {
                             Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.yuejiActionButton()
                         }
                     }

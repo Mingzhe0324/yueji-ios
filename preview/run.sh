@@ -117,6 +117,8 @@ PY
 profile() { sudo rm -f /tmp/prof.txt; xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiUITests/MotionWalk/"$1" > prof.log 2>&1 & local run=$!
   local pid=""; for i in $(seq 1 240); do grep -q "PROFILE-READY" prof.log && break; kill -0 $run 2>/dev/null || break; sleep 0.5; done
   pid=$(pgrep -f "YueJi.app/YueJi" | tail -1); echo "profile pid $pid" >> "$OUT/status.txt"
+  # How busy it is, in percent of one core: three spells of four seconds, the first of them counts nothing.
+  [ -n "$pid" ] && top -l 4 -s 4 -pid "$pid" -stats pid,cpu,threads,mem 2>/dev/null | grep "^$pid" | sed "s/^/$1 top /" >> "$OUT/status.txt"
   # As the superuser: without it `sample` writes an empty call graph for an app of the simulator.
   [ -n "$pid" ] && sudo sample "$pid" "${2:-30}" 1 -file /tmp/prof.txt > /tmp/prof.err 2>&1; tail -3 /tmp/prof.err >> "$OUT/status.txt"
   wait $run; stamp "profile exit $?"

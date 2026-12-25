@@ -311,6 +311,23 @@ final class DailyStarsTests: XCTestCase {
         let end: CGPoint = StarRoad(points: points).path(in: .zero).currentPoint ?? .zero
         XCTAssertEqual(end.x, points[30].x, accuracy: 0.01); XCTAssertEqual(end.y, points[30].y, accuracy: 0.01)
         XCTAssertTrue(StarRoad(points: []).path(in: .zero).isEmpty)
+        // A stretch of it lies on the road itself, from its first star to its last.
+        let runs = plan.runs { written.contains($0) }
+        XCTAssertEqual(runs.map { plan.stretch($0) }, [0...2, 6...7])
+        let whole: Path = StarRoad(points: points).path(in: .zero)
+        // The road's first ten days, a place for every point of it.
+        let road: [CGPoint] = (1...900).compactMap { whole.trimmedPath(from: 0, to: Double($0) / 3_000).currentPoint }
+        for run in runs {
+            let part: Path = StarRoad(points: points, stretch: plan.stretch(run)).path(in: .zero)
+            XCTAssertEqual(part.currentPoint?.x ?? 0, run.last?.place.x ?? -1, accuracy: 0.01)
+            for step in 1..<20 {
+                guard let place = part.trimmedPath(from: 0, to: Double(step) / 20).currentPoint else { XCTFail("No thread"); continue }
+                let aside: CGFloat = road.map { hypot($0.x - place.x, $0.y - place.y) }.min() ?? .infinity
+                XCTAssertLessThan(aside, 1, "\(place) lies beside the road")
+            }
+        }
+        XCTAssertTrue(StarRoad(points: points, stretch: 40...41).path(in: .zero).isEmpty)
+        XCTAssertTrue(StarRoad(points: points, stretch: 4...4).path(in: .zero).boundingRect.isEmpty)
     }
 
     /// One star for each day, none on top of another, all on the screen.

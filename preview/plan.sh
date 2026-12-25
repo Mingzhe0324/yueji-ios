@@ -1,31 +1,30 @@
-# 1.99.0: does the widget build, what it looks like at its hours, and what changed since the last pictures.
+# 1.99.0: the widget after its corrections, the waits, and what the living moon costs while nothing happens.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES -moon.greeted.v1 YES"
-still g_moon1 6 -previewScreen moonwidgets $N
-still g_moon2 6 -previewScreen moonwidgets2 $N
-bash preview/publish.sh
-still g_moonzh 6 -previewScreen moonwidgets -appLanguage zh $N
-still g_moonms 6 -previewScreen moonwidgets -appLanguage ms $N
-still g_budget 6 -previewScreen widgets $N
-still g_question 9 -screenshotSample NO -previewSeed YES -previewRun 12 $N
-still g_bubble 9 -screenshotSample NO -previewSeed YES -previewRun 12 -previewAction bubble $N
-still g_path 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
-still g_empty 5 -previewScreen empty $N
-still g_thirty 7 -previewScreen milestone -previewDays 30 $N
+still w_warm 14 -previewScreen working $N
+still w_working 4 -previewScreen working $N
+still w_reading 4 -previewScreen reading $N
+still w_moon1 6 -previewScreen moonwidgets $N
+still w_moon2 6 -previewScreen moonwidgets2 $N
+still w_moonzh 6 -previewScreen moonwidgets -appLanguage zh $N
+still w_moonms 6 -previewScreen moonwidgets -appLanguage ms $N
+still w_thirty 7 -previewScreen milestone -previewDays 30 $N
 bash preview/publish.sh
 size accessibility-large
-still g_lpath 8 -previewScreen path $N
-still g_lgoal 5 -previewScreen goal $N
-still g_lwidgets 6 -previewScreen moonwidgets $N
+still w_lmoon 6 -previewScreen moonwidgets $N
+still w_lworking 4 -previewScreen working $N
 size large
 look dark
-clock 21
-still h_moon1 6 -previewScreen moonwidgets $N
-still h_question 9 -screenshotSample NO -previewSeed YES -previewRun 12 $N
-still h_path 8 -previewScreen path $N
-bash preview/publish.sh
+still w_dmoon 6 -previewScreen moonwidgets $N
+still w_dworking 4 -previewScreen working $N
 look light
-clock 13
-motion testWidget
+bash preview/publish.sh
+FROM=7 film f_greet 17 5 -screenshotSample NO -previewSeed YES -previewRun 12 -festivalThemes NO -moon.greeted.v1 NO
+still d_guide3 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 $N
+still d_guidew 6 -previewScreen guidetopic -previewTopic widget -previewStep 0 $N
+still w_path 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
+bash preview/publish.sh
+profile testIdle 12
+profile testIdleStill 12
 bash preview/publish.sh

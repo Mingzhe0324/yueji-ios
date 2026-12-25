@@ -43,7 +43,7 @@ private struct PlanningExpensePicker: View {
         }
         .overlay {
             if entries.isEmpty {
-                ContentUnavailableView(tr("没有账目", "No entries", "Tiada rekod"), systemImage: "tray")
+                IslandEmptyState(title: tr("没有账目", "No entries", "Tiada rekod"))
             }
         }
         .searchable(text: $search)

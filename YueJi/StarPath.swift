@@ -110,16 +110,26 @@ struct StarPathPlan: Equatable {
         if run.count > 1 { found.append(run) }
         return found
     }
+    /// Where a run lies among the days.
+    func stretch(_ run: [Day]) -> ClosedRange<Int> {
+        let start: Int = (run.first?.number ?? 0) - (days.first?.number ?? 0)
+        return start...(start + max(0, run.count - 1))
+    }
 }
 
 /// One smooth line through points in turn.
 struct StarRoad: Shape {
     let points: [CGPoint]
+    /// A stretch of it, from one place to a later one. It bends as the whole road does there, so it keeps to its middle.
+    var stretch: ClosedRange<Int>? = nil
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for index in 1..<max(1, points.count) {
+        let first: Int = max(0, stretch?.lowerBound ?? 0)
+        let last: Int = min(points.count - 1, stretch?.upperBound ?? points.count - 1)
+        guard first <= last else { return path }
+        path.move(to: points[first])
+        guard first < last else { return path }
+        for index in (first + 1)...last {
             let from: CGPoint = points[index - 1], to: CGPoint = points[index]
             let before: CGPoint = index > 1 ? points[index - 2] : from
             let after: CGPoint = index + 1 < points.count ? points[index + 1] : to
@@ -307,7 +317,7 @@ struct StarPathView: View {
             StarRoad(points: plan.days.map(\.place))
                 .stroke(StarPathStyle.road, style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round))
             ForEach(plan.runs { star($0).earned }, id: \.first?.number) { run in
-                StarRoad(points: run.map(\.place))
+                StarRoad(points: plan.days.map(\.place), stretch: plan.stretch(run))
                     .trim(from: 0, to: drawn)
                     .stroke(StarGold.thread, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                     .transition(.opacity)

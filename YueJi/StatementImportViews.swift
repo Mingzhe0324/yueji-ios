@@ -94,7 +94,7 @@ struct StatementImportView: View {
                         if classificationTotal > 0 {
                             ProgressView(value: Double(classified), total: Double(classificationTotal))
                             Text(tr("分类建议 \(classified)/\(classificationTotal)，随后保存核对结果", LocalizedPhrase("Categories \(classified)/\(classificationTotal), then saving reconciliation"), "Kategori \(classified)/\(classificationTotal), kemudian simpan semakan")).font(.caption)
-                        } else { ProgressView(tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…")) }
+                        } else { ReadingRow(label: tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…"), size: 56) }
                     }
                 }
                 if let result = importResult {

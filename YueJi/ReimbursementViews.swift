@@ -200,8 +200,8 @@ struct ReimbursementsView: View {
                 }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
             }.listSectionSpacing(8) }
             if !loaded {
-                ProgressView().frame(maxWidth: .infinity, minHeight: 80)
-                    .accessibilityLabel(tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"))
+                ReadingRow(label: tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"), size: 56, patient: true)
+                    .frame(minHeight: 80).listRowBackground(Color.clear)
             } else if displayed.isEmpty, filter == "pending", !entries.isEmpty {
                 IslandEmptyState(title: tr("全部收齐了", "All received", "Semua diterima"),
                     message: tr("没有待到账的报销。", "No claims are waiting for money.", "Tiada tuntutan yang menunggu wang."),
