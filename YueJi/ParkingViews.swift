@@ -859,11 +859,8 @@ struct ParkingView: View {
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {
-        ContentUnavailableView {
-            Label(tr("登录后使用停车助手", "Sign in to use Parking", "Log masuk untuk guna Parkir"), systemImage: "parkingsign.circle")
-        } description: {
-            Text(tr("记住车停在哪里，并在停车费到期前提醒你。停车记录按账号保存在这部 iPhone。", "Remembers where you parked and reminds you before the parking expires. Records are kept on this iPhone for your account.", "Mengingati tempat anda parkir dan memberi peringatan sebelum masa tamat. Rekod disimpan pada iPhone ini untuk akaun anda."))
-        } actions: {
+        IslandEmptyState(title: tr("登录后使用停车助手", "Sign in to use Parking", "Log masuk untuk guna Parkir"),
+                         message: tr("记住车停在哪里，并在停车费到期前提醒你。停车记录按账号保存在这部 iPhone。", "Remembers where you parked and reminds you before the parking expires. Records are kept on this iPhone for your account.", "Mengingati tempat anda parkir dan memberi peringatan sebelum masa tamat. Rekod disimpan pada iPhone ini untuk akaun anda.")) {
             NavigationLink { CloudAccountView() } label: { Text(tr("登录", "Sign in", "Log masuk")) }
                 .yuejiActionButton()
         }
@@ -1081,7 +1078,7 @@ private struct ParkingHome: View {
                 }
                 if startingID != nil {
                     VStack(spacing: 10) {
-                        ProgressView(tr("正在保存位置…", "Saving location…", "Menyimpan lokasi…"))
+                        ReadingStack(label: tr("正在保存位置…", "Saving location…", "Menyimpan lokasi…"), size: 64)
                         Button(tr("跳过定位，继续", "Skip location and continue", "Langkau lokasi dan teruskan")) { locator.cancel(); finishLocation() }
                     }.frame(maxWidth: .infinity)
                 }

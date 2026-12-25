@@ -1,22 +1,22 @@
 import SwiftUI
 
-/// The opening, "the moon of the month", about 1.15 s to the reveal. 月记 is a moon (月)
-/// that is also a month, and a record (记) kept day by day:
+/// The opening, "the moon wakes up", about 1.3 s to the reveal the first time each day and 0.9 s after that. 月记 is a
+/// moon (月) that is also a month, and a record (记) kept day by day:
 ///
 /// 1. Dusk. The page lights up, a few gold stars come out, and this month's days appear
 ///    around the centre one by one, clockwise from the 1st, with a gold thread running from
-///    the 1st to today. Days gone are brighter than days to come; today is a gold bead.
-/// 2. Moonrise. The moon, still dark, rises into the middle of the days.
-/// 3. Waxing. Its gold light grows from a new moon to as much of it as the month has passed,
-///    while the name settles in beneath it letter by letter, then its line.
-/// 4. Named. Today's bead sends out one ripple.
+///    the 1st to today, which is a small gold star. Days gone are gold, days to come pale.
+/// 2. Moonrise. The moon rises into the middle of the days: still asleep the first time each day, awake after that.
+/// 3. Awake. It opens its eyes and its star comes out, while the name settles in beneath it letter by letter, then its
+///    line.
+/// 4. Named. It cheers, and today's star sends out one ripple.
 ///
-/// The moon, the name and its line are at rest before the app is built behind them: the screen can
-/// stand still for a moment then, and must not be caught with half a name on it.
+/// The name and its line are at rest before the app is built behind them: the screen can stand still for a moment then,
+/// and must not be caught with half a name on it.
 ///
 /// Once the ledger has loaded, MainView reveals the app through the moon: it opens like
 /// an iris past the screen's corners behind a fading gold rim (`AnyTransition.openingIris`),
-/// while the moon itself glides to its place beside the Overview's total (`MoonStage`).
+/// while the moon itself flies to its place beside the Overview's total (`MoonStage`).
 /// With Animations off or Reduce Motion the finished picture shows at once and fades.
 struct OpeningAnimationView: View {
     @Environment(\.locale) private var uiLocale
@@ -42,15 +42,18 @@ struct OpeningAnimationView: View {
     @State private var revealed = false
     /// This month, read once: the dial must not change under the animation at midnight.
     @State private var month = OpeningMonth()
+    /// Whether the moon still sleeps as it rises: the first time each day.
+    @State private var asleep = OpeningDay.first
+    @State private var hops = 0
     private var animates: Bool { playful && !reduceMotion }
     /// The app is being revealed: the words go out first, so that they never lie across the page's own.
     private var leaving: Bool { revealed || (skipped && ready) }
     /// The step to draw: without animation, the finished picture straight away.
     private var shown: OpeningStage { animates ? stage : .named }
 
-    /// The moon's diameter, and the radius of the ring of days around it.
+    /// The moon's width, and the radius of the ring of days around it.
     private static let moonSize: CGFloat = MoonStage.openingSize
-    private static let ringRadius: CGFloat = 96
+    private static let ringRadius: CGFloat = 122
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -70,7 +73,7 @@ struct OpeningAnimationView: View {
                     wordmark
                     tagline
                 }
-                .offset(y: Self.ringRadius + 58)
+                .offset(y: Self.ringRadius + 50)
                 .modifier(OpeningWords(leaving: leaving && animates))
             }
         }
@@ -89,19 +92,21 @@ struct OpeningAnimationView: View {
                 // Each layer animates its own part of every step (see the views below).
                 stage = .dusk
                 if sound { Feedback.expectOpening() }
-                try await Task.sleep(for: .milliseconds(170))
+                try await Task.sleep(for: .milliseconds(asleep ? 150 : 90))
                 stage = .moonrise
-                // It swells as the moon rises; its second note falls on the name.
+                // It swells as the moon rises; its second note falls on the moon opening its eyes.
                 greet()
-                try await Task.sleep(for: .milliseconds(240))
-                stage = .waxing
+                try await Task.sleep(for: .milliseconds(asleep ? 400 : 200))
+                stage = .awake
+                OpeningDay.seen()
                 try await Task.sleep(for: .milliseconds(200))
                 // On its own beat: a step changing at the same moment would replace the
                 // repeating twinkle with that step's one-off animation.
                 twinkling = true
-                try await Task.sleep(for: .milliseconds(220))
+                try await Task.sleep(for: .milliseconds(asleep ? 160 : 40))
                 stage = .named
-                try await Task.sleep(for: .milliseconds(290))
+                hops += 1
+                try await Task.sleep(for: .milliseconds(340))
                 // Hold while the ledger loads: the reveal only opens onto real content.
                 while !ledgerReady { try await Task.sleep(for: .milliseconds(50)) }
                 finish()
@@ -164,7 +169,7 @@ struct OpeningAnimationView: View {
             .lineLimit(1)
             .frame(maxWidth: 360)
             .padding(.horizontal, 20)
-            .position(x: geometry.size.width / 2, y: geometry.size.height / 2 - (compact ? 155 : 220))
+            .position(x: geometry.size.width / 2, y: geometry.size.height / 2 - (compact ? 180 : 226))
 
             HStack(spacing: 9) {
                 ForEach(Array(["MYR", "USD", "EUR", "JPY", "GBP"].enumerated()), id: \.offset) { index, code in
@@ -173,13 +178,13 @@ struct OpeningAnimationView: View {
                         .padding(.horizontal, 10).padding(.vertical, 7)
                         .background(IslandTheme.accent.opacity(scheme == .dark ? 0.18 : 0.09), in: Capsule())
                         .foregroundStyle(IslandTheme.accent)
-                        .opacity(shown >= .waxing ? 1 : 0)
-                        .offset(y: shown >= .waxing ? 0 : 12)
+                        .opacity(shown >= .awake ? 1 : 0)
+                        .offset(y: shown >= .awake ? 0 : 12)
                         .animation(animates ? .smooth(duration: 0.4).delay(Double(index) * 0.05) : nil, value: shown)
                 }
             }
             .frame(maxWidth: geometry.size.width - 32)
-            .position(x: geometry.size.width / 2, y: geometry.size.height / 2 + (compact ? 218 : 250))
+            .position(x: geometry.size.width / 2, y: geometry.size.height / 2 + (compact ? 240 : 268))
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -194,24 +199,29 @@ struct OpeningAnimationView: View {
             .animation(animates ? .smooth(duration: 0.5).delay(Double(index) * 0.045) : nil, value: shown)
     }
 
-    /// A soft blue glow behind the moon, like moonlight on haze.
+    /// A soft blue glow behind the moon, like moonlight on haze, and gold once it is awake.
     private var moonlight: some View {
-        Circle()
-            .fill(RadialGradient(colors: [IslandTheme.accent.opacity(scheme == .dark ? 0.32 : 0.18), IslandTheme.accent.opacity(0)],
-                                 center: .center, startRadius: 0, endRadius: 170))
-            .frame(width: 340, height: 340)
-            .scaleEffect(shown >= .moonrise ? 1 : 0.6)
-            .opacity(shown >= .moonrise ? 1 : 0)
-            .animation(.smooth(duration: 0.8), value: shown)
-            .accessibilityHidden(true)
+        ZStack {
+            Circle()
+                .fill(RadialGradient(colors: [IslandTheme.accent.opacity(scheme == .dark ? 0.32 : 0.18), IslandTheme.accent.opacity(0)],
+                                     center: .center, startRadius: 0, endRadius: 190))
+                .frame(width: 380, height: 380)
+                .scaleEffect(shown >= .moonrise ? 1 : 0.6)
+                .opacity(shown >= .moonrise ? 1 : 0)
+            MoonGlow(size: 252)
+                .scaleEffect(shown >= .awake ? 1 : 0.7)
+                .opacity(shown >= .awake ? (leaving && handsOver ? 0 : 1) : 0)
+        }
+        .animation(.smooth(duration: 0.8), value: shown)
+        .accessibilityHidden(true)
     }
 
     private var stars: some View {
         ZStack {
             ForEach(OpeningStar.all) { star in
-                OpeningSparkle()
+                StarShape()
                     .fill(OpeningPalette.star(scheme))
-                    .frame(width: star.size, height: star.size)
+                    .frame(width: star.size * 1.3, height: star.size * 1.47)
                     .scaleEffect(shown >= .dusk ? 1 : 0.2)
                     .opacity(shown >= .dusk ? (twinkling ? star.glow * 0.35 : star.glow) : 0)
                     .offset(x: star.x, y: star.y)
@@ -226,27 +236,27 @@ struct OpeningAnimationView: View {
     // MARK: The days of the month
 
     /// The month around the moon: one bead per day, clockwise from the 1st at the top, a
-    /// gold thread from the 1st to today, and today's bead in gold.
+    /// gold thread from the 1st to today, and today as a star.
     private var dial: some View {
         let sweep = 0.42 / Double(month.days)
         return ZStack {
             Circle()
                 .trim(from: 0, to: shown >= .dusk ? month.thread : 0)
-                .stroke(OpeningPalette.gold, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
+                .stroke(StarGold.thread, style: StrokeStyle(lineWidth: 2.6, lineCap: .round))
                 .frame(width: Self.ringRadius * 2, height: Self.ringRadius * 2)
                 .rotationEffect(.degrees(-90))
-                .opacity(0.9)
                 .animation(.easeInOut(duration: 0.75).delay(0.08), value: shown)
             ForEach(Array(1...month.days), id: \.self) { day in
                 let isToday = day == month.today
                 Group {
                     if isToday {
-                        Circle().fill(OpeningPalette.gold)
-                            .frame(width: 8, height: 8)
-                            .shadow(color: OpeningPalette.glow.opacity(0.9), radius: 5)
+                        GoldStar().frame(width: 20, height: 22.6)
+                            // Upright wherever on the ring it stands.
+                            .rotationEffect(.degrees(-month.angle(of: day)))
+                    } else if day < month.today {
+                        Circle().fill(StarGold.deep).frame(width: 7, height: 7)
                     } else {
-                        Circle().fill(Color.primary.opacity(day < month.today ? 0.42 : 0.15))
-                            .frame(width: 4.5, height: 4.5)
+                        Circle().fill(Color.primary.opacity(0.14)).frame(width: 5, height: 5)
                     }
                 }
                 .scaleEffect(shown >= .dusk ? 1 : 0.1)
@@ -260,7 +270,7 @@ struct OpeningAnimationView: View {
                 .stroke(OpeningPalette.gold, lineWidth: 1)
                 .frame(width: 10, height: 10)
                 .scaleEffect(shown >= .named ? 3.2 : 1)
-                .opacity(shown >= .named ? 0 : (shown >= .waxing ? 0.9 : 0))
+                .opacity(shown >= .named ? 0 : (shown >= .awake ? 0.9 : 0))
                 .animation(shown >= .named ? .easeOut(duration: 0.7) : .smooth(duration: 0.3), value: shown)
                 .offset(y: -Self.ringRadius)
                 .rotationEffect(.degrees(month.angle(of: month.today)))
@@ -271,18 +281,22 @@ struct OpeningAnimationView: View {
 
     // MARK: The moon
 
-    /// The moon rises dark, then its light grows as far as the month has passed.
+    /// Asleep, then awake and looking for its star, then glad to see you.
+    private var mood: MoonMood {
+        guard animates else { return .happy }
+        if stage >= .named { return .cheer }
+        if stage >= .awake { return asleep ? .curious : .happy }
+        return asleep ? .sleepy : .happy
+    }
+    /// The moon rises from below, and wakes.
     private var moon: some View {
         let up: Bool = shown >= .moonrise
-        let lit: Double = shown >= .waxing ? month.elapsed : 0
-        return MoonPhotograph(phase: lit)
-            .frame(width: Self.moonSize, height: Self.moonSize)
-            .background { MoonHalo(size: Self.moonSize).opacity(0.3 + 0.7 * lit) }
-            .animation(.easeInOut(duration: 0.6), value: lit)
-            .scaleEffect(up ? 1 : 0.55)
-            .offset(y: up ? 0 : 34)
+        return MoonFriend(mood: mood, size: Self.moonSize, hops: hops, high: 0.55, star: shown >= .awake, lively: false,
+                          face: MoonFace.scale(for: Self.moonSize))
+            .scaleEffect(up ? 1 : 0.6)
+            .offset(y: up ? 0 : 74)
             .opacity(up ? 1 : 0)
-            .animation(.spring(duration: 0.6, bounce: 0.22), value: up)
+            .animation(.spring(duration: 0.66, bounce: 0.2), value: up)
             .opacity(leaving && handsOver ? 0 : 1)
             // The moon that flies is already drawn over it.
             .animation(.linear(duration: 0.06), value: leaving)
@@ -294,7 +308,7 @@ struct OpeningAnimationView: View {
     /// The name, its letters settling in one after another out of a soft blur.
     private var wordmark: some View {
         let letters = Array(tr("月记", "YueJi", "YueJi")).map(String.init)
-        let named: Bool = shown >= .waxing
+        let named: Bool = shown >= .awake
         return HStack(spacing: AppLanguage.code == "zh" ? 4 : 0) {
             ForEach(Array(letters.enumerated()), id: \.offset) { index, letter in
                 Text(letter)
@@ -314,9 +328,9 @@ struct OpeningAnimationView: View {
             .font(.subheadline)
             .tracking(0.4)
             .foregroundStyle(.secondary)
-            .opacity(shown >= .waxing ? 1 : 0)
-            .offset(y: shown >= .waxing ? 0 : 6)
-            .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .waxing)
+            .opacity(shown >= .awake ? 1 : 0)
+            .offset(y: shown >= .awake ? 0 : 6)
+            .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .awake)
     }
 }
 
@@ -326,13 +340,20 @@ private enum OpeningStage: Int, Comparable {
     case start
     /// The page lights, stars come out and the month's days appear around the centre.
     case dusk
-    /// The glass moon rises into the middle of the days.
+    /// The moon rises into the middle of the days.
     case moonrise
-    /// The crescent waxes, and the name and its line settle beneath it.
-    case waxing
-    /// All of it is there; today's bead ripples.
+    /// It opens its eyes, and the name and its line settle beneath it.
+    case awake
+    /// All of it is there; the moon cheers and today's star ripples.
     case named
     static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
+/// The moon wakes up once a day; after that it is awake already, and the opening is shorter.
+private enum OpeningDay {
+    private static let key = "opening.wokeDay"
+    static var first: Bool { UserDefaults.standard.integer(forKey: key) != DayNumber.of(Date()) }
+    static func seen() { UserDefaults.standard.set(DayNumber.of(Date()), forKey: key) }
 }
 
 /// This month on the opening's dial.
@@ -347,8 +368,6 @@ private struct OpeningMonth {
     }
     /// A day's place on the dial: degrees clockwise from twelve o'clock.
     func angle(of day: Int) -> Double { Double(day - 1) / Double(days) * 360 }
-    /// How much of the month has passed, as the Overview's moon counts it.
-    var elapsed: Double { Double(today) / Double(days) }
     /// How far round the thread runs: from the 1st to today.
     var thread: CGFloat { CGFloat(today - 1) / CGFloat(days) }
 }
@@ -395,7 +414,6 @@ struct OpeningSparkle: Shape {
 /// The icon's colours, shared by the opening and its reveal.
 private enum OpeningPalette {
     static let gold = MoonGold.gradient
-    static let glow = MoonGold.glow
     /// Warm white stars at night, deeper gold ones on the light page.
     static func star(_ scheme: ColorScheme) -> Color {
         scheme == .dark ? Color(red: 1, green: 236 / 255, blue: 190 / 255) : Color(red: 226 / 255, green: 160 / 255, blue: 70 / 255)

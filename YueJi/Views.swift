@@ -177,9 +177,6 @@ enum YueJiMotion {
     static let meter = Animation.smooth(duration: 0.55)
     /// Longer fills that are worth following: the month's bar, rings, and the parts of a bar trading places.
     static let flow = Animation.smooth(duration: 0.75)
-    /// The moon of the month waxing the first time it is seen, and moving to another month's phase.
-    static let wax = Animation.smooth(duration: 1.1)
-    static let phase = Animation.smooth(duration: 0.6)
     /// A tab's light settling as the tab opens.
     static let bloom = Animation.smooth(duration: 1.1)
 }
@@ -296,12 +293,14 @@ private struct YueJiPlainListSurface: ViewModifier {
     }
 }
 private struct YueJiScrollEdge: ViewModifier {
+    /// A page without rows of text, such as the star path, dissolves at the top as well.
+    var softTop = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !reduceTransparency {
             // The bottom dissolves beneath the floating tab bar. The top ends in a clean edge, so a title or a
             // pinned day is never read through the rows passing behind it.
-            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(.hard, for: .top)
+            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(softTop ? .soft : .hard, for: .top)
         } else { content }
     }
 }
@@ -310,13 +309,14 @@ extension View {
     /// A tab's root list: the grouped list over the kit's softly lit page.
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
     func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
-    func yuejiPageSurface() -> some View {
+    /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
+    func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
-            .modifier(YueJiScrollEdge())
-            .background(IslandBackdrop())
+            .modifier(YueJiScrollEdge(softTop: softTop))
+            .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
-            .modifier(YueJiScrollEdge())
+            .modifier(YueJiScrollEdge(softTop: softTop))
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
         overlay(alignment: .top) { if updating { UpdatingMoon() } }
@@ -399,6 +399,8 @@ struct MainView: View {
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
     @State private var selectedTab = 0
+    /// Today, answered with "nothing today" on the Home Screen.
+    @State private var quietDay: Int?
     @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
@@ -420,9 +422,8 @@ struct MainView: View {
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
             _ = model.finishLaunchIfReady(openingEnabled: openingEnabled, openingFinished: logoFinished)
         }
-        // The opening's moon goes on to its place on the Overview, already waxed.
+        // The opening's moon goes on to its place on the Overview.
         guard opening, model.didFinishLaunch, playful, !reduceMotion else { return }
-        MonthMoon.waxed = true
         MoonStage.shared.leaveOpening()
     }
     /// Apply the app's light/dark choice to the app window as well, so chrome UIKit draws
@@ -435,7 +436,37 @@ struct MainView: View {
             }
         }
     }
+    /// yueji://add from the budget widget or the Control Center button, and the widget's other tiles (yueji://scan,
+    /// income, transfer): it waits for launch like a notification. And the moon's widget: the Overview, where the same
+    /// moon is, and its answer "nothing today".
+    private func open(_ url: URL) {
+        guard url.scheme == "yueji" else { return }
+        if url.host == "moon" || url.host == "quiet" {
+            selectedTab = 0
+            if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
+            return
+        }
+        guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
+        UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
+        openPendingNotification()
+    }
+    /// The answer given on the Home Screen, once the page is there to show the star it earns.
+    private func answerQuietDay() {
+        guard let day = quietDay, model.loaded, model.didFinishLaunch, phase == .active else { return }
+        quietDay = nil
+        guard day == DayNumber.of(Date()), !model.isPreview, !model.writtenDays.has(day) else { return }
+        Task {
+            // The page is seen first, still asking.
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !model.writtenDays.has(day) else { return }
+            DailyStars.shared.answering()
+            MoonHeart.shared.feel(.proud, for: 2.4)
+            MoonHeart.shared.hop(0.5)
+            model.change { $0.setQuiet(day, true) }
+        }
+    }
     private func openPendingNotification() {
+        answerQuietDay()
         guard model.loaded, model.didFinishLaunch, !showingGuide, !showingNewTNG, notificationDestination == nil, model.allocationRequest == nil,
               model.feedbackOwners.isVisible(nil),
               let value = UserDefaults.standard.dictionary(forKey: "pendingNotificationDestination"),
@@ -500,8 +531,9 @@ struct MainView: View {
                 _ = try? await model.timeline(month: month, query: query)
             }
     }
-    var body: some View {
-        let _ = uiLocale.identifier
+    /// The app, its opening and what lies over the page, with what happens as it comes and goes. The rest of the modifiers
+    /// are in `body`: in one chain they take the compiler too long.
+    private var running: some View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
             // Mount native navigation/toolbars in their interactive state. Mounting
@@ -539,7 +571,10 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
             MoonFlightLayer().zIndex(4)
+            DayCardLayer().zIndex(5)
+            MilestoneLayer().zIndex(6)
             // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
             if !model.loaded, let failure = model.launchFailure {
                 LedgerRecoveryView(failure: failure)
@@ -560,6 +595,8 @@ struct MainView: View {
             .onChange(of: model.loaded) { _, loaded in
                 if loaded { finishLaunchIfReady() }
             }
+            .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
+            .modifier(WidgetsFollowSettings())
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
@@ -597,6 +634,10 @@ struct MainView: View {
                 if finished && !completedGuide && UserDefaults.standard.object(forKey: "pendingNotificationDestination") == nil { showingGuide = true }
                 if finished { openPendingNotification() }
             }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        running
             .sheet(isPresented: $showingGuide, onDismiss: { completedGuide = true; openPendingNotification(); openPendingInbox() }) {
                 if showingBackupWelcome {
                     BackupWelcomeView { showingBackupWelcome = false }.yuejiSheetSurface().ledgerFeedback(modal: true)
@@ -626,13 +667,7 @@ struct MainView: View {
             .onReceive(NotificationCenter.default.publisher(for: .init("YueJiNotificationDestination"))) { _ in
                 Task { await model.refresh(postRecurring: false); openPendingNotification() }
             }
-            .onOpenURL { url in
-                // yueji://add from the budget widget or the Control Center button, and the widget's other tiles
-                // (yueji://scan, income, transfer). It waits for launch like a notification.
-                guard url.scheme == "yueji", let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
-                UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
-                openPendingNotification()
-            }
+            .onOpenURL { open($0) }
             .sheet(item: $notificationDestination, onDismiss: { openPendingNotification(); openPendingInbox() }) { target in
                 NotificationDestinationView(target: target).environmentObject(model)
             }

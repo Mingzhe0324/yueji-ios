@@ -468,7 +468,7 @@ struct NearbyShopsList: View {
                     Task { await nearby.load(state: state, district: district, force: true) }
                 }
             } else {
-                ProgressView(tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"))
+                ReadingRow(label: tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"), size: 56)
             }
         }
         .task(id: state + "|" + district) { await nearby.load(state: state, district: district) }
@@ -543,7 +543,7 @@ struct NearbyBasketSection: View {
                         Task { await nearby.load(state: state, district: district, force: true) }
                     }
                 } else {
-                    ProgressView(tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"))
+                    ReadingRow(label: tr("正在读取附近商店的价格…", "Loading prices at shops nearby…", "Memuatkan harga kedai berdekatan…"), size: 56)
                 }
             }
             .task(id: state + "|" + district) { await nearby.load(state: state, district: district) }
@@ -651,7 +651,7 @@ struct OpenPricesView: View {
         List {
             Section {
                 if prices.isEmpty && loading {
-                    ProgressView(tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"))
+                    ReadingRow(label: tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"), size: 56)
                 } else if prices.isEmpty && failed {
                     Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
                         Task { await load(force: true) }
@@ -877,7 +877,7 @@ struct BarcodeLookupView: View {
     @ViewBuilder private func productSection(_ code: String) -> some View {
         Section {
             if looking {
-                ProgressView(tr("正在查找商品…", "Looking up the product…", "Mencari produk…"))
+                ReadingRow(label: tr("正在查找商品…", "Looking up the product…", "Mencari produk…"), size: 56)
             } else if let product {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(product.title).font(.headline).fixedSize(horizontal: false, vertical: true)
@@ -911,7 +911,7 @@ struct BarcodeLookupView: View {
     @ViewBuilder private func sharedSection(paid: Int?) -> some View {
         Section {
             if !sharedLoaded {
-                ProgressView(tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"))
+                ReadingRow(label: tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"), size: 56)
             } else if shared.isEmpty {
                 Text(tr("在马来西亚还没有人分享这个条码的价格。", "No one in Malaysia has shared a price for this barcode yet.", "Belum ada sesiapa di Malaysia berkongsi harga untuk kod bar ini."))
                     .foregroundStyle(.secondary)
