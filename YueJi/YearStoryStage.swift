@@ -98,7 +98,11 @@ struct StoryText: Equatable {
     let times: [Double]
     /// How wide its headline is at its full size, for one that counts.
     var wide: Double = 0
-    var spoken: String { ([caption] + [headline].compactMap { $0 } + details).joined(separator: ". ") }
+    /// For VoiceOver, which would read the dots of a hidden amount one by one.
+    var spoken: String {
+        ([caption] + [headline].compactMap { $0 } + details).joined(separator: ". ")
+            .replacingOccurrences(of: DashboardView.maskedAmount, with: tr("金额已隐藏", "amount hidden", "amaun disembunyikan"))
+    }
 }
 
 // MARK: - The stage
