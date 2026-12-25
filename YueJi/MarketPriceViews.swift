@@ -153,7 +153,8 @@ struct MarketLinkPicker: View {
                 }
             }
             .searchable(text: $search, prompt: tr("搜索（马来文名称，例如 telur、beras）", "Search (Malay names, e.g. telur, beras)", "Cari (nama Melayu, cth. telur, beras)"))
-            .navigationTitle(tr("选择对比商品", "Choose an item to compare", "Pilih item untuk dibanding")).navigationBarTitleDisplayMode(.inline)
+            .yuejiListSurface().yuejiSheetSurface()
+            .navigationTitle(tr("选择对比商品", "Choose an item to compare", "Pilih item untuk dibanding"))
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
             .task { await market.load(state: nil) }
         }

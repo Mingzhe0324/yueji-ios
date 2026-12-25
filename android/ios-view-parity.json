@@ -482,13 +482,6 @@
       "evidence": []
     },
     {
-      "id": "DashboardViews.swift:DashboardLinkLabel",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "DashboardViews.swift:ReceiptDetailsDisclosure",
       "android": [],
       "behavior": "unreviewed",
@@ -503,20 +496,6 @@
       "evidence": []
     },
     {
-      "id": "DashboardViews.swift:SpendingMeter",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:RoundIconButton",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "ElegantStyle.swift:QuickActionBar",
       "android": [],
       "behavior": "unreviewed",
@@ -525,6 +504,13 @@
     },
     {
       "id": "ElegantStyle.swift:QuickActionButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:QuickActionLabel",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -588,13 +574,6 @@
     },
     {
       "id": "ElegantStyle.swift:DashboardSectionHeader",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:CategoryShareChip",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -895,6 +874,13 @@
       "evidence": []
     },
     {
+      "id": "ExpenseDetailViews.swift:RecordActionBar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseDetailViews.swift:ExpenseDetailTitle",
       "android": [],
       "behavior": "unreviewed",
@@ -1058,6 +1044,13 @@
     },
     {
       "id": "FeatureViews.swift:RestorePreviewView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:AlertSwitch",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1317,6 +1310,27 @@
     },
     {
       "id": "GuideScenes.swift:GuideHeading",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideMonth",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideHero",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "GuideScenes.swift:GuideToday",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1639,13 +1653,6 @@
       "evidence": []
     },
     {
-      "id": "InvestmentViews.swift:StockAssistantMark",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "InvestmentViews.swift:StockImportForm",
       "android": [],
       "behavior": "unreviewed",
@@ -1745,6 +1752,13 @@
     },
     {
       "id": "LedgerViews.swift:RecordRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "LedgerViews.swift:ShareRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2227,6 +2241,20 @@
       "evidence": []
     },
     {
+      "id": "MonthMoon.swift:HeroCount",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MonthMoon.swift:RecordHero",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MonthMoon.swift:PageHeadline",
       "android": [],
       "behavior": "unreviewed",
@@ -2535,6 +2563,13 @@
       "evidence": []
     },
     {
+      "id": "ParkingViews.swift:ParkingGlance",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ParkingViews.swift:ParkingTimerDial",
       "android": [],
       "behavior": "unreviewed",
@@ -2584,6 +2619,34 @@
       "evidence": []
     },
     {
+      "id": "PeriodPicker.swift:PeriodCapsule",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "PeriodPicker.swift:MonthPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "PeriodPicker.swift:MonthSheet",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "PeriodPicker.swift:YearPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "PriceItemViews.swift:PriceScanView",
       "android": [],
       "behavior": "unreviewed",
@@ -2620,13 +2683,6 @@
     },
     {
       "id": "PriceItemViews.swift:PriceItemView",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "PriceItemViews.swift:PriceToolLabel",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2703,13 +2759,6 @@
       "evidence": []
     },
     {
-      "id": "PriceTrackerViews.swift:PriceScanRow",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "PriceTrackerViews.swift:PriceStep",
       "android": [],
       "behavior": "unreviewed",
@@ -2725,6 +2774,13 @@
     },
     {
       "id": "ReceiptScanViews.swift:ItemFaces",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReceiptScanViews.swift:ReceiptReaderRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2977,14 +3033,7 @@
       "evidence": []
     },
     {
-      "id": "SettingsViews.swift:SimpleSettingsRow",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "SettingsViews.swift:SettingsLinkLabel",
+      "id": "SettingsViews.swift:WhatsNewRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3612,20 +3661,6 @@
       "evidence": []
     },
     {
-      "id": "Views.swift:MonthPicker",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "Views.swift:YearPicker",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "Views.swift:SaveActionLabel",
       "android": [],
       "behavior": "unreviewed",
@@ -3655,6 +3690,20 @@
     },
     {
       "id": "VisualDetails.swift:MonthBudgetDial",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:ChipRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:ChipPicker",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

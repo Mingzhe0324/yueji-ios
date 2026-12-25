@@ -188,20 +188,28 @@ struct SettingsView: View {
             RecoveryPlace(first: model.ledger.expenses.isEmpty) { BackupRecoverySection { loadBackups() } } others: {
                 AutoBackupSection()
                 Section {
-                    NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
-                    Button(tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap")) { exportBackup() }
+                    NavigationLink { CSVExportView() } label: {
+                        IslandRowLabel(title: tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan"), symbol: "tablecells.fill", color: IslandPalette.leaf)
+                    }
+                    Button { exportBackup() } label: {
+                        HStack(spacing: 8) {
+                            IslandRowLabel(title: tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap"), symbol: "externaldrive.fill", color: IslandPalette.lavender)
+                            RowChevron()
+                        }.rowInk()
+                    }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
                         Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
                             previewBackup(LocalStore.shared.recoveryFile)
                         }
                     }
-                    DisclosureGroup(tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu")) {
-                    ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
-                        Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
-                    } }
+                    DisclosureGroup {
+                        ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
+                            Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
+                        } }
+                    } label: {
+                        IslandRowLabel(title: tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin,
+                                       value: backups.isEmpty ? nil : String(backups.count))
                     }
-                } header: {
-                    Text(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat"))
                 } footer: {
                     Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }
@@ -224,17 +232,13 @@ struct SettingsView: View {
                 .pageRow(top: 12, bottom: 12)
             }
             Section {
-                ForEach(WhatsNew.latest) { item in
-                    HStack(alignment: .top, spacing: 12) {
-                        IslandIconTile(symbol: item.symbol, color: item.color, size: 36).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).font(.headline)
-                            Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
+                let news: [WhatsNew] = WhatsNew.latest
+                ForEach(news.prefix(WhatsNew.fresh)) { item in WhatsNewRow(item: item) }
+                DisclosureGroup {
+                    ForEach(news.dropFirst(WhatsNew.fresh)) { item in WhatsNewRow(item: item) }
+                } label: {
+                    IslandRowLabel(title: tr("更早的新功能", "Earlier", "Lebih awal"), symbol: "clock.arrow.circlepath", color: IslandPalette.pebble,
+                                   value: String(max(0, news.count - WhatsNew.fresh)))
                 }
             } header: {
                 Text(tr("新功能", "What's new", "Yang baharu"))
@@ -349,8 +353,12 @@ struct WhatsNew: Identifiable {
         let first: String = tr("第一次用之前，先在多任务界面把月记划掉一次，再打开。", "Before the first time, swipe YueJi away in the app switcher once and open it again.", "Sebelum kali pertama, tutup YueJi sekali di penukar app, kemudian buka semula.")
         return detail + " " + first
     }
+    /// How many of them stand open; the rest is folded away.
+    static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "bell.fill", color: IslandPalette.pumpkin, title: tr("月亮会提醒你", "Your moon reminds you", "Bulan mengingatkan anda"),
+        [WhatsNew(symbol: "square.grid.2x2.fill", color: IslandPalette.sky, title: tr("每一页都更清楚", "Every page, clearer", "Setiap halaman lebih jelas"),
+                  detail: tr("一页能做的事排成一行图标，点一下就开始。点标题里的月份，就能跳到任何一个月。右上角的 + 在每个标签都是记一笔。", "What you can do on a page stands in one row of tiles, a tap each. Tap the month to go to any other month. And the + in the corner adds an entry on every tab.", "Apa yang boleh dibuat pada halaman tersusun dalam satu baris ikon, satu ketikan sahaja. Ketik bulan untuk pergi ke bulan lain. Dan + di penjuru menambah rekod pada setiap tab.")),
+         WhatsNew(symbol: "bell.fill", color: IslandPalette.pumpkin, title: tr("月亮会提醒你", "Your moon reminds you", "Bulan mengingatkan anda"),
                   detail: tr("它只在当天还没有记录时才问你，也记得你已经连续几天。在通知上就能回答“没有花钱”，今天就有它的星星。在设置的提醒与通知里开启。", "It asks only on days with nothing written down, and it knows how many you have in a row. Say Nothing spent right on the notification and the day gets its star. Turn it on in Settings, under Reminders & notifications.", "Ia bertanya hanya pada hari yang belum ada catatan, dan tahu berapa hari anda berturut-turut. Jawab Tiada belanja terus pada notifikasi dan hari itu mendapat bintangnya. Hidupkan dalam Tetapan, di Peringatan & notifikasi.")),
          WhatsNew(symbol: "moonphase.waxing.gibbous", color: IslandPalette.lavender, title: tr("收集你的满月", "Collect your full moons", "Kumpul bulan purnama anda"),
                   detail: tr("每个月都是一轮月亮，一天都没漏就是满月。在星星之路点最上面的星星，再往上拉，就能看到全部。点一轮月亮，回到那个月。", "Every month is a moon, and one without a missing day is full. On the star path, tap the star at the top and pull the sheet up to see them all. Tap a moon to go to its month.", "Setiap bulan ada bulannya, dan ia penuh apabila tiada hari yang tertinggal. Di laluan bintang, ketik bintang di atas dan tarik helaian ke atas untuk melihat semuanya. Ketik satu untuk pergi ke bulan itu.")),
@@ -380,6 +388,22 @@ struct WhatsNew: Identifiable {
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
          WhatsNew(symbol: "hand.tap.fill", color: IslandPalette.lagoon, title: tr("按住图标就开始", "Start from the app icon", "Mula dari ikon app"),
                   detail: iconDetail)]
+    }
+}
+
+private struct WhatsNewRow: View {
+    let item: WhatsNew
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IslandIconTile(symbol: item.symbol, color: item.color, size: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.headline)
+                Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
     }
 }
 

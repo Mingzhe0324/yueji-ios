@@ -159,7 +159,7 @@ enum MonthTotals {
 
 /// A year of months as tiles, like the kinds of an entry: a tap chooses. Each says what it cost and is tinted by it, so
 /// the dear months stand out while looking for one.
-private struct MonthSheet: View {
+struct MonthSheet: View {
     let shown: Date
     let latest: Date?
     let spending: Bool

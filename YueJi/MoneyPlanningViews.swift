@@ -461,31 +461,26 @@ struct TaxReliefView: View {
                         }
                     }
                 } else if waiting == 0 {
-                    Label(tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"), systemImage: "checkmark.seal.fill")
-                        .foregroundStyle(IslandPalette.mint)
+                    IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
+                                   symbol: "checkmark.seal.fill", color: IslandPalette.mint)
                 } else if YueJiAI.appleModelReady {
                     Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
-                        Label(tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"), systemImage: "sparkles")
+                        IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
+                                       symbol: "sparkles", color: IslandPalette.leaf).rowInk()
                     }
                 } else {
                     Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            } header: {
-                Text(tr("检查全部账目", "Check every payment", "Semak setiap bayaran"))
             } footer: {
                 Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {
                     Button { addingAll = request(for: nil, suggestions) } label: {
-                        HStack(spacing: 12) {
-                            Label(tr("全部添加", "Add all", "Tambah semua"), systemImage: "checkmark.circle.fill").font(.body.weight(.semibold))
-                            Spacer(minLength: 8)
-                            // `Color.secondary`: `.secondary` in a list button is a pale blue.
-                            Text(money(suggestions.reduce(0) { $0 + $1.cents })).monospacedDigit().foregroundStyle(Color.secondary)
-                        }
+                        IslandRowLabel(title: tr("全部添加", "Add all", "Tambah semua"), symbol: "checkmark", color: IslandPalette.mint,
+                                       value: money(suggestions.reduce(0) { $0 + $1.cents })).rowInk()
                     }
                     ForEach(groups) { group in
                         DisclosureGroup(isExpanded: expansion(group)) {
@@ -502,7 +497,7 @@ struct TaxReliefView: View {
                             }
                         }
                         // Its row holds a button of its own, which only the system's style leaves tappable.
-                        .disclosureGroupStyle(.automatic)
+                        .disclosureGroupStyle(.automatic).tint(Color(uiColor: .tertiaryLabel))
                     }
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
@@ -699,7 +694,7 @@ struct TaxReliefView: View {
     }
 }
 
-private struct TaxEstimateView: View {
+struct TaxEstimateView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let year: Int
@@ -723,6 +718,18 @@ private struct TaxEstimateView: View {
         let estimate = model.ledger.taxEstimate(year: year, inputs: inputs)
         let recorded = model.ledger.recordedTaxableIncome(year: year)
         Form {
+            Section {
+                PageHeadline(title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
+                             cents: abs(estimate.balance)) {
+                    if amount(income) == 0 {
+                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
             Section {
                 amountField(tr("全年总收入（扣公积金前）", "Gross income for the year (before EPF)", "Pendapatan kasar setahun (sebelum KWSP)"), text: $income)
                 if recorded > 0 {
@@ -755,12 +762,6 @@ private struct TaxEstimateView: View {
                 row(tr("税额", "Tax", "Cukai"), estimate.tax)
                 if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
                 row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
-                HStack {
-                    Text(estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")).font(.headline)
-                    Spacer()
-                    Text(money(abs(estimate.balance))).font(.title2.bold()).monospacedDigit()
-                        .foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
-                }
             } header: {
                 Text(tr("估算", "Estimate", "Anggaran"))
             } footer: {
@@ -961,7 +962,7 @@ private struct TaxReliefSuggestionGroupRow: View {
             } details: {
                 Text(detail).font(.footnote).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary)
             }
-            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3) }
+            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
         }
@@ -1013,7 +1014,7 @@ private struct TaxReliefSuggestionRow: View {
             }
             Spacer()
             Text(money(suggestion.cents)).monospacedDigit()
-            Button(action: add) { Image(systemName: "plus.circle").font(.title3) }
+            Button(action: add) { Image(systemName: "plus.circle").font(.title3).foregroundStyle(IslandTheme.accent) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"))
         }

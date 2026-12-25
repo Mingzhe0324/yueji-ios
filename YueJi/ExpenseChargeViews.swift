@@ -174,7 +174,7 @@ private struct CommonsMerchantPhotoCard: View {
                     }
                 }
             }
-        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 22))
+        }.elegantCard(padding: 18)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: image != nil)
             .task(id: requestID) {
                 image = nil; photo = nil; unavailable = false; loading = false; foundNearbyFiles = false
@@ -600,8 +600,8 @@ private struct GooglePlaceImportSheet: View {
                 if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
             }
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: preview != nil)
+            .yuejiListSurface().yuejiSheetSurface()
             .navigationTitle(tr("导入 Google 地点", "Import Google place", "Import tempat Google"))
-            .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(tr("完成", "Done", "Selesai")) { focused = nil } } }
             .onChange(of: input) { _, _ in cancel(); preview = nil; error = nil }
@@ -743,7 +743,7 @@ struct ExpensePlaceMapSheet: View {
                     } else if merchantMatcher.loading {
                         ReadingStack(label: tr("正在查找店铺位置", "Finding store location", "Mencari lokasi kedai"), size: 104)
                             .frame(maxWidth: .infinity).frame(height: 300)
-                            .background(.quaternary, in: RoundedRectangle(cornerRadius: 24))
+                            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                             .transition(.opacity)
                     }
                     merchantSuggestions
@@ -775,7 +775,7 @@ struct ExpensePlaceMapSheet: View {
                                 .lineLimit(2...4).accessibilityIdentifier("place.address")
                             Text(tr("选择分店并保存账目后，下次相同商户会优先参考这次确认。", "Choose a branch and save the entry to remember this merchant match.", "Pilih cawangan dan simpan rekod untuk mengingati padanan peniaga ini."))
                                 .font(.caption).foregroundStyle(.secondary)
-                        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 22))
+                        }.elegantCard(padding: 18)
                     } else {
                         VStack(alignment: .leading, spacing: 8) {
                             if draft != initial {
@@ -792,8 +792,7 @@ struct ExpensePlaceMapSheet: View {
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: merchantMatcher.loading)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: draft.applePlaceID)
             }
-            .background(IslandTheme.paper)
-            .scrollDismissesKeyboard(.interactively)
+            .yuejiPageSurface()
             .navigationTitle(tr("消费地点", "Spending location", "Lokasi belanja"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -916,8 +915,8 @@ struct ExpensePlaceMapSheet: View {
                     Text(message).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 12)
                 }
             }
-        }.background(.background, in: RoundedRectangle(cornerRadius: 24))
-            .clipShape(RoundedRectangle(cornerRadius: 24))
+        }.background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
     }
     private var merchantSuggestions: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -938,7 +937,7 @@ struct ExpensePlaceMapSheet: View {
                 }.buttonStyle(.plain)
             }
         }.padding(merchantMatcher.loading || merchantMatcher.message != nil || !merchantMatcher.candidates.isEmpty ? 16 : 0)
-            .background(.background, in: RoundedRectangle(cornerRadius: 22))
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
     }
     private var searchPanel: some View {
         VStack(spacing: 12) {
@@ -983,7 +982,7 @@ struct ExpensePlaceMapSheet: View {
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
                 }.buttonStyle(.plain)
             }
-        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 22))
+        }.elegantCard(padding: 18)
             .onChange(of: query) { _, _ in cancelSearch(); results = []; message = nil }
     }
     private func select(_ place: ExpensePlace?, animated: Bool) {
@@ -1052,7 +1051,7 @@ private struct AppleMerchantCard: View {
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             if let message { Text(message).font(.caption).foregroundStyle(.secondary) }
-        }.padding(18).background(.background, in: RoundedRectangle(cornerRadius: 22))
+        }.elegantCard(padding: 18)
             .mapItemDetailSheet(item: $presentedItem, displaysMap: true)
             .task(id: placeID) {
                 cancel(); presentedItem = nil; message = nil

@@ -105,27 +105,40 @@ struct QuickActionButton: View {
     var tint: Color = IslandTheme.accent
     var identifier: String? = nil
     let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var ink: Color { enabled ? tint : IslandPalette.pebble }
     var body: some View {
         if let identifier { button.accessibilityIdentifier(identifier) } else { button }
     }
     private var button: some View {
-        Button(action: action) {
-            if typeSize.isAccessibilitySize {
-                HStack(spacing: 14) {
-                    IslandIconTile(symbol: symbol, color: ink, size: 46)
-                    Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
-                        .multilineTextAlignment(.leading)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
-            } else {
-                ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
+        Button(action: action) { QuickActionLabel(title: title, symbol: symbol, tint: tint) }
+            .buttonStyle(TilePressStyle())
+            .accessibilityLabel(title)
+    }
+}
+
+/// A tile's name has two lines. A single long word has one, a little smaller where it must be, so it is never broken in two.
+enum TileCaption {
+    static func lines(_ title: String) -> Int { title.contains(" ") ? 2 : 1 }
+}
+
+/// The face of such an action, also for what is a button of its own kind, such as the photo picker.
+struct QuickActionLabel: View {
+    let title: String
+    let symbol: String
+    var tint: Color = IslandTheme.accent
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var ink: Color { enabled ? tint : IslandPalette.pebble }
+    var body: some View {
+        if typeSize.isAccessibilitySize {
+            HStack(spacing: 14) {
+                IslandIconTile(symbol: symbol, color: ink, size: 46)
+                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                    .multilineTextAlignment(.leading)
             }
+            .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+        } else {
+            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
         }
-        .buttonStyle(TilePressStyle())
-        .accessibilityLabel(title)
     }
 }
 

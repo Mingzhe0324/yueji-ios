@@ -220,7 +220,8 @@ struct RecurringView: View {
                 }
                 Section {
                     NavigationLink { UpcomingView(initialMonth: Date()) } label: {
-                        IslandRowLabel(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), symbol: "calendar", color: IslandPalette.coral, value: ahead.map { String($0.count) })
+                        IslandRowLabel(title: tr("本月安排", "This month's plan", "Rancangan bulan ini"), symbol: "calendar", color: IslandPalette.coral,
+                                       value: ahead.flatMap { $0.isEmpty ? nil : String($0.count) })
                     }
                     // Out of the way until asked for, without a switch above the list.
                     if !stopped.isEmpty {
@@ -402,9 +403,6 @@ struct SubscriptionSuggestionRow: View {
     let candidate: SubscriptionCandidate
     let add: () -> Void
     let dismiss: () -> Void
-    private var layout: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-    }
     private var answers: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
     }
@@ -429,22 +427,23 @@ struct SubscriptionSuggestionRow: View {
     var body: some View {
         let _ = uiLocale.identifier
         VStack(alignment: .leading, spacing: 10) {
-            layout {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(candidate.name).font(.headline)
-                    Text(detail).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    Text(timing).font(.caption).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary).fixedSize(horizontal: false, vertical: true)
+            RecordRow(symbol: "repeat", color: IslandPalette.lagoon, title: candidate.name) {
+                Text(Currency.shown(candidate.minor, candidate.currency))
+            } details: {
+                Group {
+                    Text(detail).foregroundStyle(.secondary)
+                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary)
                 }
-                if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                Text(Currency.shown(candidate.minor, candidate.currency)).font(.headline).monospacedDigit()
+                .font(.footnote).fixedSize(horizontal: false, vertical: true)
             }
             answers {
                 Button(tr("加入", "Add", "Tambah"), action: add).yuejiActionButton()
                 Button(tr("不是订阅", "Not a subscription", "Bukan langganan"), action: dismiss).yuejiSecondaryButton()
             }
             .font(.subheadline.weight(.semibold))
+            // Under the words, past the tile.
+            .padding(.leading, typeSize.isAccessibilitySize ? 0 : 56).padding(.bottom, 6)
         }
-        .padding(.vertical, 4)
     }
 }
 
@@ -825,6 +824,20 @@ struct RecurringDetailView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }
+            Section {
+                QuickActionBar {
+                    QuickActionButton(title: tr("编辑", "Edit", "Edit"), symbol: "square.and.pencil", tint: IslandPalette.sky, identifier: "bill.edit") { editing = rule }
+                    if rule.isTracking {
+                        QuickActionButton(title: tr("改付款日", "Change date", "Tukar tarikh"), symbol: "calendar", tint: IslandPalette.lavender, identifier: "bill.date") { changingDate = rule }
+                    }
+                    if rule.cancelledAt == nil {
+                        QuickActionButton(title: rule.active ? tr("暂停", "Pause", "Jeda") : tr("恢复", "Resume", "Sambung"), symbol: rule.active ? "pause.fill" : "play.fill",
+                                          tint: IslandPalette.pumpkin, identifier: "bill.pause") { pause(rule) }
+                        QuickActionButton(title: tr("标记取消", "Mark cancelled", "Tanda batal"), symbol: "xmark", tint: IslandPalette.coral, identifier: "bill.cancel") { confirmingCancel = true }
+                    }
+                }
+                .pageRow(top: 3, bottom: 4)
+            }
             if let possible { possibleSection(rule, possible) }
             else if let awaited { awaitedSection(rule, awaited) }
             if rule.cancelledAt != nil {
@@ -849,27 +862,23 @@ struct RecurringDetailView: View {
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),
                                value: rule.autoPost ? tr("到期自动记一笔", "Added when due", "Ditambah apabila tiba") : tr("只追踪和提醒", "Track and remind only", "Jejak dan ingatkan sahaja"))
-                if rule.isTracking {
-                    Button(tr("修改下次付款日", "Change next payment date", "Tukar tarikh bayaran seterusnya")) { changingDate = rule }
-                }
-                Button(tr("编辑", "Edit", "Edit")) { editing = rule }
-                if rule.cancelledAt == nil {
-                    Button(rule.active ? tr("暂停", "Pause", "Jeda") : tr("恢复（跳过暂停期间）", "Resume (skip paused periods)", "Sambung (langkau tempoh dijeda)")) {
-                        model.change { [id = rule.id, active = rule.active] ledger in
-                            if active {
-                                if let i = ledger.recurring.firstIndex(where: { $0.id == id }) { ledger.recurring[i].active = false }
-                            } else { ledger.resumeRule(id) }
-                        }
-                    }
-                    Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) { confirmingCancel = true }
-                }
             } footer: {
-                if rule.autoPost {
+                if !rule.active, rule.cancelledAt == nil {
+                    Text(tr("恢复时会跳过暂停期间。", "Resuming skips the paused periods.", "Menyambung melangkau tempoh dijeda."))
+                } else if rule.autoPost {
                     Text(tr("自动记的是预计支出，不能证明已经付款。", "Entries added when due are scheduled, not proof of a payment.", "Rekod yang ditambah apabila tiba adalah berjadual, bukan bukti bayaran."))
                 }
             }
         }
         .yuejiListSurface()
+    }
+    /// Pauses a bill, or takes it up again without the periods in between.
+    private func pause(_ rule: RecurringExpense) {
+        model.change { [id = rule.id, active = rule.active] ledger in
+            if active {
+                if let i = ledger.recurring.firstIndex(where: { $0.id == id }) { ledger.recurring[i].active = false }
+            } else { ledger.resumeRule(id) }
+        }
     }
     /// A recorded payment that may be this one's, for the user to confirm.
     private func possibleSection(_ rule: RecurringExpense, _ payment: Expense) -> some View {

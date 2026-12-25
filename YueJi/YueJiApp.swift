@@ -625,6 +625,14 @@ enum PreviewExtras {
             ledger.expenses.append(Expense(id: "more-d1", merchant: "99 Speedmart", cents: 2_360, date: day(1), category: "购物"))
             ledger.expenses.append(Expense(id: "more-d2", merchant: "Grab", cents: 1_420, date: day(21), category: "交通"))
         }
+        // Only for their own pages: they would change the total on the Overview.
+        if PreviewDriver.screen.hasPrefix("claim") {
+            var hotel = Expense(id: "more-c1", merchant: "Hotel Seri Malaysia", cents: 32_000, date: day(6), category: "旅行")
+            hotel.reimbursement = ReimbursementClaim(recipient: "Acme Sdn Bhd", cents: 32_000, receipts: [ReimbursementReceipt(id: "more-c1r", cents: 12_000, date: day(2))])
+            var toll = Expense(id: "more-c2", merchant: "PLUS Toll", cents: 1_860, date: day(8), category: "交通")
+            toll.reimbursement = ReimbursementClaim(recipient: "Acme Sdn Bhd", cents: 1_860)
+            ledger.expenses += [hotel, toll]
+        }
         // Only for their own pages: they would change the count on the Overview.
         if PreviewDriver.screen.hasPrefix("notice") {
             ledger.tngNotices.append(TNGNotice(bankAccountID: "tour-maybank", id: "more-n4", body: "RM 89.90 received from Shopee.", title: "Money in", date: day(10), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_990, party: "Shopee"))
@@ -1084,6 +1092,16 @@ struct PreviewScreens: View {
         case "stockchat": NavigationStack { StockChatView() }
         case "prices": NavigationStack { PriceTrackerView() }
         case "guides": NavigationStack { UsageGuideView() }
+        case "billpage": NavigationStack { RecurringDetailView(ruleID: model.ledger.recurring.first?.id ?? "") }
+        case "claimpage": NavigationStack { ReimbursementDetailView(expenseID: "more-c1") }
+        case "claimlist": NavigationStack { ReimbursementsView() }
+        case "incomepage": NavigationStack { IncomeDetailView(id: "more-pay") }
+        case "taxsum": TaxStage()
+        case "pricescan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PriceScanView() }
+        case "priceitem": if let item = PriceItemsCache.all(model).first { NavigationStack { PriceItemView(item: item) } }
+        case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
+        case "export": NavigationStack { CSVExportView() }
+        case "months": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { MonthSheet(shown: Date(), latest: nil, spending: true) { _ in } }
         default: Text(name)
         }
     }
@@ -2435,6 +2453,21 @@ private struct JarWidgetWall: View {
 
 enum PreviewStocks { static let one = ObservedStock.examples.first ?? ObservedStock(symbol: "MYX:MAYBANK", name: "Maybank") }
 /// Parking belongs to an account: with -previewScope NAME the app acts as signed in.
+/// The tax estimate of someone who has filled in a salary.
+private struct TaxStage: View {
+    @State private var ready = false
+    private let year: Int = Calendar.app.component(.year, from: Date())
+    var body: some View {
+        Group {
+            if ready { NavigationStack { TaxEstimateView(year: year) } } else { Color(uiColor: .systemGroupedBackground) }
+        }.task {
+            guard !ready else { return }
+            var known = TaxEstimateInputs(); known.income = 7_200_000; known.epf = 792_000; known.pcb = 180_000
+            TaxEstimateStore.save(known, year: year); ready = true
+        }
+    }
+}
+
 private struct ParkingStage: View {
     var parked = false
     var detail = false

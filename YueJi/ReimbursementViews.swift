@@ -220,8 +220,11 @@ struct ReimbursementsView: View {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
                     message: tr("替别人先付的钱，记在这里跟进到账。", "Money you paid for someone else, followed until it is back.", "Wang yang anda dahulukan untuk orang lain, dijejak sehingga diterima."),
                     mood: .sleepy) {
-                    Button(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")) { choosingEntry = true }.yuejiActionButton()
-                    Button(tr("手动新增", "Add one manually", "Tambah secara manual")) { addingManual = true }.yuejiActionButton()
+                    VStack(spacing: 10) {
+                        Button { choosingEntry = true } label: { Text(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")).frame(maxWidth: .infinity) }.yuejiActionButton()
+                        Button { addingManual = true } label: { Text(tr("手动新增", "Add one manually", "Tambah secara manual")).frame(maxWidth: .infinity) }.yuejiActionButton()
+                    }
+                    .fixedSize(horizontal: true, vertical: false)
                 }.listRowBackground(Color.clear)
             }
             if !entries.isEmpty {
@@ -326,8 +329,30 @@ struct ReimbursementDetailView: View {
         let _ = locale.identifier
         List {
             if let entry = expense {
+                if let claim = entry.reimbursement {
+                    Section {
+                        PageHeadline(title: tr("待到账", "Outstanding", "Belum diterima") + " · " + entry.displayName, cents: claim.outstanding) {
+                            ThinMeter(value: Double(claim.received) / Double(max(claim.cents, 1)), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
+                            Text(tr("已到账", "Received", "Diterima") + " " + money(claim.received) + " / " + money(claim.cents))
+                                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .pageRow(top: 12, bottom: 12)
+                    }.listSectionSpacing(8)
+                    Section {
+                        QuickActionBar {
+                            QuickActionButton(title: tr("记录到账", "Record receipt", "Rekod penerimaan"), symbol: "tray.and.arrow.down.fill", tint: IslandPalette.mint, identifier: "reimbursement.receive") {
+                                editing = ReimbursementEditorRoute(expense: entry, receiptMode: true)
+                            }.disabled(claim.outstanding == 0)
+                            QuickActionButton(title: tr("编辑报销", "Edit reimbursement", "Edit tuntutan"), symbol: "square.and.pencil", tint: IslandPalette.sky, identifier: "reimbursement.edit") {
+                                editing = ReimbursementEditorRoute(expense: entry, receiptMode: false)
+                            }
+                        }
+                        .pageRow(top: 3, bottom: 4)
+                    }
+                }
                 Section {
-                    Text(entry.displayName).font(.headline)
+                    if entry.reimbursement == nil { Text(entry.displayName).font(.headline) }
                     LabeledContent(tr("我的净份额", "My net share", "Bahagian bersih saya"), value: money(entry.personal))
                     if let payer = entry.paidByFriend {
                         LabeledContent(tr("代付朋友", "Paid by friend", "Dibayar oleh rakan"), value: payer)
@@ -339,20 +364,8 @@ struct ReimbursementDetailView: View {
                     Section {
                         LabeledContent(tr("状态", "Status", "Status")) { ReimbursementStatusBadge(claim: claim) }
                         LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
-                        LabeledContent(tr("报销金额", "Claim amount", "Amaun tuntutan"), value: money(claim.cents))
-                        LabeledContent(tr("已到账", "Received", "Diterima")) { AnimatedMoney(cents: claim.received) }
-                        LabeledContent(tr("待到账", "Outstanding", "Belum diterima")) { AnimatedMoney(cents: claim.outstanding) }
-                        ThinMeter(value: Double(claim.received) / Double(max(claim.cents, 1)), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
                     } footer: {
                         Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
-                    }
-                    Section {
-                        Button { editing = ReimbursementEditorRoute(expense: entry, receiptMode: true) } label: {
-                            Label(tr("记录到账", "Record receipt", "Rekod penerimaan"), systemImage: "plus.circle")
-                        }.disabled(claim.outstanding == 0).accessibilityIdentifier("reimbursement.receive")
-                        Button(tr("编辑报销", "Edit reimbursement", "Edit tuntutan")) {
-                            editing = ReimbursementEditorRoute(expense: entry, receiptMode: false)
-                        }.accessibilityIdentifier("reimbursement.edit")
                     }
                     Section(tr("到账记录", "Receipts", "Penerimaan")) {
                         ForEach(claim.receipts.sorted { $0.date > $1.date }) { receipt in

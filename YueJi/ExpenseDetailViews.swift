@@ -420,6 +420,26 @@ private struct ExpenseDetailHero: View {
     }
 }
 
+/// Edit and Delete at the foot of a record's page, within reach of the thumb: the same pair a payment has.
+struct RecordActionBar: View {
+    let edit: () -> Void
+    let delete: () -> Void
+    @Environment(\.dynamicTypeSize) private var typeSize
+    var body: some View {
+        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
+        layout {
+            Button(action: edit) {
+                Label(tr("编辑", "Edit", "Edit"), systemImage: "pencil").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
+            }.yuejiPrimaryButton().buttonBorderShape(.capsule).accessibilityIdentifier("record.edit")
+            Button(role: .destructive, action: delete) {
+                Label(tr("删除", "Delete", "Padam"), systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
+            }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).accessibilityIdentifier("record.delete")
+        }
+        .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
+        .modifier(YueJiActionBarSurface())
+    }
+}
+
 private struct ExpenseDetailTitle: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion

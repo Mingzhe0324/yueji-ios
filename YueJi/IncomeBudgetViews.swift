@@ -615,32 +615,28 @@ struct IncomeDetailView: View {
         Form {
             if let entry {
                 Section {
-                    HStack(spacing: 12) {
-                        IslandIconTile(symbol: entry.kind.symbol, color: IncomeStyle.tint, size: 44).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(entry.source).font(.headline).fixedSize(horizontal: false, vertical: true)
-                            Text(entry.kind.label).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    TransactionAmount(cents: entry.cents, direction: .incoming).font(.largeTitle.bold())
+                    RecordHero(symbol: entry.kind.symbol, color: IncomeStyle.tint, title: entry.source, cents: entry.cents,
+                               lines: [entry.kind.label, dateLabel(entry.date)])
+                        .accessibilityElement(children: .combine)
+                        .pageRow(top: 0, bottom: 0)
+                }.listSectionSpacing(8)
+                Section {
                     if let fx = entry.foreign {
                         LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.shown(fx.minor, fx.currency))
                         LabeledContent(tr("汇率", "Exchange rate", "Kadar pertukaran"), value: "1 \(fx.currency) = \(fx.quote.text) MYR")
                     }
-                    LabeledContent(tr("收到日期", "Date received", "Tarikh diterima"), value: dateLabel(entry.date))
                     LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel("手动"))
                     if let note = entry.note, !note.isEmpty { Text(note).textSelection(.enabled) }
                 }
                 IncomeBudgetSection(source: entry.sourceKey, request: $allocationRequest, removing: $removingAllocation)
-                Section {
-                    Button(tr("编辑收入", "Edit income", "Edit pendapatan"), systemImage: "pencil") { editing = entry }
-                    Button(tr("删除收入", "Delete income", "Padam pendapatan"), systemImage: "trash", role: .destructive) { deleting = true }
-                }
             } else {
                 Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui"))
             }
         }
         .yuejiListSurface()
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if let entry { RecordActionBar(edit: { editing = entry }, delete: { deleting = true }) }
+        }
         .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)
         .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
         .sheet(item: $editing) { IncomeEditor(original: $0).environmentObject(model) }
