@@ -249,7 +249,7 @@ enum ToolBadges {
             result[.monthlyReview] = tr("上个月可查看", "Last month ready", "Bulan lepas sedia")
         }
         // From mid-December to January, the year's story.
-        if let year = YearStory.featuredYear(now, calendar: calendar),
+        if let year = MoonStory.featuredYear(now, calendar: calendar),
            ledger.expenses.contains(where: { calendar.component(.year, from: $0.date) == year }) {
             let shown: String = String(year)
             result[.yearReview] = tr("\(shown) 年度故事", LocalizedPhrase("\(shown) story ready"), "Kisah \(shown) sedia")
