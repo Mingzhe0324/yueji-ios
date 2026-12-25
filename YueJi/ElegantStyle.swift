@@ -495,8 +495,7 @@ struct EmptyMoon: View {
             .background { MoonGlow(size: size * 1.2) }
             .overlay(alignment: .bottomTrailing) { if full { tick } }
             .padding(.bottom, 6)
-            .contentShape(Rectangle())
-            .onTapGesture { hops += 1; Feedback.play(.moon) }
+            .moonTap { hops += 1; Feedback.play(.moon) }
             .accessibilityHidden(true)
             .task {
                 guard full, !risen else { return }
@@ -926,7 +925,7 @@ private struct YueJiTileBackground: ViewModifier {
 
 extension View {
     func yuejiTile(radius: CGFloat = YueJiShape.tile) -> some View { modifier(YueJiTileBackground(radius: radius)) }
-    /// A short burst and a success tap each time `trigger` changes, with an optional line of text.
+    /// The moon celebrates each time `trigger` changes, over a line of text.
     func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
     /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.
     func chartReveal(_ axis: Axis = .horizontal) -> some View { modifier(ChartReveal(axis: axis)) }
@@ -936,90 +935,28 @@ extension View {
 
 private struct CelebrationModifier: ViewModifier {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("playfulAnimations") private var animations = true
     let trigger: Int
     let message: String?
     @State private var showing = false
-    @State private var token = 0
     func body(content: Content) -> some View {
         content
-            .overlay(alignment: .top) {
-                if showing {
-                    VStack(spacing: 4) {
-                        if let message {
-                            Text(message)
-                                .font(.headline)
-                                .multilineTextAlignment(.center)
-                                .padding(.horizontal, 18).padding(.vertical, 10)
-                                .background(.regularMaterial, in: Capsule())
-                                .transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                        if !reduceMotion && animations {
-                            CelebrationBurst().frame(height: 200)
-                        }
+            .overlay {
+                ZStack(alignment: .bottom) {
+                    if showing {
+                        MoonDusk { showing = false }
+                        CheerCard(message: message ?? "") { showing = false }
+                            .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
                     }
-                    .padding(.top, 8)
-                    .padding(.horizontal, 20)
-                    .allowsHitTesting(false)
                 }
+                .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: showing)
             }
             .onChange(of: trigger) { _, _ in
-                ArrivalCue.shared.follow { Feedback.play(.reached) }
-                token += 1
-                let current: Int = token
                 if let message, UIAccessibility.isVoiceOverRunning {
                     UIAccessibility.post(notification: .announcement, argument: message)
                 }
-                withAnimation(reduceMotion ? nil : YueJiMotion.pop) { showing = true }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .seconds(2.4))
-                    guard token == current else { return }
-                    withAnimation(reduceMotion ? nil : YueJiMotion.standard) { showing = false }
-                }
+                // A star may still be on its way with the money that did it.
+                ArrivalCue.shared.follow { showing = true }
             }
-    }
-}
-
-/// Stars and sparkles flying out from the middle, then fading.
-struct CelebrationBurst: View {
-    @State private var spread = false
-    @State private var faded = false
-    private let count = 16
-    var body: some View {
-        ZStack {
-            ForEach(0..<count, id: \.self) { index in
-                BurstPiece(index: index, count: count, spread: spread, faded: faded)
-            }
-        }
-        .frame(maxWidth: .infinity)
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.9)) { spread = true }
-            withAnimation(.easeIn(duration: 0.6).delay(0.7)) { faded = true }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-private struct BurstPiece: View {
-    let index: Int
-    let count: Int
-    let spread: Bool
-    let faded: Bool
-    private static let symbols: [String] = ["star.fill", "sparkle", "heart.fill", "circle.fill"]
-    private static let colors: [Color] = [IslandPalette.mint, IslandPalette.pumpkin, IslandPalette.sky, IslandPalette.berry, IslandPalette.lavender]
-    var body: some View {
-        let angle: Double = Double(index) / Double(count) * 2 * Double.pi
-        let distance: Double = 70 + Double(index % 3) * 26
-        let dx: CGFloat = spread ? CGFloat(cos(angle) * distance) : 0
-        let dy: CGFloat = spread ? CGFloat(sin(angle) * distance) : 0
-        let size: CGFloat = 11 + CGFloat(index % 3) * 4
-        Image(systemName: Self.symbols[index % Self.symbols.count])
-            .font(.system(size: size, weight: .bold))
-            .foregroundStyle(Self.colors[index % Self.colors.count])
-            .scaleEffect(spread ? 1 : 0.2)
-            .offset(x: dx, y: dy)
-            .opacity(faded ? 0 : 1)
     }
 }
 

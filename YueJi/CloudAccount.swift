@@ -525,7 +525,10 @@ private struct CloudWelcomeView: View {
     @Environment(\.scenePhase) private var phase
     @AppStorage("playfulAnimations") private var playful = true
     @State private var appeared = false
-    @State private var enteringText = false
+    @State private var typing = TypingInto.nothing
+    /// It is glad to see somebody new, then calms down.
+    @State private var greeted = false
+    @State private var hops = 0
     @State private var mode: Bool? // true: create account; false: returning account
     @State private var address = ""
     @State private var code = ""
@@ -534,6 +537,14 @@ private struct CloudWelcomeView: View {
     private let gold = Color(red: 0.96, green: 0.79, blue: 0.49)
     private var motion: Bool { !reduceMotion && playful && phase == .active }
     private var creating: Bool { mode == true }
+    private var mood: MoonMood {
+        if cloud.busy { return .think }
+        switch typing {
+        case .words: return .curious
+        case .secret: return .proud // Eyes closed: it doesn't look at a password.
+        case .nothing: return greeted || !motion ? .happy : .cheer
+        }
+    }
     private var title: String {
         if cloud.needsSignInAgain { return tr("欢迎回来，\n请重新登录。", "Welcome back.\nSign in again.", "Selamat kembali.\nLog masuk semula.") }
         if cloud.codeSent { return tr("一封信，\n开启你的月记。", "A little code.\nA new chapter.", "Satu kod.\nBab baharu.") }
@@ -566,9 +577,21 @@ private struct CloudWelcomeView: View {
                                 .disabled(cloud.busy)
                         }
                     }
-                    MoonWelcomeArtwork(animated: motion && !enteringText && !cloud.busy)
+                    MoonWelcomeArtwork(animated: motion && typing == .nothing && !cloud.busy, mood: mood, hops: hops,
+                                       // It looks at what is being written.
+                                       look: typing == .words ? CGPoint(x: -5, y: 20) : .zero, small: mode != nil)
                         .frame(height: mode == nil ? 240 : 150)
+                        .moonTap { hops += 1; Feedback.play(.moon) }
                         .accessibilityHidden(true)
+                        .task {
+                            guard !greeted else { return }
+                            do {
+                                try await Task.sleep(for: .milliseconds(700))
+                                hops += 1
+                                try await Task.sleep(for: .seconds(1.8))
+                            } catch { return }
+                            greeted = true
+                        }
                     VStack(alignment: .leading, spacing: 14) {
                         Text(title).font(.system(.largeTitle, design: .rounded, weight: .bold)).fixedSize(horizontal: false, vertical: true)
                         Text(subtitle).font(.subheadline).foregroundStyle(.white.opacity(0.78))
@@ -638,7 +661,7 @@ private struct CloudWelcomeView: View {
         }
     }
     private var emailForm: some View {
-        CloudPasswordForm(creating: creating, focusChanged: { enteringText = $0 })
+        CloudPasswordForm(creating: creating, focusChanged: { typing = $0 })
     }
     private func selectMode(_ create: Bool) {
         cloud.changeEmail(); code = ""
@@ -663,10 +686,13 @@ private struct CloudRegistrationView: View {
     }
 }
 
+/// What is being typed just now. The moon looks on, but closes its eyes for a password.
+private enum TypingInto { case nothing, words, secret }
+
 private struct CloudPasswordForm: View {
     let creating: Bool
     var changingPassword = false
-    var focusChanged: (Bool) -> Void = { _ in }
+    var focusChanged: (TypingInto) -> Void = { _ in }
     @ObservedObject private var cloud = CloudAccount.shared
     @State private var address = ""
     @State private var password = ""
@@ -751,8 +777,14 @@ private struct CloudPasswordForm: View {
         .onChange(of: creating) { _, _ in clearSecrets(); recovering = false; cloud.changeEmail() }
         .onChange(of: cloud.codeSent) { _, value in if value { clearSecrets(); focused = .code } }
         .onChange(of: cloud.resettingPassword) { _, value in if value { clearSecrets(); focused = .password } }
-        .onChange(of: focused) { _, value in focusChanged(value != nil) }
-        .onDisappear { clearSecrets(); focusChanged(false) }
+        .onChange(of: focused) { _, value in
+            switch value {
+            case nil: focusChanged(.nothing)
+            case .password, .confirmation: focusChanged(.secret)
+            case .email, .code: focusChanged(.words)
+            }
+        }
+        .onDisappear { clearSecrets(); focusChanged(.nothing) }
     }
     private var valid: Bool {
         if changingPassword || cloud.resettingPassword { return password.count >= 8 && password == confirmation }
@@ -810,34 +842,40 @@ private struct MoonWelcomeButton: ButtonStyle {
     }
 }
 
+/// The app's own moon among its stars. It greets a new person, looks on as an address is written, and thinks while the
+/// cloud answers.
 private struct MoonWelcomeArtwork: View {
     let animated: Bool
+    let mood: MoonMood
+    let hops: Int
+    let look: CGPoint
+    /// Beside a form there is less room.
+    let small: Bool
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated)) { context in
-            let time = animated ? context.date.timeIntervalSinceReferenceDate : 0
-            let drift = sin(time * 0.65)
-            ZStack {
-                Circle().fill(IslandPalette.pumpkin.opacity(0.10)).frame(width: 190, height: 190).blur(radius: 30)
-                Circle().strokeBorder(.white.opacity(0.13), lineWidth: 1).frame(width: 230, height: 230)
-                    .scaleEffect(y: 0.54).rotationEffect(.degrees(-24))
-                Image(systemName: "moon.fill")
-                    .font(.system(size: 104, weight: .ultraLight))
-                    .foregroundStyle(LinearGradient(colors: [Color(red: 1, green: 0.9, blue: 0.66), Color(red: 0.80, green: 0.57, blue: 0.30)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                    .rotationEffect(.degrees(-18 + drift * 3)).offset(y: drift * 6)
-                    .shadow(color: IslandPalette.pumpkin.opacity(0.15), radius: 18, y: 8)
-                ForEach(0..<7) { index in
-                    let angle = Double(index) * 2.399
-                    Image(systemName: index.isMultiple(of: 3) ? "sparkle" : "circle.fill")
-                        .font(.system(size: index.isMultiple(of: 3) ? 12 : 3))
-                        .foregroundStyle(Color(red: 0.96, green: 0.79, blue: 0.49))
-                        .opacity(0.55 + 0.35 * sin(time * 0.8 + Double(index)))
-                        .offset(x: cos(angle) * 113, y: sin(angle) * 66 + drift * 3)
+        ZStack {
+            TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !animated)) { context in
+                sky(animated ? context.date.timeIntervalSinceReferenceDate : 0)
+            }
+            MoonFriend(mood: mood, size: 188, hops: hops, high: 0.8, look: look)
+                .background { MoonGlow(size: 252) }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .scaleEffect(small ? 0.68 : 1)
+    }
+    private func sky(_ time: Double) -> some View {
+        let drift: Double = sin(time * 0.65)
+        return ZStack {
+            Circle().strokeBorder(.white.opacity(0.13), lineWidth: 1).frame(width: 268, height: 268)
+                .scaleEffect(y: 0.54).rotationEffect(.degrees(-24))
+            ForEach(0..<9, id: \.self) { index in
+                let angle: Double = Double(index) * 2.399
+                let large: Bool = index.isMultiple(of: 3)
+                Group {
+                    if large { GoldStar().frame(width: 13, height: 14.7) } else { Circle().fill(StarGold.pale).frame(width: 3.4, height: 3.4) }
                 }
-                Image(systemName: "book.closed.fill").font(.system(size: 20))
-                    .foregroundStyle(Color(red: 0.96, green: 0.79, blue: 0.49))
-                    .padding(14).background(Color(red: 0.19, green: 0.26, blue: 0.36), in: RoundedRectangle(cornerRadius: 18))
-                    .rotationEffect(.degrees(9)).offset(x: 76, y: 42 - drift * 5)
-            }.frame(maxWidth: .infinity, maxHeight: .infinity)
+                .opacity(0.55 + 0.35 * sin(time * 0.8 + Double(index)))
+                .offset(x: CGFloat(cos(angle)) * 136, y: CGFloat(sin(angle)) * 84 + CGFloat(drift) * 3)
+            }
         }
     }
 }

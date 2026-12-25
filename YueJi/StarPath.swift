@@ -683,8 +683,7 @@ struct StarMomentsView: View {
                     MoonFriend(mood: run > 0 ? .proud : .happy, size: 132, hops: hops)
                         .background { MoonGlow(size: 176) }
                         .padding(.bottom, 6)
-                        .contentShape(Rectangle())
-                        .onTapGesture { hops += 1; Feedback.play(.moon) }
+                        .moonTap { hops += 1; Feedback.play(.moon) }
                     Text(StarWords.run(run)).font(.title2.weight(.bold)).monospacedDigit()
                     if let next {
                         Text(tr("再 \(next - run) 天就到 \(next) 天", LocalizedPhrase("\(next - run) days to go until \(next)"), "\(next - run) hari lagi untuk mencapai \(next)"))

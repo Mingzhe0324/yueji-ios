@@ -405,7 +405,6 @@ struct TodaySpendingRow: View {
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @AppStorage(DailyStars.settingKey) private var starred = true
     @ObservedObject private var stars = DailyStars.shared
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {
         let calendar = Calendar.app

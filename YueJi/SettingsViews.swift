@@ -22,6 +22,7 @@ struct SettingsView: View {
     @AppStorage("playfulAnimations") private var playful = true
     @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage(Festival.settingKey) private var festivals = true
+    @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
     @AppStorage("animationSounds") private var sounds = true
     @AppStorage("feedbackHaptics") private var haptics = true
@@ -115,6 +116,12 @@ struct SettingsView: View {
                         Text(tr("深色模式", "Dark mode", "Mod gelap")).tag("dark")
                     }
 
+            }
+            Section {
+                Toggle(tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"), isOn: $starred)
+                    .accessibilityIdentifier("settings.dailyStar")
+            } footer: {
+                Text(tr("每天记一笔，或点“今天没花”，就得到一颗星。关闭后，概览不再显示这个问题、星星和当天的卡片。", "Write something down each day, or say that nothing was spent, and the day gets its star. Off, the Overview shows no question, no stars and no card for the day.", "Catat sesuatu setiap hari, atau nyatakan tiada belanja, dan hari itu mendapat bintangnya. Jika dimatikan, Ringkasan tidak menunjukkan soalan, bintang atau kad hari itu."))
             }
             Section {
                 Toggle(tr("动画", "Animations", "Animasi"), isOn: $playful)
@@ -322,10 +329,14 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "waveform", color: IslandPalette.sky, title: tr("听得见，摸得到", "Hear it, feel it", "Dengar dan rasa"),
+        [WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("你的月亮活了", "Your moon is alive", "Bulan anda kini hidup"),
+                  detail: tr("它会眨眼，为每一笔账欢呼，预算快用完时也会替你担心。点一下，它就告诉你今天还能花多少。", "It blinks, cheers for every entry, and worries with you when the budget is nearly gone. Tap it and it tells you what is left for today.", "Ia berkelip, bersorak untuk setiap rekod, dan turut risau apabila bajet hampir habis. Ketik dan ia memberitahu baki untuk hari ini.")),
+         WhatsNew(symbol: "star.fill", color: IslandPalette.pumpkin, title: tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"),
+                  detail: tr("每天记一笔，或点“今天没花”，就得到一颗星。点概览上方的星星，走走你的星星之路，漏掉的日子也能补上。连续 7 天，星星会连成北斗。", "Write something down, or say that nothing was spent, and the day gets its star. Tap the star at the top of the Overview to walk your star path, where a missing day can still be filled in. Seven in a row make the Big Dipper.", "Catat sesuatu, atau nyatakan tiada belanja, dan hari itu mendapat bintangnya. Ketik bintang di atas Ringkasan untuk menyusuri laluan bintang anda; hari yang tertinggal masih boleh diisi. Tujuh hari berturut-turut menjadi Biduk.")),
+         WhatsNew(symbol: "waveform", color: IslandPalette.sky, title: tr("听得见，摸得到", "Hear it, feel it", "Dengar dan rasa"),
                   detail: tr("每次保存都有轻轻的一声和一下触感，金额越大，越低沉、越厚重。手指滑过图表，柱子越高，音也越高。在设置的外观与语言里可以试听，也可以关掉。", "Every save has its own soft chime and touch, and the more money it was, the deeper they go. Slide a finger over a chart and taller bars sound higher. Try them or switch them off in Settings, under Appearance & language.", "Setiap simpanan ada bunyi dan sentuhan lembutnya sendiri; lebih besar jumlahnya, lebih dalam. Luncurkan jari pada carta dan bar yang lebih tinggi berbunyi lebih tinggi. Cuba atau matikannya dalam Tetapan, di Paparan & bahasa.")),
-         WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("真实的月亮，陪你过完这个月", "A real moon for your month", "Bulan sebenar untuk bulan anda"),
-                  detail: tr("概览的月亮会随着这个月慢慢变圆，点一下就知道是第几天。保存一笔账，金色的星会把它带到总额。转动手机，银行卡上的光也会跟着动。", "The moon on the Overview fills as the month goes by; tap it for the day. Save an entry and a gold star takes it to your total. Tilt your iPhone and light slides over your bank cards.", "Bulan di Ringkasan mengembang bersama bulan ini; ketik untuk melihat harinya. Simpan rekod dan bintang emas membawanya ke jumlah anda. Sengetkan iPhone dan cahaya bergerak di atas kad bank anda.")),
+         WhatsNew(symbol: "sparkles", color: IslandPalette.berry, title: tr("星星带走每一笔", "A star takes each entry home", "Bintang membawa setiap rekod"),
+                  detail: tr("保存一笔账，金色的星会把它带到总额。转动手机，银行卡上的光也会跟着动。", "Save an entry and a gold star takes it to your total. Tilt your iPhone and light slides over your bank cards.", "Simpan rekod dan bintang emas membawanya ke jumlah anda. Sengetkan iPhone dan cahaya bergerak di atas kad bank anda.")),
          WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
          WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),

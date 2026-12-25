@@ -483,6 +483,13 @@ struct MoonFriend: View {
     }
 }
 
+extension View {
+    /// What a tap on the moon does. The moon takes no touches itself, so that it never covers what it stands on.
+    func moonTap(_ action: @escaping () -> Void) -> some View {
+        overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: action) }
+    }
+}
+
 /// Moonlight on haze: a soft gold round behind the moon, a little brighter as it breathes in.
 struct MoonGlow: View {
     /// From edge to edge. A list row cuts off whatever leaves it, so the space around the moon has to hold all of it.

@@ -98,31 +98,104 @@ struct MoonBubble: Shape {
 struct DayCardLayer: View {
     @ObservedObject private var stars = DailyStars.shared
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         ZStack(alignment: .bottom) {
             if let done = stars.card {
-                // Dusk behind it, so that a white card needs no shadow on a white page.
-                LinearGradient(stops: [
-                    Gradient.Stop(color: Color.black.opacity(0), location: 0.3),
-                    Gradient.Stop(color: Color.black.opacity(scheme == .dark ? 0.6 : 0.34), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-                    .contentShape(Rectangle())
-                    .onTapGesture { stars.closeCard() }
-                    .accessibilityHidden(true)
-                    .transition(.opacity.animation(.easeOut(duration: 0.26)))
+                MoonDusk { stars.closeCard() }
                 DayCard(done: done) { stars.closeCard() }
                     .id(done.id)
-                    .transition(coming)
+                    .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: stars.card)
         .ignoresSafeArea()
     }
-    private var coming: AnyTransition {
-        guard !reduceMotion else { return .opacity }
+}
+
+/// A card at the foot of the page with the moon on its upper edge, and stars that fly up from behind it: the day's star, a
+/// goal and a finished week are all told this way.
+struct MoonCard<Words: View>: View {
+    static var moon: CGFloat { 194 }
+    let mood: MoonMood
+    var look: CGPoint = .zero
+    let hops: Int
+    /// Goes up when stars fly, and how many of them.
+    let beat: Int
+    let stars: Int
+    @ViewBuilder let words: () -> Words
+    var body: some View {
+        VStack(spacing: 0) { words() }
+            .padding(.top, 100).padding(.horizontal, 20).padding(.bottom, 28)
+            .frame(maxWidth: 440)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+            .overlay(alignment: .top) {
+                MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
+                    .background { MoonGlow(size: Self.moon * 1.2) }
+                    .background { StarFountain(beat: beat, count: stars) }
+                    .offset(y: -Self.moon * 0.52)
+            }
+            .padding(.horizontal, 12).padding(.bottom, 14)
+            .contentShape(Rectangle())
+    }
+    /// It comes up from below and goes down again.
+    static func coming(still: Bool) -> AnyTransition {
+        guard !still else { return .opacity }
         return .asymmetric(insertion: AnyTransition.offset(y: 480).animation(.spring(duration: 0.55, bounce: 0.22)),
                            removal: AnyTransition.offset(y: 480).animation(.easeIn(duration: 0.3)))
+    }
+}
+
+/// Dusk behind a card, so that a white one needs no shadow on a white page.
+struct MoonDusk: View {
+    let tap: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        LinearGradient(stops: [
+            Gradient.Stop(color: Color.black.opacity(0), location: 0.3),
+            Gradient.Stop(color: Color.black.opacity(scheme == .dark ? 0.6 : 0.34), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture(perform: tap)
+            .accessibilityHidden(true)
+            .transition(.opacity.animation(.easeOut(duration: 0.26)))
+    }
+}
+
+/// A goal is reached, or a week's challenges are all met: the moon jumps for joy over a few words.
+struct CheerCard: View {
+    let message: String
+    let close: () -> Void
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var mood: MoonMood = .curious
+    @State private var hops = 0
+    @State private var beat = 0
+    var body: some View {
+        MoonCard(mood: mood, hops: hops, beat: beat, stars: 30) {
+            Text(message).font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.bottom, 4)
+        }
+        .onTapGesture(perform: close)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { close() }
+        .accessibilityIdentifier("celebration.card")
+        .task {
+            do {
+                if !reduceMotion { try await Task.sleep(for: .seconds(0.42)) }
+                mood = .cheer
+                hops += 1
+                beat += 1
+                Feedback.play(.reached)
+                try await Task.sleep(for: .seconds(0.9))
+                hops += 1
+                try await Task.sleep(for: .seconds(2.3))
+                close()
+            } catch { return }
+        }
     }
 }
 
@@ -140,7 +213,6 @@ private struct DayCard: View {
     @State private var mood: MoonMood = .happy
     @State private var look = CGPoint(x: 0, y: 11)
     @State private var hops = 0
-    static let moon: CGFloat = 194
 
     init(done: DayDone, close: @escaping () -> Void) {
         self.done = done
@@ -154,7 +226,7 @@ private struct DayCard: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        VStack(spacing: 0) {
+        MoonCard(mood: mood, look: look, hops: hops, beat: beat, stars: done.best && done.run > 1 ? 30 : 16) {
             Text(StarWords.run(counted))
                 .font(.title.weight(.bold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
@@ -168,12 +240,6 @@ private struct DayCard: View {
             WeekStars(week: week, place: done.place, width: 34, plucked: plucked, beat: beat)
                 .padding(.top, 18)
         }
-        .padding(.top, 100).padding(.horizontal, 20).padding(.bottom, 28)
-        .frame(maxWidth: 440)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
-        .overlay(alignment: .top) { companion }
-        .padding(.horizontal, 12).padding(.bottom, 14)
-        .contentShape(Rectangle())
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(StarWords.run(done.run) + ". " + StarWords.cheer(run: done.run, best: done.best, today: done.today))
@@ -181,12 +247,6 @@ private struct DayCard: View {
         .accessibilityAction { close() }
         .accessibilityIdentifier("stars.dayCard")
         .task { await play() }
-    }
-    private var companion: some View {
-        MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
-            .background { MoonGlow(size: Self.moon * 1.2) }
-            .background { StarFountain(beat: beat, count: done.best && done.run > 1 ? 30 : 16) }
-            .offset(y: -Self.moon * 0.52)
     }
     private func play() async {
         if UIAccessibility.isVoiceOverRunning {
@@ -436,8 +496,8 @@ struct MilestoneView: View {
                     .background { MoonGlow(size: (figure.stays ? 230 : 310) * scale).opacity(awake ? 0.8 : 0.35) }
                     .scaleEffect(moonHere ? 1 : 0.8)
                     .opacity(moonHere ? 1 : 0)
+                    .moonTap { if awake { hops += 1; Feedback.play(.moon) } }
                     .position(moonPlace(middle, scale: scale))
-                    .onTapGesture { hops += 1 }
                 words(size)
             }
             .frame(width: size.width, height: size.height)

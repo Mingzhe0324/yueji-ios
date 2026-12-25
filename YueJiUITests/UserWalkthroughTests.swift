@@ -60,6 +60,7 @@ final class UserWalkthroughTests: XCTestCase {
         app.swipeDown(); app.swipeDown()
         walkOpen("New entry", app.buttons["overview.manualEntry"].firstMatch)
         walkOpen("Record income", app.buttons["overview.recordIncome"].firstMatch)
+        walkOpen("Star path", app.buttons["overview.stars"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
             self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
