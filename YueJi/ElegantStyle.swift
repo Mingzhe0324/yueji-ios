@@ -1155,7 +1155,7 @@ struct ReadingStack: View {
 }
 
 /// A whole page at work: nothing for the first moment, because most saves take no longer and a flash only disturbs,
-/// then the moon busy on a card of its own.
+/// then the page steps back behind a veil and the moon is busy in front of it.
 struct MoonAtWork: View {
     let label: String
     @Environment(\.yuejiReduceMotion) private var reduceMotion
@@ -1163,11 +1163,11 @@ struct MoonAtWork: View {
     var body: some View {
         ZStack {
             if waited {
-                ReadingStack(label: label, size: 92)
-                    .padding(.horizontal, 28).padding(.vertical, 20)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                Rectangle().fill(.regularMaterial).ignoresSafeArea().transition(.opacity)
+                ReadingStack(label: label, size: 116)
+                    .background(alignment: .top) { MoonGlow(size: 176).offset(y: -30) }
                     .padding(.horizontal, 32)
-                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.9)))
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.84)))
             }
         }
         .allowsHitTesting(false)
@@ -1176,6 +1176,15 @@ struct MoonAtWork: View {
         .task {
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22)) { waited = true }
+        }
+    }
+}
+extension View {
+    /// The moon works in front of this page while something is saved or made ready, and leaves as softly as it came.
+    func moonAtWork(_ working: Bool, _ label: String) -> some View {
+        overlay {
+            ZStack { if working { MoonAtWork(label: label).transition(.opacity) } }
+                .animation(.easeOut(duration: 0.24), value: working)
         }
     }
 }

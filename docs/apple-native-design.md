@@ -344,8 +344,9 @@ in view; asleep it breathes slower.
   back to its own by itself.
 - It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden. Once,
   the first time the Overview is quietly in view, it says by itself that it can be tapped (`moon.greeted.v1`).
-- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, for a whole page, on a card of
-  its own (`MoonAtWork`). What usually takes a moment stays silent for the first third of a second, so nothing flashes.
+- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, while a whole page is saving, in
+  front of that page, which steps back behind a veil (`.moonAtWork(saving, "Saving")`). What usually takes a moment stays
+  silent for the first third of a second, so nothing flashes.
   Only the small spinner inside a button stays a spinner.
 - Every empty page is an `IslandEmptyState`, so the moon stands there too.
 - A small moon has a larger face (`MoonFace.scale`), or nobody could read it.
