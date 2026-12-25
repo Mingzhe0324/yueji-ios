@@ -523,9 +523,11 @@ struct IslandEmptyState<Actions: View>: View {
     let title: String
     let message: String?
     let mood: IslandMood
+    /// The savings goals' page: the moon sits on a jar that waits for its first star.
+    let jar: Bool
     let actions: Actions
-    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, @ViewBuilder actions: () -> Actions) {
-        self.title = title; self.message = message; self.mood = mood; self.actions = actions()
+    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, jar: Bool = false, @ViewBuilder actions: () -> Actions) {
+        self.title = title; self.message = message; self.mood = mood; self.jar = jar; self.actions = actions()
     }
     private var face: MoonMood {
         switch mood {
@@ -536,7 +538,9 @@ struct IslandEmptyState<Actions: View>: View {
     }
     var body: some View {
         ContentUnavailableView {
-            Label { Text(title) } icon: { EmptyMoon(mood: face, full: mood == .excited) }
+            Label { Text(title) } icon: {
+                if jar { StarJar(share: 0).padding(.bottom, 6) } else { EmptyMoon(mood: face, full: mood == .excited) }
+            }
         } description: {
             if let message { Text(message) }
         } actions: {

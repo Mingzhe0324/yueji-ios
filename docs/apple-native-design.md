@@ -478,33 +478,33 @@ never takes touches, and it leaves the accessibility tree as soon as the reveal 
 
 ## Icon and notifications
 
-`scripts/generate_icon.py` draws the icon to Apple's App Icon Template for iOS, iPadOS and
-watchOS 27: one idea centred on the template grid, built from its layers. On a vivid
-Apple-blue gradient matching the tint sits the moon (月, "moon") as a frosted Liquid Glass
-disc inside the template's 820 px circle, three white ledger entries (记, "record") on the
-glass, and the moon's lit crescent in gold in front, horns rounded. The AppIcon set holds
-flattened images, so the thin glass edges and soft layer shadows a layered Icon Composer
-icon would get from the system are drawn in. Like Apple's own apps it ships the three
-home-screen appearances in a single-size AppIcon set (Xcode derives every smaller size):
-default, dark (the same layers on graphite, the glass in the app blue) and tinted
-(grayscale on black, crescent and entries in white, which iOS recolours with the user's
-tint). It also writes the byte-identical in-app logo, `YueJiLogo`, with the dark icon as
-its dark appearance so the in-app banners and the Settings header match the home screen
-in dark mode, and the `YueJiIcon@2x/@3x` fallbacks that AltStore and other sideloading
-tools read from `CFBundleIconFiles`. System notifications show this icon. A new icon
-needs a new version: AltStore and iOS keep showing the icon they cached for an
-already-installed version.
+The icon is the app's own smiling moon with its gold star (2.1.0). `scripts/generate_icon.py` draws it from the
+artwork that lives in the app: the body is `MoonFriend/large`, the face and the star use the curves of
+`MoonDrawing.swift`, the face a third larger than in the app, because an icon is often only a few millimetres
+wide. One idea on a full-bleed 1024 px square that the system masks: no corners and no outer shadow baked in.
+By day it stands on the app's blue, lighter at the top; the dark appearance is the same moon in a night sky with
+a few far stars and a glow; the tinted one is grayscale on black, which iOS recolours with the user's tint.
 
-It also writes four notification thumbnails in the same style — the blue background
-and the icon's glass moon carrying one white glyph — attached by `LedgerNotifications`:
-`YueJiNoticeRecorded` (check, automatic entry recorded), `YueJiNoticeReview` (alert,
-record needs review), `YueJiNoticeReminder` (the full icon artwork, daily reminder) and
-`YueJiNoticeBudget` (gauge, budget alert). Thumbnails are cosmetic: if an attachment
-can't be created the notification is sent without it.
+There are four to choose from in Settings, under Appearance & language: Moon, Hello (close up, laughing), Night
+(the night sky at all hours) and Classic (the icon before 2.1.0, a glass moon with three entries, kept as it was).
+`AppIconChoice` in `AppIconViews.swift` names their icon sets, `AppIconHello`, `AppIconNight` and `AppIconClassic`,
+which must also stand in `ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES` and under `CFBundleAlternateIcons` in
+`Info.plist`; `check_project.py` and `testEveryAppIconIsBuiltIn` compare the three. A tap makes the icon hop as the
+moon does and the ring glides to it; iOS then says by itself that the icon has changed, so that message comes
+0.6 seconds later and doesn't cover the hop.
 
-The daily reminder repeats, and iOS copies its thumbnail once, when it is scheduled, so a
-reminder saved under an older build would keep showing that build's icon (and its text
-would stay in the old language). After the opening, `LedgerNotifications.refreshDailyReminder`
+Inside the app `AppIconPicture` always shows the icon that is worn: in the banners and on the About page. For the
+first icon that is `YueJiLogo`, byte-identical to the app icon, with the dark icon as its dark appearance; the others
+have small pictures of their own. The script also writes the `YueJiIcon@2x/@3x` fallbacks that AltStore and other
+sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn on every notification: there is no
+separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
+cached for an already-installed version.
+
+`YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
+notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.
+
+The daily reminder repeats with the text it was scheduled with, so one saved under an older build would keep
+that build's words and language. After the opening, `LedgerNotifications.refreshDailyReminder`
 schedules it again at the same time whenever the build or the app language has changed;
 the same identifier replaces the old request.
 
