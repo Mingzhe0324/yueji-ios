@@ -90,10 +90,10 @@ struct OpeningAnimationView: View {
                     finish(); return
                 }
                 // Each layer animates its own part of every step (see the views below).
-                stage = .dusk
+                stage = .dusk; PreviewMarks.mark("appOpening")
                 if sound { Feedback.expectOpening() }
                 try await Task.sleep(for: .milliseconds(asleep ? 150 : 90))
-                stage = .moonrise
+                stage = .moonrise; PreviewMarks.card("SEEN moon rises", "")
                 // It swells as the moon rises; its second note falls on the moon opening its eyes.
                 greet()
                 try await Task.sleep(for: .milliseconds(asleep ? 400 : 200))
@@ -104,7 +104,7 @@ struct OpeningAnimationView: View {
                 // repeating twinkle with that step's one-off animation.
                 twinkling = true
                 try await Task.sleep(for: .milliseconds(asleep ? 160 : 40))
-                stage = .named
+                stage = .named; PreviewMarks.card("SEEN name stands", "")
                 hops += 1
                 try await Task.sleep(for: .milliseconds(340))
                 // Hold while the ledger loads: the reveal only opens onto real content.
@@ -455,7 +455,7 @@ extension AnyTransition {
     /// the screen's corners behind a fading gold rim, as the opening drifts slightly closer.
     static var openingIris: AnyTransition {
         .modifier(active: OpeningIris(progress: 1), identity: OpeningIris(progress: 0))
-            .animation(.easeInOut(duration: 0.62))
+            .animation(.easeInOut(duration: 0.62 * PreviewMarks.slow))
     }
 }
 

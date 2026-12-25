@@ -216,7 +216,7 @@ enum ScreenshotSample {
     static func ledger() -> Ledger {
         let calendar = Calendar.app
         let today: Date = calendar.startOfDay(for: Date())
-        func day(_ back: Int) -> Date { calendar.date(byAdding: .day, value: -back, to: today) ?? today }
+        func day(_ back: Int) -> Date { calendar.date(byAdding: .minute, value: PreviewExtras.minutes(back), to: calendar.date(byAdding: .day, value: -back, to: today) ?? today) ?? today }
         var expenses: [Expense] = []
         expenses.append(grocery("tour-s1", "Lotus's Kepong", day(40), [("Gardenia Bread 400g", 420), ("Eggs 10s", 1290), ("Milo 1kg", 2190), ("Beras Jasmine 5kg", 2690)]))
         expenses.append(grocery("tour-s2", "AEON Big Mid Valley", day(25), [("Gardenia Bread 400g", 450), ("Eggs 10s", 1250), ("Dettol Soap 3s", 990)]))
@@ -233,6 +233,7 @@ enum ScreenshotSample {
         expenses.append(Expense(id: "tour-e8", merchant: "Sushi King", cents: 9600, date: day(8), category: "餐饮",
                                 shares: [Share(id: "tour-amy", name: "Amy", cents: 3200),
                                          Share(id: "tour-ben", name: "Ben", cents: 3200, repayments: [Repayment(id: "tour-ben-paid", cents: 3200, date: day(6))])]))
+        expenses += PreviewExtras.expenses(day)
         var ledger = Ledger(expenses: expenses)
         ledger.budgets[monthKey(today)] = 150_000
         ledger.recurring = [RecurringExpense(id: "tour-r1", name: "Unifi", minor: 12_900, start: day(50)),
@@ -263,6 +264,7 @@ enum ScreenshotSample {
                                 NetWorthItem(id: "tour-car", name: "Car loan", group: .loan, cents: 3_800_000, ratePercent: 3.2, monthlyCents: 75_000)]
         let year: Int = calendar.component(.year, from: today)
         ledger.taxReliefClaims = [TaxReliefClaim(id: "tour-t1", year: year, category: "lifestyle", cents: 8990, date: day(18), title: "Shopee", expenseID: "tour-e6")]
+        PreviewExtras.accounts(&ledger, day)
         return ledger
     }
 }

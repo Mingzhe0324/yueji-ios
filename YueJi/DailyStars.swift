@@ -229,7 +229,7 @@ struct DayDone: Identifiable, Equatable {
     @Published private(set) var holding = false
     /// Goes up as today's star lands in the week.
     @Published private(set) var landings = 0
-    @Published private(set) var card: DayDone?
+    @Published var card: DayDone?
     @Published private(set) var milestone: Int?
 
     private var known: (day: Int, written: Bool)?
@@ -393,7 +393,7 @@ struct DayStarMark: View {
     @State private var waiting = false
     var body: some View {
         let height: CGFloat = width * 1.13
-        let calling: Bool = waiting && state == .open && active && !reduceMotion
+        let calling: Bool = waiting && state == .open && active && !reduceMotion && !UserDefaults.standard.bool(forKey: "previewStill")
         ZStack {
             StarShape().fill(state == .open ? StarGold.wash.opacity(0.75) : Color.primary.opacity(0.08))
                 .overlay { if state == .open { StarShape().stroke(StarGold.edge, lineWidth: max(1.2, width * 0.05)) } }
