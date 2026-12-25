@@ -444,6 +444,15 @@ fireworks. Tap for the next, hold to pause, pull down to close; it grows out of 
   labels stay dark in light mode. At any other time the story starts from Year in review.
 - With Reduce Motion or Animations off every scene is a finished picture.
 
+**A story for every month (2.3.0).** The same stage tells one month: `MoonStory` holds a year or a month (`span`), and
+`StoryStage` chooses what the star draws first (`WrittenYear`, or `DayRing`: a ring of the month's days around the moon,
+gold where something was written down) and what the town is made of (twelve towers, or one for each day).
+- It starts from Monthly review, right under the month's figure: "Play your November", or "Play your December so far".
+- A month known for a festival has its snow or its lanterns in the sky for the whole story (`Festival.of(month:year:)`), if
+  festival themes are on.
+- In the first week of a month the moon offers the one before it, once (`monthStory.offered.v1` holds the month), if it has ten
+  payments or more. From 15 December to the end of January the year is on offer and the month waits in its review.
+
 ## The moon beside an amount, and the jar of stars (2.1.0)
 
 **The moon beside an amount** (`AmountMoon`, put there with `.amountMoon(...)`). Every form that starts with a large amount has
