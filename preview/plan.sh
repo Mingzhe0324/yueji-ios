@@ -1,30 +1,30 @@
-# 1.99.0: the widget after its corrections, the waits, and what the living moon costs while nothing happens.
+# Pictures of 1.99.0 for the before-and-now page: the same sample ledger as in the pictures of 1.98.0.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES -moon.greeted.v1 YES"
-still w_warm 14 -previewScreen working $N
-still w_working 4 -previewScreen working $N
-still w_reading 4 -previewScreen reading $N
-still w_moon1 6 -previewScreen moonwidgets $N
-still w_moon2 6 -previewScreen moonwidgets2 $N
-still w_moonzh 6 -previewScreen moonwidgets -appLanguage zh $N
-still w_moonms 6 -previewScreen moonwidgets -appLanguage ms $N
-still w_thirty 7 -previewScreen milestone -previewDays 30 $N
+N="-previewStill YES -moon.greeted.v1 YES"
+F="-festivalThemes NO $N"
+S="-screenshotSample NO -previewSeed YES -previewRun 12"
+still p_warm 14 -previewTab 0 $F
+film f_greet 24 4 $S -festivalThemes NO -moon.greeted.v1 NO
 bash preview/publish.sh
-size accessibility-large
-still w_lmoon 6 -previewScreen moonwidgets $N
-still w_lworking 4 -previewScreen working $N
-size large
+still p_overview 9 -previewTab 0 $F
+still p_path 8 $S -previewScreen path $F
+still p_christmas 9 -previewTab 0 $N
+bash preview/publish.sh
 look dark
-still w_dmoon 6 -previewScreen moonwidgets $N
-still w_dworking 4 -previewScreen working $N
+clock 21
+still p_nwarm 9 -previewTab 0 $F
+still p_night 8 -previewTab 0 $F
+still p_naccounts 8 -previewTab 5 $F
+still p_nledger 8 -previewTab 1 $F
+still p_npath 8 $S -previewScreen path $F
 look light
 bash preview/publish.sh
-FROM=7 film f_greet 17 5 -screenshotSample NO -previewSeed YES -previewRun 12 -festivalThemes NO -moon.greeted.v1 NO
-still d_guide3 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 $N
-still d_guidew 6 -previewScreen guidetopic -previewTopic widget -previewStep 0 $N
-still w_path 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
+clock 13
+motion testWidget
 bash preview/publish.sh
+# What the living moon costs while nothing happens, against the same page standing still.
 profile testIdle 12
+bash preview/publish.sh
 profile testIdleStill 12
 bash preview/publish.sh

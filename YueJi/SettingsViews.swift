@@ -184,7 +184,7 @@ struct SettingsView: View {
                 }
             }
         }.yuejiListSurface().disabled(backupBusy)
-            .overlay { if backupBusy { MoonAtWork(label: tr("正在处理备份", "Processing backup", "Memproses sandaran")) } }
+            .moonAtWork(backupBusy, tr("正在处理备份", "Processing backup", "Memproses sandaran"))
             .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
             .onDisappear { backupTask?.cancel(); backupRequest = UUID(); backupBusy = false }
     }

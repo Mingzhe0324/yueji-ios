@@ -948,7 +948,7 @@ struct PreviewScreens: View {
         case "moonwidgets2": MoonWidgetWall(second: true)
         case "moodsizes": MoodSizes()
         case "path": NavigationStack { StarPathView() }
-        case "moments": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { StarMomentsView(days: PreviewStars.run(UserDefaults.standard.integer(forKey: "previewRun")), today: DayNumber.of(Date())).presentationDetents([.medium, .large]).yuejiSheetSurface() }
+        case "moments": NavigationStack { StarPathView() }.sheet(isPresented: .constant(true)) { StarMomentsView(days: PreviewStars.run(UserDefaults.standard.integer(forKey: "previewRun")), today: DayNumber.of(Date())) }
         case "milestone": MilestoneView(days: max(7, UserDefaults.standard.integer(forKey: "previewDays"))) {}.ignoresSafeArea()
         case "stars": StarWall()
         case "daycard": DayCardStage()
@@ -1495,8 +1495,9 @@ struct MoonWidgetView: View {
             .frame(maxWidth: 124)
             VStack(alignment: .leading, spacing: 3) {
                 count(28, small: false)
+                // On one line, a little smaller if it must be: broken in two it left a word or two on the second.
                 Text(moment.words).font(.footnote.weight(.medium)).opacity(0.86)
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 if moment.asks { answers } else if let week = moment.week { stars(week) }
             }
@@ -1744,7 +1745,7 @@ private struct WaitingStage: View {
             Section("Entry") { Text("Lunch"); Text("RM 12.50"); Text("Food"); Text("Touch 'n Go"); Text("Today") }
         }
         .yuejiListSurface().disabled(true)
-        .overlay { MoonAtWork(label: "Saving") }
+        .moonAtWork(true, "Saving")
         .navigationTitle("Incoming money").navigationBarTitleDisplayMode(.inline)
     }
 }
