@@ -162,7 +162,7 @@ private struct StoryPlayer: View {
         VStack(spacing: 10) {
             Button(action: share) {
                 Label(tr("分享", "Share", "Kongsi"), systemImage: "square.and.arrow.up")
-                    .font(.headline).foregroundStyle(Color(red: 74 / 255, green: 46 / 255, blue: 0))
+                    .font(.headline).foregroundStyle(StarGold.onFill)
                     .frame(maxWidth: 360, minHeight: 52)
                     .background(StarGold.fill, in: Capsule())
                     .contentShape(Capsule())
@@ -185,6 +185,7 @@ private struct StoryPlayer: View {
     // MARK: What happens
 
     private func begin() {
+        PreviewMarks.note("story begins " + String(format: "%.2f", Date().timeIntervalSince1970))
         FeedbackHaptics.prepare()
         FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         // Nobody touches a story while it plays, and the screen shouldn't go dark over it.
@@ -566,18 +567,71 @@ enum StorySeason {
     }
 }
 
+extension StorySeason {
+    /// The last time the moon offered it by itself: once in December, and once when the year is whole.
+    static let offeredKey = "yearStory.offered.v1"
+    /// The year it still has to offer.
+    static func offering(_ ledger: Ledger, now: Date, closed: String, offered: String, calendar: Calendar = InsightCalendar.make()) -> Int? {
+        guard let year = year(ledger, now: now, closed: closed, calendar: calendar), offered != key(year, now: now, calendar: calendar) else { return nil }
+        return year
+    }
+    @MainActor static func offer(_ model: LedgerModel, now: Date = Date(), open: @escaping @MainActor (YearStory) -> Void) -> MoonOffer? {
+        let kept = UserDefaults.standard
+        guard let year = offering(model.ledger, now: now, closed: kept.string(forKey: closedKey) ?? "", offered: kept.string(forKey: offeredKey) ?? "") else { return nil }
+        let key: String = self.key(year, now: now)
+        return MoonOffer(words: tr("我把你的一年编成了故事！", "I made a story of your year!", "Saya dah siapkan kisah tahun anda!"), button: tr("播放", "Play", "Main"),
+                         seen: { UserDefaults.standard.set(key, forKey: offeredKey) },
+                         accept: { Task { if let story = await story(model, year: year) { open(story) } } })
+    }
+    @MainActor static func story(_ model: LedgerModel, year: Int) async -> YearStory? {
+        guard let snapshot = try? await model.preparedYear(year) else { return nil }
+        return YearStory(ledger: model.ledger, snapshot: snapshot)
+    }
+}
+
+/// The story about to play, and what it grows out of: its card on the Overview, or the moon itself.
+struct StoryOpening: Identifiable {
+    static let card = "story.card"
+    static let moon = "story.moon"
+    let story: YearStory
+    let from: String
+    var id: String { from + String(story.year) }
+}
+
+/// Plays the year's story over the Overview.
+struct StoryDoor: ViewModifier {
+    @Binding var opening: StoryOpening?
+    let growth: Namespace.ID
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: $opening) { opening in
+            YearStoryView(story: opening.story, hidden: hidden)
+                .environmentObject(model)
+                .yuejiZoom(id: opening.from, namespace: growth)
+        }
+    }
+}
+
+/// The Overview's moon as what the story grows out of.
+struct StoryGrowth: ViewModifier {
+    let growth: Namespace.ID?
+    @ViewBuilder func body(content: Content) -> some View {
+        if let growth { content.yuejiZoomSource(id: StoryOpening.moon, namespace: growth, cornerRadius: MonthMoonColumn.width / 2) } else { content }
+    }
+}
+
 /// The year's story waiting on the Overview: a star writes the year over the town of its months. It can be sent away.
 struct StorySeasonCard: View {
     /// Changes when the day does.
     let today: Date
+    let growth: Namespace.ID
+    @Binding var opening: StoryOpening?
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("hideOverviewAmounts") private var hidden = false
     @AppStorage(StorySeason.closedKey) private var closed = ""
-    @Namespace private var growth
     @State private var ready: YearStory?
-    @State private var playing: YearStory?
 
     private struct Query: Hashable { let year: Int; let revision: Int }
     private var offered: Int? {
@@ -618,23 +672,21 @@ struct StorySeasonCard: View {
             .accessibilityLabel(tr("关闭", "Close", "Tutup"))
             .accessibilityIdentifier("overview.story.close")
         }
-        .yuejiZoomSource(id: "story", namespace: growth, cornerRadius: 26)
+        .yuejiZoomSource(id: StoryOpening.card, namespace: growth, cornerRadius: 26)
         .task(id: Query(year: year, revision: model.ledgerRevision)) {
-            guard let snapshot = try? await model.preparedYear(year), !Task.isCancelled else { return }
-            ready = YearStory(ledger: model.ledger, snapshot: snapshot)
-        }
-        .fullScreenCover(item: $playing) { story in
-            YearStoryView(story: story, hidden: hidden)
-                .environmentObject(model)
-                .yuejiZoom(id: "story", namespace: growth)
+            let story: YearStory? = await StorySeason.story(model, year: year)
+            if let story, !Task.isCancelled { ready = story }
         }
     }
     private func play(_ year: Int) {
         FeedbackHaptics.tap()
-        if let ready, ready.year == year { playing = ready; return }
+        if let ready, ready.year == year {
+            opening = StoryOpening(story: ready, from: StoryOpening.card)
+            return
+        }
         Task {
-            guard let snapshot = try? await model.preparedYear(year) else { return }
-            playing = YearStory(ledger: model.ledger, snapshot: snapshot)
+            guard let story = await StorySeason.story(model, year: year) else { return }
+            opening = StoryOpening(story: story, from: StoryOpening.card)
         }
     }
 }
@@ -647,6 +699,8 @@ private struct StoryPostcard: View {
     private let word: WrittenYear
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var began: Date?
+    /// Its writing is well in view, above the tab bar.
+    @State private var inView = false
     /// The star writes once; after that the year stands written.
     @MainActor private static var written = false
 
@@ -657,6 +711,8 @@ private struct StoryPostcard: View {
     }
     var body: some View {
         let ongoing: Bool = Calendar.app.component(.year, from: Date()) <= year
+        // Where the tab bar begins; what is behind it isn't seen yet.
+        let bars: CGFloat = UIScreen.main.bounds.height - 92
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(width: 150, height: 50).accessibilityHidden(true)
             Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
@@ -665,7 +721,7 @@ private struct StoryPostcard: View {
                 .font(.subheadline).foregroundStyle(StoryWords.pale)
                 .padding(.top, 2)
             Label(tr("播放", "Play", "Main"), systemImage: "play.fill")
-                .font(.subheadline.weight(.semibold)).foregroundStyle(Color(red: 74 / 255, green: 46 / 255, blue: 0))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(StarGold.onFill)
                 .padding(.horizontal, 16).frame(minHeight: 34)
                 .background(StarGold.fill, in: Capsule())
                 .padding(.top, 12)
@@ -680,9 +736,13 @@ private struct StoryPostcard: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi")) + ". " + tr("播放", "Play", "Main"))
-        .task {
-            guard !Self.written, !reduceMotion else { return }
-            do { try await Task.sleep(for: .seconds(0.9)) } catch { return }
+        .onGeometryChange(for: Bool.self) { geometry in
+            let card: CGRect = geometry.frame(in: .global)
+            return card.minY > 60 && card.minY + 170 < bars
+        } action: { inView = $0 }
+        .task(id: inView) {
+            guard inView, !Self.written, !reduceMotion else { return }
+            do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
             Self.written = true
             began = Date()
             do { try await Task.sleep(for: .seconds(StoryPostcardArt.seconds)) } catch {}
