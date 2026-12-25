@@ -344,8 +344,9 @@ in view; asleep it breathes slower.
   back to its own by itself.
 - It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden. Once,
   the first time the Overview is quietly in view, it says by itself that it can be tapped (`moon.greeted.v1`).
-- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, for a whole page, on a card of
-  its own (`MoonAtWork`). What usually takes a moment stays silent for the first third of a second, so nothing flashes.
+- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, while a whole page is saving, in
+  front of that page, which steps back behind a veil (`.moonAtWork(saving, "Saving")`). What usually takes a moment stays
+  silent for the first third of a second, so nothing flashes.
   Only the small spinner inside a button stays a spinner.
 - Every empty page is an `IslandEmptyState`, so the moon stands there too.
 - A small moon has a larger face (`MoonFace.scale`), or nobody could read it.
@@ -365,6 +366,8 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   entry's own star and chime, and never opens over a page. What was recorded while the app was away is only seen to land.
 - **Runs worth stopping for** (`DailyStars.milestones`): 7, 30, 50, 100, 200 and 365 days in a row draw their figure in a
   night sky, one star for each day (`StarFigure`): the Big Dipper, a crescent, a star, a full moon. Each once for a run.
+  The sheet with all of them (`StarMomentsView`) is a piece of the same sky and solid: on glass, the path's stars and the
+  tab bar shone through its figures. Every ring is drawn at the same moment, once the sheet is up.
 - **The star path** (`StarPathView`), behind the star at the top of the Overview: the month as a winding path, a gold
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a

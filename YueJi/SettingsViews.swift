@@ -184,7 +184,7 @@ struct SettingsView: View {
                 }
             }
         }.yuejiListSurface().disabled(backupBusy)
-            .overlay { if backupBusy { MoonAtWork(label: tr("正在处理备份", "Processing backup", "Memproses sandaran")) } }
+            .moonAtWork(backupBusy, tr("正在处理备份", "Processing backup", "Memproses sandaran"))
             .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
             .onDisappear { backupTask?.cancel(); backupRequest = UUID(); backupBusy = false }
     }
@@ -329,7 +329,9 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("你的月亮活了", "Your moon is alive", "Bulan anda kini hidup"),
+        [WhatsNew(symbol: "play.rectangle.fill", color: IslandPalette.leaf, title: tr("你的一年，月亮讲给你听", "Your year, told by your moon", "Tahun anda, diceritakan oleh bulan"),
+                  detail: tr("它的星星在夜空里写下年份，每个月变成一座亮灯的塔，最后还有烟花。从 12 月 15 日到 1 月底，在概览上点“播放”；其他时候在工具里的年度回顾。结尾可以分享一张没有金额的图片。", "Its star writes the year in the sky, every month becomes a lit tower, and it ends with fireworks. Tap Play on the Overview from 15 December to the end of January, or open Year in review in Tools at any time. At the end you can share a picture of it, without any amounts.", "Bintangnya menulis tahun di langit, setiap bulan menjadi menara bercahaya, dan berakhir dengan bunga api. Ketik Main di Ringkasan dari 15 Disember hingga akhir Januari, atau buka Ulasan tahunan dalam Alat pada bila-bila masa. Di penghujungnya anda boleh berkongsi gambar tanpa sebarang jumlah.")),
+         WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.lavender, title: tr("你的月亮活了", "Your moon is alive", "Bulan anda kini hidup"),
                   detail: tr("它会眨眼，为每一笔账欢呼，预算快用完时也会替你担心。点一下，它就告诉你今天还能花多少。", "It blinks, cheers for every entry, and worries with you when the budget is nearly gone. Tap it and it tells you what is left for today.", "Ia berkelip, bersorak untuk setiap rekod, dan turut risau apabila bajet hampir habis. Ketik dan ia memberitahu baki untuk hari ini.")),
          WhatsNew(symbol: "star.fill", color: IslandPalette.pumpkin, title: tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"),
                   detail: tr("每天记一笔，或点“今天没花”，就得到一颗星。点概览上方的星星，走走你的星星之路，漏掉的日子也能补上。连续 7 天，星星会连成北斗。", "Write something down, or say that nothing was spent, and the day gets its star. Tap the star at the top of the Overview to walk your star path, where a missing day can still be filled in. Seven in a row make the Big Dipper.", "Catat sesuatu, atau nyatakan tiada belanja, dan hari itu mendapat bintangnya. Ketik bintang di atas Ringkasan untuk menyusuri laluan bintang anda; hari yang tertinggal masih boleh diisi. Tujuh hari berturut-turut menjadi Biduk.")),

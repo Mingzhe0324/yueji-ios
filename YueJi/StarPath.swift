@@ -261,7 +261,6 @@ struct StarPathView: View {
         }
         .sheet(isPresented: $showingMoments) {
             StarMomentsView(days: model.writtenDays, today: today)
-                .presentationDetents([.medium, .large]).yuejiSheetSurface()
         }
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
@@ -686,6 +685,7 @@ private struct StarDayCard: View {
                 Spacer(minLength: 0)
                 Button(action: close) {
                     Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                        .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 30, height: 30).background(Color.primary.opacity(0.07), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
                 }
@@ -756,47 +756,69 @@ private struct StarDayEntries: View {
 
 // MARK: - The figures of long runs
 
-/// What a run of days has drawn in the sky so far, and what comes next. A tap on one that was reached plays it again.
+/// What a run of days has drawn in the sky so far, and what comes next: a sheet of the same night sky.
+/// A tap on one that was reached plays it again.
 struct StarMomentsView: View {
     let days: WrittenDays
     let today: Int
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var hops = 0
+    /// The rings are drawn, all of them together, once the sheet is up.
+    @State private var drawn = false
     private static let shown: [Int] = [7, 30, 50, 100, 200, 365]
     var body: some View {
         let _ = uiLocale.identifier
         let run: Int = days.run(on: today), best: Int = days.best(on: today)
         let next: Int? = DailyStars.milestones.first { $0 > run }
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: 24) {
                 VStack(spacing: 4) {
-                    MoonFriend(mood: run > 0 ? .proud : .happy, size: 132, hops: hops)
-                        .background { MoonGlow(size: 176) }
+                    MoonFriend(mood: run > 0 ? .proud : .happy, size: 128, hops: hops)
+                        .background { MoonGlow(size: 196) }
                         .padding(.bottom, 6)
                         .moonTap { hops += 1; Feedback.play(.moon) }
-                    Text(StarWords.run(run)).font(.title2.weight(.bold)).monospacedDigit()
+                    Text(StarWords.run(run)).font(.title2.weight(.bold)).foregroundStyle(Color.white).monospacedDigit()
                     if let next {
                         Text(tr("再 \(next - run) 天就到 \(next) 天", LocalizedPhrase("\(next - run) days to go until \(next)"), "\(next - run) hari lagi untuk mencapai \(next)"))
-                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.subheadline).foregroundStyle(MilestoneSky.words).monospacedDigit()
                     }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14, alignment: .top)], spacing: 18) {
                     ForEach(Self.shown, id: \.self) { goal in medal(goal, run: run, reached: best >= goal) }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 20)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay(alignment: .top) {
+            Capsule().fill(Color.white.opacity(0.34)).frame(width: 36, height: 5).padding(.top, 6)
+                .allowsHitTesting(false).accessibilityHidden(true)
         }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32).background(Color.primary.opacity(0.07), in: Circle())
+                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.86))
+                    .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                    .frame(width: 32, height: 32).background(Color.white.opacity(0.16), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .padding(10)
             .accessibilityLabel(tr("关闭", "Close", "Tutup"))
         }
+        // A night sky is dark whatever the page is.
+        .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("stars.moments")
+        // Both rows of figures fit; with larger text it scrolls, or is pulled up.
+        .presentationDetents([.height(536), .large])
+        .modifier(NightSheet())
+        .task {
+            guard !reduceMotion else { drawn = true; return }
+            do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+            hops += 1
+            withAnimation(ElegantMotion.allowed(.easeOut(duration: 1.1))) { drawn = true }
+        }
     }
     private func medal(_ goal: Int, run: Int, reached: Bool) -> some View {
         Button {
@@ -805,11 +827,11 @@ struct StarMomentsView: View {
             DailyStars.shared.replay(goal)
         } label: {
             VStack(spacing: 8) {
-                StarMedal(days: goal, reached: reached, part: Double(min(run, goal)) / Double(goal))
+                StarMedal(days: goal, reached: reached, part: Double(min(run, goal)) / Double(goal), drawn: drawn)
                     .frame(width: 92, height: 92)
                 Text(tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(reached ? Color.primary : Color.secondary)
+                    .foregroundStyle(reached ? Color.white : MilestoneSky.words.opacity(0.8))
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -822,23 +844,59 @@ struct StarMomentsView: View {
     }
 }
 
-/// A small round of night sky with a run's figure in gold; pale, with the way there drawn around it, until it is reached.
+/// The night behind that sheet: lightest where the moon stands; its far stars are faint once the words begin.
+struct MomentsSky: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        ZStack {
+            Canvas { context, size in
+                context.fill(Path(CGRect(origin: .zero, size: size)),
+                             with: .radialGradient(Gradient(colors: MilestoneSky.colors), center: CGPoint(x: size.width / 2, y: 100), startRadius: 0, endRadius: 520))
+            }
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { moment in
+                let time: Double = reduceMotion ? 9 : moment.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1_000)
+                Canvas { context, size in MilestoneSky.dust(time: time, words: 176, in: context, size: size) }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+/// It lies on that sky in the system's own shape. The system's handle is made for pale sheets and can't be seen on it.
+private struct NightSheet: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.presentationDragIndicator(.hidden).presentationBackground { MomentsSky() }
+        } else {
+            content.presentationDragIndicator(.hidden).presentationCornerRadius(28).presentationBackground { MomentsSky() }
+        }
+    }
+}
+
+/// A run's figure in gold within a full ring; pale, with a star on its way round, until it is reached.
 private struct StarMedal: View {
     let days: Int
     let reached: Bool
     /// How much of the way the present run has come, 0–1.
     let part: Double
+    /// Whether its ring has been drawn.
+    let drawn: Bool
     var body: some View {
         let figure = StarFigure(days: min(days, 120))
+        let way: Double = !drawn ? 0 : (reached ? 1 : part)
         ZStack {
             if reached {
-                Circle().fill(RadialGradient(colors: [Color(red: 44 / 255, green: 78 / 255, blue: 186 / 255), Color(red: 9 / 255, green: 21 / 255, blue: 80 / 255)],
+                Circle().fill(RadialGradient(colors: [Color(red: 78 / 255, green: 116 / 255, blue: 226 / 255), Color(red: 26 / 255, green: 48 / 255, blue: 138 / 255)],
                                              center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: 70))
             } else {
-                Circle().fill(Color.primary.opacity(0.06))
-                Circle().stroke(Color.primary.opacity(0.08), lineWidth: 4).padding(2)
-                Circle().trim(from: 0, to: part).stroke(StarGold.middle, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).padding(2)
+                Circle().fill(Color.white.opacity(0.06))
+            }
+            Circle().stroke(Color.white.opacity(0.14), lineWidth: 4).padding(2)
+            Circle().trim(from: 0, to: way).stroke(StarGold.middle, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90)).padding(2)
+            if !reached {
+                GoldStar().frame(width: 16, height: 18).rotationEffect(.degrees(-360 * way))
+                    .offset(y: -44).rotationEffect(.degrees(360 * way))
             }
             Canvas { context, size in
                 let scale: CGFloat = size.width / 402
@@ -850,7 +908,7 @@ private struct StarMedal: View {
                     var line = Path()
                     line.move(to: place(figure.lines[0]))
                     for index in figure.lines.dropFirst() { line.addLine(to: place(index)) }
-                    context.stroke(line, with: .color(reached ? StarGold.middle.opacity(0.6) : Color.primary.opacity(0.16)), lineWidth: 1)
+                    context.stroke(line, with: .color(reached ? StarGold.middle.opacity(0.6) : Color.white.opacity(0.2)), lineWidth: 1)
                 }
                 for index in figure.places.indices {
                     let size: CGFloat = max(4.2, figure.star * scale * (figure.stays ? 2.2 : 1.35))
@@ -859,7 +917,7 @@ private struct StarMedal: View {
                     } else {
                         let at: CGPoint = place(index)
                         context.fill(Path(ellipseIn: CGRect(x: at.x - size / 5, y: at.y - size / 5, width: size / 2.5, height: size / 2.5)),
-                                     with: .color(Color.primary.opacity(0.24)))
+                                     with: .color(Color.white.opacity(0.42)))
                     }
                 }
             }
