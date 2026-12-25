@@ -310,11 +310,46 @@ struct HeroAmount: View {
     }
 }
 
+/// A page's figure that isn't money: "58 L" of 300 L, "5" of 8 days. The figure is large, what it is measured by quieter.
+struct HeroCount: View {
+    let figure: String
+    let rest: String
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Text(figure).font(.system(size: size, weight: .bold)).monospacedDigit()
+            Text(rest).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        .lineLimit(1).minimumScaleFactor(0.6)
+    }
+}
+
+/// What a record's own page opens with, centred like a contact: its tile, its name, the amount, and quiet lines about it.
+struct RecordHero: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let cents: Int
+    var lines: [String] = []
+    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 44
+    var body: some View {
+        VStack(spacing: 6) {
+            IslandIconTile(symbol: symbol, color: color, size: 72).accessibilityHidden(true).padding(.bottom, 6)
+            Text(title).font(.title3.weight(.semibold))
+            HeroAmount(cents: cents, size: size).minimumScaleFactor(0.5).lineLimit(1)
+            ForEach(lines, id: \.self) { line in Text(line).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 20)
+    }
+}
+
 /// A page's one figure that matters, on the page itself: what it is, the amount in large type, and a line about it.
 struct PageHeadline<Note: View>: View {
     let title: String
     /// Nil while amounts are hidden.
     let cents: Int?
+    /// An amount in another currency, already written out.
+    var amount: String? = nil
     @ViewBuilder let note: () -> Note
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
     var body: some View {
@@ -323,10 +358,14 @@ struct PageHeadline<Note: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
-                       unit: below ? IslandPalette.coral : .secondary)
-                .minimumScaleFactor(0.5).lineLimit(1)
-                .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            if let amount {
+                Text(HeroAmount.styled(amount, size: size)).minimumScaleFactor(0.5).lineLimit(1).accessibilityLabel(amount)
+            } else {
+                HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
+                           unit: below ? IslandPalette.coral : .secondary)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            }
             note()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,6 +373,7 @@ struct PageHeadline<Note: View>: View {
 }
 extension PageHeadline where Note == EmptyView {
     init(title: String, cents: Int?) { self.init(title: title, cents: cents) { EmptyView() } }
+    init(title: String, amount: String) { self.init(title: title, cents: nil, amount: amount) { EmptyView() } }
 }
 
 // MARK: - Where the month went, in one bar

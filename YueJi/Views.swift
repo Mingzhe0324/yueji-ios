@@ -265,28 +265,19 @@ extension View {
     func yuejiSubtitle(_ text: String) -> some View { modifier(YueJiNavigationSubtitle(text: text)) }
 }
 private struct YueJiListSurface: ViewModifier {
-    /// The tabs' root pages get the kit's softly lit page; other lists stay plain.
+    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as plain as the entry
+    /// form: a small title, the first card close under it, and as much room between the cards.
     var glow = false
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if glow { surface(content) } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
+    }
+    private func surface(_ content: Content) -> some View {
         content.listStyle(.insetGrouped)
+            .listSectionSpacing(20)
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { if glow { FestivePage() } else { IslandBackdrop() } }
-            .tint(IslandTheme.accent)
-            .modifier(YueJiBarAppearance())
-            .modifier(YueJiScrollEdge())
-    }
-}
-/// Plain, edge-to-edge rows, as in Messages in the iOS 27 Builder kit, over the same softly
-/// lit page as the other tabs: for the ledger's running list of payments. Its rows need
-/// `.listRowBackground(Color.clear)` so the page shows through them.
-private struct YueJiPlainListSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content.listStyle(.plain)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollContentBackground(.hidden)
-            .background { FestivePage() }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -308,10 +299,10 @@ extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
     /// A tab's root list: the grouped list over the kit's softly lit page.
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
-    func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
+            .disclosureGroupStyle(QuietDisclosureStyle())
             .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
@@ -744,99 +735,6 @@ struct CalendarFollower: ViewModifier {
            ShownMonth.stored(ShownMonth.date(storedMonth), now: now) == ShownMonth.followsCalendar {
             storedMonth = ShownMonth.followsCalendar
         }
-    }
-}
-
-struct MonthPicker: View {
-    @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
-    @Binding var month: Date
-    /// The last month that can be chosen, for pages about what has already happened.
-    var latest: Date? = nil
-    @State private var direction = 1
-    @State private var choosingMonth = false
-    @State private var selectedDate = Date()
-    private var atLatest: Bool { latest.map { monthKey(month) >= monthKey($0) } ?? false }
-    private var monthLabel: String { month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
-    var body: some View {
-        let _ = uiLocale.identifier
-        HStack(spacing: 0) {
-            RoundIconButton(symbol: "chevron.left") { shift(-1) }
-                .accessibilityLabel(tr("上个月", "Previous month", "Bulan sebelumnya"))
-            // One text for every month: only the letters that change roll over, so two names never overlap.
-            Text(monthLabel).font(.subheadline.weight(.semibold))
-                .foregroundStyle(.primary)
-                .lineLimit(1).minimumScaleFactor(0.75)
-                .contentTransition(reduceMotion ? .identity : .numericText(countsDown: direction < 0))
-                .animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
-                .frame(maxWidth: .infinity, minHeight: 44).clipped().contentShape(Rectangle())
-                .accessibilityElement(children: .ignore).accessibilityLabel(monthLabel)
-                .onTapGesture { selectedDate = month; choosingMonth = true }
-                .accessibilityAddTraits(.isButton)
-                .accessibilityAction { selectedDate = month; choosingMonth = true }
-                .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { value in
-                    let dx = value.translation.width, dy = value.translation.height
-                    guard abs(dx) > 45, abs(dx) > abs(dy) * 1.5 else { return }
-                    shift(dx < 0 ? 1 : -1)
-                })
-                .accessibilityHint(tr("左右滑动切换月份", "Swipe left or right to change month", "Leret kiri atau kanan untuk menukar bulan"))
-            RoundIconButton(symbol: "chevron.right") { shift(1) }
-                .disabled(atLatest)
-                .accessibilityLabel(tr("下个月", "Next month", "Bulan seterusnya"))
-        }
-        // The circles, not their touch areas, line up with the title and the cards.
-        .padding(.horizontal, -3)
-        .sheet(isPresented: $choosingMonth) {
-            NavigationStack {
-                Form {
-                    DatePicker(tr("选择月份", "Choose month", "Pilih bulan"), selection: $selectedDate, in: Date.distantPast...(latest ?? Date.distantFuture), displayedComponents: .date)
-                        .datePickerStyle(.graphical)
-                    Button(tr("回到本月", "Back to this month", "Kembali ke bulan ini")) { choose(Date()) }
-                }.yuejiListSurface().underInlineTitle()
-                    .navigationTitle(tr("月份", "Month", "Bulan")).navigationBarTitleDisplayMode(.inline)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { choosingMonth = false } }
-                        ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { choose(selectedDate) } }
-                    }
-            }.presentationDetents([.large]).yuejiSheetSurface()
-        }
-    }
-    private func choose(_ value: Date) {
-        direction = value >= month ? 1 : -1
-        month = value; choosingMonth = false
-        FeedbackHaptics.selection()
-    }
-    private func shift(_ n: Int) {
-        guard n < 0 || !atLatest else { return }
-        direction = n
-        FeedbackHaptics.selection()
-        // Animate the label, amounts and bars locally; keep page/keyboard layout stable.
-        withTransaction(Transaction(animation: nil)) { month = shiftedMonth(month, by: n) }
-    }
-}
-
-/// The year at the top of a page: the same round buttons as the month, for the years that have something to show.
-struct YearPicker: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    let year: Int
-    let years: ClosedRange<Int>
-    let choose: (Int) -> Void
-    var body: some View {
-        HStack(spacing: 0) {
-            RoundIconButton(symbol: "chevron.left") { choose(year - 1) }
-                .disabled(year <= years.lowerBound)
-                .accessibilityLabel(tr("上一年", "Previous year", "Tahun sebelumnya"))
-            Text(String(year))
-                .font(.headline).monospacedDigit()
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
-                .accessibilityAddTraits(.isHeader)
-            RoundIconButton(symbol: "chevron.right") { choose(year + 1) }
-                .disabled(year >= years.upperBound)
-                .accessibilityLabel(tr("下一年", "Next year", "Tahun seterusnya"))
-        }
-        .padding(.horizontal, -3)
     }
 }
 

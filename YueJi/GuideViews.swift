@@ -312,7 +312,7 @@ struct UsageGuideView: View {
                     } header: { DashboardSectionHeader(title: group.title) }
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("使用指南", "Getting started", "Panduan penggunaan")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { id in
                 if let topic = GuideTopic.named(id) { GuideTopicPage(topic: topic) }
@@ -331,11 +331,11 @@ private struct GuideTopicRow: View {
     let topic: GuideTopic
     let done: Bool
     var body: some View {
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: topic.symbol, color: topic.color, size: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: topic.symbol, color: topic.color, size: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(topic.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(topic.line).font(.subheadline).foregroundStyle(.secondary)
+                Text(topic.line).font(.footnote).foregroundStyle(.secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 8)

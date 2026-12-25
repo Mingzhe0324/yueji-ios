@@ -171,9 +171,8 @@ struct YearReviewView: View {
             }
             // Swipe left for the next year, right for the one before, anywhere but the months chart.
             .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
-            .underInlineTitle()
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)
@@ -478,35 +477,22 @@ struct YearReviewView: View {
 
     private func highlightsSection(_ snapshot: YearSnapshot, jump: @escaping (Date) -> Void) -> some View {
         Section {
-            LabeledContent {
-                Text(amountText(snapshot.monthlyAverage)).monospacedDigit()
-            } label: {
-                Label(tr("月均消费", "Monthly average", "Purata bulanan"), systemImage: "calendar")
-            }
+            IslandRowLabel(title: tr("月均消费", "Monthly average", "Purata bulanan"), symbol: "calendar", color: IslandPalette.sky,
+                           value: amountText(snapshot.monthlyAverage))
             if let busiest = snapshot.busiestMonth {
-                LabeledContent {
-                    Text(monthName(busiest) + " · " + amountText(snapshot.months[busiest - 1])).monospacedDigit()
-                } label: {
-                    Label(tr("花得最多的月份", "Busiest month", "Bulan paling banyak"), systemImage: "flame")
-                }
+                IslandRowLabel(title: tr("花得最多的月份", "Busiest month", "Bulan paling banyak"), symbol: "flame.fill", color: IslandPalette.pumpkin,
+                               value: monthName(busiest) + " · " + amountText(snapshot.months[busiest - 1]))
             }
             if let day = snapshot.biggestDay, let cell = snapshot.days[day] {
                 Button { jump(day) } label: {
-                    LabeledContent {
-                        Text(dateLabel(day) + " · " + amountText(cell.cents)).monospacedDigit()
-                    } label: {
-                        Label(tr("花得最多的一天", "Biggest day", "Hari paling banyak"), systemImage: "star")
-                    }
-                    .rowInk()
+                    IslandRowLabel(title: tr("花得最多的一天", "Biggest day", "Hari paling banyak"), symbol: "star.fill", color: IslandPalette.leaf,
+                                   value: dateLabel(day) + " · " + amountText(cell.cents)).rowInk()
                 }
                 .accessibilityHint(tr("在日历中显示这一天", "Shows this day in the calendar", "Tunjukkan hari ini dalam kalendar"))
             }
-            LabeledContent {
-                Text(tr("\(snapshot.noSpendDays) / \(snapshot.trackedDays) 天", LocalizedPhrase("\(snapshot.noSpendDays) of \(snapshot.trackedDays) days"),
-                        "\(snapshot.noSpendDays) daripada \(snapshot.trackedDays) hari")).monospacedDigit()
-            } label: {
-                Label(tr("零消费日", "No-spend days", "Hari tanpa belanja"), systemImage: "leaf")
-            }
+            IslandRowLabel(title: tr("零消费日", "No-spend days", "Hari tanpa belanja"), symbol: "leaf.fill", color: IslandPalette.mint,
+                           value: tr("\(snapshot.noSpendDays) / \(snapshot.trackedDays) 天", LocalizedPhrase("\(snapshot.noSpendDays) of \(snapshot.trackedDays) days"),
+                                     "\(snapshot.noSpendDays) daripada \(snapshot.trackedDays) hari"))
         } header: {
             DashboardSectionHeader(title: tr("亮点", "Highlights", "Sorotan"))
         } footer: {
@@ -520,23 +506,12 @@ struct YearReviewView: View {
 
     private func categoriesSection(_ snapshot: YearSnapshot) -> some View {
         Section {
+            let largest: Int = snapshot.categories.map(\.cents).max() ?? 1
             ForEach(snapshot.categories) { item in
-                let tint = model.ledger.categoryTint(item.category)
-                HStack(spacing: 12) {
-                    IslandIconTile(symbol: model.ledger.categorySymbol(item.category), color: tint, size: 36)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(categoryLabel(item.category)).font(.body.weight(.semibold))
-                            Spacer(minLength: 8)
-                            Text(amountText(item.cents)).font(.body.weight(.semibold)).monospacedDigit()
-                        }
-                        SpendingMeter(value: item.cents, total: max(snapshot.total, 1), color: tint)
-                        Text(share(item.cents, of: snapshot.total)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    }
+                ShareRow(symbol: model.ledger.categorySymbol(item.category), color: model.ledger.categoryTint(item.category),
+                         title: categoryLabel(item.category), cents: item.cents, largest: largest, total: snapshot.total) {
+                    Text(amountText(item.cents))
                 }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
             }
         } header: {
             DashboardSectionHeader(title: tr("钱花在哪里", "Where it went", "Ke mana belanja"))
@@ -662,7 +637,7 @@ private struct YearMonthsChart: View {
                         width: .ratio(0.62))
                     .cornerRadius(4)
                     .foregroundStyle(bar.month == emphasized ? IslandTheme.accent : IslandTheme.accent.opacity(0.28))
-                    .annotation(position: .top, spacing: 4) {
+                    .annotation(position: .top, spacing: 4, overflowResolution: AnnotationOverflowResolution(x: .fit(to: .plot), y: .disabled)) {
                         if bar.month == emphasized && !hidden && bar.cents > 0 {
                             Text(money(bar.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
@@ -811,23 +786,17 @@ private struct AlertRowLabel: View {
         alert.kind == .overall ? IslandPalette.pumpkin : model.ledger.categoryTint(alert.category)
     }
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: tint, size: 36)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.title(hidden: hidden)).font(.body.weight(.semibold)).lineLimit(2)
-                Text(alert.detail(hidden: hidden)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
+        RecordRow(symbol: symbol, color: tint, title: alert.title(hidden: hidden)) {
             Text(alert.badge)
                 .font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(IslandPalette.pumpkin)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(IslandPalette.pumpkin.opacity(scheme == .dark ? 0.22 : 0.12), in: Capsule())
                 .accessibilityHidden(true)
+        } details: {
+            Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }

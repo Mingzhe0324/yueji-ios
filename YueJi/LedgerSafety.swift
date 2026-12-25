@@ -166,8 +166,8 @@ struct LedgerProtectionCard: View {
             Section {
                 // By value, so the page stays open when a backup starts working and this row goes.
                 NavigationLink(value: OverviewRoute.protection) {
-                    SimpleSettingsRow(title: tr("保护你的账本", "Protect your ledger", "Lindungi lejar anda"), subtitle: subtitle(issue),
-                                      symbol: "externaldrive.badge.exclamationmark", color: IslandPalette.pumpkin)
+                    IslandRowLabel(title: tr("保护你的账本", "Protect your ledger", "Lindungi lejar anda"), symbol: "externaldrive.badge.exclamationmark",
+                                   color: IslandPalette.pumpkin, note: subtitle(issue))
                 }
                 .accessibilityIdentifier("overview.protectLedger")
             }
@@ -203,7 +203,7 @@ struct LedgerProtectionView: View {
                 .accessibilityIdentifier("protection.later")
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("保护你的账本", "Protect your ledger", "Lindungi lejar anda"))
         .navigationBarTitleDisplayMode(.inline)
     }

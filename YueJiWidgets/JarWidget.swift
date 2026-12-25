@@ -46,8 +46,10 @@ struct JarProvider: AppIntentTimelineProvider {
         let now = Date()
         let snapshot: BudgetSnapshot? = SharedStore.read()
         let linked: Bool = SharedStore.folder != nil
-        // The jar changes only when the app writes; the sky over it and the moon's face change with the hour.
-        let entries: [JarEntry] = ([now] + MoonProvider.changes(after: now)).map { date in
+        // The jar changes only when the app writes; the sky over it and the moon's face change with the hour, but not at
+        // midnight or at eleven, when only the moon's own widget has something new to say.
+        let changes: [Date] = MoonProvider.changes(after: now).filter { ![0, 11].contains(Calendar.app.component(.hour, from: $0)) }
+        let entries: [JarEntry] = ([now] + changes).map { date in
             JarEntry(date: date, snapshot: snapshot, chosen: configuration.goal?.id, linked: linked)
         }
         return Timeline(entries: entries, policy: .atEnd)

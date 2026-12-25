@@ -489,7 +489,7 @@ struct ExpenseEditor: View {
                     }
                 }
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
+            }.yuejiListSurface().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
                 .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
                 .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryKindButton.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()

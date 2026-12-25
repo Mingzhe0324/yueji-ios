@@ -283,6 +283,35 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Every page on the entry form's standard (2.2.0)
+
+The owner asked for the whole app to follow the page where an expense is written down. That page is the measure and stays
+as it is. Where an older paragraph above says something else, this section holds.
+
+- **One page.** Every pushed page and every sheet is as plain as the form: grey page, white cards with the one corner
+  (`YueJiShape.card`, 26 pt), a small centred title, 10 pt above the first card and 20 pt between cards
+  (`yuejiListSurface()`, `yuejiPageSurface()`, `yuejiSheetSurface()`). The coloured light and the large title belong to
+  the five tabs and the star path.
+- **One place for the figure.** A page's main amount stands on the page itself in large type (`HeroAmount`, `PageHeadline`),
+  with one line under it. No card around it, no heading over it.
+- **What can be done is a tile.** Under the figure stands one white card of tinted tiles with a word each, exactly like the
+  form's categories (`QuickActionBar`, `QuickActionButton`): Overview (scan, income, transfer, savings), Accounts
+  (Transfer, Add account, Investments, Parking), a friend, an account, a goal, a trip, a parked car. A tile is 46 pt where
+  something is chosen or done, 44 pt for a record or a row with a second line, 34 pt for a row that only leads on
+  (`IslandRowLabel`). A filled tile means "chosen", nothing else.
+- **The + writes an entry** at the top right of all five tabs, and adds an item on a page that is a list.
+- **The month is a capsule** (`MonthPicker`), like the kind of entry on the form: swipe or arrows for the next one, a tap for
+  the whole year with every month's total. `YearPicker` is the same for years.
+- **Which part of a list** is chosen with chips (`ChipPicker`, `ChipShape`: 0.16 of the accent and a 1.5 pt outline when
+  chosen), or the finished part is folded into one last row with its count. A segmented control is only left for a
+  property inside a form.
+- **Values stand at the row's end**, in grey, and in orange when they need something done. A count of 0 is not written.
+- **No heading and no sentence where the row is clear by itself.** Headings that stay are `DashboardSectionHeader`; a
+  longer explanation is a footer or a fold.
+- **Words** are one or two to a tile and never broken inside a word (`TileCaption`).
+- **iOS questions** (location, motion, notifications) come only from the switch that needs them. Even
+  `stopActivityUpdates()` makes iOS ask about Motion & Fitness, so `AutomaticParking` calls it only where updates run.
+
 ## Motion
 
 The system owns all motion: navigation push/pop, sheets, menus, context-menu previews,
@@ -518,14 +547,15 @@ sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn 
 separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
 cached for an already-installed version.
 
-**The same icons in layers** (2.2.0), for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
+**The same icons in layers**, for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
 `AppIconNight.icon`, in Icon Composer's format. The script takes each drawing apart into the star, the face, the moon
 and the light behind them; the sky is a gradient in `icon.json`. The star and the moon are glass, the face lies on the
 moon and never is, so the smile stays clear in the clear and tinted looks too. iOS draws the edge light, the depth and
 every look of the Home Screen itself. Without glass the layers give the flat icon back, pixel for pixel but for
-rounding, so both always show the same moon. The flat sets of the same names stay: the App Store, sideloading tools and
-the pictures inside the app use them. Classic has no layers, because it is kept as it was. Change the drawing in the
-script, never in Icon Composer: the next run writes the three bundles anew.
+rounding, so both always show the same moon. The build also makes the icons of iOS 17 and 18 from the layers. The flat
+sets of the same names stay for Xcode before 26, which doesn't know the format; `YueJiLogo`, the small pictures of the
+choices and the `YueJiIcon` fallbacks are the flat drawing. Classic has no layers, because it is kept as it was. Change
+the drawing in the script, never in Icon Composer: the next run writes the three bundles anew.
 
 `YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
 notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.

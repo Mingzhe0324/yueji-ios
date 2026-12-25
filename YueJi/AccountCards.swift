@@ -377,48 +377,30 @@ struct BalanceChange: View {
     }
 }
 
-/// Everything the accounts hold together, how it moved this month, and which account holds how much. Moving money between
-/// accounts is the page's everyday job, so it is one tap here.
+/// Everything the accounts hold together, how it moved this month, and which account holds how much.
 struct AccountsHeader: View {
     let total: Int
     let monthChange: Int
     let shares: CategoryRibbonParts
     let color: (String) -> Color
-    /// Nil with fewer than two accounts.
-    let transfer: (() -> Void)?
     @Environment(\.locale) private var uiLocale
-    @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 44
-    private var layout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 14))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
-    }
     var body: some View {
         let _ = uiLocale.identifier
         VStack(alignment: .leading, spacing: 16) {
-            layout {
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 0) {
-                        Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HideAmountsButton()
-                    }
-                    HeroAmount(cents: hidden ? nil : total, size: size)
-                        .lineLimit(1).minimumScaleFactor(0.5)
-                        .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
-                    BalanceChange(cents: monthChange, hidden: hidden)
-                        .foregroundStyle(.secondary).padding(.top, 2)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 0) {
+                    Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
+                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    HideAmountsButton()
                 }
-                // The words take all the room the button leaves.
-                .frame(maxWidth: .infinity, alignment: .leading)
-                if let transfer {
-                    QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
-                                      identifier: "bankAccount.transfer", action: transfer)
-                        .frame(width: typeSize.isAccessibilitySize ? nil : 88)
-                }
+                HeroAmount(cents: hidden ? nil : total, size: size)
+                    .lineLimit(1).minimumScaleFactor(0.5)
+                    .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
+                BalanceChange(cents: monthChange, hidden: hidden)
+                    .foregroundStyle(.secondary).padding(.top, 2)
             }
             if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
         }

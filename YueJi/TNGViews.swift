@@ -47,7 +47,7 @@ struct FilteredNotificationsView: View {
             if model.ledger.filteredNotifications.isEmpty {
                 Text(tr("暂无已过滤通知", "No filtered notifications", "Tiada notifikasi ditapis"))
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
+        }.yuejiListSurface().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -68,7 +68,7 @@ private struct FilteredNotificationDetail: View {
                     try ledger.restoreFilteredNotification(id: item.id)
                 }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
             }.disabled(model.isWorking("filtered-" + item.id))
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
+        }.yuejiListSurface().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
             .navigationBarTitleDisplayMode(.inline)
             .alert(tr("无法处理", "Unable to process", "Tidak dapat diproses"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -91,11 +91,9 @@ struct TNGInboxView: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                Picker(tr("显示", "Show", "Papar"), selection: $pendingOnly) {
-                    Text(tr("待处理", "Needs attention", "Perlu tindakan")).tag(true)
-                    Text(tr("全部记录", "All records", "Semua rekod")).tag(false)
-                }.pickerStyle(.segmented).labelsHidden()
-                    .pageRow(top: 6, bottom: 6)
+                ChipPicker(title: tr("显示", "Show", "Papar"), selection: $pendingOnly,
+                           choices: [(true, tr("待处理", "Needs attention", "Perlu tindakan")), (false, tr("全部记录", "All records", "Semua rekod"))])
+                    .pageRow(top: 3, bottom: 3)
                 if pendingOnly && model.readIndex.reviewItems.count > 1 {
                     Button { reviewOneByOne() } label: {
                         Label(tr("连续核对", "Review one by one", "Semak satu demi satu"), systemImage: "rectangle.stack").labelStyle(.tight)
@@ -150,7 +148,7 @@ struct TNGInboxView: View {
                 Button(tr("此项已处理，查看其他待办", "Nothing in this group. View other tasks", "Tiada dalam kumpulan ini. Lihat tugas lain")) { reviewFilter = .all }
             } else if model.ledger.tngNotices.isEmpty { Text(tr("等待快捷指令传入银行或 TNG 通知。", "Waiting for bank or TNG notifications from Shortcuts.", "Menunggu notifikasi TNG daripada Pintasan.")) }
 
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("待处理与通知", "Review & notifications", "Semakan & notifikasi")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("待处理与通知", "Review & notifications", "Semakan & notifikasi")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
                 Menu {
                     NavigationLink { IgnoredBookkeepingView() } label: { Label(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan"), systemImage: "eye.slash") }
@@ -262,7 +260,7 @@ private struct IgnoredBookkeepingView: View {
                     .disabled(model.isWorking("review-restore-" + item.id))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -316,7 +314,7 @@ struct NoticeSourceSection: View {
                             Text(tr("时间来自通知或自动化接收时刻；补录旧通知时请修改账目日期。", "Uses received time; body has no transaction date. Edit the entry date when importing an old notice.", "Menggunakan masa diterima; teks tiada tarikh transaksi. Ubah tarikh rekod bagi notifikasi lama."))
                         }
                     }
-                }.yuejiListSurface().underInlineTitle().navigationTitle(tr("通知详情", "Notification details", "Butiran notifikasi"))
+                }.yuejiListSurface().navigationTitle(tr("通知详情", "Notification details", "Butiran notifikasi"))
                     .navigationBarTitleDisplayMode(.inline)
             }
         }
@@ -437,7 +435,7 @@ struct TNGNoticeView: View {
             }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
-            .underInlineTitle().navigationTitle(tr("银行通知", "Bank notice", "Notifikasi bank")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("银行通知", "Bank notice", "Notifikasi bank")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
             .sheet(item: $lendingNotice) { notice in
@@ -643,7 +641,7 @@ struct TNGIncomingView: View {
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
             .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
-            .underInlineTitle().navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute, onDismiss: {
                 if notice?.resolution == "ownTransfer" { finishReview() }
             }))
@@ -973,7 +971,7 @@ struct ChosenPurposeRow: View {
         let words: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(spacing: 12))
         Button(action: change) {
             HStack(spacing: 12) {
-                IslandIconTile(symbol: answer.symbol, color: answer.color, size: 36, filled: true)
+                IslandIconTile(symbol: answer.symbol, color: answer.color, size: 34)
                 words {
                     Text(answer.label).fontWeight(.semibold).frame(maxWidth: .infinity, alignment: .leading)
                     Text(tr("更改", "Change", "Tukar")).foregroundStyle(.secondary).fixedSize()
@@ -1430,7 +1428,7 @@ struct FinancialNoticeReviewView: View {
             } else { Text(tr("通知已删除或清理。", "The notification has been deleted or cleared.", "Notifikasi telah dipadam atau dikosongkan.")) }
         }.yuejiListSurface().numberPadBar().disabled(model.isWorking("notice-" + id))
             .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
-            .underInlineTitle().navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $transferNotice, onDismiss: {
                 if notice?.resolution == "ownTransfer" { dismiss() }
             }) { BankTransferEditor(notice: $0) }

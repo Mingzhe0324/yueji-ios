@@ -20,7 +20,7 @@ Manual settlements already have per-expense preview and undo. Incoming bank/TNG 
 
 ## Month and amount controls
 
-Tap the month title for a date picker and Back to this month action. Selecting a date chooses its month; Cancel does not change the current month. Existing swipe/arrow navigation remains.
+Tap the month capsule for the year: twelve months with their totals, the arrows for another year, and This month. A tap chooses a month; closing the sheet changes nothing. Swiping and the arrows beside the month still go to the next one.
 
 The charge editor displays the exact difference between actual payment and subtotal plus SST/service/rounding, with a Check rounding action focusing that field. Existing item-total differences remain visible beside item inputs. No difference is silently converted into rounding.
 

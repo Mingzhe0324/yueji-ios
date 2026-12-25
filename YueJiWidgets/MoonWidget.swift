@@ -58,7 +58,8 @@ struct StillMoon: View {
                     .offset(x: -size * 0.1, y: -size * 0.09)
             }
             ZStack {
-                Image("Moon").resizable().interpolation(.high)
+                // It holds nobody's figures: it may show while the widget is still loading.
+                Image("Moon").resizable().interpolation(.high).unredacted()
                 MoonFace(pose: .of(mood), scale: MoonFace.scale(for: size))
             }
             .frame(width: 732 * k, height: 730 * k)

@@ -10,6 +10,11 @@ struct PriceTrackerView: View {
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
     @State private var scanning = false
+    private enum Page: String, Identifiable, Hashable {
+        case barcode, official, shared
+        var id: String { rawValue }
+    }
+    @State private var opened: Page?
     @State private var filter: PriceFilter = .all
     @State private var sort: PriceSort = .rise
     @State private var shop: String?
@@ -20,11 +25,10 @@ struct PriceTrackerView: View {
     @State private var market: [Int: Int] = [:]
     /// Every item seen on a receipt, once or more; worked out once per ledger change.
     private var everything: [TrackedItem] { PriceItemsCache.all(model) }
-    private var shoppingSubtitle: String {
-        var waiting = 0
-        for item in model.ledger.shoppingList where !item.done { waiting += 1 }
-        if waiting == 0 { return tr("按最便宜的店安排要买的东西", "Plan what to buy at the cheapest shop", "Rancang barang di kedai termurah") }
-        return tr("还有 \(waiting) 样要买", LocalizedPhrase("\(waiting) left to buy"), "\(waiting) lagi untuk dibeli")
+    /// What is still on the shopping list.
+    private var leftToBuy: String? {
+        let waiting: Int = model.ledger.shoppingList.filter { !$0.done }.count
+        return waiting == 0 ? nil : String(waiting)
     }
     private var checksByDate: [PriceCheck] {
         model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
@@ -42,30 +46,18 @@ struct PriceTrackerView: View {
         List {
             if !searching {
                 Section {
-                    Button { scanning = true } label: { PriceScanRow() }
-                        .buttonStyle(.plain)
-                        .accessibilityIdentifier("prices.scan")
-                    NavigationLink { BarcodeLookupView() } label: {
-                        PriceToolLabel(symbol: "barcode.viewfinder", color: IslandPalette.pumpkin,
-                                       title: tr("扫描条码", "Scan a barcode", "Imbas kod bar"),
-                                       subtitle: tr("准确查一件商品在各处的价格", "Find one product's prices exactly", "Cari harga satu produk dengan tepat"))
+                    // The four ways to a price, each a tap; what is tracked follows right below.
+                    QuickActionBar {
+                        QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.text.viewfinder", tint: IslandPalette.leaf, identifier: "prices.scan") { scanning = true }
+                        QuickActionButton(title: tr("扫描条码", "Barcode", "Kod bar"), symbol: "barcode.viewfinder", tint: IslandPalette.pumpkin, identifier: "prices.barcode") { opened = .barcode }
+                        QuickActionButton(title: tr("官方价格", "Official prices", "Harga rasmi"), symbol: "building.columns.fill", tint: IslandPalette.sky, identifier: "prices.official") { opened = .official }
+                        QuickActionButton(title: tr("大家的价格", "Shared prices", "Harga kongsi"), symbol: "person.2.fill", tint: IslandPalette.lavender, identifier: "prices.openPrices") { opened = .shared }
                     }
-                    .accessibilityIdentifier("prices.barcode")
-                    NavigationLink { MarketPricesView() } label: {
-                        PriceToolLabel(symbol: "building.columns.fill", color: IslandPalette.sky,
-                                       title: tr("官方市场价格", "Official market prices", "Harga pasaran rasmi"),
-                                       subtitle: tr("全国 800 样日用品的一般价格", "Typical prices of 800 everyday items nationwide", "Harga biasa 800 barangan harian seluruh negara"))
-                    }
-                    NavigationLink { OpenPricesView() } label: {
-                        PriceToolLabel(symbol: "person.2.fill", color: IslandPalette.lavender,
-                                       title: tr("其他人分享的价格", "Shared prices", "Harga dikongsi"),
-                                       subtitle: tr("Open Prices 上的马来西亚价格", "Malaysian prices on Open Prices", "Harga Malaysia di Open Prices"))
-                    }
-                    .accessibilityIdentifier("prices.openPrices")
+                    .pageRow(top: 0, bottom: 0)
+                }
+                Section {
                     NavigationLink { ShoppingListView() } label: {
-                        PriceToolLabel(symbol: "checklist", color: IslandPalette.mint,
-                                       title: tr("购物清单", "Shopping list", "Senarai beli-belah"),
-                                       subtitle: shoppingSubtitle)
+                        IslandRowLabel(title: tr("购物清单", "Shopping list", "Senarai beli-belah"), symbol: "checklist", color: IslandPalette.mint, value: leftToBuy)
                     }
                     .accessibilityIdentifier("prices.shoppingList")
                 }
@@ -117,9 +109,8 @@ struct PriceTrackerView: View {
             if !all.isEmpty {
                 Section {
                     PriceFilterBar(filter: $filter, shop: $shop, active: active, shops: PriceTracker.shops(all), counts: Self.counts(all))
-                        .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 6, trailing: 0))
-                        .listRowBackground(Color.clear)
-                }
+                        .pageRow(top: 3, bottom: 3)
+                }.listSectionSpacing(8)
                 Section {
                     if let shop {
                         Button { stopTracking(shop) } label: {
@@ -195,6 +186,13 @@ struct PriceTrackerView: View {
             }
         }
         .sheet(isPresented: $scanning) { PriceScanView() }
+        .navigationDestination(item: $opened) { page in
+            switch page {
+            case .barcode: BarcodeLookupView()
+            case .official: MarketPricesView()
+            case .shared: OpenPricesView()
+            }
+        }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
     }
     /// Takes an item out of the tracker; its payments stay.
@@ -328,7 +326,7 @@ private struct PriceCountPill: View {
     }
 }
 
-/// Quiet filter chips (green when chosen) and a shop menu.
+/// How the prices moved, and at which shop: chips above the list.
 private struct PriceFilterBar: View {
     @Binding var filter: PriceFilter
     @Binding var shop: String?
@@ -336,7 +334,7 @@ private struct PriceFilterBar: View {
     let shops: [String]
     let counts: [PriceFilter: Int]
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
+        ChipRow {
             HStack(spacing: 8) {
                 ForEach(PriceFilter.allCases) { option in
                     let count: Int = counts[option] ?? 0
@@ -351,11 +349,10 @@ private struct PriceFilterBar: View {
                             Button(name) { shop = name }
                         }
                     } label: {
-                        PriceChipLabel(title: (shop ?? tr("所有商店", "All shops", "Semua kedai")) + " ▾", selected: shop != nil)
+                        PriceChipLabel(title: shop ?? tr("所有商店", "All shops", "Semua kedai"), selected: shop != nil, opens: true)
                     }
                 }
             }
-            .padding(.horizontal, 20)
         }
     }
 }
@@ -366,7 +363,7 @@ private struct PriceChip: View {
     let action: () -> Void
     var body: some View {
         Button(action: action) { PriceChipLabel(title: title, selected: selected) }
-            .buttonStyle(.plain)
+            .buttonStyle(TilePressStyle())
             .accessibilityAddTraits(selected ? .isSelected : [])
     }
 }
@@ -374,13 +371,14 @@ private struct PriceChip: View {
 private struct PriceChipLabel: View {
     let title: String
     let selected: Bool
+    /// A menu stands behind it.
+    var opens = false
     var body: some View {
-        Text(title)
-            .font(.subheadline.weight(selected ? .semibold : .regular))
-            .lineLimit(1)
-            .foregroundStyle(selected ? IslandPalette.leaf : Color.primary)
-            .padding(.horizontal, 14).padding(.vertical, 7)
-            .background(selected ? IslandPalette.leaf.opacity(0.16) : IslandTheme.card, in: Capsule())
+        HStack(spacing: 5) {
+            Text(title).font(.subheadline.weight(selected ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+            if opens { Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary).accessibilityHidden(true) }
+        }
+        .modifier(ChipShape(chosen: selected))
     }
 }
 
@@ -456,7 +454,7 @@ struct PriceCheckDetailView: View {
                     .listRowBackground(Color.clear)
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(check?.shop ?? tr("收据", "Receipt", "Resit"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
@@ -529,31 +527,6 @@ extension PriceReceiptPhotos {
         let resized: UIImage = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
         guard let data = resized.jpegData(compressionQuality: 0.75) else { return }
         save(data, for: id)
-    }
-}
-
-/// The way into price-only scanning, in the same row style as the app's other tool rows.
-private struct PriceScanRow: View {
-    var body: some View {
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: "doc.text.viewfinder", color: IslandPalette.leaf, size: 36, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(tr("扫描收据记价格", "Scan a receipt for prices", "Imbas resit untuk harga"))
-                    .font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(tr("别人付的也可以，不会算成你的消费", "Even if someone else paid. Never counted as your spending.", "Walaupun orang lain bayar. Tidak dikira sebagai perbelanjaan anda."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Image(systemName: "chevron.right")
-                .font(.footnote.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .accessibilityHidden(true)
-        }
-        .padding(.vertical, 4)
-        .contentShape(Rectangle())
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isButton)
     }
 }
 
