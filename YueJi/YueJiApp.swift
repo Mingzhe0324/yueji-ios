@@ -509,6 +509,32 @@ enum PreviewExtras {
         }
         return made
     }
+    /// This year from a month on, for the story: `-previewYear 1` is a whole year, `-previewYear 10` began in October.
+    static func year(from first: Int) -> [Expense] {
+        let shops: [(String, String, Int)] = [("Tealive", "餐饮", 1_290), ("FamilyMart", "餐饮", 1_580), ("Grab", "交通", 1_640), ("Tealive", "餐饮", 1_190), ("99 Speedmart", "购物", 4_350), ("Village Park Nasi Lemak", "餐饮", 2_480),
+                                               ("Shell", "交通", 6_000), ("Jaya Grocer", "购物", 9_840), ("Unifi", "账单", 12_900), ("TGV Cinemas", "娱乐", 3_200), ("Tealive", "餐饮", 1_450), ("Watsons", "购物", 5_290)]
+        let zone = TimeZone.current
+        let now = Date()
+        let year: Int = Calendar.app.component(.year, from: now)
+        let begin: Int = DayNumber.of(year: year, month: first, day: 1), today: Int = DayNumber.of(now, zone: zone)
+        let busy: [Double] = [0.95, 0.78, 1.1, 0.9, 0.82, 1.18, 0.98, 1.42, 0.86, 1.08, 0.94, 0.8]
+        var made: [Expense] = []
+        guard begin <= today else { return [] }
+        for day in begin...today {
+            // Now and then a day without spending, and in spring some that nobody wrote down.
+            if (day * 7) % 9 == 0 { continue }
+            let month: Int = DayNumber.parts(day).month
+            if month < 6 && (day * 13) % 7 < 2 { continue }
+            for turn in 0..<(day == today ? 1 : 2 + day % 2) {
+                let shop = shops[(day * 5 + turn * 7) % shops.count]
+                let cents: Int = Int(Double(shop.2) * busy[month - 1] * (0.8 + 0.05 * Double((day + turn * 3) % 9)))
+                made.append(Expense(id: "year-" + String(day) + "-" + String(turn), merchant: shop.0, cents: cents, date: DayNumber.noon(day, zone: zone).addingTimeInterval(Double(turn) * -5_400), category: shop.1))
+            }
+        }
+        let buy: Int = DayNumber.of(year: year, month: 8, day: 15)
+        if buy >= begin && buy <= today { made.append(Expense(id: "year-buy", merchant: "Apple Store", cents: 459_900, date: DayNumber.noon(buy, zone: zone), category: "购物")) }
+        return made
+    }
     /// A weekend under way, a journey ahead and one that is over.
     static func trips(_ ledger: inout Ledger, _ day: (Int) -> Date) {
         guard PreviewDriver.screen.hasPrefix("trip") || UserDefaults.standard.bool(forKey: "previewTrips") else { return }
@@ -534,9 +560,14 @@ enum PreviewExtras {
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
-        let big: Bool = UserDefaults.standard.bool(forKey: "previewBig")
+        let big: Bool = UserDefaults.standard.bool(forKey: "previewBig") || UserDefaults.standard.integer(forKey: "previewYear") > 0
         guard UserDefaults.standard.object(forKey: "previewTab") != nil || !PreviewDriver.screen.isEmpty || big else { return }
-        if big { ledger.expenses += twoYears(day) }
+        if UserDefaults.standard.bool(forKey: "previewBig") { ledger.expenses += twoYears(day) }
+        let first: Int = UserDefaults.standard.integer(forKey: "previewYear")
+        if first > 0 {
+            ledger.expenses = year(from: first)
+            for back in stride(from: 9, to: 150, by: 9) { ledger.setQuiet(DayNumber.of(Date()) - back, true) }
+        }
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
@@ -948,8 +979,8 @@ struct PreviewScreens: View {
         case "moonwidgets2": MoonWidgetWall(second: true)
         case "moodsizes": MoodSizes()
         case "path": NavigationStack { StarPathView() }
-        case "moments": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { StarMomentsView(days: PreviewStars.run(UserDefaults.standard.integer(forKey: "previewRun")), today: DayNumber.of(Date())).presentationDetents([.medium, .large]).yuejiSheetSurface() }
-        case "milestone": MilestoneView(days: max(7, UserDefaults.standard.integer(forKey: "previewDays"))) {}
+        case "moments": NavigationStack { StarPathView() }.sheet(isPresented: .constant(true)) { StarMomentsView(days: PreviewStars.run(UserDefaults.standard.integer(forKey: "previewRun")), today: DayNumber.of(Date())) }
+        case "milestone": MilestoneView(days: max(7, UserDefaults.standard.integer(forKey: "previewDays"))) {}.ignoresSafeArea()
         case "stars": StarWall()
         case "daycard": DayCardStage()
         case "reading": NavigationStack { ReadingStage() }
@@ -958,7 +989,8 @@ struct PreviewScreens: View {
         case "welcome": CloudWelcomeView()
         case "goal": NavigationStack { SavingsGoalDetail(id: model.ledger.savingsGoals.first?.id ?? "") }
         case "cheer": CheerStage()
-        case "story": StoryStage()
+        case "story", "scene": StoryPreview()
+        case "poster": PosterPreview()
         case "guide": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { UsageGuideView().yuejiSheetSurface() }
         case "guidetopic": NavigationStack { GuideTopicPage(topic: GuideTopic.named(UserDefaults.standard.string(forKey: "previewTopic") ?? "expense") ?? GuideTopic.shortcut(.applePay), step: UserDefaults.standard.integer(forKey: "previewStep")) }
         case "guidewall": GuideWall(page: UserDefaults.standard.integer(forKey: "previewStep"))
@@ -1445,6 +1477,11 @@ struct MoonWidgetView: View {
     private var ink: Color { coloured && onSky ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
 
     var body: some View {
+        page
+            // A widget can't grow with its words.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+    @ViewBuilder private var page: some View {
         switch family {
         case .accessoryInline: inline
         case .accessoryCircular: circular
@@ -1453,23 +1490,30 @@ struct MoonWidgetView: View {
         default: small
         }
     }
+    /// The sky behind a size, without stars where its words stand.
+    static func sky(_ family: WidgetFamily, hour: Int, dark: Bool) -> MoonSky {
+        let words: [CGRect] = family == .systemMedium
+            ? [CGRect(x: 0.36, y: 0.06, width: 0.64, height: 0.48), CGRect(x: 0.36, y: 0.6, width: 0.64, height: 0.33)]
+            : [CGRect(x: 0, y: 0, width: 0.82, height: 0.34)]
+        return MoonSky(hour: hour, dark: dark, words: words)
+    }
 
     // MARK: On the Home Screen
 
     private var small: some View {
         ZStack(alignment: .topLeading) {
             GeometryReader { space in
-                moon(space.size.height * 0.84)
+                moon(space.size.height * 0.86)
                     .frame(width: space.size.width, height: space.size.height, alignment: .bottomTrailing)
                     .offset(x: 6, y: 8)
             }
-            count(30, stacked: true)
+            count(30, small: true)
         }
         .padding(14)
         .foregroundStyle(ink)
         // A small widget has one tap target.
         .widgetURL(moonURL)
-        .containerBackground(for: .widget) { MoonSky(hour: moment.hour, dark: scheme == .dark) }
+        .containerBackground(for: .widget) { Self.sky(.systemSmall, hour: moment.hour, dark: scheme == .dark) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(moment.title + ". " + moment.words)
     }
@@ -1482,9 +1526,10 @@ struct MoonWidgetView: View {
             }
             .frame(maxWidth: 124)
             VStack(alignment: .leading, spacing: 3) {
-                count(28, stacked: false)
+                count(28, small: false)
+                // On one line, a little smaller if it must be: broken in two it left a word or two on the second.
                 Text(moment.words).font(.footnote.weight(.medium)).opacity(0.86)
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 if moment.asks { answers } else if let week = moment.week { stars(week) }
             }
@@ -1493,7 +1538,7 @@ struct MoonWidgetView: View {
         .padding(.leading, 12).padding(.trailing, 16).padding(.vertical, 15)
         .foregroundStyle(ink)
         .widgetURL(moonURL)
-        .containerBackground(for: .widget) { MoonSky(hour: moment.hour, dark: scheme == .dark) }
+        .containerBackground(for: .widget) { Self.sky(.systemMedium, hour: moment.hour, dark: scheme == .dark) }
     }
 
     /// The moon in its own colours, also on a tinted or a clear Home Screen, where everything drawn turns white.
@@ -1513,24 +1558,22 @@ struct MoonWidgetView: View {
         return renderer.uiImage.map { Image(uiImage: $0) }
     }
 
-    /// The day's star, lit or waiting, with the days in a row.
-    @ViewBuilder private func count(_ size: CGFloat, stacked: Bool) -> some View {
+    /// The day's star, lit or waiting, with the days in a row. The small size has room for one word: a second line would
+    /// run into the moon.
+    @ViewBuilder private func count(_ size: CGFloat, small: Bool) -> some View {
         if let run = moment.run, run > 0 {
-            let words = Text(moment.inARow).font(stacked ? .caption.weight(.medium) : .subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 6) {
-                    mark(moment.written ? .written : .open, width: size * 0.66)
-                    Text(String(run)).font(.system(size: size, weight: .bold)).monospacedDigit()
-                        .contentTransition(.numericText(value: Double(run)))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    if !stacked { words.lineLimit(1).minimumScaleFactor(0.7).padding(.top, 2) }
-                }
-                if stacked { words.opacity(0.86).lineLimit(2).frame(maxWidth: 74, alignment: .leading) }
+            HStack(alignment: .center, spacing: 6) {
+                mark(moment.written ? .written : .open, width: size * 0.66)
+                Text(String(run)).font(.system(size: size, weight: .bold)).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(run)))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(small ? moment.unit : moment.inARow).font(.subheadline.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.top, 2)
             }
         } else {
-            Text(moment.title).font(stacked ? .subheadline.weight(.bold) : .headline)
-                .lineLimit(stacked ? 3 : 1).minimumScaleFactor(0.7)
-                .frame(maxWidth: stacked ? 92 : .infinity, alignment: .leading)
+            Text(moment.title).font(small ? .subheadline.weight(.bold) : .headline)
+                .lineLimit(small ? 3 : 1).minimumScaleFactor(0.7)
+                .frame(maxWidth: small ? 92 : .infinity, alignment: .leading)
         }
     }
 
@@ -1734,7 +1777,7 @@ private struct WaitingStage: View {
             Section("Entry") { Text("Lunch"); Text("RM 12.50"); Text("Food"); Text("Touch 'n Go"); Text("Today") }
         }
         .yuejiListSurface().disabled(true)
-        .overlay { MoonAtWork(label: "Saving") }
+        .moonAtWork(true, "Saving")
         .navigationTitle("Incoming money").navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -1764,10 +1807,37 @@ private struct CheerStage: View {
             .task { try? await Task.sleep(for: .seconds(1)); beat += 1 }
     }
 }
-private struct StoryStage: View {
+/// The year's story: playing, or one moment of one scene (`-previewScreen scene -previewScene month -previewAt 2`).
+private struct StoryPreview: View {
     @EnvironmentObject private var model: LedgerModel
+    static func story(_ model: LedgerModel) -> YearStory {
+        let year: Int = Calendar.app.component(.year, from: Date()) - (UserDefaults.standard.bool(forKey: "previewLastYear") ? 1 : 0)
+        return YearStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: year))
+    }
     var body: some View {
-        YearStoryView(story: YearStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: Calendar.app.component(.year, from: Date()))), hidden: false)
+        let kept = UserDefaults.standard
+        let hidden: Bool = kept.bool(forKey: "previewHidden")
+        if PreviewDriver.screen == "scene", let card = YearStory.Card(rawValue: kept.string(forKey: "previewScene") ?? "") {
+            let from: YearStory.Card? = kept.string(forKey: "previewFrom").flatMap { YearStory.Card(rawValue: $0) }
+            YearStoryView(story: Self.story(model), hidden: hidden, still: StoryStill(card: card, time: kept.double(forKey: "previewAt"), from: from))
+        } else {
+            YearStoryView(story: Self.story(model), hidden: hidden)
+        }
+    }
+}
+private struct PosterPreview: View {
+    @EnvironmentObject private var model: LedgerModel
+    @State private var picture: UIImage?
+    var body: some View {
+        ZStack {
+            Color.black
+            if let picture { Image(uiImage: picture).resizable().scaledToFit() }
+        }
+        .ignoresSafeArea()
+        .task {
+            let stage = StoryStage(story: StoryPreview.story(model), ledger: model.ledger, hidden: false)
+            if let made = try? StoryPoster.picture(stage), let data = try? Data(contentsOf: made.url) { picture = UIImage(data: data) }
+        }
     }
 }
 private struct EmptyWall: View {
@@ -1799,7 +1869,7 @@ private struct MoonWidgetWall: View {
     }
     private func home(_ entry: BudgetEntry, _ size: WidgetFamily, _ width: CGFloat, _ height: CGFloat) -> some View {
         MoonWidgetView(entry: entry, size: size).frame(width: width, height: height)
-            .background { MoonSky(hour: Calendar.app.component(.hour, from: entry.date), dark: scheme == .dark) }
+            .background { MoonWidgetView.sky(size, hour: Calendar.app.component(.hour, from: entry.date), dark: scheme == .dark) }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     var body: some View {

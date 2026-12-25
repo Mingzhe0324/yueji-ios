@@ -63,7 +63,9 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Star path", app.buttons["overview.stars"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
-            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
+            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch) {
+                self.walkOpen("Year story", self.app.buttons["year.story"].firstMatch)
+            }
         }
     }
 
@@ -676,6 +678,68 @@ final class MotionWalk: XCTestCase {
         start(["-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "3", "-previewStill", "YES"], wait: 7)
         pay("24.80", "ordinary"); sleep(9); shot("stars_ordinary_after")
     }
+    // BEGIN story
+    /// The year's story in someone's hand: opened from its card, tapped on and back, held, swiped, pulled down a little and
+    /// all the way, its picture shared, its card sent away.
+    private func openStory(_ extra: [String] = []) -> Bool {
+        continueAfterFailure = true
+        app.terminate()
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-screenshotSample", "YES", "-previewYear", "1",
+                               "-moon.greeted.v1", "YES", "-previewStill", "YES", "-expense-draft-v1.new", "none", "-yearStory.closed.v1", ""] + extra
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(4)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("story_card")
+        return tap(app.buttons["overview.story"].firstMatch, "storyOpen", wait: 3)
+    }
+    private func words() -> String {
+        let said = app.descendants(matching: .any)["year.story.words"].firstMatch
+        return said.exists ? said.label : "none"
+    }
+    private func at(_ x: Double, _ y: Double) -> XCUICoordinate { app.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+    func testStory() {
+        guard openStory() else { return }
+        print("MOTION-STORY|opened: " + words())
+        mark("storyNext"); at(0.8, 0.5).tap(); sleep(2); shot("story_next"); print("MOTION-STORY|tapped right: " + words())
+        mark("storyBack"); at(0.1, 0.5).tap(); sleep(2); shot("story_back"); print("MOTION-STORY|tapped left: " + words())
+        // Held longer than the opening lasts: it is still the opening afterwards.
+        at(0.5, 0.4).press(forDuration: 8); print("MOTION-STORY|held 8 s: " + words()); shot("story_held")
+        sleep(7); print("MOTION-STORY|let go, 7 s later: " + words())
+        mark("storySwipe"); at(0.8, 0.4).press(forDuration: 0.02, thenDragTo: at(0.2, 0.4)); sleep(1); print("MOTION-STORY|swiped on: " + words())
+        mark("storySwipeBack"); at(0.2, 0.4).press(forDuration: 0.02, thenDragTo: at(0.8, 0.4)); sleep(1); print("MOTION-STORY|swiped back: " + words())
+        mark("storyPull"); at(0.5, 0.3).press(forDuration: 0.05, thenDragTo: at(0.5, 0.38), withVelocity: .slow, thenHoldForDuration: 0.6); sleep(1)
+        print("MOTION-STORY|pulled a little, still open: \(app.buttons["year.story.close"].firstMatch.exists)"); shot("story_pulled")
+        mark("storyClose"); at(0.5, 0.25).press(forDuration: 0.05, thenDragTo: at(0.5, 0.6), withVelocity: .default, thenHoldForDuration: 0.05); sleep(3)
+        print("MOTION-STORY|pulled down, closed: \(!app.buttons["year.story.close"].firstMatch.exists)"); shot("story_closed")
+        // Again, on to the end by hand, and its picture.
+        guard tap(app.buttons["overview.story"].firstMatch, "storyAgain", wait: 1) else { return }
+        for number in 1...8 { at(0.8, 0.5).tap(); usleep(700_000); print("MOTION-STORY|scene \(number + 1): " + words()) }
+        sleep(3); shot("story_end")
+        if tap(app.buttons["year.story.share"].firstMatch, "storyShare", wait: 5) {
+            let save = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS[c] 'Save Image'")).firstMatch
+            print("MOTION-STORY|save image offered: \(save.exists)")
+            if save.exists, save.isHittable { save.tap(); sleep(4); shot("story_saved"); print("MOTION-STORY|after saving, still running: \(app.state == .runningForeground)") }
+            let ask = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if ask.exists { print("MOTION-STORY|asked: " + ask.label); shot("story_asked"); ask.buttons.element(boundBy: ask.buttons.count - 1).tap(); sleep(2) }
+            if app.buttons["header.closeButton"].firstMatch.exists { app.buttons["header.closeButton"].firstMatch.tap(); sleep(2) }
+            else if !app.buttons["year.story.done"].firstMatch.isHittable { at(0.5, 0.12).tap(); sleep(2) }
+        }
+        tap(app.buttons["year.story.done"].firstMatch, "storyDone", wait: 3)
+        // The card's cross.
+        tap(app.buttons["overview.story.close"].firstMatch, "storyCardClose", wait: 2)
+        print("MOTION-STORY|card gone: \(!app.buttons["overview.story"].firstMatch.exists)")
+    }
+    /// The whole of it plays by itself, with the moon alive; and what that costs.
+    func testStoryPlays() {
+        guard openStory(["-previewStill", "NO"]) else { return }
+        print("PROFILE-READY story"); fflush(stdout)
+        sleep(56)
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot()); shot.name = "motion_story_played"; shot.lifetime = .keepAlways; add(shot)
+    }
+    // END story
     /// The moon's widget as iOS shows it: in its list of widgets, then on the Home Screen.
     func testWidget() {
         continueAfterFailure = true
