@@ -49,6 +49,8 @@ grep -E '(error:|warning: unre)' build.log | sed "s#$PWD/##" | sort -u | head -8
 grep -E 'warning:' build.log | grep -E '/YueJi/|/YueJiWidgets/' | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/warnings.txt"
 if [ $RESULT -ne 0 ]; then echo "BUILD FAILED" >> "$OUT/status.txt"; tail -40 build.log > "$OUT/tail.txt"; exit 0; fi
 echo "BUILD OK" >> "$OUT/status.txt"
+# An early word that it compiles, minutes before the first pictures.
+( bash preview/publish.sh >/dev/null 2>&1 & )
 APP=$(find dd/Build/Products -maxdepth 2 -name YueJi.app | head -1)
 for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
 stamp "booted"
