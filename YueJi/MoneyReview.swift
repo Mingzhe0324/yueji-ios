@@ -573,15 +573,13 @@ struct MonthlyReviewView: View {
                     if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
+                    let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
-                        let tint: Color = model.ledger.categoryTint(part.id)
-                        RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: part.name) {
+                        ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
+                                 cents: part.cents, largest: largest, total: review.spent, note: change(part),
+                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary) {
                             Text(money(part.cents))
-                        } details: {
-                            ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
-                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
                 if !review.merchants.isEmpty {

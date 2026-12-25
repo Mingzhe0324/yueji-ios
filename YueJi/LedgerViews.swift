@@ -83,6 +83,36 @@ struct RecordRow<Amount: View, Details: View>: View {
     }
 }
 
+/// One category against the others, the same wherever spending is broken down: its amount, a bar as long as its share of
+/// the largest, and what part of everything it is.
+struct ShareRow<Amount: View>: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let cents: Int
+    let largest: Int
+    let total: Int
+    /// A line under the bar, such as how it changed.
+    var note = ""
+    var noteColor: Color = .secondary
+    @ViewBuilder let amount: () -> Amount
+    static func percent(_ cents: Int, of total: Int) -> String {
+        String(format: "%.0f%%", Double(cents) / Double(max(total, 1)) * 100)
+    }
+    var body: some View {
+        RecordRow(symbol: symbol, color: color, title: title, amount: amount) {
+            HStack(spacing: 10) {
+                ThinMeter(value: Double(cents) / Double(max(largest, 1)), tint: color)
+                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary)
+                    .frame(minWidth: 32, alignment: .trailing)
+            }
+            .padding(.top, 1)
+            if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(noteColor) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
 struct ExpenseRow: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel

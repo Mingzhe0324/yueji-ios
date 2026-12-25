@@ -520,23 +520,12 @@ struct YearReviewView: View {
 
     private func categoriesSection(_ snapshot: YearSnapshot) -> some View {
         Section {
+            let largest: Int = snapshot.categories.map(\.cents).max() ?? 1
             ForEach(snapshot.categories) { item in
-                let tint = model.ledger.categoryTint(item.category)
-                HStack(spacing: 12) {
-                    IslandIconTile(symbol: model.ledger.categorySymbol(item.category), color: tint, size: 36)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack(alignment: .firstTextBaseline) {
-                            Text(categoryLabel(item.category)).font(.body.weight(.semibold))
-                            Spacer(minLength: 8)
-                            Text(amountText(item.cents)).font(.body.weight(.semibold)).monospacedDigit()
-                        }
-                        SpendingMeter(value: item.cents, total: max(snapshot.total, 1), color: tint)
-                        Text(share(item.cents, of: snapshot.total)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
-                    }
+                ShareRow(symbol: model.ledger.categorySymbol(item.category), color: model.ledger.categoryTint(item.category),
+                         title: categoryLabel(item.category), cents: item.cents, largest: largest, total: snapshot.total) {
+                    Text(amountText(item.cents))
                 }
-                .padding(.vertical, 4)
-                .accessibilityElement(children: .combine)
             }
         } header: {
             DashboardSectionHeader(title: tr("钱花在哪里", "Where it went", "Ke mana belanja"))

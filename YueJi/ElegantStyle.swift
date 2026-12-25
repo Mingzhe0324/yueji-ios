@@ -76,90 +76,53 @@ extension View {
     }
 }
 
-/// A round button on a page, such as the arrows beside the month: a solid circle, flat like the cards. Glass is kept
-/// for the bars, which float over the page; inside a list row its shadow was cut off at the row's edge.
-struct RoundIconButton: View {
-    let symbol: String
-    let action: () -> Void
-    @Environment(\.isEnabled) private var enabled
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.subheadline.weight(.semibold))
-                .dynamicTypeSize(...DynamicTypeSize.xxLarge) // The circle keeps its size, so the arrow stays inside it.
-                .foregroundStyle(enabled ? Color.primary : Color.secondary.opacity(0.45))
-                .frame(width: 38, height: 38)
-                .background {
-                    Circle().fill(IslandTheme.card)
-                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.09), lineWidth: 0.5) }
-                }
-                .frame(width: 44, height: 44).contentShape(Circle())
-        }
-        .buttonStyle(TilePressStyle())
-    }
-}
-
-/// Round actions side by side. At the largest text sizes each gets a line of its own, so no word is broken in half.
+/// What can be done on a page, offered as the entry form offers its categories: tinted tiles in one white card, a tap
+/// each. At the largest text sizes each gets a line of its own, so no word is broken in half.
 struct QuickActionBar<Content: View>: View {
+    /// Inside a card of the list already, it brings none of its own.
+    var inCard = false
     @Environment(\.dynamicTypeSize) private var typeSize
     @ViewBuilder let content: () -> Content
     var body: some View {
-        let layout: AnyLayout = typeSize.isAccessibilitySize
+        let large: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = large
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
-        layout { content() }
+        if inCard {
+            layout { content() }
+        } else {
+            layout { content() }
+                .padding(.horizontal, large ? 20 : 10).padding(.top, 18).padding(.bottom, 15)
+                .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        }
     }
 }
 
-/// A round action with its name underneath, like the quick actions of a banking app. The circle is solid and softly
-/// tinted with the action's colour, lit from above like the Tools icons, and flat: no glass, no shadow. VoiceOver reads
-/// it as one button named by its caption, and tapping the caption runs the action too.
+/// An action as a tile with its name underneath, exactly as large and as tinted as a category in the entry form.
 struct QuickActionButton: View {
     let title: String
     let symbol: String
     var tint: Color = IslandTheme.accent
     var identifier: String? = nil
     let action: () -> Void
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
     @Environment(\.dynamicTypeSize) private var typeSize
-    private var large: Bool { typeSize.isAccessibilitySize }
-    private var layout: AnyLayout {
-        large ? AnyLayout(HStackLayout(alignment: .center, spacing: 14)) : AnyLayout(VStackLayout(spacing: 7))
-    }
+    private var ink: Color { enabled ? tint : IslandPalette.pebble }
     var body: some View {
-        layout {
-            circle
-            Text(title)
-                .font(.caption.weight(.medium))
-                .foregroundStyle(enabled ? Color.primary : Color.secondary)
-                .multilineTextAlignment(large ? .leading : .center)
-                .lineLimit(2).minimumScaleFactor(0.8)
-                .accessibilityHidden(true)
-                .onTapGesture { if enabled { action() } }
-        }
-        .frame(maxWidth: .infinity, alignment: large ? .leading : .center)
-    }
-    private var ink: Color { enabled ? tint : Color.secondary }
-    private var tintOpacity: Double { (scheme == .dark ? 0.24 : 0.14) + (contrast == .increased ? 0.12 : 0) }
-    private var wash: LinearGradient {
-        LinearGradient(colors: [ink.opacity(tintOpacity * 1.3), ink.opacity(tintOpacity * 0.75)], startPoint: .top, endPoint: .bottom)
-    }
-    @ViewBuilder private var circle: some View {
         if let identifier { button.accessibilityIdentifier(identifier) } else { button }
     }
     private var button: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.title3.weight(.semibold))
-                .foregroundStyle(ink)
-                .frame(width: 56, height: 56)
-                .background {
-                    Circle().fill(IslandTheme.card)
-                        .overlay { Circle().fill(wash) }
-                        .overlay { Circle().strokeBorder(ink.opacity(0.16), lineWidth: 0.5) }
+            if typeSize.isAccessibilitySize {
+                HStack(spacing: 14) {
+                    IslandIconTile(symbol: symbol, color: ink, size: 46)
+                    Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                        .multilineTextAlignment(.leading)
                 }
-                .contentShape(Circle())
+                .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
+            } else {
+                ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
+            }
         }
         .buttonStyle(TilePressStyle())
         .accessibilityLabel(title)
@@ -335,9 +298,9 @@ private struct QuietDisclosureRow: View {
     }
 }
 
-/// Category and transaction icons as the kit's Mobile Banking app draws its cards: the
-/// symbol in the category's colour on a rounded-square tile tinted with that colour.
-/// `filled` gives the solid tile with a white symbol of Settings rows instead.
+/// Every icon of the app: the symbol in its colour on a rounded tile tinted with that colour. `filled` gives the solid
+/// tile with a white symbol, and only says "chosen": a category, a kind of entry, an answer. A tile that can't be chosen
+/// is never solid.
 struct IslandIconTile: View {
     let symbol: String
     let color: Color
@@ -373,18 +336,47 @@ struct IslandIconTile: View {
     }
 }
 
-/// A list-row label with a Settings-style icon tile, for links and tools.
+/// A row that leads somewhere: a small tinted tile like a category's, its name and, at the end, what is set or waiting
+/// there now, so nothing has to be opened to know it. A `note` is only for a row that can't be understood without one.
 struct IslandRowLabel: View {
     let title: String
     let symbol: String
     var color: Color = IslandPalette.leaf
+    var value: String? = nil
+    var note: String? = nil
+    private var name: some View { Text(title).foregroundStyle(Color.primary) }
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: color, size: 30, filled: true)
-                .accessibilityHidden(true)
-            Text(title).foregroundStyle(.primary)
+            IslandIconTile(symbol: symbol, color: color, size: 34).accessibilityHidden(true)
+            words
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
+    }
+    @ViewBuilder private var words: some View {
+        if let note {
+            VStack(alignment: .leading, spacing: 2) {
+                name
+                Text(note).font(.footnote).foregroundStyle(Color.secondary)
+            }
+        } else if let value, !value.isEmpty {
+            // Beside each other, or under each other where one of them is long.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    name.lineLimit(1)
+                    Spacer(minLength: 0)
+                    Text(value).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                }
+                VStack(alignment: .leading, spacing: 2) {
+                    name
+                    Text(value).font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
+                }
+            }
+        } else {
+            name
+        }
     }
 }
 
@@ -422,24 +414,22 @@ struct IslandAvatar: View {
 
 // MARK: - Dashboard sections
 
-/// A section heading as the kit's Mobile Banking app sets them ("Cards", "Other"): the name
-/// in bold at the leading edge and, when there is more to see, a quiet action such as
-/// "View all" at the trailing edge. Keeps the case it is given.
+/// A section's heading, as quiet as the headings in the sheet with the kinds of entry, so that the cards and their
+/// amounts lead. When there is more to see, an action such as "View all" stands at the end.
 struct DashboardSectionHeader: View {
     let title: String
     var actionTitle: String? = nil
     var action: () -> Void = {}
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
-            // `Color.primary`, not `.primary`: a list header has its own grey ink, and `.primary` would only take that.
             Text(title)
-                .font(.title3.weight(.bold))
-                .foregroundStyle(Color.primary)
+                .font(.headline)
+                .foregroundStyle(Color.secondary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
                 Button(action: action) {
-                    Text(actionTitle).font(.body).foregroundStyle(IslandTheme.accent)
+                    Text(actionTitle).font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.accent)
                         .frame(minHeight: 44).contentShape(Rectangle())
                 }
                 .buttonStyle(.borderless)
@@ -447,29 +437,6 @@ struct DashboardSectionHeader: View {
             }
         }
         .textCase(nil)
-    }
-}
-
-/// A category's share of the month, as the chips under the kit's Mobile Banking expenses
-/// card: "45% Food" beside a dot of the category's colour, on a capsule tinted with it.
-struct CategoryShareChip: View {
-    let text: String
-    let color: Color
-    /// The category picked in the donut: a stronger tint and an outline.
-    var selected = false
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        HStack(spacing: 6) {
-            Circle().fill(color).frame(width: 8, height: 8)
-            Text(text).lineLimit(1)
-        }
-        .font(.footnote.weight(.semibold)).monospacedDigit()
-        .foregroundStyle(.primary)
-        .padding(.horizontal, 12).padding(.vertical, 7)
-        .background(color.opacity(selected ? (scheme == .dark ? 0.4 : 0.26) : (scheme == .dark ? 0.22 : 0.12)), in: Capsule())
-        .overlay {
-            if selected { Capsule().strokeBorder(color, lineWidth: 1.5) }
-        }
     }
 }
 
