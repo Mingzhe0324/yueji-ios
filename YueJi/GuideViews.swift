@@ -36,7 +36,7 @@ struct GuideGroup: Identifiable {
 extension GuideTopic {
     static var groups: [GuideGroup] {
         [
-            GuideGroup(id: "daily", title: tr("每天用", "Every day", "Setiap hari"), topics: [expense, search, receipt]),
+            GuideGroup(id: "daily", title: tr("每天用", "Every day", "Setiap hari"), topics: [expense, stars, search, receipt]),
             GuideGroup(id: "friends", title: tr("和朋友", "With friends", "Dengan rakan"), topics: [split, repayment, remind]),
             GuideGroup(id: "auto", title: tr("自动记录", "Recorded for you", "Direkod untuk anda"), topics: [shortcut(.applePay), shortcut(.tng), bills]),
             GuideGroup(id: "more", title: tr("更多", "More", "Lagi"), topics: [tools, widget, look, backup]),
@@ -53,6 +53,16 @@ extension GuideTopic {
              tr("商户、日期和账户可以晚点再补。", "The shop, date and account can wait.", "Kedai, tarikh dan akaun boleh ditambah kemudian.")),
             (.entrySaved, tr("它会出现在账本最上面。", "It appears at the top of the Ledger.", "Ia muncul di bahagian atas Lejar."),
              tr("按住一笔账，可以编辑、分账、再记一笔或删除。", "Hold an entry to edit, split, repeat or delete it.", "Tekan lama rekod untuk edit, bahagi, ulang atau padam.")),
+        ])
+    }
+    private static var stars: GuideTopic {
+        GuideTopic("stars", title: tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"), line: tr("漏掉的日子也能补上", "A missed day can still be filled in", "Hari yang tertinggal boleh diisi"),
+                   symbol: "star.fill", color: IslandPalette.pumpkin, steps: [
+            (.starQuestion, tr("记一笔，或点“今天没花”。", "Write something down, or tap Nothing today.", "Catat sesuatu, atau ketik Tiada hari ini."),
+             tr("这一天就有了自己的星星。", "The day then gets its star.", "Hari itu kemudian mendapat bintangnya.")),
+            (.starChip, tr("上面的数字是连续记账的天数。点它。", "The number at the top is your days in a row. Tap it.", "Nombor di atas ialah hari berturut-turut anda. Ketik."), ""),
+            (.starPath, tr("这是你的星星之路。点漏掉的日子，就能补上。", "This is your star path. Tap a missing day to fill it in.", "Ini laluan bintang anda. Ketik hari yang tertinggal untuk mengisinya."),
+             tr("连续 7 天，星星会连成北斗。", "Seven days in a row make the Big Dipper.", "Tujuh hari berturut-turut menjadi Biduk.")),
         ])
     }
     private static var search: GuideTopic {
@@ -148,7 +158,7 @@ extension GuideTopic {
             : tr("按住主屏幕，点 ＋，选月记。", "Hold the Home Screen, tap +, and choose YueJi.", "Tekan lama Skrin Utama, ketik +, kemudian pilih YueJi.")
         return GuideTopic("widget", title: tr("主屏幕小组件", "Widgets", "Widget"), line: tr("不打开月记也能看、能记", "See and record without opening YueJi", "Lihat dan rekod tanpa membuka YueJi"),
                           symbol: "square.text.square.fill", color: IslandPalette.leaf, steps: [
-            (.homeWidget, add, tr("它显示今天还可以花多少。", "It shows what is left for today.", "Ia menunjukkan baki untuk hari ini.")),
+            (.homeWidget, add, tr("一个显示今天还可以花多少，另一个是你的月亮和连续记账的天数。", "One shows what is left for today, the other your moon and your days in a row.", "Satu menunjukkan baki hari ini, satu lagi bulan anda dan hari berturut-turut.")),
             (.controlCentre, tr("把“记一笔”加到控制中心或操作按钮。", "Put Add expense in Control Center or on the Action button.", "Letak Tambah belanja di Pusat Kawalan atau butang Tindakan."),
              tr("一按就能记账。", "One press and you can type the amount.", "Satu tekanan dan anda boleh menaip amaun.")),
         ])

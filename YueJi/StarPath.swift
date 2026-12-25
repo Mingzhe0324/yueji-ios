@@ -26,6 +26,7 @@ struct StarPathPlan: Equatable {
     static let banner: CGFloat = 60
     let days: [Day]
     let weeks: [Week]
+    let width: CGFloat
     let height: CGFloat
 
     init(first: Int, count: Int, today: Int, width: CGFloat, firstWeekday: Int = Calendar.app.firstWeekday) {
@@ -47,7 +48,56 @@ struct StarPathPlan: Equatable {
         }
         self.days = days
         self.weeks = weeks
+        self.width = width
         height = y
+    }
+    /// A day's words stand beside its star, on the side with more room: where they begin and how much space they have.
+    static func words(at place: CGPoint, isToday: Bool, width: CGFloat) -> (leading: Bool, edge: CGFloat, room: CGFloat) {
+        let away: CGFloat = isToday ? 56 : 44
+        guard place.x >= width / 2 else { return (false, place.x + away, max(40, width - 16 - place.x - away)) }
+        return (true, place.x - away, max(40, place.x - away - 16))
+    }
+    /// Where the moon rests beside a day's star: across from it and a little higher when nothing stands there, otherwise
+    /// the nearest place that leaves the stars, the days' words and the weeks' titles uncovered.
+    func rest(beside today: Int, size: CGFloat, words: CGSize) -> CGPoint {
+        guard let day = days.first(where: { $0.number == today }) else { return .zero }
+        let onLeft: Bool = day.place.x > width / 2
+        let near: [Day] = days.filter { abs($0.number - today) <= 3 }
+        var best = CGPoint(x: onLeft ? 14 + size / 2 : width - 14 - size / 2, y: day.place.y - 70)
+        var least: CGFloat = .infinity
+        for across in [true, false] {
+            for step in 0..<3 {
+                let inset: CGFloat = 14 + CGFloat(step) * 16
+                let x: CGFloat = across == onLeft ? inset + size / 2 : width - inset - size / 2
+                for height in -10...10 {
+                    let up: CGFloat = CGFloat(height) * 10
+                    let place = CGPoint(x: x, y: day.place.y + up)
+                    let room: CGFloat = clearance(around: place, reach: size * 0.45, near: near, today: today, words: words)
+                    var price: CGFloat = max(0, 8 - room) * 50 + abs(up + 70)
+                    price += (across ? 0 : 60) + (inset - 14) / 2
+                    if price < least { least = price; best = place }
+                }
+            }
+        }
+        return best
+    }
+    /// How far a circle stays from the stars, words and titles around it; below zero it covers one of them.
+    func clearance(around place: CGPoint, reach: CGFloat, near: [Day], today: Int, words: CGSize) -> CGFloat {
+        func gap(_ box: CGRect) -> CGFloat {
+            let x: CGFloat = max(box.minX - place.x, 0, place.x - box.maxX), y: CGFloat = max(box.minY - place.y, 0, place.y - box.maxY)
+            return hypot(x, y) - reach
+        }
+        var room: CGFloat = place.y - reach
+        for day in near {
+            let disc: CGFloat = day.number == today ? 46 : (day.number > today ? 23 : 32)
+            room = min(room, hypot(place.x - day.place.x, place.y - day.place.y) - reach - disc)
+            guard day.number <= today else { continue }
+            let space = Self.words(at: day.place, isToday: day.number == today, width: width)
+            let long: CGFloat = min(words.width, space.room)
+            room = min(room, gap(CGRect(x: space.leading ? space.edge - long : space.edge, y: day.place.y - words.height / 2, width: long, height: words.height)))
+        }
+        for week in weeks { room = min(room, gap(CGRect(x: 16, y: week.top, width: width - 32, height: Self.banner))) }
+        return room
     }
     /// Days written down that follow one another, two at least.
     func runs(_ has: (Int) -> Bool) -> [[Day]] {
@@ -60,16 +110,26 @@ struct StarPathPlan: Equatable {
         if run.count > 1 { found.append(run) }
         return found
     }
+    /// Where a run lies among the days.
+    func stretch(_ run: [Day]) -> ClosedRange<Int> {
+        let start: Int = (run.first?.number ?? 0) - (days.first?.number ?? 0)
+        return start...(start + max(0, run.count - 1))
+    }
 }
 
 /// One smooth line through points in turn.
 struct StarRoad: Shape {
     let points: [CGPoint]
+    /// A stretch of it, from one place to a later one. It bends as the whole road does there, so it keeps to its middle.
+    var stretch: ClosedRange<Int>? = nil
     func path(in rect: CGRect) -> Path {
         var path = Path()
-        guard let first = points.first else { return path }
-        path.move(to: first)
-        for index in 1..<max(1, points.count) {
+        let first: Int = max(0, stretch?.lowerBound ?? 0)
+        let last: Int = min(points.count - 1, stretch?.upperBound ?? points.count - 1)
+        guard first <= last else { return path }
+        path.move(to: points[first])
+        guard first < last else { return path }
+        for index in (first + 1)...last {
             let from: CGPoint = points[index - 1], to: CGPoint = points[index]
             let before: CGPoint = index > 1 ? points[index - 2] : from
             let after: CGPoint = index + 1 < points.count ? points[index + 1] : to
@@ -117,6 +177,9 @@ struct StarPathView: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @ObservedObject private var stars = DailyStars.shared
+    /// About as wide and as high as a day's words get.
+    @ScaledMetric(relativeTo: .footnote) private var wordsWidth: CGFloat = 84
+    @ScaledMetric(relativeTo: .footnote) private var wordsHeight: CGFloat = 36
     @State private var month = Date()
     @State private var now = Date()
     /// What the page shows. A day just filled in joins the others a moment later, so that it is seen to.
@@ -174,11 +237,16 @@ struct StarPathView: View {
                     }
                     .id("top")
                 }
+                .mask { mist(top: page.safeAreaInsets.top, bottom: page.safeAreaInsets.bottom) }
                 .onAppear { if isThisMonth && !arrived { scroll.scrollTo("start", anchor: .top) } }
                 .task(id: monthKey(month)) { await arrive(plan, scroll: scroll) }
+                .onChange(of: asked) { _, day in
+                    guard let day else { return }
+                    withAnimation(ElegantMotion.allowed(.smooth(duration: 0.5))) { scroll.scrollTo(Self.mark(day), anchor: UnitPoint(x: 0.5, y: 0.36)) }
+                }
             }
         }
-        .yuejiPageSurface(glow: true)
+        .yuejiPageSurface(glow: true, softTop: true)
         .overlay { dayCard }
         .navigationTitle(tr("星星之路", "Star path", "Laluan bintang"))
         .navigationBarTitleDisplayMode(.inline)
@@ -193,7 +261,6 @@ struct StarPathView: View {
         }
         .sheet(isPresented: $showingMoments) {
             StarMomentsView(days: model.writtenDays, today: today)
-                .presentationDetents([.medium, .large]).yuejiSheetSurface()
         }
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
@@ -203,6 +270,21 @@ struct StarPathView: View {
 
     // MARK: Above and below the path
 
+    /// The path dissolves into the sky just below the title, so that no star is ever behind its letters.
+    private func mist(top: CGFloat, bottom: CGFloat) -> some View {
+        let end: CGFloat = max(30, top + 2)
+        return VStack(spacing: 0) {
+            LinearGradient(stops: [
+                Gradient.Stop(color: Color.clear, location: 0),
+                Gradient.Stop(color: Color.clear, location: (end - 28) / end),
+                Gradient.Stop(color: Color.black, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+                .frame(height: end)
+            Color.black
+        }
+        // It reaches under the bars, where the page scrolls on.
+        .padding(.top, -top).padding(.bottom, -bottom)
+    }
     private var header: some View {
         VStack(spacing: 6) {
             MonthPicker(month: $month, latest: now)
@@ -246,12 +328,11 @@ struct StarPathView: View {
     // MARK: The path
 
     private func trail(_ plan: StarPathPlan, width: CGFloat) -> some View {
-        let middle: CGFloat = width / 2
-        return ZStack(alignment: .topLeading) {
+        ZStack(alignment: .topLeading) {
             StarRoad(points: plan.days.map(\.place))
                 .stroke(StarPathStyle.road, style: StrokeStyle(lineWidth: 16, lineCap: .round, lineJoin: .round))
             ForEach(plan.runs { star($0).earned }, id: \.first?.number) { run in
-                StarRoad(points: run.map(\.place))
+                StarRoad(points: plan.days.map(\.place), stretch: plan.stretch(run))
                     .trim(from: 0, to: drawn)
                     .stroke(StarGold.thread, style: StrokeStyle(lineWidth: 7, lineCap: .round, lineJoin: .round))
                     .transition(.opacity)
@@ -262,11 +343,11 @@ struct StarPathView: View {
             ForEach(plan.days) { day in
                 let state: DayStar = star(day.number)
                 PathDay(day: day, state: state, isToday: day.number == today, lit: !isThisMonth || arrived || day.number <= lit,
-                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], leading: day.place.x >= middle, width: width) {
+                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], width: width) {
                     tap(day.number, state)
                 }
             }
-            if isThisMonth { companion(plan, width: width) }
+            if isThisMonth { companion(plan) }
             // Where the page is scrolled to.
             ruler(plan)
         }
@@ -284,9 +365,16 @@ struct StarPathView: View {
                 Color.clear.frame(width: 1, height: max(0, here))
                 Color.clear.frame(width: 1, height: 1).id("today")
             }
+            ForEach(plan.days) { day in
+                VStack(spacing: 0) {
+                    Color.clear.frame(width: 1, height: max(0, day.place.y))
+                    Color.clear.frame(width: 1, height: 1).id(Self.mark(day.number))
+                }
+            }
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
+    private static func mark(_ day: Int) -> String { "day." + String(day) }
     private func banner(_ week: StarPathPlan.Week) -> some View {
         let spent: Int = (week.first...week.last).reduce(0) { $0 + (spending[$1] ?? 0) }
         let begun: Bool = week.first <= today
@@ -308,16 +396,21 @@ struct StarPathView: View {
         .accessibilityAddTraits(.isHeader)
     }
     /// The moon stands on each star in turn and comes to rest beside today's.
-    private func companion(_ plan: StarPathPlan, width: CGFloat) -> some View {
-        let size: CGFloat = 92
+    private func companion(_ plan: StarPathPlan) -> some View {
+        let size: CGFloat = typeSize.isAccessibilitySize ? 70 : 92
+        let foot: CGFloat = (size - 92) * 0.45
         let past: [StarPathPlan.Day] = plan.days.filter { $0.number <= today }
-        var places: [CGPoint] = past.map { CGPoint(x: $0.place.x, y: $0.place.y - ($0.number == today ? 76 : 68)) }
+        var places: [CGPoint] = past.map { CGPoint(x: $0.place.x, y: $0.place.y - ($0.number == today ? 76 : 68) - foot) }
+        var look: CGPoint = .zero
         if let last = past.last {
-            let left: Bool = last.place.x > width / 2
-            places.append(CGPoint(x: left ? 14 + size / 2 : width - 14 - size / 2, y: last.place.y - 82))
+            let rest: CGPoint = plan.rest(beside: today, size: size, words: CGSize(width: min(wordsWidth, 150), height: min(wordsHeight, 62)))
+            places.append(rest)
+            // While today is open it keeps an eye on its star.
+            if arrived && star(today) == .open {
+                look = CGPoint(x: last.place.x > rest.x ? 9 : -9, y: last.place.y > rest.y + 24 ? 8 : (last.place.y < rest.y - 24 ? -6 : 1))
+            }
         }
-        return MoonFriend(mood: mood, size: size, hops: hops, high: 0.8,
-                          look: arrived && star(today) == .open ? CGPoint(x: (past.last?.place.x ?? 0) > width / 2 ? 9 : -9, y: 8) : .zero)
+        return MoonFriend(mood: mood, size: size, hops: hops, high: 0.8, look: look)
             .allowsHitTesting(false)
             .modifier(HopAlong(along: along, places: places))
     }
@@ -472,8 +565,6 @@ private struct PathDay: View {
     let beat: Int
     /// Nil when nothing was spent or amounts are hidden.
     let spent: Int?
-    /// Its words stand before it, when it is on the right half of the page.
-    let leading: Bool
     let width: CGFloat
     let tap: () -> Void
     @Environment(\.locale) private var uiLocale
@@ -539,9 +630,8 @@ private struct PathDay: View {
             .onDisappear { calling = false }
     }
     private var words: some View {
-        let away: CGFloat = disc / 2 + (isToday ? 16 : 12)
-        let room: CGFloat = max(40, leading ? day.place.x - away - 16 : width - 16 - day.place.x - away)
-        return VStack(alignment: leading ? .trailing : .leading, spacing: 1) {
+        let space = StarPathPlan.words(at: day.place, isToday: isToday, width: width)
+        return VStack(alignment: space.leading ? .trailing : .leading, spacing: 1) {
             Text(isToday ? tr("今天", "Today", "Hari ini") : StarWords.shortDay(day.number)).font(.subheadline.weight(.bold))
             Text(note).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
         }
@@ -550,8 +640,8 @@ private struct PathDay: View {
         .contentShape(Rectangle())
         .onTapGesture(perform: tap)
         .accessibilityHidden(true)
-        .frame(width: room, alignment: leading ? .trailing : .leading)
-        .position(x: leading ? day.place.x - away - room / 2 : day.place.x + away + room / 2, y: day.place.y)
+        .frame(width: space.room, alignment: space.leading ? .trailing : .leading)
+        .position(x: space.leading ? space.edge - space.room / 2 : space.edge + space.room / 2, y: day.place.y)
     }
     private var note: String {
         switch state {
@@ -665,47 +755,68 @@ private struct StarDayEntries: View {
 
 // MARK: - The figures of long runs
 
-/// What a run of days has drawn in the sky so far, and what comes next. A tap on one that was reached plays it again.
+/// What a run of days has drawn in the sky so far, and what comes next: a sheet of the same night sky.
+/// A tap on one that was reached plays it again.
 struct StarMomentsView: View {
     let days: WrittenDays
     let today: Int
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var hops = 0
+    /// The rings are drawn, all of them together, once the sheet is up.
+    @State private var drawn = false
     private static let shown: [Int] = [7, 30, 50, 100, 200, 365]
     var body: some View {
         let _ = uiLocale.identifier
         let run: Int = days.run(on: today), best: Int = days.best(on: today)
         let next: Int? = DailyStars.milestones.first { $0 > run }
         ScrollView {
-            VStack(spacing: 22) {
+            VStack(spacing: 24) {
                 VStack(spacing: 4) {
-                    MoonFriend(mood: run > 0 ? .proud : .happy, size: 132, hops: hops)
-                        .background { MoonGlow(size: 176) }
+                    MoonFriend(mood: run > 0 ? .proud : .happy, size: 128, hops: hops)
+                        .background { MoonGlow(size: 196) }
                         .padding(.bottom, 6)
                         .moonTap { hops += 1; Feedback.play(.moon) }
-                    Text(StarWords.run(run)).font(.title2.weight(.bold)).monospacedDigit()
+                    Text(StarWords.run(run)).font(.title2.weight(.bold)).foregroundStyle(Color.white).monospacedDigit()
                     if let next {
                         Text(tr("再 \(next - run) 天就到 \(next) 天", LocalizedPhrase("\(next - run) days to go until \(next)"), "\(next - run) hari lagi untuk mencapai \(next)"))
-                            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.subheadline).foregroundStyle(MilestoneSky.words).monospacedDigit()
                     }
                 }
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14, alignment: .top)], spacing: 18) {
                     ForEach(Self.shown, id: \.self) { goal in medal(goal, run: run, reached: best >= goal) }
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 30).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 20)
+        }
+        .scrollIndicators(.hidden)
+        .scrollBounceBehavior(.basedOnSize)
+        .overlay(alignment: .top) {
+            Capsule().fill(Color.white.opacity(0.34)).frame(width: 36, height: 5).padding(.top, 6)
+                .allowsHitTesting(false).accessibilityHidden(true)
         }
         .overlay(alignment: .topTrailing) {
             Button { dismiss() } label: {
-                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
-                    .frame(width: 32, height: 32).background(Color.primary.opacity(0.07), in: Circle())
+                Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(Color.white.opacity(0.86))
+                    .frame(width: 32, height: 32).background(Color.white.opacity(0.16), in: Circle())
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }
             .padding(10)
             .accessibilityLabel(tr("关闭", "Close", "Tutup"))
         }
+        // A night sky is dark whatever the page is.
+        .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("stars.moments")
+        // Both rows of figures fit; with larger text it scrolls, or is pulled up.
+        .presentationDetents([.height(536), .large])
+        .modifier(NightSheet())
+        .task {
+            guard !reduceMotion else { drawn = true; return }
+            do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
+            hops += 1
+            withAnimation(ElegantMotion.allowed(.easeOut(duration: 1.1))) { drawn = true }
+        }
     }
     private func medal(_ goal: Int, run: Int, reached: Bool) -> some View {
         Button {
@@ -714,11 +825,11 @@ struct StarMomentsView: View {
             DailyStars.shared.replay(goal)
         } label: {
             VStack(spacing: 8) {
-                StarMedal(days: goal, reached: reached, part: Double(min(run, goal)) / Double(goal))
+                StarMedal(days: goal, reached: reached, part: Double(min(run, goal)) / Double(goal), drawn: drawn)
                     .frame(width: 92, height: 92)
                 Text(tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                     .font(.subheadline.weight(.semibold)).monospacedDigit()
-                    .foregroundStyle(reached ? Color.primary : Color.secondary)
+                    .foregroundStyle(reached ? Color.white : MilestoneSky.words.opacity(0.8))
             }
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
@@ -731,23 +842,59 @@ struct StarMomentsView: View {
     }
 }
 
-/// A small round of night sky with a run's figure in gold; pale, with the way there drawn around it, until it is reached.
+/// The night behind that sheet: lightest where the moon stands; its far stars are faint once the words begin.
+struct MomentsSky: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    var body: some View {
+        ZStack {
+            Canvas { context, size in
+                context.fill(Path(CGRect(origin: .zero, size: size)),
+                             with: .radialGradient(Gradient(colors: MilestoneSky.colors), center: CGPoint(x: size.width / 2, y: 100), startRadius: 0, endRadius: 520))
+            }
+            TimelineView(.animation(minimumInterval: 1.0 / 20, paused: reduceMotion)) { moment in
+                let time: Double = reduceMotion ? 9 : moment.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 1_000)
+                Canvas { context, size in MilestoneSky.dust(time: time, words: 176, in: context, size: size) }
+            }
+        }
+        .ignoresSafeArea()
+        .accessibilityHidden(true)
+    }
+}
+/// It lies on that sky in the system's own shape. The system's handle is made for pale sheets and can't be seen on it.
+private struct NightSheet: ViewModifier {
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.presentationDragIndicator(.hidden).presentationBackground { MomentsSky() }
+        } else {
+            content.presentationDragIndicator(.hidden).presentationCornerRadius(28).presentationBackground { MomentsSky() }
+        }
+    }
+}
+
+/// A run's figure in gold within a full ring; pale, with a star on its way round, until it is reached.
 private struct StarMedal: View {
     let days: Int
     let reached: Bool
     /// How much of the way the present run has come, 0–1.
     let part: Double
+    /// Whether its ring has been drawn.
+    let drawn: Bool
     var body: some View {
         let figure = StarFigure(days: min(days, 120))
+        let way: Double = !drawn ? 0 : (reached ? 1 : part)
         ZStack {
             if reached {
-                Circle().fill(RadialGradient(colors: [Color(red: 44 / 255, green: 78 / 255, blue: 186 / 255), Color(red: 9 / 255, green: 21 / 255, blue: 80 / 255)],
+                Circle().fill(RadialGradient(colors: [Color(red: 78 / 255, green: 116 / 255, blue: 226 / 255), Color(red: 26 / 255, green: 48 / 255, blue: 138 / 255)],
                                              center: UnitPoint(x: 0.4, y: 0.3), startRadius: 0, endRadius: 70))
             } else {
-                Circle().fill(Color.primary.opacity(0.06))
-                Circle().stroke(Color.primary.opacity(0.08), lineWidth: 4).padding(2)
-                Circle().trim(from: 0, to: part).stroke(StarGold.middle, style: StrokeStyle(lineWidth: 4, lineCap: .round))
-                    .rotationEffect(.degrees(-90)).padding(2)
+                Circle().fill(Color.white.opacity(0.06))
+            }
+            Circle().stroke(Color.white.opacity(0.14), lineWidth: 4).padding(2)
+            Circle().trim(from: 0, to: way).stroke(StarGold.middle, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                .rotationEffect(.degrees(-90)).padding(2)
+            if !reached {
+                GoldStar().frame(width: 16, height: 18).rotationEffect(.degrees(-360 * way))
+                    .offset(y: -44).rotationEffect(.degrees(360 * way))
             }
             Canvas { context, size in
                 let scale: CGFloat = size.width / 402
@@ -759,7 +906,7 @@ private struct StarMedal: View {
                     var line = Path()
                     line.move(to: place(figure.lines[0]))
                     for index in figure.lines.dropFirst() { line.addLine(to: place(index)) }
-                    context.stroke(line, with: .color(reached ? StarGold.middle.opacity(0.6) : Color.primary.opacity(0.16)), lineWidth: 1)
+                    context.stroke(line, with: .color(reached ? StarGold.middle.opacity(0.6) : Color.white.opacity(0.2)), lineWidth: 1)
                 }
                 for index in figure.places.indices {
                     let size: CGFloat = max(4.2, figure.star * scale * (figure.stays ? 2.2 : 1.35))
@@ -768,7 +915,7 @@ private struct StarMedal: View {
                     } else {
                         let at: CGPoint = place(index)
                         context.fill(Path(ellipseIn: CGRect(x: at.x - size / 5, y: at.y - size / 5, width: size / 2.5, height: size / 2.5)),
-                                     with: .color(Color.primary.opacity(0.24)))
+                                     with: .color(Color.white.opacity(0.42)))
                     }
                 }
             }

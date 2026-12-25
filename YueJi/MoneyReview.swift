@@ -18,7 +18,8 @@ extension BudgetSnapshot {
         self.init(month: BudgetSnapshot.monthKey(now, calendar: calendar), day: calendar.startOfDay(for: now),
                   budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                   todaySpent: todaySpent, language: AppLanguage.code,
-                  hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now)
+                  hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now,
+                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil)
     }
 }
 
@@ -33,6 +34,20 @@ extension BudgetSnapshot {
         }
         guard SharedStore.write(snapshot) else { return }
         WidgetCenter.shared.reloadAllTimelines()
+    }
+}
+/// The widgets also say what these settings decide, so they are written again as soon as one of them changes.
+struct WidgetsFollowSettings: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @AppStorage("appLanguage") private var language = "system"
+    @AppStorage(DailyStars.settingKey) private var starred = true
+    private struct Choice: Equatable { let hidden: Bool; let language: String; let starred: Bool }
+    func body(content: Content) -> some View {
+        content.onChange(of: Choice(hidden: hidden, language: language, starred: starred)) { _, _ in
+            guard model.loaded, !model.isPreview else { return }
+            WidgetBridge.publish(model.ledger)
+        }
     }
 }
 
@@ -524,10 +539,7 @@ struct MonthlyReviewView: View {
                         if let summary {
                             Text(summary)
                         } else {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text(tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…")).foregroundStyle(.secondary)
-                            }
+                            ReadingRow(label: tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…"), size: 56)
                         }
                     } header: {
                         Text(tr("小结", "Summary", "Ringkasan"))

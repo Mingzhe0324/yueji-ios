@@ -436,7 +436,7 @@ struct TNGNoticeView: View {
                 }
             }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
-            .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
+            .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
             .underInlineTitle().navigationTitle(tr("银行通知", "Bank notice", "Notifikasi bank")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
@@ -642,7 +642,7 @@ struct TNGIncomingView: View {
                 if !n.byHand { NoticeSourceSection(notice: n) }
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().disabled(model.isWorking("notice-" + id))
-            .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
+            .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
             .underInlineTitle().navigationTitle(tr("待确认收款", "Incoming money", "Wang diterima")).navigationBarTitleDisplayMode(.inline)
             .modifier(OwnTransferPresentation(route: $ownTransferRoute, onDismiss: {
                 if notice?.resolution == "ownTransfer" { finishReview() }
@@ -1429,7 +1429,7 @@ struct FinancialNoticeReviewView: View {
                 if !notice.byHand { NoticeSourceSection(notice: notice) }
             } else { Text(tr("通知已删除或清理。", "The notification has been deleted or cleared.", "Notifikasi telah dipadam atau dikosongkan.")) }
         }.yuejiListSurface().numberPadBar().disabled(model.isWorking("notice-" + id))
-            .overlay { if model.isWorking("notice-" + id) { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
+            .moonAtWork(model.isWorking("notice-" + id), tr("正在保存", "Saving", "Menyimpan"))
             .underInlineTitle().navigationTitle(tr("确认通知", "Review notification", "Semak notifikasi")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $transferNotice, onDismiss: {
                 if notice?.resolution == "ownTransfer" { dismiss() }

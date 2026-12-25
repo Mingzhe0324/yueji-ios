@@ -292,7 +292,7 @@ struct OpeningAnimationView: View {
     private var moon: some View {
         let up: Bool = shown >= .moonrise
         return MoonFriend(mood: mood, size: Self.moonSize, hops: hops, high: 0.55, star: shown >= .awake, lively: false,
-                          face: MoonFriend.faceScale(Self.moonSize))
+                          face: MoonFace.scale(for: Self.moonSize))
             .scaleEffect(up ? 1 : 0.6)
             .offset(y: up ? 0 : 74)
             .opacity(up ? 1 : 0)

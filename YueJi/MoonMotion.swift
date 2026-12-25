@@ -187,7 +187,7 @@ private struct FlyingMoon: View, Animatable {
         let place: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: along)
         let near: CGFloat = goal.width / MoonStage.openingSize
         // Its face grows a little as the moon gets smaller, as every small moon's does.
-        let first: Double = MoonFriend.faceScale(MoonStage.openingSize), last: Double = MoonFriend.faceScale(goal.width)
+        let first: Double = MoonFace.scale(for: MoonStage.openingSize), last: Double = MoonFace.scale(for: goal.width)
         MoonFriend(mood: .cheer, size: MoonStage.openingSize, lively: false, face: first + (last - first) * along)
             .background { MoonGlow(size: MoonStage.openingSize * 1.12) }
             .scaleEffect(1 + (near - 1) * CGFloat(along))
@@ -362,31 +362,6 @@ struct StarLanding: ViewModifier {
 }
 
 // MARK: - The moon in its place
-
-/// One ring of light leaving the moon: when it lands, and when it is tapped.
-struct MoonRipple: View {
-    let size: CGFloat
-    let beat: Int
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var spread: Double = 1
-    var body: some View {
-        Circle()
-            .stroke(MoonGold.glow, lineWidth: 1.5)
-            .frame(width: size, height: size)
-            // As far as the glow's own room: a list row cuts off what goes further.
-            .scaleEffect(1 + (MonthMoon.glowReach * 2 - 1) * spread)
-            .opacity(0.9 * (1 - spread))
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onChange(of: beat) { _, _ in
-                guard !reduceMotion else { return }
-                var still = Transaction(animation: nil)
-                still.disablesAnimations = true
-                withTransaction(still) { spread = 0 }
-                withAnimation(.easeOut(duration: 0.9)) { spread = 1 }
-            }
-    }
-}
 
 /// How far the Overview is being pulled down past its top. Only the moon listens, so the page isn't drawn again.
 @MainActor final class MoonPull: ObservableObject {

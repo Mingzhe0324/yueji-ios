@@ -613,7 +613,7 @@ struct BackupRecoverySection: View {
             }
             .disabled(reading)
             .accessibilityIdentifier("backup.recover")
-            if reading { ProgressView(tr("正在读取备份…", "Reading backup…", "Membaca sandaran…")) }
+            if reading { ReadingRow(label: tr("正在读取备份…", "Reading backup…", "Membaca sandaran…"), size: 56) }
             if restored {
                 Label(tr("账本已恢复。请选择备份文件夹，继续保护之后的更改。", "Ledger restored. Choose a backup folder to protect future changes.", "Lejar dipulihkan. Pilih folder sandaran untuk melindungi perubahan seterusnya."), systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
@@ -699,7 +699,7 @@ struct LedgerRecoveryView: View {
                 }
                 if checking {
                     Section {
-                        ProgressView(tr("正在检查本机的副本…", "Checking the copies on this iPhone…", "Menyemak salinan pada iPhone ini…"))
+                        ReadingRow(label: tr("正在检查本机的副本…", "Checking the copies on this iPhone…", "Menyemak salinan pada iPhone ini…"), size: 56)
                     }
                 } else if !opens {
                     earlierCopies
@@ -718,9 +718,7 @@ struct LedgerRecoveryView: View {
             .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(working)
-            .overlay {
-                if working { ProgressView().accessibilityLabel(tr("正在处理", "Working", "Sedang diproses")) }
-            }
+            .moonAtWork(working, tr("正在处理", "Working", "Sedang diproses"))
             .task { await check() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do { read(try result.get()) } catch { self.error = error.localizedDescription }

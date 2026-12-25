@@ -680,8 +680,7 @@ struct ExpensesView: View {
                 }
                 .listRowBackground(Color.clear)
                 if loadedQuery == nil {
-                    ProgressView(tr("正在加载账本…", "Loading ledger…", "Memuatkan lejar…"))
-                        .frame(maxWidth: .infinity)
+                    ReadingRow(label: tr("正在加载账本…", "Loading ledger…", "Memuatkan lejar…"), size: 56, patient: true)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .accessibilityIdentifier("ledger.loading")
                 }

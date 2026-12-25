@@ -1352,7 +1352,7 @@ struct ReceiptScanView: View {
             // A new currency fetches today's rate; the person can still type their own.
             .task(id: currency) { await loadRate() }
             .disabled(model.isWorking("receipt-save"))
-            .overlay { if model.isWorking("receipt-save") { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) } }
+            .moonAtWork(model.isWorking("receipt-save"), tr("正在保存", "Saving", "Menyimpan"))
             .sheet(isPresented: $camera) {
                 ReceiptCamera { result in
                     camera = false

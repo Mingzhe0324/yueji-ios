@@ -491,9 +491,10 @@ struct EmptyMoon: View {
         return risen ? (calm ? .proud : .cheer) : .happy
     }
     var body: some View {
-        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8)
+        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8, star: !(full && risen))
             .background { MoonGlow(size: size * 1.2) }
-            .overlay(alignment: .bottomTrailing) { if full { tick } }
+            // A tick takes the place of its star, where it never covers the face.
+            .overlay(alignment: .topLeading) { if full { tick.position(x: size * 565 / 832, y: size * 284 / 832) } }
             .padding(.bottom, 6)
             .moonTap { hops += 1; Feedback.play(.moon) }
             .accessibilityHidden(true)
@@ -510,9 +511,7 @@ struct EmptyMoon: View {
     private var tick: some View {
         Image(systemName: "checkmark.circle.fill")
             .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
-            .font(.system(size: size * 0.24, weight: .semibold))
-            .background(Circle().fill(IslandTheme.paper).padding(-2))
-            .offset(x: -size * 0.04, y: -size * 0.03)
+            .font(.system(size: size * 0.25, weight: .semibold))
             .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.24), value: risen)
     }
@@ -561,6 +560,23 @@ struct YueJiLoadingView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
+    }
+}
+
+/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then the moon thinking.
+struct PatientMoon: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
+        .task {
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { waited = true }
+        }
     }
 }
 
@@ -1102,14 +1118,74 @@ struct ReadingMoon: View {
 struct ReadingRow: View {
     let label: String
     var size: CGFloat = 78
+    /// Stays empty for the first moment: for what is usually there at once.
+    var patient = false
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
     var body: some View {
         HStack(spacing: 10) {
             ReadingMoon(size: size)
             Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
+        .opacity(patient && !waited ? 0 : 1)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(label)
+        .task {
+            guard patient else { return }
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { waited = true }
+        }
+    }
+}
+
+/// The same with the words below, for the middle of an empty space.
+struct ReadingStack: View {
+    let label: String
+    var size: CGFloat = 78
+    var body: some View {
+        VStack(spacing: 8) {
+            ReadingMoon(size: size)
+            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+    }
+}
+
+/// A whole page at work: nothing for the first moment, because most saves take no longer and a flash only disturbs,
+/// then the page steps back behind a veil and the moon is busy in front of it.
+struct MoonAtWork: View {
+    let label: String
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited {
+                Rectangle().fill(.regularMaterial).ignoresSafeArea().transition(.opacity)
+                ReadingStack(label: label, size: 116)
+                    .background(alignment: .top) { MoonGlow(size: 176).offset(y: -30) }
+                    .padding(.horizontal, 32)
+                    .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.84)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(label)
+        .task {
+            do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
+            withAnimation(reduceMotion ? nil : .spring(duration: 0.42, bounce: 0.22)) { waited = true }
+        }
+    }
+}
+extension View {
+    /// The moon works in front of this page while something is saved or made ready, and leaves as softly as it came.
+    func moonAtWork(_ working: Bool, _ label: String) -> some View {
+        overlay {
+            ZStack { if working { MoonAtWork(label: label).transition(.opacity) } }
+                .animation(.easeOut(duration: 0.24), value: working)
+        }
     }
 }
 

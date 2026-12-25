@@ -1301,7 +1301,7 @@ private struct StockChatView: View {
                     Text(pendingQuestion).padding(14)
                         .background(IslandPalette.sky.opacity(0.15), in: RoundedRectangle(cornerRadius: 18))
                         .frame(maxWidth: .infinity, alignment: .trailing)
-                    ProgressView(tr("正在回答…", "Preparing an answer…", "Menyediakan jawapan…"))
+                    ReadingRow(label: tr("正在回答…", "Preparing an answer…", "Menyediakan jawapan…"), size: 56)
                 }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(IslandPalette.coral).textSelection(.enabled) }
                 Color.clear.frame(height: 1).id("chatBottom")
