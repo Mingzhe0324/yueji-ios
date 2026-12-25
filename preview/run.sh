@@ -17,6 +17,25 @@ PY
 )
 stamp "simulator $ID"
 ( xcrun simctl boot "$ID" 2>/dev/null; xcrun simctl bootstatus "$ID" -b >/dev/null 2>&1; echo booted > /tmp/booted ) &
+# lab VARIANT SECONDS: the small app in preview/lab.swift, which answers one question in seconds; a plan that starts with
+# `labonly` never builds YueJi itself.
+labready() { mkdir -p Lab.app; cat > Lab.app/Info.plist <<'PLIST'
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict><key>CFBundleIdentifier</key><string>com.yueji.lab</string><key>CFBundleExecutable</key><string>Lab</string><key>CFBundleName</key><string>Lab</string>
+<key>CFBundlePackageType</key><string>APPL</string><key>CFBundleShortVersionString</key><string>1.0</string><key>CFBundleVersion</key><string>1</string><key>LSRequiresIPhoneOS</key><true/>
+<key>MinimumOSVersion</key><string>17.0</string><key>UIDeviceFamily</key><array><integer>1</integer></array><key>UILaunchScreen</key><dict/>
+<key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
+<key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
+PLIST
+  xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -o Lab.app/Lab preview/lab.swift > lab.log 2>&1; local r=$?; grep -E 'error:' lab.log | head -40 > "$OUT/errors.txt"
+  [ $r -eq 0 ] || { stamp "lab compile $r"; echo "BUILD FAILED" >> "$OUT/status.txt"; return 1; }
+  codesign -s - Lab.app >/dev/null 2>&1; for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
+  xcrun simctl install "$ID" Lab.app && stamp "lab ready"; }
+lab() { [ -f /tmp/labready ] || { labready && touch /tmp/labready || return 1; }
+  xcrun simctl launch --terminate-running-process "$ID" com.yueji.lab -variant "$1" >/dev/null 2>&1; sleep "${2:-6}"; xcrun simctl io "$ID" screenshot "$OUT/lab_$1.png" >/dev/null 2>&1
+  sleep "${3:-6}"; sips -Z 900 -s format jpeg "$OUT/lab_$1.png" --out "$OUT/lab_$1.jpg" >/dev/null 2>&1; rm -f "$OUT/lab_$1.png"; cp /tmp/lab.txt "$OUT/lab.txt" 2>/dev/null; stamp "lab $1"; }
+if grep -q '^labonly' preview/plan.sh; then labonly() { :; }; . preview/plan.sh; stamp "done"; exit 0; fi
 ACTION=build; grep -q '^walk' preview/plan.sh && ACTION=build-for-testing
 grep -q -E '^(gallery|motion|units|forms)' preview/plan.sh && ACTION=build-for-testing
 # optimised: compiled like the app people install, for measuring speed.
@@ -51,6 +70,13 @@ speed() { local n=$1 f="" i; shift; f="$(xcrun simctl get_app_container "$ID" $A
   for i in $(seq 1 180); do sleep 2; grep -q '^done' "$f" 2>/dev/null && break; done; cp "$f" "$OUT/speed_$n.txt" 2>/dev/null; stamp "speed $n"; }
 look() { xcrun simctl ui "$ID" appearance "$1"; }
 size() { xcrun simctl ui "$ID" content_size "$1"; }
+# phone "iPhone SE (3rd generation)": the plan goes on with another phone of the same iOS.
+phone() { local runtime new; runtime=$(xcrun simctl list devices --json | python3 -c 'import json,sys
+d=json.load(sys.stdin)["devices"]
+print(next(r for r,l in d.items() for x in l if x["udid"]==sys.argv[1]))' "$ID")
+  new=$(xcrun simctl create "Other phone" "$1" "$runtime" 2>>"$OUT/status.txt"); [ -n "$new" ] || { stamp "no $1"; return 1; }
+  xcrun simctl shutdown "$ID" >/dev/null 2>&1; xcrun simctl boot "$new" >/dev/null 2>&1; xcrun simctl bootstatus "$new" -b >/dev/null 2>&1; ID=$new; fresh
+  xcrun simctl status_bar "$ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3; stamp "phone $1"; }
 # walk: the app's own walkthrough test, every screen.
 walk() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Walk.xcresult -only-testing:YueJiUITests/UserWalkthroughTests > walk.log 2>&1; stamp "walk exit $?"
   grep -h 'WALK|' walk.log | sort -u | head -90 > "$OUT/walk.txt"; mkdir -p wk; xcrun xcresulttool export attachments --path Walk.xcresult --output-path wk >/dev/null 2>&1
@@ -96,7 +122,7 @@ motion() { rm -f /tmp/motionapp.txt; xcrun simctl io "$ID" recordVideo --codec h
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
     # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
-    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; storyOpen|storyAgain|offerOpen) span=4 fps=12;; offerClose) span=2.6 fps=15;; cardWrites) span=4 fps=8;; storyShare) span=9 fps=4;; storyNext|storyBack|storySwipe*) span=2.4 fps=15;; storyPull|storyClose|storyDone|storyCardClose) span=2.6 fps=15;; story*) span=3;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
     echo -n "$name: " >> "$OUT/status.txt"; local keep=; case $name in app*) keep="$OUT/clip_$name"; rm -rf "$keep";; esac
     /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" ${keep:+"$keep"} >> "$OUT/status.txt" 2>&1

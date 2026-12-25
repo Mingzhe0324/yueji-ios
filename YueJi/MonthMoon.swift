@@ -76,6 +76,9 @@ struct MonthMoonColumn: View {
     var facts: [MoonFact] = []
     /// Whether nothing lies over the page, so that it may speak first. Only for its one greeting.
     var mayGreet: () -> Bool = { false }
+    /// Something it has to show, once: from mid-December the year's story, which then grows out of the moon.
+    var offer: () -> MoonOffer? = { nil }
+    var growth: Namespace.ID?
     let returnToThisMonth: () -> Void
     static let size: CGFloat = 112
     /// All of the glow is inside the column: a list row cuts off whatever leaves it.
@@ -101,6 +104,7 @@ struct MonthMoonColumn: View {
                 .background { MoonGlow(size: Self.width) }
                 .modifier(StageMark(spot: .moon))
                 .modifier(MoonNearer())
+                .modifier(StoryGrowth(growth: growth))
                 // The opening's moon is still on its way here.
                 .opacity(stage.moonFlying ? 0 : 1)
             ZStack {
@@ -126,7 +130,7 @@ struct MonthMoonColumn: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY.rounded() }) { _ in heart.hush() }
         .onChange(of: active) { _, now in if !now { heart.hush() } }
         .onDisappear { heart.hush() }
-        .task(id: active) { await greet() }
+        .task(id: Waking(active: active, ready: !facts.isEmpty)) { await greet() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
         .accessibilityAddTraits(.isButton)
@@ -135,12 +139,27 @@ struct MonthMoonColumn: View {
     }
     /// Once, in its first days awake, it speaks without being asked: otherwise nobody finds out that it can be tapped.
     static let greetedKey = "moon.greeted.v1"
+    /// It speaks once the month's figures are there, or it would have nothing to offer yet.
+    private struct Waking: Equatable { let active: Bool; let ready: Bool }
     private func greet() async {
-        guard active, pace.ongoing, DailyStars.enabled, !UserDefaults.standard.bool(forKey: Self.greetedKey) else { return }
+        let first: Bool = DailyStars.enabled && !UserDefaults.standard.bool(forKey: Self.greetedKey)
+        guard active, pace.ongoing, first || offer() != nil else { return }
         do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
         // Not under the guide of a new start or the day's card, and not while the moon is still on its way or out of sight.
         while !(mayGreet() && !stage.moonFlying && !stage.holding && DailyStars.shared.card == nil && heart.words == nil && (stage.moonFrame?.minY ?? 0) > 60) {
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        }
+        guard first else {
+            guard let offer = offer() else { return }
+            heart.feel(.cheer, for: 10)
+            heart.hop()
+            heart.sparkle()
+            heart.say(offer.words, for: 10, offering: offer)
+            if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: offer.words) }
+            // Scrolled or tapped away at once, it hasn't been seen yet, and comes again next time.
+            do { try await Task.sleep(for: .seconds(3)) } catch { return }
+            if heart.offer != nil { offer.seen() }
+            return
         }
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
         heart.feel(.cheer, for: 4.4)
@@ -149,6 +168,7 @@ struct MonthMoonColumn: View {
     }
     private func tell() {
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
+        guard heart.offer == nil else { heart.accept(); return }
         PreviewMarks.mark("appTap"); Feedback.play(.moon)
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
