@@ -514,9 +514,9 @@ private struct BackupStatusRow: View {
     var body: some View {
         let done: Bool = lastDate > 0
         let failed: Bool = !failure.isEmpty
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             IslandIconTile(symbol: failed ? "exclamationmark.icloud.fill" : (done ? "checkmark.icloud.fill" : "icloud"),
-                           color: failed ? IslandPalette.pumpkin : (done ? IslandPalette.mint : IslandPalette.pebble), size: 38)
+                           color: failed ? IslandPalette.pumpkin : (done ? IslandPalette.mint : IslandPalette.pebble), size: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(done ? tr("上次备份：", "Backed up: ", "Disandarkan: ") + when : tr("尚未备份", "Not backed up yet", "Belum disandarkan"))
@@ -569,7 +569,7 @@ struct BackupDetailsView: View {
                         "Check that the last backup succeeded, and wait in Files until iCloud has uploaded it.",
                         "Pastikan sandaran terakhir berjaya, dan tunggu dalam Files sehingga iCloud selesai memuat naik."))
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -579,8 +579,8 @@ struct BackupDetailsView: View {
         }
     }
     private func fact(_ symbol: String, _ color: Color, _ title: String, _ words: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            IslandIconTile(symbol: symbol, color: color, size: 38).accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 12) {
+            IslandIconTile(symbol: symbol, color: color, size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(words).font(.subheadline).foregroundStyle(.secondary)
@@ -714,7 +714,7 @@ struct LedgerRecoveryView: View {
                     }
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(working)
@@ -836,7 +836,7 @@ struct BackupWelcomeView: View {
                 BackupRecoverySection()
                 AutoBackupSection()
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("保留你的账本", "Keep your ledger", "Simpan lejar anda"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

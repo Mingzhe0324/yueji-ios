@@ -95,6 +95,46 @@ final class DesignTests: XCTestCase {
         clock.begin()
         XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
     }
+    /// Money moved between two accounts: each balance waits until the star has been to its card, the first before the second.
+    @MainActor func testMoneyMovesFromCardToCard() async throws {
+        let stage = MoonStage(), one = StagePlace(), two = StagePlace()
+        one.frame = CGRect(x: 280, y: 320, width: 90, height: 26)
+        two.frame = CGRect(x: 280, y: 400, width: 90, height: 26)
+        stage.show(one, at: .card("a"))
+        stage.show(two, at: .card("b"))
+        stage.expectMove(from: "a", to: "a")
+        stage.expectMove(from: "a", to: "c")
+        XCTAssertTrue(stage.waiting.isEmpty, "A card that isn't there is not worth waiting for")
+        stage.expectMove(from: "a", to: "b")
+        XCTAssertEqual(stage.waiting, ["a", "b"])
+        stage.forgetMove()
+        stage.carryMove(from: "a", to: "b")
+        XCTAssertNil(stage.starGoal, "It came to nothing")
+        stage.expectMove(from: "a", to: "b")
+        stage.carryMove(from: "a", to: "b")
+        XCTAssertEqual(stage.starGoal, one.frame)
+        var seen: [Set<String>] = [stage.waiting]
+        let latest: Date = Date().addingTimeInterval(10)
+        while !stage.waiting.isEmpty && Date() < latest {
+            // As if a picture were drawn.
+            if stage.starFlies { _ = stage.starClock.along(at: Date(), seconds: stage.starSeconds) }
+            try await Task.sleep(for: .milliseconds(10))
+            if seen.last != stage.waiting { seen.append(stage.waiting) }
+        }
+        XCTAssertEqual(seen, [["a", "b"], ["b"], []])
+        XCTAssertEqual(stage.touches, ["a": 1, "b": 1])
+        XCTAssertNil(stage.starGoal)
+    }
+    /// Between two cards the star swings out over the names, and stays on the screen.
+    func testTheStarSwingsOutBetweenCards() {
+        let screen = CGSize(width: 375, height: 667)
+        let start = CGPoint(x: 310, y: 300), end = CGPoint(x: 310, y: 360)
+        let bend: CGPoint = MoonPath.bend(from: start, to: end, swings: true, screen: screen)
+        let middle: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: 0.5)
+        XCTAssertLessThan(middle.x, start.x - 60)
+        XCTAssertGreaterThan(middle.x, 40)
+        XCTAssertLessThan(MoonPath.bend(from: start, to: end, swings: false, screen: screen).y, start.y)
+    }
     /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
     /// the second one's place, and then no star flew from Save.
     @MainActor func testATotalKeepsItsPlaceForAsLongAsItLives() {
@@ -227,6 +267,13 @@ final class DesignTests: XCTestCase {
         cue.offer(.received)
         try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.3))
         XCTAssertEqual(told, [.saved(cents: 890), .received])
+        // A star that never lands doesn't swallow it, and one with a longer way is given more time.
+        cue.offer(.saved(cents: 1_200))
+        XCTAssertTrue(cue.carry(atMost: 0.7))
+        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.2))
+        XCTAssertEqual(told.count, 2, "Still on its way")
+        for _ in 0..<40 where told.count < 3 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(told.last, .saved(cents: 1_200)); XCTAssertEqual(told.count, 3)
     }
 
     /// What comes too late no longer belongs to what is seen, and notes that had to wait never ring all at once.

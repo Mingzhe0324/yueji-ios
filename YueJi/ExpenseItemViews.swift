@@ -115,7 +115,7 @@ struct ExpenseItemsEditor: View {
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
-            }.yuejiListSurface().underInlineTitle()
+            }.yuejiListSurface()
                 .navigationTitle(tr("编辑物品", "Edit items", "Edit item"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -430,7 +430,7 @@ struct ItemOwnershipPicker: View {
                     }
                 }
             }
-        }.yuejiListSurface().underInlineTitle()
+        }.yuejiListSurface()
             .navigationTitle(tr("属于谁", "Belongs to", "Milik siapa")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() } } }
             .alert(tr("添加朋友", "Add friend", "Tambah rakan"), isPresented: $addingFriend) {
@@ -612,7 +612,6 @@ struct PendingBookkeepingCard: View {
 }
 
 struct BookkeepingReviewRow: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
     let item: BookkeepingReviewItem
     /// With its sign, as in the Ledger, so money in and money out are told apart before opening one.
     @ViewBuilder private var amount: some View {
@@ -624,19 +623,12 @@ struct BookkeepingReviewRow: View {
         } else { Text("—").foregroundStyle(.secondary) }
     }
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            IslandIconTile(symbol: item.reason.symbol, color: IslandPalette.pumpkin, size: 38).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-                layout {
-                    Text(item.title).fontWeight(.semibold).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
-                    if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    amount.fontWeight(.semibold).fixedSize()
-                }
-                // The tile already shows the reason's symbol.
-                Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
-            }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        }.padding(.vertical, 6).accessibilityElement(children: .combine)
+        RecordRow(symbol: item.reason.symbol, color: IslandPalette.pumpkin, title: item.title) {
+            amount
+        } details: {
+            // The tile already shows the reason's symbol.
+            Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
     }
 }

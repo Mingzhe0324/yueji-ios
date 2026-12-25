@@ -25,7 +25,7 @@ struct StockCompanyProfile: Decodable {
 
 private struct StockCompanyLogo: View {
     let stock: ObservedStock
-    var size: CGFloat = 48
+    var size: CGFloat = 44
     var body: some View {
         Group {
             if let profile = stock.profile, let logo = UIImage(named: profile.logoAsset) {
@@ -36,8 +36,8 @@ private struct StockCompanyLogo: View {
                 Text(String(stock.symbol.split(separator: ":").last ?? "").prefix(4))
                     .font(.caption.bold()).frame(width: size, height: size).background(.quaternary)
             }
-        }.clipShape(RoundedRectangle(cornerRadius: 12))
-            .overlay(RoundedRectangle(cornerRadius: 12).stroke(.primary.opacity(0.08), lineWidth: 1))
+        }.clipShape(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: size * 0.3, style: .continuous).stroke(.primary.opacity(0.08), lineWidth: 1))
             .accessibilityHidden(true)
     }
 }
@@ -180,190 +180,152 @@ struct InvestmentWatchView: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var search = ""
     @State private var market = "all"
-    @AppStorage("investment.compactWatchlist") private var compactWatchlist = false
+    @State private var page: Page?
     @Namespace private var cards
+    /// What the tiles at the top open.
+    private enum Page: String, Identifiable, Hashable {
+        case start, compare, history
+        var id: String { rawValue }
+    }
     private var saved: [ObservedStock] { ObservedStock.saved(watchlist) }
+    private var searching: Bool { !search.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     private var examples: [ObservedStock] {
         ObservedStock.examples.filter { stock in
             (market == "all" || stock.market == market || (market == "US" && ["NASDAQ", "NYSE"].contains(stock.market))) &&
             (search.isEmpty || stock.name.localizedCaseInsensitiveContains(search) || stock.symbol.localizedCaseInsensitiveContains(search))
         }
     }
-    var body: some View {
-        List {
-            Section {
-                VStack(alignment: .leading, spacing: 16) {
-                    Text(tr("看懂一家公司", "Understand a company", "Fahami syarikat"))
-                        .font(.title.bold())
-                    Text(tr("先看评分，再看理由。", "See the rating. Understand why.", "Lihat skor. Fahami sebabnya."))
-                        .foregroundStyle(.white.opacity(0.8))
-                    HStack(spacing: 12) {
-                        Label(tr("选公司", "Choose", "Pilih"), systemImage: "1.circle.fill")
-                        Image(systemName: "chevron.right").font(.caption2)
-                        Label(tr("看评分", "Review", "Semak"), systemImage: "2.circle.fill")
-                        Image(systemName: "chevron.right").font(.caption2)
-                        Label(tr("再决定", "Decide", "Putuskan"), systemImage: "3.circle.fill")
-                    }.labelStyle(.tight).font(.caption.weight(.semibold)).foregroundStyle(.mint)
-                    Picker(tr("自选布局", "Watchlist layout", "Susun atur senarai pantau"), selection: $compactWatchlist) {
-                        Text(tr("卡片", "Cards", "Kad")).tag(false)
-                        Text(tr("列表", "List", "Senarai")).tag(true)
-                    }.pickerStyle(.segmented)
-                    if compactWatchlist {
-                        ForEach(saved.isEmpty ? Array(ObservedStock.examples.prefix(3)) : saved) { stock in
-                            NavigationLink { StockChartView(stock: stock) } label: {
-                                HStack(spacing: 12) {
-                                    StockCompanyLogo(stock: stock)
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(stock.title).font(.subheadline.bold())
-                                        Text(stock.symbol).font(.caption.monospaced())
-                                    }
-                                    Spacer()
-                                    Text(stock.hasOfficialImporter ? tr("自动研究", "Auto research", "Kajian automatik") : tr("需导入资料", "Import required", "Import diperlukan")).font(.caption)
-                                }.padding(.vertical, 6)
-                            }.buttonStyle(InvestmentPressStyle())
-                        }
-                    } else {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: 12) {
-                                ForEach(saved.isEmpty ? Array(ObservedStock.examples.prefix(3)) : saved) { stock in
-                                    NavigationLink { StockChartView(stock: stock).yuejiZoom(id: "hero" + stock.id, namespace: cards) } label: {
-                                        VStack(alignment: .leading, spacing: 10) {
-                                            StockCompanyLogo(stock: stock)
-                                            Text(stock.title).font(.headline).lineLimit(2)
-                                            Text(stock.symbol).font(.caption.monospaced())
-                                            Text(stock.hasOfficialImporter ? tr("自动研究", "Auto research", "Penyelidikan automatik") : tr("需导入资料", "Import required", "Import diperlukan"))
-                                                .font(.caption).foregroundStyle(.white.opacity(0.8))
-                                        }.frame(width: 170, alignment: .leading).padding(14)
-                                            .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 20))
-                                            .yuejiZoomSource(id: "hero" + stock.id, namespace: cards)
-                                    }.buttonStyle(InvestmentPressStyle())
-                                }
-                            }
-                        }
-                    }
-                    if saved.isEmpty {
-                        Text(tr("示例公司 · 收藏后显示你的自选", "Examples · Follow stocks to personalize", "Contoh · Ikuti saham untuk peribadikan"))
-                            .font(.caption).foregroundStyle(.white.opacity(0.8))
-                    }
-                }.padding(18).foregroundStyle(.white)
-                    .background(LinearGradient(colors: [Color(red: 0.07, green: 0.15, blue: 0.27), Color(red: 0.03, green: 0.07, blue: 0.14)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 26))
-                    .environment(\.colorScheme, .dark)
-                    .listRowInsets(EdgeInsets(top: 8, leading: 0, bottom: 8, trailing: 0)).listRowBackground(Color.clear)
-            }
-            Section(tr("研究工具", "Research tools", "Alat penyelidikan")) {
-                beginnerEntrance
-                DisclosureGroup(tr("比较、历史与更多工具", "Compare, history & more", "Banding, sejarah dan lagi")) {
-                NavigationLink { LocalMarketScanView() } label: {
-                    Label(tr("查看电脑采集结果", "View computer scan", "Lihat imbasan komputer"), systemImage: "tray.and.arrow.down")
-                }
-                NavigationLink { InvestmentCoverageView() } label: {
-                    Label(tr("选股前 · 检查资料覆盖", "Before screening · Check coverage", "Sebelum saringan · Semak liputan"), systemImage: "checklist")
-                }
-                NavigationLink { StockComparisonPicker() } label: {
-                    Label(tr("对比 2–3 只股票", "Compare 2–3 stocks", "Bandingkan 2–3 saham"), systemImage: "square.split.2x2")
-                }
-                NavigationLink { ResearchHistoryView() } label: {
-                    Label(tr("研究历史", "Research history", "Sejarah penyelidikan"), systemImage: "clock.arrow.circlepath")
-                }
-                }
-            }
-            if !recentResearch.isEmpty {
-                Section(tr("最近研究", "Recent research", "Penyelidikan terkini")) {
-                    ForEach(recentResearch.prefix(3)) { entry in
-                        NavigationLink { ResearchHistoryDetail(entry: entry, scope: account.researchHistoryScope) } label: {
-                            VStack(alignment: .leading, spacing: 5) {
-                                Label(entry.symbols.joined(separator: " / "), systemImage: "doc.text.magnifyingglass").font(.headline)
-                                Text(entry.generatedAt).font(.caption).foregroundStyle(.secondary)
-                                Text(tr("已保存报告 · 非实时", "Saved report · Not live", "Laporan tersimpan · Bukan langsung")).font(.caption).foregroundStyle(IslandPalette.pumpkin)
-                            }.padding(.vertical, 6)
-                        }
-                    }
-                }
-            }
-            Section(tr("自动 AI 研究", "Automatic AI research", "Penyelidikan AI automatik")) {
-                InvestmentDisclosure(tr("选择公司开始研究", "Choose a company to research", "Pilih syarikat untuk dikaji")) {
-                ForEach(ObservedStock.examples.filter { $0.hasOfficialImporter } + [ObservedStock(symbol: "MYX:IJM", name: "IJM · 怡保工程"), ObservedStock(symbol: "MYX:SUNWAY", name: "Sunway · 双威")]) { stock in
-                    NavigationLink { StockResearchView(symbols: [stock.symbol]) } label: {
-                        HStack(spacing: 12) {
-                            StockCompanyLogo(stock: stock)
-                            Text(stock.title).font(.subheadline.weight(.semibold))
-                        }.padding(.vertical, 6)
-                    }
-                }
-                }
-                Text(tr("读取官方财务网页后分析。公告可能不是最新一期，报告会列出来源与资料范围。", "Analyzes official financial pages. Filings may not be the latest; reports list sources and scope.", "Menganalisis halaman kewangan rasmi. Pemfailan mungkin bukan yang terkini; laporan menyenaraikan sumber dan skop."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Section(tr("我的自选", "Watchlist", "Senarai pantau")) {
-                if saved.isEmpty {
-                    Label(tr("打开股票，点星号加入自选", "Open a stock and tap the star to follow", "Buka saham dan ketik bintang untuk ikuti"), systemImage: "star")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(saved) { stock in stockLink(stock, source: "saved") }
+    /// The companies that are followed; before that, three examples show what a page about one looks like.
+    @ViewBuilder private var followed: some View {
+        let mine: [ObservedStock] = saved
+        Section {
+            if mine.isEmpty {
+                ForEach(Array(ObservedStock.examples.prefix(3))) { stock in stockLink(stock, source: "saved") }
+            } else {
+                ForEach(mine) { stock in stockLink(stock, source: "saved") }
                     .onDelete { offsets in
-                        var values = saved
+                        var values = mine
                         values.remove(atOffsets: offsets)
                         watchlist = values.map(\.symbol).joined(separator: "\n")
                     }
             }
+        } header: {
+            DashboardSectionHeader(title: mine.isEmpty ? tr("示例公司", "Examples", "Contoh") : tr("我的自选", "Watchlist", "Senarai pantau"))
+        } footer: {
+            if mine.isEmpty { Text(tr("打开股票，点星号加入自选", "Open a stock and tap the star to follow", "Buka saham dan ketik bintang untuk ikuti")) }
+        }
+    }
+    @ViewBuilder private var researched: some View {
+        if !recentResearch.isEmpty {
             Section {
-                InvestmentDisclosure(tr("行情说明", "About market data", "Tentang data pasaran")) {
-                Text(tr("行情由 TradingView 提供；部分市场延迟或不可用，以图表标示为准。示例清单不是实时热门榜或买入建议。自选仅保存在此设备。", "Charts are provided by TradingView. Some markets are delayed or unavailable; check the chart labels. This curated list is not a live popularity ranking or a buy recommendation. Watchlists stay on this device.", "Carta disediakan oleh TradingView. Sesetengah pasaran tertunda atau tidak tersedia; semak label carta. Senarai ini bukan kedudukan populariti langsung atau cadangan beli. Senarai pantau disimpan pada peranti ini."))
-                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(recentResearch.prefix(3)) { entry in
+                    NavigationLink { ResearchHistoryDetail(entry: entry, scope: account.researchHistoryScope) } label: {
+                        IslandRowLabel(title: entry.symbols.joined(separator: " / "), symbol: "doc.text.magnifyingglass", color: IslandPalette.lavender,
+                                       note: entry.generatedAt + " · " + tr("已保存报告 · 非实时", "Saved report · Not live", "Laporan tersimpan · Bukan langsung"))
+                    }
                 }
+            } header: {
+                DashboardSectionHeader(title: tr("最近研究", "Recent research", "Penyelidikan terkini"))
             }
-            Section(tr("浏览股票", "Explore stocks", "Terokai saham")) {
-                Picker(tr("市场", "Market", "Pasaran"), selection: $market) {
-                    Text(tr("全部", "All", "Semua")).tag("all")
-                    Text(tr("美股", "US", "AS")).tag("US")
-                    Text(tr("马股", "Malaysia", "Malaysia")).tag("MYX")
-                    Text(tr("港股", "Hong Kong", "Hong Kong")).tag("HKEX")
-                    Text(tr("上海", "Shanghai", "Shanghai")).tag("SSE")
-                    Text(tr("深圳", "Shenzhen", "Shenzhen")).tag("SZSE")
-                    Text(tr("台湾", "Taiwan", "Taiwan")).tag("TWSE")
-                    Text(tr("日本", "Japan", "Jepun")).tag("TSE")
-                    Text(tr("新加坡", "Singapore", "Singapura")).tag("SGX")
-                    Text(tr("英国", "United Kingdom", "United Kingdom")).tag("LSE")
-                    Text(tr("德国", "Germany", "Jerman")).tag("XETR")
-                    Text(tr("泛欧交易所", "Euronext", "Euronext")).tag("EURONEXT")
-                    Text(tr("瑞士", "Switzerland", "Switzerland")).tag("SIX")
-                    Text(tr("加拿大", "Canada", "Kanada")).tag("TSX")
-                    Text(tr("澳大利亚", "Australia", "Australia")).tag("ASX")
-                    Text(tr("印度", "India", "India")).tag("NSE")
-                    Text(tr("韩国", "South Korea", "Korea Selatan")).tag("KRX")
+        }
+    }
+    /// Everything that is needed now and then.
+    private var more: some View {
+        Section {
+            InvestmentDisclosure(tr("选择公司开始 AI 研究", "Research a company with AI", "Kaji syarikat dengan AI"), symbol: "sparkles", color: IslandPalette.lavender) {
+                ForEach(ObservedStock.examples.filter { $0.hasOfficialImporter } + [ObservedStock(symbol: "MYX:IJM", name: "IJM · 怡保工程"), ObservedStock(symbol: "MYX:SUNWAY", name: "Sunway · 双威")]) { stock in
+                    NavigationLink { StockResearchView(symbols: [stock.symbol]) } label: {
+                        HStack(spacing: 12) {
+                            StockCompanyLogo(stock: stock, size: 34)
+                            Text(stock.title)
+                        }
+                    }
                 }
-                ForEach(examples) { stock in stockLink(stock, source: "example").transition(.opacity) }
-                if examples.isEmpty {
-                    Text(tr("清单中没有匹配项目，可输入交易所代码查看。", "No matches in this list. Enter an exchange-qualified symbol to explore.", "Tiada padanan. Masukkan kod saham dengan bursa untuk melihat."))
-                        .foregroundStyle(.secondary)
-                }
+                Text(tr("读取官方财务网页后分析。公告可能不是最新一期，报告会列出来源与资料范围。", "Analyzes official financial pages. Filings may not be the latest; reports list sources and scope.", "Menganalisis halaman kewangan rasmi. Dokumen mungkin bukan yang terkini; laporan menyenaraikan sumber dan skop."))
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Section(tr("查找更多股票", "Find more stocks", "Cari lebih banyak saham")) {
-                Link(destination: URL(string: "https://www.tradingview.com/screener/")!) {
-                    Label(tr("在 TradingView 查找全球股票 ↗", "Find global stocks on TradingView ↗", "Cari saham global di TradingView ↗"), systemImage: "globe")
-                }
-                Text(tr("将在浏览器打开股票筛选器。找到交易所和代码后，回到这里输入并收藏。上方搜索只筛选内置清单；外部能找到的股票也可能无法显示嵌入图表。", "Opens the stock screener in your browser. Return with the exchange and symbol to open and follow a stock here. Search above filters the built-in list only; stocks found externally may still lack an embedded chart.", "Membuka penyaring saham dalam pelayar. Kembali dengan bursa dan kod untuk membuka dan mengikuti saham di sini. Carian di atas hanya menapis senarai terbina dalam; saham yang ditemui di luar mungkin tiada carta terbenam."))
-                    .font(.caption).foregroundStyle(.secondary)
-                if let symbol = ObservedStock.normalized(search) {
-                    stockLink(ObservedStock(symbol: symbol, name: symbol), source: "custom")
-                }
-                Text(tr("支持输入交易所:代码，例如 NASDAQ:NVDA、HKEX:700、MYX:MAYBANK。代码格式有效不代表图表一定支持。", "Enter EXCHANGE:SYMBOL, such as NASDAQ:NVDA, HKEX:700 or MYX:MAYBANK. A valid format does not guarantee chart availability.", "Masukkan BURSA:KOD seperti NASDAQ:NVDA, HKEX:700 atau MYX:MAYBANK. Format sah tidak menjamin ketersediaan carta."))
-                    .font(.caption).foregroundStyle(.secondary)
+            NavigationLink { InvestmentCoverageView() } label: {
+                IslandRowLabel(title: tr("选股前 · 检查资料覆盖", "Before screening · Check coverage", "Sebelum saringan · Semak liputan"), symbol: "checklist", color: IslandPalette.sky)
             }
+            NavigationLink { LocalMarketScanView() } label: {
+                IslandRowLabel(title: tr("查看电脑采集结果", "View computer scan", "Lihat imbasan komputer"), symbol: "tray.and.arrow.down.fill", color: IslandPalette.lagoon)
+            }
+            Link(destination: URL(string: "https://www.tradingview.com/screener/")!) {
+                IslandRowLabel(title: tr("在 TradingView 查找全球股票 ↗", "Find global stocks on TradingView ↗", "Cari saham global di TradingView ↗"), symbol: "globe", color: IslandPalette.leaf)
+            }
+            InvestmentDisclosure(tr("行情说明", "About market data", "Tentang data pasaran"), symbol: "info.circle.fill", color: IslandPalette.pebble) {
+                Text(tr("行情由 TradingView 提供；部分市场延迟或不可用，以图表标示为准。示例清单不是实时热门榜或买入建议。自选仅保存在此设备。", "Quotes are provided by TradingView. Some markets are delayed or unavailable; follow the chart label. Examples are not live popularity rankings or recommendations. The watchlist stays on this device.", "Harga disediakan oleh TradingView. Sesetengah pasaran lewat atau tidak tersedia. Contoh bukan kedudukan langsung atau cadangan. Senarai pantau disimpan pada peranti ini."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+    }
+    private var explore: some View {
+        Section {
+            if let symbol = ObservedStock.normalized(search) {
+                stockLink(ObservedStock(symbol: symbol, name: symbol), source: "custom")
+            }
+            Picker(tr("市场", "Market", "Pasaran"), selection: $market) {
+                Text(tr("全部", "All", "Semua")).tag("all")
+                Text(tr("美股", "US", "AS")).tag("US")
+                Text(tr("马股", "Malaysia", "Malaysia")).tag("MYX")
+                Text(tr("港股", "Hong Kong", "Hong Kong")).tag("HKEX")
+                Text(tr("上海", "Shanghai", "Shanghai")).tag("SSE")
+                Text(tr("深圳", "Shenzhen", "Shenzhen")).tag("SZSE")
+                Text(tr("台湾", "Taiwan", "Taiwan")).tag("TWSE")
+                Text(tr("日本", "Japan", "Jepun")).tag("TSE")
+                Text(tr("新加坡", "Singapore", "Singapura")).tag("SGX")
+                Text(tr("英国", "United Kingdom", "United Kingdom")).tag("LSE")
+                Text(tr("德国", "Germany", "Jerman")).tag("XETR")
+                Text(tr("泛欧交易所", "Euronext", "Euronext")).tag("EURONEXT")
+                Text(tr("瑞士", "Switzerland", "Switzerland")).tag("SIX")
+                Text(tr("加拿大", "Canada", "Kanada")).tag("TSX")
+                Text(tr("澳大利亚", "Australia", "Australia")).tag("ASX")
+                Text(tr("印度", "India", "India")).tag("NSE")
+                Text(tr("韩国", "South Korea", "Korea Selatan")).tag("KRX")
+            }
+            ForEach(examples) { stock in stockLink(stock, source: "example").transition(.opacity) }
+            if examples.isEmpty {
+                Text(tr("清单中没有匹配项目，可输入交易所代码查看。", "No matches in this list. Enter an exchange-qualified symbol to explore.", "Tiada padanan. Masukkan simbol bersama kod bursa."))
+                    .foregroundStyle(.secondary)
+            }
+        } header: {
+            DashboardSectionHeader(title: tr("浏览股票", "Explore stocks", "Terokai saham"))
+        } footer: {
+            Text(tr("支持输入交易所:代码，例如 NASDAQ:NVDA、HKEX:700、MYX:MAYBANK。代码格式有效不代表图表一定支持。", "Enter EXCHANGE:SYMBOL, such as NASDAQ:NVDA, HKEX:700 or MYX:MAYBANK. A valid format does not guarantee chart support.", "Masukkan BURSA:SIMBOL, seperti NASDAQ:NVDA, HKEX:700 atau MYX:MAYBANK. Format sah tidak menjamin carta disokong."))
+        }
+    }
+    var body: some View {
+        List {
+            // While a company is being looked for, the page is what was found.
+            if !searching {
+                Section {
+                    QuickActionBar {
+                        QuickActionButton(title: tr("新手起步", "Get started", "Mula belajar"), symbol: "leaf.fill", tint: IslandPalette.mint) { page = .start }
+                        QuickActionButton(title: tr("对比股票", "Compare", "Banding"), symbol: "square.split.2x1.fill", tint: IslandPalette.sky) { page = .compare }
+                        QuickActionButton(title: tr("研究历史", "History", "Sejarah"), symbol: "clock.arrow.circlepath", tint: IslandPalette.lavender) { page = .history }
+                    }
+                    .pageRow(top: 3, bottom: 4)
+                }
+                followed
+                researched
+                more
+            }
+            explore
         }.yuejiListSurface()
             .navigationTitle(tr("投资", "Investments", "Pelaburan"))
             .searchable(text: $search, prompt: tr("公司或交易所:代码", "Company or EXCHANGE:SYMBOL", "Syarikat atau BURSA:KOD"))
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: market)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.24), value: watchlist)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: compactWatchlist)
+            .navigationDestination(item: $page) { page in
+                switch page {
+                case .start: BeginnerInvestmentView()
+                case .compare: StockComparisonPicker()
+                case .history: ResearchHistoryView()
+                }
+            }
             .onAppear(perform: loadRecentResearch)
             .onChange(of: account.researchHistoryScope) { _, _ in loadRecentResearch() }
-            .investmentAssistantOrb()
-    }
-    private var beginnerEntrance: some View {
-        NavigationLink { BeginnerInvestmentView() } label: {
-            Label(tr("新手起步", "Get started", "Mula belajar"), systemImage: "leaf")
-        }
+            .investmentAssistant()
     }
     private func loadRecentResearch() {
         recentResearch = []
@@ -376,25 +338,27 @@ struct InvestmentWatchView: View {
         } label: {
             HStack(spacing: 12) {
                 StockCompanyLogo(stock: stock)
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 3) {
                     Text(stock.title).font(.headline)
-                    Text(stock.symbol).font(.caption.monospaced()).foregroundStyle(.secondary)
-                    Text(stock.hasOfficialImporter
-                         ? tr("支持自动研究", "Automatic research supported", "Penyelidikan automatik disokong")
-                         : tr("研究需导入资料", "Import materials for research", "Import bahan untuk penyelidikan"))
-                        .font(.caption2).foregroundStyle(stock.hasOfficialImporter ? IslandTheme.accent : Color.secondary)
-                    if let profile = stock.profile {
-                        Text(profile.industry).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                    }
+                    Text([stock.symbol, stock.profile?.industry ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
-                Spacer(minLength: 0)
-                if saved.contains(where: { $0.symbol == stock.symbol }) { Image(systemName: "star.fill").foregroundStyle(.yellow).accessibilityLabel(tr("已关注", "Following", "Diikuti")) }
-            }.padding(.vertical, 4).yuejiZoomSource(id: source + stock.id, namespace: cards)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                // Its public reports can be read without any files of one's own.
+                if stock.hasOfficialImporter {
+                    Image(systemName: "sparkles").font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender)
+                        .accessibilityLabel(tr("支持自动研究", "Automatic research supported", "Penyelidikan automatik disokong"))
+                }
+                if saved.contains(where: { $0.symbol == stock.symbol }) {
+                    Image(systemName: "star.fill").font(.footnote).foregroundStyle(MoonGold.deep).accessibilityLabel(tr("已关注", "Following", "Diikuti"))
+                }
+            }.padding(.vertical, 2).yuejiZoomSource(id: source + stock.id, namespace: cards)
         }
     }
 }
 
-private struct StockChartView: View {
+struct StockChartView: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let stock: ObservedStock
     @AppStorage("investment.watchlist.v1") private var watchlist = ""
@@ -403,31 +367,33 @@ private struct StockChartView: View {
     @State private var reload = UUID()
     @State private var failed = false
     @State private var browserPage: StockBrowserPage?
+    @State private var researching = false
     // Prefer the full website for Malaysian listings after the MYX widget restriction.
     private var prefersFullPage: Bool { stock.market == "MYX" }
     private var following: Bool { ObservedStock.saved(watchlist).contains { $0.symbol == stock.symbol } }
-    @ViewBuilder private var primaryActions: some View {
-        Button { browserPage = StockBrowserPage(url: TradingStockChart.sourceURL(stock.symbol)) } label: {
-            Label(tr("查看行情", "View chart", "Lihat carta"), systemImage: "chart.xyaxis.line").frame(maxWidth: .infinity).padding(14)
-        }.buttonStyle(InvestmentPressStyle()).foregroundStyle(IslandPalette.sky).background(IslandPalette.sky.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
-        NavigationLink { StockResearchView(stock: stock) } label: {
-            Label(tr("AI 研究", "AI research", "Penyelidikan AI"), systemImage: "sparkles").frame(maxWidth: .infinity).padding(14)
-        }.buttonStyle(InvestmentPressStyle()).foregroundStyle(IslandPalette.leaf).background(IslandPalette.leaf.opacity(0.12), in: RoundedRectangle(cornerRadius: 18))
+    private var primaryActions: some View {
+        QuickActionBar {
+            QuickActionButton(title: tr("查看行情", "View chart", "Lihat carta"), symbol: "chart.xyaxis.line", tint: IslandPalette.sky) {
+                browserPage = StockBrowserPage(url: TradingStockChart.sourceURL(stock.symbol))
+            }
+            QuickActionButton(title: tr("AI 研究", "AI research", "Penyelidikan AI"), symbol: "sparkles", tint: IslandPalette.lavender) { researching = true }
+            if let source = stock.officialSourceURL {
+                QuickActionButton(title: tr("官方财报", "Official reports", "Laporan rasmi"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.leaf) {
+                    browserPage = StockBrowserPage(url: source)
+                }
+            }
+        }
     }
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(spacing: 12) {
-                    StockCompanyLogo(stock: stock, size: 56)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(stock.title).font(.title2.bold())
-                        Text(stock.symbol).font(.subheadline.monospaced()).foregroundStyle(.secondary)
-                    }
+            VStack(alignment: .leading, spacing: 20) {
+                VStack(spacing: 4) {
+                    StockCompanyLogo(stock: stock, size: 72).padding(.bottom, 6)
+                    Text(stock.title).font(.title3.weight(.semibold))
+                    Text(stock.symbol).font(.subheadline).foregroundStyle(.secondary)
                 }
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) { primaryActions }
-                    VStack(spacing: 12) { primaryActions }
-                }
+                .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                primaryActions
                 if let profile = stock.profile {
                     VStack(alignment: .leading, spacing: 10) {
                         Text(tr("公司资料", "Company profile", "Profil syarikat")).font(.headline)
@@ -444,30 +410,23 @@ private struct StockChartView: View {
                             .font(.caption2).foregroundStyle(.secondary)
                         Text(tr("外部页面可能延迟或缺少资料；这些链接不代表 AI 已读取其内容。", "External pages may be delayed or incomplete. These links do not mean AI has read their contents.", "Halaman luar mungkin tertunda atau tidak lengkap. Pautan ini tidak bermakna AI telah membaca kandungannya."))
                             .font(.caption).foregroundStyle(.secondary)
-                    }.padding().background(.quaternary, in: RoundedRectangle(cornerRadius: 16))
+                    }.elegantCard(padding: 18)
                 } else {
                     Text(tr("这只股票尚未收录公司资料和图标；请核对交易所及代码。", "Company details and logo are not in the directory yet. Check the exchange and symbol.", "Butiran syarikat dan logo belum ada dalam direktori. Semak bursa dan kod."))
                         .font(.caption).foregroundStyle(.secondary)
-                }
-                if let source = stock.officialSourceURL {
-                    Link(destination: source) {
-                        Label(tr("公司官方财务资料 ↗", "Official financial sources ↗", "Sumber kewangan rasmi ↗"), systemImage: "doc.text.magnifyingglass")
-                    }
                 }
                 Text(stock.hasOfficialImporter
                      ? tr("已提供自动读取适配；需恢复云端部署后使用。资料范围为官方网页摘要，仍可能加载失败。", "Automatic importer available; requires cloud deployment. Covers official page summaries and may fail to load.", "Pengimport automatik tersedia; memerlukan penggunaan awan. Meliputi ringkasan halaman rasmi dan mungkin gagal dimuatkan.")
                      : tr("这只股票尚未接入自动财务分析；图表可用不代表 AI 已有资料。", "Automatic financial analysis is not connected for this stock. A chart does not mean AI has its data.", "Analisis kewangan automatik belum disambungkan untuk saham ini. Carta tidak bermakna AI mempunyai datanya."))
                     .font(.caption).foregroundStyle(.secondary)
                 if prefersFullPage {
-                    Label(tr("在 App 内查看完整行情", "View full chart in the app", "Lihat carta penuh dalam aplikasi"), systemImage: "chart.xyaxis.line")
-                        .font(.headline)
                     Text(tr("此市场优先使用 TradingView 完整网页。点击下方按钮查看，关闭网页即可返回股票详情。", "This market opens the full TradingView website. Use the button below, then close the page to return to stock details.", "Pasaran ini membuka laman penuh TradingView. Gunakan butang di bawah, kemudian tutup halaman untuk kembali ke butiran saham."))
                         .font(.caption).foregroundStyle(.secondary)
                 } else if phase != .background {
                     TradingStockChart(symbol: stock.symbol, dark: scheme == .dark, failed: $failed)
                         .id(stock.symbol + (scheme == .dark ? "dark" : "light") + reload.uuidString)
                         .frame(height: 520)
-                        .clipShape(RoundedRectangle(cornerRadius: 18))
+                        .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                 } else {
                     Color.clear.frame(height: 520)
                 }
@@ -477,25 +436,17 @@ private struct StockChartView: View {
                 }
                 Text(tr("价格、更新时间及延迟状态请查看图表。网页加载完成不代表行情是实时的；不可用时不会补造价格。", "Read prices, timestamps and delay status in the chart. A loaded page does not imply real-time data. Missing prices are never fabricated.", "Lihat harga, masa dan status kelewatan pada carta. Halaman dimuatkan tidak bermakna data masa nyata. Harga yang tiada tidak direka."))
                     .font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    if !prefersFullPage {
-                      Button { failed = false; reload = UUID() } label: {
+                if !prefersFullPage {
+                    Button { failed = false; reload = UUID() } label: {
                         Label(tr("重新加载", "Reload", "Muat semula"), systemImage: "arrow.clockwise")
-                      }
-                    }
-                    Spacer()
-                    Button {
-                        browserPage = StockBrowserPage(url: TradingStockChart.sourceURL(stock.symbol))
-                    } label: {
-                        Label(tr("在 App 内查看行情", "View chart in app", "Lihat carta dalam aplikasi"), systemImage: "globe")
-                    }
-                }.buttonStyle(.bordered)
-
+                    }.yuejiActionButton()
+                }
                 Text(tr("打开图表会连接 TradingView，其服务和隐私政策适用。不会发送月记账本内容。", "Charts connect to TradingView and are subject to its service and privacy policies. Your ledger contents are not sent.", "Carta bersambung ke TradingView dan tertakluk pada dasar perkhidmatan dan privasinya. Kandungan lejar tidak dihantar."))
                     .font(.caption).foregroundStyle(.secondary)
             }.padding(20)
-        }.navigationTitle(tr("股票详情", "Stock details", "Butiran saham"))
-            .investmentAssistantOrb()
+        }.yuejiPageSurface().navigationTitle(tr("股票详情", "Stock details", "Butiran saham"))
+            .investmentAssistant()
+            .navigationDestination(isPresented: $researching) { StockResearchView(stock: stock) }
             .environment(\.openURL, OpenURLAction { url in
                 guard ["https", "http"].contains(url.scheme?.lowercased() ?? "") else { return .systemAction }
                 browserPage = StockBrowserPage(url: url)
@@ -583,29 +534,26 @@ private struct ResearchSource: Decodable, Identifiable {
     let fetchedAt: String
 }
 
-private struct InvestmentPressStyle: ButtonStyle {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.98 : 1)
-            .opacity(configuration.isPressed ? 0.82 : 1)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeOut(duration: 0.16), value: configuration.isPressed)
-    }
-}
-
 private struct InvestmentDisclosure<Content: View>: View {
     let title: String
+    /// Among other rows it has a tile like them.
+    let symbol: String?
+    let color: Color
     let content: Content
     @State private var expanded = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, symbol: String? = nil, color: Color = IslandPalette.leaf, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.symbol = symbol
+        self.color = color
         self.content = content()
     }
     var body: some View {
-        DisclosureGroup(title, isExpanded: Binding(get: { expanded }, set: { value in
+        DisclosureGroup(isExpanded: Binding(get: { expanded }, set: { value in
             withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22)) { expanded = value }
-        })) { content }
+        })) { content } label: {
+            if let symbol { IslandRowLabel(title: title, symbol: symbol, color: color) } else { Text(title) }
+        }
     }
 }
 
@@ -631,11 +579,11 @@ private struct ResearchReportCards: View {
                         }
                     }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 8)
                 }
-            }.padding(16).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
+            }.elegantCard()
             if let text = report.text {
                 InvestmentDisclosure(tr("完整报告与引用", "Full report and citations", "Laporan penuh dan petikan")) {
                     Text(text).font(.subheadline).textSelection(.enabled).padding(.top, 10)
-                }.padding(16).background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
+                }.elegantCard()
             }
         }.sheet(item: $browserPage) { StockInAppBrowser(url: $0.url).ignoresSafeArea() }
     }
@@ -706,14 +654,14 @@ private struct ResearchCompanyCards: View {
     }
     private var ratingDial: some View {
         ZStack {
-            Circle().stroke(.white.opacity(0.12), lineWidth: 10)
+            Circle().stroke(ratingColor.opacity(0.16), lineWidth: 10)
             if let total {
                 Circle().trim(from: 0, to: revealed ? Double(total) / 100 : 0)
                     .stroke(ratingColor, style: StrokeStyle(lineWidth: 10, lineCap: .round))
                     .rotationEffect(.degrees(-90))
             }
             VStack(spacing: 2) {
-                Text(total.map(String.init) ?? "—").font(.system(size: 42, weight: .bold, design: .rounded))
+                Text(total.map(String.init) ?? "—").font(.system(size: 40, weight: .bold))
                 Text(total == nil ? tr("暂不评分", "Unrated", "Belum dinilai") : "/ 100").font(.caption)
             }
         }.frame(width: 126, height: 126)
@@ -721,9 +669,9 @@ private struct ResearchCompanyCards: View {
     }
     private var verdictText: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(tr("现在怎么看？", "What now?", "Apa seterusnya?")).font(.caption).foregroundStyle(.white.opacity(0.7))
+            Text(tr("现在怎么看？", "What now?", "Apa seterusnya?")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             Text(verdict).font(.title2.bold()).fixedSize(horizontal: false, vertical: true)
-            Text(company.period).font(.caption).foregroundStyle(.white.opacity(0.8))
+            Text(company.period).font(.footnote).foregroundStyle(.secondary)
         }
     }
     var body: some View {
@@ -732,29 +680,28 @@ private struct ResearchCompanyCards: View {
                 HStack {
                     Label(company.symbol, systemImage: "sparkles").font(.headline)
                     Spacer()
-                    Text(tr("研究评分", "Research rating", "Skor kajian")).font(.caption)
+                    Text(tr("研究评分", "Research rating", "Skor kajian")).font(.footnote).foregroundStyle(.secondary)
                 }
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 24) { ratingDial; verdictText }
                     VStack(alignment: .leading, spacing: 16) { ratingDial; verdictText }
                 }
-                Divider().overlay(.white.opacity(0.2))
+                Divider()
                 HStack {
                     Text(tr("有依据的项目", "Supported checks", "Semakan disokong"))
                     Spacer()
                     Text("\(supportedCount) / 5").monospacedDigit().bold()
                 }.font(.subheadline)
                 Text(tr("分数是对资料的研究评价，不是上涨概率或买入指令。", "Scores rate the evidence, not the chance of profit or an instruction to buy.", "Skor menilai bukti, bukan peluang untung atau arahan membeli."))
-                    .font(.caption).foregroundStyle(.white.opacity(0.8))
-            }.padding(24).foregroundStyle(.white)
-                .background(LinearGradient(colors: [Color(red: 0.09, green: 0.19, blue: 0.3), Color(red: 0.04, green: 0.09, blue: 0.17)], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 28))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }.elegantCard(padding: 20)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 145), spacing: 12)], spacing: 12) {
                 ForEach(company.dimensions) { dimension in
                     VStack(alignment: .leading, spacing: 10) {
                         Text(dimension.label).font(.subheadline.weight(.semibold))
                         if let score = dimension.score, (0...20).contains(score) {
                             HStack(alignment: .firstTextBaseline, spacing: 3) {
-                                Text(String(score)).font(.system(.title, design: .rounded).bold())
+                                Text(String(score)).font(.title.bold()).monospacedDigit()
                                 Text("/20").font(.caption).foregroundStyle(.secondary)
                             }
                             ProgressView(value: Double(score), total: 20).tint(score >= 13 ? IslandPalette.lagoon : IslandPalette.pumpkin)
@@ -765,8 +712,7 @@ private struct ResearchCompanyCards: View {
                             Text(tr("缺资料，暂不评分", "Missing data · unrated", "Data tiada · belum dinilai"))
                                 .font(.caption).foregroundStyle(.secondary)
                         }
-                    }.frame(maxWidth: .infinity, minHeight: 115, alignment: .topLeading).padding(16)
-                        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 20))
+                    }.frame(maxWidth: .infinity, minHeight: 115, alignment: .topLeading).elegantCard()
                 }
             }
             Text(tr("每项满分 20 分，越高越好；五项资料齐全才计算总分。风险项高分代表已知风险较少。", "Each check is out of 20; higher is better. All five are needed for a total. A higher risk score means fewer evidenced risks.", "Setiap semakan daripada 20; lebih tinggi lebih baik. Lima semakan diperlukan untuk jumlah. Skor risiko tinggi bermakna risiko terbukti lebih rendah."))
@@ -827,102 +773,25 @@ private struct ResearchCompanyCards: View {
 }
 
 private extension View {
-    func investmentAssistantOrb() -> some View { modifier(InvestmentAssistantOrb()) }
-    func researchCard() -> some View {
-        self.frame(maxWidth: .infinity, alignment: .leading).padding(18)
-            .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 22))
-            .overlay(RoundedRectangle(cornerRadius: 22).stroke(Color.secondary.opacity(0.12), lineWidth: 1))
-    }
+    func investmentAssistant() -> some View { modifier(InvestmentAssistantButton()) }
+    func researchCard() -> some View { elegantCard(padding: 18) }
 }
 
-/// Original vector mark: a crescent conversation bubble and a small four-point star.
-/// Drawn at any size without a bitmap or a third-party logo dependency.
-private struct StockAssistantMark: View {
-    var body: some View {
-        GeometryReader { geometry in
-            let w = geometry.size.width
-            let h = geometry.size.height
-            ZStack {
-                Path { p in
-                    p.move(to: CGPoint(x: w * 0.72, y: h * 0.29))
-                    p.addCurve(to: CGPoint(x: w * 0.22, y: h * 0.69), control1: CGPoint(x: w * 0.23, y: h * 0.02), control2: CGPoint(x: w * 0.02, y: h * 0.48))
-                    p.addLine(to: CGPoint(x: w * 0.18, y: h * 0.86))
-                    p.addLine(to: CGPoint(x: w * 0.39, y: h * 0.79))
-                    p.addCurve(to: CGPoint(x: w * 0.80, y: h * 0.46), control1: CGPoint(x: w * 0.67, y: h * 0.87), control2: CGPoint(x: w * 0.86, y: h * 0.65))
-                    p.addCurve(to: CGPoint(x: w * 0.72, y: h * 0.29), control1: CGPoint(x: w * 0.47, y: h * 0.64), control2: CGPoint(x: w * 0.42, y: h * 0.27))
-                }.stroke(.white, style: StrokeStyle(lineWidth: w * 0.065, lineCap: .round, lineJoin: .round))
-                Path { p in
-                    p.move(to: CGPoint(x: w * 0.82, y: h * 0.06))
-                    p.addQuadCurve(to: CGPoint(x: w * 0.96, y: h * 0.22), control: CGPoint(x: w * 0.83, y: h * 0.20))
-                    p.addQuadCurve(to: CGPoint(x: w * 0.82, y: h * 0.38), control: CGPoint(x: w * 0.83, y: h * 0.24))
-                    p.addQuadCurve(to: CGPoint(x: w * 0.68, y: h * 0.22), control: CGPoint(x: w * 0.81, y: h * 0.24))
-                    p.addQuadCurve(to: CGPoint(x: w * 0.82, y: h * 0.06), control: CGPoint(x: w * 0.81, y: h * 0.20))
-                }.fill(Color(red: 0.65, green: 0.96, blue: 1))
-            }
-        }.accessibilityHidden(true)
-    }
-}
-
-private struct InvestmentAssistantOrb: ViewModifier {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("investment.assistantOrb.right") private var onRight = true
-    @AppStorage("investment.assistantOrb.height") private var heightFraction = 0.9
-    @State private var translation = CGSize.zero
+/// Questions about shares, from the same corner of every page about them.
+private struct InvestmentAssistantButton: ViewModifier {
     @State private var showingChat = false
-    private let diameter: CGFloat = 64
-    private func position(in size: CGSize, offset: CGSize = .zero) -> CGPoint {
-        let margin = diameter / 2 + 12
-        let maxX = max(margin, size.width - margin)
-        // Keep the whole orb above the bottom action area, including its shadow.
-        let maxY = max(margin, size.height - margin - 80)
-        let fraction = heightFraction.isFinite ? min(1, max(0, heightFraction)) : 0.9
-        return CGPoint(x: min(maxX, max(margin, (onRight ? maxX : margin) + offset.width)),
-                       y: min(maxY, max(margin, margin + (maxY - margin) * CGFloat(fraction) + offset.height)))
-    }
     func body(content: Content) -> some View {
         content
-            .safeAreaInset(edge: .bottom, spacing: 0) { Color.clear.frame(height: 80).allowsHitTesting(false) }
-            .overlay {
-                GeometryReader { geometry in
-                    Button { showingChat = true } label: {
-                        ZStack {
-                            Circle().fill(LinearGradient(colors: [Color(red: 0.18, green: 0.62, blue: 0.98), Color(red: 0.16, green: 0.22, blue: 0.68)], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            Circle().stroke(.white.opacity(0.65), lineWidth: 1)
-                            StockAssistantMark().frame(width: 42, height: 42)
-                        }.frame(width: diameter, height: diameter)
-                            .shadow(color: IslandPalette.sky.opacity(0.25), radius: 10, y: 4)
-                            .contentShape(Circle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(tr("股票 AI 助手", "Stock AI assistant", "Pembantu AI saham"))
-                    .accessibilityHint(tr("点击提问；可拖到屏幕两侧", "Tap to ask; drag to either side", "Tekan untuk bertanya; seret ke mana-mana sisi"))
-                    .accessibilityAction(named: Text(tr("移到另一侧", "Move to other side", "Alih ke sisi lain"))) {
-                        withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : .easeOut(duration: 0.22)) { onRight.toggle() }
-                    }
-                    // Measure against the stationary overlay, not the moving button.
-                    .highPriorityGesture(DragGesture(minimumDistance: 10, coordinateSpace: .named("investmentOrbOverlay"))
-                        .onChanged { value in
-                            var transaction = Transaction(); transaction.disablesAnimations = true
-                            withTransaction(transaction) { translation = value.translation }
-                        }
-                        .onEnded { value in
-                            let point = position(in: geometry.size, offset: value.translation)
-                            let margin = diameter / 2 + 12
-                            withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : .easeOut(duration: 0.22)) {
-                                onRight = point.x >= geometry.size.width / 2
-                                heightFraction = Double(min(1, max(0, (point.y - margin) / max(1, geometry.size.height - 2 * margin - 80))))
-                                translation = .zero
-                            }
-                        })
-                    .position(position(in: geometry.size, offset: translation))
-                    .onDisappear { translation = .zero }
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button { showingChat = true } label: { ToolbarSymbol(name: "bubble.left.and.text.bubble.right") }
+                        .accessibilityLabel(tr("股票 AI 助手", "Stock AI assistant", "Pembantu AI saham"))
                 }
-                .coordinateSpace(name: "investmentOrbOverlay")
             }
             .sheet(isPresented: $showingChat) {
                 NavigationStack {
                     StockChatView()
-                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("关闭", "Close", "Tutup")) { showingChat = false } } }
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { showingChat = false } } }
                 }
             }
     }
@@ -972,7 +841,7 @@ private struct StockImportForm: View {
                         onConfirm(StockResearchImport(csv: csv, source: source, notes: notes)); dismiss()
                     }.disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 }
-            }.navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
+            }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
                 .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
                     do {
@@ -1003,7 +872,7 @@ struct StockChatMessage: Identifiable {
     let text: String
 }
 
-private struct LocalMarketScanView: View {
+struct LocalMarketScanView: View {
     private struct Snapshot: Decodable {
         struct Market: Decodable, Identifiable {
             let market: String
@@ -1080,7 +949,7 @@ private struct LocalMarketScanView: View {
                 }
             }
         }
-        .navigationTitle(tr("采集结果", "Scan results", "Hasil imbasan"))
+        .yuejiListSurface().navigationTitle(tr("采集结果", "Scan results", "Hasil imbasan"))
         .fileImporter(isPresented: $choosingFile, allowedContentTypes: [.json]) { result in
             do {
                 let url = try result.get()
@@ -1118,7 +987,7 @@ private struct LocalMarketScanView: View {
     }
 }
 
-private struct InvestmentCoverageView: View {
+struct InvestmentCoverageView: View {
     private struct Coverage: Decodable {
         struct Market: Decodable, Identifiable {
             let market: String
@@ -1194,14 +1063,14 @@ private struct InvestmentCoverageView: View {
                     }
                 }
             }
-        }.navigationTitle(tr("资料覆盖", "Data coverage", "Liputan data"))
+        }.yuejiListSurface().navigationTitle(tr("资料覆盖", "Data coverage", "Liputan data"))
             .onDisappear { task?.cancel() }
             .onChange(of: account.researchHistoryScope) { _, _ in task?.cancel(); result = nil; error = "" }
             .onChange(of: phase) { _, value in if value == .background { task?.cancel() } }
     }
 }
 
-private struct BeginnerInvestmentView: View {
+struct BeginnerInvestmentView: View {
     @ObservedObject private var account = CloudAccount.shared
     @State private var horizon = 0
     @State private var reserve = 0
@@ -1236,12 +1105,12 @@ private struct BeginnerInvestmentView: View {
                     Label(tr("检查问题，再问 AI", "Review question, then ask AI", "Semak soalan, kemudian tanya AI"), systemImage: "bubble.left")
                 }
             }
-        }.navigationTitle(tr("新手起步", "Get started", "Mula belajar"))
+        }.yuejiListSurface().navigationTitle(tr("新手起步", "Get started", "Mula belajar"))
             .onChange(of: account.researchHistoryScope) { _, _ in horizon = 0; reserve = 0; debt = 0; loss = 0 }
     }
 }
 
-private struct StockChatView: View {
+struct StockChatView: View {
     @ObservedObject private var account = CloudAccount.shared
     @Environment(\.scenePhase) private var phase
     @State private var draft: String
@@ -1294,12 +1163,12 @@ private struct StockChatView: View {
                         Text(message.text).textSelection(.enabled)
                     }
                     .padding(14)
-                    .background(message.role == "user" ? IslandPalette.sky.opacity(0.15) : Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 18))
+                    .background(message.role == "user" ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                     .frame(maxWidth: .infinity, alignment: message.role == "user" ? .trailing : .leading)
                 }
                 if let pendingQuestion {
                     Text(pendingQuestion).padding(14)
-                        .background(IslandPalette.sky.opacity(0.15), in: RoundedRectangle(cornerRadius: 18))
+                        .background(IslandTheme.accent.opacity(0.16), in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                         .frame(maxWidth: .infinity, alignment: .trailing)
                     ReadingRow(label: tr("正在回答…", "Preparing an answer…", "Menyediakan jawapan…"), size: 56)
                 }
@@ -1326,7 +1195,7 @@ private struct StockChatView: View {
                 }
             }.padding().background(.regularMaterial)
         }
-        }.navigationTitle(tr("股票问答", "Stock Q&A", "Soal jawab saham"))
+        }.yuejiPageSurface().navigationTitle(tr("股票问答", "Stock Q&A", "Soal jawab saham"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(tr("清空", "Clear", "Kosongkan"), action: clear) }
             .onDisappear(perform: clear)
@@ -1335,7 +1204,7 @@ private struct StockChatView: View {
     }
 }
 
-private struct StockResearchView: View {
+struct StockResearchView: View {
     let symbols: [String]
     init(stock: ObservedStock) { symbols = [stock.symbol] }
     init(symbols: [String]) { self.symbols = symbols }
@@ -1376,7 +1245,7 @@ private struct StockResearchView: View {
         ScrollView {
         VStack(alignment: .leading, spacing: 14) {
             if report == nil, imported == nil, let previousReport, let previousScope, previousScope == account.researchHistoryScope {
-                GroupBox {
+                VStack(alignment: .leading, spacing: 8) {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("上次研究 · 尚未重新核对来源", "Previous research · sources not refreshed", "Kajian terdahulu · sumber belum dikemas kini")).font(.headline)
                         Text(previousReport.generatedAt).font(.caption).foregroundStyle(.secondary)
@@ -1385,7 +1254,7 @@ private struct StockResearchView: View {
                             Text(tr("查看完整报告", "Read full report", "Baca laporan penuh"))
                         }
                     }
-                }
+                }.elegantCard(padding: 18)
             }
             Text(symbols.joined(separator: " / ")).font(.headline)
             if imported == nil {
@@ -1404,9 +1273,7 @@ private struct StockResearchView: View {
                     startResearch()
                 } label: {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
-                        .padding(12).foregroundStyle(IslandPalette.leaf)
-                        .background(IslandPalette.leaf.opacity(0.12), in: RoundedRectangle(cornerRadius: 16))
-                }.buttonStyle(InvestmentPressStyle()).disabled(running).opacity(running ? 0.6 : 1)
+                }.yuejiActionButton().disabled(running)
                 if running {
                     ProgressView()
                     Button(tr("取消", "Cancel", "Batal")) { task?.cancel() }
@@ -1477,8 +1344,9 @@ private struct StockResearchView: View {
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: running)
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: report?.generatedAt)
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: error)
+        .yuejiPageSurface()
         .navigationTitle(tr("AI 公司研究", "AI company research", "Penyelidikan syarikat AI"))
-            .investmentAssistantOrb()
+            .investmentAssistant()
             .sheet(isPresented: $showingImport) {
                 StockImportForm(symbol: symbols[0]) { value in
                     imported = value; report = nil; error = ""; saveMessage = ""
@@ -1551,7 +1419,7 @@ enum ResearchHistory {
     }
 }
 
-private struct ResearchHistoryView: View {
+struct ResearchHistoryView: View {
     @ObservedObject private var account = CloudAccount.shared
     @State private var entries: [ResearchHistoryEntry] = []
     @State private var error = ""
@@ -1565,10 +1433,7 @@ private struct ResearchHistoryView: View {
                 NavigationLink {
                     ResearchHistoryDetail(entry: entry, scope: account.researchHistoryScope)
                 } label: {
-                    VStack(alignment: .leading) {
-                        Text(entry.symbols.joined(separator: " / "))
-                        Text(entry.generatedAt).font(.caption).foregroundStyle(.secondary)
-                    }
+                    IslandRowLabel(title: entry.symbols.joined(separator: " / "), symbol: "doc.text.magnifyingglass", color: IslandPalette.lavender, note: entry.generatedAt)
                 }
             }.onDelete { offsets in
                 do {
@@ -1577,7 +1442,7 @@ private struct ResearchHistoryView: View {
                     try ResearchHistory.write(next, scope: scope); entries = next
                 } catch { self.error = error.localizedDescription }
             }
-        }.navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
+        }.yuejiListSurface().navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
             .id(account.researchHistoryScope ?? "signed-out")
             .onAppear(perform: reload)
             .onChange(of: account.researchHistoryScope) { _, _ in reload() }
@@ -1597,19 +1462,21 @@ private struct ResearchHistoryDetail: View {
         ScrollView {
             if let scope, scope == account.researchHistoryScope, !ResearchHistory.retained([entry]).isEmpty {
                 VStack(alignment: .leading, spacing: 16) {
-                    Text(tr("历史原文 · 非最新建议", "Historical text · Not current advice", "Teks sejarah · Bukan nasihat terkini")).font(.headline)
-                    Text(entry.symbols.joined(separator: " / "))
-                    Text(entry.generatedAt).font(.caption)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(entry.symbols.joined(separator: " / ")).font(.headline)
+                        Text(tr("历史原文 · 非最新建议", "Historical text · Not current advice", "Teks sejarah · Bukan nasihat terkini") + " · " + entry.generatedAt)
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Text(entry.text).textSelection(.enabled)
-                }.padding()
+                }.elegantCard(padding: 18).padding(.horizontal, 16).padding(.vertical, 10)
             } else {
-                Text(tr("记录已过期或账号已切换", "Record expired or account changed", "Rekod tamat tempoh atau akaun berubah")).padding()
+                Text(tr("记录已过期或账号已切换", "Record expired or account changed", "Rekod tamat tempoh atau akaun berubah")).foregroundStyle(.secondary).padding()
             }
-        }
+        }.yuejiPageSurface().navigationBarTitleDisplayMode(.inline)
     }
 }
 
-private struct StockComparisonPicker: View {
+struct StockComparisonPicker: View {
     @AppStorage("investment.watchlist.v1") private var watchlist = ""
     @State private var selected: [String] = []
     @State private var search = ""
@@ -1639,16 +1506,16 @@ private struct StockComparisonPicker: View {
                     if selected.contains(stock.symbol) { selected.removeAll { $0 == stock.symbol } }
                     else if selected.count < 3 { selected.append(stock.symbol) }
                 } label: {
-                    HStack {
-                        StockCompanyLogo(stock: stock, size: 40)
-                        VStack(alignment: .leading) { Text(stock.title); Text(stock.symbol).font(.caption).foregroundStyle(.secondary) }
+                    HStack(spacing: 12) {
+                        StockCompanyLogo(stock: stock, size: 44)
+                        VStack(alignment: .leading, spacing: 2) { Text(stock.title); Text(stock.symbol).font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selected.contains(stock.symbol) ? "checkmark.circle.fill" : "circle")
                             .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : Color.secondary)
                     }.rowInk()
                 }.disabled(selected.count == 3 && !selected.contains(stock.symbol))
             }
-        }.navigationTitle(tr("股票对比", "Compare stocks", "Banding saham"))
+        }.yuejiListSurface().navigationTitle(tr("股票对比", "Compare stocks", "Banding saham"))
             .searchable(text: $search, prompt: tr("公司或交易所:代码", "Company or EXCHANGE:SYMBOL", "Syarikat atau BURSA:KOD"))
     }
 }

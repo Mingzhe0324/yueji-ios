@@ -192,7 +192,7 @@ struct DashboardView: View {
                 travelSection
                 Section {
                     NavigationLink(value: OverviewRoute.insights) {
-                        SimpleSettingsRow(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), subtitle: tr("分类、趋势与储蓄", "Categories, trends and savings", "Kategori, trend dan simpanan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
+                        IslandRowLabel(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
                 }
             }.yuejiDashboardSurface()
@@ -305,21 +305,20 @@ struct DashboardView: View {
     /// categories and the last row both open it.
     private var insightsPage: some View {
         List {
-            Section { MonthPicker(month: monthBinding).pageRow() }.listSectionSpacing(8)
-            categoriesCard
+            SpendingCategoryBreakdown(totals: summary.categoryTotals, total: personal, month: monthBinding, hidden: hideAmounts)
             trendSection
             savingsSection
             balancesCard
             Section {
                 NavigationLink { BudgetSavingsView(initialMonth: month, hidden: hideAmounts) } label: {
-                    Label(tr("每月与全年预算结余", "Monthly & annual budget savings", "Baki bajet bulanan & tahunan"), systemImage: "chart.bar.xaxis")
+                    IslandRowLabel(title: tr("预算结余", "Budget savings", "Baki bajet"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                 }.accessibilityIdentifier("overview.budgetSavings")
             }
-        }.yuejiDashboardSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
+        }.yuejiListSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
     }
-    /// The header sits on the page itself, like a banking app's balance: the month, its total beside the moon, where
-    /// it went, today, then the quick actions. The cards follow. Its words line up with the title and the cards; the
-    /// list rounds the section's corners, so the first and last rows keep a little clear of them.
+    /// The header sits on the page itself and is built like the top of the entry form: the month in a capsule, its total
+    /// under it, the moon beside both. Then where it went, today and the quick actions. Its words line up with the title
+    /// and the cards; the list rounds the section's corners, so the first and last rows keep a little clear of them.
     private var headerSection: some View {
         Section {
             Group {
@@ -327,12 +326,8 @@ struct DashboardView: View {
                     OverviewGreeting()
                         .listRowInsets(EdgeInsets(top: festive ? 0 : 12, leading: 0, bottom: 8, trailing: 0))
                 }
-                MonthPicker(month: monthBinding)
-                    .modifier(Arrives(order: 0))
-                    .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
                 overviewHero
-                    .modifier(Arrives(order: 1))
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 6, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: greetsInRow ? 2 : 10, leading: 0, bottom: 6, trailing: 0))
                 if personal > 0 {
                     CategoryRibbonRow(content: CategoryRibbonParts(totals: summary.categoryTotals), color: model.ledger.categoryTint) {
                         path.append(OverviewRoute.insights)
@@ -346,11 +341,11 @@ struct DashboardView: View {
                         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
                 }
                 quickActions
-                    .listRowInsets(EdgeInsets(top: 10, leading: 0, bottom: 12, trailing: 0))
+                    .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 4, trailing: 0))
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
-            .listSectionSpacing(18)
+            .listSectionSpacing(20)
         }
     }
     private var showsThisMonth: Bool { Calendar.app.isDate(month, equalTo: today, toGranularity: .month) }
@@ -380,7 +375,7 @@ struct DashboardView: View {
         }
     }
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
-    /// Shortcuts as round buttons, like the quick actions of a banking app. They end the page's header.
+    /// What is done most besides an expense, as tiles like the entry form's. They end the page's header.
     private var quickActions: some View {
         QuickActionBar {
             QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
@@ -410,20 +405,26 @@ struct DashboardView: View {
         budgetText = base > 0 ? Currency.input(base, "MYR") : ""
         budgeting = true
     }
-    /// The month's personal spending as a banking app shows a balance: a caption with the eye that hides amounts, the
-    /// amount in large type, and what it already leaves out. The moon beside it says how much of the month is left.
+    /// The month and what was spent in it: the capsule that changes the month, a caption with the eye that hides amounts,
+    /// the amount in large type, and what it already leaves out. The moon beside it says how much of the month is left.
     private var overviewHero: some View {
         VStack(alignment: .leading, spacing: 4) {
             heroLayout {
                 VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 0) {
-                        Text(tr("本月个人消费", "Personal spending", "Belanja peribadi"))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                        HideAmountsButton()
+                    MonthPicker(month: monthBinding)
+                        .modifier(Arrives(order: 0))
+                        .padding(.bottom, 4)
+                    Group {
+                        HStack(spacing: 0) {
+                            Text(tr("个人消费", "Personal spending", "Belanja peribadi"))
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                            HideAmountsButton()
+                        }
+                        heroAmount
+                            .modifier(MonthSummaryMotion(month: loadedSummary?.month))
                     }
-                    heroAmount
-                        .modifier(MonthSummaryMotion(month: loadedSummary?.month))
+                    .modifier(Arrives(order: 1))
                 }
                 // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -633,25 +634,18 @@ struct DashboardView: View {
     private var savingsSection: some View {
         Section {
             NavigationLink { SavingsGoalsView() } label: {
-                HStack(spacing: 12) {
-                    IslandIconTile(symbol: "target", color: IslandPalette.berry, size: 40)
-                        .accessibilityHidden(true)
-                    if let goal = model.ledger.savingsGoals.first(where: { $0.balance < $0.target }) ?? model.ledger.savingsGoals.first {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(goal.name).font(.body.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(amountText(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                            }
-                            SpendingMeter(value: goal.balance, total: max(1, goal.target),
-                                          color: goal.balance >= goal.target ? IslandPalette.mint : ink)
-                            Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target))
-                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    } else {
-                        Text(tr("为想做的事，存下第一笔。", "Set aside your first contribution.", "Asingkan simpanan pertama anda.")).font(.subheadline).foregroundStyle(.secondary)
+                if let goal = model.ledger.savingsGoals.first(where: { $0.balance < $0.target }) ?? model.ledger.savingsGoals.first {
+                    RecordRow(symbol: "target", color: IslandPalette.berry, title: goal.name) {
+                        Text(amountText(goal.balance))
+                    } details: {
+                        ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: goal.balance >= goal.target ? IslandPalette.mint : IslandPalette.berry)
+                            .padding(.top, 1)
+                        Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                     }
-                }.padding(.vertical, 6)
+                } else {
+                    IslandRowLabel(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"), symbol: "target", color: IslandPalette.berry,
+                                   note: tr("为想做的事，存下第一笔。", "Set aside your first contribution.", "Asingkan simpanan pertama anda."))
+                }
             }
         } header: {
             DashboardSectionHeader(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"),
@@ -674,8 +668,8 @@ struct DashboardView: View {
                 .accessibilityLabel(tr("消费趋势", "Spending trend", "Trend perbelanjaan"))
                 .accessibilityValue(trendAccessibilityValue)
             }
-            Button { path.append(OverviewRoute.year(month)) } label: {
-                Label(yearReviewTitle, systemImage: "calendar")
+            NavigationLink(value: OverviewRoute.year(month)) {
+                IslandRowLabel(title: yearReviewTitle, symbol: "calendar.badge.clock", color: IslandPalette.lavender)
             }
             .accessibilityIdentifier("overview.yearReview")
         } header: {
@@ -727,11 +721,11 @@ struct DashboardView: View {
             DashboardSectionHeader(title: tr("收支明细", "Payment details", "Butiran bayaran"))
         }
     }
-    private var categoriesCard: some View {
-        SpendingCategoryBreakdown(totals: summary.categoryTotals, total: personal, month: month, hidden: hideAmounts)
-    }
 }
 
+/// Where a month went. The page starts as the entry form does, the month and its total with a picture beside them, here
+/// the donut; then every category in one card, its share as a bar, so the largest are seen without reading a figure.
+/// A part of the donut that is tapped takes the headline, and its row stands out.
 private struct SpendingCategoryBreakdown: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -739,136 +733,23 @@ private struct SpendingCategoryBreakdown: View {
     @Environment(\.dynamicTypeSize) private var typeSize
     let totals: [String: Int]
     let total: Int
-    let month: Date
-    /// The Overview's eye: masks the card's amount like the header's.
+    @Binding var month: Date
+    /// The Overview's eye: masks the page's amounts like the header's.
     var hidden = false
-    /// The category picked in the donut or its chips.
+    @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
+    /// The category picked in the donut.
     @State private var selectedCategory: String?
     /// The pick, while that category still has spending this month.
     private var activeSelection: String? {
-        guard let selectedCategory, slices.contains(where: { $0.category == selectedCategory }) else { return nil }
+        guard let selectedCategory, (totals[selectedCategory] ?? 0) > 0 else { return nil }
         return selectedCategory
     }
-    /// Largest first, as the chips above; equal amounts keep the app's order.
-    private var rankedCategories: [String] {
-        let names: [String] = model.ledger.categoryNames
-        let ranked = names.enumerated().sorted { a, b in
-            let left: Int = totals[a.element] ?? 0
-            let right: Int = totals[b.element] ?? 0
-            return left == right ? a.offset < b.offset : left > right
-        }
-        return ranked.map(\.element)
-    }
-    private func pick(_ category: String?) {
-        withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedCategory = category }
-    }
-    var body: some View {
-        let _ = uiLocale.identifier
-        Section {
-            if total == 0 {
-                Label(tr("暂无个人消费", "No personal spending yet", "Belum ada belanja peribadi"), systemImage: "leaf")
-                    .foregroundStyle(.secondary)
-                Text(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-            } else {
-                // The expenses card of the kit's Mobile Banking app: the month's spending
-                // and its dates beside the donut, then each category's share as a chip.
-                VStack(alignment: .leading, spacing: 16) {
-                    summaryLayout {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(tr("消费", "Spending", "Belanja")).font(.headline)
-                            Text(monthRange).font(.footnote).foregroundStyle(.secondary)
-                            Group {
-                                if hidden {
-                                    Text(DashboardView.maskedAmount)
-                                        .accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
-                                } else {
-                                    AnimatedMoney(cents: total)
-                                }
-                            }
-                            .font(.title.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
-                            .padding(.top, 10)
-                        }
-                        .accessibilityElement(children: .combine)
-                        if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                        SpendingDonutChart(slices: slices, selection: activeSelection) { next in pick(next) }
-                    }
-                    ScrollView(.horizontal) {
-                        HStack(spacing: 8) {
-                            ForEach(slices.sorted { $0.cents > $1.cents }) { slice in
-                                Button {
-                                    FeedbackHaptics.selection()
-                                    pick(activeSelection == slice.category ? nil : slice.category)
-                                } label: {
-                                    CategoryShareChip(text: share(slice.cents) + " " + categoryLabel(slice.category), color: slice.color,
-                                                      selected: activeSelection == slice.category)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                    }
-                    .scrollIndicators(.hidden)
-                    // The rows below read the same shares.
-                    .accessibilityHidden(true)
-                }
-                .padding(.vertical, 8)
-                // Another month starts with nothing picked.
-                .onChange(of: monthKey(month)) { _, _ in selectedCategory = nil }
-            }
-            if let selected = activeSelection {
-                NavigationLink { CategoryPaymentsView(category: selected, month: month) } label: {
-                    Label(categoryLabel(selected) + " · " + tr("查看账目", "View entries", "Lihat rekod"), systemImage: "list.bullet")
-                }.transition(.opacity)
-            }
-            // One row per category, as Messages lists conversations: the category's tinted
-            // icon, its name and share of the month, and the amount.
-            ForEach(rankedCategories, id: \.self) { category in
-                let value = totals[category] ?? 0
-                if value > 0 {
-                    NavigationLink {
-                        CategoryPaymentsView(category: category, month: month)
-                    } label: {
-                        HStack(spacing: 12) {
-                            IslandIconTile(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), size: 36)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(categoryLabel(category)).font(.body.weight(.semibold))
-                                Text(share(value)).font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
-                            }
-                            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                            Spacer(minLength: 8)
-                            Group {
-                                if hidden {
-                                    Text(DashboardView.maskedAmount)
-                                        .accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
-                                } else {
-                                    AnimatedMoney(cents: value)
-                                }
-                            }.font(.body.weight(.semibold))
-                        }.foregroundStyle(Color.primary).frame(minHeight: 44).contentShape(Rectangle())
-                    }.buttonStyle(.borderless)
-                        .accessibilityIdentifier("overview.category.select." + category)
-                        .transition(reduceMotion ? .identity : .opacity)
-                }
-            }
-        } header: {
-            DashboardSectionHeader(title: tr("钱花在哪里", "Where it went", "Ke mana belanja"))
-        }
-    }
-    /// The amount beside the donut; stacked above it at accessibility text sizes.
-    private var summaryLayout: AnyLayout {
-        typeSize.isAccessibilitySize
-            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
-            : AnyLayout(HStackLayout(alignment: .center, spacing: 16))
-    }
-    /// The month's dates, as the kit's card shows its period: the current month runs to today.
-    private var monthRange: String {
-        let calendar = Calendar.app
-        guard let interval = calendar.dateInterval(of: .month, for: month) else { return "" }
-        let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.start
-        let end = min(last, max(interval.start, Date()))
-        let style = Date.FormatStyle().day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))
-        return interval.start.formatted(style) + " – " + end.formatted(style.year())
+    /// Largest first; equal amounts keep the app's order.
+    private var ranked: [CategorySlice] {
+        let slices: [CategorySlice] = self.slices
+        return slices.enumerated().sorted { a, b in
+            a.element.cents == b.element.cents ? a.offset < b.offset : a.element.cents > b.element.cents
+        }.map(\.element)
     }
     private var slices: [CategorySlice] {
         model.ledger.categoryNames.compactMap { category in
@@ -876,8 +757,77 @@ private struct SpendingCategoryBreakdown: View {
             return value > 0 ? CategorySlice(category: category, cents: value, color: model.ledger.categoryTint(category)) : nil
         }
     }
-    private func share(_ value: Int) -> String {
-        String(format: "%.0f%%", Double(value) / Double(max(total, 1)) * 100)
+    private func pick(_ category: String?) {
+        withAnimation(reduceMotion ? nil : YueJiMotion.standard) { selectedCategory = category }
+    }
+    private var head: some View {
+        let picked: String? = activeSelection
+        let shown: Int = picked.map { totals[$0] ?? 0 } ?? total
+        return headLayout {
+            VStack(alignment: .leading, spacing: 2) {
+                MonthPicker(month: $month).padding(.bottom, 4)
+                Text(picked.map { categoryLabel($0) } ?? monthRange)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .contentTransition(.opacity)
+                HeroAmount(cents: hidden ? nil : shown, size: totalSize)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(shown))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if total > 0 {
+                SpendingDonutChart(slices: slices, size: 120, selection: picked) { next in pick(next) }
+            }
+        }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        Section {
+            head.pageRow(top: 10, bottom: 12)
+                // Another month starts with nothing picked.
+                .onChange(of: monthKey(month)) { _, _ in selectedCategory = nil }
+        }.listSectionSpacing(8)
+        Section {
+            let rows: [CategorySlice] = ranked
+            let largest: Int = rows.first?.cents ?? 1
+            if rows.isEmpty {
+                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf")
+                    .font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(rows) { slice in
+                NavigationLink { CategoryPaymentsView(category: slice.category, month: month) } label: {
+                    row(slice, largest: largest)
+                }
+                .accessibilityIdentifier("overview.category.select." + slice.category)
+                .transition(reduceMotion ? .identity : .opacity)
+            }
+        }
+    }
+    private func row(_ slice: CategorySlice, largest: Int) -> some View {
+        ShareRow(symbol: model.ledger.categorySymbol(slice.category), color: slice.color, title: categoryLabel(slice.category),
+                 cents: slice.cents, largest: largest, total: total) {
+            if hidden {
+                Text(DashboardView.maskedAmount).accessibilityLabel(tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            } else {
+                AnimatedMoney(cents: slice.cents)
+            }
+        }
+        .rowInk()
+        .opacity(activeSelection == nil || activeSelection == slice.category ? 1 : 0.35)
+    }
+    /// The amount beside the donut; stacked above it at accessibility text sizes.
+    private var headLayout: AnyLayout {
+        typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 16))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: 12))
+    }
+    /// The month's dates; the current month runs to today.
+    private var monthRange: String {
+        let calendar = Calendar.app
+        guard let interval = calendar.dateInterval(of: .month, for: month) else { return "" }
+        let last = calendar.date(byAdding: .day, value: -1, to: interval.end) ?? interval.start
+        let end = min(last, max(interval.start, Date()))
+        let style = Date.FormatStyle().day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID))
+        return interval.start.formatted(style) + " – " + end.formatted(style)
     }
 }
 
@@ -968,8 +918,7 @@ struct CategoryPaymentsView: View {
                 DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             }
         }
-            .underInlineTitle()
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .tint(tint)
             .navigationTitle(categoryLabel(category)).navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refresh(postRecurring: false) }
@@ -1053,31 +1002,28 @@ struct OverviewToolsView: View {
     var month: Date = Date()
     @State private var selected: ToolOpening?
     @State private var showingRecurring = false
+    @State private var adding = false
     @Namespace private var tiles
-    /// Three tools a row; two at the largest text sizes so names stay readable.
+    /// Four tools a row, as the categories stand in the entry form; two at the largest text sizes so names stay readable.
     private var columns: [GridItem] {
-        let count: Int = typeSize.isAccessibilitySize ? 2 : 3
-        return Array(repeating: GridItem(.flexible(), spacing: 8), count: count)
+        let count: Int = typeSize.isAccessibilitySize ? 2 : 4
+        return Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: count)
     }
     var body: some View {
         let _ = uiLocale.identifier
         List {
             Section {
-                ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
-            } header: {
-                DashboardSectionHeader(title: tr("一眼看懂", "At a glance", "Sekilas pandang"))
+                ToolsGlance(namespace: tiles) { route in open(ToolOpening(route: route, tile: .glance)) }.pageRow(top: 4, bottom: 4)
             }
             let live: [ToolRoute: String] = badges
             ForEach(ToolRoute.groups) { group in
                 Section {
-                    LazyVGrid(columns: columns, spacing: 12) {
+                    LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(group.routes) { route in
                             tile(route, badge: live[route])
                         }
                     }
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, -8).padding(.vertical, 6)
                 } header: {
                     DashboardSectionHeader(title: group.title)
                 }
@@ -1091,6 +1037,13 @@ struct OverviewToolsView: View {
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
         }
+        // The + stands in the same corner of every tab.
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                NewEntryButton { adding = true }.accessibilityIdentifier("tools.newEntry")
+            }
+        }
+        .sheet(isPresented: $adding) { ExpenseEditor(original: nil) }
     }
     private func tile(_ route: ToolRoute, badge: String?) -> some View {
         Button { open(ToolOpening(route: route)) } label: {
@@ -1138,20 +1091,6 @@ struct OverviewToolsView: View {
     }
 }
 
-struct DashboardLinkLabel: View {
-    @Environment(\.locale) private var uiLocale
-    let title: String
-    let symbol: String
-    var body: some View {
-        let _ = uiLocale.identifier
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: IslandPalette.leaf, size: 28, filled: true).accessibilityHidden(true)
-            Text(title).foregroundStyle(.primary).frame(maxWidth: .infinity, alignment: .leading)
-            Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-        }.font(.subheadline).padding(.vertical, 5).contentShape(Rectangle())
-    }
-}
-
 struct ReceiptDetailsDisclosure: View {
     @Environment(\.locale) private var locale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
@@ -1193,40 +1132,5 @@ private struct ReceiptPaper: View {
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
                 revealed = true
             }
-    }
-}
-
-/// The system progress bar, tinted per category or goal.
-struct SpendingMeter: View {
-    @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    let value: Int
-    let total: Int
-    let color: Color
-    @State private var displayedFraction = 0.0
-    private var fraction: Double { min(max(Double(value) / Double(max(total, 1)), 0), 1) }
-    var body: some View {
-        let _ = uiLocale.identifier
-        ProgressView(value: reduceMotion ? fraction : displayedFraction)
-            .progressViewStyle(.linear)
-            .tint(color)
-            .animation(reduceMotion ? nil : YueJiMotion.tone, value: color)
-            .task(id: fraction) {
-                guard !reduceMotion else { displayedFraction = fraction; return }
-                // Give a new lazy row one frame at zero before revealing its
-                // share. Later updates animate from the current rendered value.
-                if displayedFraction == 0 {
-                    do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                }
-                guard !Task.isCancelled else { return }
-                // A calm fill with almost no overshoot.
-                withAnimation(YueJiMotion.meter) { displayedFraction = fraction }
-            }
-            .onChange(of: reduceMotion) { _, _ in
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { displayedFraction = fraction }
-            }
-            .accessibilityHidden(true)
     }
 }

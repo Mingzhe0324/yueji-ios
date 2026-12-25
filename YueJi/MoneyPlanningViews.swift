@@ -47,7 +47,7 @@ private struct PlanningExpensePicker: View {
             }
         }
         .searchable(text: $search)
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("选择账目", "Choose entry", "Pilih rekod"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -155,21 +155,18 @@ private struct NetWorthItemRow: View {
     let item: NetWorthItem
     let hidden: Bool
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: item.group.symbol, color: item.group.isLiability ? IslandPalette.coral : IslandPalette.mint, size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).foregroundStyle(.primary)
+        HStack(spacing: 8) {
+            RecordRow(symbol: item.group.symbol, color: item.group.isLiability ? IslandPalette.coral : IslandPalette.mint, title: item.name) {
+                Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
+                    .foregroundStyle(item.group.isLiability ? IslandPalette.coral : Color.primary)
+            } details: {
                 if item.isStale() {
                     Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
-                        .font(.caption).foregroundStyle(IslandPalette.pumpkin)
+                        .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 } else {
-                    Text(item.group.label).font(.caption).foregroundStyle(.secondary)
+                    Text(item.group.label).font(.footnote).foregroundStyle(.secondary)
                 }
             }
-            Spacer()
-            Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
-                .monospacedDigit().foregroundStyle(item.group.isLiability ? IslandPalette.coral : Color.primary)
             RowChevron()
         }
     }
@@ -216,7 +213,7 @@ private struct NetWorthItemEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -408,7 +405,7 @@ struct TaxReliefView: View {
     @State private var exported: ExportedFile?
     @ObservedObject private var scan = TaxReliefScan.shared
     @AppStorage(TaxFilingReminders.enabledKey) private var filingReminders = false
-    private var years: [Int] { Array((2025...max(2026, Calendar.app.component(.year, from: Date()))).reversed()) }
+    private var years: ClosedRange<Int> { 2025...max(2026, Calendar.app.component(.year, from: Date())) }
     private var dismissed: Set<String> { Set(dismissedText.split(separator: ",").map(String.init)) }
     var body: some View {
         let _ = uiLocale.identifier
@@ -426,11 +423,7 @@ struct TaxReliefView: View {
         let estimate = TaxEstimateStore.load(year: year).map { model.ledger.taxEstimate(year: year, inputs: $0) }
         List {
             Section {
-                Picker(tr("课税年度", "Year of assessment", "Tahun taksiran"), selection: $year) {
-                    ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .pageRow(top: 3, bottom: 8)
+                YearPicker(year: year, years: years, kind: "YA") { year = $0 }.pageRow(top: 3, bottom: 8)
                 let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
                 PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
@@ -440,14 +433,10 @@ struct TaxReliefView: View {
             }.listSectionSpacing(8)
             Section {
                 NavigationLink { TaxEstimateView(year: year) } label: {
-                    HStack(spacing: 12) {
-                        Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")
-                        Spacer(minLength: 8)
-                        if let estimate, estimate.income > 0 {
-                            Text((estimate.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs(estimate.balance)))
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
-                        }
-                    }
+                    let known: TaxEstimate? = estimate.flatMap { $0.income > 0 ? $0 : nil }
+                    IslandRowLabel(title: tr("税务估算", "Tax estimate", "Anggaran cukai"), symbol: "percent", color: IslandPalette.leaf,
+                                   value: known.map { ($0.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs($0.balance)) },
+                                   alert: (known?.balance ?? 0) > 0)
                 }
             } footer: {
                 Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))
@@ -710,7 +699,7 @@ struct TaxReliefView: View {
     }
 }
 
-private struct TaxEstimateView: View {
+struct TaxEstimateView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let year: Int
@@ -734,6 +723,18 @@ private struct TaxEstimateView: View {
         let estimate = model.ledger.taxEstimate(year: year, inputs: inputs)
         let recorded = model.ledger.recordedTaxableIncome(year: year)
         Form {
+            Section {
+                PageHeadline(title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
+                             cents: abs(estimate.balance)) {
+                    if amount(income) == 0 {
+                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(.secondary)
+                    } else {
+                        Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb))
+                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
             Section {
                 amountField(tr("全年总收入（扣公积金前）", "Gross income for the year (before EPF)", "Pendapatan kasar setahun (sebelum KWSP)"), text: $income)
                 if recorded > 0 {
@@ -766,12 +767,6 @@ private struct TaxEstimateView: View {
                 row(tr("税额", "Tax", "Cukai"), estimate.tax)
                 if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
                 row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
-                HStack {
-                    Text(estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")).font(.headline)
-                    Spacer()
-                    Text(money(abs(estimate.balance))).font(.title2.bold()).monospacedDigit()
-                        .foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
-                }
             } header: {
                 Text(tr("估算", "Estimate", "Anggaran"))
             } footer: {
@@ -967,15 +962,11 @@ private struct TaxReliefSuggestionGroupRow: View {
     var body: some View {
         let category = TaxRelief.category(group.category)
         HStack(spacing: 12) {
-            IslandIconTile(symbol: category?.symbol ?? "doc.text",
-                           color: taxReliefThemeColor(TaxRelief.theme(of: category?.parent ?? group.category)), size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(TaxRelief.name(group.category)).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary).lineLimit(2)
+            RecordRow(symbol: category?.symbol ?? "doc.text", color: taxReliefThemeColor(TaxRelief.theme(of: category?.parent ?? group.category)), title: TaxRelief.name(group.category)) {
+                Text(money(group.cents))
+            } details: {
+                Text(detail).font(.footnote).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary)
             }
-            Spacer(minLength: 8)
-            Text(money(group.cents)).monospacedDigit()
             Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
@@ -993,32 +984,22 @@ private struct TaxReliefSuggestionGroupRow: View {
 private struct TaxReliefLineRow: View {
     let line: TaxReliefLine
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            IslandIconTile(symbol: line.category.symbol, color: taxReliefThemeColor(line.category.theme), size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .firstTextBaseline) {
-                    Text(line.category.name).foregroundStyle(.primary)
-                    Spacer(minLength: 8)
-                    if line.limit.map({ line.recorded >= $0 }) == true {
+        let full: Bool = line.limit.map { line.recorded >= $0 } == true
+        RecordRow(symbol: line.category.symbol, color: taxReliefThemeColor(line.category.theme), title: line.category.name) {
+            Text(money(line.claimable)).foregroundStyle(line.recorded > 0 ? Color.primary : Color.secondary)
+        } details: {
+            if let limit = line.limit {
+                if limit > 0 { ThinMeter(value: Double(line.claimable) / Double(limit), tint: taxReliefColor(line)).padding(.top, 1) }
+                HStack(spacing: 6) {
+                    Text(tr("上限", "Limit", "Had") + " " + money(limit)).monospacedDigit().foregroundStyle(.secondary)
+                    if full {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint)
                             .accessibilityLabel(tr("已达上限", "Limit reached", "Had dicapai"))
                     }
                 }
-                HStack {
-                    Text(money(line.claimable)).foregroundStyle(line.recorded > 0 ? Color.primary : Color.secondary)
-                    Spacer()
-                    if let limit = line.limit {
-                        Text(tr("上限", "Limit", "Had") + " " + money(limit)).foregroundStyle(.secondary)
-                    }
-                }
-                .font(.subheadline.monospacedDigit())
-                if let limit = line.limit, limit > 0 {
-                    SpendingMeter(value: line.claimable, total: limit, color: taxReliefColor(line))
-                }
+                .font(.footnote)
             }
         }
-        .padding(.vertical, 4)
     }
 }
 
@@ -1077,7 +1058,7 @@ private struct TaxReliefCategoryView: View {
                     claimSection(part, isMain: part.id == category.id, line: part.id == category.id ? nil : line.children.first(where: { $0.id == part.id }))
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(category.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1173,7 +1154,7 @@ private struct TaxReliefCategoryPicker: View {
                 }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("选择扣税项目", "Choose relief", "Pilih pelepasan"))
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -1183,7 +1164,7 @@ private struct TaxReliefCategoryPicker: View {
             dismiss()
         } label: {
             HStack(spacing: 12) {
-                IslandIconTile(symbol: item.symbol, color: color, size: isPart ? 24 : 30, filled: !isPart)
+                IslandIconTile(symbol: item.symbol, color: color, size: isPart ? 26 : 34)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).foregroundStyle(.primary)
@@ -1344,7 +1325,7 @@ private struct TaxReliefClaimEditor: View {
                     Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
                 }
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加扣税项目", "Add relief item", "Tambah item pelepasan") : tr("扣税项目", "Relief item", "Item pelepasan"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -1500,16 +1481,11 @@ struct WarrantiesView: View {
 private struct WarrantySuggestionRow: View {
     let suggestion: WarrantySuggestion
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: "shield.lefthalf.filled", color: IslandTheme.accent, size: 30, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suggestion.item).foregroundStyle(.primary).lineLimit(1)
-                Text([suggestion.expense.displayName, dateLabel(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            Image(systemName: "plus.circle").foregroundStyle(IslandTheme.accent)
+        RecordRow(symbol: "shield.lefthalf.filled", color: IslandPalette.lavender, title: suggestion.item) {
+            Image(systemName: "plus").foregroundStyle(IslandTheme.accent)
+        } details: {
+            Text([suggestion.expense.displayName, dateLabel(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }
@@ -1632,7 +1608,7 @@ private struct WarrantyEditor: View {
                     Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
                 }
             }
-            .yuejiListSurface().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().yuejiSheetSurface()
             .navigationTitle(original == nil ? tr("添加保修", "Add warranty", "Tambah waranti") : tr("保修", "Warranty", "Waranti"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
