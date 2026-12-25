@@ -177,6 +177,7 @@ struct DashboardView: View {
             ScrollViewReader { scroll in
             List {
                 headerSection
+                StorySeasonCard(today: today)
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection

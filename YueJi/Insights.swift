@@ -215,8 +215,9 @@ struct YearSnapshot: Equatable {
 /// A year told as a few full-screen cards, for the story in Year in review: what was spent, where most of it went,
 /// the favourite place, the biggest month and buy, and the days without spending. Cards with nothing to say are left out.
 struct YearStory: Identifiable, Equatable {
+    /// In the order they are told: the months rise as a town, so the biggest of them follows at once.
     enum Card: String, CaseIterable, Identifiable {
-        case opening, total, category, place, month, biggest, calm, closing
+        case opening, total, month, category, place, biggest, calm, stars, closing
         var id: String { rawValue }
     }
     struct Place: Equatable {
@@ -245,6 +246,17 @@ struct YearStory: Identifiable, Equatable {
     let noSpendDays: Int
     /// The most days in a row without spending.
     let longestNoSpend: Int
+    /// What was spent in each month, January first, and the last month that has come (1–12).
+    let months: [Int]
+    let lastMonth: Int
+    /// What it was spent on, the largest first, no more than can go around the moon.
+    let categories: [YearCategoryTotal]
+    /// Every day of the year, New Year's Day first: whether it was written down. Empty when days earn no stars.
+    let written: [Bool]
+    /// The place in `written` of the last day that has come.
+    let today: Int
+    let daysWritten: Int
+    let longestWritten: Int
     var id: Int { year }
     var topShare: Double {
         guard total > 0, let topCategory else { return 0 }
@@ -252,16 +264,22 @@ struct YearStory: Identifiable, Equatable {
     }
     var cards: [Card] {
         var result: [Card] = [.opening, .total]
+        // The biggest of one month says nothing.
+        if busiestMonth != nil, months.filter({ $0 > 0 }).count > 1 { result.append(.month) }
         if topCategory != nil { result.append(.category) }
         if let favourite, favourite.visits >= 2 { result.append(.place) }
-        if busiestMonth != nil { result.append(.month) }
         if biggest != nil { result.append(.biggest) }
         if noSpendDays > 0 { result.append(.calm) }
+        if daysWritten >= Self.fewestStars { result.append(.stars) }
         result.append(.closing)
         return result
     }
+    /// With fewer days written down than this, the sky of them would be bare.
+    static let fewestStars = 7
+    static let mostCategories = 5
 
-    init(ledger: Ledger, snapshot: YearSnapshot, now: Date = Date(), calendar: Calendar = InsightCalendar.make()) {
+    /// `stars` is whether days written down earn stars; without them that card is left out.
+    init(ledger: Ledger, snapshot: YearSnapshot, now: Date = Date(), calendar: Calendar = InsightCalendar.make(), stars: Bool = DailyStars.enabled) {
         year = snapshot.year
         total = snapshot.total
         entries = snapshot.entries
@@ -273,7 +291,20 @@ struct YearStory: Identifiable, Equatable {
         noSpendDays = snapshot.noSpendDays
         let start: Date? = calendar.date(from: DateComponents(year: snapshot.year, month: 1, day: 1))
         let end: Date? = start.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }
-        ongoing = end.map { now < $0 } ?? false
+        let unfinished: Bool = end.map { now < $0 } ?? false
+        ongoing = unfinished
+        months = snapshot.months
+        lastMonth = unfinished ? calendar.component(.month, from: now) : 12
+        categories = Array(snapshot.categories.prefix(Self.mostCategories))
+        let days: [Bool] = stars ? Self.days(of: snapshot.year, in: WrittenDays(ledger: ledger, zone: calendar.timeZone)) : []
+        let passed: Int = DayNumber.of(now, zone: calendar.timeZone) - DayNumber.of(year: snapshot.year, month: 1, day: 1)
+        let reached: Int = min(max(0, passed), max(0, days.count - 1))
+        today = reached
+        // A day ahead that already has an entry isn't a day written down yet.
+        let come: ArraySlice<Bool> = days.prefix(reached + 1)
+        written = days.enumerated().map { $0.element && $0.offset <= reached }
+        daysWritten = come.filter { $0 }.count
+        longestWritten = Self.longestRun(come)
         var places: [String: (name: String, visits: Int, cents: Int)] = [:]
         var largest: Purchase?
         if let start, let end {
@@ -314,6 +345,19 @@ struct YearStory: Identifiable, Equatable {
             }
         }
         longestNoSpend = longest
+    }
+    /// Each day of a year, New Year's Day first: whether it was written down.
+    static func days(of year: Int, in written: WrittenDays) -> [Bool] {
+        let first: Int = DayNumber.of(year: year, month: 1, day: 1), next: Int = DayNumber.of(year: year + 1, month: 1, day: 1)
+        return (first..<next).map { written.has($0) }
+    }
+    static func longestRun(_ days: ArraySlice<Bool>) -> Int {
+        var run = 0, longest = 0
+        for day in days {
+            run = day ? run + 1 : 0
+            longest = max(longest, run)
+        }
+        return longest
     }
 
     /// The date Year in review opens on: in January, last year, whose story is ready; otherwise this one.
