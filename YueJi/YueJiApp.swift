@@ -644,6 +644,18 @@ struct PreviewDriverRoot<Content: View>: View {
             else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
         }
         .task {
+            // -previewBanner SECONDS: a real notification then, and a second one sixteen seconds later for the Lock Screen.
+            let wait: Double = UserDefaults.standard.double(forKey: "previewBanner")
+            if wait > 0 {
+                let center = UNUserNotificationCenter.current()
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+                let content = UNMutableNotificationContent()
+                content.title = tr("今天的消费记好了吗？", "Have you recorded today's spending?", "Sudah rekod belanja hari ini?")
+                content.body = tr("打开月记，补上今天的消费，也检查自动记账有没有遗漏。", "Open YueJi to record today's spending and check for missing automatic entries.", "Buka YueJi untuk merekod belanja hari ini dan semak rekod automatik.")
+                for (index, after) in [wait, wait + 16].enumerated() {
+                    try? await center.add(UNNotificationRequest(identifier: "preview-banner-\(index)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false)))
+                }
+            }
             // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
             if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
                 let start = Date().addingTimeInterval(-20 * 86_400)

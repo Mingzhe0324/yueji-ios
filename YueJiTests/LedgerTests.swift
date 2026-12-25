@@ -4387,6 +4387,22 @@ final class LedgerTests: XCTestCase {
         XCTAssertNotNil(UIImage(named: "YueJiLogo"))
     }
 
+    /// Every icon that Settings offers has its picture and is declared to iOS, on the phone and on an iPad that runs it.
+    @MainActor func testEveryAppIconIsBuiltIn() throws {
+        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
+            let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any], key)
+            let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any], key)
+            XCTAssertEqual(Set(others.keys), Set(AppIconChoice.allCases.compactMap(\.iconSet)), key)
+            XCTAssertNotNil(icons["CFBundlePrimaryIcon"], key)
+        }
+        for choice in AppIconChoice.allCases {
+            XCTAssertNotNil(UIImage(named: choice.picture), choice.rawValue)
+            XCTAssertEqual(AppIconChoice.wearing(choice.iconSet), choice)
+        }
+        XCTAssertEqual(Set(AppIconChoice.allCases.map(\.picture)).count, AppIconChoice.allCases.count)
+        XCTAssertEqual(AppIconChoice.wearing("AppIconFromAnotherVersion"), .moon, "An icon this version doesn't have")
+    }
+
     func testLanguageSwitchTranslatesLegacyLabelsWithoutChangingSourceIdentity() {
         let defaults = UserDefaults.standard
         let previous = defaults.object(forKey: "appLanguage")

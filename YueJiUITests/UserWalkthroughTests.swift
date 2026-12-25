@@ -820,6 +820,55 @@ final class MotionWalk: XCTestCase {
         start(["-screenshotSample", "YES", "-previewScreen", "goal", "-previewGoals", "62", "-previewLean", "YES"]); sleep(8)
         shot("jar_after_shaking")
     }
+    /// The icon on the real Home Screen by day and by night, on a notification, on the Lock Screen, and changed in Settings.
+    func testIcon() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func start(_ more: [String]) {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-screenshotSample", "YES", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES"] + more
+            app.launch()
+        }
+        func home(_ name: String) {
+            XCUIDevice.shared.press(.home); sleep(2)
+            let icon = board.icons.matching(NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")).firstMatch
+            for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+            print("MOTION-ICON|\(name): on the Home Screen \(icon.exists && icon.isHittable) at \(icon.frame)"); shot(name)
+        }
+        func notice(_ name: String) {
+            start(["-previewBanner", "14"]); let began = Date()
+            let ask = board.alerts.firstMatch
+            if ask.waitForExistence(timeout: 5) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
+            home(name + "_home")
+            let banner = board.otherElements["NotificationShortLookView"].firstMatch
+            print("MOTION-ICON|\(name): banner \(banner.waitForExistence(timeout: 20)) after \(Date().timeIntervalSince(began))"); usleep(700_000); shot(name + "_banner")
+            // The second one arrives while the phone is locked.
+            let lock = NSSelectorFromString("pressLockButton")
+            if XCUIDevice.shared.responds(to: lock) {
+                sleep(5); XCUIDevice.shared.perform(lock)
+                sleep(UInt32(max(2, 33 - Date().timeIntervalSince(began)))); shot(name + "_lock")
+                XCUIDevice.shared.press(.home); sleep(2); board.swipeUp(); sleep(1)
+            } else { print("MOTION-ICON|no lock button") }
+        }
+        XCUIDevice.shared.appearance = .light
+        notice("icon_light")
+        XCUIDevice.shared.appearance = .dark; sleep(2)
+        notice("icon_dark")
+        XCUIDevice.shared.appearance = .light; sleep(1)
+        start(["-previewScreen", "looks"]); sleep(6); shot("icon_page")
+        for name in ["hello", "night", "classic", "moon"] {
+            let choice = app.buttons["settings.appIcon." + name].firstMatch
+            guard choice.waitForExistence(timeout: 5) else { print("MOTIONMISS|icon " + name); shot("miss_icon"); return }
+            mark("iconPick_" + name); choice.tap(); sleep(3); shot("icon_said_" + name)
+            let said = board.alerts.firstMatch
+            print("MOTION-ICON|\(name): the system says so \(said.exists) \(said.exists ? said.label : "")")
+            if said.exists { said.buttons.firstMatch.tap(); sleep(1) } else if app.alerts.firstMatch.exists { print("MOTION-ICON|app alert " + app.alerts.firstMatch.label); app.alerts.buttons.firstMatch.tap() }
+            home("icon_home_" + name)
+            app.activate(); sleep(2)
+            print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
+        }
+    }
     /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
     func testOffer() {
         continueAfterFailure = true

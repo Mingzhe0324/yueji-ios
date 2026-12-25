@@ -53,8 +53,8 @@ struct SavingsGoalsView: View {
         List {
             if model.ledger.savingsGoals.isEmpty {
                 IslandEmptyState(title: tr("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama"),
-                    message: tr("例如新电脑、旅行或学习用品。", "For a computer, a trip or school supplies.", "Untuk komputer, perjalanan atau alat belajar."),
-                    mood: .happy) {
+                    message: tr("存进去的每一笔都会变成罐子里的星星。例如新电脑、旅行或学习用品。", "Whatever you put aside becomes stars in the jar: for a computer, a trip or school supplies.", "Setiap simpanan menjadi bintang di dalam balang: untuk komputer, perjalanan atau alat belajar."),
+                    mood: .happy, jar: true) {
                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
@@ -484,6 +484,7 @@ struct SavingsGoalDetail: View {
     /// Goes up when the goal is reached: first for the jar, then for the moon's card.
     @State private var celebrate = 0
     @State private var congratulate = 0
+    @State private var cardWaits = false
     private var goal: SavingsGoal? { model.ledger.savingsGoals.first { $0.id == id } }
     @ViewBuilder private func buttons(_ goal: SavingsGoal) -> some View {
         Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
@@ -498,7 +499,7 @@ struct SavingsGoalDetail: View {
                 Section {
                     let reached = goal.balance >= goal.target
                     VStack(spacing: 6) {
-                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate)
+                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate, shone: showCard)
                         VStack(spacing: 2) {
                             AnimatedMoney(cents: goal.balance).font(.system(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
@@ -570,14 +571,19 @@ struct SavingsGoalDetail: View {
             if reached {
                 // The list, seen again on the way back, has nothing left to say about it.
                 _ = Celebrations.newlyReachedGoals(model.ledger)
+                cardWaits = true
                 celebrate += 1
-                let waits: Bool = !reduceMotion && ElegantMotion.enabled
                 Task { @MainActor in
-                    // The last stars fall and the full jar shines before the card comes over it.
-                    if waits { try? await Task.sleep(for: .seconds(2.7)) }
-                    congratulate += 1
+                    // In case the jar isn't on the screen to tell when it has shone.
+                    try? await Task.sleep(for: .seconds(8))
+                    showCard()
                 }
             }
         } failure: { self.error = $0.localizedDescription }
+    }
+    private func showCard() {
+        guard cardWaits else { return }
+        cardWaits = false
+        congratulate += 1
     }
 }

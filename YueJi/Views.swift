@@ -980,8 +980,7 @@ private struct NotificationBannerCard: View {
             status(size: 20, color: color, font: .title3.weight(.semibold))
                 .frame(width: 28, height: 32)
         } else {
-            Image("YueJiLogo").resizable().scaledToFit().frame(width: 38, height: 38)
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+            AppIconPicture(size: 38)
                 .overlay(alignment: .bottomTrailing) {
                     status(size: 9, color: .white)
                         .frame(width: 18, height: 18)
