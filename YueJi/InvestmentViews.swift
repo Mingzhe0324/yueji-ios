@@ -1146,6 +1146,34 @@ private struct StockChatView: View {
         }
     }
     private func clear() { task?.cancel(); messages = []; draft = ""; error = ""; pendingQuestion = nil }
+    private var sendable: Bool { !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.utf16.count <= 2000 }
+    /// Where a question is written, with its button beside it. The count only shows when the end is near.
+    private var messageBar: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            HStack(alignment: .bottom, spacing: 8) {
+                TextField(tr("输入股票问题，可继续追问", "Ask a stock question or follow up", "Tanya soalan saham atau soalan susulan"), text: $draft, axis: .vertical)
+                    .lineLimit(1...5).disabled(running)
+                    .padding(.horizontal, 16).padding(.vertical, 11)
+                    .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+                Button { if running { task?.cancel() } else { send() } } label: {
+                    Image(systemName: running ? "stop.fill" : "arrow.up")
+                        .font(.body.weight(.semibold))
+                        .foregroundStyle(running || sendable ? IslandTheme.accent : Color.secondary)
+                        .frame(width: 44, height: 44)
+                        .background(IslandTheme.accent.opacity(running || sendable ? 0.16 : 0.06), in: Circle())
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain).disabled(!running && !sendable)
+                .accessibilityLabel(running ? tr("取消", "Cancel", "Batal") : tr("发送", "Send", "Hantar"))
+            }
+            if draft.utf16.count > 1800 {
+                Text(verbatim: "\(draft.utf16.count)/2000").font(.caption).monospacedDigit()
+                    .foregroundStyle(draft.utf16.count > 2000 ? IslandPalette.coral : Color.secondary)
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.regularMaterial)
+    }
     var body: some View {
         ScrollViewReader { proxy in
         ScrollView {
@@ -1153,8 +1181,14 @@ private struct StockChatView: View {
                 Text(tr("可以问术语、财报、ETF、风险和投资入门。这里解释知识，没有接入实时行情；不能核实今天该买什么。", "Ask about terms, reports, ETFs, risks and getting started. This explains concepts without live market data; it cannot verify what to buy today.", "Tanya istilah, laporan, ETF, risiko dan asas pelaburan. Ini menerangkan konsep tanpa data pasaran langsung; tidak dapat mengesahkan apa yang patut dibeli hari ini.")).font(.subheadline)
                 Text(tr("发送时，问题和最近最多三轮对话会交给 Gemini，使用研究额度。失败也可能消耗额度。对话只在本页暂存，离开或切换账号后清除；不要输入账户密码等敏感资料。", "Send shares your question and up to three recent exchanges with Gemini, using research allowance. Failed requests may also use allowance. Chats stay on this screen and clear on leaving or switching accounts. Do not enter passwords or sensitive details.", "Hantar berkongsi soalan dan sehingga tiga pertukaran terkini dengan Gemini menggunakan kuota kajian. Permintaan gagal mungkin menggunakan kuota. Perbualan dipadam apabila keluar atau bertukar akaun. Jangan masukkan kata laluan atau maklumat sensitif.")).font(.caption).foregroundStyle(.secondary)
                 if messages.isEmpty {
-                    ForEach(suggestions, id: \.self) { suggestion in
-                        Button(suggestion) { draft = suggestion }.buttonStyle(.bordered).disabled(running)
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(suggestions, id: \.self) { suggestion in
+                            Button { draft = suggestion } label: {
+                                Text(suggestion).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
+                                    .modifier(ChipShape(chosen: false))
+                            }
+                            .buttonStyle(.plain).disabled(running)
+                        }
                     }
                 }
                 ForEach(messages) { message in
@@ -1181,19 +1215,7 @@ private struct StockChatView: View {
         .onChange(of: running) { _, _ in proxy.scrollTo("chatBottom", anchor: .bottom) }
         .onChange(of: error) { _, _ in proxy.scrollTo("chatBottom", anchor: .bottom) }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                TextField(tr("输入股票问题，可继续追问", "Ask a stock question or follow up", "Tanya soalan saham atau soalan susulan"), text: $draft, axis: .vertical)
-                    .lineLimit(1...5).textFieldStyle(.roundedBorder).disabled(running)
-                Text("\(draft.utf16.count)/2000").font(.caption).foregroundStyle(draft.utf16.count > 2000 ? IslandPalette.coral : Color.secondary)
-                HStack {
-                    Button(action: send) { Label(tr("发送", "Send", "Hantar"), systemImage: "arrow.up.circle.fill") }.yuejiActionButton()
-                        .disabled(running || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || draft.utf16.count > 2000)
-                    if running {
-                        ProgressView()
-                        Button(tr("取消", "Cancel", "Batal")) { task?.cancel() }
-                    }
-                }
-            }.padding().background(.regularMaterial)
+            messageBar
         }
         }.yuejiPageSurface().navigationTitle(tr("股票问答", "Stock Q&A", "Soal jawab saham"))
             .navigationBarTitleDisplayMode(.inline)
