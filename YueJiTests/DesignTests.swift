@@ -75,6 +75,26 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
     }
+    /// A phone that is busy saving draws nothing for a while; the star's flight waits for it instead of being over unseen.
+    @MainActor func testTheStarFliesOnlyWhileItIsDrawn() {
+        let clock = StarClock(), start = Date(timeIntervalSince1970: 1_000)
+        clock.begin()
+        XCTAssertEqual(clock.along(at: start, seconds: 0.66), 0)
+        // Nothing was drawn for two seconds: it has hardly moved.
+        XCTAssertLessThan(clock.along(at: start.addingTimeInterval(2), seconds: 0.66), 0.05)
+        XCTAssertFalse(clock.over)
+        var pictures = 0, before: Double = 0
+        while !clock.over && pictures < 200 {
+            pictures += 1
+            let along: Double = clock.along(at: start.addingTimeInterval(2 + Double(pictures) / 60), seconds: 0.66)
+            XCTAssertGreaterThanOrEqual(along, before)
+            before = along
+        }
+        XCTAssertEqual(Double(pictures) / 60, 0.61, accuracy: 0.03)
+        XCTAssertEqual(before, 1, accuracy: 0.001)
+        clock.begin()
+        XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
+    }
     /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
     /// the second one's place, and then no star flew from Save.
     @MainActor func testATotalKeepsItsPlaceForAsLongAsItLives() {
@@ -708,6 +728,20 @@ final class DesignTests: XCTestCase {
         jar.take(downTo: 0)
         for _ in 0..<960 where !jar.asleep { jar.step() }
         XCTAssertTrue(jar.stars.isEmpty)
+    }
+
+    /// The full jar shines when the last star is in it, so a large amount must not take long.
+    func testManyStarsFallAsAShower() {
+        XCTAssertEqual(JarPhysics.gap(1), 0.09, accuracy: 0.0001, "A few can be counted")
+        XCTAssertEqual(JarPhysics.gap(40) * 40, 1.5, accuracy: 0.0001)
+        var jar = JarPhysics()
+        XCTAssertFalse(jar.pouring)
+        jar.pour(JarPhysics.sizes(1), every: JarPhysics.gap(JarPhysics.count), after: 0.28)
+        XCTAssertTrue(jar.pouring)
+        for _ in 0..<Int(2.1 / JarPhysics.step) { jar.step() }
+        XCTAssertFalse(jar.pouring, "All of them are through the neck")
+        jar.take(downTo: 0.5)
+        XCTAssertFalse(jar.pouring, "Leaving isn't coming")
     }
 
     func testJarOnATable() {

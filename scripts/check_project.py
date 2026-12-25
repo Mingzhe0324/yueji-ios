@@ -118,6 +118,25 @@ for scale in (2, 3):
     name = f'YueJiIcon@{scale}x.png'
     assert name in resources, f'Missing icon fallback resource: {name}'
     assert png_header(root / 'YueJi' / name) == ((60 * scale, 60 * scale), 2), f'Icon fallback must be opaque {60 * scale}px: {name}'
+# The icons to choose from in Settings: each is built in, declared to iOS, and has its small picture for the app.
+choices = re.findall(r'return "(AppIcon\w+)"', (root / 'YueJi/AppIconViews.swift').read_text(encoding='utf-8'))
+assert len(choices) == len(set(choices)) >= 3, 'Icon choices missing'
+for key in ('CFBundleIcons', 'CFBundleIcons~ipad'):
+    declared = info[key]['CFBundleAlternateIcons']
+    assert sorted(declared) == sorted(choices), f'{key} must declare every icon choice'
+    assert all(entry['CFBundleIconName'] == name for name, entry in declared.items())
+assert (root / 'YueJi.xcodeproj/project.pbxproj').read_text().count('"ASSETCATALOG_COMPILER_ALTERNATE_APPICON_NAMES" = "' + ' '.join(choices) + '";') == 2, 'Both configurations must build the icon choices'
+for name in choices:
+    folder = root / f'YueJi/Assets.xcassets/{name}.appiconset'
+    entries = json.loads((folder / 'Contents.json').read_text())['images']
+    assert [entry.get('appearances', [{}])[0].get('value') for entry in entries] == [None, 'dark', 'tinted'], f'{name} needs all three appearances'
+    for entry in entries:
+        assert png_header(folder / entry['filename']) == ((1024, 1024), 2), f'{name} must be opaque 1024px: {entry["filename"]}'
+    picture = name.replace('AppIcon', 'Icon')
+    folder = root / f'YueJi/Assets.xcassets/{picture}.imageset'
+    for entry in json.loads((folder / 'Contents.json').read_text())['images']:
+        assert png_header(folder / entry['filename']) == ((240, 240), 2), f'{picture} must be opaque 240px'
+print('PASS: every icon choice is built in, declared and pictured.')
 notifications = (root / 'YueJi/LedgerNotifications.swift').read_text()
 for source in (root / 'YueJi').rglob('*.swift'):
     text = source.read_text(encoding='utf-8')

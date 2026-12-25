@@ -143,6 +143,20 @@
       "evidence": []
     },
     {
+      "id": "AppIconViews.swift:AppIconPicture",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "AppIconViews.swift:AppIconSection",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "AutoBackup.swift:AutoBackupSection",
       "android": [],
       "behavior": "unreviewed",
@@ -2410,6 +2424,13 @@
     },
     {
       "id": "MoonMotion.swift:MoonFlightLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:FlyingStar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
