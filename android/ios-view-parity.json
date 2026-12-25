@@ -1555,20 +1555,6 @@
       "evidence": []
     },
     {
-      "id": "InsightViews.swift:StoryMoon",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "InsightViews.swift:YearStoryView",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "InvestmentViews.swift:StockCompanyLogo",
       "android": [],
       "behavior": "unreviewed",
@@ -3613,6 +3599,69 @@
     },
     {
       "id": "VisualDetails.swift:TodaySpendingRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:YearStoryView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryPlayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryFilm",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryMoonFigure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryBars",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryWords",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryPoster",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StorySeasonCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryPostcard",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

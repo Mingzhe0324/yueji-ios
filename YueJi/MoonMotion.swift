@@ -620,6 +620,27 @@ struct PassingLight: View {
     }
 }
 
+/// The gold of a button to press: a capsule of the stars' own gold. Light crosses it once, under its words, as soon as it
+/// can be pressed.
+struct GoldCapsule: ViewModifier {
+    /// Seconds until then; nil while the button isn't there yet.
+    let lit: Double?
+    @State private var gleam = CardGleam()
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .background {
+                PassingLight(gleam: gleam, pale: true)
+                    .background(StarGold.fill)
+                    .clipShape(Capsule())
+            }
+            .onChange(of: lit, initial: true) { _, lit in
+                guard let lit, !reduceMotion else { return }
+                gleam = CardGleam(beat: gleam.beat + 1, wait: max(0.05, lit))
+            }
+    }
+}
+
 /// A slanted band of light on a card's surface, under its words, from before its leading edge to past its trailing one.
 struct CardLight: View {
     nonisolated static let away: CGFloat = -0.5

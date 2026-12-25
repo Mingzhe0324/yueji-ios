@@ -274,6 +274,8 @@ enum StarGold {
     /// The thread that ties days together.
     static let thread = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 192 / 255, green: 143 / 255, blue: 37 / 255, alpha: 1) : UIColor(red: 1, green: 215 / 255, blue: 102 / 255, alpha: 1) })
+    /// Words on the star's own gold, light or dark.
+    static let onFill = Color(red: 74 / 255, green: 46 / 255, blue: 0)
     /// Words on a gold wash, and the wash.
     static let ink = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark
         ? UIColor(red: 1, green: 216 / 255, blue: 115 / 255, alpha: 1) : UIColor(red: 143 / 255, green: 90 / 255, blue: 0, alpha: 1) })
