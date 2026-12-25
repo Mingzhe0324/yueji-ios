@@ -656,20 +656,6 @@ struct PreviewDriverRoot<Content: View>: View {
                     try? await center.add(UNNotificationRequest(identifier: "preview-banner-\(index)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false)))
                 }
             }
-            // -previewReminder SECONDS: the moon's own reminder then, as it would come in the evening.
-            let ask: Double = UserDefaults.standard.double(forKey: "previewReminder")
-            if ask > 0 {
-                let center = UNUserNotificationCenter.current()
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
-                LedgerNotifications.registerActions()
-                let run: Int = max(0, UserDefaults.standard.integer(forKey: "previewRun")), today: Int = DayNumber.of(Date())
-                let days = WrittenDays(entries: Set((0..<run).map { today - 1 - $0 }))
-                if let item = MoonReminder.plan(days, now: DayNumber.noon(today), minutes: 1_260, stars: true).first {
-                    let content = MoonReminder.request(item).content
-                    PreviewMarks.note("reminder: " + content.title + " | " + content.body)
-                    try? await center.add(UNNotificationRequest(identifier: "preview-reminder", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: ask, repeats: false)))
-                }
-            }
             // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
             if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
                 let start = Date().addingTimeInterval(-20 * 86_400)
