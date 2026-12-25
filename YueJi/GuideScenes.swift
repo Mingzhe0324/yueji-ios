@@ -186,6 +186,8 @@ private struct GuideTabPage<Content: View>: View {
     var chip: Int? = nil
     var trailing: [String] = []
     var spot: GuideBarSpot? = nil
+    /// False once the page has been scrolled: its title then stands small between the buttons.
+    var large = true
     @ViewBuilder let content: () -> Content
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -198,7 +200,8 @@ private struct GuideTabPage<Content: View>: View {
                 }
             }
             .frame(height: 42)
-            Text(title).font(.largeTitle.weight(.bold)).lineLimit(1)
+            .overlay { if !large { Text(title).font(.headline).lineLimit(1) } }
+            if large { Text(title).font(.largeTitle.weight(.bold)).lineLimit(1) }
             content()
             Spacer(minLength: 0)
         }
@@ -289,7 +292,7 @@ private struct GuideRow: View {
     /// The first row of its card, without a line above.
     var first = false
     /// A record's tile is larger than that of a row which only leads somewhere.
-    private var tile: CGFloat { detail.isEmpty ? 34 : 42 }
+    private var tile: CGFloat { detail.isEmpty ? 34 : 44 }
     private var inset: CGFloat { symbol.isEmpty ? 16 : 28 + tile }
     var body: some View {
         HStack(spacing: 12) {
@@ -330,6 +333,45 @@ private struct GuideHeading: View {
     var body: some View { Text(text).font(.title3.weight(.bold)).lineLimit(1) }
 }
 
+/// The month a page is about, as its capsule shows it.
+private struct GuideMonth: View {
+    private static let shown: Date = Calendar.app.date(from: DateComponents(year: 2026, month: 12, day: 1)) ?? Date(timeIntervalSince1970: 1_796_083_200)
+    var body: some View { MonthPicker(month: .constant(Self.shown)) }
+}
+
+/// The top of the Overview: the month, what was spent in it, and the moon beside both.
+private struct GuideHero: View {
+    let mood: MoonMood
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                GuideMonth().padding(.bottom, 2)
+                GuideCaption(text: tr("个人消费", "Personal spending", "Belanja peribadi"))
+                HeroAmount(cents: 64_250, size: 42, rolls: false)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            MoonFriend(mood: mood, size: 96)
+        }
+    }
+}
+
+/// What today came to and what is left of it, as the Overview's first card says it.
+private struct GuideToday: View {
+    private func figure(_ title: String, _ cents: Int, side: HorizontalAlignment) -> some View {
+        VStack(alignment: side, spacing: 2) {
+            GuideCaption(text: title)
+            Text(money(cents)).font(.headline).monospacedDigit()
+        }
+    }
+    var body: some View {
+        HStack {
+            figure(tr("今日消费", "Spent today", "Belanja hari ini"), 2_140, side: .leading)
+            Spacer(minLength: 8)
+            figure(tr("今天还可花", "Left today", "Baki hari ini"), 3_458, side: .trailing)
+        }
+    }
+}
+
 /// The sample payments, the same ones from picture to picture.
 private enum GuideEntry {
     static let food = "餐饮"
@@ -360,34 +402,29 @@ private struct GuideOverview: View {
     private var spot: GuideBarSpot? { scene == .overviewAdd ? .trailing : (scene == .overviewGear ? .leading : nil) }
     private static let ribbon = CategoryRibbonParts(totals: [GuideEntry.food: 24_000, GuideEntry.shopping: 18_250, GuideEntry.transport: 12_000, GuideEntry.bills: 10_000])
     var body: some View {
-        GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: 12, trailing: ["plus"], spot: spot) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    GuideCaption(text: tr("本月个人消费", "Personal spending", "Belanja peribadi"))
-                    HeroAmount(cents: 64_250, size: 42, rolls: false)
-                }
-                Spacer(minLength: 0)
-                MoonFriend(mood: .happy, size: 84)
-            }
+        // The tiles and what waits stand further down, so the page has moved up a little for them.
+        GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: 12, trailing: ["plus"], spot: spot, large: spot != nil) {
+            GuideHero(mood: .happy)
             CategoryRibbon(content: Self.ribbon, color: { GuideEntry.tint($0) })
-            QuickActionBar {
-                QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {}
-                    .guideSpot(scene == .overviewScan)
-                QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint) {}
-                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky) {}
-                QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {}
-            }
-            .padding(.top, 2)
-            if scene == .overviewWaiting {
+            switch scene {
+            case .overviewScan:
+                QuickActionBar {
+                    QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {}
+                        .guideSpot()
+                    QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint) {}
+                    QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky) {}
+                    QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {}
+                }
+                .padding(.top, 2)
+            case .overviewWaiting:
+                DashboardSectionHeader(title: tr("待处理", "To review", "Untuk disemak")).padding(.horizontal, 16).padding(.top, 6)
                 GuideCard {
                     GuideRow(title: "Amy", detail: "TNG · " + tr("需要确认", "Needs review", "Perlu semakan"), value: AccountDirection.incoming.formattedAmount(1_000), ink: IslandPalette.mint,
                              symbol: "arrow.down.left", color: IslandPalette.mint, arrow: true, first: true)
                 }
                 .guideSpot()
-            } else {
-                GuideCard {
-                    GuidePaymentRow(shop: "99 Speedmart", category: GuideEntry.shopping, detail: "2:17 PM", cents: 2_360, first: true)
-                }
+            default:
+                GuideCard { GuideToday().padding(.horizontal, 18).padding(.vertical, 16) }
             }
         }
     }
@@ -405,15 +442,8 @@ private struct GuideStars: View {
 
     private var overview: some View {
         let week: [DayStar] = [.written, .written, .quiet, .written, .written, asks ? .open : .written, .ahead]
-        return GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: asks ? 11 : 12, trailing: ["plus"], spot: asks ? nil : .chip) {
-            HStack(spacing: 12) {
-                VStack(alignment: .leading, spacing: 2) {
-                    GuideCaption(text: tr("本月个人消费", "Personal spending", "Belanja peribadi"))
-                    HeroAmount(cents: 64_250, size: 42, rolls: false)
-                }
-                Spacer(minLength: 0)
-                MoonFriend(mood: asks ? .curious : .proud, size: 84)
-            }
+        return GuideTabPage(title: tr("概览", "Overview", "Ringkasan"), tab: 0, leading: "gearshape", chip: asks ? 11 : 12, trailing: ["plus"], spot: asks ? nil : .chip, large: false) {
+            GuideHero(mood: asks ? .curious : .proud)
             VStack(alignment: .leading, spacing: 14) {
                 if asks {
                     Text(StarWords.question).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.8)
@@ -422,17 +452,7 @@ private struct GuideStars: View {
                         AnswerPill(title: StarWords.nothingToday, gold: true) {}.guideSpot()
                     }
                 } else {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            GuideCaption(text: tr("今日消费", "Spent today", "Belanja hari ini"))
-                            Text(money(2_140)).font(.headline).monospacedDigit()
-                        }
-                        Spacer(minLength: 8)
-                        VStack(alignment: .trailing, spacing: 2) {
-                            GuideCaption(text: tr("今天还可花", "Left today", "Baki hari ini"))
-                            Text(money(3_458)).font(.headline).monospacedDigit()
-                        }
-                    }
+                    GuideToday()
                 }
                 WeekStars(week: week, place: 5).padding(.horizontal, -8)
             }
@@ -543,6 +563,7 @@ private struct GuideLedger: View {
     }
     private var month: some View {
         VStack(alignment: .leading, spacing: 4) {
+            GuideMonth()
             GuideCaption(text: tr("12 月 20 日 星期日", "Sunday, 20 December", "Ahad, 20 Disember"))
             HeroAmount(cents: 4_590, size: 34, rolls: false)
             HStack(alignment: .bottom, spacing: 3) { ForEach(0..<31, id: \.self) { bar($0) } }
@@ -552,18 +573,24 @@ private struct GuideLedger: View {
         }
     }
     private var chips: some View {
-        HStack(spacing: 6) {
-            chip(tr("全部", "All", "Semua"), chosen: false)
-            ForEach([GuideEntry.food, GuideEntry.transport, GuideEntry.shopping], id: \.self) { key in
-                chip(categoryLabel(key), chosen: key == GuideEntry.food).guideSpot(key == GuideEntry.food)
+        ChipRow {
+            HStack(spacing: 8) {
+                ForEach(["", GuideEntry.food, GuideEntry.transport, GuideEntry.shopping], id: \.self) { key in
+                    chip(key).guideSpot(key == GuideEntry.food)
+                }
             }
         }
     }
-    private func chip(_ title: String, chosen: Bool) -> some View {
-        Text(title).font(.subheadline.weight(chosen ? .semibold : .regular)).lineLimit(1)
-            .foregroundStyle(chosen ? Color.primary : Color.secondary)
-            .padding(.horizontal, 14).padding(.vertical, 9)
-            .background { if chosen { Capsule().fill(IslandTheme.accent.opacity(0.2)) } }
+    private func chip(_ category: String) -> some View {
+        let chosen: Bool = category == GuideEntry.food
+        return HStack(spacing: 6) {
+            if !category.isEmpty {
+                Image(systemName: GuideEntry.symbol(category)).font(.footnote.weight(.semibold)).foregroundStyle(GuideEntry.tint(category))
+            }
+            Text(category.isEmpty ? tr("全部", "All", "Semua") : categoryLabel(category))
+                .font(.subheadline.weight(chosen ? .semibold : .medium)).lineLimit(1)
+        }
+        .modifier(ChipShape(chosen: chosen))
     }
     @ViewBuilder private var rows: some View {
         switch scene {
@@ -669,9 +696,9 @@ private struct GuideReceipt: View {
             switch scene {
             case .receiptChoose:
                 paper
-                GuideCard {
-                    GuideRow(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", color: IslandPalette.lagoon, first: true).guideSpot()
-                    GuideRow(title: tr("选择收据照片", "Choose receipt photo", "Pilih foto resit"), symbol: "photo", color: IslandPalette.sky)
+                QuickActionBar {
+                    QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {}.guideSpot()
+                    QuickActionButton(title: tr("选择照片", "Choose photo", "Pilih foto"), symbol: "photo.fill", tint: IslandPalette.sky) {}
                 }
             case .receiptCheck:
                 GuideCard {
@@ -781,13 +808,13 @@ private struct GuidePayment: View {
 
 private struct GuideFriends: View {
     let scene: GuideScene
-    private var settled: Bool { scene == .friendsSettled }
+    private var paid: Bool { scene == .friendsSettled }
     private var pill: some View {
         Text(tr("结算", "Settle", "Selesaikan")).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
             .padding(.horizontal, 12).padding(.vertical, 5)
             .background(IslandTheme.accent.opacity(0.13), in: Capsule())
     }
-    private func friend(_ name: String, cents: Int, first: Bool = false) -> some View {
+    private func friend(_ name: String, cents: Int, first: Bool = false, settled: Bool = false) -> some View {
         HStack(spacing: 12) {
             IslandAvatar(name: name, settled: settled)
             VStack(alignment: .leading, spacing: 3) {
@@ -805,24 +832,30 @@ private struct GuideFriends: View {
         .padding(.horizontal, 16).padding(.vertical, 12)
         .overlay(alignment: .top) { if !first { Divider().padding(.leading, 72) } }
     }
-    private func segment(_ title: String, on: Bool) -> some View {
-        Text(title).font(.subheadline.weight(on ? .semibold : .regular)).frame(maxWidth: .infinity).padding(.vertical, 7)
-            .background { if on { Capsule().fill(IslandTheme.card) } }
+    /// Friends with nothing open are folded away under the others; here the fold is open.
+    private var fold: some View {
+        HStack(spacing: 8) {
+            IslandRowLabel(title: tr("已结清", "Settled", "Selesai"), symbol: "checkmark", color: IslandPalette.mint, value: "1")
+            RowChevron().rotationEffect(.degrees(90))
+        }
+        .padding(.horizontal, 16).padding(.vertical, 9)
+        .overlay(alignment: .top) { Divider().padding(.leading, 62) }
     }
     var body: some View {
         GuideTabPage(title: tr("分账", "Friends", "Rakan"), tab: 4, leading: "qrcode", trailing: ["plus"]) {
             VStack(alignment: .leading, spacing: 2) {
                 GuideCaption(text: tr("对方还欠你", "Friends owe you", "Rakan berhutang kepada anda"))
-                HeroAmount(cents: settled ? 1_800 : 6_600, size: 42, rolls: false)
+                HeroAmount(cents: paid ? 1_800 : 6_600, size: 42, rolls: false)
             }
-            HStack(spacing: 0) {
-                segment(tr("未结清", "Outstanding", "Belum selesai"), on: !settled)
-                segment(tr("已结清", "Settled", "Selesai"), on: settled)
-            }
-            .padding(3).background(Capsule().fill(Color.primary.opacity(0.07)))
             GuideCard {
-                friend("Amy", cents: 4_800, first: true)
-                if !settled { friend("Ben", cents: 1_800) }
+                if paid {
+                    friend("Ben", cents: 1_800, first: true)
+                    fold
+                    friend("Amy", cents: 0, settled: true)
+                } else {
+                    friend("Amy", cents: 4_800, first: true)
+                    friend("Ben", cents: 1_800)
+                }
             }
         }
     }
@@ -912,20 +945,27 @@ private struct GuideTools: View {
     private func tile(_ route: ToolRoute) -> some View {
         VStack(spacing: 5) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 46)
-            Text(route.title).font(.caption.weight(.medium)).foregroundStyle(Color.secondary).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+            Text(route.title).font(.caption.weight(.medium)).foregroundStyle(Color.secondary).multilineTextAlignment(.center)
+                .lineLimit(TileCaption.lines(route.title)).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)
         .guideSpot(route == .recurring && scene == .toolsBills)
     }
-    private func row(_ routes: [ToolRoute]) -> some View {
-        HStack(alignment: .top, spacing: 6) { ForEach(routes) { tile($0) } }
+    @ViewBuilder private func group(_ title: String, _ routes: [ToolRoute]) -> some View {
+        DashboardSectionHeader(title: title).padding(.horizontal, 16).padding(.top, 4)
+        GuideCard {
+            HStack(alignment: .top, spacing: 4) {
+                ForEach(routes) { tile($0) }
+                // A group of three keeps the places of a row of four.
+                if routes.count == 3 { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 16)
+        }
     }
     var body: some View {
-        GuideTabPage(title: tr("工具", "Tools", "Alat"), tab: 2) {
-            GuideHeading(text: tr("记账", "Spending", "Perbelanjaan"))
-            row([.receipt, .screenshot, .reimbursements, .recurring])
-            GuideHeading(text: tr("用车", "Car", "Kereta"))
-            row([.parking, .carCosts, .fuel, .travel])
+        GuideTabPage(title: tr("工具", "Tools", "Alat"), tab: 2, trailing: ["plus"], large: false) {
+            group(tr("记账", "Spending", "Perbelanjaan"), [.receipt, .screenshot, .reimbursements, .recurring])
+            group(tr("用车", "Car", "Kereta"), [.parking, .carCosts, .fuel])
         }
     }
 }

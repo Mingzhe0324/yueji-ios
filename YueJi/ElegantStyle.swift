@@ -115,6 +115,11 @@ struct QuickActionButton: View {
     }
 }
 
+/// A tile's name has two lines. A single long word has one, a little smaller where it must be, so it is never broken in two.
+enum TileCaption {
+    static func lines(_ title: String) -> Int { title.contains(" ") ? 2 : 1 }
+}
+
 /// The face of such an action, also for what is a button of its own kind, such as the photo picker.
 struct QuickActionLabel: View {
     let title: String

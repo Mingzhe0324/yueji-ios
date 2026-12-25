@@ -171,7 +171,7 @@ struct ToolTile: View {
                 .font(.caption.weight(.medium))
                 .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
-                .lineLimit(2)
+                .lineLimit(TileCaption.lines(route.title))
                 .minimumScaleFactor(0.8)
             if let badge {
                 Text(badge)
