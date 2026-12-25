@@ -338,7 +338,8 @@ struct HideAmountsButton: View {
             Image(systemName: hidden ? "eye.slash" : "eye")
                 .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
-                .frame(width: 44, height: 44).contentShape(Rectangle())
+                .padding(.horizontal, 8)
+                .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .buttonStyle(.borderless)
         .modifier(AttentionBounce(trigger: hidden))

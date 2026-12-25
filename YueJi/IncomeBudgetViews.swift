@@ -478,6 +478,7 @@ struct IncomeEditor: View {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
+                    .amountMoon(AmountCompany(picked: kind.rawValue, saving: saving))
                     .pageRow(top: 0, bottom: 12)
                 }.listSectionSpacing(8)
                 if currency != "MYR" {

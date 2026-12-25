@@ -225,7 +225,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   tap goes to the nearest day with records.
 - A question is answered where it is asked: a payment that may be a bill's stands under the bill with both answers
   (`RenewalQuestionRow`), and an unfinished savings goal has Add on its row (`SavingsMoney` saves for the list and the page).
-- A savings goal's row reads "RM 1,800.00 of RM 6,000.00", the bar, then what is still missing and by when.
+- A savings goal's row has its small jar of stars (`MiniJar`), then "RM 1,800.00 of RM 6,000.00", the bar, what is still
+  missing and by when.
 - A savings goal's form (`SavingsGoalEditor`) starts with the amount, then what it is for, with common goals as chips; the
   plan says what a month comes to. Describing it in a sentence (on-device AI or local rules) is folded away below.
 - Trips (`TravelViews.swift`): the list has the trip that is on now, the ones coming up and the ones that are over
@@ -305,9 +306,10 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
 - **Opening to Overview.** The opening's moon glides to its place beside the total while the page opens around it. The
   goal is read afresh for every frame. If the Overview isn't there within half a second, the moon just gives way.
 - **Save.** When an entry of the month in view is saved and the tab's total can be seen, the total keeps its old figure
-  (`LandingFigure`), a gold star with a comet's tail flies from the form's place to it, and the figure rolls as the star
+  (`LandingFigure`), a gold star with a comet's tail flies from the form's moon to it, and the figure rolls as the star
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
-  down to the entry. Otherwise nothing waits.
+  down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
+  pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
 - **Bank cards** stand up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
   it, light crosses them all once, and a card tilts under the finger. They turn around their lower edge, inside their own
@@ -392,6 +394,40 @@ hour (`MoonSky`: dawn, day, dusk, night; always night with the phone's dark appe
   drift apart. The widget has one picture of its own (`YueJiWidgets/Assets.xcassets/Moon`).
 
 Functional UI tests launch with `-dailyStar NO`, because the day's card lies over the page after the first save of a day.
+
+## The year's story (2.0.0)
+
+The moon tells the year in nine short scenes over a night sky (`YearStoryViews`, drawn by `YearStoryStage`): its star writes the
+year, the months rise as lit towers, spending turns into planets, the days written down become a constellation, and it ends with
+fireworks. Tap for the next, hold to pause, pull down to close; it grows out of what was tapped and goes back into it.
+- Only what the ledger can say is told; a scene without anything to tell is left out. No amounts while they are hidden, and the
+  picture to share at the end never has any.
+- The moon offers it once (`StorySeason`, from 15 December to the end of January, `yearStory.offered.v1`), with a gold Play in its
+  bubble. A card stands on the Overview below the budget until it is closed; a dark card never rests behind the tab bar, whose
+  labels stay dark in light mode. At any other time the story starts from Year in review.
+- With Reduce Motion or Animations off every scene is a finished picture.
+
+## The moon beside an amount, and the jar of stars (2.1.0)
+
+**The moon beside an amount** (`AmountMoon`, put there with `.amountMoon(...)`). Every form that starts with a large amount has
+the living moon at the end of that row. It rises once the page has, looks at the digits as they are typed, down at the category
+that was picked, and shows what the amount means: glad about money coming in, worried when an expense is more than the month
+has left (`AmountMeaning`). Tapped, it says one true thing: what is left for today after this, by how much it goes over today's
+share or the month, or simply that it is writing it down. No figures while amounts are hidden.
+- The amount gives it room (`amountRoom`) and shrinks before it reaches the moon. With accessibility text the moon stays away.
+- When the entry is saved the moon lets go of its star, and that star is the one that flies to the total (`MoonStage.lend`).
+- Its words hang under it, over the form, and go as soon as anything is typed or scrolled.
+
+**The jar of stars** (`StarJar`). A savings goal is a glass jar with forty stars for the whole amount; the last one is smaller, so
+that together they are exactly the share that is saved. The moon sits on its rim. Money put in falls from it one star after
+another, money taken out leaves through the neck, a tap makes everything jump, and the stars lie where the phone leans. The
+physics (`JarPhysics`) knows no screen and no clock, so tests hold it in every direction: no star outside the glass, none
+inside another, all at rest within four seconds. Then nothing is drawn any more until something moves.
+- Each star that lands is felt, softly while the page opens. Lying flat the phone pulls nothing along the screen, so the pile
+  stays where it last fell.
+- Reached: the last star lands, everything jumps, the glass lights up, and only then comes the moon's card.
+- With Reduce Motion or Animations off the stars simply lie there. In a list the jar is a small drawing with its own count of
+  stars, at least one as soon as anything is saved and full only when the goal is.
 
 ## Sound and touch (1.98.0)
 
