@@ -237,6 +237,7 @@ struct StarPathView: View {
                     }
                     .id("top")
                 }
+                .mask { mist(top: page.safeAreaInsets.top, bottom: page.safeAreaInsets.bottom) }
                 .onAppear { if isThisMonth && !arrived { scroll.scrollTo("start", anchor: .top) } }
                 .task(id: monthKey(month)) { await arrive(plan, scroll: scroll) }
                 .onChange(of: asked) { _, day in
@@ -270,6 +271,21 @@ struct StarPathView: View {
 
     // MARK: Above and below the path
 
+    /// The path dissolves into the sky just below the title, so that no star is ever behind its letters.
+    private func mist(top: CGFloat, bottom: CGFloat) -> some View {
+        let end: CGFloat = max(30, top + 2)
+        return VStack(spacing: 0) {
+            LinearGradient(stops: [
+                Gradient.Stop(color: Color.clear, location: 0),
+                Gradient.Stop(color: Color.clear, location: (end - 28) / end),
+                Gradient.Stop(color: Color.black, location: 1),
+            ], startPoint: .top, endPoint: .bottom)
+                .frame(height: end)
+            Color.black
+        }
+        // It reaches under the bars, where the page scrolls on.
+        .padding(.top, -top).padding(.bottom, -bottom)
+    }
     private var header: some View {
         VStack(spacing: 6) {
             MonthPicker(month: $month, latest: now)

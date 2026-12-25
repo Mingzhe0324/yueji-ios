@@ -133,8 +133,9 @@ struct MoonWidgetView: View {
             .frame(maxWidth: 124)
             VStack(alignment: .leading, spacing: 3) {
                 count(28, small: false)
+                // On one line, a little smaller if it must be: broken in two it left a word or two on the second.
                 Text(moment.words).font(.footnote.weight(.medium)).opacity(0.86)
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 if moment.asks { answers } else if let week = moment.week { stars(week) }
             }
