@@ -501,6 +501,16 @@ sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn 
 separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
 cached for an already-installed version.
 
+**The same icons in layers**, for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
+`AppIconNight.icon`, in Icon Composer's format. The script takes each drawing apart into the star, the face, the moon
+and the light behind them; the sky is a gradient in `icon.json`. The star and the moon are glass, the face lies on the
+moon and never is, so the smile stays clear in the clear and tinted looks too. iOS draws the edge light, the depth and
+every look of the Home Screen itself. Without glass the layers give the flat icon back, pixel for pixel but for
+rounding, so both always show the same moon. The build also makes the icons of iOS 17 and 18 from the layers. The flat
+sets of the same names stay for Xcode before 26, which doesn't know the format; `YueJiLogo`, the small pictures of the
+choices and the `YueJiIcon` fallbacks are the flat drawing. Classic has no layers, because it is kept as it was. Change
+the drawing in the script, never in Icon Composer: the next run writes the three bundles anew.
+
 `YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
 notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.
 
