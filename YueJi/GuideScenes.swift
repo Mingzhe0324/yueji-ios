@@ -864,6 +864,26 @@ private struct GuideHomeScreen: View {
         .padding(16).frame(width: 164, height: 164)
         .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
+    /// The other widget: the moon under its evening sky.
+    private var moonWidget: some View {
+        ZStack(alignment: .topLeading) {
+            MoonFriend(mood: .proud, size: 126)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                .offset(x: 8, y: 8)
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    GoldStar().frame(width: 20, height: 22.6)
+                    Text(verbatim: "12").font(.system(size: 30, weight: .bold)).monospacedDigit()
+                }
+                Text(tr("天，一天不漏", "days in a row", "hari berturut-turut")).font(.caption.weight(.medium)).opacity(0.86)
+                    .frame(maxWidth: 74, alignment: .leading)
+            }
+        }
+        .foregroundStyle(Color.white)
+        .padding(14).frame(width: 164, height: 164)
+        .background { MoonSky(hour: 21, dark: true) }
+        .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+    }
     private func app(_ index: Int) -> some View {
         RoundedRectangle(cornerRadius: 16, style: .continuous).fill(Color.white.opacity(0.32)).frame(width: 62, height: 62)
     }
@@ -879,7 +899,12 @@ private struct GuideHomeScreen: View {
                     ForEach(0..<2, id: \.self) { line in HStack(spacing: 22) { ForEach(0..<2, id: \.self) { app($0 + line) } } }
                 }
             }
-            ForEach(0..<2, id: \.self) { line in HStack(spacing: 24) { ForEach(0..<4, id: \.self) { app($0 + line) } } }
+            HStack(alignment: .top, spacing: 22) {
+                VStack(spacing: 22) {
+                    ForEach(0..<2, id: \.self) { line in HStack(spacing: 22) { ForEach(0..<2, id: \.self) { app($0 + line) } } }
+                }
+                moonWidget
+            }
         }
     }
     private var controls: some View {

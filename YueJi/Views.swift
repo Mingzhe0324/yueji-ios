@@ -296,12 +296,14 @@ private struct YueJiPlainListSurface: ViewModifier {
     }
 }
 private struct YueJiScrollEdge: ViewModifier {
+    /// A page without rows of text, such as the star path, dissolves at the top as well.
+    var softTop = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !reduceTransparency {
             // The bottom dissolves beneath the floating tab bar. The top ends in a clean edge, so a title or a
             // pinned day is never read through the rows passing behind it.
-            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(.hard, for: .top)
+            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(softTop ? .soft : .hard, for: .top)
         } else { content }
     }
 }
@@ -311,13 +313,13 @@ extension View {
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
     func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
-    func yuejiPageSurface(glow: Bool = false) -> some View {
+    func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
-            .modifier(YueJiScrollEdge())
+            .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
-            .modifier(YueJiScrollEdge())
+            .modifier(YueJiScrollEdge(softTop: softTop))
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
         overlay(alignment: .top) { if updating { UpdatingMoon() } }
@@ -400,6 +402,8 @@ struct MainView: View {
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
     @State private var selectedTab = UserDefaults.standard.integer(forKey: "previewTab")
+    /// Today, answered with "nothing today" on the Home Screen.
+    @State private var quietDay: Int?
     @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
@@ -436,7 +440,23 @@ struct MainView: View {
             }
         }
     }
+    /// The answer given on the Home Screen, once the page is there to show the star it earns.
+    private func answerQuietDay() {
+        guard let day = quietDay, model.loaded, model.didFinishLaunch, phase == .active else { return }
+        quietDay = nil
+        guard day == DayNumber.of(Date()), !model.isPreview, !model.writtenDays.has(day) else { return }
+        Task {
+            // The page is seen first, still asking.
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !model.writtenDays.has(day) else { return }
+            DailyStars.shared.answering()
+            MoonHeart.shared.feel(.proud, for: 2.4)
+            MoonHeart.shared.hop(0.5)
+            model.change { $0.setQuiet(day, true) }
+        }
+    }
     private func openPendingNotification() {
+        answerQuietDay()
         guard model.loaded, model.didFinishLaunch, !showingGuide, !showingNewTNG, notificationDestination == nil, model.allocationRequest == nil,
               model.feedbackOwners.isVisible(nil),
               let value = UserDefaults.standard.dictionary(forKey: "pendingNotificationDestination"),
@@ -566,6 +586,7 @@ struct MainView: View {
                 if loaded { finishLaunchIfReady() }
             }
             .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
+            .modifier(WidgetsFollowSettings())
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
@@ -635,7 +656,14 @@ struct MainView: View {
             .onOpenURL { url in
                 // yueji://add from the budget widget or the Control Center button, and the widget's other tiles
                 // (yueji://scan, income, transfer). It waits for launch like a notification.
-                guard url.scheme == "yueji", let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
+                guard url.scheme == "yueji" else { return }
+                // The moon's widget: the Overview, where the same moon is, and its answer "nothing today".
+                if url.host == "moon" || url.host == "quiet" {
+                    selectedTab = 0
+                    if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
+                    return
+                }
+                guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
                 UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
                 openPendingNotification()
             }

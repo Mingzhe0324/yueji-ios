@@ -187,7 +187,7 @@ private struct FlyingMoon: View, Animatable {
         let place: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: along)
         let near: CGFloat = goal.width / MoonStage.openingSize
         // Its face grows a little as the moon gets smaller, as every small moon's does.
-        let first: Double = MoonFriend.faceScale(MoonStage.openingSize), last: Double = MoonFriend.faceScale(goal.width)
+        let first: Double = MoonFace.scale(for: MoonStage.openingSize), last: Double = MoonFace.scale(for: goal.width)
         MoonFriend(mood: .cheer, size: MoonStage.openingSize, lively: false, face: first + (last - first) * along)
             .background { MoonGlow(size: MoonStage.openingSize * 1.12) }
             .scaleEffect(1 + (near - 1) * CGFloat(along))

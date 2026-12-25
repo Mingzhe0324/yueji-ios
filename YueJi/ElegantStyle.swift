@@ -491,9 +491,10 @@ struct EmptyMoon: View {
         return risen ? (calm ? .proud : .cheer) : .happy
     }
     var body: some View {
-        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8)
+        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8, star: !(full && risen))
             .background { MoonGlow(size: size * 1.2) }
-            .overlay(alignment: .bottomTrailing) { if full { tick } }
+            // A tick takes the place of its star, where it never covers the face.
+            .overlay(alignment: .topLeading) { if full { tick.position(x: size * 565 / 832, y: size * 284 / 832) } }
             .padding(.bottom, 6)
             .moonTap { hops += 1; Feedback.play(.moon) }
             .accessibilityHidden(true)
@@ -510,9 +511,7 @@ struct EmptyMoon: View {
     private var tick: some View {
         Image(systemName: "checkmark.circle.fill")
             .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
-            .font(.system(size: size * 0.24, weight: .semibold))
-            .background(Circle().fill(IslandTheme.paper).padding(-2))
-            .offset(x: -size * 0.04, y: -size * 0.03)
+            .font(.system(size: size * 0.25, weight: .semibold))
             .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.24), value: risen)
     }
@@ -561,6 +560,23 @@ struct YueJiLoadingView: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
+    }
+}
+
+/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then the moon thinking.
+struct PatientMoon: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
+        .task {
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { waited = true }
+        }
     }
 }
 
