@@ -654,6 +654,7 @@ struct StorySeasonCard: View {
         if let year = offered {
             Section {
                 card(year)
+                    .modifier(Arrives(order: 8))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -789,17 +790,23 @@ private enum StoryPostcardArt {
         StoryBrush.glow(context, x, y, 24, .pale, 0.8 * left)
         StoryBrush.star(context, x, y, 17 * left, turn: time * 420)
     }
-    /// The months as small towers in the corner.
+    /// The months as small towers in the corner, January to December, among the dark houses of the town: a year with only
+    /// a few of them has a skyline too.
     private static func town(_ story: YearStory, right: Double, ground: Double, most: Double, in context: GraphicsContext) {
-        let first: Int = story.months.firstIndex { $0 > 0 } ?? 0, last: Int = story.months.lastIndex { $0 > 0 } ?? 0
         let top: Int = max(1, story.months.max() ?? 1)
         let width: Double = 11, apart: Double = 13.4
         StoryBrush.glow(context, right - 74, ground, 130, StoryTone(255, 176, 120), 0.34)
-        for (place, month) in (first...last).enumerated() {
+        for house in 0..<15 {
+            let tall: Double = most * (0.12 + 0.34 * StoryEase.chance(house, 6.7))
+            let x: Double = right - Double(14 - house) * 11.6 - 11
+            let wide: Double = min(11, 9 + 5 * StoryEase.chance(house, 2.2))
+            context.fill(StoryBrush.box(x, ground - tall, wide, tall + 4, top: 2, bottom: 0), with: .color(StoryTone(44, 50, 134).color(0.72)))
+        }
+        for month in story.months.indices {
             let share: Double = Double(max(0, story.months[month])) / Double(top)
             guard share > 0 else { continue }
             let height: Double = max(9, most * share)
-            let x: Double = right - Double(last - first - place) * apart - width
+            let x: Double = right - Double(story.months.count - 1 - month) * apart - width
             context.fill(StoryBrush.box(x, ground - height, width, height + 4, top: 3, bottom: 0), with: StoryBrush.fade(StoryTone(126, 148, 255), StoryTone(48, 60, 172), from: ground - height, to: ground))
             for row in 0..<max(0, Int((height - 6) / 6.4)) {
                 for column in 0..<2 where StoryEase.chance(month * 80 + row * 2 + column, 4.3) < 0.66 {

@@ -49,6 +49,8 @@ grep -E '(error:|warning: unre)' build.log | sed "s#$PWD/##" | sort -u | head -8
 grep -E 'warning:' build.log | grep -E '/YueJi/|/YueJiWidgets/' | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/warnings.txt"
 if [ $RESULT -ne 0 ]; then echo "BUILD FAILED" >> "$OUT/status.txt"; tail -40 build.log > "$OUT/tail.txt"; exit 0; fi
 echo "BUILD OK" >> "$OUT/status.txt"
+# An early word that it compiles, minutes before the first pictures.
+( bash preview/publish.sh >/dev/null 2>&1 & )
 APP=$(find dd/Build/Products -maxdepth 2 -name YueJi.app | head -1)
 for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
 stamp "booted"
@@ -122,7 +124,7 @@ motion() { rm -f /tmp/motionapp.txt; xcrun simctl io "$ID" recordVideo --codec h
   grep -h -o 'MOTION|.*' motion.log | sort -u | while IFS='|' read -r _ name at; do
     [ -n "$at" ] || continue
     # The tap lands a moment after its mark, so the sheet starts at the first frame that changes.
-    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; storyOpen|storyAgain|offerOpen) span=4 fps=12;; offerClose) span=2.6 fps=15;; cardWrites) span=4 fps=8;; storyShare) span=9 fps=4;; storyNext|storyBack|storySwipe*) span=2.4 fps=15;; storyPull|storyClose|storyDone|storyCardClose) span=2.6 fps=15;; story*) span=3;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
+    local span=1.9 fps=12 reach=7; case $name in launch) span=5 fps=6 reach=16;; newOpening) span=4 fps=9 reach=18;; newPull|newMoonTap) span=3 fps=9;; new*) span=2.4 fps=10;; entryMissing|plusTransfer) span=4 fps=12;; appOpening*) span=3.9 fps=8 reach=0.6;; appMoon*) span=4.4 fps=9 reach=0.6;; appStar*) span=7 fps=8 reach=0.6;; appCard[0-9]*) span=4.6 fps=10 reach=0.6;; appMilestone*) span=6 fps=8 reach=0.6;; appPath*|appJoin*) span=3.9 fps=12 reach=0.6;; appCards*|appRing*|appTap*|appDays*) span=5 fps=8 reach=0.6;; companyOpen|companyAgain) span=2.6 fps=15;; companySave) span=5 fps=9 reach=12;; companyType) span=3 fps=12;; companyIncome|companyTransfer|companyLoan) span=2.6 fps=12;; storyOpen|storyAgain|offerOpen) span=4 fps=12;; offerClose) span=2.6 fps=15;; cardWrites) span=4 fps=8;; storyShare) span=9 fps=4;; storyNext|storyBack|storySwipe*) span=2.4 fps=15;; storyPull|storyClose|storyDone|storyCardClose) span=2.6 fps=15;; story*) span=3;; saving*|savedPayment|savedConfirm) span=5 fps=8 reach=12;; esac
     read -r a b <<< "$(python3 -c "print(max(0, $at - $t0 - 0.3), max(0, $at - $t0) + $reach)")"
     echo -n "$name: " >> "$OUT/status.txt"; local keep=; case $name in app*) keep="$OUT/clip_$name"; rm -rf "$keep";; esac
     /tmp/sheet /tmp/motion.mp4 "$OUT/m_$name.jpg" "$fps" "$a" "$b" "$span" ${keep:+"$keep"} >> "$OUT/status.txt" 2>&1

@@ -179,10 +179,12 @@ struct DashboardView: View {
             ScrollViewReader { scroll in
             List {
                 headerSection
-                StorySeasonCard(today: today, growth: navigationMotion, opening: $story)
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
+                // Below the budget: directly under the header its night sky would lie behind the tab bar whenever the
+                // page opens, and the bar's dark labels couldn't be read on it.
+                StorySeasonCard(today: today, growth: navigationMotion, opening: $story)
                 // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
                 // charges worth a look. Absent when there is nothing.
                 UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts, watch: watchItems)
