@@ -357,7 +357,7 @@ private struct GuideOverview: View {
                     HeroAmount(cents: 64_250, size: 42, rolls: false)
                 }
                 Spacer(minLength: 0)
-                MonthMoon(lit: 0.6, size: 52).padding(.trailing, 12)
+                MoonFriend(mood: .happy, size: 84)
             }
             CategoryRibbon(content: Self.ribbon, color: { GuideEntry.tint($0) })
             QuickActionBar {

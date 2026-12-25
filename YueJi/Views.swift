@@ -177,9 +177,6 @@ enum YueJiMotion {
     static let meter = Animation.smooth(duration: 0.55)
     /// Longer fills that are worth following: the month's bar, rings, and the parts of a bar trading places.
     static let flow = Animation.smooth(duration: 0.75)
-    /// The moon of the month waxing the first time it is seen, and moving to another month's phase.
-    static let wax = Animation.smooth(duration: 1.1)
-    static let phase = Animation.smooth(duration: 0.6)
     /// A tab's light settling as the tab opens.
     static let bloom = Animation.smooth(duration: 1.1)
 }
@@ -425,9 +422,8 @@ struct MainView: View {
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
             _ = model.finishLaunchIfReady(openingEnabled: openingEnabled, openingFinished: logoFinished)
         }
-        // The opening's moon goes on to its place on the Overview, already waxed.
+        // The opening's moon goes on to its place on the Overview.
         guard opening, model.didFinishLaunch, playful, !reduceMotion else { return }
-        MonthMoon.waxed = true
         MoonStage.shared.leaveOpening()
     }
     /// Apply the app's light/dark choice to the app window as well, so chrome UIKit draws
@@ -439,6 +435,20 @@ struct MainView: View {
                 window.overrideUserInterfaceStyle = style
             }
         }
+    }
+    /// yueji://add from the budget widget or the Control Center button, and the widget's other tiles (yueji://scan,
+    /// income, transfer): it waits for launch like a notification. And the moon's widget: the Overview, where the same
+    /// moon is, and its answer "nothing today".
+    private func open(_ url: URL) {
+        guard url.scheme == "yueji" else { return }
+        if url.host == "moon" || url.host == "quiet" {
+            selectedTab = 0
+            if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
+            return
+        }
+        guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
+        UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
+        openPendingNotification()
     }
     /// The answer given on the Home Screen, once the page is there to show the star it earns.
     private func answerQuietDay() {
@@ -521,8 +531,9 @@ struct MainView: View {
                 _ = try? await model.timeline(month: month, query: query)
             }
     }
-    var body: some View {
-        let _ = uiLocale.identifier
+    /// The app, its opening and what lies over the page, with what happens as it comes and goes. The rest of the modifiers
+    /// are in `body`: in one chain they take the compiler too long.
+    private var running: some View {
         ZStack {
             Color("LaunchBackground").ignoresSafeArea()
             // Mount native navigation/toolbars in their interactive state. Mounting
@@ -623,6 +634,10 @@ struct MainView: View {
                 if finished && !completedGuide && UserDefaults.standard.object(forKey: "pendingNotificationDestination") == nil { showingGuide = true }
                 if finished { openPendingNotification() }
             }
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        running
             .sheet(isPresented: $showingGuide, onDismiss: { completedGuide = true; openPendingNotification(); openPendingInbox() }) {
                 if showingBackupWelcome {
                     BackupWelcomeView { showingBackupWelcome = false }.yuejiSheetSurface().ledgerFeedback(modal: true)
@@ -652,20 +667,7 @@ struct MainView: View {
             .onReceive(NotificationCenter.default.publisher(for: .init("YueJiNotificationDestination"))) { _ in
                 Task { await model.refresh(postRecurring: false); openPendingNotification() }
             }
-            .onOpenURL { url in
-                // yueji://add from the budget widget or the Control Center button, and the widget's other tiles
-                // (yueji://scan, income, transfer). It waits for launch like a notification.
-                guard url.scheme == "yueji" else { return }
-                // The moon's widget: the Overview, where the same moon is, and its answer "nothing today".
-                if url.host == "moon" || url.host == "quiet" {
-                    selectedTab = 0
-                    if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
-                    return
-                }
-                guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
-                UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
-                openPendingNotification()
-            }
+            .onOpenURL { open($0) }
             .sheet(item: $notificationDestination, onDismiss: { openPendingNotification(); openPendingInbox() }) { target in
                 NotificationDestinationView(target: target).environmentObject(model)
             }

@@ -64,62 +64,6 @@ struct MoonPhotograph: View, Animatable {
     }
 }
 
-/// The month as a moon, lit as far as the month has passed: a sliver on the 1st, full on the last day. A month gone by
-/// is a full moon and one still to come a new moon, so moving between months waxes and wanes it. Decorative: the words
-/// beside it say the same.
-struct MonthMoon: View {
-    /// How far the glow reaches from the centre, in moon widths. A list row cuts off whatever leaves it, so the space
-    /// around the moon has to hold all of it.
-    static let glowReach: CGFloat = 0.72
-    /// How much of the month has passed, 0–1.
-    let lit: Double
-    var size: CGFloat = 78
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
-    @State private var shown: Double
-    /// It waxes from new only the first time it is seen; scrolling back to it doesn't play it again. The opening waxes it
-    /// too, and then hands it over.
-    @MainActor static var waxed = false
-    /// Goes up when the moon should wax once more.
-    var again = 0
-    /// The last of these it has done: a moon scrolled back into view doesn't do it again.
-    @State private var done = 0
-
-    @MainActor init(lit: Double, size: CGFloat = 78, again: Int = 0) {
-        self.lit = lit
-        self.size = size
-        self.again = again
-        let plays: Bool = !Self.waxed && ElegantMotion.allowed(YueJiMotion.tone) != nil
-        _shown = State(initialValue: plays ? 0 : lit)
-    }
-
-    var body: some View {
-        MoonPhotograph(phase: shown)
-        .frame(width: size, height: size)
-        .background { MoonHalo(size: size, reach: Self.glowReach).opacity(0.3 + 0.7 * shown) }
-        .task(id: lit) {
-            guard shown != lit else { Self.waxed = true; return }
-            guard !reduceMotion, ElegantMotion.enabled else { shown = lit; return }
-            let first: Bool = !Self.waxed
-            Self.waxed = true
-            if first {
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { shown = lit; return }
-            }
-            withAnimation(first ? YueJiMotion.wax : YueJiMotion.phase) { shown = lit }
-        }
-        .task(id: again) {
-            guard again > done else { return }
-            done = again
-            guard !reduceMotion, ElegantMotion.enabled else { return }
-            withAnimation(.easeIn(duration: 0.3)) { shown = 0 }
-            do { try await Task.sleep(for: .milliseconds(320)) } catch { shown = lit; return }
-            withAnimation(YueJiMotion.wax) { shown = lit }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
 /// The app's moon beside the Overview's total, with the days left this month underneath, today included. How it looks says
 /// something true about the month (`MoonMood.resting`). A tap makes it hop and tell one thing more; on any other month the
 /// tap leads back to this one.
@@ -130,6 +74,8 @@ struct MonthMoonColumn: View {
     var resting: MoonMood = .happy
     /// What it can tell, one thing for each tap.
     var facts: [MoonFact] = []
+    /// Whether nothing lies over the page, so that it may speak first. Only for its one greeting.
+    var mayGreet: () -> Bool = { false }
     let returnToThisMonth: () -> Void
     static let size: CGFloat = 112
     /// All of the glow is inside the column: a list row cuts off whatever leaves it.
@@ -180,13 +126,29 @@ struct MonthMoonColumn: View {
         .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY.rounded() }) { _ in heart.hush() }
         .onChange(of: active) { _, now in if !now { heart.hush() } }
         .onDisappear { heart.hush() }
+        .task(id: active) { await greet() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if pace.ongoing { tell() } else { returnToThisMonth() } }
         .accessibilityIdentifier("overview.moon")
     }
+    /// Once, in its first days awake, it speaks without being asked: otherwise nobody finds out that it can be tapped.
+    static let greetedKey = "moon.greeted.v1"
+    private func greet() async {
+        guard active, pace.ongoing, DailyStars.enabled, !UserDefaults.standard.bool(forKey: Self.greetedKey) else { return }
+        do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
+        // Not under the guide of a new start or the day's card, and not while the moon is still on its way or out of sight.
+        while !(mayGreet() && !stage.moonFlying && !stage.holding && DailyStars.shared.card == nil && heart.words == nil && (stage.moonFrame?.minY ?? 0) > 60) {
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        }
+        UserDefaults.standard.set(true, forKey: Self.greetedKey)
+        heart.feel(.cheer, for: 4.4)
+        heart.hop(0.8)
+        heart.say(tr("我醒啦！点我一下。", "I'm awake! Tap me.", "Saya sudah bangun! Ketik saya."), for: 4.8)
+    }
     private func tell() {
+        UserDefaults.standard.set(true, forKey: Self.greetedKey)
         Feedback.play(.moon)
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
@@ -259,7 +221,7 @@ extension MoonMood {
 struct MoonHalo: View {
     let size: CGFloat
     /// How far it reaches from the centre, in moon widths.
-    var reach: CGFloat = MonthMoon.glowReach
+    var reach: CGFloat = 0.72
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let strong: Double = scheme == .dark ? 0.44 : 0.5

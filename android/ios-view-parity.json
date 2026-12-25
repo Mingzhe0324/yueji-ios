@@ -2171,13 +2171,6 @@
       "evidence": []
     },
     {
-      "id": "MonthMoon.swift:MonthMoon",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "MonthMoon.swift:MonthMoonColumn",
       "android": [],
       "behavior": "unreviewed",
