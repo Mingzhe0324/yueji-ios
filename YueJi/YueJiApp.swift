@@ -1070,6 +1070,20 @@ struct PreviewScreens: View {
         case "duplicates", "duplicatesfull": NavigationStack { DuplicateReviewView() }
         case "screenshots": NavigationStack { TransactionScreenshotBatchView() }
         case "automation": NavigationStack { AutomationSetupView() }
+        case "parking": ParkingStage()
+        case "parked": ParkingStage(parked: true)
+        case "parkdetail": ParkingStage(parked: true, detail: true)
+        case "invest": NavigationStack { InvestmentWatchView() }
+        case "stock": NavigationStack { StockChartView(stock: PreviewStocks.one) }
+        case "stockpage": NavigationStack { StockResearchView(stock: PreviewStocks.one) }
+        case "stockstart": NavigationStack { BeginnerInvestmentView() }
+        case "stockcompare": NavigationStack { StockComparisonPicker() }
+        case "stockhistory": NavigationStack { ResearchHistoryView() }
+        case "stockcover": NavigationStack { InvestmentCoverageView() }
+        case "stockscan": NavigationStack { LocalMarketScanView() }
+        case "stockchat": NavigationStack { StockChatView() }
+        case "prices": NavigationStack { PriceTrackerView() }
+        case "guides": NavigationStack { UsageGuideView() }
         default: Text(name)
         }
     }
@@ -2416,5 +2430,38 @@ private struct JarWidgetWall: View {
             let each: Double = Date().timeIntervalSince(began) / 5 * 1000
             PreviewMarks.note("a full jar settles in " + String(format: "%.1f ms", each))
         }
+    }
+}
+
+enum PreviewStocks { static let one = ObservedStock.examples.first ?? ObservedStock(symbol: "MYX:MAYBANK", name: "Maybank") }
+/// Parking belongs to an account: with -previewScope NAME the app acts as signed in.
+private struct ParkingStage: View {
+    var parked = false
+    var detail = false
+    @State private var ready = false
+    private var store: ParkingStore { ParkingStore.shared(scope: CloudAccount.shared.researchHistoryScope ?? "preview") }
+    private func seed() {
+        try? store.load()
+        for session in store.sessions { try? store.delete(session) }
+        var car = ParkingVehicle(); car.brand = "Perodua"; car.model = "Myvi"; car.year = "2022"; car.color = "red"
+        try? store.saveVehicle(car, plate: "WXY 1234")
+        for (back, name, cents) in [(9, "Pavilion Kuala Lumpur", 600), (4, "Jalan Telawi, Bangsar", 180), (2, "Sunway Pyramid", 400)] {
+            var old = ParkingSession(); old.startedAt = Date().addingTimeInterval(Double(-back) * 86_400 - 9_000); old.endedAt = old.startedAt.addingTimeInterval(6_600)
+            old.plate = "WXY1234"; old.vehicle = car; old.name = name; old.paidCents = cents
+            try? store.save(old)
+        }
+        guard parked else { return }
+        var now = ParkingSession(); now.startedAt = Date().addingTimeInterval(-4_320); now.plate = "WXY1234"; now.vehicle = car
+        now.name = "Suria KLCC"; now.floor = "P2"; now.zone = "Zone C"; now.bay = "214"
+        now.place = ExpensePlace(name: "Suria KLCC", latitude: 3.1579, longitude: 101.7123, accuracyMeters: 12, capturedAt: now.startedAt)
+        now.paidUntil = Date().addingTimeInterval(2_900); now.paidCents = 600
+        try? store.save(now)
+    }
+    var body: some View {
+        Group {
+            if !ready { Color(uiColor: .systemGroupedBackground) }
+            else if detail, let session = store.sessions.first { NavigationStack { ParkingDetail(store: store, session: session) } }
+            else { NavigationStack { ParkingView() } }
+        }.task { if !ready { seed(); ready = true } }
     }
 }

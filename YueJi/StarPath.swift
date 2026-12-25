@@ -288,7 +288,7 @@ struct StarPathView: View {
     }
     private var header: some View {
         VStack(spacing: 6) {
-            MonthPicker(month: $month, latest: now)
+            MonthPicker(month: $month, latest: now, spending: false)
             Text(summary).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
                 .multilineTextAlignment(.center)
                 .contentTransition(reduceMotion ? .identity : .numericText())

@@ -614,7 +614,7 @@ struct TravelBookEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle()
+            .yuejiListSurface().numberPadBar()
             .navigationTitle(original == nil ? tr("新增旅行", "New trip", "Perjalanan baharu") : tr("旅行资料", "Trip details", "Butiran perjalanan"))
             .navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
@@ -700,6 +700,7 @@ private struct TripPeopleChips: View {
                         }
                         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
                         .background(on ? IslandTheme.accent.opacity(0.16) : Color(.tertiarySystemFill), in: Capsule())
+                        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(on ? 1 : 0))
                         .contentShape(Capsule())
                     }
                     .buttonStyle(TilePressStyle())
@@ -790,7 +791,7 @@ struct TravelEntrySelection: View {
                 section(tr("旅行期间", "During the trip", "Semasa perjalanan"), inside)
                 section(tr("其他日子", "Other days", "Hari lain"), shown.filter { !known.contains($0.id) })
             }
-            .yuejiListSurface().underInlineTitle().searchable(text: $search)
+            .yuejiListSurface().searchable(text: $search)
             .navigationTitle(tr("挑选账目", "Choose entries", "Pilih rekod")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if selected != initial { confirming = true } else { dismiss() } } }

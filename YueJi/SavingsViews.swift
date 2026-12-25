@@ -384,7 +384,7 @@ struct SavingsGoalEditor: View {
                 }.disabled(requesting)
                 sentenceSection
             }
-            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.underInlineTitle().entryFormSpacing().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.entryFormSpacing().yuejiSheetSurface()
             .startsTyping($typingAmount) { original == nil && amount.isEmpty }
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)

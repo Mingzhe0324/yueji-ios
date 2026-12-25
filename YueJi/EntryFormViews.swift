@@ -231,6 +231,8 @@ struct EntryAmountRow<Field: View>: View {
     var tint: Color = .primary
     /// Nil where the currency can't be changed.
     var pickCurrency: ((String) -> Void)? = nil
+    /// Nothing above it and buttons right below it: it is as high as the moon then, which would sit on them otherwise.
+    var alone = false
     @ViewBuilder let field: () -> Field
     @ScaledMetric(relativeTo: .largeTitle) private var base: CGFloat = 52
     /// What the moon beside it takes of the row.
@@ -272,6 +274,7 @@ struct EntryAmountRow<Field: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.trailing, moon)
+        .frame(minHeight: alone && moon > 0 ? 82 : 0)
         .anchorPreference(key: AmountHereKey.self, value: .bounds) { AmountHere(amount: amount, incoming: tint == IncomeStyle.tint, bounds: $0) }
     }
 }
@@ -674,7 +677,7 @@ struct CategoryListPage: View {
                 NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
     }
 }

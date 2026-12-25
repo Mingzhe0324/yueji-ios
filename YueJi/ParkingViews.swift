@@ -1417,7 +1417,7 @@ private func parkingDuration(_ total: Int) -> String {
     return tr("\(hours) 小时 \(rest) 分钟", LocalizedPhrase("\(hours) h \(rest) min"), "\(hours) j \(rest) min")
 }
 
-private struct ParkingDetail: View {
+struct ParkingDetail: View {
     @ObservedObject var store: ParkingStore
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.openURL) private var openURL

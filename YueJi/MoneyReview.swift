@@ -503,13 +503,15 @@ private struct ChargeFindingRow: View {
     let finding: ChargeFinding
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 30, filled: true)
+            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 44)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
+        .padding(.vertical, 5)
     }
 }
 
@@ -573,15 +575,13 @@ struct MonthlyReviewView: View {
                     if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
+                    let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
-                        let tint: Color = model.ledger.categoryTint(part.id)
-                        RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: part.name) {
+                        ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
+                                 cents: part.cents, largest: largest, total: review.spent, note: change(part),
+                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary) {
                             Text(money(part.cents))
-                        } details: {
-                            ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
-                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
                 if !review.merchants.isEmpty {

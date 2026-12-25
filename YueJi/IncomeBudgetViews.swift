@@ -119,21 +119,16 @@ struct IncomeBudgetPromptCard: View {
 private struct IncomeSummaryRow: View {
     let income: IncomeSource
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            IslandIconTile(symbol: income.kind.symbol, color: IncomeStyle.tint, size: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(income.name).font(.headline).lineLimit(2)
-                Text(income.kind.label + " · " + sourceLabel(income.provider) + " · " + dateLabel(income.date))
-                    .font(.caption).foregroundStyle(.secondary)
-                if let fx = income.foreign {
-                    Text(Currency.shown(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+        RecordRow(symbol: income.kind.symbol, color: IncomeStyle.tint, title: income.name) {
+            TransactionAmount(cents: income.cents, direction: .incoming)
+        } details: {
+            Text(income.kind.label + " · " + sourceLabel(income.provider) + " · " + dateLabel(income.date))
+                .font(.footnote).foregroundStyle(.secondary)
+            if let fx = income.foreign {
+                Text(Currency.shown(fx.minor, fx.currency) + " · 1 \(fx.currency) = \(fx.quote.text) MYR")
+                    .font(.footnote).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 8)
-            TransactionAmount(cents: income.cents, direction: .incoming).font(.headline)
         }
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }
@@ -243,7 +238,7 @@ struct IncomeAllocationSheet: View {
                     Text(tr("这笔记录已删除，或尚未确认为收入。", "This record was deleted or isn't confirmed as income.", "Rekod ini dipadam atau belum disahkan sebagai pendapatan."))
                 }
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle()
+            .yuejiListSurface().numberPadBar()
             .navigationTitle(adjusting ? tr("修改预算金额", "Change budget amount", "Ubah amaun bajet") : tr("加入预算", "Add to budget", "Tambah ke bajet"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -335,17 +330,13 @@ struct IncomeBudgetSection: View {
             let left = model.ledger.unallocated(for: source)
             Section {
                 ForEach(allocations) { allocation in
-                    HStack(spacing: 12) {
-                        IslandIconTile(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, size: 30, filled: true)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(tr(budgetMonthLabel(allocation.month) + " 预算", budgetMonthLabel(allocation.month) + " budget", "Bajet " + budgetMonthLabel(allocation.month)))
-                            if allocation.automatic == true {
-                                Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.caption).foregroundStyle(.secondary)
-                            }
+                    let month: String = budgetMonthLabel(allocation.month)
+                    RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
+                        Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
+                    } details: {
+                        if allocation.automatic == true {
+                            Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(.secondary)
                         }
-                        Spacer(minLength: 8)
-                        Text("+" + money(allocation.cents)).monospacedDigit().fontWeight(.semibold).foregroundStyle(IncomeStyle.tint)
                     }
                     .accessibilityElement(children: .combine)
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
@@ -523,7 +514,7 @@ struct IncomeEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().underInlineTitle().entryFormSpacing()
+            .yuejiListSurface().entryFormSpacing()
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
             .startsTyping($typing) { original == nil && amount.isEmpty }
@@ -649,7 +640,7 @@ struct IncomeDetailView: View {
                 Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui"))
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)
         .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
         .sheet(item: $editing) { IncomeEditor(original: $0).environmentObject(model) }
@@ -822,7 +813,7 @@ struct BudgetSavingsView: View {
                 Text(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank."))
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("预算结余", "Budget savings", "Baki bajet"))
         .navigationBarTitleDisplayMode(.inline)
     }

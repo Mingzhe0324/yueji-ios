@@ -554,22 +554,3 @@ struct PriceItemView: View {
         }
     }
 }
-
-/// A tool row label for NavigationLinks (the list adds the chevron).
-struct PriceToolLabel: View {
-    let symbol: String
-    let color: Color
-    let title: String
-    let subtitle: String
-    var body: some View {
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-        .padding(.vertical, 4)
-        .accessibilityElement(children: .combine)
-    }
-}

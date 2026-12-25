@@ -116,15 +116,16 @@ struct BankAccountsPage: View {
     @Environment(\.colorScheme) private var scheme
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @Namespace private var cards
-    /// The tab itself, which also leads to the account tools.
+    /// The tab itself: on the coloured page with a large title, with the tools that belong to money that is put aside.
     var root = false
     private enum Route: Hashable { case account(String), investment, parking }
     private enum Editor: Identifiable {
-        case account, transfer, record(BankTransfer)
+        case account, transfer, entry, record(BankTransfer)
         var id: String {
             switch self {
             case .account: return "account"
             case .transfer: return "transfer"
+            case .entry: return "entry"
             case .record(let transfer): return "record-" + transfer.id
             }
         }
@@ -171,10 +172,28 @@ struct BankAccountsPage: View {
             colours[account.id] = BankIdentity.of(account).look.line(dark: scheme == .dark).color
         }
         let shades: [String: Color] = colours
-        let transfer: (() -> Void)? = accounts.count > 1 ? { editor = .transfer } : nil
         return AccountsHeader(total: total, monthChange: change, shares: CategoryRibbonParts(totals: totals, others: ""),
-                              color: { shades[$0] ?? IslandPalette.pebble }, transfer: transfer)
+                              color: { shades[$0] ?? IslandPalette.pebble })
             .pageRow(top: 12, bottom: 12)
+    }
+    /// What can be done here, right under the cards as on an account's own page. Moving money comes first: it is the
+    /// everyday one, and the star that carries it from card to card is seen from here.
+    private func actions(_ count: Int) -> some View {
+        QuickActionBar {
+            if count > 1 {
+                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
+                                  identifier: "bankAccount.transfer") { editor = .transfer }
+            }
+            QuickActionButton(title: tr("添加账户", "Add account", "Tambah akaun"), symbol: "plus", tint: IslandPalette.mint,
+                              identifier: "bankAccount.add") { editor = .account }
+            if root {
+                QuickActionButton(title: ToolRoute.market.title, symbol: ToolRoute.market.symbol, tint: ToolRoute.market.color,
+                                  identifier: "bankAccount.investments") { route = .investment }
+                QuickActionButton(title: ToolRoute.parking.title, symbol: ToolRoute.parking.symbol, tint: ToolRoute.parking.color,
+                                  identifier: "bankAccount.parking") { route = .parking }
+            }
+        }
+        .pageRow(top: 11, bottom: 4)
     }
     private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
         let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
@@ -197,12 +216,8 @@ struct BankAccountsPage: View {
         if waiting > 0 {
             Section {
                 NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
-                    LabeledContent {
-                        Text(String(waiting)).monospacedDigit()
-                    } label: {
-                        IslandRowLabel(title: tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"),
-                                       symbol: "arrow.triangle.branch", color: IslandPalette.pumpkin)
-                    }
+                    IslandRowLabel(title: tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"),
+                                   symbol: "arrow.triangle.branch", color: IslandPalette.pumpkin, value: String(waiting), alert: true)
                 }
             }
         }
@@ -222,18 +237,6 @@ struct BankAccountsPage: View {
             if !rows.isEmpty { DashboardSectionHeader(title: tr("最近进出", "Latest movements", "Pergerakan terkini")) }
         }
     }
-    private var tools: some View {
-        Menu {
-            Button { route = .investment } label: {
-                Label(tr("投资", "Investments", "Pelaburan"), systemImage: "chart.line.uptrend.xyaxis")
-            }
-            Button { route = .parking } label: {
-                Label(tr("停车助手", "Parking assistant", "Pembantu parkir"), systemImage: "parkingsign.circle")
-            }
-        } label: { Image(systemName: "square.grid.2x2") }
-        .accessibilityLabel(tr("账户工具", "Account tools", "Alat akaun"))
-        .accessibilityIdentifier("bankAccount.tools")
-    }
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -244,6 +247,7 @@ struct BankAccountsPage: View {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
                                  message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
                     Button(tr("添加账户", "Add account", "Tambah akaun")) { editor = .account }.yuejiActionButton()
+                        .accessibilityIdentifier("bankAccount.add")
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -256,26 +260,28 @@ struct BankAccountsPage: View {
                     }
                     .onMove(perform: reorder)
                     .moveDisabled(model.isWorking("account-order"))
+                    actions(accounts.count)
                 }
             }
             review
             movements
         }
-        .yuejiDashboardSurface()
+        .modifier(AccountsSurface(root: root))
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
         .navigationTitle(tr("账户", "Accounts", "Akaun"))
         .toolbar {
-            if root { ToolbarItem(placement: .topBarLeading) { tools } }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button { editor = .account } label: { Image(systemName: "plus") }
-                    .accessibilityLabel(tr("添加账户", "Add account", "Tambah akaun"))
-                    .accessibilityIdentifier("bankAccount.add")
+            // The + in this corner records an entry on every tab.
+            if root {
+                ToolbarItem(placement: .topBarTrailing) {
+                    NewEntryButton { editor = .entry }.accessibilityIdentifier("accounts.newEntry")
+                }
             }
         }
         .sheet(item: $editor) { form in
             switch form {
             case .account: BankAccountEditor()
             case .transfer: BankTransferEditor(overCards: root)
+            case .entry: ExpenseEditor(original: nil)
             case .record(let transfer): BankTransferEditor(original: transfer)
             }
         }
@@ -286,6 +292,14 @@ struct BankAccountsPage: View {
             case .parking: ParkingView()
             }
         }
+    }
+}
+
+/// The tab stands on the coloured page like the other tabs; opened from another page it is as plain as that one.
+private struct AccountsSurface: ViewModifier {
+    let root: Bool
+    func body(content: Content) -> some View {
+        if root { content.yuejiDashboardSurface() } else { content.yuejiListSurface() }
     }
 }
 
@@ -420,7 +434,7 @@ struct BankAccountDetail: View {
                 }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("账户详情", "Account details", "Butiran akaun")).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -469,7 +483,7 @@ private struct EarlierMovementsView: View {
                 Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("期初之前", "Before the opening balance", "Sebelum baki awal")).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
     }
@@ -512,7 +526,7 @@ private struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().underInlineTitle().disabled(saving)
+            .yuejiListSurface().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -825,7 +839,7 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR") {
+                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
@@ -925,7 +939,7 @@ struct BankTransferForm: View {
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().disabled(saving)
+            }.yuejiListSurface().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
             .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -1093,9 +1107,9 @@ private struct TransferAmountChips: View {
                 let picked: Bool = cents == chosen
                 Button { pick(cents) } label: {
                     Text(title(cents)).font(.subheadline.weight(.semibold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
-                        .foregroundStyle(picked ? IslandTheme.accent : Color.primary)
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
-                        .background(picked ? IslandTheme.accent.opacity(0.14) : IslandTheme.card, in: Capsule())
+                        .background(picked ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
+                        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(picked ? 1 : 0))
                         .contentShape(Capsule())
                 }
                 .accessibilityAddTraits(picked ? .isSelected : [])
@@ -1355,7 +1369,7 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
-            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

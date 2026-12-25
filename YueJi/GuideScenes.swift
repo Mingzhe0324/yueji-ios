@@ -285,15 +285,15 @@ private struct GuideRow: View {
     var ink: Color? = nil
     var symbol = ""
     var color: Color = IslandPalette.pebble
-    /// The solid tile of a settings row instead of a record's soft one.
-    var filled = false
     var arrow = false
     /// The first row of its card, without a line above.
     var first = false
-    private var inset: CGFloat { symbol.isEmpty ? 16 : (filled ? 62 : 68) }
+    /// A record's tile is larger than that of a row which only leads somewhere.
+    private var tile: CGFloat { detail.isEmpty ? 34 : 42 }
+    private var inset: CGFloat { symbol.isEmpty ? 16 : 28 + tile }
     var body: some View {
         HStack(spacing: 12) {
-            if !symbol.isEmpty { IslandIconTile(symbol: symbol, color: color, size: filled ? 34 : 40, filled: filled) }
+            if !symbol.isEmpty { IslandIconTile(symbol: symbol, color: color, size: tile) }
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.body.weight(detail.isEmpty ? .regular : .semibold)).lineLimit(1).minimumScaleFactor(0.8)
                 if !detail.isEmpty { Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
@@ -910,9 +910,9 @@ private struct GuideFriendPage: View {
 private struct GuideTools: View {
     let scene: GuideScene
     private func tile(_ route: ToolRoute) -> some View {
-        VStack(spacing: 6) {
-            IslandIconTile(symbol: route.symbol, color: route.color, size: 50, filled: true)
-            Text(route.title).font(.caption.weight(.medium)).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
+        VStack(spacing: 5) {
+            IslandIconTile(symbol: route.symbol, color: route.color, size: 46)
+            Text(route.title).font(.caption.weight(.medium)).foregroundStyle(Color.secondary).multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
         }
         .frame(maxWidth: .infinity)
         .guideSpot(route == .recurring && scene == .toolsBills)
@@ -1080,7 +1080,7 @@ private struct GuideShortcut: View {
     }
     private var variable: String { tr("输入变量", "Input variable", "Pemboleh ubah") }
     private func line(_ title: String, _ value: String = "", _ symbol: String = "", _ color: Color = IslandPalette.pebble, first: Bool = false) -> some View {
-        GuideRow(title: title, value: value, symbol: symbol, color: color, filled: true, first: first)
+        GuideRow(title: title, value: value, symbol: symbol, color: color, first: first)
     }
     @ViewBuilder private var rows: some View {
         switch step {
@@ -1111,7 +1111,7 @@ private struct GuideShortcut: View {
         let last: Bool = step > 3
         GuideSmallPage(title: last ? tr("自动记账", "Automatic recording", "Rekod automatik") : tr("快捷指令", "Shortcuts", "Pintasan")) {
             HStack(spacing: 12) {
-                IslandIconTile(symbol: pay ? "creditcard.fill" : "bell.badge.fill", color: pay ? IslandPalette.sky : IslandPalette.lagoon, size: 48, filled: true)
+                IslandIconTile(symbol: pay ? "creditcard.fill" : "bell.badge.fill", color: pay ? IslandPalette.sky : IslandPalette.lagoon, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(pay ? "Apple Pay" : "TNG eWallet").font(.title3.weight(.bold))
                     Text(tr("设置示意", "Setup, simplified", "Tetapan ringkas")).font(.footnote).foregroundStyle(.secondary)
@@ -1130,16 +1130,16 @@ private struct GuideSettings: View {
     private var list: some View {
         GuideSmallPage(title: tr("设置", "Settings", "Tetapan"), leading: "xmark") {
             GuideCard {
-                GuideRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), symbol: "circle.lefthalf.filled", color: IslandPalette.leaf, filled: true, arrow: true, first: true)
+                GuideRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), value: AppLanguage.options.first(where: { $0.id == AppLanguage.code })?.name ?? "English", symbol: "circle.lefthalf.filled", color: IslandPalette.lavender, arrow: true, first: true)
                     .guideSpot(scene == .settingsAppearance)
-                GuideRow(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), symbol: "bell.fill", color: IslandPalette.coral, filled: true, arrow: true)
+                GuideRow(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), symbol: "bell.fill", color: IslandPalette.pumpkin, arrow: true)
             }
             GuideCard {
-                GuideRow(title: tr("自动记账", "Automatic recording", "Rekod automatik"), symbol: "bolt.fill", color: IslandPalette.lagoon, filled: true, arrow: true, first: true)
-                GuideRow(title: tr("消费分类", "Spending categories", "Kategori belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky, filled: true, arrow: true)
+                GuideRow(title: tr("自动记账", "Automatic recording", "Rekod automatik"), symbol: "bolt.fill", color: IslandPalette.lagoon, arrow: true, first: true)
+                GuideRow(title: tr("消费分类", "Spending categories", "Kategori belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky, arrow: true)
             }
             GuideCard {
-                GuideRow(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), symbol: "externaldrive.fill", color: IslandPalette.lavender, filled: true, arrow: true, first: true)
+                GuideRow(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), symbol: "externaldrive.fill", color: IslandPalette.lavender, arrow: true, first: true)
                     .guideSpot(scene == .settingsBackup)
             }
         }
