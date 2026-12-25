@@ -405,7 +405,7 @@ struct TaxReliefView: View {
     @State private var exported: ExportedFile?
     @ObservedObject private var scan = TaxReliefScan.shared
     @AppStorage(TaxFilingReminders.enabledKey) private var filingReminders = false
-    private var years: [Int] { Array((2025...max(2026, Calendar.app.component(.year, from: Date()))).reversed()) }
+    private var years: ClosedRange<Int> { 2025...max(2026, Calendar.app.component(.year, from: Date())) }
     private var dismissed: Set<String> { Set(dismissedText.split(separator: ",").map(String.init)) }
     var body: some View {
         let _ = uiLocale.identifier
@@ -423,11 +423,7 @@ struct TaxReliefView: View {
         let estimate = TaxEstimateStore.load(year: year).map { model.ledger.taxEstimate(year: year, inputs: $0) }
         List {
             Section {
-                Picker(tr("课税年度", "Year of assessment", "Tahun taksiran"), selection: $year) {
-                    ForEach(years, id: \.self) { Text("YA \(String($0))").tag($0) }
-                }
-                .pickerStyle(.segmented)
-                .pageRow(top: 3, bottom: 8)
+                YearPicker(year: year, years: years, kind: "YA") { year = $0 }.pageRow(top: 3, bottom: 8)
                 let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
                 PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
@@ -437,14 +433,10 @@ struct TaxReliefView: View {
             }.listSectionSpacing(8)
             Section {
                 NavigationLink { TaxEstimateView(year: year) } label: {
-                    HStack(spacing: 12) {
-                        Label(tr("税务估算", "Tax estimate", "Anggaran cukai"), systemImage: "percent")
-                        Spacer(minLength: 8)
-                        if let estimate, estimate.income > 0 {
-                            Text((estimate.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs(estimate.balance)))
-                                .font(.subheadline.monospacedDigit()).foregroundStyle(estimate.balance > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
-                        }
-                    }
+                    let known: TaxEstimate? = estimate.flatMap { $0.income > 0 ? $0 : nil }
+                    IslandRowLabel(title: tr("税务估算", "Tax estimate", "Anggaran cukai"), symbol: "percent", color: IslandPalette.leaf,
+                                   value: known.map { ($0.balance > 0 ? tr("还需缴 ", "To pay ", "Perlu bayar ") : tr("退税 ", "Refund ", "Bayaran balik ")) + money(abs($0.balance)) },
+                                   alert: (known?.balance ?? 0) > 0)
                 }
             } footer: {
                 Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))

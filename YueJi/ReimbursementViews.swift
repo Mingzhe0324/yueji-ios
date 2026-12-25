@@ -169,16 +169,31 @@ struct ReimbursementsView: View {
     @Environment(\.locale) private var locale
     @State private var entries: [Expense] = []
     @State private var loaded = false
-    @State private var filter = "pending"
+    /// What has come back in full stands folded under what has not.
+    @State private var showingReceived = false
     @State private var addingManual = false
     @State private var choosingEntry = false
-    private var displayed: [Expense] {
-        entries.filter { entry in
-            filter == "all" || (filter == "pending" ? (entry.reimbursement?.outstanding ?? 0) > 0 : entry.reimbursement?.outstanding == 0)
+    @ViewBuilder private func row(_ entry: Expense) -> some View {
+        if let claim = entry.reimbursement {
+            NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
+                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                    Text(money(claim.cents))
+                } details: {
+                    Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                    // Only a claim paid in part has more to say than its amount and its state.
+                    if claim.outstanding > 0 && claim.received > 0 {
+                        Text(tr("待到账：", "Outstanding: ", "Belum diterima: ") + money(claim.outstanding))
+                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    ReimbursementStatusBadge(claim: claim)
+                }
+            }
         }
     }
     var body: some View {
         let _ = locale.identifier
+        let pending: [Expense] = entries.filter { ($0.reimbursement?.outstanding ?? 0) > 0 }
+        let received: [Expense] = entries.filter { $0.reimbursement?.outstanding == 0 }
         List {
             // Nothing claimed yet: no zero, no empty bar and nothing to filter.
             if !entries.isEmpty { Section {
@@ -193,24 +208,15 @@ struct ReimbursementsView: View {
                     }
                 }
                 .pageRow(top: 12, bottom: 12)
-                Picker(tr("报销状态", "Reimbursement status", "Status tuntutan"), selection: $filter) {
-                    Text(tr("待到账", "Pending", "Belum diterima")).tag("pending")
-                    Text(tr("已收齐", "Received", "Diterima")).tag("received")
-                    Text(tr("全部", "All", "Semua")).tag("all")
-                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 12)
             }.listSectionSpacing(8) }
             if !loaded {
                 ReadingRow(label: tr("正在加载报销", "Loading reimbursements", "Memuatkan tuntutan"), size: 56, patient: true)
                     .frame(minHeight: 80).listRowBackground(Color.clear)
-            } else if displayed.isEmpty, filter == "pending", !entries.isEmpty {
+            } else if pending.isEmpty, !entries.isEmpty {
                 IslandEmptyState(title: tr("全部收齐了", "All received", "Semua diterima"),
                     message: tr("没有待到账的报销。", "No claims are waiting for money.", "Tiada tuntutan yang menunggu wang."),
                     mood: .excited).listRowBackground(Color.clear)
-            } else if displayed.isEmpty, filter == "received", !entries.isEmpty {
-                IslandEmptyState(title: tr("还没有收齐的报销", "None fully received yet", "Belum ada yang diterima penuh"),
-                    message: tr("全额到账的报销会出现在这里。", "Claims paid back in full appear here.", "Tuntutan yang dibayar penuh muncul di sini."),
-                    mood: .sleepy).listRowBackground(Color.clear)
-            } else if displayed.isEmpty {
+            } else if entries.isEmpty {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
                     message: tr("替别人先付的钱，记在这里跟进到账。", "Money you paid for someone else, followed until it is back.", "Wang yang anda dahulukan untuk orang lain, dijejak sehingga diterima."),
                     mood: .sleepy) {
@@ -218,20 +224,16 @@ struct ReimbursementsView: View {
                     Button(tr("手动新增", "Add one manually", "Tambah secara manual")) { addingManual = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
-            ForEach(displayed) { entry in
-                NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
-                    if let claim = entry.reimbursement {
-                        RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
-                            Text(money(claim.cents))
-                        } details: {
-                            Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
-                            // Only a claim paid in part has more to say than its amount and its state.
-                            if claim.outstanding > 0 && claim.received > 0 {
-                                Text(tr("待到账：", "Outstanding: ", "Belum diterima: ") + money(claim.outstanding))
-                                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                            }
-                            ReimbursementStatusBadge(claim: claim)
+            if !entries.isEmpty {
+                Section {
+                    ForEach(pending) { entry in row(entry) }
+                    if !received.isEmpty {
+                        DisclosureGroup(isExpanded: $showingReceived) {
+                            ForEach(received) { entry in row(entry) }
+                        } label: {
+                            IslandRowLabel(title: tr("已收齐", "Received", "Diterima"), symbol: "checkmark", color: IslandPalette.mint, value: String(received.count))
                         }
+                        .accessibilityIdentifier("reimbursement.received")
                     }
                 }
             }
@@ -280,22 +282,18 @@ private struct ReimbursementEntryPicker: View {
     }
     var body: some View {
         List {
-            Picker(tr("账目来源", "Entry source", "Sumber rekod"), selection: $source) {
-                Text(tr("全部", "All", "Semua")).tag("all")
-                Text(tr("自动／导入", "Auto / imported", "Auto / import")).tag("auto")
-                Text(tr("手动", "Manual", "Manual")).tag("manual")
-            }.pickerStyle(.segmented)
+            Section {
+                ChipPicker(title: tr("账目来源", "Entry source", "Sumber rekod"), selection: $source,
+                           choices: [("all", tr("全部", "All", "Semua")), ("auto", tr("自动／导入", "Auto / imported", "Auto / import")), ("manual", tr("手动", "Manual", "Manual"))])
+                    .pageRow(top: 3, bottom: 3)
+            }.listSectionSpacing(8)
             ForEach(entries) { entry in
                 NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        HStack {
-                            Text(entry.displayName).fontWeight(.semibold)
-                            Spacer()
-                            Text(money(entry.cents)).monospacedDigit()
-                        }
-                        Text(dateLabel(entry.date) + " · " + sourceLabel(entry.source))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
+                    RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                        Text(money(entry.cents))
+                    } details: {
+                        Text(recordDay(entry.date) + " · " + sourceLabel(entry.source)).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
             }
             if entries.isEmpty {

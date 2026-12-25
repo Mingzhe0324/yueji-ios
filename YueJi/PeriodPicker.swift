@@ -305,13 +305,15 @@ struct YearPicker: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let year: Int
     let years: ClosedRange<Int>
+    /// What kind of year it is, such as "YA" for a year of assessment.
+    var kind = ""
     let choose: (Int) -> Void
     var body: some View {
         PeriodCapsule(back: PeriodStep(label: tr("上一年", "Previous year", "Tahun sebelumnya"), enabled: year > years.lowerBound) { choose(year - 1) },
                       next: PeriodStep(label: tr("下一年", "Next year", "Tahun seterusnya"), enabled: year < years.upperBound) { choose(year + 1) },
                       steps: years.count > 1) {
-            Text(String(year)).monospacedDigit()
-                .frame(minWidth: years.count > 1 ? 52 : 0)
+            Text(kind.isEmpty ? String(year) : kind + " " + String(year)).monospacedDigit()
+                .frame(minWidth: years.count > 1 ? (kind.isEmpty ? 52 : 74) : 0)
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(year)))
                 .accessibilityAddTraits(.isHeader)
         }

@@ -796,30 +796,30 @@ struct FriendDetailView: View {
                                 .accessibilityLabel(money(abs(net)))
                         }
                         if net > 0, let days = overdueDays { OverdueChip(days: days) }
-                        // Only what can be done now: nothing to settle or ask for once a friend is settled.
-                        QuickActionBar {
-                            if !settled {
-                                QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "checkmark", tint: IslandPalette.mint) {
-                                    route = .settle
-                                }
-                            }
-                            if net > 0 {
-                                QuickActionButton(title: tr("提醒", "Remind", "Ingatkan"), symbol: "bubble.left.and.text.bubble.right", tint: IslandPalette.sky) {
-                                    send(friend)
-                                }
-                                QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {
-                                    showingQR = true
-                                }
-                            }
-                            QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {
-                                route = .statement
-                            }
-                        }.padding(.top, 12)
                     }
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 4)
-                    .listRowBackground(Color.clear)
+                    .pageRow(top: 8, bottom: 9)
+                    // Only what can be done now: nothing to settle or ask for once a friend is settled.
+                    QuickActionBar {
+                        if !settled {
+                            QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "checkmark", tint: IslandPalette.mint) {
+                                route = .settle
+                            }
+                        }
+                        if net > 0 {
+                            QuickActionButton(title: tr("提醒", "Remind", "Ingatkan"), symbol: "bubble.left.and.text.bubble.right", tint: IslandPalette.sky) {
+                                send(friend)
+                            }
+                            QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {
+                                showingQR = true
+                            }
+                        }
+                        QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {
+                            route = .statement
+                        }
+                    }
+                    .pageRow(top: 9, bottom: 4)
                 }
                 // The figure above is what is left after offsetting; debts both ways also need their two sides.
                 if friend.owed > 0 && friend.payable > 0 {
@@ -840,9 +840,9 @@ struct FriendDetailView: View {
                 if net > 0 {
                     Section {
                         if let followUp {
-                            HStack {
-                                Label(tr("跟进：", "Follow-up: ", "Susulan: ") + dateLabel(followUp, time: true), systemImage: "bell.badge")
-                                Spacer(minLength: 8)
+                            HStack(spacing: 8) {
+                                IslandRowLabel(title: tr("提醒我跟进", "Follow-up reminder", "Peringatan susulan"), symbol: "bell.badge.fill", color: IslandPalette.pumpkin,
+                                               note: dateLabel(followUp, time: true))
                                 Button(tr("取消", "Cancel", "Batal")) {
                                     FriendFollowUp.cancel(key)
                                     self.followUp = nil
@@ -850,11 +850,9 @@ struct FriendDetailView: View {
                             }
                         } else {
                             Button { scheduleFollowUp(name: friend.name, amount: net) } label: {
-                                Label(tr("3 天后提醒我跟进", "Remind me to follow up in 3 days", "Ingatkan saya susul dalam 3 hari"), systemImage: "bell")
+                                IslandRowLabel(title: tr("3 天后提醒我跟进", "Remind me to follow up in 3 days", "Ingatkan saya susul dalam 3 hari"), symbol: "bell.fill", color: IslandPalette.pumpkin)
                             }
                         }
-                    } footer: {
-                        Text(tr("“提醒”会列出每一笔欠款，并附上你的转账资料。", "Remind sends a message that lists each amount with your transfer details.", "Ingatkan menghantar mesej yang menyenaraikan setiap amaun dengan butiran pindahan anda."))
                     }
                 }
                 let together: FriendInsight = insight
@@ -895,7 +893,9 @@ struct FriendDetailView: View {
                     }
                 }
                 Section {
-                    NavigationLink(tr("消费概览 · 花在哪里", "Spending overview · by category", "Ringkasan belanja · mengikut kategori")) { FriendSpendingView(friend: key) }
+                    NavigationLink { FriendSpendingView(friend: key) } label: {
+                        IslandRowLabel(title: tr("花在哪里", "Spending by category", "Belanja mengikut kategori"), symbol: "chart.pie.fill", color: IslandPalette.sky)
+                    }
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("朋友余额", "Friend balance", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
@@ -977,10 +977,9 @@ struct SplitHistoryView: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                Picker(tr("显示", "Show", "Papar"), selection: $settled) {
-                    Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
-                    Text(tr("已结清", "Settled", "Selesai")).tag(true)
-                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 8)
+                ChipPicker(title: tr("显示", "Show", "Papar"), selection: $settled,
+                           choices: [(false, tr("未结清", "Outstanding", "Belum selesai")), (true, tr("已结清", "Settled", "Selesai"))])
+                    .pageRow(top: 3, bottom: 3)
             }.listSectionSpacing(8)
             let shown: [FriendDebtItem] = model.debts.filter { ($0.balance == 0) == settled }
             if shown.isEmpty {

@@ -350,7 +350,8 @@ struct IslandRowLabel: View {
     private var ink: Color { alert ? IslandPalette.pumpkin : Color.secondary }
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: color, size: 34).accessibilityHidden(true)
+            // With a second line it is as tall as a record, and so is its tile.
+            IslandIconTile(symbol: symbol, color: color, size: note == nil ? 34 : 44).accessibilityHidden(true)
             words
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }

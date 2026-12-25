@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Small visual and motion details shared across screens: the gold of the icon's crescent,
 /// the Overview's month dial, a counting amount, a checkmark that draws itself, the goal
-/// sweep, one-off symbol effects, category choices with their icons, and the quick-add bar
-/// above the tab bar. Everything that moves honours Reduce Motion and the Animations setting.
+/// sweep, one-off symbol effects, category choices with their icons, and the chips that stand
+/// above a list. Everything that moves honours Reduce Motion and the Animations setting.
 
 // MARK: - Gold
 
@@ -213,6 +213,38 @@ private struct ScrolledFlag: ViewModifier {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x > 2 } action: { _, now in scrolled = now }
         } else { content }
+    }
+}
+
+/// The few ways to look at one list, as chips above it: one of them is always chosen.
+struct ChipPicker<Choice: Hashable>: View {
+    /// What the row is called for VoiceOver.
+    let title: String
+    @Binding var selection: Choice
+    let choices: [(choice: Choice, name: String)]
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private var motion: Animation? { reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press }
+    var body: some View {
+        ChipRow {
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+    private func chip(_ choice: Choice, _ name: String) -> some View {
+        let on: Bool = choice == selection
+        return Button {
+            guard !on else { return }
+            FeedbackHaptics.selection()
+            withAnimation(motion) { selection = choice }
+        } label: {
+            Text(name).font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+                .modifier(ChipShape(chosen: on))
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 

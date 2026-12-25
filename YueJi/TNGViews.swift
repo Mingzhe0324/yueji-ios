@@ -91,11 +91,9 @@ struct TNGInboxView: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                Picker(tr("显示", "Show", "Papar"), selection: $pendingOnly) {
-                    Text(tr("待处理", "Needs attention", "Perlu tindakan")).tag(true)
-                    Text(tr("全部记录", "All records", "Semua rekod")).tag(false)
-                }.pickerStyle(.segmented).labelsHidden()
-                    .pageRow(top: 6, bottom: 6)
+                ChipPicker(title: tr("显示", "Show", "Papar"), selection: $pendingOnly,
+                           choices: [(true, tr("待处理", "Needs attention", "Perlu tindakan")), (false, tr("全部记录", "All records", "Semua rekod"))])
+                    .pageRow(top: 3, bottom: 3)
                 if pendingOnly && model.readIndex.reviewItems.count > 1 {
                     Button { reviewOneByOne() } label: {
                         Label(tr("连续核对", "Review one by one", "Semak satu demi satu"), systemImage: "rectangle.stack").labelStyle(.tight)

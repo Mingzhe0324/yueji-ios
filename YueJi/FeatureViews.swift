@@ -271,20 +271,25 @@ private struct RefundAllocationPreview: View {
 struct FriendSummaryView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
-    @State private var settled = false
+    @State private var showingSettled = false
+    private func link(_ friend: FriendBalance) -> some View {
+        NavigationLink { FriendDetailView(key: friend.id) } label: { FriendBalanceRow(friend: friend) }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {
             DisclosureGroup(tr("如何汇总", "How balances work", "Cara baki dikira")) {
             Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
             }
-            Picker(tr("显示", "Show", "Papar"), selection: $settled) {
-                Text(tr("未结清", "Outstanding", "Belum selesai")).tag(false)
-                Text(tr("已结清", "Settled", "Selesai")).tag(true)
-            }.pickerStyle(.segmented)
-            ForEach(model.friends.filter { (($0.owed == 0) && ($0.payable == 0)) == settled }) { friend in
-                NavigationLink { FriendDetailView(key: friend.id) } label: {
-                    FriendBalanceRow(friend: friend)
+            Section {
+                ForEach(model.friends.filter { $0.owed != 0 || $0.payable != 0 }) { friend in link(friend) }
+                let done: [FriendBalance] = model.friends.filter { $0.owed == 0 && $0.payable == 0 }
+                if !done.isEmpty {
+                    DisclosureGroup(isExpanded: $showingSettled) {
+                        ForEach(done) { friend in link(friend) }
+                    } label: {
+                        IslandRowLabel(title: tr("已结清", "Settled", "Selesai"), symbol: "checkmark", color: IslandPalette.mint, value: String(done.count))
+                    }
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("朋友欠款汇总", "Friend balances", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
@@ -541,10 +546,9 @@ struct FriendSpendingView: View {
         let requestedQuery = query, selectedMonth = allMonths ? nil : month
         List {
             Section {
-                Picker(tr("期间", "Period", "Tempoh"), selection: $allMonths) {
-                    Text(tr("全部月份", "All months", "Semua bulan")).tag(true)
-                    Text(tr("按月", "By month", "Mengikut bulan")).tag(false)
-                }.pickerStyle(.segmented).pageRow(top: 4, bottom: 8)
+                ChipPicker(title: tr("期间", "Period", "Tempoh"), selection: $allMonths,
+                           choices: [(true, tr("全部月份", "All months", "Semua bulan")), (false, tr("按月", "By month", "Mengikut bulan"))])
+                    .pageRow(top: 3, bottom: 3)
                 if !allMonths { MonthPicker(month: $month).pageRow() }
                 PageHeadline(title: tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), cents: breakdown.net) {
                     if breakdown.refunds > 0 {
@@ -560,12 +564,8 @@ struct FriendSpendingView: View {
                 if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(.secondary) }
                 ForEach(rankedCategories, id: \.self) { category in
                     let n: Int = breakdown.categories[category] ?? 0
-                    RecordRow(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), title: categoryLabel(category)) {
-                        AnimatedMoney(cents: n)
-                    } details: {
-                        ThinMeter(value: Double(n) / Double(max(breakdown.net, 1)), tint: model.ledger.categoryTint(category)).padding(.vertical, 2)
-                    }
-                    .accessibilityElement(children: .combine)
+                    ShareRow(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), title: categoryLabel(category),
+                             cents: n, largest: breakdown.categories[rankedCategories.first ?? category] ?? n, total: breakdown.net) { AnimatedMoney(cents: n) }
                 }
             }
             Section {

@@ -326,7 +326,7 @@ private struct PriceCountPill: View {
     }
 }
 
-/// Quiet filter chips (green when chosen) and a shop menu.
+/// How the prices moved, and at which shop: chips above the list.
 private struct PriceFilterBar: View {
     @Binding var filter: PriceFilter
     @Binding var shop: String?
