@@ -158,7 +158,7 @@ extension GuideTopic {
             : tr("按住主屏幕，点 ＋，选月记。", "Hold the Home Screen, tap +, and choose YueJi.", "Tekan lama Skrin Utama, ketik +, kemudian pilih YueJi.")
         return GuideTopic("widget", title: tr("主屏幕小组件", "Widgets", "Widget"), line: tr("不打开月记也能看、能记", "See and record without opening YueJi", "Lihat dan rekod tanpa membuka YueJi"),
                           symbol: "square.text.square.fill", color: IslandPalette.leaf, steps: [
-            (.homeWidget, add, tr("一个显示今天还可以花多少，另一个是你的月亮和连续记账的天数。", "One shows what is left for today, the other your moon and your days in a row.", "Satu menunjukkan baki hari ini, satu lagi bulan anda dan hari berturut-turut.")),
+            (.homeWidget, add, tr("今天还可以花多少、你的月亮和连续记账的天数，或你的储蓄罐。", "What is left for today, your moon and your days in a row, or your savings jars.", "Baki hari ini, bulan dan hari berturut-turut anda, atau balang simpanan anda.")),
             (.controlCentre, tr("把“记一笔”加到控制中心或操作按钮。", "Put Add expense in Control Center or on the Action button.", "Letak Tambah belanja di Pusat Kawalan atau butang Tindakan."),
              tr("一按就能记账。", "One press and you can type the amount.", "Satu tekanan dan anda boleh menaip amaun.")),
         ])
@@ -314,7 +314,7 @@ struct UsageGuideView: View {
                     } header: { DashboardSectionHeader(title: group.title) }
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("使用指南", "Getting started", "Panduan penggunaan")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(for: String.self) { id in
                 if let topic = GuideTopic.named(id) { GuideTopicPage(topic: topic) }
@@ -333,11 +333,11 @@ private struct GuideTopicRow: View {
     let topic: GuideTopic
     let done: Bool
     var body: some View {
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: topic.symbol, color: topic.color, size: 40).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: topic.symbol, color: topic.color, size: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
                 Text(topic.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(topic.line).font(.subheadline).foregroundStyle(.secondary)
+                Text(topic.line).font(.footnote).foregroundStyle(.secondary)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 8)

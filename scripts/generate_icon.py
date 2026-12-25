@@ -10,7 +10,9 @@ derives every smaller size):
     AppIconHello   the moon close up, laughing
     AppIconNight   the whole moon, always at night
 
-and what is made from them: the identical in-app picture YueJiLogo, the small pictures the app shows of the other icons,
+the same three in layers (YueJi/Icons/*.icon, Apple's Icon Composer format), which iOS 26 and later draw as glass and
+turn see-through or into one colour with the person's Home Screen, and what is made from the flat ones: the identical
+in-app picture YueJiLogo, the small pictures the app shows of the other icons,
 and the YueJiIcon@2x/@3x fallbacks (the icon AltStore shows, read from CFBundleIconFiles). AppIconClassic, the icon
 before 2.1.0 (a glass moon with three entries), is kept as it was and isn't drawn here; only its small picture is.
 
@@ -23,6 +25,7 @@ from pathlib import Path
 import json
 import math
 import re
+import shutil
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
@@ -197,9 +200,12 @@ class Moon:
             tongue = picture.shape(placed(oval(19, 13), 0, 40 + 14 * self.mouth))
             picture.paint(TONGUE, tongue * picture.shape(lips))
 
+    def star_points(self):
+        size = self.star_size
+        return [self.at(515 + (a - 50) * size, 214 + (b - 56.5) * size) for a, b in STAR]
+
     def draw_star(self, glow):
-        size, picture = self.star_size, self.picture
-        points = [self.at(515 + (a - 50) * size, 214 + (b - 56.5) * size) for a, b in STAR]
+        size, picture, points = self.star_size, self.picture, self.star_points()
         mask = picture.shape(points, 2.4 * size * self.k)
         picture.paint((255, 214, 92), picture.soft(mask, 26) * glow)
         picture.paint((255, 214, 92), picture.soft(mask, 9) * glow * 0.6)
@@ -241,6 +247,104 @@ def icon(job):
     return image.convert("L").convert("RGB") if mode == "tinted" else image
 
 
+# MARK: In layers
+
+def matte(draw):
+    """What a drawing covers and in which colours, from the same drawing once on black and once on white."""
+    flat = []
+    for value in (0, 255):
+        plain = (value,) * 3
+        picture = Picture([(0, plain), (1, plain)], plain, (0, 0), 1, 0)
+        draw(picture)
+        flat.append(picture.rgb.reshape(SIZE, FINE, SIZE, FINE, 3).mean((1, 3)))
+    cover = np.clip(1 - (flat[1] - flat[0]).mean(-1) / 255, 0, 1)
+    color = np.clip(flat[0] / np.maximum(cover, 1e-3)[..., None], 0, 255)
+    return Image.fromarray(np.dstack([color, cover * 255]).round().astype(np.uint8), "RGBA")
+
+
+def layer(job):
+    """One layer, alone on nothing. The body, the star and the face are glass or lie on it; day and night are the light
+    behind them."""
+    name, pose, far = job
+
+    def draw(picture):
+        moon = Moon(picture, **pose)
+        if name == "moon":
+            colors, cover = moon.body()
+            picture.paint(colors, cover)
+        elif name == "face":
+            moon.draw_face()
+        elif name == "star":
+            moon.draw_star(0)
+        elif name == "glow":
+            mask = picture.shape(moon.star_points(), 2.4 * moon.star_size * moon.k)
+            picture.paint((255, 214, 92), picture.soft(mask, 26) * 0.6)
+            picture.paint((255, 214, 92), picture.soft(mask, 9) * 0.36)
+        elif name == "day":
+            picture.paint((150, 222, 255), picture.glow(470, 330, 330) * 0.62)
+        elif name == "night":
+            picture.paint((24, 62, 214), picture.glow(512, 512, 300) * 0.74)
+            for star in far:
+                far_star(picture, *star)
+            _, cover = moon.body()
+            picture.paint((52, 96, 255), picture.soft(cover, 34) * 0.75)
+            picture.paint((255, 214, 110), picture.soft(cover, 8) * 0.4)
+    return matte(draw)
+
+
+def slope(stops):
+    """The sky, as a gradient the system draws itself."""
+    def color(rgb):
+        return "srgb:" + ",".join(f"{value / 255:.5f}" for value in rgb) + ",1.00000"
+    return {"linear-gradient": [color(stops[0][1]), color(stops[-1][1])],
+            "orientation": {"start": {"x": 0.5, "y": 0}, "stop": {"x": 0.5, "y": 1}}}
+
+
+def bundle(folder, always_night):
+    """The icon.json of a layered icon: what lies in front comes first."""
+    def piece(name, glass=False, shown=None):
+        entry = {"glass": glass, "image-name": f"{name}.png", "name": name}
+        if shown:
+            entry["hidden-specializations"] = [{"value": "default" not in shown}, {"appearance": "dark", "value": "dark" not in shown},
+                                               {"appearance": "tinted", "value": True}]
+        return entry
+
+    def group(name, layers, shadow="none", opacity=0.5, specular=False):
+        return {"name": name, "layers": layers, "shadow": {"kind": shadow, "opacity": opacity}, "specular": specular,
+                "translucency": {"enabled": False, "value": 0.5}}
+    night, day = slope(NIGHT), slope(DAY)
+    sky = [piece("night", shown=("default", "dark"))] if always_night else [piece("night", shown=("dark",)), piece("day", shown=("default",))]
+    document = {
+        "fill-specializations": [{"value": night if always_night else day}, {"appearance": "dark", "value": night}],
+        "groups": [
+            group("star", [piece("star", glass=True)], "layer-color", 0.6, True),
+            group("face", [piece("face")]),
+            group("moon", [piece("moon", glass=True)], "neutral", 0.5, True),
+            group("sky", [piece("glow", shown=("default", "dark")), *sky]),
+        ],
+        "supported-platforms": {"squares": ["iOS"]},
+    }
+    (folder / "icon.json").write_text(json.dumps(document, indent=2) + "\n", newline="\n")
+    return {entry["image-name"][:-4] for group in document["groups"] for entry in group["layers"]}
+
+
+LAYERED = {"AppIcon": (WHOLE, FAR, False), "AppIconHello": (CLOSE, FAR_CLOSE, False), "AppIconNight": (WHOLE, FAR, True)}
+
+
+def write_layered(pool):
+    jobs = {}
+    for name, (pose, far, always_night) in LAYERED.items():
+        folder = ROOT / f"YueJi/Icons/{name}.icon"
+        if folder.exists():
+            shutil.rmtree(folder)
+        (folder / "Assets").mkdir(parents=True)
+        for part in sorted(bundle(folder, always_night)):
+            jobs.setdefault((part, tuple(sorted(pose.items()))), ((part, pose, far), []))[1].append(folder / f"Assets/{part}.png")
+    for (_, targets), image in zip(jobs.values(), pool.map(layer, [job for job, _ in jobs.values()])):
+        for target in targets:
+            image.save(target, optimize=True)
+
+
 APPEARANCES = {"default": ("Icon.png", None), "dark": ("Icon-dark.png", "dark"), "tinted": ("Icon-tinted.png", "tinted")}
 JOBS = {
     "AppIcon": [(WHOLE, FAR, mode) for mode in APPEARANCES],
@@ -266,6 +370,7 @@ def main():
         wanted = {(tuple(sorted(pose.items())), mode): (pose, far, mode) for jobs in JOBS.values() for pose, far, mode in jobs}
         for key, image in zip(wanted, pool.map(icon, wanted.values())):
             drawn[key] = image
+        write_layered(pool)
     for name, jobs in JOBS.items():
         folder = ASSETS / f"{name}.appiconset"
         folder.mkdir(exist_ok=True)

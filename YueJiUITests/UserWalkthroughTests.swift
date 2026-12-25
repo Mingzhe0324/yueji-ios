@@ -126,21 +126,10 @@ final class UserWalkthroughTests: XCTestCase {
         walkLook("Accounts")
         walkOpen("Account (Maybank Savings)", walkButton(containing: "Maybank Savings"))
         walkOpen("Transfers / TNG top-ups", app.buttons["bankAccount.transfers"].firstMatch)
-        walkOpen("Add account", app.navigationBars.buttons.matching(identifier: "bankAccount.add").firstMatch)
-        for item in ["Investments", "Parking assistant"] {
-            let menu = app.buttons["bankAccount.tools"].firstMatch
-            guard walkReveal(menu) else { walkNote("Accounts › " + item, "the account tools menu is missing"); continue }
-            // The screen to come back to, read before the open menu covers it.
-            let accounts: String = walkBars()
-            menu.tap()
-            let choice = app.buttons[item].firstMatch
-            guard choice.waitForExistence(timeout: 3) else {
-                walkNote("Accounts › " + item, "not in the account tools menu")
-                walkRestart()
-                continue
-            }
-            walkOpen("Accounts › " + item, choice, back: accounts)
-        }
+        walkOpen("Transfer", app.buttons["bankAccount.transfer"].firstMatch)
+        walkOpen("Add account", app.buttons["bankAccount.add"].firstMatch)
+        walkOpen("Accounts › Investments", app.buttons["bankAccount.investments"].firstMatch)
+        walkOpen("Accounts › Parking assistant", app.buttons["bankAccount.parking"].firstMatch)
     }
 
     private func walkFriends() {
@@ -869,6 +858,36 @@ final class MotionWalk: XCTestCase {
             print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
         }
     }
+    /// The icon in every way the Home Screen can show it: as it is, dark, see-through and in one colour.
+    func testIconLooks() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(40).map(\.label).joined(separator: " / ") }
+        XCUIDevice.shared.appearance = .light
+        XCUIDevice.shared.press(.home); sleep(2)
+        let icon = board.icons.matching(NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")).firstMatch
+        for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+        print("MOTION-LOOKS|icon \(icon.exists) at \(icon.frame)"); shot("look_first")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2.4); sleep(2)
+        let edit = board.buttons["Edit"].firstMatch
+        guard edit.waitForExistence(timeout: 5) else { print("MOTIONMISS|edit among " + labels(board.buttons)); return }
+        edit.tap(); sleep(2); shot("look_menu")
+        let customize = board.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Customi'")).firstMatch
+        guard customize.waitForExistence(timeout: 5) else { print("MOTIONMISS|customize among " + labels(board.buttons)); return }
+        customize.tap(); sleep(3); shot("look_custom")
+        print("MOTION-LOOKS|buttons " + labels(board.buttons) + " || " + labels(board.staticTexts))
+        for name in ["Default", "Dark", "Clear", "Tinted"] {
+            let choice = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.last
+            guard let choice, choice.isHittable else { print("MOTIONMISS|look " + name); continue }
+            choice.tap(); sleep(3); shot("look_" + name.lowercased())
+            for part in ["Light", "Dark"] where name == "Clear" || name == "Tinted" {
+                let shade = board.buttons.matching(NSPredicate(format: "label == %@", part)).allElementsBoundByIndex.first
+                if let shade, shade.isHittable, name == "Clear" { shade.tap(); sleep(2); shot("look_" + name.lowercased() + "_" + part.lowercased()) }
+            }
+            print("MOTION-LOOKS|\(name): " + labels(board.buttons))
+        }
+        XCUIDevice.shared.press(.home); sleep(3); shot("look_after")
+    }
     /// Several changes of the icon one after another, then again after a new start. The app writes down each answer.
     func testIconAgain() {
         continueAfterFailure = true
@@ -963,13 +982,13 @@ final class MotionWalk: XCTestCase {
             print("MOTION-REMINDER|preview: " + (words.exists ? words.label : "none"))
         } else { print("MOTIONMISS|reminder switch") }
         func notice(_ name: String, _ answer: String) {
-            app.terminate(); app.launchArguments = common + ["-previewReminder", "9"]; app.launch(); sleep(4)
+            app.terminate(); app.launchArguments = common + ["-previewReminder", "16"]; app.launch(); sleep(4)
             let ask = board.alerts.firstMatch
             if ask.waitForExistence(timeout: 2) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
             XCUIDevice.shared.press(.home)
-            let banner = board.otherElements["NotificationShortLookView"].firstMatch
-            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 20))"); usleep(600_000); shot("reminder_" + name + "_banner")
-            guard banner.exists else { return }
+            let banner = board.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' OR label CONTAINS 'seven stars' OR label CONTAINS 'Big Dipper'")).firstMatch
+            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 34))"); shot("reminder_" + name + "_banner")
+            guard banner.exists else { print("MOTIONMISS|banner among " + board.debugDescription.prefix(1500)); return }
             banner.press(forDuration: 1.4); sleep(2); shot("reminder_" + name + "_held")
             let choice = board.buttons[answer].firstMatch
             print("MOTION-REMINDER|\(name): \(answer) offered \(choice.waitForExistence(timeout: 4))")

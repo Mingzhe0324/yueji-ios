@@ -136,13 +136,25 @@ for name in choices:
     folder = root / f'YueJi/Assets.xcassets/{picture}.imageset'
     for entry in json.loads((folder / 'Contents.json').read_text())['images']:
         assert png_header(folder / entry['filename']) == ((240, 240), 2), f'{picture} must be opaque 240px'
-print('PASS: every icon choice is built in, declared and pictured.')
+# The same icons in layers, for iOS 26 and later. Every picture a layer names is there, and none that no layer uses.
+layered = ['AppIcon', *[name for name in choices if name != 'AppIconClassic']]
+assert sorted(p.stem for p in (root / 'YueJi/Icons').glob('*.icon')) == sorted(layered)
+for name in layered:
+    folder = root / f'YueJi/Icons/{name}.icon'
+    assert f'Icons/{name}.icon' in resources, f'{name} in layers is not built in'
+    document = json.loads((folder / 'icon.json').read_text(encoding='utf-8'))
+    assert 1 <= len(document['groups']) <= 4, f'{name}: an icon has one to four groups'
+    used = {entry['image-name'] for group in document['groups'] for entry in group['layers']}
+    assert used == {p.name for p in (folder / 'Assets').iterdir()}, f'{name}: pictures and layers differ'
+    for picture in used: assert png_header(folder / 'Assets' / picture) == ((1024, 1024), 6), f'{name} needs see-through 1024px layers: {picture}'
+print('PASS: every icon choice is built in, declared and pictured, the new ones also in layers.')
 notifications = (root / 'YueJi/LedgerNotifications.swift').read_text()
 for source in (root / 'YueJi').rglob('*.swift'):
     text = source.read_text(encoding='utf-8')
     assert 'UNNotificationAttachment' not in text, f'Unexpected notification attachment in {source.name}'
     assert 'attachThumbnail' not in text, f'Removed thumbnail API still referenced in {source.name}'
-assert 'no-attachments-v1' in notifications, 'Existing daily reminders must migrate away from attachments.'
+reminder = (root / 'YueJi/MoonReminder.swift').read_text(encoding='utf-8')
+assert 'static let prefix = "yueji.daily-reminder"' in reminder and 'hasPrefix(MoonReminder.prefix)' in reminder, 'The repeating reminder of older versions must make way for the planned ones.'
 print('PASS: IPA/AltStore icon fallbacks are bundled; notification thumbnails are disabled.')
 
 # Regression from build 53: overview still referenced removed deletion state.
@@ -213,7 +225,7 @@ widget = next(o for o in objects.values() if o['isa'] == 'PBXNativeTarget' and o
 assert widget['productType'] == 'com.apple.product-type.app-extension'
 widget_sources = next(objects[i] for i in widget['buildPhases'] if objects[i]['isa'] == 'PBXSourcesBuildPhase')
 widget_compiled = {objects[objects[i]['fileRef']]['path'] for i in widget_sources['files']}
-shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'MoonDrawing.swift', 'DayNumbers.swift'}
+shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'MoonDrawing.swift', 'DayNumbers.swift', 'JarDrawing.swift'}
 assert widget_compiled == shared_with_widget | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
 assert shared_with_widget <= compiled, 'The app must compile the files it shares with the widget extension too'
 embed = [p for p in phases if p['isa'] == 'PBXCopyFilesBuildPhase' and p['dstSubfolderSpec'] == 13]

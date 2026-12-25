@@ -19,7 +19,18 @@ extension BudgetSnapshot {
                   budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                   todaySpent: todaySpent, language: AppLanguage.code,
                   hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now,
-                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil)
+                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil,
+                  goals: BudgetSnapshot.goals(of: ledger.savingsGoals))
+    }
+    /// The goals as jars, the one with the newest entry first; without one they keep the ledger's order.
+    static func goals(of goals: [SavingsGoal]) -> [JarSnapshot] {
+        let newest: [Date] = goals.map { $0.entries.map(\.date).max() ?? .distantPast }
+        let order: [Int] = goals.indices.sorted { newest[$0] == newest[$1] ? $0 < $1 : newest[$0] > newest[$1] }
+        // More than anybody would look through in a widget's settings.
+        return order.prefix(12).map { index -> JarSnapshot in
+            let goal: SavingsGoal = goals[index]
+            return JarSnapshot(id: goal.id, name: goal.name, saved: goal.balance, target: goal.target)
+        }
     }
 }
 
@@ -492,13 +503,15 @@ private struct ChargeFindingRow: View {
     let finding: ChargeFinding
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 30, filled: true)
+            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 44)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
+        .padding(.vertical, 5)
     }
 }
 
@@ -562,15 +575,13 @@ struct MonthlyReviewView: View {
                     if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
+                    let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
-                        let tint: Color = model.ledger.categoryTint(part.id)
-                        RecordRow(symbol: model.ledger.categorySymbol(part.id), color: tint, title: part.name) {
+                        ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
+                                 cents: part.cents, largest: largest, total: review.spent, note: change(part),
+                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary) {
                             Text(money(part.cents))
-                        } details: {
-                            ThinMeter(value: Double(part.cents) / Double(max(1, review.categories.map(\.cents).max() ?? 1)), tint: tint).padding(.vertical, 2)
-                            Text(change(part)).font(.footnote).foregroundStyle(part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary)
                         }
-                        .accessibilityElement(children: .combine)
                     }
                 }
                 if !review.merchants.isEmpty {
