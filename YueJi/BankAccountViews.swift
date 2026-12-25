@@ -176,8 +176,8 @@ struct BankAccountsPage: View {
                               color: { shades[$0] ?? IslandPalette.pebble })
             .pageRow(top: 12, bottom: 12)
     }
-    /// What can be done here, right under the cards as on an account's own page. Moving money comes first: it is the
-    /// everyday one, and the star that carries it from card to card is seen from here.
+    /// What can be done here, under the page's figure as on the Overview: in reach however many cards there are. Moving
+    /// money comes first: it is the everyday one, and the star that carries it from card to card is seen right below.
     private func actions(_ count: Int) -> some View {
         QuickActionBar {
             if count > 1 {
@@ -193,7 +193,7 @@ struct BankAccountsPage: View {
                                   identifier: "bankAccount.parking") { route = .parking }
             }
         }
-        .pageRow(top: 11, bottom: 4)
+        .pageRow(top: 4, bottom: 11)
     }
     private func card(_ account: BankAccount, _ summary: AccountSummary) -> some View {
         let amount: String = hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(summary.balance)
@@ -253,6 +253,7 @@ struct BankAccountsPage: View {
             } else {
                 Section {
                     header(accounts, summaries)
+                    actions(accounts.count)
                     ForEach(accounts) { account in
                         let place: Int = accounts.firstIndex { $0.id == account.id } ?? 0
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
@@ -260,7 +261,6 @@ struct BankAccountsPage: View {
                     }
                     .onMove(perform: reorder)
                     .moveDisabled(model.isWorking("account-order"))
-                    actions(accounts.count)
                 }
             }
             review

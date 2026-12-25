@@ -1094,6 +1094,7 @@ struct PreviewScreens: View {
         case "guides": NavigationStack { UsageGuideView() }
         case "billpage": NavigationStack { RecurringDetailView(ruleID: model.ledger.recurring.first?.id ?? "") }
         case "claimpage": NavigationStack { ReimbursementDetailView(expenseID: "more-c1") }
+        case "claimlist": NavigationStack { ReimbursementsView() }
         case "incomepage": NavigationStack { IncomeDetailView(id: "more-pay") }
         case "taxsum": TaxStage()
         case "pricescan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PriceScanView() }
@@ -1547,7 +1548,8 @@ struct StillMoon: View {
                     .offset(x: -size * 0.1, y: -size * 0.09)
             }
             ZStack {
-                Image("MoonFriend/medium").resizable().interpolation(.high)
+                // It holds nobody's figures: it may show while the widget is still loading.
+                Image("MoonFriend/medium").resizable().interpolation(.high).unredacted()
                 MoonFace(pose: .of(mood), scale: MoonFace.scale(for: size))
             }
             .frame(width: 732 * k, height: 730 * k)
@@ -2447,53 +2449,5 @@ private struct JarWidgetWall: View {
             let each: Double = Date().timeIntervalSince(began) / 5 * 1000
             PreviewMarks.note("a full jar settles in " + String(format: "%.1f ms", each))
         }
-    }
-}
-
-enum PreviewStocks { static let one = ObservedStock.examples.first ?? ObservedStock(symbol: "MYX:MAYBANK", name: "Maybank") }
-/// Parking belongs to an account: with -previewScope NAME the app acts as signed in.
-/// The tax estimate of someone who has filled in a salary.
-private struct TaxStage: View {
-    @State private var ready = false
-    private let year: Int = Calendar.app.component(.year, from: Date())
-    var body: some View {
-        Group {
-            if ready { NavigationStack { TaxEstimateView(year: year) } } else { Color(uiColor: .systemGroupedBackground) }
-        }.task {
-            guard !ready else { return }
-            var known = TaxEstimateInputs(); known.income = 7_200_000; known.epf = 792_000; known.pcb = 180_000
-            TaxEstimateStore.save(known, year: year); ready = true
-        }
-    }
-}
-
-private struct ParkingStage: View {
-    var parked = false
-    var detail = false
-    @State private var ready = false
-    private var store: ParkingStore { ParkingStore.shared(scope: CloudAccount.shared.researchHistoryScope ?? "preview") }
-    private func seed() {
-        try? store.load()
-        for session in store.sessions { try? store.delete(session) }
-        var car = ParkingVehicle(); car.brand = "Perodua"; car.model = "Myvi"; car.year = "2022"; car.color = "red"
-        try? store.saveVehicle(car, plate: "WXY 1234")
-        for (back, name, cents) in [(9, "Pavilion Kuala Lumpur", 600), (4, "Jalan Telawi, Bangsar", 180), (2, "Sunway Pyramid", 400)] {
-            var old = ParkingSession(); old.startedAt = Date().addingTimeInterval(Double(-back) * 86_400 - 9_000); old.endedAt = old.startedAt.addingTimeInterval(6_600)
-            old.plate = "WXY1234"; old.vehicle = car; old.name = name; old.paidCents = cents
-            try? store.save(old)
-        }
-        guard parked else { return }
-        var now = ParkingSession(); now.startedAt = Date().addingTimeInterval(-4_320); now.plate = "WXY1234"; now.vehicle = car
-        now.name = "Suria KLCC"; now.floor = "P2"; now.zone = "Zone C"; now.bay = "214"
-        now.place = ExpensePlace(name: "Suria KLCC", latitude: 3.1579, longitude: 101.7123, accuracyMeters: 12, capturedAt: now.startedAt)
-        now.paidUntil = Date().addingTimeInterval(2_900); now.paidCents = 600
-        try? store.save(now)
-    }
-    var body: some View {
-        Group {
-            if !ready { Color(uiColor: .systemGroupedBackground) }
-            else if detail, let session = store.sessions.first { NavigationStack { ParkingDetail(store: store, session: session) } }
-            else { NavigationStack { ParkingView() } }
-        }.task { if !ready { seed(); ready = true } }
     }
 }

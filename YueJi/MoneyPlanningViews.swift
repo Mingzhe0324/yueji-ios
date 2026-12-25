@@ -121,7 +121,11 @@ struct NetWorthView: View {
             itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
             itemSection(tr("负债", "Debts", "Hutang"), items: snapshot.items.filter(\.group.isLiability))
             Section {
-                Button { adding = true } label: { Label(tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), systemImage: "plus.circle.fill") }
+                if snapshot.items.isEmpty {
+                    Button { adding = true } label: {
+                        IslandRowLabel(title: tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), symbol: "plus", color: IslandPalette.mint).rowInk()
+                    }
+                }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if snapshot.setAside > 0 && !hideAmounts {
@@ -461,31 +465,26 @@ struct TaxReliefView: View {
                         }
                     }
                 } else if waiting == 0 {
-                    Label(tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"), systemImage: "checkmark.seal.fill")
-                        .foregroundStyle(IslandPalette.mint)
+                    IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
+                                   symbol: "checkmark.seal.fill", color: IslandPalette.mint)
                 } else if YueJiAI.appleModelReady {
                     Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
-                        Label(tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"), systemImage: "sparkles")
+                        IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
+                                       symbol: "sparkles", color: IslandPalette.leaf).rowInk()
                     }
                 } else {
                     Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            } header: {
-                Text(tr("检查全部账目", "Check every payment", "Semak setiap bayaran"))
             } footer: {
                 Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {
                     Button { addingAll = request(for: nil, suggestions) } label: {
-                        HStack(spacing: 12) {
-                            Label(tr("全部添加", "Add all", "Tambah semua"), systemImage: "checkmark.circle.fill").font(.body.weight(.semibold))
-                            Spacer(minLength: 8)
-                            // `Color.secondary`: `.secondary` in a list button is a pale blue.
-                            Text(money(suggestions.reduce(0) { $0 + $1.cents })).monospacedDigit().foregroundStyle(Color.secondary)
-                        }
+                        IslandRowLabel(title: tr("全部添加", "Add all", "Tambah semua"), symbol: "checkmark", color: IslandPalette.mint,
+                                       value: money(suggestions.reduce(0) { $0 + $1.cents })).rowInk()
                     }
                     ForEach(groups) { group in
                         DisclosureGroup(isExpanded: expansion(group)) {
@@ -502,7 +501,7 @@ struct TaxReliefView: View {
                             }
                         }
                         // Its row holds a button of its own, which only the system's style leaves tappable.
-                        .disclosureGroupStyle(.automatic)
+                        .disclosureGroupStyle(.automatic).tint(Color(uiColor: .tertiaryLabel))
                     }
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
@@ -967,7 +966,7 @@ private struct TaxReliefSuggestionGroupRow: View {
             } details: {
                 Text(detail).font(.footnote).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary)
             }
-            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3) }
+            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
         }
@@ -1019,7 +1018,7 @@ private struct TaxReliefSuggestionRow: View {
             }
             Spacer()
             Text(money(suggestion.cents)).monospacedDigit()
-            Button(action: add) { Image(systemName: "plus.circle").font(.title3) }
+            Button(action: add) { Image(systemName: "plus.circle").font(.title3).foregroundStyle(IslandTheme.accent) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"))
         }

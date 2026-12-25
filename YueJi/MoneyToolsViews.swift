@@ -554,7 +554,7 @@ private struct CarCostRow: View {
     let cost: CarCost
     var body: some View {
         RecordRow(symbol: cost.kind.symbol, color: cost.kind.color, title: cost.expense.displayName) {
-            Text(money(cost.cents))
+            TransactionAmount(cents: cost.cents, direction: .outgoing)
         } details: {
             Text(cost.kind.title + " · " + recordDay(cost.expense.date)).font(.footnote).foregroundStyle(.secondary)
         }

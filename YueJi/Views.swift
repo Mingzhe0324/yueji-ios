@@ -302,6 +302,7 @@ extension View {
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
+            .disclosureGroupStyle(QuietDisclosureStyle())
             .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)

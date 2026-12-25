@@ -973,6 +973,40 @@ struct SplitHistoryView: View {
     @State private var settled = false
     @State private var target: RepayTarget?
     @State private var undo: (String, String, String, Bool)?
+    @State private var openedFriend: String?
+    /// The friend, leading to their page, and beside the name what is still to be done about this entry.
+    private func friendRow(_ item: FriendDebtItem, share: Share?) -> some View {
+        HStack(spacing: 12) {
+            Button { openedFriend = friendKey(item.friend) } label: {
+                HStack(spacing: 12) {
+                    IslandAvatar(name: item.friend, size: 34)
+                    Text(item.friend).lineLimit(1)
+                    RowChevron()
+                    Spacer(minLength: 0)
+                }
+                .rowInk().contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel(item.friend + tr("：", ": ", ": ") + tr("余额与结算", "Balance & settling", "Baki & penyelesaian"))
+            if let share, item.balance != 0 {
+                Button { target = RepayTarget(expense: item.expense, share: share) } label: {
+                    RowPill(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")).target
+                }
+                .buttonStyle(TilePressStyle())
+                .accessibilityLabel(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回朋友", "Return to friend", "Pulangkan kepada rakan"))
+            }
+        }
+    }
+    /// Money that has already gone back or forth for it.
+    private func moved(_ title: String, _ amount: TransactionAmount, undo action: @escaping () -> Void) -> some View {
+        HStack(spacing: 8) {
+            Text(title).foregroundStyle(.secondary)
+            amount
+            Spacer(minLength: 8)
+            Button(tr("撤销", "Undo", "Batal"), action: action).buttonStyle(.borderless)
+        }
+        .font(.subheadline)
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -993,33 +1027,20 @@ struct SplitHistoryView: View {
                         ExpenseDetailView(id: item.expense.id, embeddedInNavigation: true).yuejiZoom(id: item.id, namespace: expenseTransition)
                     } label: { FriendDebtRow(item: item) }
                         .yuejiZoomSource(id: item.id, namespace: expenseTransition)
-                    NavigationLink { FriendDetailView(key: friendKey(item.friend)) } label: {
-                        LabeledContent(item.friend, value: tr("余额与结算", "Balance & settling", "Baki & penyelesaian"))
-                    }
-                    if let share = item.expense.shares.first(where: { $0.id == item.shareID }), item.expense.paidByFriend == nil {
-                        if item.balance != 0 {
-                            Button(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回朋友", "Return to friend", "Pulangkan kepada rakan")) { target = RepayTarget(expense: item.expense, share: share) }
-                        }
+                    let share: Share? = item.expense.paidByFriend == nil ? item.expense.shares.first { $0.id == item.shareID } : nil
+                    friendRow(item, share: share)
+                    if let share {
                         ForEach(share.repayments) { payment in
-                            HStack {
-                                Text(dateLabel(payment.date))
-                                TransactionAmount(cents: payment.cents, direction: .incoming)
-                                Spacer()
-                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, false) }.buttonStyle(.borderless)
-                            }.font(.caption)
+                            moved(dateLabel(payment.date), TransactionAmount(cents: payment.cents, direction: .incoming)) { undo = (item.expense.id, share.id, payment.id, false) }
                         }
                         ForEach(share.returns ?? []) { payment in
-                            HStack {
-                                Text(tr("已退回：", "Returned: ", "Dipulangkan: "))
-                                TransactionAmount(cents: payment.cents, direction: .outgoing)
-                                Spacer()
-                                Button(tr("撤销", "Undo", "Batal")) { undo = (item.expense.id, share.id, payment.id, true) }.buttonStyle(.borderless)
-                            }.font(.caption)
+                            moved(tr("已退回", "Returned", "Dipulangkan"), TransactionAmount(cents: payment.cents, direction: .outgoing)) { undo = (item.expense.id, share.id, payment.id, true) }
                         }
                     }
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("分账记录", "Split history", "Sejarah pembahagian")).navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(item: $openedFriend) { FriendDetailView(key: $0) }
             .sheet(item: $target) { target in
                 if model.ledger.outstanding(expense: target.expense, share: target.share) < 0 {
                     NavigationStack {
