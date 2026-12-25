@@ -43,9 +43,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.99.0</string>
+	<string>2.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>144</string>
+	<string>145</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>
@@ -75,6 +75,36 @@
 	</array>
 	<key>CFBundleIcons</key>
 	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIconHello</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconHello</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconHello60x60</string>
+				</array>
+			</dict>
+			<key>AppIconNight</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconNight</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconNight60x60</string>
+				</array>
+			</dict>
+			<key>AppIconClassic</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconClassic</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconClassic60x60</string>
+				</array>
+			</dict>
+		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
 			<key>CFBundleIconName</key>
@@ -90,6 +120,36 @@
 	</dict>
 	<key>CFBundleIcons~ipad</key>
 	<dict>
+		<key>CFBundleAlternateIcons</key>
+		<dict>
+			<key>AppIconHello</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconHello</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconHello76x76</string>
+				</array>
+			</dict>
+			<key>AppIconNight</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconNight</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconNight76x76</string>
+				</array>
+			</dict>
+			<key>AppIconClassic</key>
+			<dict>
+				<key>CFBundleIconName</key>
+				<string>AppIconClassic</string>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>AppIconClassic76x76</string>
+				</array>
+			</dict>
+		</dict>
 		<key>CFBundlePrimaryIcon</key>
 		<dict>
 			<key>CFBundleIconName</key>

@@ -65,6 +65,7 @@ private struct StoryPlayer: View {
     @State private var sharing: StoryPicture?
     @State private var problem: String?
     @State private var keptAwake = false
+    @State private var begun = false
 
     private struct Telling: Equatable { let index: Int; let held: Bool; let still: Bool }
 
@@ -103,7 +104,11 @@ private struct StoryPlayer: View {
         .accessibilityAction(named: Text(tr("上一张", "Previous", "Sebelumnya"))) { back() }
         .accessibilityAction(.escape) { dismiss() }
         .onAppear(perform: begin)
-        .onDisappear { if keptAwake { UIApplication.shared.isIdleTimerDisabled = false } }
+        .onDisappear {
+            guard keptAwake else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
+            keptAwake = false
+        }
         .onChange(of: waits) { _, waits in if waits { clock.hold() } else { clock.go() } }
         .onChange(of: finger) { old, new in
             if old == nil { touched = Date() }
@@ -164,7 +169,7 @@ private struct StoryPlayer: View {
                 Label(tr("分享", "Share", "Kongsi"), systemImage: "square.and.arrow.up")
                     .font(.headline).foregroundStyle(StarGold.onFill)
                     .frame(maxWidth: 360, minHeight: 52)
-                    .background(StarGold.fill, in: Capsule())
+                    .modifier(GoldCapsule(lit: 0.8))
                     .contentShape(Capsule())
             }
             .accessibilityIdentifier("year.story.share")
@@ -186,13 +191,16 @@ private struct StoryPlayer: View {
 
     private func begin() {
         PreviewMarks.note("story begins " + String(format: "%.2f", Date().timeIntervalSince1970))
-        FeedbackHaptics.prepare()
-        FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         // Nobody touches a story while it plays, and the screen shouldn't go dark over it.
         if !UIApplication.shared.isIdleTimerDisabled {
             UIApplication.shared.isIdleTimerDisabled = true
             keptAwake = true
         }
+        // Shown again, it goes on where it was.
+        guard !begun else { return }
+        begun = true
+        FeedbackHaptics.prepare()
+        FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         if let standing, let place = stage.cards.firstIndex(of: standing.card) {
             stand(at: place, standing)
         } else if waits {
@@ -646,6 +654,7 @@ struct StorySeasonCard: View {
         if let year = offered {
             Section {
                 card(year)
+                    .modifier(Arrives(order: 8))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
@@ -701,6 +710,8 @@ private struct StoryPostcard: View {
     @State private var began: Date?
     /// Its writing is well in view, above the tab bar.
     @State private var inView = false
+    /// The star has just written it.
+    @State private var finished = false
     /// The star writes once; after that the year stands written.
     @MainActor private static var written = false
 
@@ -723,7 +734,7 @@ private struct StoryPostcard: View {
             Label(tr("播放", "Play", "Main"), systemImage: "play.fill")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(StarGold.onFill)
                 .padding(.horizontal, 16).frame(minHeight: 34)
-                .background(StarGold.fill, in: Capsule())
+                .modifier(GoldCapsule(lit: finished ? 0.05 : nil))
                 .padding(.top, 12)
         }
         .multilineTextAlignment(.leading)
@@ -745,7 +756,7 @@ private struct StoryPostcard: View {
             do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
             Self.written = true
             began = Date()
-            do { try await Task.sleep(for: .seconds(StoryPostcardArt.seconds)) } catch {}
+            do { try await Task.sleep(for: .seconds(StoryPostcardArt.seconds)); finished = true } catch {}
             began = nil
         }
     }
@@ -765,6 +776,8 @@ private enum StoryPostcardArt {
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(night, startPoint: .zero, endPoint: CGPoint(x: wide * 0.5, y: high * 1.15)))
         for index in 0..<30 {
             let x: Double = StoryEase.chance(index, 1) * wide, y: Double = StoryEase.chance(index, 2.7) * high * 0.8
+            // None behind the words, where it would look like a mark on a letter.
+            if x < wide * 0.62 && y > 56 && y < high - 46 { continue }
             StoryBrush.dot(context, x, y, 0.5 + 0.7 * StoryEase.chance(index, 5.3), .white, 0.25 + 0.45 * StoryEase.chance(index, 3.9))
         }
         if let story { town(story, right: wide - 16, ground: high, most: high * 0.6, in: context) }
@@ -779,17 +792,23 @@ private enum StoryPostcardArt {
         StoryBrush.glow(context, x, y, 24, .pale, 0.8 * left)
         StoryBrush.star(context, x, y, 17 * left, turn: time * 420)
     }
-    /// The months as small towers in the corner.
+    /// The months as small towers in the corner, January to December, among the dark houses of the town: a year with only
+    /// a few of them has a skyline too.
     private static func town(_ story: YearStory, right: Double, ground: Double, most: Double, in context: GraphicsContext) {
-        let first: Int = story.months.firstIndex { $0 > 0 } ?? 0, last: Int = story.months.lastIndex { $0 > 0 } ?? 0
         let top: Int = max(1, story.months.max() ?? 1)
         let width: Double = 11, apart: Double = 13.4
         StoryBrush.glow(context, right - 74, ground, 130, StoryTone(255, 176, 120), 0.34)
-        for (place, month) in (first...last).enumerated() {
+        for house in 0..<15 {
+            let tall: Double = most * (0.12 + 0.34 * StoryEase.chance(house, 6.7))
+            let x: Double = right - Double(14 - house) * 11.6 - 11
+            let wide: Double = min(11, 9 + 5 * StoryEase.chance(house, 2.2))
+            context.fill(StoryBrush.box(x, ground - tall, wide, tall + 4, top: 2, bottom: 0), with: .color(StoryTone(44, 50, 134).color(0.72)))
+        }
+        for month in story.months.indices {
             let share: Double = Double(max(0, story.months[month])) / Double(top)
             guard share > 0 else { continue }
             let height: Double = max(9, most * share)
-            let x: Double = right - Double(last - first - place) * apart - width
+            let x: Double = right - Double(story.months.count - 1 - month) * apart - width
             context.fill(StoryBrush.box(x, ground - height, width, height + 4, top: 3, bottom: 0), with: StoryBrush.fade(StoryTone(126, 148, 255), StoryTone(48, 60, 172), from: ground - height, to: ground))
             for row in 0..<max(0, Int((height - 6) / 6.4)) {
                 for column in 0..<2 where StoryEase.chance(month * 80 + row * 2 + column, 4.3) < 0.66 {

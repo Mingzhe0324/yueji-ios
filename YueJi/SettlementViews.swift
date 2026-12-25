@@ -263,17 +263,29 @@ struct ManualEntryTypeSection<Amount: View>: View {
     @Environment(\.locale) private var uiLocale
     @Binding var selection: String
     var showsType = true
+    /// What the moon beside the amount should know.
+    var company = AmountCompany()
     @ViewBuilder let amount: () -> Amount
-    init(selection: Binding<String>, showsType: Bool = true, @ViewBuilder amount: @escaping () -> Amount) {
+    init(selection: Binding<String>, showsType: Bool = true, company: AmountCompany = AmountCompany(), @ViewBuilder amount: @escaping () -> Amount) {
         _selection = selection
         self.showsType = showsType
+        self.company = company
         self.amount = amount
     }
     var body: some View {
         let _ = uiLocale.identifier
         Section {
-            if showsType { EntryKindButton(selection: $selection).pageRow(top: 3, bottom: 0) }
-            amount().pageRow(top: 0, bottom: 12)
+            if Amount.self == EmptyView.self {
+                if showsType { EntryKindButton(selection: $selection).pageRow(top: 3, bottom: 0) }
+            } else {
+                // One row, so that the moon has the height of both.
+                VStack(alignment: .leading, spacing: 0) {
+                    if showsType { EntryKindButton(selection: $selection) }
+                    amount()
+                }
+                .amountMoon(company)
+                .pageRow(top: showsType ? 3 : 0, bottom: 12)
+            }
         }
         .listSectionSpacing(spacing)
     }
@@ -431,7 +443,7 @@ struct ManualReceiptEntryView: View {
         }
         else {
             Form {
-                ManualEntryTypeSection(selection: $entryType) {
+                ManualEntryTypeSection(selection: $entryType, company: AmountCompany(picked: incomeKind.rawValue, saving: model.isWorking(workKey))) {
                     EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
                         TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("receipt.amount")
@@ -537,7 +549,7 @@ struct LendingEntryView: View {
     }
     var body: some View {
         Form {
-            ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker) {
+            ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker, company: AmountCompany(saving: model.isWorking(workKey))) {
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing).accessibilityIdentifier("loan.amount")
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
@@ -1126,15 +1138,19 @@ struct SettlementSelectionView: View {
         let empty: Bool = chosen.isEmpty
         return Section {
             VStack(alignment: .leading, spacing: 0) {
-                Text(empty ? tr("选择要结算的账目", "Choose what to settle", "Pilih rekod untuk diselesaikan") : settlementDirection(net, name: name))
+                let heading = Text(empty ? tr("选择要结算的账目", "Choose what to settle", "Pilih rekod untuk diselesaikan") : settlementDirection(net, name: name))
                     .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 if net != 0 || empty {
-                    EntryAmountRow(amount: amount, currency: "MYR") {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).disabled(empty)
-                            .accessibilityLabel(tr("实际转账", "Actual transfer", "Pindahan sebenar"))
-                            .accessibilityIdentifier("settle.amount")
+                    VStack(alignment: .leading, spacing: 0) {
+                        heading
+                        EntryAmountRow(amount: amount, currency: "MYR") {
+                            TextField("0.00", text: $amount).keyboardType(.decimalPad).disabled(empty)
+                                .accessibilityLabel(tr("实际转账", "Actual transfer", "Pindahan sebenar"))
+                                .accessibilityIdentifier("settle.amount")
+                        }
                     }
-                }
+                    .amountMoon(AmountCompany(saving: saving))
+                } else { heading }
                 bothSides(chosen)
                 amountNote(net, typed: typed)
             }

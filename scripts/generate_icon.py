@@ -1,284 +1,297 @@
-"""Draw the YueJi app icon and the notification thumbnails.
+"""Draw the YueJi app icons.
 
-Original artwork drawn from shapes (no downloaded assets); needs Pillow and NumPy. Run
-from the repo root:
+The smiling moon that lives in the app, with its gold star, on the app's blue sky. Needs Pillow and NumPy. Run from the
+repo root:
     python scripts/generate_icon.py
-Writes the single-size AppIcon set with Apple's three home-screen appearances (default,
-dark and tinted, opaque RGB, 1024 px; Xcode derives every smaller size), the identical
-YueJiLogo image, the YueJiIcon@2x/@3x fallbacks (the icon AltStore shows, read from
-CFBundleIconFiles) and the four notification thumbnails.
+Writes, each in Apple's three home-screen appearances (default, dark and tinted; opaque RGB, 1024 px, from which Xcode
+derives every smaller size):
 
-The layout follows Apple's App Icon Template for iOS, iPadOS and watchOS 27: a full-bleed
-1024 px square that the system masks (no corners or outer shadow baked in), one idea
-centred on the template grid (eight 128 px steps; circles of 820, 512 and 204 px), built
-from the template's layers, back to front:
+    AppIcon        the whole moon
+    AppIconHello   the moon close up, laughing
+    AppIconNight   the whole moon, always at night
 
-    BG       Apple-blue gradient, the app tint (#0088FF), lighter at the top
-    Layer 1  the moon (月): a 737 px frosted Liquid Glass disc inside the 820 px circle
-    Layer 2  the ledger (记): three white entries on the glass
-    Layer 3  the lit crescent of the moon, in gold, with rounded horns
+and what is made from them: the identical in-app picture YueJiLogo, the small pictures the app shows of the other icons,
+and the YueJiIcon@2x/@3x fallbacks (the icon AltStore shows, read from CFBundleIconFiles). AppIconClassic, the icon of
+1.41 to 2.0 (a glass moon with three entries), is kept as it was and isn't drawn here; only its small picture is.
 
-The AppIcon set holds flattened images, which the system doesn't light the way it lights
-a layered Icon Composer icon, so the glass edges and soft layer shadows are drawn here,
-kept thin and crisp. Every shape is an exact signed distance, so edges are anti-aliased
-at any size. Dark keeps the layers on graphite with the glass in the app blue; tinted is
-grayscale on black with the crescent and entries in white, which the system recolours
-with the user's tint, like Apple's own icons.
+Every icon is a full square that the system masks: no corners and no outer shadow baked in. The moon's body is the app's
+own artwork (MoonFriend/large); its face and its star are drawn here from the same curves as in MoonDrawing.swift and
+MoonStar, the face larger than in the app, because an icon is often no more than a few millimetres wide.
 """
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 import json
 import math
+import re
 
 import numpy as np
-from PIL import Image, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 ROOT = Path(__file__).resolve().parents[1]
+ASSETS = ROOT / "YueJi/Assets.xcassets"
+SIZE = 1024
+FINE = 2  # drawn this many times larger, then averaged: smooth edges
 
-# Apple blue, matching the app tint (iOS 27 system blue #0088FF), lighter at the top.
-BLUE_TOP = (52, 170, 255)
-BLUE_BOTTOM = (0, 100, 226)
-APP_BLUE = (0, 136, 255)
-SHEEN = (176, 222, 255)
-FROST = (200, 230, 255)
-GOLD_TOP = (255, 232, 170)
-GOLD_BOTTOM = (238, 168, 74)
-GRAPHITE_TOP = (40, 42, 52)
-GRAPHITE_BOTTOM = (10, 10, 14)
-SHADOW = (6, 26, 80)
+INK = (13, 22, 80)
+BLUSH = (253, 154, 114)
+TONGUE = (255, 127, 107)
 WHITE = (255, 255, 255)
-BLACK = (0, 0, 0)
-LIGHT = (-0.5, -0.866)  # towards the light: from above, a little to the left
+DAY = [(0, (70, 184, 255)), (0.5, (18, 140, 255)), (1, (0, 98, 232))]  # the app's blue, lighter at the top
+NIGHT = [(0, (20, 34, 104)), (0.55, (8, 20, 78)), (1, (3, 9, 44))]
+BLACK = [(0, (0, 0, 0)), (1, (0, 0, 0))]
+GOLD = [(0, (255, 250, 196)), (0.45, (255, 232, 107)), (1, (255, 190, 50))]
 
-# The mark on the template grid, as fractions of the canvas (the crescent's as fractions
-# of the moon's radius).
-MOON_R = 0.36
-CUT_R, CUT_OFFSET, CUT_ANGLE = 0.98, 0.45, 38  # the dark side: up and to the right
-HORN_ROUNDING = 0.012
-ENTRY_Y, ENTRY_STEP, ENTRY_WIDTH, ENTRY_GAP = 0.465, 0.11, 0.052, 0.06
-ENTRY_LENGTHS = (0.34, 0.27, 0.20)
-GLASS = {"default": (FROST, 0.28), "dark": (APP_BLUE, 0.62), "tinted": (WHITE, 0.24)}
+# Where the moon stands on the 1024 px square: its width, its middle, and how much larger its face and star are.
+WHOLE = dict(width=862, cx=520, cy=508, face=1.36, star=1.62)
+CLOSE = dict(width=1160, cx=536, cy=470, face=1.20, star=1.30, mouth=1.0, wide=1.05)
+# The far stars of the night: x, y, radius, brightness.
+FAR = ((128, 150, 19, 0.9), (770, 116, 12, 0.6), (902, 236, 15, 0.75), (116, 866, 14, 0.7), (902, 842, 19, 0.9),
+       (640, 66, 9, 0.45), (960, 610, 9, 0.5))
+FAR_CLOSE = ((640, 120, 13, 0.7), (930, 306, 11, 0.6), (716, 420, 9, 0.5))
 
 
-class Canvas:
-    """An n x n float RGB image with pixel-centre coordinates, painted back to front."""
+def curve(path):
+    """Points along an SVG path made of M and C commands."""
+    points, here = [], None
+    for command, text in re.findall(r"([MC])([^MCZ]*)", path):
+        v = [float(x) for x in re.findall(r"-?\d+\.?\d*", text)]
+        if command == "M":
+            here = (v[0], v[1])
+            points.append(here)
+            continue
+        for i in range(0, len(v), 6):
+            a, b, c, d = here, (v[i], v[i + 1]), (v[i + 2], v[i + 3]), (v[i + 4], v[i + 5])
+            for step in range(1, 25):
+                t = step / 24
+                u = 1 - t
+                points.append(tuple(u**3 * a[k] + 3 * u * u * t * b[k] + 3 * u * t * t * c[k] + t**3 * d[k] for k in (0, 1)))
+            here = d
+    return points
 
-    def __init__(self, n, top, bottom):
-        self.n = n
-        self.y, self.x = np.mgrid[0:n, 0:n].astype(np.float32) + 0.5
-        self.rgb = self.gradient(top, bottom, 0, n)
 
-    def gradient(self, top, bottom, y0, y1):
-        t = np.clip((self.y - y0) / (y1 - y0), 0, 1)[..., None]
-        return np.asarray(top, np.float32) * (1 - t) + np.asarray(bottom, np.float32) * t
+def oval(rx, ry):
+    return [(rx * math.cos(i * math.pi / 48), ry * math.sin(i * math.pi / 48)) for i in range(96)]
 
-    def paint(self, color, alpha):
-        """Composite a colour, or an image the size of the canvas, with per-pixel alpha."""
-        a = np.clip(alpha, 0, 1)[..., None]
-        self.rgb = self.rgb * (1 - a) + np.asarray(color, np.float32) * a
 
-    def blurred(self, radius):
-        return np.asarray(self.image().filter(ImageFilter.GaussianBlur(radius)), np.float32)
+def mouth(opened, wide):
+    """A smile, from closed (0) to laughing (1); the same curve as MoonFace draws."""
+    w, ends = 28 * wide, -9.5 * (1 - 0.15 * opened)
+    low, up = 9.5 * (1 - opened) + 26 * opened, 9.5 * (1 - opened) - 5 * opened
+    top, base = ends + (up - ends) * 0.9, ends + (low - ends) * 0.8
+    return curve(f"M{-w:.3f} {ends:.3f}"
+                 f"C{-w * .86:.3f} {top:.3f} {-w * .42:.3f} {up:.3f} 0 {up:.3f} {w * .42:.3f} {up:.3f} {w * .86:.3f} {top:.3f} {w:.3f} {ends:.3f}"
+                 f"C{w * .92:.3f} {base:.3f} {w * .5:.3f} {low:.3f} 0 {low:.3f} {-w * .5:.3f} {low:.3f} {-w * .92:.3f} {base:.3f} {-w:.3f} {ends:.3f}Z")
+
+
+STAR = curve("M50 3C53 3 54.6 5.4 55.6 9C60 30 66 42.5 94 51.6C98 53 100 54.4 100 56.4C100 58.6 98 60 94 61.2C68 68.6 60 82 "
+             "55.4 103C54.4 107.4 53 110 50 110C47 110 45.6 107.4 44.6 103C40 82 32 68.6 6 61.2C2 60 0 58.6 0 56.4C0 54.4 2 "
+             "53 6 51.6C34 42.5 40 30 44.4 9C45.4 5.4 47 3 50 3Z")
+
+
+def ramp(stops, t):
+    """The colour at t (0–1), an array, between stops."""
+    places = [stop[0] for stop in stops]
+    return np.stack([np.interp(t, places, [stop[1][k] for stop in stops]) for k in range(3)], -1).astype(np.float32)
+
+
+def blurred(plane, radius):
+    """A Gaussian blur that keeps fractions, so that slow gradients stay smooth."""
+    reach = int(radius * 3)
+    weights = np.exp(-np.arange(-reach, reach + 1) ** 2 / (2 * radius**2))
+    weights /= weights.sum()
+    for axis in (0, 1):
+        plane = np.apply_along_axis(np.convolve, axis, plane, weights, "same")
+    return plane.astype(np.float32)
+
+
+class Picture:
+    """A square painted back to front, in units of 1/1024 of its side. Masks are arrays of 0–1."""
+
+    def __init__(self, sky, light, at, spread, strength):
+        self.side = SIZE * FINE
+        self.y, self.x = (np.mgrid[0:self.side, 0:self.side].astype(np.float32) + 0.5) / FINE
+        self.rgb = ramp(sky, self.y / SIZE)
+        self.paint(light, self.glow(*at, spread) * strength)
+
+    def glow(self, x, y, spread):
+        return np.exp(-((self.x - x) ** 2 + (self.y - y) ** 2) / (2 * spread**2))
+
+    def paint(self, color, mask):
+        mask = np.clip(mask, 0, 1)[..., None]
+        self.rgb = self.rgb * (1 - mask) + np.asarray(color, np.float32) * mask
+
+    def shape(self, points, stroke=0.0):
+        """A filled outline, its edge widened by half a round stroke."""
+        k = FINE * 2
+        image = Image.new("L", (SIZE * k, SIZE * k))
+        pen = ImageDraw.Draw(image)
+        points = [(x * k, y * k) for x, y in points]
+        pen.polygon(points, fill=255)
+        if stroke:
+            r = stroke * k / 2
+            pen.line(points + points[:2], fill=255, width=max(1, round(2 * r)), joint="curve")
+            for x, y in points:
+                pen.ellipse((x - r, y - r, x + r, y + r), fill=255)
+        return np.asarray(image.resize((self.side, self.side), Image.BOX), np.float32) / 255
+
+    def soft(self, mask, radius):
+        image = Image.fromarray(np.clip(mask * 255 + 0.5, 0, 255).astype(np.uint8))
+        return np.asarray(image.filter(ImageFilter.GaussianBlur(radius * FINE)), np.float32) / 255
+
+    def lowered(self, mask, dx, dy):
+        """A mask moved right and down; what leaves the picture is gone."""
+        dx, dy = dx * FINE, dy * FINE
+        moved = np.zeros_like(mask)
+        moved[dy:, dx:] = mask[:self.side - dy, :self.side - dx]
+        return moved
 
     def image(self):
-        return Image.fromarray(np.clip(self.rgb + 0.5, 0, 255).astype(np.uint8))
+        flat = self.rgb.reshape(SIZE, FINE, SIZE, FINE, 3).mean((1, 3))
+        return Image.fromarray(np.clip(flat + 0.5, 0, 255).astype(np.uint8))
 
 
-# Shapes, as signed distances in pixels (negative inside).
+class Moon:
+    """The moon at its place in a picture. Its own units are those of its artwork, 732 by 730."""
 
-def circle(c, cx, cy, r):
-    return np.hypot(c.x - cx, c.y - cy) - r
+    def __init__(self, picture, width, cx, cy, face, star, mouth=0.0, wide=1.0):
+        self.picture, self.k, self.cx, self.cy = picture, width / 720, cx, cy
+        self.face_size, self.star_size, self.mouth, self.wide = face, star, mouth, wide
 
+    def at(self, x, y):
+        return self.cx + (x - 366) * self.k, self.cy + (y - 365) * self.k
 
-def crescent(c, cx, cy, r, cut, offset, angle, rounding):
-    """A disc minus a disc of radius `cut` whose centre is `offset` away towards `angle`
-    (degrees, anticlockwise from the right). Exact distance (after Inigo Quilez's sdMoon),
-    so growing it by `rounding` rounds the horns cleanly."""
-    r, cut = r - rounding, cut + rounding
-    t = math.radians(angle)
-    ux, uy = math.cos(t), -math.sin(t)
-    dx, dy = c.x - cx, c.y - cy
-    px, py = dx * ux + dy * uy, np.abs(dy * ux - dx * uy)
-    a = (r * r - cut * cut + offset * offset) / (2 * offset)
-    b = math.sqrt(max(r * r - a * a, 0.0))
-    horn = offset * (px * b - py * a) > offset * offset * np.maximum(b - py, 0)
-    body = np.maximum(np.hypot(px, py) - r, cut - np.hypot(px - offset, py))
-    return np.where(horn, np.hypot(px - a, py - b), body) - rounding
+    def body(self):
+        """Its colours and its outline."""
+        art = Image.open(ASSETS / "MoonFriend/large.imageset/large.png").convert("RGBA")
+        art = np.asarray(art, np.float32)
+        alpha = art[..., 3:] / 255
+        # The artwork carries a fine grain that nobody sees and that would triple the file. Its light stays.
+        lit = np.concatenate([art[..., :3] * alpha, alpha * 255], -1)
+        solid = Image.fromarray(lit[..., 3].astype(np.uint8)).filter(ImageFilter.MinFilter(9))
+        inside = np.clip((np.asarray(solid, np.float32) - 250) / 5, 0, 1)
+        step = 1 / (self.k * FINE)
+        place = (step, 0, 366 - self.cx / self.k, 0, step, 365 - self.cy / self.k)
+        planes = []
+        for i in range(4):
+            channel = Image.fromarray(lit[..., i] * (1 - inside) + blurred(lit[..., i], 2.2) * inside)
+            planes.append(np.asarray(channel.transform((self.picture.side,) * 2, Image.AFFINE, place, Image.BICUBIC), np.float32))
+        cover = np.clip(planes[3] / 255, 0, 1)
+        return np.clip(np.stack(planes[:3], -1) / np.maximum(cover, 1e-3)[..., None], 0, 255), cover
 
+    def draw_face(self):
+        c, s = math.cos(math.radians(17)), math.sin(math.radians(17))
+        size, picture = self.face_size, self.picture
 
-def segment(c, ax, ay, bx, by, r):
-    """A stroke from a to b with round caps."""
-    px, py, vx, vy = c.x - ax, c.y - ay, bx - ax, by - ay
-    h = np.clip((px * vx + py * vy) / (vx * vx + vy * vy), 0, 1)
-    return np.hypot(px - vx * h, py - vy * h) - r
+        def placed(points, x, y):
+            spots = [((a + x) * size, (b + y) * size) for a, b in points]
+            return [self.at(339 + u * c - v * s, 483 + u * s + v * c) for u, v in spots]
 
+        for x, y in ((-135, 28), (135, 24)):
+            picture.paint(BLUSH, picture.soft(picture.shape(placed(oval(36, 30), x, y)), 3 * self.k * size) * 0.85)
+        for x in (-81, 81):
+            picture.paint(INK, picture.shape(placed(oval(19, 26.5), x, -16), 8 * size * self.k))
+            picture.paint(WHITE, picture.shape(placed(oval(7.6, 7.6), x + 3, -27)))
+        lips = placed(mouth(self.mouth, self.wide), 0, 27)
+        picture.paint(INK, picture.shape(lips, (14 - 3 * self.mouth) * size * self.k))
+        if self.mouth > 0.3:
+            tongue = picture.shape(placed(oval(19, 13), 0, 40 + 14 * self.mouth))
+            picture.paint(TONGUE, tongue * picture.shape(lips))
 
-def arc(c, cx, cy, r, start, end, w):
-    """A stroke along a circle between two angles (degrees, anticlockwise from the right)."""
-    angle = np.degrees(np.arctan2(cy - c.y, c.x - cx))
-    ring = np.abs(np.hypot(c.x - cx, c.y - cy) - r) - w
-    caps = [np.hypot(c.x - cx - r * math.cos(math.radians(a)), c.y - cy + r * math.sin(math.radians(a))) - w
-            for a in (start, end)]
-    inside = (angle >= min(start, end)) & (angle <= max(start, end))
-    return np.where(inside, ring, np.minimum(*caps))
-
-
-def coverage(sdf):
-    """Anti-aliased fill: one pixel of ramp across the edge."""
-    return np.clip(0.5 - sdf, 0, 1)
-
-
-# Layers.
-
-def shadow(c, cover, radius, dx, dy, alpha, color):
-    """A soft drop shadow: the shape blurred and moved down (and right)."""
-    soft = Image.fromarray(np.clip(cover * 255 + 0.5, 0, 255).astype(np.uint8))
-    soft = np.asarray(soft.filter(ImageFilter.GaussianBlur(radius)), np.float32) / 255
-    dx, dy = int(round(dx)), int(round(dy))
-    moved = np.zeros_like(soft)
-    moved[dy:, dx:] = soft[:c.n - dy, :c.n - dx]
-    c.paint(color, moved * alpha)
-
-
-def edge_light(c, sdf, width, strength, back=0.4):
-    """Liquid Glass edges: a thin specular rim where the edge faces the light, fainter opposite."""
-    gy, gx = np.gradient(sdf)
-    facing = (gx * LIGHT[0] + gy * LIGHT[1]) / (np.hypot(gx, gy) + 1e-6)
-    rim = np.clip(1 + sdf / width, 0, 1) ** 2 * coverage(sdf)
-    c.paint(WHITE, rim * strength * (np.clip(facing, 0, 1) ** 1.5 + back * np.clip(-facing, 0, 1) ** 1.5))
+    def draw_star(self, glow):
+        size, picture = self.star_size, self.picture
+        points = [self.at(515 + (a - 50) * size, 214 + (b - 56.5) * size) for a, b in STAR]
+        mask = picture.shape(points, 2.4 * size * self.k)
+        picture.paint((255, 214, 92), picture.soft(mask, 26) * glow)
+        picture.paint((255, 214, 92), picture.soft(mask, 9) * glow * 0.6)
+        top, low = min(p[1] for p in points), max(p[1] for p in points)
+        picture.paint(ramp(GOLD, (picture.y - top) / (low - top)), mask)
+        x, y = self.at(515 - 5 * size, 214 - 9 * size)
+        picture.paint((255, 255, 246), mask * picture.glow(x, y, 17 * size * self.k) * 0.85)
 
 
-def glass(c, sdf, mode, ink, top_light=0.12):
-    """A frosted Liquid Glass shape: soft shadow, the background seen through it, a light
-    from above fading towards the middle, and bright edges."""
-    n = c.n
-    tint, alpha = GLASS[mode]
-    cover = coverage(sdf)
-    behind = c.blurred(n * 0.03)  # the glass shows the background, not its own shadow
-    shadow(c, cover, n * 0.03, 0, n * 0.022, 0.30 if mode == "default" else 0.55, ink)
-    c.paint(behind * (1 - alpha) + np.asarray(tint, np.float32) * alpha, cover)
-    rows = np.nonzero(cover.max(axis=1))[0]
-    fade = np.clip(1 - (c.y - rows[0]) / (0.55 * (rows[-1] - rows[0])), 0, 1) ** 1.6
-    c.paint(WHITE, cover * top_light * fade)
-    edge_light(c, sdf, n * 0.012, 0.85 if mode == "default" else 0.6)
+def far_star(picture, x, y, radius, brightness):
+    mask = picture.shape([(x + (a - 50) / 50 * radius, y + (b - 56.5) / 50 * radius) for a, b in STAR], 0.6)
+    picture.paint(WHITE, picture.soft(mask, radius * 0.5) * brightness * 0.5)
+    picture.paint(WHITE, mask * brightness)
 
 
-def solid(c, sdf, color, ink, alpha=0.96):
-    """A flat foreground shape lifted by a small shadow."""
-    cover = coverage(sdf)
-    shadow(c, cover, c.n * 0.008, 0, c.n * 0.006, 0.18, ink)
-    c.paint(color, cover * alpha)
+def icon(job):
+    """One icon in one appearance: default, dark or tinted."""
+    pose, far, mode = job
+    if mode == "default":
+        picture = Picture(DAY, (150, 222, 255), (470, 330), 330, 0.62)
+    elif mode == "dark":
+        picture = Picture(NIGHT, (24, 62, 214), (512, 512), 300, 0.74)
+        for star in far:
+            far_star(picture, *star)
+    else:
+        picture = Picture(BLACK, (0, 0, 0), (0, 0), 1, 0)
+    moon = Moon(picture, **pose)
+    colors, cover = moon.body()
+    if mode == "default":
+        picture.paint((0, 46, 150), picture.soft(picture.lowered(cover, 3, 20), 22) * 0.42)
+    elif mode == "dark":
+        picture.paint((52, 96, 255), picture.soft(cover, 34) * 0.75)
+        picture.paint((255, 214, 110), picture.soft(cover, 8) * 0.55)
+    picture.paint(colors, cover)
+    moon.draw_face()
+    moon.draw_star({"default": 0.5, "dark": 0.8, "tinted": 0}[mode])
+    image = picture.image()
+    # Tinted icons are grayscale: the system maps their brightness to the colour the user picked.
+    return image.convert("L").convert("RGB") if mode == "tinted" else image
 
-
-def background(n, mode="default"):
-    if mode == "tinted":
-        return Canvas(n, BLACK, BLACK)
-    dark = mode == "dark"
-    c = Canvas(n, *((GRAPHITE_TOP, GRAPHITE_BOTTOM) if dark else (BLUE_TOP, BLUE_BOTTOM)))
-    sheen = np.exp(-((c.x - n * 0.30) ** 2 + (c.y - n * 0.05) ** 2) / (2 * (n * 0.42) ** 2))
-    c.paint(BLUE_TOP if dark else SHEEN, sheen * (40 if dark else 70) / 255)
-    return c
-
-
-def icon(size=1024, mode="default"):
-    """The icon in one of Apple's home-screen appearances: default, dark or tinted."""
-    n = size
-    c = background(n, mode)
-    ink = SHADOW if mode == "default" else BLACK
-    cx = cy = n / 2
-    r = n * MOON_R
-    cut, offset, t = r * CUT_R, r * CUT_OFFSET, math.radians(CUT_ANGLE)
-    ccx, ccy = cx + offset * math.cos(t), cy - offset * math.sin(t)
-
-    # Layer 1: the moon, a frosted glass disc.
-    glass(c, circle(c, cx, cy, r), mode, ink)
-
-    # Layer 2: the ledger, three entries left-aligned just clear of the crescent.
-    w = n * ENTRY_WIDTH
-    ys = [n * (ENTRY_Y + (i - 1) * ENTRY_STEP) for i in range(3)]
-    x0 = max(ccx - math.sqrt(max(0.0, cut * cut - (y - ccy) ** 2)) for y in ys) + n * ENTRY_GAP + w / 2
-    entries = np.min([segment(c, x0, y, x0 + n * length - w, y, w / 2) for y, length in zip(ys, ENTRY_LENGTHS)], axis=0)
-    solid(c, entries, WHITE, ink)
-
-    # Layer 3: the lit crescent.
-    moon = crescent(c, cx, cy, r, cut, offset, CUT_ANGLE, n * HORN_ROUNDING)
-    cover = coverage(moon)
-    shadow(c, cover, n * 0.018, n * 0.010, n * 0.018, 0.35, ink)
-    top, bottom = (WHITE, (210, 210, 210)) if mode == "tinted" else (GOLD_TOP, GOLD_BOTTOM)
-    c.paint(c.gradient(top, bottom, cy - r, cy + r), cover)
-    edge_light(c, moon, n * 0.012, 1.0, back=0.3)
-
-    out = c.image()
-    # Tinted icons are grayscale: the system maps their brightness to the user's tint.
-    return out.convert("L").convert("RGB") if mode == "tinted" else out
-
-
-# Notification thumbnails: the icon's blue background and glass moon carrying one white
-# glyph, so every message looks like it comes from the same app.
-
-def thumbnail_base(n):
-    c = background(n)
-    glass(c, circle(c, n / 2, n / 2, n * 0.34), "default", SHADOW)
-    return c
-
-
-def thumbnail_recorded(n):
-    c = thumbnail_base(n)
-    w = n * 0.036
-    a, b, d = (n * 0.385, n * 0.515), (n * 0.465, n * 0.595), (n * 0.625, n * 0.425)
-    solid(c, np.minimum(segment(c, *a, *b, w), segment(c, *b, *d, w)), WHITE, SHADOW)
-    return c.image()
-
-
-def thumbnail_review(n):
-    c = thumbnail_base(n)
-    w = n * 0.040
-    solid(c, np.minimum(segment(c, n / 2, n * 0.355, n / 2, n * 0.53, w), circle(c, n / 2, n * 0.625, w * 1.15)),
-          WHITE, SHADOW)
-    return c.image()
-
-
-def thumbnail_reminder(n):
-    return icon(n)
-
-
-def thumbnail_budget(n):
-    c = thumbnail_base(n)
-    cx, cy, r, w = n / 2, n * 0.56, n * 0.17, n * 0.032
-    c.paint(WHITE, coverage(arc(c, cx, cy, r, 0, 180, w)) * 0.35)
-    solid(c, arc(c, cx, cy, r, 180, 40, w), (255, 214, 120), SHADOW, alpha=1.0)
-    t = math.radians(40)
-    needle = segment(c, cx, cy, cx + n * 0.115 * math.cos(t), cy - n * 0.115 * math.sin(t), w * 0.55)
-    solid(c, np.minimum(needle, circle(c, cx, cy, w * 1.05)), WHITE, SHADOW)
-    return c.image()
-
-
-THUMBNAILS = {"Recorded": thumbnail_recorded, "Review": thumbnail_review,
-              "Reminder": thumbnail_reminder, "Budget": thumbnail_budget}
 
 APPEARANCES = {"default": ("Icon.png", None), "dark": ("Icon-dark.png", "dark"), "tinted": ("Icon-tinted.png", "tinted")}
+JOBS = {
+    "AppIcon": [(WHOLE, FAR, mode) for mode in APPEARANCES],
+    "AppIconHello": [(CLOSE, FAR_CLOSE, mode) for mode in APPEARANCES],
+    # Night by day too.
+    "AppIconNight": [(WHOLE, FAR, mode) for mode in ("dark", "dark", "tinted")],
+}
+# The small pictures in the app: 80 points at three pixels each.
+SMALL = {"IconHello": "AppIconHello", "IconNight": "AppIconNight", "IconClassic": "AppIconClassic"}
+
+
+def write(path, metadata):
+    path.write_text(json.dumps({**metadata, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n", newline="\n")
+
+
+def appearance(entry, value):
+    return {"appearances": [{"appearance": "luminosity", "value": value}], **entry} if value else entry
 
 
 def main():
-    master = icon(1024)
-    icons = ROOT / "YueJi/Assets.xcassets/AppIcon.appiconset"
-    images = []
-    for mode, (filename, appearance) in APPEARANCES.items():
-        (master if mode == "default" else icon(1024, mode)).save(icons / filename, optimize=True)
-        entry = {"filename": filename, "idiom": "universal", "platform": "ios", "size": "1024x1024"}
-        if appearance:
-            entry = {"appearances": [{"appearance": "luminosity", "value": appearance}], **entry}
-        images.append(entry)
-    (icons / "Contents.json").write_text(json.dumps({"images": images, "info": {"author": "xcode", "version": 1}}, indent=2) + "\n")
-    # The in-app logo (banners, Settings) must be byte-identical to the 1024 icon, with the
-    # dark icon as its dark appearance so it matches the home screen in dark mode.
-    logo = ROOT / "YueJi/Assets.xcassets/YueJiLogo.imageset"
-    (logo / "YueJiLogo.png").write_bytes((icons / "Icon.png").read_bytes())
-    (logo / "YueJiLogo-dark.png").write_bytes((icons / "Icon-dark.png").read_bytes())
-    for scale in (2, 3):
-        master.resize((60 * scale, 60 * scale), Image.LANCZOS).save(ROOT / f"YueJi/YueJiIcon@{scale}x.png", optimize=True)
-    for name, painter in THUMBNAILS.items():
-        painter(300).save(ROOT / f"YueJi/YueJiNotice{name}.png", optimize=True)
-    print("Wrote app icons, logo, IPA/AltStore fallbacks and notification thumbnails.")
+    drawn = {}
+    with ProcessPoolExecutor(4) as pool:
+        wanted = {(tuple(sorted(pose.items())), mode): (pose, far, mode) for jobs in JOBS.values() for pose, far, mode in jobs}
+        for key, image in zip(wanted, pool.map(icon, wanted.values())):
+            drawn[key] = image
+    for name, jobs in JOBS.items():
+        folder = ASSETS / f"{name}.appiconset"
+        folder.mkdir(exist_ok=True)
+        entries = []
+        for (pose, _, mode), (filename, value) in zip(jobs, APPEARANCES.values()):
+            drawn[(tuple(sorted(pose.items())), mode)].save(folder / filename, optimize=True)
+            entries.append(appearance({"filename": filename, "idiom": "universal", "platform": "ios", "size": "1024x1024"}, value))
+        write(folder / "Contents.json", {"images": entries})
+    # The in-app logo (banners, Settings) is byte-identical to the 1024 px icon, with the dark icon as its dark
+    # appearance, so it matches the home screen in dark mode.
+    main_icon, logo = ASSETS / "AppIcon.appiconset", ASSETS / "YueJiLogo.imageset"
+    (logo / "YueJiLogo.png").write_bytes((main_icon / "Icon.png").read_bytes())
+    (logo / "YueJiLogo-dark.png").write_bytes((main_icon / "Icon-dark.png").read_bytes())
+    for name, source in SMALL.items():
+        folder = ASSETS / f"{name}.imageset"
+        folder.mkdir(exist_ok=True)
+        entries = []
+        for value, suffix in ((None, ""), ("dark", "-dark")):
+            with Image.open(ASSETS / f"{source}.appiconset/Icon{suffix}.png") as image:
+                image.convert("RGB").resize((240, 240), Image.LANCZOS).save(folder / f"{name}{suffix}.png", optimize=True)
+            entries.append(appearance({"filename": f"{name}{suffix}.png", "idiom": "universal", "scale": "3x"}, value))
+        write(folder / "Contents.json", {"images": entries})
+    with Image.open(main_icon / "Icon.png") as image:
+        for scale in (2, 3):
+            image.resize((60 * scale, 60 * scale), Image.LANCZOS).save(ROOT / f"YueJi/YueJiIcon@{scale}x.png", optimize=True)
+    print("Wrote the app icons, their pictures in the app and the IPA/AltStore fallbacks.")
 
 
 if __name__ == "__main__":
