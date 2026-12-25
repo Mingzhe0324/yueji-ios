@@ -230,8 +230,12 @@ actor AutomationRecovery {
             await LedgerNotifications.result(title: result.title, body: result.message,
                                              expenseID: result.expenseID, noticeID: result.noticeID, deliveryID: delivery.id, sound: result.sound)
         }
-        // A matched renewal moves its schedule on, and its reminders with it.
-        if sendsNotifications && store.isActive, let ledger = try? store.read() { await RenewalReminders.sync(ledger) }
+        // A matched renewal moves its schedule on, and its reminders with it. A day that has its first entry needs no
+        // reminder in the evening.
+        if sendsNotifications && store.isActive, let ledger = try? store.read() {
+            await RenewalReminders.sync(ledger)
+            await MoonReminderKeeper.shared.sync(WrittenDays(ledger: ledger))
+        }
         return result
     }
     func retryPending(manual: Bool = false) async -> String? {

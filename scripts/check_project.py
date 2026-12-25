@@ -142,7 +142,8 @@ for source in (root / 'YueJi').rglob('*.swift'):
     text = source.read_text(encoding='utf-8')
     assert 'UNNotificationAttachment' not in text, f'Unexpected notification attachment in {source.name}'
     assert 'attachThumbnail' not in text, f'Removed thumbnail API still referenced in {source.name}'
-assert 'no-attachments-v1' in notifications, 'Existing daily reminders must migrate away from attachments.'
+reminder = (root / 'YueJi/MoonReminder.swift').read_text(encoding='utf-8')
+assert 'static let prefix = "yueji.daily-reminder"' in reminder and 'hasPrefix(MoonReminder.prefix)' in reminder, 'The repeating reminder of older versions must make way for the planned ones.'
 print('PASS: IPA/AltStore icon fallbacks are bundled; notification thumbnails are disabled.')
 
 # Regression from build 53: overview still referenced removed deletion state.

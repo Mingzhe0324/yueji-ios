@@ -48,14 +48,36 @@ struct AppIconPicture: View {
     }
 }
 
+/// Asks iPhone for another icon. From iOS 26.1 on it sometimes answers "Resource temporarily unavailable" while its own
+/// message about the last change isn't done with, so one refusal isn't the end of it: it is asked again, a little later
+/// each time. An error can also come although the icon has changed; then there is nothing left to ask for.
+enum AppIconChange {
+    /// Seconds before each further try.
+    static let patience: [Double] = [0.7, 1.4, 2.4]
+    @MainActor static func wear(_ choice: AppIconChoice, waits: [Double] = patience,
+                                worn: @MainActor () -> String? = { UIApplication.shared.alternateIconName },
+                                ask: @MainActor (String?) async throws -> Void = { try await UIApplication.shared.setAlternateIconName($0) }) async throws {
+        var left: ArraySlice<Double> = waits[...]
+        while true {
+            do { return try await ask(choice.iconSet) }
+            catch {
+                if worn() == choice.iconSet { return }
+                guard let wait = left.popFirst() else { throw error }
+                try await Task.sleep(for: .seconds(wait))
+            }
+        }
+    }
+}
+
 /// The icons side by side in Settings. A tap makes one hop as the moon does and the ring glides to it; then iPhone says
 /// that the icon has changed.
 struct AppIconSection: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @EnvironmentObject private var model: LedgerModel
     @State private var chosen: AppIconChoice = AppIconChoice.current
+    /// iPhone kept the icon it had.
+    @State private var refused = false
     @State private var hops: [AppIconChoice: Int] = [:]
     @State private var change: Task<Void, Never>?
     @Namespace private var glide
@@ -77,6 +99,12 @@ struct AppIconSection: View {
                     }
                 }
                 .padding(.vertical, 6)
+                // Here, because the app's own message would wait behind Settings until they are closed.
+                .alert(tr("图标没有换成", "The icon stayed as it was", "Ikon tidak bertukar"), isPresented: $refused) {
+                    Button("OK") {}
+                } message: {
+                    Text(tr("iPhone 现在没有接受更换。重启 iPhone 后再选一次，通常就可以了。", "iPhone didn't accept the change. Restarting your iPhone and choosing it again usually helps.", "iPhone tidak menerima perubahan ini. Mulakan semula iPhone dan pilih sekali lagi, biasanya ia berjaya."))
+                }
             } header: {
                 Text(tr("应用图标", "App icon", "Ikon aplikasi"))
             } footer: {
@@ -122,10 +150,13 @@ struct AppIconSection: View {
             // The system's message covers the page, so the hop comes first. Of several taps only the last one counts.
             try? await Task.sleep(for: .seconds(0.6))
             guard !Task.isCancelled, choice != AppIconChoice.current else { return }
-            do { try await UIApplication.shared.setAlternateIconName(choice.iconSet) }
+            do { try await AppIconChange.wear(choice) }
             catch {
-                chosen = AppIconChoice.current
-                model.error = tr("现在换不了图标，请稍后再试。", "The icon couldn't be changed just now. Please try again in a moment.", "Ikon tidak dapat ditukar sekarang. Sila cuba sebentar lagi.")
+                // Another tap has taken over.
+                guard !Task.isCancelled else { return }
+                withAnimation(ElegantMotion.allowed(.spring(duration: 0.45, bounce: 0.2))) { chosen = AppIconChoice.current }
+                Feedback.play(.refused)
+                refused = true
             }
         }
     }
