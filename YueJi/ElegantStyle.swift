@@ -517,9 +517,11 @@ struct EmptyMoon: View {
     }
 }
 
-/// An empty state, laid out by the system's own `ContentUnavailableView` as in Apple's apps, with the app's moon in place
-/// of a symbol: a title, a message and optional actions. `.excited` is for "all done".
+/// An empty state with the measures of Apple's `ContentUnavailableView` and the app's moon in place of a symbol: a title, a
+/// message and optional actions. `.excited` is for "all done". The system's own view, in a list, now and then left the
+/// picture out or cut the title off at large text sizes; this one always shows all of it.
 struct IslandEmptyState<Actions: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
     let title: String
     let message: String?
     let mood: IslandMood
@@ -537,15 +539,23 @@ struct IslandEmptyState<Actions: View>: View {
         }
     }
     var body: some View {
-        ContentUnavailableView {
-            Label { Text(title) } icon: {
-                if jar { StarJar(share: 0).padding(.bottom, 6) } else { EmptyMoon(mood: face, full: mood == .excited) }
-            }
-        } description: {
-            if let message { Text(message) }
-        } actions: {
-            actions
+        VStack(spacing: 8) {
+            if jar { StarJar(share: 0).padding(.bottom, 6) } else { EmptyMoon(mood: face, full: mood == .excited) }
+            words
+            actions.padding(.top, 12)
         }
+        .padding(.vertical, 20)
+        // In the middle of a page; in a list as tall as it is.
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+    private var words: some View {
+        VStack(spacing: 2) {
+            Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+        }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, typeSize.isAccessibilitySize ? 0 : 16)
     }
 }
 extension IslandEmptyState where Actions == EmptyView {
