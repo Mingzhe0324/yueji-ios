@@ -267,6 +267,13 @@ final class DesignTests: XCTestCase {
         cue.offer(.received)
         try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.3))
         XCTAssertEqual(told, [.saved(cents: 890), .received])
+        // A star that never lands doesn't swallow it, and one with a longer way is given more time.
+        cue.offer(.saved(cents: 1_200))
+        XCTAssertTrue(cue.carry(atMost: 0.7))
+        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.2))
+        XCTAssertEqual(told.count, 2, "Still on its way")
+        for _ in 0..<40 where told.count < 3 { try await Task.sleep(for: .milliseconds(50)) }
+        XCTAssertEqual(told.last, .saved(cents: 1_200)); XCTAssertEqual(told.count, 3)
     }
 
     /// What comes too late no longer belongs to what is seen, and notes that had to wait never ring all at once.

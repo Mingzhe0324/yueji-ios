@@ -1,17 +1,19 @@
-# 2.2.0: the savings jar on the Home Screen, at its real sizes; then the unit tests with its new ones.
+# 2.2.0: the jar widget after its layout fix, then on the simulator's Home Screen; the star between two cards; the reminder's answers.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still w_jar1 16 -previewScreen jarwidgets $N
-still w_jar2 6 -previewScreen jarwidgets2 $N
-still w_jar3 6 -previewScreen jarwidgets3 $N
-still w_jar1_zh 6 -previewScreen jarwidgets -appLanguage zh $N
-still w_jar3_ms 6 -previewScreen jarwidgets3 -appLanguage ms $N
-look dark
-still w_jar1_dark 6 -previewScreen jarwidgets $N
-still w_jar2_dark 6 -previewScreen jarwidgets2 $N
-look light
-cp /tmp/motionapp.txt "$OUT/notes.txt" 2>/dev/null
+still x_jar2 16 -previewScreen jarwidgets2 $N
+still x_jar3 9 -previewScreen jarwidgets3 $N
+still x_jar2_zh 9 -previewScreen jarwidgets2 -appLanguage zh $N
+still x_jar3_ms 9 -previewScreen jarwidgets3 -appLanguage ms $N
 stamp "walls over"
 bash preview/publish.sh
-units
+motion testJarWidget
+stamp "jar placed"
+bash preview/publish.sh
+motion testCardStar
+stamp "cards over"
+bash preview/publish.sh
+motion testReminder
+stamp "all over"
+bash preview/publish.sh

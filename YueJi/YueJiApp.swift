@@ -712,6 +712,12 @@ struct PreviewDriverRoot<Content: View>: View {
                         ledger.recurring = [RecurringExpense(id: "seed-r", name: "Unifi", minor: 12_900, start: Date().addingTimeInterval(-3 * 86_400))]
                         ledger.expenses.append(Expense(id: "seed-u", merchant: "Unifi Fibre", cents: 13_900, date: Date().addingTimeInterval(-2 * 86_400), category: "账单"))
                     }
+                    if UserDefaults.standard.bool(forKey: "previewJars") {
+                        func goal(_ id: String, _ name: String, _ target: Int, _ saved: Int, _ ago: Double) -> SavingsGoal {
+                            SavingsGoal(id: id, name: name, target: target, entries: saved == 0 ? [] : [SavingsEntry(cents: saved, date: Date().addingTimeInterval(-ago * 86_400))])
+                        }
+                        ledger.savingsGoals = [goal("jar-c", "Emergency fund", 500_000, 500_000, 9), goal("jar-b", "Laptop", 350_000, 105_000, 4), goal("jar-a", "Japan trip", 600_000, 372_000, 1), goal("jar-d", "New bike", 180_000, 0, 0)]
+                    }
                     if UserDefaults.standard.bool(forKey: "previewNotice") {
                         ledger.expenses.append(Expense(id: "seed-f", merchant: "Seed Lunch", cents: 3_600, date: start.addingTimeInterval(3 * 86_400), category: "餐饮",
                             shares: [Share(id: "seed-t", name: "Amy", cents: 1_800)]))
@@ -1916,30 +1922,32 @@ struct JarWidgetView: View {
 
     private var small: some View {
         let jar: JarSnapshot? = shown(1).first
-        return ZStack(alignment: .topLeading) {
-            GeometryReader { space in
-                // Under the name, as large as it can stand there.
-                let width: CGFloat = max(40, (space.size.height - 18) * JarPhysics.size.width / JarPhysics.size.height)
+        return GeometryReader { space in
+            // Under the name, as large as it can stand there; without a goal the words take two lines.
+            let width: CGFloat = max(40, (space.size.height - (jar == nil ? 44 : 18)) * JarPhysics.size.width / JarPhysics.size.height)
+            // What the glass leaves free at its left.
+            let beside: CGFloat = max(36, space.size.width - width * 0.624 - 5)
+            ZStack(alignment: .topLeading) {
                 picture(jar, width: width)
                     .frame(width: space.size.width, height: space.size.height, alignment: .bottomTrailing)
                     .offset(x: width * 0.17, y: 4)
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(jar?.name ?? empty).font(.subheadline.weight(.semibold))
-                    .lineLimit(jar == nil ? 2 : 1).minimumScaleFactor(0.8)
-                Spacer(minLength: 0)
-                if let jar {
-                    Group {
-                        percent(jar, size: 25)
-                        if entry.snapshot?.hidden != true {
-                            Text(Self.whole(jar.saved)).font(.caption2.weight(.semibold)).monospacedDigit().opacity(0.86)
-                                .lineLimit(1).minimumScaleFactor(0.7)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(jar?.name ?? empty).font(.subheadline.weight(.semibold))
+                        .lineLimit(jar == nil ? 2 : 1).minimumScaleFactor(0.8)
+                    Spacer(minLength: 0)
+                    if let jar {
+                        Group {
+                            percent(jar, size: 25)
+                            if entry.snapshot?.hidden != true {
+                                Text(Self.whole(jar.saved)).font(.caption2.weight(.semibold)).monospacedDigit().opacity(0.86)
+                                    .lineLimit(1).minimumScaleFactor(0.7)
+                            }
                         }
+                        .frame(maxWidth: beside, alignment: .leading)
                     }
-                    .frame(maxWidth: 56, alignment: .leading)
                 }
+                .frame(width: space.size.width, height: space.size.height, alignment: .topLeading)
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(14)
         .foregroundStyle(ink)

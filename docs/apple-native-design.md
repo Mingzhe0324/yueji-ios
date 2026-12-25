@@ -437,6 +437,16 @@ inside another, all at rest within four seconds. Then nothing is drawn any more 
 - With Reduce Motion or Animations off the stars simply lie there. In a list the jar is a small drawing with its own count of
   stars, at least one as soon as anything is saved and full only when the goal is.
 
+**The jar on the Home Screen** (`JarWidget`, 2.2.0). The same jar with the moon on its rim, under the sky of the moon's widget
+(`MoonSky`): glass and words turn light when the sky is dark. Small holds one goal; medium up to three side by side, each a link
+of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id=…`), where more stars can be dropped in.
+- Which goal can be chosen in the widget's settings. Without a choice it shows the one that money was put in last. A chosen goal
+  that has been deleted makes room for the next.
+- The app writes only a goal's name, what is saved and the target into the shared file, twelve goals at most.
+- The stars have come to rest before the widget is drawn (`JarPhysics.settled`, worked out once per share). On a tinted or clear
+  Home Screen the jar is a picture of itself and keeps its gold.
+- `JarDrawing.swift` is compiled into both targets, so the two jars can't drift apart.
+
 ## Sound and touch (1.98.0)
 
 `Feedback.swift` holds everything the app says to the ear and to the hand; `scripts/generate_sounds.py` makes the sounds.
@@ -507,6 +517,15 @@ have small pictures of their own. The script also writes the `YueJiIcon@2x/@3x` 
 sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn on every notification: there is no
 separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
 cached for an already-installed version.
+
+**The same icons in layers** (2.2.0), for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
+`AppIconNight.icon`, in Icon Composer's format. The script takes each drawing apart into the star, the face, the moon
+and the light behind them; the sky is a gradient in `icon.json`. The star and the moon are glass, the face lies on the
+moon and never is, so the smile stays clear in the clear and tinted looks too. iOS draws the edge light, the depth and
+every look of the Home Screen itself. Without glass the layers give the flat icon back, pixel for pixel but for
+rounding, so both always show the same moon. The flat sets of the same names stay: the App Store, sideloading tools and
+the pictures inside the app use them. Classic has no layers, because it is kept as it was. Change the drawing in the
+script, never in Icon Composer: the next run writes the three bundles anew.
 
 `YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
 notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.
