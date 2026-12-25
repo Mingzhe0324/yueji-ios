@@ -11,8 +11,8 @@ derives every smaller size):
     AppIconNight   the whole moon, always at night
 
 and what is made from them: the identical in-app picture YueJiLogo, the small pictures the app shows of the other icons,
-and the YueJiIcon@2x/@3x fallbacks (the icon AltStore shows, read from CFBundleIconFiles). AppIconClassic, the icon of
-1.41 to 2.0 (a glass moon with three entries), is kept as it was and isn't drawn here; only its small picture is.
+and the YueJiIcon@2x/@3x fallbacks (the icon AltStore shows, read from CFBundleIconFiles). AppIconClassic, the icon
+before 2.1.0 (a glass moon with three entries), is kept as it was and isn't drawn here; only its small picture is.
 
 Every icon is a full square that the system masks: no corners and no outer shadow baked in. The moon's body is the app's
 own artwork (MoonFriend/large); its face and its star are drawn here from the same curves as in MoonDrawing.swift and

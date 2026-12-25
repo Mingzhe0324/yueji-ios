@@ -730,6 +730,20 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(jar.stars.isEmpty)
     }
 
+    /// The full jar shines when the last star is in it, so a large amount must not take long.
+    func testManyStarsFallAsAShower() {
+        XCTAssertEqual(JarPhysics.gap(1), 0.09, accuracy: 0.0001, "A few can be counted")
+        XCTAssertEqual(JarPhysics.gap(40) * 40, 1.5, accuracy: 0.0001)
+        var jar = JarPhysics()
+        XCTAssertFalse(jar.pouring)
+        jar.pour(JarPhysics.sizes(1), every: JarPhysics.gap(JarPhysics.count), after: 0.28)
+        XCTAssertTrue(jar.pouring)
+        for _ in 0..<Int(2.1 / JarPhysics.step) { jar.step() }
+        XCTAssertFalse(jar.pouring, "All of them are through the neck")
+        jar.take(downTo: 0.5)
+        XCTAssertFalse(jar.pouring, "Leaving isn't coming")
+    }
+
     func testJarOnATable() {
         // Lying flat, nothing pulls the stars along the screen: they stay where they last fell.
         let flat: CGPoint = JarPhysics.fall(CGPoint(x: 0.02, y: 0.01), before: CGPoint(x: -1, y: 0))

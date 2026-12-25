@@ -107,6 +107,10 @@ struct JarPhysics {
         defer { hardest = 0 }
         return hardest
     }
+    /// Some are still on their way in.
+    var pouring: Bool { stars.contains { $0.coming } }
+    /// The time between two of so many stars: a few can be counted, many are a shower of a second and a half.
+    static func gap(_ count: Int) -> Double { min(0.09, 1.5 / Double(max(1, count))) }
     /// Stars of these sizes let go above the neck, one after another.
     mutating func pour(_ sizes: [Double], every gap: Double, after delay: Double = 0) {
         for (place, radius) in sizes.enumerated() {
@@ -355,7 +359,7 @@ struct JarPhysics {
             // Something always falls, however little it was.
             var falling: [Double] = JarPhysics.sizes(min(1, new) - min(1, old))
             if falling.isEmpty && old < 1 { falling = [5.2] }
-            physics.pour(falling, every: 0.09, after: 0.28)
+            physics.pour(falling, every: JarPhysics.gap(falling.count), after: 0.28)
         } else {
             physics.take(downTo: new)
         }
@@ -414,6 +418,8 @@ struct StarJar: View {
     let share: Double
     /// Goes up when the goal is reached.
     var celebrate = 0
+    /// The full jar has shone: the moon's card may come.
+    var shone: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @StateObject private var life = JarLife()
@@ -489,14 +495,18 @@ struct StarJar: View {
         hop(0.8)
     }
     private func cheer() {
-        guard moves else { return }
+        guard moves else { shone(); return }
         Task { @MainActor in
-            // The last star has to land first.
-            try? await Task.sleep(for: .seconds(0.95))
+            // The last star has to land first; a busy phone lets them fall more slowly.
+            let began = Date()
+            repeat { try? await Task.sleep(for: .milliseconds(80)) } while life.physics.pouring && Date().timeIntervalSince(began) < 5
+            try? await Task.sleep(for: .seconds(0.45))
             life.toss(1.1)
             hop(1)
             withAnimation(.easeOut(duration: 0.3)) { glow = 1 }
             withAnimation(.easeInOut(duration: 1.3).delay(0.45)) { glow = 0 }
+            try? await Task.sleep(for: .seconds(1.6))
+            shone()
         }
     }
 }

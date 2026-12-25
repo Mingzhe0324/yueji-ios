@@ -869,6 +869,33 @@ final class MotionWalk: XCTestCase {
             print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
         }
     }
+    /// Several changes of the icon one after another, then again after a new start. The app writes down each answer.
+    func testIconAgain() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func start() {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-screenshotSample", "YES", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES", "-previewScreen", "looks"]
+            app.launch(); sleep(6)
+        }
+        func pick(_ name: String, _ step: String) {
+            let choice = app.buttons["settings.appIcon." + name].firstMatch
+            guard choice.waitForExistence(timeout: 6) else { print("MOTIONMISS|icon " + name); shot("again_miss"); return }
+            choice.tap(); sleep(2); shot("again_" + step + "_a"); sleep(6); shot("again_" + step + "_b")
+            for (place, called) in [(app, "app"), (board, "system")] {
+                let said = place.alerts.firstMatch
+                guard said.exists else { continue }
+                print("MOTION-ICON|\(step): the \(called) says \(said.label) | " + said.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " / "))
+                said.buttons.firstMatch.tap(); sleep(1)
+            }
+            print("MOTION-ICON|\(step): chosen \(choice.isSelected)")
+        }
+        start(); pick("hello", "1_hello"); pick("night", "2_night")
+        start(); pick("night", "3_night"); pick("moon", "4_moon")
+        XCUIDevice.shared.press(.home); sleep(2); shot("again_home")
+        start(); pick("classic", "5_classic")
+    }
     /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
     func testOffer() {
         continueAfterFailure = true
