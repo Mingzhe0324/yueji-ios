@@ -130,7 +130,7 @@ struct SavingsGoalsView: View {
     }
 }
 
-/// A goal in the list: what is saved, how far that is, what is missing, and the room for the button that adds to it.
+/// A goal in the list: its jar of stars, what is saved, what is missing, and the room for the button that adds to it.
 private struct SavingsGoalRow: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -143,28 +143,30 @@ private struct SavingsGoalRow: View {
         let large: Bool = typeSize.isAccessibilitySize
         let last: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 12))
         let sums: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                IslandRowLabel(title: goal.name, symbol: reached ? "trophy.fill" : "target",
-                               color: reached ? IslandPalette.mint : IslandPalette.pumpkin)
-                    .font(.headline)
-                Spacer()
-                if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
-            }
-            sums {
-                (Text(money(goal.balance).unbrokenAmounts).font(.title3.weight(.semibold))
-                 + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
-                    .monospacedDigit().ledgerAmountMotion(goal.balance)
-                    .lineLimit(large ? 3 : 1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: large)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                // Rounded down, so it says 100% only when it is.
-                Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
-            }
-            ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
-            last {
-                Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if !reached { Self.pill.rowActionSpot() }
+        let whole: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
+        whole {
+            MiniJar(share: share)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack {
+                    Text(goal.name).font(.headline)
+                    Spacer()
+                    if reached { Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint) }
+                }
+                sums {
+                    (Text(money(goal.balance).unbrokenAmounts).font(.title3.weight(.semibold))
+                     + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
+                        .monospacedDigit().ledgerAmountMotion(goal.balance)
+                        .lineLimit(large ? 3 : 1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: large)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    // Rounded down, so it says 100% only when it is.
+                    Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                }
+                ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
+                last {
+                    Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if !reached { Self.pill.rowActionSpot() }
+                }
             }
         }
         .foregroundStyle(Color.primary)
@@ -479,13 +481,9 @@ struct SavingsGoalDetail: View {
     @State private var withdrawing = false
     @State private var amount = ""
     @State private var error: String?
-    /// Goes up when the goal is reached, for the moon's card.
+    /// Goes up when the goal is reached: first for the jar, then for the moon's card.
     @State private var celebrate = 0
-    /// The moon in the ring is glad about every contribution.
-    @State private var glad = false
-    @State private var hops = 0
-    /// Whole steps of the gold sweep run around the ring (one per goal reached).
-    @State private var sweep: CGFloat = 0
+    @State private var congratulate = 0
     private var goal: SavingsGoal? { model.ledger.savingsGoals.first { $0.id == id } }
     @ViewBuilder private func buttons(_ goal: SavingsGoal) -> some View {
         Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
@@ -499,38 +497,25 @@ struct SavingsGoalDetail: View {
             if let goal {
                 Section {
                     let reached = goal.balance >= goal.target
-                    VStack(spacing: 18) {
-                        // An activity-style ring in the app tint; it turns green when the goal is reached.
-                        ZStack {
-                            Circle().stroke(IslandTheme.accent.opacity(0.15), lineWidth: 14)
-                            Circle().trim(from: 0, to: CGFloat(goal.progress))
-                                .stroke(reached ? AnyShapeStyle(IslandPalette.mint.gradient) : AnyShapeStyle(IslandTheme.accent.gradient),
-                                        style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                                .animation(reduceMotion ? nil : YueJiMotion.meter, value: goal.balance)
-                            // A goal reached: one gold sweep around the ring.
-                            RingSweep(progress: sweep)
-                                .stroke(MoonGold.gradient, style: StrokeStyle(lineWidth: 14, lineCap: .round))
-                                .rotationEffect(.degrees(-90))
-                                .allowsHitTesting(false)
-                                .accessibilityHidden(true)
-                            VStack(spacing: 2) {
-                                MoonFriend(mood: glad ? .cheer : (reached ? .proud : .happy), size: 66, hops: hops, high: 0.8)
-                                    .moonTap { hops += 1; Feedback.play(.moon) }
-                                Text("\(goal.percent)%").font(.system(.largeTitle, weight: .bold)).monospacedDigit()
-                                    .contentTransition(.numericText())
-                                Text(reached ? tr("已达成", "Reached", "Tercapai") : tr("已存下", "Saved", "Disimpan")).font(.caption).foregroundStyle(.secondary)
-                            }
+                    VStack(spacing: 6) {
+                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate)
+                        VStack(spacing: 2) {
+                            AnimatedMoney(cents: goal.balance).font(.system(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+                            Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
+                                .monospacedDigit().foregroundStyle(.secondary)
+                                .contentTransition(reduceMotion ? .identity : .numericText(value: Double(goal.percent)))
+                            Text(reached ? tr("已达成", "Reached", "Tercapai") : (tr("还差 ", "Remaining ", "Baki ") + money(goal.target - goal.balance)).unbrokenAmounts)
+                                .font(.subheadline).monospacedDigit()
+                                .foregroundStyle(reached ? IslandPalette.mint : Color.primary)
                         }
-                        .frame(width: 188, height: 188).padding(.top, 12)
-                        AnimatedMoney(cents: goal.balance).font(.title.bold())
-                        Text(tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).foregroundStyle(.secondary)
-                        Text(tr("还差 ", "Remaining ", "Baki ") + money(max(0, goal.target - goal.balance))).font(.subheadline)
+                        .multilineTextAlignment(.center)
+                        .animation(reduceMotion ? nil : YueJiMotion.meter, value: goal.balance)
                         // Beside each other while both fit on one line.
                         ViewThatFits(in: .horizontal) {
                             HStack { buttons(goal) }
                             VStack(spacing: 10) { buttons(goal) }
                         }
+                        .padding(.top, 12)
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
                 Section(tr("储蓄计划", "Savings plan", "Pelan simpanan")) {
@@ -578,23 +563,20 @@ struct SavingsGoalDetail: View {
             }
         }
         .disabled(model.isWorking("goal-" + id))
-        .celebration(trigger: celebrate, message: SavingsGoalsView.reachedText(goal?.name ?? ""))
-        .task(id: hops) {
-            guard glad else { return }
-            do { try await Task.sleep(for: .seconds(2.2)) } catch { return }
-            glad = false
-        }
+        .celebration(trigger: congratulate, message: SavingsGoalsView.reachedText(goal?.name ?? ""))
     }
     private func record() {
         SavingsMoney.record(amount, withdrawal: withdrawing, goalID: id, model: model) { reached in
-            if !withdrawing { glad = true; hops += 1 }
             if reached {
                 // The list, seen again on the way back, has nothing left to say about it.
                 _ = Celebrations.newlyReachedGoals(model.ledger)
                 celebrate += 1
-            }
-            if reached && !reduceMotion && ElegantMotion.enabled {
-                withAnimation(.easeInOut(duration: 1.1).delay(0.15)) { sweep += 1 }
+                let waits: Bool = !reduceMotion && ElegantMotion.enabled
+                Task { @MainActor in
+                    // The last stars fall and the full jar shines before the card comes over it.
+                    if waits { try? await Task.sleep(for: .seconds(2.7)) }
+                    congratulate += 1
+                }
             }
         } failure: { self.error = $0.localizedDescription }
     }

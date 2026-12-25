@@ -1,22 +1,10 @@
-# 2.1.0: the moon beside the amount that is typed: every form as it opens, then in someone's hand.
+# The star of a saved entry: from the form's moon to the total, at the speed people see and slowed down.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES"
-still m_editor 14 -previewScreen editor $N
-still m_income 6 -previewScreen income $N
-still m_transfer 6 -previewScreen transferentry $N
-still m_loan 6 -previewScreen loan $N
+motion testSaveStar
 bash preview/publish.sh
-motion testCompany
-bash preview/publish.sh
-still m_bill 6 -previewScreen billform $N
-still m_account 6 -previewScreen addaccount $N
-still m_goal 6 -previewScreen goalnew $N
-still m_settle 6 -previewScreen settleamy $N
-still m_repay 6 -previewScreen repay $N
-still m_edit 6 -previewScreen split $N
-bash preview/publish.sh
-look dark
-still m_editor_dark 6 -previewScreen editor $N
-still m_income_dark 6 -previewScreen income $N
+still m_billform 9 -previewScreen billnew -festivalThemes NO -previewStill YES
+still m_card 9 -festivalThemes NO -moon.greeted.v1 YES -yearStory.offered.v1 2026+ -previewStill YES -previewTab 0 -previewScroll 560
+size accessibility-extra-large
+still m_eye 9 -festivalThemes NO -moon.greeted.v1 YES -yearStory.offered.v1 2026+ -previewStill YES -previewTab 0
 bash preview/publish.sh

@@ -568,6 +568,14 @@ enum PreviewExtras {
             ledger.expenses = year(from: first)
             for back in stride(from: 9, to: 150, by: 9) { ledger.setQuiet(DayNumber.of(Date()) - back, true) }
         }
+        // Goals this far, in percent: -previewGoals 30,62,100,0
+        if let shares = UserDefaults.standard.string(forKey: "previewGoals") {
+            let names = ["Japan trip", "Laptop", "Emergency fund", "New phone", "Wedding"], targets = [600_000, 450_000, 1_000_000, 480_000, 2_500_000]
+            ledger.savingsGoals = shares.split(separator: ",").enumerated().map { place, text in
+                let target: Int = targets[place % 5], saved: Int = target * (Int(text) ?? 0) / 100
+                return SavingsGoal(name: names[place % 5], target: target, entries: saved == 0 ? [] : [SavingsEntry(cents: saved, date: day(3))], deadline: place == 0 ? day(-120) : nil)
+            }
+        }
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),

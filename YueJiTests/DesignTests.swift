@@ -75,6 +75,26 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
     }
+    /// A phone that is busy saving draws nothing for a while; the star's flight waits for it instead of being over unseen.
+    @MainActor func testTheStarFliesOnlyWhileItIsDrawn() {
+        let clock = StarClock(), start = Date(timeIntervalSince1970: 1_000)
+        clock.begin()
+        XCTAssertEqual(clock.along(at: start, seconds: 0.66), 0)
+        // Nothing was drawn for two seconds: it has hardly moved.
+        XCTAssertLessThan(clock.along(at: start.addingTimeInterval(2), seconds: 0.66), 0.05)
+        XCTAssertFalse(clock.over)
+        var pictures = 0, before: Double = 0
+        while !clock.over && pictures < 200 {
+            pictures += 1
+            let along: Double = clock.along(at: start.addingTimeInterval(2 + Double(pictures) / 60), seconds: 0.66)
+            XCTAssertGreaterThanOrEqual(along, before)
+            before = along
+        }
+        XCTAssertEqual(Double(pictures) / 60, 0.61, accuracy: 0.03)
+        XCTAssertEqual(before, 1, accuracy: 0.001)
+        clock.begin()
+        XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
+    }
     /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
     /// the second one's place, and then no star flew from Save.
     @MainActor func testATotalKeepsItsPlaceForAsLongAsItLives() {
@@ -645,6 +665,80 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(AmountMeaning.overDay(3_000).words(hidden: false).contains("30.00"))
         XCTAssertTrue(AmountMeaning.overMonth(10_000).words(hidden: false).contains("100.00"))
         XCTAssertTrue(AmountMeaning.month(11_250).words(hidden: false).contains("112.50"))
+    }
+
+    // MARK: The savings jar
+
+    func testJarHoldsExactlyWhatIsSaved() {
+        XCTAssertTrue(JarPhysics.sizes(0).isEmpty)
+        XCTAssertEqual(JarPhysics.sizes(0.3).count, 12)
+        XCTAssertEqual(JarPhysics.sizes(1).count, JarPhysics.count)
+        XCTAssertEqual(JarPhysics.sizes(1.4).count, JarPhysics.count, "A goal that is passed fills the jar, no more")
+        let whole: Double = JarPhysics.whole * JarPhysics.whole
+        for share in [0.013, 0.31, 0.5, 0.777, 0.99] {
+            let room: Double = JarPhysics.sizes(share).reduce(0) { $0 + $1 * $1 }
+            XCTAssertEqual(room / (whole * Double(JarPhysics.count)), share, accuracy: 0.006, "\(share)")
+        }
+        XCTAssertEqual([0, 0.001, 0.5, 0.999, 1, 1.4].map(MiniJar.count), [0, 1, 12, 22, 23, 23], "Something is always seen, and all of it only when it is reached")
+    }
+
+    /// However the phone is held, the stars come to rest inside the glass and beside each other.
+    func testStarsStayInTheJar() {
+        func check(_ jar: JarPhysics, _ note: String) {
+            XCTAssertTrue(jar.asleep, note + ": still moving")
+            for (place, star) in jar.stars.enumerated() {
+                XCTAssertTrue(star.x.isFinite && star.y.isFinite && star.turn.isFinite, note)
+                XCTAssertGreaterThan(JarPhysics.depth(star.x, star.y), star.radius - 1, note + ": in the glass")
+                for other in jar.stars.dropFirst(place + 1) {
+                    let dx: Double = star.x - other.x, dy: Double = star.y - other.y
+                    XCTAssertGreaterThan((dx * dx + dy * dy).squareRoot(), star.radius + other.radius - 1.5, note + ": in each other")
+                }
+            }
+        }
+        func rest(_ jar: inout JarPhysics) {
+            for _ in 0..<960 where !jar.asleep { jar.step() }
+        }
+        for share in [0.03, 0.3, 0.62, 1] {
+            var jar = JarPhysics()
+            jar.pour(JarPhysics.sizes(share), every: 0.022)
+            rest(&jar)
+            check(jar, "poured \(share)")
+            XCTAssertGreaterThan(jar.takeHardest(), 0.2, "They are felt as they land")
+            XCTAssertEqual(jar.takeHardest(), 0)
+            for (x, y) in [(0.8, 0.6), (-1, 0), (0, -1), (0, 1)] {
+                jar.pull = CGPoint(x: x, y: y)
+                jar.wake()
+                rest(&jar)
+                check(jar, "\(share) held at \(x), \(y)")
+            }
+            jar.toss()
+            rest(&jar)
+            check(jar, "\(share) tossed")
+        }
+    }
+
+    func testMoneyTakenOutLeavesTheJar() {
+        var jar = JarPhysics()
+        jar.settle(0.5)
+        XCTAssertEqual(jar.stars.count, 20)
+        XCTAssertTrue(jar.asleep)
+        jar.take(downTo: 0.26)
+        for _ in 0..<960 where !jar.asleep { jar.step() }
+        XCTAssertEqual(jar.stars.map(\.radius).sorted(), JarPhysics.sizes(0.26).sorted())
+        jar.take(downTo: 0)
+        for _ in 0..<960 where !jar.asleep { jar.step() }
+        XCTAssertTrue(jar.stars.isEmpty)
+    }
+
+    func testJarOnATable() {
+        // Lying flat, nothing pulls the stars along the screen: they stay where they last fell.
+        let flat: CGPoint = JarPhysics.fall(CGPoint(x: 0.02, y: 0.01), before: CGPoint(x: -1, y: 0))
+        XCTAssertEqual(flat.x, -0.3, accuracy: 0.001)
+        XCTAssertEqual(flat.y, 0, accuracy: 0.001)
+        XCTAssertEqual(JarPhysics.fall(.zero, before: .zero).y, 0.3, accuracy: 0.001)
+        // Shaken hard, they are thrown about, but not through the glass.
+        let shaken: CGPoint = JarPhysics.fall(CGPoint(x: 9, y: 0), before: .zero)
+        XCTAssertEqual(shaken.x, 2.4, accuracy: 0.001)
     }
 
     func testSettlementSuggestsTheAccountUsedLast() throws {

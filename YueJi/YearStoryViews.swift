@@ -776,6 +776,8 @@ private enum StoryPostcardArt {
         context.fill(Path(CGRect(origin: .zero, size: size)), with: .linearGradient(night, startPoint: .zero, endPoint: CGPoint(x: wide * 0.5, y: high * 1.15)))
         for index in 0..<30 {
             let x: Double = StoryEase.chance(index, 1) * wide, y: Double = StoryEase.chance(index, 2.7) * high * 0.8
+            // None behind the words, where it would look like a mark on a letter.
+            if x < wide * 0.62 && y > 56 && y < high - 46 { continue }
             StoryBrush.dot(context, x, y, 0.5 + 0.7 * StoryEase.chance(index, 5.3), .white, 0.25 + 0.45 * StoryEase.chance(index, 3.9))
         }
         if let story { town(story, right: wide - 16, ground: high, most: high * 0.6, in: context) }

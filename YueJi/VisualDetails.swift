@@ -269,30 +269,6 @@ private struct CheckmarkShape: Shape {
     }
 }
 
-// MARK: - The goal sweep
-
-/// A short arc that runs once around a ring and is gone: a goal reached. Each whole step of
-/// `progress` (0 to 1, 1 to 2, …) is one sweep from twelve o'clock all the way round, so
-/// adding 1 with an animation plays it again; at whole numbers nothing is drawn. Draw it
-/// rotated by -90°, as the rings are.
-struct RingSweep: Shape {
-    var progress: CGFloat
-    var animatableData: CGFloat {
-        get { progress }
-        set { progress = newValue }
-    }
-    func path(in rect: CGRect) -> Path {
-        let step = progress - progress.rounded(.down)
-        let head = min(1, step * 1.25)
-        let tail = max(0, step * 1.25 - 0.25)
-        var path = Path()
-        guard head > tail else { return path }
-        path.addArc(center: CGPoint(x: rect.midX, y: rect.midY), radius: min(rect.width, rect.height) / 2,
-                    startAngle: .degrees(Double(tail) * 360), endAngle: .degrees(Double(head) * 360), clockwise: false)
-        return path
-    }
-}
-
 // MARK: - One-off symbol effects
 
 /// One wiggle of the symbols inside when `trigger` changes: a state that wants a glance,
