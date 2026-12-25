@@ -258,12 +258,12 @@ private struct LedgerFilterChip: View {
         let _ = uiLocale.identifier
         Button(action: remove) {
             HStack(spacing: 6) {
-                Text(title)
-                Image(systemName: "xmark.circle.fill").accessibilityHidden(true)
-            }.font(.subheadline).padding(.horizontal, 12).padding(.vertical, 9)
-                .background(IslandTheme.accent.opacity(0.10), in: Capsule())
-                .frame(minHeight: 44)
-        }.buttonStyle(.borderless)
+                Text(title).foregroundStyle(Color.primary)
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .font(.subheadline.weight(.semibold))
+            .modifier(ChipShape(chosen: true))
+        }.buttonStyle(TilePressStyle())
             .accessibilityLabel(tr("移除筛选：", "Remove filter: ", "Buang penapis: ") + title)
     }
 }
@@ -276,12 +276,10 @@ private struct LedgerActiveFilters: View {
     @Binding var provider: String
     var body: some View {
         let _ = uiLocale.identifier
-        if filter.active || provider != "all" {
-            ScrollView(.horizontal) {
+        // The category is ringed in the row right below, so it isn't said twice.
+        if provider != "all" || !filter.source.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
+            ChipRow {
                 HStack(spacing: 8) {
-                    if !filter.category.isEmpty {
-                        LedgerFilterChip(title: categoryLabel(filter.category)) { filter.category = "" }
-                    }
                     if provider != "all" {
                         LedgerFilterChip(title: sourceLabel(provider)) { provider = "all" }
                     }
@@ -295,7 +293,7 @@ private struct LedgerActiveFilters: View {
                         LedgerFilterChip(title: "≤ RM " + filter.maximum) { filter.maximum = "" }
                     }
                 }
-            }.scrollIndicators(.hidden).accessibilityIdentifier("ledger.filters.chips")
+            }.accessibilityIdentifier("ledger.filters.chips")
                 .transition(.opacity)
         }
     }
@@ -613,12 +611,9 @@ struct ExpensesView: View {
         get { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
         nonmutating set { monthTimestamp = ShownMonth.stored(newValue) }
     }
-    /// Heads the total; only the current month is called "this month".
+    /// Heads the total; which month it is stands in the capsule above.
     private var totalTitle: String {
         if filtering || !search.isEmpty { return tr("筛选结果 · 我的消费", "Filtered · my spending", "Ditapis · belanja saya") }
-        if Calendar.app.isDate(month, equalTo: today, toGranularity: .month) {
-            return tr("本月 · 我的消费", "This month · my spending", "Bulan ini · belanja saya")
-        }
         return tr("我的消费", "My spending", "Belanja saya")
     }
     private var monthBinding: Binding<Date> { Binding(get: { month }, set: { month = $0 }) }
@@ -682,33 +677,25 @@ struct ExpensesView: View {
         NavigationStack(path: $path) {
             ScrollViewReader { listReader in
             List {
-                // The month and its total head the list like a balance; the payments follow
-                // as plain rows, as Messages lists conversations.
+                // The month and its total stand on the page itself, as in the entry form; each day follows as a card.
                 Section {
-                    MonthPicker(month: monthBinding)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+                    MonthPicker(month: monthBinding).pageRow(top: 3, bottom: 0)
                     LedgerMonthSummary(title: totalTitle, timeline: timeline, loaded: loadedQuery != nil, shownMonth: loadedQuery?.month,
                                        showsDays: days.count > 2 && search.isEmpty, month: days.first?.date ?? month, today: today) { day in
                         guard let first = day.entries.first else { return }
-                        // Just under the day's heading, which stays pinned at the top.
+                        // Its card stops far enough below the bar to show the day's name above it.
                         withAnimation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil) {
-                            listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.015))
+                            listReader.scrollTo(first.id, anchor: UnitPoint(x: 0.5, y: 0.075))
                         }
                     }
-                    .listRowSeparator(.hidden)
-                    .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 16))
-                    LedgerActiveFilters(filter: $filter, provider: $providerFilter)
-                        .listRowSeparator(.hidden)
+                    .pageRow(top: 4, bottom: 4)
+                    LedgerActiveFilters(filter: $filter, provider: $providerFilter).pageRow(top: 0, bottom: 0)
                     LedgerCategoryTabs(selection: $filter.category, categories: model.ledger.categoryNames)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 4, leading: 16, bottom: 4, trailing: 0))
+                        .pageRow(top: 0, bottom: 4)
                         .id("ledger-top")
                         .animation(reduceMotion ? nil : YueJiMotion.rows, value: filter)
                         .animation(reduceMotion ? nil : YueJiMotion.rows, value: providerFilter)
-                        .listRowSeparator(.hidden)
                 }
-                .listRowBackground(Color.clear)
                 if loadedQuery == nil {
                     ReadingRow(label: tr("正在加载账本…", "Loading ledger…", "Memuatkan lejar…"), size: 56, patient: true)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
@@ -802,9 +789,6 @@ struct ExpensesView: View {
                                 scrollAnchors.values[scrollKey] = item.id
                             }
                         }
-                        // On the rows only: a section's row background reaches its heading too, and would clear the one
-                        // the system puts behind it while it is pinned over the rows.
-                        .listRowBackground(Color.clear)
                     } header: { LedgerDayHeader(day: day, today: today) }
                 }
                 // A search also finds entries from other months, newest month first, each opening its own page.
@@ -819,7 +803,6 @@ struct ExpensesView: View {
                                 open: { form in if sheet == nil { sheet = .entry(form) } },
                                 delete: { deleting = entry }))
                         }
-                        .listRowBackground(Color.clear)
                     } header: {
                         LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
                             month = group.month
@@ -909,8 +892,8 @@ struct ExpensesView: View {
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
                     }
                 }
-                .listSectionSpacing(4)
-                .yuejiPlainListSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .listSectionSpacing(12)
+                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
                 .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.

@@ -89,7 +89,7 @@ private struct ReimbursementMatchPicker: View {
             NavigationLink { ReimbursementEntryPicker() } label: {
                 Text(tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"))
             }
-        }.yuejiListSurface().underInlineTitle().searchable(text: $search)
+        }.yuejiListSurface().searchable(text: $search)
             .onChange(of: model.ledgerRevision) { _, _ in selected.formIntersection(Set(entries.map(\.id))) }
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -235,7 +235,7 @@ struct ReimbursementsView: View {
                     }
                 }
             }
-        }.yuejiListSurface().underInlineTitle()
+        }.yuejiListSurface()
             .navigationTitle(tr("报销管理", "Reimbursements", "Tuntutan bayaran balik"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -302,7 +302,7 @@ private struct ReimbursementEntryPicker: View {
                 Text(tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
                     .foregroundStyle(.secondary)
             }
-        }.yuejiListSurface().underInlineTitle()
+        }.yuejiListSurface()
             .searchable(text: $search)
             .navigationTitle(tr("选择报销账目", "Choose claim entry", "Pilih rekod tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -344,7 +344,7 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("报销金额", "Claim amount", "Amaun tuntutan"), value: money(claim.cents))
                         LabeledContent(tr("已到账", "Received", "Diterima")) { AnimatedMoney(cents: claim.received) }
                         LabeledContent(tr("待到账", "Outstanding", "Belum diterima")) { AnimatedMoney(cents: claim.outstanding) }
-                        SpendingMeter(value: claim.received, total: claim.cents, color: IslandPalette.mint)
+                        ThinMeter(value: Double(claim.received) / Double(max(claim.cents, 1)), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
                     } footer: {
                         Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
                     }
@@ -392,7 +392,7 @@ struct ReimbursementDetailView: View {
                 IslandEmptyState(title: tr("账目已删除", "Entry deleted", "Rekod dipadam"), mood: .sad)
                     .listRowBackground(Color.clear)
             }
-        }.yuejiListSurface().underInlineTitle().disabled(busy)
+        }.yuejiListSurface().disabled(busy)
             .navigationTitle(tr("报销详情", "Reimbursement details", "Butiran tuntutan"))
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { route in
@@ -501,7 +501,7 @@ private struct ReimbursementEditor: View {
                         }
                     }
                 }
-            }.yuejiListSurface().underInlineTitle().disabled(saving)
+            }.yuejiListSurface().disabled(saving)
                 .navigationTitle(receiptMode ? tr("记录到账", "Record receipt", "Rekod penerimaan") : tr("编辑报销", "Edit reimbursement", "Edit tuntutan"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

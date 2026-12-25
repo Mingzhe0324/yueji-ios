@@ -343,8 +343,11 @@ struct IslandRowLabel: View {
     let symbol: String
     var color: Color = IslandPalette.leaf
     var value: String? = nil
+    /// What the value says needs doing.
+    var alert = false
     var note: String? = nil
     private var name: some View { Text(title).foregroundStyle(Color.primary) }
+    private var ink: Color { alert ? IslandPalette.pumpkin : Color.secondary }
     var body: some View {
         HStack(spacing: 12) {
             IslandIconTile(symbol: symbol, color: color, size: 34).accessibilityHidden(true)
@@ -367,11 +370,11 @@ struct IslandRowLabel: View {
                 HStack(spacing: 12) {
                     name.lineLimit(1)
                     Spacer(minLength: 0)
-                    Text(value).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                    Text(value).monospacedDigit().foregroundStyle(ink).lineLimit(1)
                 }
                 VStack(alignment: .leading, spacing: 2) {
                     name
-                    Text(value).font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
+                    Text(value).font(.subheadline).monospacedDigit().foregroundStyle(ink)
                 }
             }
         } else {
@@ -905,9 +908,9 @@ struct MerchantDonutChart: View {
 
 // MARK: - Shared motion: tiles, celebrations, chart reveals, receipt scanning
 
-/// Corner sizes shared by tiles and cards.
+/// The one corner of every card, the same as the system gives a list's section. A small icon tile rounds 0.3 of its
+/// size, and what can be picked in a row of words is a capsule.
 enum YueJiShape {
-    static let tile: CGFloat = 18
     static let card: CGFloat = 26
 }
 
@@ -921,7 +924,7 @@ private struct YueJiTileBackground: ViewModifier {
 }
 
 extension View {
-    func yuejiTile(radius: CGFloat = YueJiShape.tile) -> some View { modifier(YueJiTileBackground(radius: radius)) }
+    func yuejiTile(radius: CGFloat = YueJiShape.card) -> some View { modifier(YueJiTileBackground(radius: radius)) }
     /// The moon celebrates each time `trigger` changes, over a line of text.
     func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
     /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.

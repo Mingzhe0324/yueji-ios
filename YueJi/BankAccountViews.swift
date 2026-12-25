@@ -420,7 +420,7 @@ struct BankAccountDetail: View {
                 }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("账户详情", "Account details", "Butiran akaun")).navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -469,7 +469,7 @@ private struct EarlierMovementsView: View {
                 Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("期初之前", "Before the opening balance", "Sebelum baki awal")).navigationBarTitleDisplayMode(.inline)
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
     }
@@ -512,7 +512,7 @@ private struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().underInlineTitle().disabled(saving)
+            .yuejiListSurface().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -925,7 +925,7 @@ struct BankTransferForm: View {
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
                 }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().disabled(saving)
+            }.yuejiListSurface().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
             .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : original == nil ? tr("记录转账", "Record transfer", "Rekod pindahan") : tr("编辑转账", "Edit transfer", "Edit pindahan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -1355,7 +1355,7 @@ struct BankAccountEditor: View {
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
                          : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
                 }
-            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }

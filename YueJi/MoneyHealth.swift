@@ -541,7 +541,7 @@ struct FuelSubsidyView: View {
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
         List {
             Section {
-                MonthPicker(month: $month, latest: Date()).pageRow()
+                MonthPicker(month: $month, latest: Date(), spending: false).pageRow()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                     Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()

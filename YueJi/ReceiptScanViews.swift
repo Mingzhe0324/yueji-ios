@@ -1344,7 +1344,7 @@ struct ReceiptScanView: View {
                 itemsSection.id(3)
                 resultSection.id(4)
             }
-        }.yuejiListSurface().numberPadBar().underInlineTitle().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().numberPadBar().navigationTitle(tr("收据分账", "Receipt split", "Bahagi resit")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $comparingItem) { item in
                 if let receiptImage { ReceiptComparisonView(image: receiptImage, item: item, unit: unitLabel).ledgerFeedback(modal: true) }
             }

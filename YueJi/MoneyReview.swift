@@ -503,13 +503,15 @@ private struct ChargeFindingRow: View {
     let finding: ChargeFinding
     var body: some View {
         HStack(spacing: 12) {
-            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 30, filled: true)
+            IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 44)
                 .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.caption).foregroundStyle(.secondary)
+                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
             }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
+        .padding(.vertical, 5)
     }
 }
 

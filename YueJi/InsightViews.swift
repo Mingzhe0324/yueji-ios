@@ -171,9 +171,8 @@ struct YearReviewView: View {
             }
             // Swipe left for the next year, right for the one before, anywhere but the months chart.
             .simultaneousGesture(DragGesture(minimumDistance: 30, coordinateSpace: .global).onEnded { value in swiped(value) })
-            .underInlineTitle()
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)
@@ -800,23 +799,17 @@ private struct AlertRowLabel: View {
         alert.kind == .overall ? IslandPalette.pumpkin : model.ledger.categoryTint(alert.category)
     }
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: tint, size: 36)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.title(hidden: hidden)).font(.body.weight(.semibold)).lineLimit(2)
-                Text(alert.detail(hidden: hidden)).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
+        RecordRow(symbol: symbol, color: tint, title: alert.title(hidden: hidden)) {
             Text(alert.badge)
                 .font(.footnote.weight(.semibold)).monospacedDigit()
                 .foregroundStyle(IslandPalette.pumpkin)
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(IslandPalette.pumpkin.opacity(scheme == .dark ? 0.22 : 0.12), in: Capsule())
                 .accessibilityHidden(true)
+        } details: {
+            Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(.secondary)
         }
         .foregroundStyle(.primary)
-        .padding(.vertical, 4)
         .accessibilityElement(children: .combine)
     }
 }

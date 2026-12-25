@@ -91,7 +91,7 @@ struct ReceiptAllocationView: View {
                 }
             }
         }.yuejiListSurface().numberPadBar()
-            .underInlineTitle().navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
             .safeAreaInset(edge: .bottom) {
                 if let notice, notice.status == "pending" {
                     Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
@@ -472,7 +472,7 @@ struct ManualReceiptEntryView: View {
                     .accessibilityIdentifier("receipt.next")
                     .pageRow(top: 3, bottom: 3)
                 } }
-            }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
+            }.yuejiListSurface().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
                 .carriesAmount($amount)
                 // Who paid back comes before how much: a friend's face brings the amount along.
                 .startsTyping($typing, form: entryType) { amount.isEmpty && (entryType != "repayment" || payers.isEmpty) }
@@ -570,7 +570,7 @@ struct LendingEntryView: View {
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
             }
-        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(showsTypePicker ? EntryKindButton.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
+        }.yuejiListSurface().entryFormSpacing().navigationTitle(showsTypePicker ? EntryKindButton.pageTitle : tr("借钱给人", "Lend money", "Pinjamkan wang"))
             .navigationBarTitleDisplayMode(.inline)
             .carriesAmount($amount, active: showsTypePicker)
             .startsTyping($typing) { showsTypePicker && amount.isEmpty }
@@ -647,7 +647,7 @@ struct ManualSettlementEntryView: View {
                     Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
                 }
             }
-        }.yuejiListSurface().underInlineTitle().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
     }
 }
@@ -898,7 +898,7 @@ struct FriendDetailView: View {
                     NavigationLink(tr("消费概览 · 花在哪里", "Spending overview · by category", "Ringkasan belanja · mengikut kategori")) { FriendSpendingView(friend: key) }
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("朋友余额", "Friend balance", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("朋友余额", "Friend balance", "Baki rakan")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $route) { route in
                 switch route {
                 case .settle: SettlementSelectionView(friend: key, done: { self.route = nil })
@@ -1020,7 +1020,7 @@ struct SplitHistoryView: View {
                     }
                 }
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("分账记录", "Split history", "Sejarah pembahagian")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("分账记录", "Split history", "Sejarah pembahagian")).navigationBarTitleDisplayMode(.inline)
             .sheet(item: $target) { target in
                 if model.ledger.outstanding(expense: target.expense, share: target.share) < 0 {
                     NavigationStack {
@@ -1129,7 +1129,7 @@ struct SettlementSelectionView: View {
         }
         // Nothing turns grey for the half second it takes: the button alone says what is going on.
         .allowsHitTesting(!saving).interactiveDismissDisabled(saving)
-        .yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().scrollDismissesKeyboard(.interactively)
+        .yuejiListSurface().numberPadBar().entryFormSpacing().scrollDismissesKeyboard(.interactively)
         .navigationTitle(tr("结算", "Settle", "Selesaikan")).navigationBarTitleDisplayMode(.inline)
         .yuejiHaptic(.selection, trigger: selected)
     }
@@ -1385,7 +1385,7 @@ struct RefundFriendPaymentView: View {
     }
     var body: some View {
         refundForm
-            .yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing()
+            .yuejiListSurface().numberPadBar().entryFormSpacing()
             .navigationTitle(entryType != nil ? EntryKindButton.pageTitle : tr("退钱给朋友", "Return money to a friend", "Pulangkan wang kepada rakan"))
             .navigationBarTitleDisplayMode(.inline)
             .navigationDestination(isPresented: $reviewing) { reviewDestination }
@@ -1631,7 +1631,7 @@ struct SettlementReviewView: View {
                         ForEach(plan.lines) { line in SettlementLineRow(line: line) }
                     }
                 }.disabled(saving).interactiveDismissDisabled(saving)
-                    .yuejiListSurface().underInlineTitle().navigationTitle(tr("预览结算", "Review settlement", "Semak penyelesaian")).navigationBarTitleDisplayMode(.inline)
+                    .yuejiListSurface().navigationTitle(tr("预览结算", "Review settlement", "Semak penyelesaian")).navigationBarTitleDisplayMode(.inline)
                     .transition(.opacity)
             }
         }.animation(!reduceMotion && ElegantMotion.enabled ? YueJiMotion.content : nil, value: savedID)
@@ -1788,7 +1788,7 @@ struct SettlementDetailView: View {
                     }
                 }
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
                 Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
             }
@@ -1859,7 +1859,7 @@ struct SettlementPaymentLinkView: View {
                     if saving { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) }
                 }
             }
-        }.yuejiListSurface().underInlineTitle().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if selectedID == nil { selectedID = initialNoticeID } }
             .alert(tr("无法关联", "Unable to link", "Tidak dapat memautkan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
@@ -1951,7 +1951,7 @@ struct NoticeNetSettlementView: View {
                     }
                 }.yuejiListSurface()
             }
-        }.underInlineTitle().navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
+        }.navigationTitle(tr("净额结算", "Net settlement", "Penyelesaian bersih"))
             .onChange(of: plan) { _, _ in acceptRounding = false }
             .navigationBarTitleDisplayMode(.inline)
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }

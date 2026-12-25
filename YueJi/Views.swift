@@ -265,28 +265,19 @@ extension View {
     func yuejiSubtitle(_ text: String) -> some View { modifier(YueJiNavigationSubtitle(text: text)) }
 }
 private struct YueJiListSurface: ViewModifier {
-    /// The tabs' root pages get the kit's softly lit page; other lists stay plain.
+    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as plain as the entry
+    /// form: a small title, the first card close under it, and as much room between the cards.
     var glow = false
-    func body(content: Content) -> some View {
+    @ViewBuilder func body(content: Content) -> some View {
+        if glow { surface(content) } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
+    }
+    private func surface(_ content: Content) -> some View {
         content.listStyle(.insetGrouped)
+            .listSectionSpacing(20)
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background { if glow { FestivePage() } else { IslandBackdrop() } }
-            .tint(IslandTheme.accent)
-            .modifier(YueJiBarAppearance())
-            .modifier(YueJiScrollEdge())
-    }
-}
-/// Plain, edge-to-edge rows, as in Messages in the iOS 27 Builder kit, over the same softly
-/// lit page as the other tabs: for the ledger's running list of payments. Its rows need
-/// `.listRowBackground(Color.clear)` so the page shows through them.
-private struct YueJiPlainListSurface: ViewModifier {
-    func body(content: Content) -> some View {
-        content.listStyle(.plain)
-            .scrollDismissesKeyboard(.interactively)
-            .scrollContentBackground(.hidden)
-            .background { FestivePage() }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -308,7 +299,6 @@ extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
     /// A tab's root list: the grouped list over the kit's softly lit page.
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
-    func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)

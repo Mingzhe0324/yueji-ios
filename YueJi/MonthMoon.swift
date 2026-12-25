@@ -315,6 +315,8 @@ struct PageHeadline<Note: View>: View {
     let title: String
     /// Nil while amounts are hidden.
     let cents: Int?
+    /// An amount in another currency, already written out.
+    var amount: String? = nil
     @ViewBuilder let note: () -> Note
     @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 40
     var body: some View {
@@ -323,10 +325,14 @@ struct PageHeadline<Note: View>: View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
-                       unit: below ? IslandPalette.coral : .secondary)
-                .minimumScaleFactor(0.5).lineLimit(1)
-                .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            if let amount {
+                Text(HeroAmount.styled(amount, size: size)).minimumScaleFactor(0.5).lineLimit(1).accessibilityLabel(amount)
+            } else {
+                HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
+                           unit: below ? IslandPalette.coral : .secondary)
+                    .minimumScaleFactor(0.5).lineLimit(1)
+                    .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
+            }
             note()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -334,6 +340,7 @@ struct PageHeadline<Note: View>: View {
 }
 extension PageHeadline where Note == EmptyView {
     init(title: String, cents: Int?) { self.init(title: title, cents: cents) { EmptyView() } }
+    init(title: String, amount: String) { self.init(title: title, cents: nil, amount: amount) { EmptyView() } }
 }
 
 // MARK: - Where the month went, in one bar

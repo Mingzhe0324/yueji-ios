@@ -634,25 +634,18 @@ struct DashboardView: View {
     private var savingsSection: some View {
         Section {
             NavigationLink { SavingsGoalsView() } label: {
-                HStack(spacing: 12) {
-                    IslandIconTile(symbol: "target", color: IslandPalette.berry, size: 40)
-                        .accessibilityHidden(true)
-                    if let goal = model.ledger.savingsGoals.first(where: { $0.balance < $0.target }) ?? model.ledger.savingsGoals.first {
-                        VStack(alignment: .leading, spacing: 8) {
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(goal.name).font(.body.weight(.semibold)).lineLimit(1)
-                                Spacer(minLength: 8)
-                                Text(amountText(goal.balance)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                            }
-                            SpendingMeter(value: goal.balance, total: max(1, goal.target),
-                                          color: goal.balance >= goal.target ? IslandPalette.mint : ink)
-                            Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target))
-                                .font(.caption).foregroundStyle(.secondary).monospacedDigit()
-                        }
-                    } else {
-                        Text(tr("为想做的事，存下第一笔。", "Set aside your first contribution.", "Asingkan simpanan pertama anda.")).font(.subheadline).foregroundStyle(.secondary)
+                if let goal = model.ledger.savingsGoals.first(where: { $0.balance < $0.target }) ?? model.ledger.savingsGoals.first {
+                    RecordRow(symbol: "target", color: IslandPalette.berry, title: goal.name) {
+                        Text(amountText(goal.balance))
+                    } details: {
+                        ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: goal.balance >= goal.target ? IslandPalette.mint : IslandPalette.berry)
+                            .padding(.top, 1)
+                        Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                     }
-                }.padding(.vertical, 6)
+                } else {
+                    IslandRowLabel(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"), symbol: "target", color: IslandPalette.berry,
+                                   note: tr("为想做的事，存下第一笔。", "Set aside your first contribution.", "Asingkan simpanan pertama anda."))
+                }
             }
         } header: {
             DashboardSectionHeader(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"),
@@ -925,8 +918,7 @@ struct CategoryPaymentsView: View {
                 DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             }
         }
-            .underInlineTitle()
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .tint(tint)
             .navigationTitle(categoryLabel(category)).navigationBarTitleDisplayMode(.inline)
             .refreshable { await model.refresh(postRecurring: false) }
@@ -1144,40 +1136,5 @@ private struct ReceiptPaper: View {
                 do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
                 revealed = true
             }
-    }
-}
-
-/// The system progress bar, tinted per category or goal.
-struct SpendingMeter: View {
-    @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    let value: Int
-    let total: Int
-    let color: Color
-    @State private var displayedFraction = 0.0
-    private var fraction: Double { min(max(Double(value) / Double(max(total, 1)), 0), 1) }
-    var body: some View {
-        let _ = uiLocale.identifier
-        ProgressView(value: reduceMotion ? fraction : displayedFraction)
-            .progressViewStyle(.linear)
-            .tint(color)
-            .animation(reduceMotion ? nil : YueJiMotion.tone, value: color)
-            .task(id: fraction) {
-                guard !reduceMotion else { displayedFraction = fraction; return }
-                // Give a new lazy row one frame at zero before revealing its
-                // share. Later updates animate from the current rendered value.
-                if displayedFraction == 0 {
-                    do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-                }
-                guard !Task.isCancelled else { return }
-                // A calm fill with almost no overshoot.
-                withAnimation(YueJiMotion.meter) { displayedFraction = fraction }
-            }
-            .onChange(of: reduceMotion) { _, _ in
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) { displayedFraction = fraction }
-            }
-            .accessibilityHidden(true)
     }
 }

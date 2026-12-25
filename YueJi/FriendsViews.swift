@@ -175,11 +175,11 @@ struct FriendsView: View {
                     }
                 }
                 Section {
-                    NavigationLink { FuelCalculatorView() } label: { SimpleSettingsRow(title: tr("行程分摊", "Split a trip", "Bahagi perjalanan"), subtitle: tr("油费、停车费、过路费", "Fuel, parking and tolls", "Minyak, parkir dan tol"), symbol: "car.fill", color: IslandPalette.lagoon) }
+                    NavigationLink { FuelCalculatorView() } label: { IslandRowLabel(title: tr("行程分摊", "Split a trip", "Bahagi perjalanan"), symbol: "car.fill", color: IslandPalette.lagoon) }
                     NavigationLink { SplitHistoryView() } label: { IslandRowLabel(title: tr("全部分账记录", "All split entries", "Semua rekod pembahagian"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.lavender) }
                     if model.ledger.tngNotices.contains(where: { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }) {
                         NavigationLink { ReceiptCreditList() } label: {
-                            Label(tr("待退 / 可抵扣余额", "Credit to return or apply", "Baki untuk dipulang atau diguna"), systemImage: "arrow.uturn.backward.circle")
+                            IslandRowLabel(title: tr("待退 / 可抵扣余额", "Credit to return or apply", "Baki untuk dipulang atau diguna"), symbol: "arrow.uturn.backward", color: IslandPalette.mint)
                         }
                     }
                 } header: {
@@ -554,7 +554,7 @@ struct RepaymentView: View {
                 } footer: {
                     Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
                 }
-            }.yuejiListSurface().numberPadBar().underInlineTitle().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
+            }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; amount = Currency.input(abs(balance), "MYR") } }
                 .toolbar {

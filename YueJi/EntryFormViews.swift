@@ -677,7 +677,7 @@ struct CategoryListPage: View {
                 NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
     }
 }

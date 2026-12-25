@@ -151,7 +151,7 @@ struct ToolOpening: Hashable, Identifiable {
     var id: String { tile.rawValue + "." + route.rawValue }
 }
 
-/// A tool in the hub grid: its icon over its name.
+/// A tool in the hub grid, as tinted and as large as a category in the entry form: its icon over its name.
 struct ToolTile: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let route: ToolRoute
@@ -162,14 +162,14 @@ struct ToolTile: View {
     /// Its place on the page, for the icons landing one after another the first time Tools opens.
     var order = 0
     var body: some View {
-        VStack(spacing: 6) {
-            IslandIconTile(symbol: route.symbol, color: route.color, size: 48, filled: true)
-                .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 48 * 0.24)
+        VStack(spacing: 5) {
+            IslandIconTile(symbol: route.symbol, color: route.color, size: 46)
+                .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 46 * 0.3)
                 .modifier(IconArrival(entrance: .tools, order: order))
                 .accessibilityHidden(true)
             Text(route.title)
-                .font(.caption)
-                .foregroundStyle(.primary)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(Color.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
                 .minimumScaleFactor(0.8)
@@ -184,8 +184,7 @@ struct ToolTile: View {
             }
         }
         .animation(reduceMotion ? nil : YueJiMotion.content, value: badge)
-        .frame(maxWidth: .infinity, minHeight: 90, alignment: .top)
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .top)
         .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
     }
@@ -277,7 +276,7 @@ struct ToolsGlance: View {
     let open: (ToolRoute) -> Void
     /// Each tile is where its tool's page opens from.
     private func source(_ route: ToolRoute, _ tile: GlanceTile) -> some View {
-        tile.yuejiZoomSource(id: ToolOpening(route: route, tile: .glance).id, namespace: namespace, cornerRadius: YueJiShape.tile)
+        tile.yuejiZoomSource(id: ToolOpening(route: route, tile: .glance).id, namespace: namespace, cornerRadius: YueJiShape.card)
     }
     var body: some View {
         let revision: Int = model.ledgerRevision
@@ -400,20 +399,20 @@ private struct GlanceTile: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(alignment: .center) {
-                Image(systemName: symbol).font(.title3).foregroundStyle(color)
+                IslandIconTile(symbol: symbol, color: color, size: 34)
                 Spacer(minLength: 4)
                 GlancePictureView(picture: picture, color: color)
             }
-            Text(value).font(.title3.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
+            Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: value)
             Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
         }
         // As tall as its neighbour, also when that one's caption takes two lines.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(14)
+        .padding(16)
         .yuejiTile()
-        .contentShape(RoundedRectangle(cornerRadius: YueJiShape.tile, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 }
@@ -483,15 +482,11 @@ struct CarCostsView: View {
                 if total == 0 {
                     Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
                 }
+                let largest: Int = current?.totals.values.max() ?? 0
                 ForEach(CarCostKind.allCases) { kind in
                     let cents: Int = current?.totals[kind] ?? 0
                     if cents > 0 {
-                        HStack(spacing: 12) {
-                            IslandIconTile(symbol: kind.symbol, color: kind.color, size: 28, filled: true).accessibilityHidden(true)
-                            Text(kind.title)
-                            Spacer()
-                            Text(money(cents)).monospacedDigit()
-                        }
+                        ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
                     }
                 }
             }
@@ -558,14 +553,10 @@ private struct RenewalRow: View {
 private struct CarCostRow: View {
     let cost: CarCost
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: cost.kind.symbol, color: cost.kind.color, size: 30, filled: true).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(cost.expense.displayName).lineLimit(1)
-                Text(cost.kind.title + " · " + cost.expense.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer()
-            Text(money(cost.cents)).monospacedDigit()
+        RecordRow(symbol: cost.kind.symbol, color: cost.kind.color, title: cost.expense.displayName) {
+            Text(money(cost.cents))
+        } details: {
+            Text(cost.kind.title + " · " + recordDay(cost.expense.date)).font(.footnote).foregroundStyle(.secondary)
         }
     }
 }
@@ -1120,7 +1111,7 @@ private struct DebtTermsEditor: View {
                     Text(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
                 }
             }
-            .yuejiListSurface().numberPadBar().underInlineTitle().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().yuejiSheetSurface()
             .navigationTitle(item.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

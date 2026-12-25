@@ -272,7 +272,7 @@ struct ExpenseDetailView: View {
                         .listRowBackground(Color.clear)
                 }
             }
-            .yuejiListSurface().underInlineTitle().navigationTitle(tr("账目详情", "Entry details", "Butiran rekod"))
+            .yuejiListSurface().navigationTitle(tr("账目详情", "Entry details", "Butiran rekod"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .principal) {
