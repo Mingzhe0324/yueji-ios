@@ -214,14 +214,14 @@ struct AppLanguageSettings: View {
                 Text(tr("首次使用需准备语言包，可能需要下载 Apple 翻译资源。只翻译 App 界面模板，不翻译账目、商户或银行通知原文。未翻译或校验失败的文案保留英文；系统不支持时使用英文。机器翻译可能不准确。", "Prepare a language pack before first use; Apple may need to download translation resources. Only app interface templates are translated, never entries, merchants or original bank notices. Missing or invalid translations stay in English; unsupported languages fall back to English. Machine translations may be inaccurate.", "Sediakan pek bahasa dahulu; Apple mungkin perlu memuat turun sumber terjemahan. Hanya templat antara muka diterjemah, bukan rekod, peniaga atau notifikasi bank asal. Terjemahan tiada atau tidak sah kekal dalam bahasa Inggeris; bahasa tidak disokong menggunakan Inggeris. Terjemahan mesin mungkin tidak tepat."))
             }
         }
-        .navigationTitle(tr("语言", "Language", "Bahasa"))
+        .yuejiListSurface().navigationTitle(tr("语言", "Language", "Bahasa"))
         .sheet(item: $preparing) { option in
             if #available(iOS 18.0, *) {
                 LanguagePackPreparation(option: option)
             } else {
                 VStack(spacing: 20) {
                     Text(tr("此功能需要 iOS 18 或更新版本。", "This feature requires iOS 18 or later.", "Ciri ini memerlukan iOS 18 atau lebih baharu."))
-                    Button(tr("关闭", "Close", "Tutup")) { preparing = nil }
+                    Button(tr("关闭", "Close", "Tutup")) { preparing = nil }.yuejiActionButton()
                 }.padding()
             }
         }
@@ -295,7 +295,7 @@ private struct LanguagePackPreparation: View {
                     }
                 }
             }
-            .navigationTitle(tr("语言包", "Language pack", "Pek bahasa"))
+            .yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("语言包", "Language pack", "Pek bahasa"))
             .toolbar { ToolbarItem(placement: .cancellationAction) {
                 Button(tr("关闭", "Close", "Tutup")) { configuration = nil; dismiss() }
             } }

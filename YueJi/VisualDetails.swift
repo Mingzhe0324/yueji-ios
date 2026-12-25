@@ -2,8 +2,8 @@ import SwiftUI
 
 /// Small visual and motion details shared across screens: the gold of the icon's crescent,
 /// the Overview's month dial, a counting amount, a checkmark that draws itself, the goal
-/// sweep, one-off symbol effects, category choices with their icons, and the quick-add bar
-/// above the tab bar. Everything that moves honours Reduce Motion and the Animations setting.
+/// sweep, one-off symbol effects, category choices with their icons, and the chips that stand
+/// above a list. Everything that moves honours Reduce Motion and the Animations setting.
 
 // MARK: - Gold
 
@@ -173,34 +173,121 @@ struct MonthBudgetDial<Center: View>: View {
     }
 }
 
+/// The shape of everything that can be picked from a row, as the entry form shows its accounts: a white capsule on the
+/// page, ringed once chosen.
+struct ChipShape: ViewModifier {
+    let chosen: Bool
+    func body(content: Content) -> some View {
+        content
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(chosen ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
+            .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
+            .frame(minHeight: 44).contentShape(Rectangle())
+    }
+}
+
+/// A row of chips on the page itself. It runs on past the edge, where it dissolves instead of being cut off.
+struct ChipRow<Chips: View>: View {
+    @ViewBuilder let chips: () -> Chips
+    /// Something of it has left at the front.
+    @State private var scrolled = false
+    var body: some View {
+        ScrollView(.horizontal) {
+            chips().padding(.trailing, 18)
+        }
+        .scrollIndicators(.hidden)
+        .modifier(ScrolledFlag(scrolled: $scrolled))
+        .mask {
+            HStack(spacing: 0) {
+                LinearGradient(colors: [Color.black.opacity(scrolled ? 0 : 1), Color.black], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+                Rectangle()
+                LinearGradient(colors: [Color.black, Color.black.opacity(0)], startPoint: .leading, endPoint: .trailing).frame(width: 18)
+            }
+            .animation(.smooth(duration: 0.2), value: scrolled)
+        }
+    }
+}
+private struct ScrolledFlag: ViewModifier {
+    @Binding var scrolled: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x > 2 } action: { _, now in scrolled = now }
+        } else { content }
+    }
+}
+
+/// The few ways to look at one list, as chips above it: one of them is always chosen.
+struct ChipPicker<Choice: Hashable>: View {
+    /// What the row is called for VoiceOver.
+    let title: String
+    @Binding var selection: Choice
+    let choices: [(choice: Choice, name: String)]
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private var motion: Animation? { reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press }
+    var body: some View {
+        ChipRow {
+            HStack(spacing: 8) {
+                ForEach(choices, id: \.choice) { entry in chip(entry.choice, entry.name) }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+    }
+    private func chip(_ choice: Choice, _ name: String) -> some View {
+        let on: Bool = choice == selection
+        return Button {
+            guard !on else { return }
+            FeedbackHaptics.selection()
+            withAnimation(motion) { selection = choice }
+        } label: {
+            Text(name).font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+                .modifier(ChipShape(chosen: on))
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The Ledger's categories, each by its symbol and colour. A second tap on the chosen one shows everything again.
 struct LedgerCategoryTabs: View {
     @Binding var selection: String
     let categories: [String]
+    @EnvironmentObject private var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Namespace private var indicator
+    private var motion: Animation? { reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press }
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: 6) {
-                ForEach([""] + categories.filter { !$0.isEmpty }, id: \.self) { category in
-                    Button {
-                        FeedbackHaptics.selection()
-                        withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.24)) { selection = category }
-                    } label: {
-                        Text(category.isEmpty ? tr("全部", "All", "Semua") : categoryLabel(category))
-                            .font(.subheadline.weight(selection == category ? .semibold : .regular))
-                            .foregroundStyle(selection == category ? Color.primary : Color.secondary)
-                            .padding(.horizontal, 14).frame(minHeight: 44)
-                            .background {
-                                if selection == category {
-                                    Capsule().fill(Color.accentColor.opacity(0.16))
-                                        .matchedGeometryEffect(id: "selection", in: indicator)
-                                }
-                            }
-                    }.buttonStyle(.plain)
-                        .accessibilityAddTraits(selection == category ? .isSelected : [])
+        ScrollViewReader { row in
+            ChipRow {
+                HStack(spacing: 8) {
+                    chip("")
+                    ForEach(categories.filter { !$0.isEmpty }, id: \.self) { chip($0) }
                 }
             }
-        }.scrollIndicators(.hidden)
+            // Chosen from the filter menu, it may stand further along.
+            .onChange(of: selection) { _, chosen in
+                withAnimation(reduceMotion ? nil : YueJiMotion.content) { row.scrollTo(chosen, anchor: .center) }
+            }
+        }
+    }
+    private func chip(_ category: String) -> some View {
+        let on: Bool = selection == category
+        return Button {
+            FeedbackHaptics.selection()
+            withAnimation(motion) { selection = on ? "" : category }
+        } label: {
+            HStack(spacing: 6) {
+                if !category.isEmpty {
+                    Image(systemName: model.ledger.categorySymbol(category)).font(.footnote.weight(.semibold))
+                        .foregroundStyle(model.ledger.categoryTint(category)).accessibilityHidden(true)
+                }
+                Text(category.isEmpty ? tr("全部", "All", "Semua") : categoryLabel(category))
+                    .font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
+            }
+            .modifier(ChipShape(chosen: on))
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityAddTraits(on ? .isSelected : [])
+        .id(category)
     }
 }
 

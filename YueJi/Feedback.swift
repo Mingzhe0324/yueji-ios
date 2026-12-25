@@ -420,7 +420,7 @@ enum Moment: Equatable {
     /// Long enough to learn whether a star sets out, too short to notice.
     static let patience: Double = 0.09
     /// A star that never lands doesn't swallow the chime. It takes a second; a busy phone may need longer.
-    static let longest: Double = 2.6 * PreviewMarks.slow
+    nonisolated static let longest: Double = 2.6 * PreviewMarks.slow
     /// Between a chime and what follows from it.
     static let breath: Double = 0.55
     private let tell: @MainActor (Moment) -> Void

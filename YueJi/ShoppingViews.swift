@@ -60,18 +60,11 @@ struct PriceAlertRow: View {
         }
     }
     var body: some View {
-        HStack(spacing: 12) {
-            IslandIconTile(symbol: symbol, color: color, size: 32).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(alert.item.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            Text(PriceTracker.percentText(alert.change))
-                .font(.caption.weight(.semibold)).monospacedDigit()
-                .foregroundStyle(color)
+        RecordRow(symbol: symbol, color: color, title: alert.item.name) {
+            Text(PriceTracker.percentText(alert.change)).foregroundStyle(color)
+        } details: {
+            Text(detail).font(.footnote).foregroundStyle(.secondary)
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }

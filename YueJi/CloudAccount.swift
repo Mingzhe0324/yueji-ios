@@ -114,6 +114,7 @@ import ImageIO
         return data
     }
     var researchHistoryScope: String? {
+        if let scope = UserDefaults.standard.string(forKey: "previewScope") { return scope }
         guard signedIn, !changingAccount, let session, let config = CloudConfiguration.bundled else { return nil }
         return config.server + ":" + String(describing: session.user.id)
     }
@@ -980,20 +981,21 @@ private struct AccountSettingsSummary: View {
         _avatar = AppStorage(wrappedValue: Data(), "accountProfile.avatar." + accountID)
     }
     var body: some View {
-        HStack(spacing: 16) {
+        // Who it is and whether their ledger is safe; the address is on the page behind it.
+        HStack(spacing: 12) {
             ProfileAvatar(name: signedIn ? nickname : "", data: signedIn ? avatar : Data())
-                .frame(width: 64, height: 64)
-            VStack(alignment: .leading, spacing: 6) {
-                Text(signedIn ? (nickname.isEmpty ? tr("月记用户", "YueJi member", "Pengguna YueJi") : nickname)
-                     : tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi"))
-                    .font(.title3.weight(.semibold)).foregroundStyle(.primary)
-                Text(signedIn ? email : tr("登录并同步，让账本随你同行", "Sign in and take your ledger with you", "Log masuk dan bawa lejar bersama"))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .lineLimit(2)
-                Label(status, systemImage: attention ? "exclamationmark.icloud" : signedIn ? "icloud" : "person.crop.circle").labelStyle(.tight)
-                    .font(.caption).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
-            }.frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.vertical, 10)
+                .frame(width: 46, height: 46)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(!signedIn ? tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi") : nickname.isEmpty ? email : nickname)
+                    .font(.body.weight(.semibold)).foregroundStyle(Color.primary)
+                    .lineLimit(1).truncationMode(.middle)
+                Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 3)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1135,7 +1137,7 @@ struct AccountSecurityView: View {
                     }
                 }
             }
-        }.yuejiListSurface().underInlineTitle()
+        }.yuejiListSurface()
             .navigationTitle(tr("账号安全", "Account security", "Keselamatan akaun"))
             .navigationBarTitleDisplayMode(.inline)
     }

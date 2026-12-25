@@ -126,21 +126,10 @@ final class UserWalkthroughTests: XCTestCase {
         walkLook("Accounts")
         walkOpen("Account (Maybank Savings)", walkButton(containing: "Maybank Savings"))
         walkOpen("Transfers / TNG top-ups", app.buttons["bankAccount.transfers"].firstMatch)
-        walkOpen("Add account", app.navigationBars.buttons.matching(identifier: "bankAccount.add").firstMatch)
-        for item in ["Investments", "Parking assistant"] {
-            let menu = app.buttons["bankAccount.tools"].firstMatch
-            guard walkReveal(menu) else { walkNote("Accounts › " + item, "the account tools menu is missing"); continue }
-            // The screen to come back to, read before the open menu covers it.
-            let accounts: String = walkBars()
-            menu.tap()
-            let choice = app.buttons[item].firstMatch
-            guard choice.waitForExistence(timeout: 3) else {
-                walkNote("Accounts › " + item, "not in the account tools menu")
-                walkRestart()
-                continue
-            }
-            walkOpen("Accounts › " + item, choice, back: accounts)
-        }
+        walkOpen("Transfer", app.buttons["bankAccount.transfer"].firstMatch)
+        walkOpen("Add account", app.buttons["bankAccount.add"].firstMatch)
+        walkOpen("Accounts › Investments", app.buttons["bankAccount.investments"].firstMatch)
+        walkOpen("Accounts › Parking assistant", app.buttons["bankAccount.parking"].firstMatch)
     }
 
     private func walkFriends() {
@@ -993,13 +982,13 @@ final class MotionWalk: XCTestCase {
             print("MOTION-REMINDER|preview: " + (words.exists ? words.label : "none"))
         } else { print("MOTIONMISS|reminder switch") }
         func notice(_ name: String, _ answer: String) {
-            app.terminate(); app.launchArguments = common + ["-previewReminder", "9"]; app.launch(); sleep(4)
+            app.terminate(); app.launchArguments = common + ["-previewReminder", "16"]; app.launch(); sleep(4)
             let ask = board.alerts.firstMatch
             if ask.waitForExistence(timeout: 2) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
             XCUIDevice.shared.press(.home)
-            let banner = board.otherElements["NotificationShortLookView"].firstMatch
-            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 20))"); usleep(600_000); shot("reminder_" + name + "_banner")
-            guard banner.exists else { return }
+            let banner = board.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' OR label CONTAINS 'seven stars' OR label CONTAINS 'Big Dipper'")).firstMatch
+            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 34))"); shot("reminder_" + name + "_banner")
+            guard banner.exists else { print("MOTIONMISS|banner among " + board.debugDescription.prefix(1500)); return }
             banner.press(forDuration: 1.4); sleep(2); shot("reminder_" + name + "_held")
             let choice = board.buttons[answer].firstMatch
             print("MOTION-REMINDER|\(name): \(answer) offered \(choice.waitForExistence(timeout: 4))")

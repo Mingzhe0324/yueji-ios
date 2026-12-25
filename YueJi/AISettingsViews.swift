@@ -18,10 +18,10 @@ struct AIFeaturesSettingsView: View {
             Section { AICategorySettings(explains: false) } footer: { AICategorySettings.Explanation() }
             Section {
                 NavigationLink { TNGSetupView() } label: {
-                    Label(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank"), systemImage: "building.columns")
+                    IslandRowLabel(title: tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank"), symbol: "building.columns.fill", color: IslandPalette.sky)
                 }
             }
-        }.yuejiListSurface().underInlineTitle()
+        }.yuejiListSurface()
             .navigationTitle(tr("AI 功能", "AI features", "Ciri AI"))
             .navigationBarTitleDisplayMode(.inline)
     }
@@ -149,7 +149,7 @@ struct AICategorySettings: View {
     @AppStorage("aiAutomaticCategories") private var enabled = false
     var body: some View {
         Toggle(isOn: $enabled) {
-            Label(tr("AI 自动分类", "AI auto-categorization", "Pengkategorian AI"), systemImage: "sparkles")
+            IslandRowLabel(title: tr("AI 自动分类", "AI auto-categorization", "Pengkategorian AI"), symbol: "sparkles", color: IslandPalette.leaf)
         }
         if enabled { AIProviderPicker() }
         if explains {
