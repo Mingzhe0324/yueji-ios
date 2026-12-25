@@ -50,16 +50,18 @@ struct AppIconPicture: View {
 
 /// Asks iPhone for another icon. From iOS 26.1 on it sometimes answers "Resource temporarily unavailable" while its own
 /// message about the last change isn't done with, so one refusal isn't the end of it: it is asked again, a little later
-/// each time.
+/// each time. An error can also come although the icon has changed; then there is nothing left to ask for.
 enum AppIconChange {
     /// Seconds before each further try.
     static let patience: [Double] = [0.7, 1.4, 2.4]
     @MainActor static func wear(_ choice: AppIconChoice, waits: [Double] = patience,
+                                worn: @MainActor () -> String? = { UIApplication.shared.alternateIconName },
                                 ask: @MainActor (String?) async throws -> Void = { try await UIApplication.shared.setAlternateIconName($0) }) async throws {
         var left: ArraySlice<Double> = waits[...]
         while true {
             do { return try await ask(choice.iconSet) }
             catch {
+                if worn() == choice.iconSet { return }
                 guard let wait = left.popFirst() else { throw error }
                 try await Task.sleep(for: .seconds(wait))
             }

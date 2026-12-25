@@ -434,6 +434,8 @@ struct AccountCard: View {
     let account: BankAccount
     let summary: AccountSummary
     let hidden: Bool
+    /// On the Accounts tab, where money moves from one card to another.
+    var inPlay = false
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     private var layout: AnyLayout {
@@ -476,16 +478,24 @@ struct AccountCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            Text(hidden ? DashboardView.maskedAmount : money(summary.balance))
-                .font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
-                .ledgerAmountMotion(summary.balance)
-                .layoutPriority(1)
+            if inPlay {
+                CardFigure(account: account.id, value: summary.balance) { shown in figure(shown) }
+                    .modifier(StageMark(spot: .card(account.id)))
+                    .layoutPriority(1)
+            } else {
+                figure(summary.balance).layoutPriority(1)
+            }
         }
         .foregroundStyle(identity.look.ink.color)
         .padding(.horizontal, 16).padding(.vertical, 18)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background { BankCardSurface(look: identity.look) }
         .contentShape(RoundedRectangle(cornerRadius: BankCardSurface.radius, style: .continuous))
+    }
+    private func figure(_ cents: Int) -> some View {
+        Text(hidden ? DashboardView.maskedAmount : money(cents))
+            .font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
+            .ledgerAmountMotion(cents)
     }
 }
 

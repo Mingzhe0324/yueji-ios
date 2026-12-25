@@ -1,30 +1,41 @@
-# 2.1.0: the pages with nothing in them, in the app's own layout, and the shower of a big deposit.
+# 2.2.0, first look: a star between two bank cards, the months' moons, the moon's reminder; then their pages in other looks.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES -screenshotSample NO -previewSeed YES"
-still r_none 14 -previewScreen savings $N
-still r_none_ms 9 -previewScreen savings -appLanguage ms $N
-still r_none_zh 9 -previewScreen savings -appLanguage zh $N
-still r_wall 9 -previewScreen empty $N
-still r_debts 9 -previewScreen debts $N
-still r_twice 9 -previewScreen duplicates $N
-still r_warranty 9 -previewScreen warranties $N
-still r_travel 9 -previewScreen travel $N
-still r_shopping 9 -previewScreen shopping $N
+N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
+S="$N -screenshotSample NO -previewSeed YES"
+still n_on 16 -previewScreen notify -dailyReminder YES -previewRun 6 $S
 bash preview/publish.sh
-motion testJar
+motion testCardStar
+bash preview/publish.sh
+motion testMoonShelf
+bash preview/publish.sh
+motion testReminder
+stamp "films over"
+bash preview/publish.sh
+still n_off 9 -previewScreen notify -previewRun 6 $S
+still n_zh 9 -previewScreen notify -dailyReminder YES -previewRun 29 -appLanguage zh $S
+still n_ms 9 -previewScreen notify -dailyReminder YES -previewRun 0 -appLanguage ms $S
+still n_calm 9 -previewScreen notify -dailyReminder YES -previewRun 3 -dailyStar NO $S
+still m_low 9 -previewScreen moments -previewRun 88 $N
+still m_tall 10 -previewScreen moments -previewRun 88 -previewTall YES $N
+still m_tall_zh 10 -previewScreen moments -previewRun 400 -previewTall YES -appLanguage zh $N
+still m_tall_ms 10 -previewScreen moments -previewRun 12 -previewTall YES -appLanguage ms $N
+still w_new 9 -previewScreen about $N
+still w_new_zh 9 -previewScreen about -appLanguage zh $N
 bash preview/publish.sh
 look dark
-still r_none_dark 9 -previewScreen savings $N
-still r_debts_dark 9 -previewScreen debts $N
+clock 21
+still n_dark 9 -previewScreen notify -dailyReminder YES -previewRun 6 $S
+still m_dark 10 -previewScreen moments -previewRun 88 -previewTall YES $N
 look light
+clock 13
 size accessibility-extra-large
-still r_none_big 9 -previewScreen savings $N
-still r_travel_big 9 -previewScreen travel -appLanguage ms $N
-still r_warranty_big 9 -previewScreen warranties $N
+still n_big 9 -previewScreen notify -dailyReminder YES -previewRun 6 $S
+still m_big 10 -previewScreen moments -previewRun 88 -previewTall YES $N
 size large
 phone "iPhone SE (3rd generation)"
-still r_none_se 16 -previewScreen savings $N
-still r_travel_se 9 -previewScreen travel $N
-stamp "empty over"
+still n_se 16 -previewScreen notify -dailyReminder YES -previewRun 6 $S
+still m_se 9 -previewScreen moments -previewRun 88 $N
+still m_se_tall 10 -previewScreen moments -previewRun 88 -previewTall YES $N
+stamp "first look over"
 bash preview/publish.sh
