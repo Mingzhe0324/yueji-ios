@@ -514,9 +514,7 @@ struct MilestoneView: View {
             let middle = CGPoint(x: size.width / 2, y: size.height * (small ? 0.36 : 0.395))
             let text: CGFloat = middle.y + (figure.stays ? 194 : 206) * scale
             ZStack {
-                RadialGradient(colors: [Color(red: 36 / 255, green: 67 / 255, blue: 168 / 255), Color(red: 11 / 255, green: 26 / 255, blue: 92 / 255),
-                                        Color(red: 5 / 255, green: 11 / 255, blue: 48 / 255)],
-                               center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: size.height * 0.62)
+                RadialGradient(colors: MilestoneSky.colors, center: UnitPoint(x: 0.5, y: 0.42), startRadius: 0, endRadius: size.height * 0.62)
                 TimelineView(.animation(paused: reduceMotion)) { moment in
                     let time: Double = reduceMotion ? 9 : moment.date.timeIntervalSince(began)
                     Canvas { context, area in
@@ -556,7 +554,7 @@ struct MilestoneView: View {
                     .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.36), value: told)
                 Text(StarWords.inARow).font(.title2.weight(.bold)).foregroundStyle(Color.white)
                     .modifier(MilestoneWords(told: told, order: 1))
-                EvenLines { Text(StarWords.figure(days)) }.font(.body).foregroundStyle(Color(red: 203 / 255, green: 214 / 255, blue: 1))
+                EvenLines { Text(StarWords.figure(days)) }.font(.body).foregroundStyle(MilestoneSky.words)
                     .multilineTextAlignment(.center)
                     .padding(.horizontal, 34).padding(.top, 2)
                     .modifier(MilestoneWords(told: told, order: 2))
@@ -633,6 +631,11 @@ private struct MilestoneWords: ViewModifier {
 
 /// The sky of a long run, for a moment in seconds.
 enum MilestoneSky {
+    /// From where its light is outwards.
+    static let colors: [Color] = [Color(red: 36 / 255, green: 67 / 255, blue: 168 / 255), Color(red: 11 / 255, green: 26 / 255, blue: 92 / 255),
+                                  Color(red: 5 / 255, green: 11 / 255, blue: 48 / 255)]
+    /// Words on it that matter less than the white ones.
+    static let words = Color(red: 203 / 255, green: 214 / 255, blue: 1)
     private static let flight: Double = 0.85
     /// When the last star is in place and all of them flash.
     private static let flash: Double = 2.58
@@ -674,7 +677,7 @@ enum MilestoneSky {
         light(time: time, middle: CGPoint(x: middle.x, y: middle.y + lift), scale: scale, in: context, size: size)
     }
     /// Far stars that were always there.
-    private static func dust(time: Double, words: CGFloat, in context: GraphicsContext, size: CGSize) {
+    static func dust(time: Double, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         for index in 0..<54 {
             let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
             let y: Double = (Double(index) * 89.3).truncatingRemainder(dividingBy: Double(max(1, size.height)))
