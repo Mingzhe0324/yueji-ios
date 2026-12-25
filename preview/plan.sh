@@ -1,43 +1,15 @@
-# 1.99.0: the pages the moon came to last, other languages, a small phone's text, then the night.
+# 1.99.0: the moon speaks first, the guide's star pages, small text and large, then the stars from tap to tap.
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES"
-still w_welcome 5 -previewScreen welcome $N
-still w_create 5 -previewScreen welcome -previewMode YES $N
-still w_login 5 -previewScreen welcome -previewMode NO $N
-still w_cheer 4 -previewScreen cheer $N
-still w_story0 5 -previewScreen story -previewStep 0 $N
-still w_story9 5 -previewScreen story -previewStep 99 $N
-still w_goal 5 -previewScreen goal $N
-still w_goals 5 -previewScreen savings $N
-still w_looks 6 -previewScreen looks $N
-still w_about 5 -previewScreen about $N
+N="-festivalThemes NO -previewStill YES -moon.greeted.v1 YES"
+still d_guide1 6 -previewScreen guidetopic -previewTopic stars -previewStep 0 $N
+still d_guide2 6 -previewScreen guidetopic -previewTopic stars -previewStep 1 $N
+still d_guide3 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 $N
+still d_guidew 6 -previewScreen guidetopic -previewTopic widget -previewStep 0 $N
+still d_guideo 6 -previewScreen guidetopic -previewTopic expense -previewStep 0 $N
+still d_guidezh 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 -appLanguage zh $N
 bash preview/publish.sh
-still z_question 9 -previewSeed YES -previewRun 12 -appLanguage zh $N
-still z_path 8 -previewScreen path -appLanguage zh $N
-still z_card 4 -previewScreen daycard -previewRun 12 -appLanguage zh $N
-still z_hundred 6 -previewScreen milestone -previewDays 100 -appLanguage zh $N
-still z_welcome 5 -previewScreen welcome -appLanguage zh $N
-still y_question 9 -previewSeed YES -previewRun 12 -appLanguage ms $N
-still y_path 8 -previewScreen path -appLanguage ms $N
-still y_card 4 -previewScreen daycard -previewRun 12 -appLanguage ms $N
+film f_greet 9 6 -screenshotSample NO -previewSeed YES -previewRun 12 -openingAnimationEnabled YES -festivalThemes NO
 bash preview/publish.sh
-size accessibility-large
-still l_question 9 -previewSeed YES -previewRun 12 $N
-still l_path 8 -previewScreen path $N
-still l_card 4 -previewScreen daycard -previewRun 12 $N
-still l_welcome 5 -previewScreen welcome $N
-still l_goal 5 -previewScreen goal $N
-size large
-bash preview/publish.sh
-look dark
-clock 21
-still d_welcome 5 -previewScreen welcome $N
-still d_cheer 4 -previewScreen cheer $N
-still d_story0 5 -previewScreen story -previewStep 0 $N
-still d_goal 5 -previewScreen goal $N
-still d_overview 7 -previewTab 0 $N
-bash preview/publish.sh
-film f_welcome 5 10 -previewScreen welcome -festivalThemes NO
-film f_cheer 5 10 -previewScreen cheer -festivalThemes NO
+motion testStars
 bash preview/publish.sh

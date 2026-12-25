@@ -638,7 +638,7 @@ final class MotionWalk: XCTestCase {
     func testStars() {
         continueAfterFailure = true
         let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
-                      "-expense-draft-v1.new", "none", "-feedbackSounds", "NO"]
+                      "-expense-draft-v1.new", "none", "-feedbackSounds", "NO", "-moon.greeted.v1", "YES"]
         func start(_ more: [String], wait: UInt32) { app.terminate(); app.launchArguments = common + more; app.launch(); _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(wait) }
         func pay(_ amount: String, _ name: String) {
             app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)
@@ -675,6 +675,44 @@ final class MotionWalk: XCTestCase {
         // An ordinary day with an entry: the star to the total, then its card.
         start(["-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "3", "-previewStill", "YES"], wait: 7)
         pay("24.80", "ordinary"); sleep(9); shot("stars_ordinary_after")
+    }
+    /// The moon's widget as iOS shows it: in its list of widgets, then on the Home Screen.
+    func testWidget() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(24).map(\.label).joined(separator: " / ") }
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+        let question = home.alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        XCUIDevice.shared.press(.home); sleep(3)
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2.4); sleep(2); shot("widget_edit")
+        let edit = home.buttons["Edit"].firstMatch
+        if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(2); shot("widget_menu") } else { print("MOTIONMISS|edit among " + labels(home.buttons)) }
+        let add = home.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add Widget'")).firstMatch
+        guard add.waitForExistence(timeout: 6) else { print("MOTIONMISS|add among " + labels(home.buttons)); return }
+        add.tap(); sleep(5); shot("widget_list")
+        let name = NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")
+        // Not the app's icon behind the list: the last one found is the list's row.
+        var row: XCUIElement? = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+        if row == nil || row?.isHittable == false {
+            let search = home.searchFields.firstMatch
+            if search.waitForExistence(timeout: 4) { search.tap(); sleep(1); search.typeText("月记"); sleep(3); shot("widget_search") }
+            row = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+        }
+        print("MOTIONWIDGET|cells " + labels(home.cells) + " || texts " + labels(home.staticTexts))
+        guard let row, row.exists else { print("MOTIONMISS|row"); return }
+        row.tap(); sleep(5); shot("widget_small")
+        for page in 2...5 { home.swipeLeft(velocity: .slow); sleep(3); shot("widget_page" + String(page)); if page == 2 { break } }
+        let place = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last
+        guard let place else { print("MOTIONMISS|place among " + labels(home.buttons)); return }
+        place.tap(); sleep(4); shot("widget_placed")
+        XCUIDevice.shared.press(.home); sleep(4); shot("widget_home")
+        // Its answers open the app.
+        let answer = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nothing today'")).firstMatch
+        if answer.waitForExistence(timeout: 3) { answer.tap(); sleep(6); shot("widget_answer") } else { print("MOTIONWIDGET|no answer pill, texts " + labels(home.staticTexts)) }
     }
     /// A finger sliding over the bars, slowly after the audio has gone to sleep, then fast, then one tap.
     func testSlide() {
