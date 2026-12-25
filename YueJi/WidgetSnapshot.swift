@@ -26,7 +26,8 @@ extension Calendar {
 }
 
 /// What the Home Screen, Lock Screen and Control Center pieces show. The app writes it whenever the ledger changes and
-/// the widget extension reads it from the shared App Group. It holds totals only, never entries or account details.
+/// the widget extension reads it from the shared App Group. It holds totals and the names of savings goals, never entries or
+/// account details.
 /// This file is compiled into both the app and the widget extension.
 struct BudgetSnapshot: Codable, Equatable {
     /// "yyyy-MM" of the month the totals belong to.
@@ -47,6 +48,8 @@ struct BudgetSnapshot: Codable, Equatable {
     /// The days written down, for the moon's widget. Nil while the daily star is turned off, and in a file written by a
     /// version from before it.
     var stars: StarSnapshot? = nil
+    /// The savings goals, the one changed last first. Nil in a file written by a version from before the jar's widget.
+    var goals: [JarSnapshot]? = nil
 
     static func monthKey(_ date: Date, calendar: Calendar = .app) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
@@ -75,8 +78,27 @@ struct BudgetSnapshot: Codable, Equatable {
         guard budget > 0, isCurrent(at: now, calendar: calendar) else { return nil }
         return budget - spent
     }
+    /// The goals a jar's widget shows: the chosen one alone, or as many as there is room for. One that was chosen and has
+    /// been deleted since counts as none.
+    func jars(chosen: String?, room: Int) -> [JarSnapshot] {
+        let all: [JarSnapshot] = goals ?? []
+        if let chosen, let one = all.first(where: { $0.id == chosen }) { return [one] }
+        return Array(all.prefix(max(1, room)))
+    }
     /// The month's budget used, from 0; above 1 when over budget.
     var used: Double { budget > 0 ? Double(max(0, spent)) / Double(budget) : 0 }
+}
+
+/// One savings goal, for its jar on the Home Screen: its name and two amounts, nothing of what was put in when.
+struct JarSnapshot: Codable, Equatable, Identifiable {
+    let id: String
+    let name: String
+    let saved: Int
+    let target: Int
+    var share: Double { target > 0 ? min(1, max(0, Double(saved) / Double(target))) : 0 }
+    /// As on its page: 100 only once the goal is reached.
+    var percent: Int { target > 0 ? min(100, max(0, saved) * 100 / target) : 0 }
+    var reached: Bool { target > 0 && saved >= target }
 }
 
 /// What the moon on the Home Screen feels and says at one moment. Each is true at that hour, also when the app has not

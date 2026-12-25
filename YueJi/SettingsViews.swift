@@ -28,6 +28,9 @@ struct SettingsView: View {
     @AppStorage("feedbackHaptics") private var haptics = true
     @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
     @AppStorage(AutoBackupKeys.lastError) private var autoBackupError = ""
+    @AppStorage("dailyReminder") private var reminding = false
+    @AppStorage("reminderMinutes") private var reminderMinutes = 21 * 60
+    @AppStorage("aiAutomaticCategories") private var aiCategories = false
     @State private var exporting = false
     @State private var document: LedgerDocument?
     @State private var restorePreview: RestorePreview?
@@ -50,39 +53,42 @@ struct SettingsView: View {
                 }
                 Section {
                     NavigationLink { appearancePage } label: {
-                        SimpleSettingsRow(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), subtitle: tr("让月记更适合你", "Make YueJi feel like yours", "Sesuaikan YueJi untuk anda"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender)
+                        IslandRowLabel(title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), symbol: "circle.lefthalf.filled", color: IslandPalette.lavender, value: languageName)
                     }
                     NavigationLink { NotificationSettingsView() } label: {
-                        SimpleSettingsRow(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), subtitle: tr("记账结果、每日提醒和预算", "Saved entries, daily reminders and budget", "Rekod, peringatan harian dan bajet"), symbol: "bell.fill", color: IslandPalette.pumpkin)
+                        IslandRowLabel(title: tr("提醒与通知", "Reminders & notifications", "Peringatan & notifikasi"), symbol: "bell.fill", color: IslandPalette.pumpkin, value: reminderState)
                     }
-                } header: { Text(tr("使用习惯", "Your preferences", "Pilihan anda")) }
+                }
                 Section {
                     NavigationLink { AutomationSetupView() } label: {
-                        SimpleSettingsRow(title: tr("自动记账", "Automatic recording", "Rekod automatik"), subtitle: "Apple Pay · TNG · Bank", symbol: "bolt.fill", color: IslandPalette.lagoon)
+                        IslandRowLabel(title: tr("自动记账", "Automatic recording", "Rekod automatik"), symbol: "bolt.fill", color: IslandPalette.lagoon, value: waitingReview)
                     }
-
                     NavigationLink { CategoriesView() } label: {
-                        SimpleSettingsRow(title: tr("消费分类", "Spending categories", "Kategori belanja"), subtitle: tr("整理每一笔消费", "Keep spending organized", "Susun setiap belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky)
+                        IslandRowLabel(title: tr("消费分类", "Spending categories", "Kategori belanja"), symbol: "square.grid.2x2.fill", color: IslandPalette.sky, value: String(categories.count + model.ledger.customCategories.count))
                     }
                     NavigationLink { RatesView() } label: {
-                        SimpleSettingsRow(title: tr("外币记账", "Foreign currency", "Mata wang asing"), subtitle: tr("把外币消费换算成马币", "Convert spending to ringgit", "Tukar belanja kepada ringgit"), symbol: "globe", color: IslandPalette.mint)
+                        IslandRowLabel(title: tr("外币记账", "Foreign currency", "Mata wang asing"), symbol: "globe", color: IslandPalette.mint, value: savedCurrencies)
                     }
                     NavigationLink { AIFeaturesSettingsView() } label: {
-                        SimpleSettingsRow(title: tr("AI 功能", "AI features", "Ciri AI"), subtitle: tr("自动分类和银行通知", "Categories and bank notices", "Kategori dan notis bank"), symbol: "sparkles", color: IslandPalette.leaf)
+                        IslandRowLabel(title: tr("AI 功能", "AI features", "Ciri AI"), symbol: "sparkles", color: IslandPalette.leaf, value: Self.onOff(aiCategories))
                     }
-                } header: { Text(tr("记账设置", "Recording", "Rekod")) }
+                }
                 Section {
                     NavigationLink { backupPage } label: {
-                        SimpleSettingsRow(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), subtitle: backupSubtitle, symbol: "externaldrive.fill", color: IslandPalette.lavender)
+                        IslandRowLabel(title: tr("备份与导出", "Backups & export", "Sandaran & eksport"), symbol: "externaldrive.fill", color: IslandPalette.lavender, value: backupState, alert: backupFailing)
                     }
                     NavigationLink { aboutPage } label: {
-                        SimpleSettingsRow(title: tr("关于月记", "About YueJi", "Tentang YueJi"), subtitle: installedVersionLabel, symbol: "info.circle.fill", color: IslandPalette.pebble)
+                        IslandRowLabel(title: tr("关于月记", "About YueJi", "Tentang YueJi"), symbol: "info.circle.fill", color: IslandPalette.pebble, value: installedVersion)
                     }
                     Button { showingUsageGuide = true } label: {
-                        SimpleSettingsRow(title: tr("使用指南", "Getting started", "Panduan penggunaan"), subtitle: tr("一步步学会使用月记", "Learn YueJi step by step", "Belajar YueJi langkah demi langkah"), symbol: "book.fill", color: IslandPalette.mint).rowInk()
+                        HStack(spacing: 8) {
+                            IslandRowLabel(title: tr("使用指南", "Getting started", "Panduan penggunaan"), symbol: "book.fill", color: IslandPalette.mint)
+                            RowChevron()
+                        }
+                        .rowInk()
                     }
-                } header: { Text(tr("备份与帮助", "Backups & help", "Sandaran & bantuan")) }
-            }.yuejiDashboardSurface().navigationTitle(tr("设置", "Settings", "Tetapan")).navigationBarTitleDisplayMode(.large)
+                }
+            }.yuejiListSurface().navigationTitle(tr("设置", "Settings", "Tetapan"))
                 .toolbar {
                     if let onClose {
                         ToolbarItem(placement: .cancellationAction) {
@@ -98,17 +104,33 @@ struct SettingsView: View {
             }
         }
     }
+    // What each row is set to, at its end: nothing has to be opened to know it.
+    private var languageName: String { AppLanguage.options.first(where: { $0.id == AppLanguage.code })?.name ?? "English" }
+    private static func onOff(_ on: Bool) -> String { on ? tr("已开启", "On", "Hidup") : tr("未开启", "Off", "Mati") }
+    private var reminderState: String {
+        guard reminding, let time = Calendar.app.date(bySettingHour: reminderMinutes / 60, minute: reminderMinutes % 60, second: 0, of: Date()) else { return Self.onOff(reminding) }
+        return time.appFormatted(date: .omitted, time: .shortened)
+    }
+    private var waitingReview: String? {
+        let count: Int = model.readIndex.reviewItems.count
+        return count == 0 ? nil : tr("\(count) 笔待核对", LocalizedPhrase("\(count) to review"), "\(count) untuk disemak")
+    }
+    /// Up to two by name; more than that as a number.
+    private var savedCurrencies: String? {
+        let codes: [String] = model.ledger.rates.keys.sorted()
+        return codes.isEmpty ? nil : codes.count <= 2 ? codes.joined(separator: " · ") : String(codes.count)
+    }
     /// Whether a copy of the ledger is kept outside the app.
-    private var backupSubtitle: String {
-        if autoBackupFolder.isEmpty { return tr("自动备份未开启", "Automatic backup is off", "Sandaran automatik dimatikan") }
-        if !autoBackupError.isEmpty { return tr("自动备份需要处理", "Automatic backup needs attention", "Sandaran automatik perlu perhatian") }
-        return tr("自动备份到「\(autoBackupFolder)」", LocalizedPhrase("Backing up to \(autoBackupFolder)"), "Sandaran ke \(autoBackupFolder)")
+    private var backupFailing: Bool { !autoBackupFolder.isEmpty && !autoBackupError.isEmpty }
+    private var backupState: String {
+        if autoBackupFolder.isEmpty { return Self.onOff(false) }
+        return backupFailing ? tr("需要处理", "Needs attention", "Perlu perhatian") : autoBackupFolder
     }
     private var appearancePage: some View {
         Form {
             Section {
                     NavigationLink { AppLanguageSettings() } label: {
-                        LabeledContent(tr("语言", "Language", "Bahasa"), value: AppLanguage.options.first(where: { $0.id == AppLanguage.code })?.name ?? "English")
+                        LabeledContent(tr("语言", "Language", "Bahasa"), value: languageName)
                     }
                     Picker(tr("外观", "Appearance", "Paparan"), selection: $appearance) {
                         Text(tr("跟随系统", "System default", "Ikut sistem")).tag("system")
@@ -166,20 +188,28 @@ struct SettingsView: View {
             RecoveryPlace(first: model.ledger.expenses.isEmpty) { BackupRecoverySection { loadBackups() } } others: {
                 AutoBackupSection()
                 Section {
-                    NavigationLink(tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan")) { CSVExportView() }
-                    Button(tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap")) { exportBackup() }
+                    NavigationLink { CSVExportView() } label: {
+                        IslandRowLabel(title: tr("导出账单表格", "Export a spreadsheet", "Eksport hamparan"), symbol: "tablecells.fill", color: IslandPalette.leaf)
+                    }
+                    Button { exportBackup() } label: {
+                        HStack(spacing: 8) {
+                            IslandRowLabel(title: tr("保存一份完整备份", "Save a complete backup", "Simpan sandaran lengkap"), symbol: "externaldrive.fill", color: IslandPalette.lavender)
+                            RowChevron()
+                        }.rowInk()
+                    }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
                         Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
                             previewBackup(LocalStore.shared.recoveryFile)
                         }
                     }
-                    DisclosureGroup(tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu")) {
-                    ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
-                        Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
-                    } }
+                    DisclosureGroup {
+                        ForEach(backups, id: \.self) { url in Button { previewBackup(url) } label: {
+                            Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
+                        } }
+                    } label: {
+                        IslandRowLabel(title: tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin,
+                                       value: backups.isEmpty ? nil : String(backups.count))
                     }
-                } header: {
-                    Text(tr("保管好你的账本", "Keep your ledger safe", "Simpan lejar dengan selamat"))
                 } footer: {
                     Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
                 }
@@ -195,24 +225,20 @@ struct SettingsView: View {
                 VStack(spacing: 10) {
                     AppIconPicture(size: 92).accessibilityHidden(true)
                     Text(tr("月记", "YueJi", "YueJi")).font(.title2.weight(.bold))
-                    Text(installedVersionLabel.replacingOccurrences(of: "YueJi · ", with: "")).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                    Text(installedVersion + " (" + installedBuild + ")").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
                 .pageRow(top: 12, bottom: 12)
             }
             Section {
-                ForEach(WhatsNew.latest) { item in
-                    HStack(alignment: .top, spacing: 12) {
-                        IslandIconTile(symbol: item.symbol, color: item.color, size: 36).accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title).font(.headline)
-                            Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-                    }
-                    .padding(.vertical, 4)
-                    .accessibilityElement(children: .combine)
+                let news: [WhatsNew] = WhatsNew.latest
+                ForEach(news.prefix(WhatsNew.fresh)) { item in WhatsNewRow(item: item) }
+                DisclosureGroup {
+                    ForEach(news.dropFirst(WhatsNew.fresh)) { item in WhatsNewRow(item: item) }
+                } label: {
+                    IslandRowLabel(title: tr("更早的新功能", "Earlier", "Lebih awal"), symbol: "clock.arrow.circlepath", color: IslandPalette.pebble,
+                                   value: String(max(0, news.count - WhatsNew.fresh)))
                 }
             } header: {
                 Text(tr("新功能", "What's new", "Yang baharu"))
@@ -227,7 +253,7 @@ struct SettingsView: View {
             Section {} footer: {
                 Text(tr("月亮的照片来自 NASA 科学可视化工作室。", "The photographs of the moon are by NASA's Scientific Visualization Studio.", "Gambar bulan daripada Scientific Visualization Studio, NASA."))
             }
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi")).navigationBarTitleDisplayMode(.inline)
     }
     private func loadBackups() {
         guard !model.isPreview else { return }
@@ -296,7 +322,7 @@ private struct AccountSecurityRow: View {
     var body: some View {
         if cloud.signedIn {
             NavigationLink { AccountSecurityView() } label: {
-                SettingsLinkLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
+                IslandRowLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
             }.accessibilityIdentifier("settings.accountSecurity")
         }
     }
@@ -305,7 +331,7 @@ private struct AccountSecurityRow: View {
 /// Four of the app's sounds and touches, to try where they are switched on.
 private struct FeedbackSamples: View {
     var body: some View {
-        QuickActionBar {
+        QuickActionBar(inCard: true) {
             QuickActionButton(title: tr("小额", "Small", "Kecil"), symbol: "checkmark", tint: IslandPalette.sky) { Feedback.sample(.saved(cents: 500)) }
             QuickActionButton(title: tr("大额", "Large", "Besar"), symbol: "banknote.fill", tint: IslandPalette.lavender) { Feedback.sample(.saved(cents: 100_000)) }
             QuickActionButton(title: tr("进账", "Money in", "Wang masuk"), symbol: "arrow.down.left", tint: IslandPalette.mint) { Feedback.sample(.received) }
@@ -327,8 +353,20 @@ struct WhatsNew: Identifiable {
         let first: String = tr("第一次用之前，先在多任务界面把月记划掉一次，再打开。", "Before the first time, swipe YueJi away in the app switcher once and open it again.", "Sebelum kali pertama, tutup YueJi sekali di penukar app, kemudian buka semula.")
         return detail + " " + first
     }
+    /// How many of them stand open; the rest is folded away.
+    static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "moon.stars.circle.fill", color: IslandPalette.lagoon, title: tr("月亮成了图标", "Your moon is the app icon", "Bulan anda kini ikon app"),
+        [WhatsNew(symbol: "square.grid.2x2.fill", color: IslandPalette.sky, title: tr("每一页都更清楚", "Every page, clearer", "Setiap halaman lebih jelas"),
+                  detail: tr("一页能做的事排成一行图标，点一下就开始。点标题里的月份，就能跳到任何一个月。右上角的 + 在每个标签都是记一笔。", "What you can do on a page stands in one row of tiles, a tap each. Tap the month to go to any other month. And the + in the corner adds an entry on every tab.", "Apa yang boleh dibuat pada halaman tersusun dalam satu baris ikon, satu ketikan sahaja. Ketik bulan untuk pergi ke bulan lain. Dan + di penjuru menambah rekod pada setiap tab.")),
+         WhatsNew(symbol: "bell.fill", color: IslandPalette.pumpkin, title: tr("月亮会提醒你", "Your moon reminds you", "Bulan mengingatkan anda"),
+                  detail: tr("它只在当天还没有记录时才问你，也记得你已经连续几天。在通知上就能回答“没有花钱”，今天就有它的星星。在设置的提醒与通知里开启。", "It asks only on days with nothing written down, and it knows how many you have in a row. Say Nothing spent right on the notification and the day gets its star. Turn it on in Settings, under Reminders & notifications.", "Ia bertanya hanya pada hari yang belum ada catatan, dan tahu berapa hari anda berturut-turut. Jawab Tiada belanja terus pada notifikasi dan hari itu mendapat bintangnya. Hidupkan dalam Tetapan, di Peringatan & notifikasi.")),
+         WhatsNew(symbol: "moonphase.waxing.gibbous", color: IslandPalette.lavender, title: tr("收集你的满月", "Collect your full moons", "Kumpul bulan purnama anda"),
+                  detail: tr("每个月都是一轮月亮，一天都没漏就是满月。在星星之路点最上面的星星，再往上拉，就能看到全部。点一轮月亮，回到那个月。", "Every month is a moon, and one without a missing day is full. On the star path, tap the star at the top and pull the sheet up to see them all. Tap a moon to go to its month.", "Setiap bulan ada bulannya, dan ia penuh apabila tiada hari yang tertinggal. Di laluan bintang, ketik bintang di atas dan tarik helaian ke atas untuk melihat semuanya. Ketik satu untuk pergi ke bulan itu.")),
+         WhatsNew(symbol: "arrow.left.arrow.right.circle.fill", color: IslandPalette.sky, title: tr("星星帮你转账", "A star carries your transfers", "Bintang membawa pindahan anda"),
+                  detail: tr("在账户页转账，一颗星星会把钱从一张卡带到另一张：这边减少，那边增加。", "Make a transfer on Accounts and a star takes the money from one card to the other: one balance falls, then the other rises.", "Buat pindahan di Akaun dan sebutir bintang membawa wang dari satu kad ke kad yang lain: satu baki turun, kemudian satu lagi naik.")),
+         WhatsNew(symbol: "star.square.fill", color: IslandPalette.berry, title: tr("储蓄罐住进主屏幕", "Your savings jar on the Home Screen", "Balang simpanan di Skrin Utama"),
+                  detail: tr("新的小组件：小号放一个目标，中号并排放三罐，天空随着早晚变化。点一罐，就到它的目标，再往里加星星。锁定屏幕上也有。", "A new widget: the small size holds one goal, the medium size up to three jars side by side, under a sky that follows the hour. Tap a jar to open its goal and drop more stars in. The Lock Screen has it too.", "Widget baharu: saiz kecil memuatkan satu matlamat, saiz sederhana hingga tiga balang bersebelahan, di bawah langit yang mengikut waktu. Ketik balang untuk membuka matlamatnya dan menambah bintang. Skrin Kunci juga ada.")),
+         WhatsNew(symbol: "moon.stars.circle.fill", color: IslandPalette.lagoon, title: tr("月亮成了图标", "Your moon is the app icon", "Bulan anda kini ikon app"),
                   detail: tr("主屏幕和每条通知上，都是它的笑脸。在设置的外观与语言里还可以换：靠近的笑脸、夜晚，或原来的图标。", "Its smile is on your Home Screen and on every notification. In Settings, under Appearance & language, you can switch to a close-up, to night or back to the old icon.", "Senyumannya ada di Skrin Utama dan pada setiap notifikasi. Dalam Tetapan, di Paparan & bahasa, anda boleh menukarnya kepada wajah dekat, malam atau ikon lama.")),
          WhatsNew(symbol: "character.bubble.fill", color: IslandPalette.pumpkin, title: tr("记账时，月亮就在旁边", "The moon keeps you company", "Bulan menemani anda"),
                   detail: tr("它看着你输入金额，快超支时会替你担心。点一下，它就告诉你这笔之后今天还能花多少。保存时，它的星星会飞到总额。", "It sits beside the amount in every form, follows what you type and worries when it gets too much. Tap it to hear what this leaves for today. When you save, its star flies to your total.", "Ia duduk di sebelah jumlah dalam setiap borang, mengikut apa yang anda taip dan risau apabila terlalu banyak. Ketik untuk tahu baki hari ini selepasnya. Apabila disimpan, bintangnya terbang ke jumlah anda.")),
@@ -348,22 +386,29 @@ struct WhatsNew: Identifiable {
                   detail: tr("保存一笔账，金色的星会把它带到总额。转动手机，银行卡上的光也会跟着动。", "Save an entry and a gold star takes it to your total. Tilt your iPhone and light slides over your bank cards.", "Simpan rekod dan bintang emas membawanya ke jumlah anda. Sengetkan iPhone dan cahaya bergerak di atas kad bank anda.")),
          WhatsNew(symbol: "suitcase.rolling.fill", color: IslandPalette.sky, title: tr("一趟旅行，一页看完", "A whole trip on one page", "Satu perjalanan, satu halaman"),
                   detail: tr("打开旅行账本：今天是第几天、预算每天还剩多少、哪天花得最多、谁还没结清。", "Open a trip in Travel books: which day it is, what's left a day, the most expensive day, and who still has to settle.", "Buka perjalanan dalam Buku perjalanan: hari ke berapa, baki sehari, hari paling mahal, dan siapa belum selesai.")),
-         WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),
-                  detail: tr("点新账目最上面的名称，12 种都在眼前。数字键盘会自己打开，上面就有“保存”和“完成”。", "Tap the name at the top of a new entry: all 12 kinds are there as tiles. The number pad opens by itself, with Save and Done right above it.", "Ketik nama di atas rekod baharu: semua 12 jenis ada di situ. Pad nombor terbuka sendiri, dengan Simpan dan Selesai di atasnya.")),
          WhatsNew(symbol: "hand.tap.fill", color: IslandPalette.lagoon, title: tr("按住图标就开始", "Start from the app icon", "Mula dari ikon app"),
-                  detail: iconDetail),
-         WhatsNew(symbol: "target", color: IslandPalette.coral, title: tr("目标和账单，当场搞定", "Goals and bills, answered in the list", "Matlamat dan bil, terus dari senarai"),
-                  detail: tr("在储蓄目标点“存入”就能加钱。找到可能的账单付款时，下面直接点“是”或“不是”。", "Tap Add on a savings goal to put money in. When a bill's payment may have been found, say yes or no right under it.", "Ketik Tambah pada matlamat simpanan untuk menyimpan. Apabila bayaran bil mungkin ditemui, jawab ya atau tidak di bawahnya.")),
-         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
-                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir."))]
+                  detail: iconDetail)]
     }
 }
 
-private var installedVersionLabel: String {
-    let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
-    let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
-    return "YueJi · \(version ?? "-") (\(build ?? "-"))"
+private struct WhatsNewRow: View {
+    let item: WhatsNew
+    var body: some View {
+        HStack(alignment: .top, spacing: 12) {
+            IslandIconTile(symbol: item.symbol, color: item.color, size: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title).font(.headline)
+                Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 4)
+        .accessibilityElement(children: .combine)
+    }
 }
+
+private var installedVersion: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "-" }
+private var installedBuild: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "-" }
 
 struct CSVDocument: FileDocument {
     static var readableContentTypes: [UTType] { [.commaSeparatedText] }
@@ -371,38 +416,6 @@ struct CSVDocument: FileDocument {
     init(data: Data) { self.data = data }
     init(configuration: ReadConfiguration) throws { data = configuration.file.regularFileContents ?? Data() }
     func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper { FileWrapper(regularFileWithContents: data) }
-}
-
-struct SimpleSettingsRow: View {
-    @Environment(\.locale) private var uiLocale
-    let title: String
-    let subtitle: String
-    let symbol: String
-    let color: Color
-    var body: some View {
-        let _ = uiLocale.identifier
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }.padding(.vertical, 6)
-    }
-}
-
-/// A Settings row with one line of text, its icon as wide as the two-line rows' so all titles line up.
-struct SettingsLinkLabel: View {
-    let title: String
-    let symbol: String
-    let color: Color
-    var body: some View {
-        HStack(spacing: 14) {
-            IslandIconTile(symbol: symbol, color: color, size: 36, filled: true).accessibilityHidden(true)
-            Text(title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-        }.padding(.vertical, 4)
-    }
 }
 
 struct AutomationSetupView: View {
@@ -413,20 +426,24 @@ struct AutomationSetupView: View {
         List {
             Section {
                 NavigationLink { ShortcutHelpView() } label: {
-                    SimpleSettingsRow(title: "Apple Pay", subtitle: tr("付款后记录消费", "Record after payment", "Rekod selepas bayaran"), symbol: "creditcard.fill", color: IslandPalette.sky)
+                    IslandRowLabel(title: "Apple Pay", symbol: "creditcard.fill", color: IslandPalette.sky)
                 }
                 NavigationLink { TNGInboxView() } label: {
-                    SimpleSettingsRow(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), subtitle: tr("设置付款记录，确认收到的交易", "Set up recording and review transactions", "Sediakan rekod dan semak transaksi"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
+                    IslandRowLabel(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
                 }
             } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")) }
             Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
                 NavigationLink { LedgerReviewQueue() } label: {
-                    LabeledContent(tr("需要核对", "Needs review", "Perlu semakan"), value: "\(model.readIndex.reviewItems.count)")
+                    IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: "\(model.readIndex.reviewItems.count)")
                 }
-                NavigationLink(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")) { AutomationStatusView() }
-                NavigationLink(tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran")) { BankAccountsPage() }
+                NavigationLink { AutomationStatusView() } label: {
+                    IslandRowLabel(title: tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini"), symbol: "clock.arrow.circlepath", color: IslandPalette.lavender)
+                }
+                NavigationLink { BankAccountsPage() } label: {
+                    IslandRowLabel(title: tr("账户与付款对应", "Accounts and payment links", "Akaun dan pautan bayaran"), symbol: "link", color: IslandPalette.mint)
+                }
             }
             IncomeAutoAllocationSection()
-        }.yuejiListSurface().underInlineTitle().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().navigationTitle(tr("自动记账", "Automatic recording", "Rekod automatik")).navigationBarTitleDisplayMode(.inline)
     }
 }

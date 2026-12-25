@@ -448,10 +448,10 @@ struct MoneyHealthView: View {
             }
             Section {
                 NavigationLink { MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()) } label: {
-                    Label(tr("月度回顾", "Monthly review", "Ulasan bulanan"), systemImage: "doc.text.magnifyingglass")
+                    IslandRowLabel(title: tr("月度回顾", "Monthly review", "Ulasan bulanan"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky)
                 }
                 NavigationLink { NetWorthView() } label: {
-                    Label(tr("净资产（存款与债务）", "Net worth (savings and debts)", "Nilai bersih (simpanan dan hutang)"), systemImage: "scalemass.fill")
+                    IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf)
                 }
             } footer: {
                 Text(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja."))
@@ -541,11 +541,10 @@ struct FuelSubsidyView: View {
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
         List {
             Section {
-                MonthPicker(month: $month, latest: Date()).pageRow()
+                MonthPicker(month: $month, latest: Date(), spending: false).pageRow()
                 VStack(alignment: .leading, spacing: 8) {
                     Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                    Text("\(FuelSubsidy.litres(summary.used)) / \(FuelSubsidy.litres(summary.quota))").font(.largeTitle.bold()).monospacedDigit()
-                        .lineLimit(1).minimumScaleFactor(0.6)
+                    HeroCount(figure: FuelSubsidy.litres(summary.used), rest: "/ " + FuelSubsidy.litres(summary.quota))
                     ThinMeter(value: summary.share, tint: quotaColor(summary.share), height: 8)
                     Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

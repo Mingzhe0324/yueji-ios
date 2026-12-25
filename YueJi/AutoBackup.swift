@@ -414,16 +414,15 @@ struct AutoBackupSection: View {
         let _ = uiLocale.identifier
         Section {
             if bookmark.isEmpty {
-                chooseButton(tr("选择备份文件夹", "Choose a backup folder", "Pilih folder sandaran"), symbol: "folder.badge.plus")
+                chooseButton(tr("选择备份文件夹", "Choose a backup folder", "Pilih folder sandaran"), symbol: "folder.fill.badge.plus")
                     .accessibilityIdentifier("backup.auto.choose")
             } else {
                 BackupStatusRow(lastDate: lastDate, folder: folderName, failure: lastError)
                 Button(action: backUpNow) {
-                    HStack {
-                        Label(tr("立即备份", "Back up now", "Sandarkan sekarang"), systemImage: "arrow.clockwise.icloud")
-                        Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("立即备份", "Back up now", "Sandarkan sekarang"), symbol: "arrow.clockwise", color: IslandPalette.mint)
                         if working { ProgressView().controlSize(.small) }
-                    }
+                    }.rowInk()
                 }
                 .disabled(working)
                 .accessibilityIdentifier("backup.auto.now")
@@ -434,7 +433,7 @@ struct AutoBackupSection: View {
                 Picker(tr("保留", "Keep", "Simpan"), selection: $keep) {
                     ForEach(AutoBackupKeys.keepChoices, id: \.self) { count in Text(copies(count)).tag(count) }
                 }
-                chooseButton(tr("更换文件夹", "Change folder", "Tukar folder"), symbol: "folder")
+                chooseButton(tr("更换文件夹", "Change folder", "Tukar folder"), symbol: "folder.fill")
                 Button(tr("关闭自动备份", "Turn off automatic backup", "Matikan sandaran automatik"), role: .destructive) {
                     confirmingOff = true
                 }
@@ -444,8 +443,6 @@ struct AutoBackupSection: View {
                     Text(tr("已经存在文件夹里的备份会保留。", "Copies already in the folder stay there.", "Salinan yang sudah ada dalam folder kekal di sana."))
                 }
             }
-        } header: {
-            Text(tr("自动备份", "Automatic backup", "Sandaran automatik"))
         } footer: {
             VStack(alignment: .leading, spacing: 8) {
                 if bookmark.isEmpty {
@@ -460,7 +457,9 @@ struct AutoBackupSection: View {
         }
     }
     private func chooseButton(_ title: String, symbol: String) -> some View {
-        Button { choosing = true } label: { Label(title, systemImage: symbol) }
+        Button { choosing = true } label: {
+            HStack(spacing: 8) { IslandRowLabel(title: title, symbol: symbol, color: IslandPalette.sky); RowChevron() }.rowInk()
+        }
             .disabled(working)
             .sheet(isPresented: $choosing) {
                 FolderPicker { url in
@@ -514,9 +513,9 @@ private struct BackupStatusRow: View {
     var body: some View {
         let done: Bool = lastDate > 0
         let failed: Bool = !failure.isEmpty
-        HStack(alignment: .top, spacing: 14) {
+        HStack(alignment: .top, spacing: 12) {
             IslandIconTile(symbol: failed ? "exclamationmark.icloud.fill" : (done ? "checkmark.icloud.fill" : "icloud"),
-                           color: failed ? IslandPalette.pumpkin : (done ? IslandPalette.mint : IslandPalette.pebble), size: 38)
+                           color: failed ? IslandPalette.pumpkin : (done ? IslandPalette.mint : IslandPalette.pebble), size: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(done ? tr("上次备份：", "Backed up: ", "Disandarkan: ") + when : tr("尚未备份", "Not backed up yet", "Belum disandarkan"))
@@ -569,7 +568,7 @@ struct BackupDetailsView: View {
                         "Check that the last backup succeeded, and wait in Files until iCloud has uploaded it.",
                         "Pastikan sandaran terakhir berjaya, dan tunggu dalam Files sehingga iCloud selesai memuat naik."))
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -579,8 +578,8 @@ struct BackupDetailsView: View {
         }
     }
     private func fact(_ symbol: String, _ color: Color, _ title: String, _ words: String) -> some View {
-        HStack(alignment: .top, spacing: 14) {
-            IslandIconTile(symbol: symbol, color: color, size: 38).accessibilityHidden(true)
+        HStack(alignment: .top, spacing: 12) {
+            IslandIconTile(symbol: symbol, color: color, size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.headline)
                 Text(words).font(.subheadline).foregroundStyle(.secondary)
@@ -609,7 +608,10 @@ struct BackupRecoverySection: View {
         let _ = uiLocale.identifier
         Section {
             Button { importing = true } label: {
-                Label(tr("恢复以前的账本", "Restore previous ledger", "Pulihkan lejar terdahulu"), systemImage: "arrow.down.doc")
+                HStack(spacing: 8) {
+                    IslandRowLabel(title: tr("恢复以前的账本", "Restore previous ledger", "Pulihkan lejar terdahulu"), symbol: "arrow.down.doc.fill", color: IslandPalette.mint)
+                    RowChevron()
+                }.rowInk()
             }
             .disabled(reading)
             .accessibilityIdentifier("backup.recover")
@@ -618,8 +620,6 @@ struct BackupRecoverySection: View {
                 Label(tr("账本已恢复。请选择备份文件夹，继续保护之后的更改。", "Ledger restored. Choose a backup folder to protect future changes.", "Lejar dipulihkan. Pilih folder sandaran untuk melindungi perubahan seterusnya."), systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
             }
-        } header: {
-            Text(tr("重新安装后恢复", "Recovery after reinstalling", "Pemulihan selepas pasang semula"))
         } footer: {
             Text(tr("在 iCloud Drive 选最新的 YueJi-auto 备份；先让你看内容，再决定是否恢复。", "Choose the newest YueJi-auto file in iCloud Drive. You see what is in it before anything is replaced.", "Pilih fail YueJi-auto terkini dalam iCloud Drive. Anda melihat kandungannya sebelum apa-apa diganti."))
         }
@@ -714,7 +714,7 @@ struct LedgerRecoveryView: View {
                     }
                 }
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(working)
@@ -836,7 +836,7 @@ struct BackupWelcomeView: View {
                 BackupRecoverySection()
                 AutoBackupSection()
             }
-            .yuejiListSurface().underInlineTitle()
+            .yuejiListSurface()
             .navigationTitle(tr("保留你的账本", "Keep your ledger", "Simpan lejar anda"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -54,17 +54,17 @@ final class TransactionFormTests: XCTestCase {
         runningApp = app
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
                                "-openingAnimationEnabled", "YES", "-playfulAnimations", "NO", "-dailyStar", "NO",
-                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-screenshotSample", "YES"]
         app.launch()
         let accounts = app.tabBars.buttons["Accounts"]
         XCTAssertTrue(accounts.waitForExistence(timeout: 20))
         for _ in 0..<3 {
             accounts.tap()
-            let tools = app.buttons["bankAccount.tools"].firstMatch
-            XCTAssertTrue(tools.waitForExistence(timeout: 5))
-            tools.tap()
-            let parking = app.buttons["Parking assistant"]
+            // The tiles stand under the bank cards.
+            let parking = app.buttons["bankAccount.parking"].firstMatch
             XCTAssertTrue(parking.waitForExistence(timeout: 5))
+            reveal(parking, in: app)
             parking.tap()
             let page = app.navigationBars["Parking assistant"]
             XCTAssertTrue(page.waitForExistence(timeout: 5))
@@ -120,12 +120,12 @@ final class TransactionFormTests: XCTestCase {
         let accountsNavigation = app.navigationBars["Accounts"]
         XCTAssertTrue(accountsNavigation.waitForExistence(timeout: 10))
         XCTAssertTrue(app.tabBars.buttons["Accounts"].isSelected)
-        // iOS 26 exposes both a toolbar wrapper and its Button with this identifier.
-        // Scope to the navigation bar and resolve the first Button. Do not poll
+        // One tile under the cards, or the button of the empty page. Do not poll
         // several application-wide queries in one predicate: on a busy runner
         // one evaluation can exhaust the entire timeout before checking hitability.
-        let addAccount = accountsNavigation.buttons.matching(identifier: "bankAccount.add").firstMatch
+        let addAccount = app.buttons.matching(identifier: "bankAccount.add").firstMatch
         XCTAssertTrue(addAccount.waitForExistence(timeout: 10))
+        reveal(addAccount, in: app)
         let addReady = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "enabled == true AND hittable == true"), object: addAccount)
         XCTAssertEqual(XCTWaiter.wait(for: [addReady], timeout: 10), .completed,

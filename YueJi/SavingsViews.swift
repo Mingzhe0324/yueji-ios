@@ -384,7 +384,7 @@ struct SavingsGoalEditor: View {
                 }.disabled(requesting)
                 sentenceSection
             }
-            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.underInlineTitle().entryFormSpacing().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.entryFormSpacing().yuejiSheetSurface()
             .startsTyping($typingAmount) { original == nil && amount.isEmpty }
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)
@@ -469,7 +469,8 @@ struct SavingsGoalEditor: View {
     }
 }
 
-private struct SavingsGoalDetail: View {
+/// One goal: its jar, its plan and what was put in. Opened from the list, and from the jar on the Home Screen.
+struct SavingsGoalDetail: View {
     @Environment(\.locale) private var uiLocale
     let id: String
     @EnvironmentObject private var model: LedgerModel
@@ -485,6 +486,7 @@ private struct SavingsGoalDetail: View {
     @State private var celebrate = 0
     @State private var congratulate = 0
     @State private var cardWaits = false
+    @ScaledMetric(relativeTo: .largeTitle) private var figure: CGFloat = 40
     private var goal: SavingsGoal? { model.ledger.savingsGoals.first { $0.id == id } }
     @ViewBuilder private func buttons(_ goal: SavingsGoal) -> some View {
         Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
@@ -501,7 +503,7 @@ private struct SavingsGoalDetail: View {
                     VStack(spacing: 6) {
                         StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate, shone: showCard)
                         VStack(spacing: 2) {
-                            AnimatedMoney(cents: goal.balance).font(.system(.largeTitle, weight: .bold)).lineLimit(1).minimumScaleFactor(0.5)
+                            HeroAmount(cents: goal.balance, size: figure).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
                                 .monospacedDigit().foregroundStyle(.secondary)
                                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(goal.percent)))
