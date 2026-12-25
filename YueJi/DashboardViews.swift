@@ -905,9 +905,12 @@ struct CategoryPaymentsView: View {
                     NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             ExpenseRow(entry: entry)
-                            LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
-                                TransactionAmount(cents: entry.personalAmount(category: category), direction: .outgoing)
-                            }.font(.caption)
+                            // Only where it isn't simply the amount above.
+                            if entry.personalAmount(category: category) != entry.purchaseDisplayCents {
+                                LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
+                                    TransactionAmount(cents: entry.personalAmount(category: category), direction: .outgoing)
+                                }.font(.footnote)
+                            }
                         }
                     }.foregroundStyle(.primary)
                 }
@@ -1072,7 +1075,7 @@ struct OverviewToolsView: View {
         case .carCosts: return AnyView(CarCostsView())
         case .fuel: return AnyView(FuelSubsidyView())
         case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
-        case .yearReview: return AnyView(YearReviewView(month: YearStory.reviewDate(month)))
+        case .yearReview: return AnyView(YearReviewView(month: MoonStory.reviewDate(month)))
         case .chargeWatch: return AnyView(ChargeWatchView())
         case .duplicates: return AnyView(DuplicateReviewView())
         case .savings: return AnyView(SavingsGoalsView())

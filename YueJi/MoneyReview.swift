@@ -523,6 +523,8 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
+    @State private var story: StoryOpening?
+    @Namespace private var growth
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
@@ -541,6 +543,11 @@ struct MonthlyReviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .pageRow(top: 8, bottom: 12)
+                    StoryPlayButton(title: StoryOpening.play(review.month), growth: growth) {
+                        story = StoryOpening(story: MoonStory(ledger: model.ledger, review: review), from: StoryOpening.button)
+                    }
+                    .pageRow(top: 0, bottom: 10)
+                    .accessibilityIdentifier("month.story")
                 }
             }.listSectionSpacing(8)
             if review.entries == 0 {
@@ -632,6 +639,7 @@ struct MonthlyReviewView: View {
             }
         }
         .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
+        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: review.facts) { await write(review) }
     }
     private func share(_ review: MonthlyReview) {

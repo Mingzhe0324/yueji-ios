@@ -1548,7 +1548,8 @@ struct StillMoon: View {
                     .offset(x: -size * 0.1, y: -size * 0.09)
             }
             ZStack {
-                Image("MoonFriend/medium").resizable().interpolation(.high)
+                // It holds nobody's figures: it may show while the widget is still loading.
+                Image("MoonFriend/medium").resizable().interpolation(.high).unredacted()
                 MoonFace(pose: .of(mood), scale: MoonFace.scale(for: size))
             }
             .frame(width: 732 * k, height: 730 * k)
@@ -1844,8 +1845,10 @@ struct JarProvider: AppIntentTimelineProvider {
         let now = Date()
         let snapshot: BudgetSnapshot? = SharedStore.read()
         let linked: Bool = SharedStore.folder != nil
-        // The jar changes only when the app writes; the sky over it and the moon's face change with the hour.
-        let entries: [JarEntry] = ([now] + MoonProvider.changes(after: now)).map { date in
+        // The jar changes only when the app writes; the sky over it and the moon's face change with the hour, but not at
+        // midnight or at eleven, when only the moon's own widget has something new to say.
+        let changes: [Date] = MoonProvider.changes(after: now).filter { ![0, 11].contains(Calendar.app.component(.hour, from: $0)) }
+        let entries: [JarEntry] = ([now] + changes).map { date in
             JarEntry(date: date, snapshot: snapshot, chosen: configuration.goal?.id, linked: linked)
         }
         return Timeline(entries: entries, policy: .atEnd)
@@ -2268,18 +2271,22 @@ private struct CheerStage: View {
 /// The year's story: playing, or one moment of one scene (`-previewScreen scene -previewScene month -previewAt 2`).
 private struct StoryPreview: View {
     @EnvironmentObject private var model: LedgerModel
-    static func story(_ model: LedgerModel) -> YearStory {
+    static func story(_ model: LedgerModel) -> MoonStory {
+        let asked: [Int] = (UserDefaults.standard.string(forKey: "previewStoryMonth") ?? "").split(separator: "-").compactMap { Int($0) }
+        if asked.count == 2, let month = Calendar.app.date(from: DateComponents(year: asked[0], month: asked[1], day: 1)) {
+            return MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month))
+        }
         let year: Int = Calendar.app.component(.year, from: Date()) - (UserDefaults.standard.bool(forKey: "previewLastYear") ? 1 : 0)
-        return YearStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: year))
+        return MoonStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: year))
     }
     var body: some View {
         let kept = UserDefaults.standard
         let hidden: Bool = kept.bool(forKey: "previewHidden")
-        if PreviewDriver.screen == "scene", let card = YearStory.Card(rawValue: kept.string(forKey: "previewScene") ?? "") {
-            let from: YearStory.Card? = kept.string(forKey: "previewFrom").flatMap { YearStory.Card(rawValue: $0) }
-            YearStoryView(story: Self.story(model), hidden: hidden, still: StoryStill(card: card, time: kept.double(forKey: "previewAt"), from: from))
+        if PreviewDriver.screen == "scene", let card = MoonStory.Card(rawValue: kept.string(forKey: "previewScene") ?? "") {
+            let from: MoonStory.Card? = kept.string(forKey: "previewFrom").flatMap { MoonStory.Card(rawValue: $0) }
+            MoonStoryView(story: Self.story(model), hidden: hidden, still: StoryStill(card: card, time: kept.double(forKey: "previewAt"), from: from))
         } else {
-            YearStoryView(story: Self.story(model), hidden: hidden)
+            MoonStoryView(story: Self.story(model), hidden: hidden)
         }
     }
 }

@@ -212,12 +212,18 @@ struct YearSnapshot: Equatable {
     }
 }
 
-/// A year told as a few full-screen cards, for the story in Year in review: what was spent, where most of it went,
-/// the favourite place, the biggest month and buy, and the days without spending. Cards with nothing to say are left out.
-struct YearStory: Identifiable, Equatable {
-    /// In the order they are told: the months rise as a town, so the biggest of them follows at once.
+/// A year or a month told as a few full-screen scenes by the app's own moon: what was spent, where most of it went, the
+/// favourite place, the biggest month (or day) and buy, and the days without spending. Scenes with nothing to say are left out.
+struct MoonStory: Identifiable, Equatable {
+    /// What it tells about: a year, or a month (1–12) of one.
+    enum Span: Hashable {
+        case year(Int)
+        case month(year: Int, month: Int)
+    }
+    /// In the order they are told: the months of a year, or the days of a month, rise as a town, so the biggest of them
+    /// follows at once.
     enum Card: String, CaseIterable, Identifiable {
-        case opening, total, month, category, place, biggest, calm, stars, closing
+        case opening, total, busiest, category, place, biggest, calm, stars, closing
         var id: String { rawValue }
     }
     struct Place: Equatable {
@@ -230,121 +236,189 @@ struct YearStory: Identifiable, Equatable {
         let cents: Int
         let date: Date
     }
-    let year: Int
+    let span: Span
     /// Still under way, so the story says "so far".
     let ongoing: Bool
     let total: Int
     let entries: Int
-    let monthlyAverage: Int
+    /// What a month of the year, or a day of the month, came to on average.
+    let average: Int
+    /// Against the year or the month before, when that can be compared.
     let change: Double?
     let topCategory: YearCategoryTotal?
     /// The place paid most often.
     let favourite: Place?
-    let busiestMonth: Int?
-    let busiestMonthCents: Int
+    /// The month of the year, or the day of the month, that cost the most, counted from 1.
+    let busiest: Int?
+    let busiestCents: Int
     let biggest: Purchase?
     let noSpendDays: Int
     /// The most days in a row without spending.
     let longestNoSpend: Int
-    /// What was spent in each month, January first, and the last month that has come (1–12).
-    let months: [Int]
-    let lastMonth: Int
+    /// What was spent in each month of the year, or on each day of the month, and the last of them that has come, counted
+    /// from 1.
+    let spent: [Int]
+    let last: Int
     /// What it was spent on, the largest first, no more than can go around the moon.
     let categories: [YearCategoryTotal]
-    /// Every day of the year, New Year's Day first: whether it was written down. Empty when days earn no stars.
+    /// Every day of it, the first one first: whether it was written down. Empty for a year when days earn no stars.
     let written: [Bool]
     /// The place in `written` of the last day that has come.
     let today: Int
     let daysWritten: Int
     let longestWritten: Int
-    var id: Int { year }
+    /// Days written down earn stars, so it may count them.
+    let counts: Bool
+    var id: Span { span }
+    var year: Int {
+        switch span {
+        case .year(let year), .month(let year, _): return year
+        }
+    }
+    /// Nil for a whole year.
+    var month: Int? {
+        if case .month(_, let month) = span { return month }
+        return nil
+    }
+    /// A month of which every day is written down: its moon is full.
+    var full: Bool { month != nil && counts && !written.isEmpty && daysWritten == written.count }
     var topShare: Double {
         guard total > 0, let topCategory else { return 0 }
         return Double(topCategory.cents) / Double(total)
     }
     var cards: [Card] {
         var result: [Card] = [.opening, .total]
-        // The biggest of one month says nothing.
-        if busiestMonth != nil, months.filter({ $0 > 0 }).count > 1 { result.append(.month) }
+        // The biggest of one month says nothing, and a day that was one large buy is told with that buy.
+        if busiest != nil, spent.filter({ $0 > 0 }).count > 1, !oneBuy { result.append(.busiest) }
         if topCategory != nil { result.append(.category) }
         if let favourite, favourite.visits >= 2 { result.append(.place) }
         if biggest != nil { result.append(.biggest) }
         if noSpendDays > 0 { result.append(.calm) }
-        if daysWritten >= Self.fewestStars { result.append(.stars) }
+        // A month's days stand around the moon as its story begins.
+        if month == nil, daysWritten >= Self.fewestStars { result.append(.stars) }
         result.append(.closing)
         return result
+    }
+    private var oneBuy: Bool {
+        guard month != nil, let biggest else { return false }
+        return biggest.cents * 5 >= busiestCents * 4
     }
     /// With fewer days written down than this, the sky of them would be bare.
     static let fewestStars = 7
     static let mostCategories = 5
 
-    /// `stars` is whether days written down earn stars; without them that card is left out.
+    /// A year. `stars` is whether days written down earn stars; without them that card is left out.
     init(ledger: Ledger, snapshot: YearSnapshot, now: Date = Date(), calendar: Calendar = InsightCalendar.make(), stars: Bool = DailyStars.enabled) {
-        year = snapshot.year
+        span = .year(snapshot.year)
         total = snapshot.total
         entries = snapshot.entries
-        monthlyAverage = snapshot.monthlyAverage
+        average = snapshot.monthlyAverage
         change = snapshot.change
         topCategory = snapshot.categories.first
-        busiestMonth = snapshot.busiestMonth
-        busiestMonthCents = snapshot.busiestMonth.map { snapshot.months[$0 - 1] } ?? 0
+        busiest = snapshot.busiestMonth
+        busiestCents = snapshot.busiestMonth.map { snapshot.months[$0 - 1] } ?? 0
         noSpendDays = snapshot.noSpendDays
+        counts = stars
         let start: Date? = calendar.date(from: DateComponents(year: snapshot.year, month: 1, day: 1))
         let end: Date? = start.flatMap { calendar.date(byAdding: .year, value: 1, to: $0) }
         let unfinished: Bool = end.map { now < $0 } ?? false
         ongoing = unfinished
-        months = snapshot.months
-        lastMonth = unfinished ? calendar.component(.month, from: now) : 12
+        spent = snapshot.months
+        last = unfinished ? calendar.component(.month, from: now) : 12
         categories = Array(snapshot.categories.prefix(Self.mostCategories))
         let days: [Bool] = stars ? Self.days(of: snapshot.year, in: WrittenDays(ledger: ledger, zone: calendar.timeZone)) : []
         let passed: Int = DayNumber.of(now, zone: calendar.timeZone) - DayNumber.of(year: snapshot.year, month: 1, day: 1)
-        let reached: Int = min(max(0, passed), max(0, days.count - 1))
-        today = reached
-        // A day ahead that already has an entry isn't a day written down yet.
-        let come: ArraySlice<Bool> = days.prefix(reached + 1)
-        written = days.enumerated().map { $0.element && $0.offset <= reached }
-        daysWritten = come.filter { $0 }.count
-        longestWritten = Self.longestRun(come)
-        var places: [String: (name: String, visits: Int, cents: Int)] = [:]
-        var largest: Purchase?
+        let come: (written: [Bool], today: Int) = Self.come(days, passed: passed)
+        written = come.written
+        today = come.today
+        daysWritten = come.written.filter { $0 }.count
+        longestWritten = Self.longestRun(come.written.prefix(come.today + 1))
+        var visits = Visits()
         if let start, let end {
-            for entry in ledger.expenses where entry.date >= start && entry.date < end {
-                let personal: Int = entry.personalSpending
-                guard personal > 0 else { continue }
-                let key: String = entry.merchantKey
-                if !key.isEmpty {
-                    var place = places[key] ?? (name: entry.displayName, visits: 0, cents: 0)
-                    place.visits += 1
-                    place.cents += personal
-                    places[key] = place
-                }
-                if personal > (largest?.cents ?? 0) { largest = Purchase(name: entry.displayName, cents: personal, date: entry.date) }
-            }
+            for entry in ledger.expenses where entry.date >= start && entry.date < end { visits.add(entry) }
         }
-        var top: Place?
-        for (_, place) in places {
-            if let current = top {
-                if place.visits < current.visits { continue }
-                if place.visits == current.visits && (place.cents < current.cents || (place.cents == current.cents && place.name >= current.name)) { continue }
-            }
-            top = Place(name: place.name, visits: place.visits, cents: place.cents)
-        }
-        favourite = top
-        biggest = largest
-        var run = 0
-        var longest = 0
+        favourite = visits.favourite
+        biggest = visits.largest
+        var quiet: [Bool] = []
         if let from = snapshot.trackedFrom {
             for offset in 0..<snapshot.trackedDays {
                 guard let day = calendar.date(byAdding: .day, value: offset, to: from) else { continue }
-                if (snapshot.days[calendar.startOfDay(for: day)]?.cents ?? 0) > 0 {
-                    run = 0
-                } else {
-                    run += 1
-                    longest = max(longest, run)
-                }
+                quiet.append((snapshot.days[calendar.startOfDay(for: day)]?.cents ?? 0) == 0)
             }
         }
-        longestNoSpend = longest
+        longestNoSpend = Self.longestRun(quiet[...])
+    }
+
+    /// A month, from the same figures as its review.
+    init(ledger: Ledger, review: MonthlyReview, now: Date = Date(), calendar: Calendar = InsightCalendar.make(), stars: Bool = DailyStars.enabled) {
+        let start: Date = review.month
+        let end: Date = calendar.date(byAdding: .month, value: 1, to: start) ?? start
+        let first: Int = DayNumber.of(start, zone: calendar.timeZone)
+        let count: Int = max(1, DayNumber.of(end, zone: calendar.timeZone) - first)
+        span = .month(year: calendar.component(.year, from: start), month: calendar.component(.month, from: start))
+        let unfinished: Bool = now < end
+        ongoing = unfinished
+        total = review.spent
+        entries = review.entries
+        average = review.days > 0 ? Int((Double(review.spent) / Double(review.days)).rounded()) : 0
+        // Half a month against a whole one, or a month against the last days of the one before, would be no comparison.
+        let before: Date = (calendar.date(byAdding: .month, value: -1, to: start) ?? start).addingTimeInterval(7 * 86_400)
+        let comparable: Bool = !unfinished && ledger.expenses.contains { $0.date < before }
+        change = comparable && review.previous > 0 ? Double(review.spent - review.previous) / Double(review.previous) : nil
+        categories = review.categories.prefix(Self.mostCategories).map { YearCategoryTotal(category: $0.id, cents: $0.cents) }
+        topCategory = categories.first
+        counts = stars
+        var days: [Int] = Array(repeating: 0, count: count)
+        var visits = Visits()
+        for entry in ledger.expenses where !entry.isLoan && entry.date >= start && entry.date < end {
+            let place: Int = DayNumber.of(entry.date, zone: calendar.timeZone) - first
+            if days.indices.contains(place) { days[place] += max(0, entry.personalSpending) }
+            visits.add(entry)
+        }
+        spent = days
+        favourite = visits.favourite
+        biggest = visits.largest
+        let most: Int = days.max() ?? 0
+        busiest = most > 0 ? days.firstIndex(of: most).map { $0 + 1 } : nil
+        busiestCents = most
+        noSpendDays = review.quietDays
+        longestNoSpend = Self.longestRun(days.prefix(review.days).map { $0 == 0 }[...])
+        let passed: Int = DayNumber.of(now, zone: calendar.timeZone) - first
+        last = min(count, max(1, passed + 1))
+        let marked = WrittenDays(ledger: ledger, zone: calendar.timeZone)
+        // Without stars it still shows on which days there was something.
+        let come: (written: [Bool], today: Int) = Self.come((0..<count).map { stars ? marked.has(first + $0) : marked.entries.contains(first + $0) }, passed: passed)
+        written = come.written
+        today = come.today
+        daysWritten = come.written.filter { $0 }.count
+        longestWritten = Self.longestRun(come.written.prefix(come.today + 1))
+    }
+    /// The days that have come: a day ahead that already has an entry isn't a day written down yet.
+    private static func come(_ days: [Bool], passed: Int) -> (written: [Bool], today: Int) {
+        let reached: Int = min(max(0, passed), max(0, days.count - 1))
+        return (written: days.enumerated().map { $0.element && $0.offset <= reached }, today: reached)
+    }
+    /// Where it was spent: the place paid most often, and the largest payment.
+    private struct Visits {
+        private var places: [String: Place] = [:]
+        private(set) var largest: Purchase?
+        mutating func add(_ entry: Expense) {
+            let personal: Int = entry.personalSpending
+            guard personal > 0 else { return }
+            let key: String = entry.merchantKey
+            if !key.isEmpty {
+                let before: Place? = places[key]
+                places[key] = Place(name: before?.name ?? entry.displayName, visits: (before?.visits ?? 0) + 1, cents: (before?.cents ?? 0) + personal)
+            }
+            if personal > (largest?.cents ?? 0) { largest = Purchase(name: entry.displayName, cents: personal, date: entry.date) }
+        }
+        var favourite: Place? {
+            places.values.max { one, other in
+                if one.visits != other.visits { return one.visits < other.visits }
+                if one.cents != other.cents { return one.cents < other.cents }
+                return one.name > other.name
+            }
+        }
     }
     /// Each day of a year, New Year's Day first: whether it was written down.
     static func days(of year: Int, in written: WrittenDays) -> [Bool] {

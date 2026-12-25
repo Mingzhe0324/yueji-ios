@@ -3752,7 +3752,7 @@
       "evidence": []
     },
     {
-      "id": "YearStoryViews.swift:YearStoryView",
+      "id": "YearStoryViews.swift:MoonStoryView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3795,6 +3795,13 @@
     },
     {
       "id": "YearStoryViews.swift:StoryPoster",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:StoryPlayButton",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

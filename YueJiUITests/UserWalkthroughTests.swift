@@ -1075,7 +1075,14 @@ final class MotionWalk: XCTestCase {
     func testJarWidget() {
         continueAfterFailure = true
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(30).map(\.label).joined(separator: " / ") }
+        /// Everything the screen says, read at one moment: an element that has gone since is not asked again.
+        func labels(_ query: XCUIElementQuery) -> String {
+            guard let top = try? home.snapshot() else { return "nothing" }
+            var words: [String] = []
+            func walk(_ part: XCUIElementSnapshot) { if !part.label.isEmpty { words.append(part.label) }; for child in part.children { walk(child) } }
+            walk(top)
+            return words.prefix(60).joined(separator: " / ")
+        }
         func thing(_ words: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
                                "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12", "-previewJars", "YES"]
