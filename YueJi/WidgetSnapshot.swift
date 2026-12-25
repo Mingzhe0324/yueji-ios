@@ -124,6 +124,8 @@ struct MoonMoment: Equatable {
         guard run > 0 else { return say("今天就开始", "Start today", "Mula hari ini") }
         return say("连续 \(run) 天", run == 1 ? "1 day in a row" : "\(run) days in a row", "\(run) hari berturut-turut")
     }
+    /// The one word there is room for beside the figure in the small size.
+    var unit: String { say("天", run == 1 ? "day" : "days", "hari") }
     /// The words beside the figure.
     var inARow: String { say("天，一天不漏", run == 1 ? "day in a row" : "days in a row", "hari berturut-turut") }
     var words: String {

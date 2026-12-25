@@ -61,7 +61,7 @@ struct PriceScanView: View {
                         if let scanningImage {
                             ReceiptScanningCard(image: scanningImage, label: tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"))
                         } else {
-                            ProgressView(tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"))
+                            ReadingRow(label: tr("正在读取商品和价格…", "Reading items and prices…", "Membaca item dan harga…"), size: 56)
                         }
                     }
                 } footer: {

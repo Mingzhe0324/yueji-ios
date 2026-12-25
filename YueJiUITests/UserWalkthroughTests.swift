@@ -1159,6 +1159,23 @@ final class MotionWalk: XCTestCase {
         return tap(choice, "kind_" + type, wait: 2)
     }
     /// How long saving takes, from the tap to the form being gone and the message being there, in a small real ledger.
+    /// The Overview simply lying there: what the living moon costs, against the same page standing still.
+    private func idle(_ extra: [String], name: String) {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-previewSeed", "YES"] + extra
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25)
+        sleep(3)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        sleep(6)
+        print("PROFILE-READY \(name)"); fflush(stdout)
+        sleep(34)
+        let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "motion_idle_" + name; shot.lifetime = .keepAlways; add(shot)
+    }
+    func testIdle() { idle([], name: "alive") }
+    func testIdleStill() { idle(["-previewStill", "YES"], name: "still") }
     func testSaveSpeed() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",

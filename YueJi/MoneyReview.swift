@@ -539,10 +539,7 @@ struct MonthlyReviewView: View {
                         if let summary {
                             Text(summary)
                         } else {
-                            HStack(spacing: 10) {
-                                ProgressView()
-                                Text(tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…")).foregroundStyle(.secondary)
-                            }
+                            ReadingRow(label: tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…"), size: 56)
                         }
                     } header: {
                         Text(tr("小结", "Summary", "Ringkasan"))

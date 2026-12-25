@@ -313,6 +313,8 @@ struct GoldStar: View {
 struct MoonSky: View {
     let hour: Int
     let dark: Bool
+    /// Where words stand, in parts of the sky's width and height: a star behind a letter looks like a speck on it.
+    var words: [CGRect] = []
     enum Light { case night, dawn, day, dusk }
     static func light(hour: Int, dark: Bool) -> Light {
         if dark || hour >= 20 || hour < 5 { return .night }
@@ -339,9 +341,11 @@ struct MoonSky: View {
             LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
             if Self.light(hour: hour, dark: dark) == .night {
                 Canvas { context, size in
-                    for index in 0..<26 {
+                    for index in 0..<34 {
                         let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
                         let y: Double = (Double(index) * 61.7).truncatingRemainder(dividingBy: Double(max(1, size.height)))
+                        let place = CGPoint(x: x / Double(max(1, size.width)), y: y / Double(max(1, size.height)))
+                        if words.contains(where: { $0.contains(place) }) { continue }
                         let radius: Double = 0.5 + Double(index % 4) * 0.25
                         context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
                                      with: .color(Color.white.opacity(0.25 + 0.12 * Double(index % 4))))

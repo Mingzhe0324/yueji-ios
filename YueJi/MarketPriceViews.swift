@@ -91,7 +91,7 @@ struct MarketComparison: View {
                 }
                 .padding(.vertical, 2)
             } else if market.loading {
-                ProgressView(tr("正在读取市场价格…", "Loading market prices…", "Memuatkan harga pasaran…"))
+                ReadingRow(label: tr("正在读取市场价格…", "Loading market prices…", "Memuatkan harga pasaran…"), size: 56)
             } else if market.failed {
                 Button(tr("无法读取市场价格，点这里重试", "Couldn't load market prices. Tap to retry.", "Tidak dapat memuatkan harga. Ketik untuk cuba lagi.")) {
                     Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
@@ -137,7 +137,7 @@ struct MarketLinkPicker: View {
                             Task { await market.load(state: nil, force: true) }
                         }
                     } else {
-                        ProgressView(tr("正在读取官方商品…", "Loading official items…", "Memuatkan item rasmi…"))
+                        ReadingRow(label: tr("正在读取官方商品…", "Loading official items…", "Memuatkan item rasmi…"), size: 56)
                     }
                 }
                 if !suggested.isEmpty {
@@ -196,7 +196,7 @@ struct MarketPricesView: View {
                     ForEach(MarketPrices.groups, id: \.self) { name in Text(marketGroupTitle(name)).tag(name) }
                 }
                 if market.loading && market.snapshot == nil {
-                    ProgressView(tr("正在读取最新价格…", "Loading the latest prices…", "Memuatkan harga terkini…"))
+                    ReadingRow(label: tr("正在读取最新价格…", "Loading the latest prices…", "Memuatkan harga terkini…"), size: 56)
                 } else if market.failed {
                     Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
                         Task { await market.load(state: state.isEmpty ? nil : state, force: true) }

@@ -949,10 +949,11 @@ struct PreviewScreens: View {
         case "moodsizes": MoodSizes()
         case "path": NavigationStack { StarPathView() }
         case "moments": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { StarMomentsView(days: PreviewStars.run(UserDefaults.standard.integer(forKey: "previewRun")), today: DayNumber.of(Date())).presentationDetents([.medium, .large]).yuejiSheetSurface() }
-        case "milestone": MilestoneView(days: max(7, UserDefaults.standard.integer(forKey: "previewDays"))) {}
+        case "milestone": MilestoneView(days: max(7, UserDefaults.standard.integer(forKey: "previewDays"))) {}.ignoresSafeArea()
         case "stars": StarWall()
         case "daycard": DayCardStage()
         case "reading": NavigationStack { ReadingStage() }
+        case "working": NavigationStack { WaitingStage() }
         case "empty": EmptyWall()
         case "welcome": CloudWelcomeView()
         case "goal": NavigationStack { SavingsGoalDetail(id: model.ledger.savingsGoals.first?.id ?? "") }
@@ -1432,6 +1433,8 @@ struct MoonWidgetView: View {
     @Environment(\.widgetFamily) private var placed
     @Environment(\.widgetRenderingMode) private var rendering
     @Environment(\.colorScheme) private var scheme
+    /// Off in StandBy and on a tinted or clear Home Screen, where iOS takes the sky away.
+    @Environment(\.showsWidgetContainerBackground) private var onSky
     let entry: BudgetEntry
     /// Set only to look at a size outside the Home Screen.
     var size: WidgetFamily?
@@ -1439,9 +1442,14 @@ struct MoonWidgetView: View {
     private var family: WidgetFamily { size ?? placed }
     private var moment: MoonMoment { MoonMoment(snapshot: entry.snapshot, date: entry.date) }
     private var coloured: Bool { rendering == .fullColor }
-    private var ink: Color { coloured ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
+    private var ink: Color { coloured && onSky ? MoonSky.ink(hour: moment.hour, dark: scheme == .dark) : .white }
 
     var body: some View {
+        page
+            // A widget can't grow with its words.
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+    }
+    @ViewBuilder private var page: some View {
         switch family {
         case .accessoryInline: inline
         case .accessoryCircular: circular
@@ -1450,23 +1458,30 @@ struct MoonWidgetView: View {
         default: small
         }
     }
+    /// The sky behind a size, without stars where its words stand.
+    static func sky(_ family: WidgetFamily, hour: Int, dark: Bool) -> MoonSky {
+        let words: [CGRect] = family == .systemMedium
+            ? [CGRect(x: 0.36, y: 0.06, width: 0.64, height: 0.48), CGRect(x: 0.36, y: 0.6, width: 0.64, height: 0.33)]
+            : [CGRect(x: 0, y: 0, width: 0.82, height: 0.34)]
+        return MoonSky(hour: hour, dark: dark, words: words)
+    }
 
     // MARK: On the Home Screen
 
     private var small: some View {
         ZStack(alignment: .topLeading) {
             GeometryReader { space in
-                moon(space.size.height * 0.84)
+                moon(space.size.height * 0.86)
                     .frame(width: space.size.width, height: space.size.height, alignment: .bottomTrailing)
                     .offset(x: 6, y: 8)
             }
-            count(30, stacked: true)
+            count(30, small: true)
         }
         .padding(14)
         .foregroundStyle(ink)
         // A small widget has one tap target.
         .widgetURL(moonURL)
-        .containerBackground(for: .widget) { MoonSky(hour: moment.hour, dark: scheme == .dark) }
+        .containerBackground(for: .widget) { Self.sky(.systemSmall, hour: moment.hour, dark: scheme == .dark) }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(moment.title + ". " + moment.words)
     }
@@ -1479,9 +1494,10 @@ struct MoonWidgetView: View {
             }
             .frame(maxWidth: 124)
             VStack(alignment: .leading, spacing: 3) {
-                count(28, stacked: false)
+                count(28, small: false)
+                // On one line, a little smaller if it must be: broken in two it left a word or two on the second.
                 Text(moment.words).font(.footnote.weight(.medium)).opacity(0.86)
-                    .lineLimit(2).minimumScaleFactor(0.8)
+                    .lineLimit(1).minimumScaleFactor(0.7)
                 Spacer(minLength: 4)
                 if moment.asks { answers } else if let week = moment.week { stars(week) }
             }
@@ -1490,7 +1506,7 @@ struct MoonWidgetView: View {
         .padding(.leading, 12).padding(.trailing, 16).padding(.vertical, 15)
         .foregroundStyle(ink)
         .widgetURL(moonURL)
-        .containerBackground(for: .widget) { MoonSky(hour: moment.hour, dark: scheme == .dark) }
+        .containerBackground(for: .widget) { Self.sky(.systemMedium, hour: moment.hour, dark: scheme == .dark) }
     }
 
     /// The moon in its own colours, also on a tinted or a clear Home Screen, where everything drawn turns white.
@@ -1510,24 +1526,22 @@ struct MoonWidgetView: View {
         return renderer.uiImage.map { Image(uiImage: $0) }
     }
 
-    /// The day's star, lit or waiting, with the days in a row.
-    @ViewBuilder private func count(_ size: CGFloat, stacked: Bool) -> some View {
+    /// The day's star, lit or waiting, with the days in a row. The small size has room for one word: a second line would
+    /// run into the moon.
+    @ViewBuilder private func count(_ size: CGFloat, small: Bool) -> some View {
         if let run = moment.run, run > 0 {
-            let words = Text(moment.inARow).font(stacked ? .caption.weight(.medium) : .subheadline.weight(.semibold))
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center, spacing: 6) {
-                    mark(moment.written ? .written : .open, width: size * 0.66)
-                    Text(String(run)).font(.system(size: size, weight: .bold)).monospacedDigit()
-                        .contentTransition(.numericText(value: Double(run)))
-                        .lineLimit(1).minimumScaleFactor(0.6)
-                    if !stacked { words.lineLimit(1).minimumScaleFactor(0.7).padding(.top, 2) }
-                }
-                if stacked { words.opacity(0.86).lineLimit(2).frame(maxWidth: 74, alignment: .leading) }
+            HStack(alignment: .center, spacing: 6) {
+                mark(moment.written ? .written : .open, width: size * 0.66)
+                Text(String(run)).font(.system(size: size, weight: .bold)).monospacedDigit()
+                    .contentTransition(.numericText(value: Double(run)))
+                    .lineLimit(1).minimumScaleFactor(0.6)
+                Text(small ? moment.unit : moment.inARow).font(.subheadline.weight(.semibold))
+                    .lineLimit(1).minimumScaleFactor(0.7).padding(.top, 2)
             }
         } else {
-            Text(moment.title).font(stacked ? .subheadline.weight(.bold) : .headline)
-                .lineLimit(stacked ? 3 : 1).minimumScaleFactor(0.7)
-                .frame(maxWidth: stacked ? 92 : .infinity, alignment: .leading)
+            Text(moment.title).font(small ? .subheadline.weight(.bold) : .headline)
+                .lineLimit(small ? 3 : 1).minimumScaleFactor(0.7)
+                .frame(maxWidth: small ? 92 : .infinity, alignment: .leading)
         }
     }
 
@@ -1722,6 +1736,19 @@ private struct DayCardStage: View {
             }
     }
 }
+/// A page at work, and waits inside a page.
+private struct WaitingStage: View {
+    var body: some View {
+        List {
+            Section("Market price") { ReadingRow(label: "Loading market prices…", size: 56) }
+            Section("Shops nearby") { ReadingRow(label: "Loading prices at shops nearby…", size: 56, patient: true) }
+            Section("Entry") { Text("Lunch"); Text("RM 12.50"); Text("Food"); Text("Touch 'n Go"); Text("Today") }
+        }
+        .yuejiListSurface().disabled(true)
+        .overlay { MoonAtWork(label: "Saving") }
+        .navigationTitle("Incoming money").navigationBarTitleDisplayMode(.inline)
+    }
+}
 private struct ReadingStage: View {
     private var paper: UIImage {
         UIGraphicsImageRenderer(size: CGSize(width: 300, height: 420)).image { context in
@@ -1783,7 +1810,7 @@ private struct MoonWidgetWall: View {
     }
     private func home(_ entry: BudgetEntry, _ size: WidgetFamily, _ width: CGFloat, _ height: CGFloat) -> some View {
         MoonWidgetView(entry: entry, size: size).frame(width: width, height: height)
-            .background { MoonSky(hour: Calendar.app.component(.hour, from: entry.date), dark: scheme == .dark) }
+            .background { MoonWidgetView.sky(size, hour: Calendar.app.component(.hour, from: entry.date), dark: scheme == .dark) }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
     var body: some View {

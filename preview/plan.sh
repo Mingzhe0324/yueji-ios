@@ -1,15 +1,18 @@
-# 1.99.0: the moon speaks first, the guide's star pages, small text and large, then the stars from tap to tap.
+# 1.99.0 as it ships: every unit test, then the star path and the widget once more.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES -moon.greeted.v1 YES"
-still d_guide1 6 -previewScreen guidetopic -previewTopic stars -previewStep 0 $N
-still d_guide2 6 -previewScreen guidetopic -previewTopic stars -previewStep 1 $N
-still d_guide3 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 $N
-still d_guidew 6 -previewScreen guidetopic -previewTopic widget -previewStep 0 $N
-still d_guideo 6 -previewScreen guidetopic -previewTopic expense -previewStep 0 $N
-still d_guidezh 6 -previewScreen guidetopic -previewTopic stars -previewStep 2 -appLanguage zh $N
+units
 bash preview/publish.sh
-film f_greet 9 6 -screenshotSample NO -previewSeed YES -previewRun 12 -openingAnimationEnabled YES -festivalThemes NO
+still x_warm 14 -previewScreen working $N
+still x_path 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
+still x_moon1 6 -previewScreen moonwidgets $N
+still x_moon2 6 -previewScreen moonwidgets2 $N
+still x_moonms 6 -previewScreen moonwidgets -appLanguage ms $N
+look dark
+clock 21
+still x_dpath 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
+look light
 bash preview/publish.sh
-motion testStars
+FROM=1 film x_fpath 9 5 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path -festivalThemes NO -moon.greeted.v1 YES
 bash preview/publish.sh
