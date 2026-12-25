@@ -202,7 +202,7 @@ private struct DayCard: View {
         let clock = ContinuousClock()
         let start = clock.now
         do {
-            // The card comes to rest first.
+            PreviewMarks.mark("appCard")
             try await clock.sleep(until: start.advanced(by: .seconds(0.44)))
             let row: [Int] = done.week.indices.filter { $0 < done.place && done.week[$0].earned }
             FeedbackHaptics.play(.stars(row.count))
@@ -497,7 +497,7 @@ struct MilestoneView: View {
         let start = clock.now
         func until(_ seconds: Double) async throws { try await clock.sleep(until: start.advanced(by: .seconds(seconds))) }
         do {
-            // One note for each star of the Dipper as it takes its place; a scale for the many of a longer run.
+            PreviewMarks.mark("appMilestone")
             let notes: Int = figure.stays ? figure.places.count : 8
             let first: Double = figure.stays ? MilestoneSky.arrival(0, of: figure) : 0.75
             for note in 0..<notes {

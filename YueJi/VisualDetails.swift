@@ -354,7 +354,7 @@ private struct TimeOfDaySpendingIcon: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var playful = true
     @State private var visible = false
-    private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion }
+    private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion && !UserDefaults.standard.bool(forKey: "previewStill") }
 
     var body: some View {
         Group {

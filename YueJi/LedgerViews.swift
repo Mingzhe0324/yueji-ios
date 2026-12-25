@@ -480,7 +480,7 @@ private struct LedgerDayStrip: View {
             guard active, !grown else { return }
             // The tab has only just come into view.
             if ElegantMotion.allowed(YueJiMotion.tone) != nil { try? await Task.sleep(for: .milliseconds(60)) }
-            grown = true
+            grown = true; PreviewMarks.mark("appDays")
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)
@@ -580,7 +580,7 @@ struct ExpensesView: View {
     /// Changes when the day does, so a new month is drawn.
     @State private var today = Date()
     private var month: Date {
-        get { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
+        get { ShownMonth.date(monthTimestamp) }
         nonmutating set { monthTimestamp = ShownMonth.stored(newValue) }
     }
     /// Heads the total; only the current month is called "this month".

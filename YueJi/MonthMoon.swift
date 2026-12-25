@@ -187,7 +187,7 @@ struct MonthMoonColumn: View {
         .accessibilityIdentifier("overview.moon")
     }
     private func tell() {
-        Feedback.play(.moon)
+        PreviewMarks.mark("appTap"); Feedback.play(.moon)
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
         heart.feel(fact.mood == .happy ? .proud : fact.mood, for: 2.8)

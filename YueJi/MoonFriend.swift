@@ -349,7 +349,7 @@ struct MoonFriend: View {
 
     private struct Life: Equatable { let moving: Bool; let mood: MoonMood }
     private var moving: Bool {
-        lively && visible && active && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        lively && visible && active && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UserDefaults.standard.bool(forKey: "previewStill")
     }
     private var pose: MoonPose {
         var pose = MoonPose.of(mood)

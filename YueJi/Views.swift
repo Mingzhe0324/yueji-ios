@@ -72,7 +72,7 @@ struct AmbientGlowBackdrop: View {
     @State private var opened = false
     private var plain: Bool { reduceTransparency || contrast == .increased }
     private var moving: Bool {
-        animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UserDefaults.standard.bool(forKey: "previewStill")
     }
     var body: some View {
         Group {
@@ -399,7 +399,7 @@ struct MainView: View {
     @AppStorage("appAppearance") private var appearance = "system"
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
-    @State private var selectedTab = 0
+    @State private var selectedTab = UserDefaults.standard.integer(forKey: "previewTab")
     @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
@@ -492,6 +492,7 @@ struct MainView: View {
             BankAccountsView().ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 3).environment(\.ambientActive, selectedTab == 5).tag(5).tabItem { Label(tr("账户", "Accounts", "Akaun"), systemImage: "building.columns.fill") }
             FriendsView().ledgerFeedback().modifier(YueJiBarAppearance()).environment(\.ambientTab, 4).environment(\.ambientActive, selectedTab == 3).tag(3).tabItem { Label(tr("分账", "Friends", "Rakan"), systemImage: "person.2.fill") }
         }.tint(ink).modifier(YueJiTabBarMotion())
+            .onReceive(NotificationCenter.default.publisher(for: Notification.Name("speedTab"))) { note in if let tab = note.object as? Int { selectedTab = tab } }
             .task(id: model.ledgerRevision) {
                 // Prepare the saved month while Overview is visible, before the
                 // first Ledger transition. The worker caches by revision/query.

@@ -1069,7 +1069,7 @@ private struct RingReveal: ViewModifier {
             .rotationEffect(.degrees(-50 * (1 - turn)))
             .onAppear {
                 guard turn < 1 else { return }
-                withAnimation(.smooth(duration: 0.95).delay(0.1)) { turn = 1 }
+                PreviewMarks.mark("appRing"); withAnimation(.smooth(duration: 0.95 * PreviewMarks.slow).delay(0.1)) { turn = 1 }
             }
             .onChange(of: reduceMotion) { _, reduced in if reduced { turn = 1 } }
     }
@@ -1098,7 +1098,7 @@ private struct RingWedge: Shape {
 struct BarWave {
     /// The motion of one bar among `count`.
     static func motion(_ index: Int, of count: Int) -> Animation {
-        .spring(duration: 0.5, bounce: 0.22).delay(0.08 + 0.42 * Double(index) / Double(max(count, 1)))
+        .spring(duration: 0.5 * PreviewMarks.slow, bounce: 0.22).delay(0.08 + 0.42 * PreviewMarks.slow * Double(index) / Double(max(count, 1)))
     }
 }
 

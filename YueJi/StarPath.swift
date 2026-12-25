@@ -348,7 +348,7 @@ struct StarPathView: View {
         lit = past[first].number
         along = Double(first)
         do {
-            // The page itself is still sliding in.
+            PreviewMarks.mark("appPath")
             try await Task.sleep(for: .milliseconds(260))
             withAnimation(.smooth(duration: 1.1)) { drawn = 1 }
             withAnimation(.smooth(duration: 1.15)) { scroll.scrollTo("today", anchor: Self.view) }
@@ -428,7 +428,7 @@ struct StarPathView: View {
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(320))
             withAnimation(.smooth(duration: 0.5)) { shown = fresh }
-            beats[filled, default: 0] += 1
+            PreviewMarks.mark("appJoin"); beats[filled, default: 0] += 1
             FeedbackSounds.shared.play(.restored); FeedbackHaptics.play(.returned)
             mood = .cheer
             hops += 1
@@ -526,7 +526,7 @@ private struct PathDay: View {
     }
     /// Today is ringed in gold.
     private var ring: some View {
-        let moves: Bool = calling && active && !reduceMotion
+        let moves: Bool = calling && active && !reduceMotion && !UserDefaults.standard.bool(forKey: "previewStill")
         return Circle().stroke(StarGold.middle, lineWidth: 4)
             .frame(width: 92, height: 92)
             .animation(moves ? .easeInOut(duration: 1.1).repeatForever(autoreverses: true) : .smooth(duration: 0.3)) {
