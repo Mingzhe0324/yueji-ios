@@ -342,7 +342,12 @@ in view; asleep it breathes slower.
 - It reacts to what the person does: cheers as a saved entry lands, follows the star with its eyes, reads a receipt line by
   line (`ReadingMoon`), closes its eyes while a password is typed. `MoonHeart` holds a passing feeling and brings the moon
   back to its own by itself.
-- It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden.
+- It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden. Once,
+  the first time the Overview is quietly in view, it says by itself that it can be tapped (`moon.greeted.v1`).
+- A wait shows it at work: in a row (`ReadingRow`), in an empty space (`ReadingStack`) or, for a whole page, on a card of
+  its own (`MoonAtWork`). What usually takes a moment stays silent for the first third of a second, so nothing flashes.
+  Only the small spinner inside a button stays a spinner.
+- Every empty page is an `IslandEmptyState`, so the moon stands there too.
 - A small moon has a larger face (`MoonFace.scale`), or nobody could read it.
 - It takes no touches itself (`moonTap`), makes no list row taller, and stands still with Reduce Motion, Animations off or
   Low Power Mode, with the same face.
@@ -377,7 +382,8 @@ hour (`MoonSky`: dawn, day, dusk, night; always night with the phone's dark appe
 - The medium size asks the day's question from eleven in the morning. Its two answers open the app (`yueji://add`,
   `yueji://quiet`), where the star is seen to land: the answer is worth more than saving one tap. Answered, it shows the week.
 - A widget can't move, so everything is in the pose, the face and the sky. On a tinted or clear Home Screen the moon is a
-  picture of itself and keeps its colours; the Lock Screen has the star, the number and the week in one colour.
+  picture of itself and keeps its colours; the Lock Screen has the star, the number and the week in one colour. Where iOS
+  takes the sky away (StandBy, a tinted Home Screen) the words turn white (`showsWidgetContainerBackground`).
 - With the daily star off it shows the day and a greeting.
 - Drawing and day counting are compiled into both targets (`MoonDrawing.swift`, `DayNumbers.swift`), so the two moons can't
   drift apart. The widget has one picture of its own (`YueJiWidgets/Assets.xcassets/Moon`).

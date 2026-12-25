@@ -27,8 +27,10 @@ for f, s in files.items():
         bodies[m.group(1)] = s[m.end() - 1: closing(s, m.end() - 1)]
 tap = re.compile(r'\b(Button|Menu|Toggle|Picker|DatePicker|TextField|Stepper|NavigationLink|PhotosPicker|ShareLink|Link)\b\s*[({]')
 holds = {n for n, b in bodies.items() if tap.search(b)}
+# Every word that is called or opened in a body, read once: asking for each view by itself took over a minute.
+called = {n: set(re.findall(r'\b(\w+)\s*[({]', b)) for n, b in bodies.items()}
 for _ in range(4):
-    holds |= {n for n, b in bodies.items() if any(re.search(r'\b' + h + r'\s*[({]', b) for h in holds)}
+    holds |= {n for n in bodies if called[n] & holds}
 found = 0
 for f, s in files.items():
     for m in re.finditer(r'\b(NavigationLink|Button)\b\s*(\([^\n]*?\))?\s*\{', s):
@@ -37,7 +39,7 @@ for f, s in files.items():
         lab = re.match(r'\s*label:\s*\{', s[end + 1: end + 60])
         if not lab: continue
         a = end + 1 + lab.end() - 1; b = closing(s, a); label = s[a:b]
-        hit = set(x.group(1) for x in tap.finditer(label)) | {h for h in holds if re.search(r'\b' + h + r'\s*\(', label)}
+        hit = set(x.group(1) for x in tap.finditer(label)) | (holds & set(re.findall(r'\b(\w+)\s*\(', label)))
         if hit:
             found += 1
             print(os.path.basename(f), s.count('\n', 0, m.start()) + 1, m.group(1), sorted(hit))

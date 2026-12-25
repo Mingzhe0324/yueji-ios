@@ -465,8 +465,8 @@ private struct GuideStars: View {
         return GuideSmallPage(title: tr("星星之路", "Star path", "Laluan bintang")) {
             ZStack(alignment: .topLeading) {
                 StarRoad(points: Self.places).stroke(Color.primary.opacity(0.06), style: StrokeStyle(lineWidth: 14, lineCap: .round, lineJoin: .round))
-                StarRoad(points: Array(Self.places[0...1])).stroke(StarGold.thread, style: thread)
-                StarRoad(points: Array(Self.places[3...4])).stroke(StarGold.thread, style: thread)
+                StarRoad(points: Self.places, stretch: 0...1).stroke(StarGold.thread, style: thread)
+                StarRoad(points: Self.places, stretch: 3...4).stroke(StarGold.thread, style: thread)
                 ForEach(0..<Self.places.count, id: \.self) { day($0) }
                 MoonFriend(mood: .happy, size: 84).position(x: 60, y: 316)
             }
@@ -984,18 +984,15 @@ private struct GuideHomeScreen: View {
             MoonFriend(mood: .proud, size: 126)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
                 .offset(x: 8, y: 8)
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(spacing: 6) {
-                    GoldStar().frame(width: 20, height: 22.6)
-                    Text(verbatim: "12").font(.system(size: 30, weight: .bold)).monospacedDigit()
-                }
-                Text(tr("天，一天不漏", "days in a row", "hari berturut-turut")).font(.caption.weight(.medium)).opacity(0.86)
-                    .frame(maxWidth: 74, alignment: .leading)
+            HStack(spacing: 6) {
+                GoldStar().frame(width: 20, height: 22.6)
+                Text(verbatim: "12").font(.system(size: 30, weight: .bold)).monospacedDigit()
+                Text(tr("天", "days", "hari")).font(.subheadline.weight(.semibold)).padding(.top, 2)
             }
         }
         .foregroundStyle(Color.white)
         .padding(14).frame(width: 164, height: 164)
-        .background { MoonSky(hour: 21, dark: true) }
+        .background { MoonSky(hour: 21, dark: true, words: [CGRect(x: 0, y: 0, width: 0.82, height: 0.34)]) }
         .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
     }
     private func app(_ index: Int) -> some View {
