@@ -1,6 +1,5 @@
 import XCTest
 import SwiftUI
-import UserNotifications
 @testable import YueJi
 
 /// A star for each day that is written down: which days count, how days in a row are found, what is told and when, and
@@ -131,94 +130,6 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertThrowsError(try ledger.validated())
         ledger.quietDays = Set((0..<5_001).map { DayNumber.text(today - $0) })
         XCTAssertThrowsError(try ledger.validated())
-    }
-
-    // MARK: The months' moons
-
-    /// The first months fill an album that also has places for those still to come; later the last twelve are kept.
-    func testTheShelfHoldsAYearOfMoons() {
-        let new = ShelfMonth.shelf(WrittenDays(entries: [today, today - 1]), today: today)
-        XCTAssertEqual(new.count, 12)
-        XCTAssertEqual(new.first?.first, number(2026, 12, 1))
-        XCTAssertEqual(new.first?.written, 2)
-        XCTAssertEqual(new.first?.ahead, false)
-        XCTAssertTrue(new.dropFirst().allSatisfy { $0.ahead && $0.written == 0 && !$0.full })
-        XCTAssertEqual(new.last?.first, number(2027, 11, 1))
-        // Every day of October and November, one of them without spending, and one day two years ago.
-        var entries: Set<Int> = Set(number(2026, 10, 1)...number(2026, 11, 30))
-        entries.remove(number(2026, 11, 8))
-        entries.insert(number(2024, 12, 31))
-        entries.insert(today + 3)
-        let old = ShelfMonth.shelf(WrittenDays(entries: entries, quiet: [number(2026, 11, 8)]), today: today)
-        XCTAssertEqual(old.map(\.first), (1...12).map { number(2026, $0, 1) })
-        XCTAssertEqual(old.map(\.count), [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31])
-        XCTAssertEqual(old.filter(\.full).map(\.first), [number(2026, 10, 1), number(2026, 11, 1)])
-        XCTAssertEqual(old.last?.written, 0, "A day that hasn't come yet doesn't count")
-        XCTAssertFalse(old.contains(where: \.ahead))
-        XCTAssertEqual(old[9].light, 1); XCTAssertEqual(old[0].light, 0)
-        // Nothing at all yet: the album begins now.
-        XCTAssertEqual(ShelfMonth.shelf(WrittenDays(), today: today).first?.first, number(2026, 12, 1))
-    }
-
-    // MARK: The reminder
-
-    private func at(_ day: Int, _ hour: Int, _ minute: Int = 0) -> Date {
-        Calendar.app.date(bySettingHour: hour, minute: minute, second: 0, of: DayNumber.noon(day)) ?? DayNumber.noon(day)
-    }
-    /// Only days with nothing written down are asked about, for two weeks, and the last time the moon says goodbye.
-    func testTheReminderAsksOnlyAboutOpenDays() {
-        let days = WrittenDays(entries: Set((1...6).map { today - $0 }))
-        let morning = MoonReminder.plan(days, now: at(today, 9), minutes: 21 * 60, stars: true)
-        XCTAssertEqual(morning.map(\.day), Array(today..<(today + 14)))
-        XCTAssertEqual(morning[0].date, at(today, 21))
-        XCTAssertEqual(morning[0].identifier, "yueji.daily-reminder.2026-12-25")
-        // Today is written down: tomorrow is the first one asked about.
-        let written = WrittenDays(entries: Set((0...6).map { today - $0 }))
-        XCTAssertEqual(MoonReminder.plan(written, now: at(today, 9), minutes: 21 * 60, stars: true).map(\.day), Array((today + 1)..<(today + 14)))
-        // Its time has passed.
-        XCTAssertEqual(MoonReminder.plan(days, now: at(today, 21, 5), minutes: 21 * 60, stars: true).first?.day, today + 1)
-        // Never two evenings alike.
-        for (one, next) in zip(morning, morning.dropFirst()) { XCTAssertNotEqual(one.title, next.title) }
-        XCTAssertEqual(Set(morning.map(\.identifier)).count, 14)
-        XCTAssertFalse(morning.contains { $0.title.isEmpty || $0.body.isEmpty || ($0.title + $0.body).contains("RM") })
-    }
-    /// It knows how many days there are in a row, but only for the next one: after that the run would be broken.
-    func testTheReminderKnowsTheRun() {
-        let store = UserDefaults.standard
-        let before = store.object(forKey: "appLanguage")
-        defer { store.set(before, forKey: "appLanguage") }
-        store.set("en", forKey: "appLanguage")
-        func next(_ run: Int, stars: Bool = true) -> MoonReminder.Planned? {
-            MoonReminder.plan(WrittenDays(entries: Set((1...max(1, run)).map { today - $0 }.prefix(run))), now: at(today, 9), minutes: 1_260, stars: stars).first
-        }
-        XCTAssertEqual(next(4)?.title, "4 days in a row!")
-        XCTAssertEqual(next(4)?.body, "Tell me about today and I'll light star number 5.")
-        XCTAssertEqual(next(6)?.title, "One more day for the Big Dipper")
-        XCTAssertEqual(next(29)?.title, "One more day makes 30")
-        XCTAssertEqual(next(4, stars: false)?.title.contains("row"), false, "Nothing about stars once they are turned off")
-        XCTAssertEqual(next(1)?.title.contains("row"), false)
-        XCTAssertEqual(next(0)?.title.contains("row"), false)
-        let all = MoonReminder.plan(WrittenDays(entries: Set((1...4).map { today - $0 })), now: at(today, 9), minutes: 1_260, stars: true)
-        XCTAssertEqual(all.filter { $0.title.contains("in a row") }.count, 1)
-        XCTAssertEqual(all.last?.title, "I'll be quiet for a while")
-    }
-    /// A request that already says the same at the same time stays; the old repeating one doesn't count as one of them.
-    func testReminderRequestsAreKeptUntilTheyChange() throws {
-        let item = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_290, stars: true).first)
-        let request = MoonReminder.request(item)
-        XCTAssertTrue(MoonReminder.isCurrent(request, item))
-        XCTAssertEqual(request.content.categoryIdentifier, "yueji.daily")
-        XCTAssertEqual(request.content.userInfo[MoonReminder.dayKey] as? Int, today)
-        let trigger = try XCTUnwrap(request.trigger as? UNCalendarNotificationTrigger)
-        XCTAssertFalse(trigger.repeats)
-        XCTAssertEqual(trigger.dateComponents.hour, 21); XCTAssertEqual(trigger.dateComponents.minute, 30)
-        let later = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_291, stars: true).first)
-        XCTAssertFalse(MoonReminder.isCurrent(request, later))
-        let plain = try XCTUnwrap(MoonReminder.plan(WrittenDays(), now: at(today, 9), minutes: 1_290, stars: false).first)
-        XCTAssertFalse(MoonReminder.isCurrent(request, plain))
-        XCTAssertFalse(MoonReminder.isCurrent(nil, item))
-        XCTAssertNotEqual(item.identifier, MoonReminder.prefix)
-        XCTAssertEqual(MoonReminder.categories.first { $0.identifier == MoonReminder.category }?.actions.map(\.identifier), ["add", "nothing"])
     }
 
     // MARK: What is told

@@ -603,8 +603,7 @@ struct MainView: View {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }
                 // Defer permission prompts, recovery and network updates until the opening ends.
                 await LedgerNotifications.prepareAutomaticResultsAuthorization()
-                // A new day, another language or a new version: the next two weeks are planned again.
-                await MoonReminderKeeper.shared.sync(model.writtenDays)
+                await LedgerNotifications.refreshDailyReminder()
                 // Reminders already fired make way for the next ones, in the current language.
                 await RenewalReminders.sync(model.ledger)
                 guard !Task.isCancelled else { return }

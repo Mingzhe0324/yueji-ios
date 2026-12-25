@@ -334,8 +334,6 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
-        let days: WrittenDays = writtenDays
-        Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
         WidgetBridge.publish(fresh)
         Task { await ChargeWatchNotifier.shared.check() }
@@ -646,16 +644,6 @@ struct PreviewDriverRoot<Content: View>: View {
             else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
         }
         .task {
-            // -previewTall YES: the open sheet pulled up to its full height, as a finger would.
-            guard UserDefaults.standard.bool(forKey: "previewTall") else { return }
-            try? await Task.sleep(for: .seconds(2.5))
-            let scene: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-            var top: UIViewController? = scene?.windows.first(where: \.isKeyWindow)?.rootViewController
-            while let next = top?.presentedViewController { top = next }
-            let sheet: UISheetPresentationController? = top?.sheetPresentationController
-            sheet?.animateChanges { sheet?.selectedDetentIdentifier = .large }
-        }
-        .task {
             // -previewBanner SECONDS: a real notification then, and a second one sixteen seconds later for the Lock Screen.
             let wait: Double = UserDefaults.standard.double(forKey: "previewBanner")
             if wait > 0 {
@@ -666,20 +654,6 @@ struct PreviewDriverRoot<Content: View>: View {
                 content.body = tr("打开月记，补上今天的消费，也检查自动记账有没有遗漏。", "Open YueJi to record today's spending and check for missing automatic entries.", "Buka YueJi untuk merekod belanja hari ini dan semak rekod automatik.")
                 for (index, after) in [wait, wait + 16].enumerated() {
                     try? await center.add(UNNotificationRequest(identifier: "preview-banner-\(index)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false)))
-                }
-            }
-            // -previewReminder SECONDS: the moon's own reminder then, as it would come in the evening.
-            let ask: Double = UserDefaults.standard.double(forKey: "previewReminder")
-            if ask > 0 {
-                let center = UNUserNotificationCenter.current()
-                _ = try? await center.requestAuthorization(options: [.alert, .sound])
-                LedgerNotifications.registerActions()
-                let run: Int = max(0, UserDefaults.standard.integer(forKey: "previewRun")), today: Int = DayNumber.of(Date())
-                let days = WrittenDays(entries: Set((0..<run).map { today - 1 - $0 }))
-                if let item = MoonReminder.plan(days, now: DayNumber.noon(today), minutes: 1_260, stars: true).first {
-                    let content = MoonReminder.request(item).content
-                    PreviewMarks.note("reminder: " + content.title + " | " + content.body)
-                    try? await center.add(UNNotificationRequest(identifier: "preview-reminder", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: ask, repeats: false)))
                 }
             }
             // A small REAL ledger, so that saving can be tried; the picture sample is read-only.

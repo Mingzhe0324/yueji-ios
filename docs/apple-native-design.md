@@ -311,10 +311,6 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
-- **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
-  first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
-  little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves
-  (`MoonStage.expectMove`), so no new balance is seen ahead of the star. If a card is out of sight nothing waits.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
 - **Bank cards** stand up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
   it, light crosses them all once, and a card tilts under the finger. They turn around their lower edge, inside their own
@@ -375,9 +371,6 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   night sky, one star for each day (`StarFigure`): the Big Dipper, a crescent, a star, a full moon. Each once for a run.
   The sheet with all of them (`StarMomentsView`) is a piece of the same sky and solid: on glass, the path's stars and the
   tab bar shone through its figures. Every ring is drawn at the same moment, once the sheet is up.
-- **The months' moons** (`MoonShelf`, 2.2.0) stand under those figures and peek over the sheet's lower edge until it is
-  pulled up: twelve places from the first month written down, each moon as full as its month, a full one ringed in gold.
-  They wax together once they are seen. A tap goes to that month's path, where a missing day can still be filled in.
 - **The star path** (`StarPathView`), behind the star at the top of the Overview: the month as a winding path, a gold
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
@@ -508,16 +501,23 @@ sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn 
 separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
 cached for an already-installed version.
 
+**The same icons in layers**, for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
+`AppIconNight.icon`, in Icon Composer's format. The script takes each drawing apart into the star, the face, the moon
+and the light behind them; the sky is a gradient in `icon.json`. The star and the moon are glass, the face lies on the
+moon and never is, so the smile stays clear in the clear and tinted looks too. iOS draws the edge light, the depth and
+every look of the Home Screen itself. Without glass the layers give the flat icon back, pixel for pixel but for
+rounding, so both always show the same moon. The build also makes the icons of iOS 17 and 18 from the layers. The flat
+sets of the same names stay for Xcode before 26, which doesn't know the format; `YueJiLogo`, the small pictures of the
+choices and the `YueJiIcon` fallbacks are the flat drawing. Classic has no layers, because it is kept as it was. Change
+the drawing in the script, never in Icon Composer: the next run writes the three bundles anew.
+
 `YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
 notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.
 
-**The daily reminder is the moon's** (`MoonReminder`, 2.2.0). A repeating request can't know the ledger, so each of the next
-two weeks has its own (`yueji.daily-reminder.2026-12-26`), and none for a day that is written down. `MoonReminderKeeper`
-plans them again after every change to the ledger, after automatic entries and whenever the app comes to the front, and
-replaces only what is different: another language, another time. Only the first open day names the days in a row, because
-nobody knows yet whether the ones after it will hold. The last of the fourteen says goodbye: who has stopped is left in
-peace until they open the app again. "Nothing spent" on the notification gives the day its star without opening the app;
-"Add it" opens a new entry. Settings show the next one as it will look (`ReminderPreview`), with the icon that is worn.
+The daily reminder repeats with the text it was scheduled with, so one saved under an older build would keep
+that build's words and language. After the opening, `LedgerNotifications.refreshDailyReminder`
+schedules it again at the same time whenever the build or the app language has changed;
+the same identifier replaces the old request.
 
 ## Validation
 

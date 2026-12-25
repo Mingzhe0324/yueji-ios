@@ -869,6 +869,36 @@ final class MotionWalk: XCTestCase {
             print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
         }
     }
+    /// The icon in every way the Home Screen can show it: as it is, dark, see-through and in one colour.
+    func testIconLooks() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(40).map(\.label).joined(separator: " / ") }
+        XCUIDevice.shared.appearance = .light
+        XCUIDevice.shared.press(.home); sleep(2)
+        let icon = board.icons.matching(NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")).firstMatch
+        for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+        print("MOTION-LOOKS|icon \(icon.exists) at \(icon.frame)"); shot("look_first")
+        board.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2.4); sleep(2)
+        let edit = board.buttons["Edit"].firstMatch
+        guard edit.waitForExistence(timeout: 5) else { print("MOTIONMISS|edit among " + labels(board.buttons)); return }
+        edit.tap(); sleep(2); shot("look_menu")
+        let customize = board.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Customi'")).firstMatch
+        guard customize.waitForExistence(timeout: 5) else { print("MOTIONMISS|customize among " + labels(board.buttons)); return }
+        customize.tap(); sleep(3); shot("look_custom")
+        print("MOTION-LOOKS|buttons " + labels(board.buttons) + " || " + labels(board.staticTexts))
+        for name in ["Default", "Dark", "Clear", "Tinted"] {
+            let choice = board.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).allElementsBoundByIndex.last
+            guard let choice, choice.isHittable else { print("MOTIONMISS|look " + name); continue }
+            choice.tap(); sleep(3); shot("look_" + name.lowercased())
+            for part in ["Light", "Dark"] where name == "Clear" || name == "Tinted" {
+                let shade = board.buttons.matching(NSPredicate(format: "label == %@", part)).allElementsBoundByIndex.first
+                if let shade, shade.isHittable, name == "Clear" { shade.tap(); sleep(2); shot("look_" + name.lowercased() + "_" + part.lowercased()) }
+            }
+            print("MOTION-LOOKS|\(name): " + labels(board.buttons))
+        }
+        XCUIDevice.shared.press(.home); sleep(3); shot("look_after")
+    }
     /// Several changes of the icon one after another, then again after a new start. The app writes down each answer.
     func testIconAgain() {
         continueAfterFailure = true
@@ -963,13 +993,13 @@ final class MotionWalk: XCTestCase {
             print("MOTION-REMINDER|preview: " + (words.exists ? words.label : "none"))
         } else { print("MOTIONMISS|reminder switch") }
         func notice(_ name: String, _ answer: String) {
-            app.terminate(); app.launchArguments = common + ["-previewReminder", "9"]; app.launch(); sleep(4)
+            app.terminate(); app.launchArguments = common + ["-previewReminder", "16"]; app.launch(); sleep(4)
             let ask = board.alerts.firstMatch
             if ask.waitForExistence(timeout: 2) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
             XCUIDevice.shared.press(.home)
-            let banner = board.otherElements["NotificationShortLookView"].firstMatch
-            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 20))"); usleep(600_000); shot("reminder_" + name + "_banner")
-            guard banner.exists else { return }
+            let banner = board.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'NotificationShortLookView' OR label CONTAINS 'seven stars' OR label CONTAINS 'Big Dipper'")).firstMatch
+            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 34))"); shot("reminder_" + name + "_banner")
+            guard banner.exists else { print("MOTIONMISS|banner among " + board.debugDescription.prefix(1500)); return }
             banner.press(forDuration: 1.4); sleep(2); shot("reminder_" + name + "_held")
             let choice = board.buttons[answer].firstMatch
             print("MOTION-REMINDER|\(name): \(answer) offered \(choice.waitForExistence(timeout: 4))")
@@ -1051,6 +1081,63 @@ final class MotionWalk: XCTestCase {
         // Its answers open the app.
         let answer = home.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'Nothing today'")).firstMatch
         if answer.waitForExistence(timeout: 3) { answer.tap(); sleep(6); shot("widget_answer") } else { print("MOTIONWIDGET|no answer pill, texts " + labels(home.staticTexts)) }
+    }
+    /// The savings jar as iOS shows it: in its list of widgets, on the Home Screen, tapped, and turned to another goal.
+    func testJarWidget() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(30).map(\.label).joined(separator: " / ") }
+        func thing(_ words: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12", "-previewJars", "YES"]
+        app.terminate(); app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(6)
+        let question = home.alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        /// The list of widgets, at one of the app's pages, and that one put on the Home Screen.
+        func place(_ page: Int, _ step: String) -> Bool {
+            XCUIDevice.shared.press(.home); sleep(3)
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62)).press(forDuration: 2.4); sleep(2)
+            let edit = home.buttons["Edit"].firstMatch
+            if edit.waitForExistence(timeout: 5) { edit.tap(); sleep(2) } else { print("MOTIONMISS|edit among " + labels(home.buttons)) }
+            let add = home.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add Widget'")).firstMatch
+            guard add.waitForExistence(timeout: 6) else { print("MOTIONMISS|add among " + labels(home.buttons)); shot(step + "_miss"); return false }
+            add.tap(); sleep(5)
+            let name = NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")
+            var row: XCUIElement? = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+            if row == nil || row?.isHittable == false {
+                let search = home.searchFields.firstMatch
+                if search.waitForExistence(timeout: 4) { search.tap(); sleep(1); search.typeText("月记"); sleep(3) }
+                row = home.cells.matching(name).allElementsBoundByIndex.last ?? home.staticTexts.matching(name).allElementsBoundByIndex.last
+            }
+            guard let row, row.exists else { print("MOTIONMISS|row"); shot(step + "_miss"); return false }
+            row.tap(); sleep(5)
+            for turned in 1..<max(2, page) where page > 1 { home.swipeLeft(velocity: .slow); sleep(2); if turned >= 2 || page < 3 { shot(step + "_page" + String(turned + 1)) } }
+            let put = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Add Widget'")).allElementsBoundByIndex.last
+            guard let put else { print("MOTIONMISS|place among " + labels(home.buttons)); shot(step + "_miss"); return false }
+            put.tap(); sleep(4)
+            XCUIDevice.shared.press(.home); sleep(5); shot(step + "_home")
+            return true
+        }
+        // The moon's two sizes come first, then the jar's.
+        guard place(4, "jarw_medium") else { return }
+        let jar = thing("Laptop")
+        if jar.waitForExistence(timeout: 5) { print("MOTION-JARW|jars: " + jar.label + " at \(jar.frame)"); jar.tap(); sleep(7); shot("jarw_opened") } else { print("MOTIONMISS|jar among " + labels(home.staticTexts)) }
+        guard place(3, "jarw_small") else { return }
+        // Its settings: another goal.
+        let small = home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Japan trip'")).allElementsBoundByIndex
+        print("MOTION-JARW|small among \(small.map { $0.label + String(describing: $0.frame) })")
+        guard let one = small.min(by: { $0.frame.minY == $1.frame.minY ? $0.frame.width > $1.frame.width : $0.frame.minY < $1.frame.minY }) else { return }
+        one.press(forDuration: 1.8); sleep(2); shot("jarw_menu")
+        let change = home.buttons["Edit Widget"].firstMatch
+        guard change.waitForExistence(timeout: 5) else { print("MOTIONMISS|edit widget among " + labels(home.buttons)); return }
+        change.tap(); sleep(4); shot("jarw_settings")
+        print("MOTION-JARW|settings: " + labels(home.buttons) + " || " + labels(home.staticTexts))
+        let choose = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Goal' OR label CONTAINS 'Choose'")).firstMatch
+        if choose.exists { choose.tap(); sleep(4); shot("jarw_goals"); print("MOTION-JARW|goals: " + labels(home.buttons) + " || " + labels(home.staticTexts)) }
+        let other = home.descendants(matching: .any).matching(NSPredicate(format: "label == 'Emergency fund'")).allElementsBoundByIndex.last
+        if let other, other.isHittable { other.tap(); sleep(3); shot("jarw_chosen") } else { print("MOTIONMISS|the other goal") }
+        XCUIDevice.shared.press(.home); sleep(6); shot("jarw_turned")
     }
     /// A finger sliding over the bars, slowly after the audio has gone to sleep, then fast, then one tap.
     func testSlide() {
