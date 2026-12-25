@@ -715,6 +715,7 @@ import UserNotifications
 import UIKit
 
 struct NotificationSettingsView: View {
+    @EnvironmentObject private var model: LedgerModel
     @AppStorage("automaticNoticeMode") private var noticeMode = "every"
     @Environment(\.locale) private var uiLocale
     @Environment(\.scenePhase) private var scenePhase
@@ -734,9 +735,8 @@ struct NotificationSettingsView: View {
     var body: some View {
         let _ = uiLocale.identifier
         Form {
+            dailySection
             Section {
-                Toggle(tr("每日记账提醒", "Daily spending reminder", "Peringatan belanja harian"), isOn: Binding(get: { daily }, set: { guard !busy else { return }; daily = $0; saveReminders() }))
-                if daily { DatePicker(tr("每天提醒时间", "Daily reminder time", "Masa peringatan harian"), selection: Binding(get: { time }, set: { guard !busy else { return }; time = $0; saveReminders() }), displayedComponents: .hourAndMinute) }
                 Toggle(tr("自动记账后通知我", "Notify me after automatic recording", "Maklum selepas rekod automatik"), isOn: Binding(get: { results }, set: { guard !busy else { return }; results = $0; saveReminders() }))
                 if results {
                     Picker(tr("通知频率", "Notification frequency", "Kekerapan notifikasi"), selection: $noticeMode) {
@@ -749,7 +749,7 @@ struct NotificationSettingsView: View {
                 Toggle(tr("通知里隐藏金额和姓名", "Hide amounts and names in notifications", "Sembunyikan amaun dan nama dalam notifikasi"), isOn: $hideDetails)
                 if busy { ProgressView() }
             } header: {
-                Text(tr("记账提醒", "Recording reminders", "Peringatan rekod"))
+                Text(tr("自动记账", "Automatic recording", "Rekod automatik"))
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
@@ -823,6 +823,24 @@ struct NotificationSettingsView: View {
             }
             .alert(tr("通知设置", "Notification settings", "Tetapan notifikasi"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} } message: { Text(message ?? "") }
     }
+    /// The moon's reminder, and how the next one will look.
+    private var dailySection: some View {
+        Section {
+            Toggle(tr("每日记账提醒", "Daily spending reminder", "Peringatan belanja harian"), isOn: Binding(get: { daily }, set: { guard !busy else { return }; daily = $0; saveReminders() }))
+            if daily {
+                DatePicker(tr("每天提醒时间", "Daily reminder time", "Masa peringatan harian"), selection: Binding(get: { time }, set: { guard !busy else { return }; time = $0; saveReminders() }), displayedComponents: .hourAndMinute)
+                if let next = nextReminder { ReminderPreview(item: next).listRowSeparator(.hidden, edges: .top) }
+            }
+        } header: {
+            Text(tr("月亮的提醒", "Your moon's reminder", "Peringatan daripada bulan"))
+        } footer: {
+            Text(tr("只在当天还没有记录时提醒。连续两周没打开月记，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open YueJi for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika YueJi tidak dibuka selama dua minggu."))
+        }.disabled(busy)
+    }
+    private var nextReminder: MoonReminder.Planned? {
+        let clock = Calendar.app.dateComponents([.hour, .minute], from: time)
+        return MoonReminder.plan(model.writtenDays, minutes: (clock.hour ?? 21) * 60 + (clock.minute ?? 0)).first
+    }
     private static func savedReminderTime() -> Date {
         let defaults = UserDefaults.standard
         let minutes = defaults.object(forKey: "reminderMinutes") == nil ? 21 * 60 : defaults.integer(forKey: "reminderMinutes")
@@ -833,12 +851,12 @@ struct NotificationSettingsView: View {
         busy = true
         let requestedDaily = daily, requestedResults = results
         let components = Calendar.app.dateComponents([.hour, .minute], from: time)
-        let requestedBudget = budgetAlerts
+        let requestedBudget = budgetAlerts, days = model.writtenDays
         // An unstructured task finishes saving even if the user leaves this screen.
         Task { @MainActor in
             do {
                 try await LedgerNotifications.configure(daily: requestedDaily, results: requestedResults,
-                    hour: components.hour ?? 21, minute: components.minute ?? 0, budgetAlerts: requestedBudget)
+                    hour: components.hour ?? 21, minute: components.minute ?? 0, budgetAlerts: requestedBudget, days: days)
                 await BudgetAlertService.shared.check()
             } catch {
                 daily = UserDefaults.standard.bool(forKey: "dailyReminder")

@@ -14,8 +14,8 @@ import CoreMotion
     static let starWait: Double = 0.34
     static let starFlight: Double = 0.66
 
-    /// What the moon and the star fly to.
-    enum Spot: Hashable { case moon, total(Int) }
+    /// What the moon and the star fly to: a tab's total, or the balance on an account's card.
+    enum Spot: Hashable { case moon, total(Int), card(String) }
     private struct Seen { weak var place: StagePlace? }
     private var seen: [Spot: Seen] = [:]
     var moonFrame: CGRect? { frame(of: .moon) }
@@ -44,6 +44,14 @@ import CoreMotion
     private var lent: (place: CGPoint, at: Date)?
     /// The moon beside an amount lets its star go as the entry is saved.
     func lend(_ place: CGPoint) { lent = (place, Date()) }
+    /// How long this flight takes.
+    private(set) var starSeconds: Double = MoonStage.starFlight
+    /// From one card to another it swings out to the side; to a total it flies up and over.
+    private(set) var starSwings = false
+    /// The accounts whose balance still waits for the star that moves the money.
+    @Published private(set) var waiting: Set<String> = []
+    /// How often the star has been to each account's card.
+    @Published private(set) var touches: [String: Int] = [:]
 
     /// The opening ends: its moon glides to the Overview's. When there is no such place (another page came first), it
     /// just gives way.
@@ -76,13 +84,8 @@ import CoreMotion
 
     /// An entry was saved while `tab` is in view. Returns whether a star takes it to that tab's total.
     @discardableResult func carrySaved(to tab: Int) -> Bool {
-        let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
-        let screen: CGSize = window?.screen.bounds.size ?? .zero
-        guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
-        starFlies = false
-        // Saving takes a moment; a star let go longer ago belonged to something else.
-        starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
-        lent = nil
+        guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: Self.screen) else { return false }
+        takeUp()
         starGoal = goal
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
@@ -90,13 +93,7 @@ import CoreMotion
         star = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.starWait))
             FeedbackSounds.shared.play(.flight)
-            starClock.begin()
-            starFlies = true
-            // It lands once it has been seen to fly all the way. If it can't be seen, the total doesn't wait for ever.
-            let latest: Date = Date().addingTimeInterval(Self.starFlight * 3.3)
-            while !starClock.over && Date() < latest {
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { break }
-            }
+            await fly(seconds: Self.starFlight)
             // The total may have moved a little since it set out.
             landed = frame(of: .total(tab)) ?? goal
             starGoal = nil
@@ -106,6 +103,74 @@ import CoreMotion
             if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
         }
         return true
+    }
+    /// The next star sets out where a form's moon let go of its own, if one just did.
+    private func takeUp() {
+        starFlies = false
+        starSwings = false
+        // Saving takes a moment; a star let go longer ago belonged to something else.
+        starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
+        lent = nil
+    }
+    /// It has arrived once it has been seen to fly all the way. If it can't be seen, nothing waits for it for ever.
+    private func fly(seconds: Double) async {
+        starSeconds = seconds
+        starClock.begin()
+        starFlies = true
+        let latest: Date = Date().addingTimeInterval(seconds * 3.3)
+        while !starClock.over && Date() < latest {
+            do { try await Task.sleep(for: .milliseconds(16)) } catch { break }
+        }
+    }
+
+    /// Money is about to be moved between two accounts. When both cards can be seen, their balances wait for the star.
+    func expectMove(from first: String, to second: String) {
+        guard starGoal == nil, !moonFlying, first != second, card(first) != nil, card(second) != nil else { return }
+        waiting = [first, second]
+    }
+    /// It came to nothing.
+    func forgetMove() { if !waiting.isEmpty { waiting = [] } }
+    /// It has been moved: a star fetches it from the first card, whose balance falls, and takes it to the second, whose
+    /// balance rises.
+    func carryMove(from first: String, to second: String) {
+        guard waiting.contains(first), waiting.contains(second), starGoal == nil, !moonFlying,
+              let here = card(first), let there = card(second) else { forgetMove(); return }
+        takeUp()
+        starGoal = here
+        let told: Bool = ArrivalCue.shared.carry()
+        star?.cancel()
+        star = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(Self.starWait))
+            FeedbackSounds.shared.play(.flight)
+            await fly(seconds: Self.starFlight * 0.85)
+            let one: CGRect = frame(of: .card(first)) ?? here
+            touch(first, at: one)
+            FeedbackSounds.shared.play(.pluck2, volume: 0.5); FeedbackHaptics.play(.tick(0.45))
+            // On at once: it only dips into the first card.
+            starFrom = CGPoint(x: one.midX, y: one.midY)
+            starSwings = true
+            starGoal = frame(of: .card(second)) ?? there
+            await fly(seconds: Self.starFlight)
+            starGoal = nil
+            starFlies = false
+            starSwings = false
+            touch(second, at: frame(of: .card(second)) ?? there)
+            if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
+        }
+    }
+    private func touch(_ account: String, at place: CGRect) {
+        landed = place
+        starLandings += 1
+        waiting.remove(account)
+        touches[account, default: 0] += 1
+    }
+    /// Where an account's card shows its balance, if that can be seen.
+    private func card(_ account: String) -> CGRect? {
+        frame(of: .card(account)).flatMap { Self.inView($0, screen: Self.screen) ? $0 : nil }
+    }
+    private static var screen: CGSize {
+        let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+        return window?.screen.bounds.size ?? .zero
     }
     /// Only a total that can be seen is worth flying to: below the bars and above the tab bar.
     nonisolated static func inView(_ frame: CGRect, screen: CGSize) -> Bool {
@@ -154,6 +219,13 @@ enum MoonPath {
         let y: CGFloat = u * u * start.y + 2 * u * t * bend.y + t * t * end.y
         return CGPoint(x: x, y: y)
     }
+    /// How the star's way bends: up and over from a moon, around from the bottom of the screen, and out over the names
+    /// from one card to another, whose balances stand below each other.
+    static func bend(from start: CGPoint?, to end: CGPoint, swings: Bool, screen: CGSize) -> CGPoint {
+        guard let start else { return CGPoint(x: screen.width * 0.98, y: screen.height * 0.44) }
+        if swings { return CGPoint(x: max(24, min(start.x, end.x) - screen.width * 0.58), y: (start.y + end.y) / 2 - 24) }
+        return CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
+    }
 }
 
 /// Drawn over everything on the main screen.
@@ -174,7 +246,7 @@ struct MoonFlightLayer: View {
                     let there: CGRect = goal.offsetBy(dx: -origin.x, dy: -origin.y)
                     if stage.starFlies {
                         TimelineView(.animation) { line in
-                            FlyingStar(along: stage.starClock.along(at: line.date, seconds: MoonStage.starFlight), goal: there, screen: proxy.size, from: from)
+                            FlyingStar(along: stage.starClock.along(at: line.date, seconds: stage.starSeconds), goal: there, screen: proxy.size, from: from, swings: stage.starSwings)
                         }
                         .transition(.identity)
                     } else if let from {
@@ -193,7 +265,7 @@ struct MoonFlightLayer: View {
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-        .onChange(of: stage.starLandings) { _, _ in
+        .onChange(of: stage.starLandings) { _, landing in
             guard !reduceMotion else { return }
             var still = Transaction(animation: nil)
             still.disablesAnimations = true
@@ -203,7 +275,8 @@ struct MoonFlightLayer: View {
                 // Not quite 1 while it plays: at 1 the sparks are taken off the screen.
                 withAnimation(.linear(duration: 0.75)) { spread = 0.9995 }
                 try? await Task.sleep(for: .milliseconds(800))
-                spread = 1
+                // Unless it has landed somewhere else meanwhile.
+                if stage.starLandings == landing { spread = 1 }
             }
         }
     }
@@ -246,13 +319,13 @@ private struct FlyingStar: View {
     let screen: CGSize
     /// Where it sets out, when a moon let it go.
     var from: CGPoint? = nil
+    /// From one bank card to another.
+    var swings = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let start: CGPoint = from ?? CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
         let end = CGPoint(x: goal.midX, y: goal.midY)
-        // Up and over from a moon; around from the bottom of the screen.
-        let bend: CGPoint = from == nil ? CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
-            : CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
+        let bend: CGPoint = MoonPath.bend(from: from, to: end, swings: swings, screen: screen)
         let head: Double = along
         let dark: Bool = scheme == .dark
         // One that nobody let go grows out of nothing first.
@@ -377,6 +450,38 @@ struct LandingFigure<Content: View>: View {
         content(stage.holding ? (shown ?? value) : value)
             .onChange(of: value, initial: true) { _, new in if !stage.holding { shown = new } }
             .onChange(of: stage.holding) { _, holding in if !holding { shown = value } }
+    }
+}
+
+/// The balance on an account's card, which keeps its old figure until the star that moves the money has been there.
+struct CardFigure<Content: View>: View {
+    let account: String
+    let value: Int
+    @ViewBuilder let content: (Int) -> Content
+    @ObservedObject private var stage = MoonStage.shared
+    @State private var shown: Int?
+    private var waits: Bool { stage.waiting.contains(account) }
+    var body: some View {
+        content(waits ? (shown ?? value) : value)
+            .onChange(of: value, initial: true) { _, new in if !waits { shown = new } }
+            .onChange(of: waits) { _, waits in if !waits { shown = value } }
+    }
+}
+/// A bank card the star has just been to gives a little under it, and light crosses it once more.
+struct CardTouched: ViewModifier {
+    let account: String
+    @ObservedObject private var stage = MoonStage.shared
+    @Environment(\.cardGleam) private var dealt
+    func body(content: Content) -> some View {
+        let touches: Int = stage.touches[account] ?? 0
+        content
+            .environment(\.cardGleam, touches == 0 ? dealt : CardGleam(beat: dealt.beat + touches, wait: 0.05))
+            .keyframeAnimator(initialValue: CGFloat(1), trigger: touches) { view, size in
+                view.scaleEffect(size)
+            } keyframes: { _ in
+                CubicKeyframe(0.972, duration: 0.09)
+                SpringKeyframe(1, duration: 0.42, spring: .smooth(duration: 0.34))
+            }
     }
 }
 

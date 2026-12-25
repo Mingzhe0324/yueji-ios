@@ -260,7 +260,8 @@ struct StarPathView: View {
             ExpenseEditor(original: nil, initialDate: day.number == today ? Date() : DayNumber.noon(day.number))
         }
         .sheet(isPresented: $showingMoments) {
-            StarMomentsView(days: model.writtenDays, today: today)
+            // A moon on its shelf leads to that month's path.
+            StarMomentsView(days: model.writtenDays, today: today) { month = DayNumber.noon($0.first) }
         }
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
@@ -757,16 +758,20 @@ private struct StarDayEntries: View {
 // MARK: - The figures of long runs
 
 /// What a run of days has drawn in the sky so far, and what comes next: a sheet of the same night sky.
-/// A tap on one that was reached plays it again.
+/// A tap on one that was reached plays it again. Pulled up, it also has the months' moons.
 struct StarMomentsView: View {
     let days: WrittenDays
     let today: Int
+    /// One of the moons was tapped.
+    var open: (ShelfMonth) -> Void = { _ in }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var hops = 0
     /// The rings are drawn, all of them together, once the sheet is up.
     @State private var drawn = false
+    /// The moons wax once they are seen.
+    @State private var waxed = false
     private static let shown: [Int] = [7, 30, 50, 100, 200, 365]
     var body: some View {
         let _ = uiLocale.identifier
@@ -788,6 +793,7 @@ struct StarMomentsView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 14, alignment: .top)], spacing: 18) {
                     ForEach(Self.shown, id: \.self) { goal in medal(goal, run: run, reached: best >= goal) }
                 }
+                shelf
             }
             .padding(.horizontal, 20).padding(.top, 34).padding(.bottom, 20)
         }
@@ -810,14 +816,35 @@ struct StarMomentsView: View {
         // A night sky is dark whatever the page is.
         .environment(\.colorScheme, .dark)
         .accessibilityIdentifier("stars.moments")
-        // Both rows of figures fit; with larger text it scrolls, or is pulled up.
-        .presentationDetents([.height(536), .large])
+        // Both rows of figures fit, and the first moons rise over its lower edge; it is pulled up to see them all.
+        .presentationDetents([.height(592), .large])
         .modifier(NightSheet())
         .task {
             guard !reduceMotion else { drawn = true; return }
             do { try await Task.sleep(for: .milliseconds(380)) } catch { return }
             hops += 1
             withAnimation(ElegantMotion.allowed(.easeOut(duration: 1.1))) { drawn = true }
+        }
+    }
+    private var shelf: some View {
+        let months: [ShelfMonth] = ShelfMonth.shelf(days, today: today)
+        return MoonShelf(months: months, waxed: waxed) { month in
+            FeedbackHaptics.selection()
+            dismiss()
+            open(month)
+        }
+        .padding(.top, 10)
+        // Not yet while only their upper edge peeks in.
+        .onGeometryChange(for: Bool.self) { geometry in
+            geometry.frame(in: .global).minY < UIScreen.main.bounds.height - 140
+        } action: { seen in
+            guard seen, !waxed else { return }
+            waxed = true
+            guard !reduceMotion, months.contains(where: \.full) else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(1))
+                FeedbackHaptics.play(.tick(0.4))
+            }
         }
     }
     private func medal(_ goal: Int, run: Int, reached: Bool) -> some View {
