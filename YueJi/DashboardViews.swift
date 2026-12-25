@@ -43,6 +43,8 @@ struct DashboardView: View {
     /// Income or a transfer, from the quick actions.
     @State private var quickForm: QuickForm?
     @State private var focusedSave: UUID?
+    /// The year's story while it plays, from mid-December to the end of January.
+    @State private var story: StoryOpening?
     private var savedFocusTarget: String? {
         guard isActive, !adding, entryForm == nil, path.isEmpty,
               loadedSummary == model.overviewQuery(month: month),
@@ -180,6 +182,9 @@ struct DashboardView: View {
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
+                // Below the budget: directly under the header its night sky would lie behind the tab bar whenever the
+                // page opens, and the bar's dark labels couldn't be read on it.
+                StorySeasonCard(today: today, growth: navigationMotion, opening: $story)
                 // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
                 // charges worth a look. Absent when there is nothing.
                 UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts, watch: watchItems)
@@ -238,6 +243,9 @@ struct DashboardView: View {
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
+        // While the story plays, the moon underneath it rests; the story's own moon doesn't.
+        .environment(\.ambientActive, isActive && story == nil)
+        .modifier(StoryDoor(opening: $story, growth: navigationMotion))
     }
     /// Loads the month's figures. The tasks belong to the whole stack, not to the Overview's list: Insights & plans changes
     /// the month too, and while it covers the list, the list's own tasks don't run.
@@ -420,7 +428,8 @@ struct DashboardView: View {
                 // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
                 .frame(maxWidth: .infinity, alignment: .leading)
                 MonthMoonColumn(month: month, today: today, resting: moonMood, facts: moonFacts,
-                                mayGreet: { !model.isPreview && model.feedbackOwners.isVisible(nil) }) { returnToThisMonth() }
+                                mayGreet: { !model.isPreview && model.feedbackOwners.isVisible(nil) },
+                                offer: storyOffer, growth: navigationMotion) { returnToThisMonth() }
             }
             Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)
@@ -447,6 +456,9 @@ struct DashboardView: View {
             NewEntryButton { addEntry() }
                 .accessibilityIdentifier("overview.manualEntry")
         }
+    }
+    private func storyOffer() -> MoonOffer? {
+        StorySeason.offer(model) { story = StoryOpening(story: $0, from: StoryOpening.moon) }
     }
     private func addEntry() {
         guard !adding else { return }
