@@ -41,7 +41,7 @@ jobs:
           from pathlib import Path
           info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
           version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
-          assert (version,build)==('2.0.0','145'), 'Wrong source version; expected 2.0.0 build 145'
+          assert (version,build)==('2.1.0','146'), 'Wrong source version; expected 2.1.0 build 146'
           # Views live in several files; the check only needs them somewhere in the app.
           source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
           for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
