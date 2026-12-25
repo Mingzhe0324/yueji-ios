@@ -328,7 +328,13 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "moon.stars.circle.fill", color: IslandPalette.lagoon, title: tr("月亮成了图标", "Your moon is the app icon", "Bulan anda kini ikon app"),
+        [WhatsNew(symbol: "bell.fill", color: IslandPalette.pumpkin, title: tr("月亮会提醒你", "Your moon reminds you", "Bulan mengingatkan anda"),
+                  detail: tr("它只在当天还没有记录时才问你，也记得你已经连续几天。在通知上就能回答“没有花钱”，今天就有它的星星。在设置的提醒与通知里开启。", "It asks only on days with nothing written down, and it knows how many you have in a row. Say Nothing spent right on the notification and the day gets its star. Turn it on in Settings, under Reminders & notifications.", "Ia bertanya hanya pada hari yang belum ada catatan, dan tahu berapa hari anda berturut-turut. Jawab Tiada belanja terus pada notifikasi dan hari itu mendapat bintangnya. Hidupkan dalam Tetapan, di Peringatan & notifikasi.")),
+         WhatsNew(symbol: "moonphase.waxing.gibbous", color: IslandPalette.lavender, title: tr("收集你的满月", "Collect your full moons", "Kumpul bulan purnama anda"),
+                  detail: tr("每个月都是一轮月亮，一天都没漏就是满月。在星星之路点最上面的星星，再往上拉，就能看到全部。点一轮月亮，回到那个月。", "Every month is a moon, and one without a missing day is full. On the star path, tap the star at the top and pull the sheet up to see them all. Tap a moon to go to its month.", "Setiap bulan ada bulannya, dan ia penuh apabila tiada hari yang tertinggal. Di laluan bintang, ketik bintang di atas dan tarik helaian ke atas untuk melihat semuanya. Ketik satu untuk pergi ke bulan itu.")),
+         WhatsNew(symbol: "arrow.left.arrow.right.circle.fill", color: IslandPalette.sky, title: tr("星星帮你转账", "A star carries your transfers", "Bintang membawa pindahan anda"),
+                  detail: tr("在账户页转账，一颗星星会把钱从一张卡带到另一张：这边减少，那边增加。", "Make a transfer on Accounts and a star takes the money from one card to the other: one balance falls, then the other rises.", "Buat pindahan di Akaun dan sebutir bintang membawa wang dari satu kad ke kad yang lain: satu baki turun, kemudian satu lagi naik.")),
+         WhatsNew(symbol: "moon.stars.circle.fill", color: IslandPalette.lagoon, title: tr("月亮成了图标", "Your moon is the app icon", "Bulan anda kini ikon app"),
                   detail: tr("主屏幕和每条通知上，都是它的笑脸。在设置的外观与语言里还可以换：靠近的笑脸、夜晚，或原来的图标。", "Its smile is on your Home Screen and on every notification. In Settings, under Appearance & language, you can switch to a close-up, to night or back to the old icon.", "Senyumannya ada di Skrin Utama dan pada setiap notifikasi. Dalam Tetapan, di Paparan & bahasa, anda boleh menukarnya kepada wajah dekat, malam atau ikon lama.")),
          WhatsNew(symbol: "character.bubble.fill", color: IslandPalette.pumpkin, title: tr("记账时，月亮就在旁边", "The moon keeps you company", "Bulan menemani anda"),
                   detail: tr("它看着你输入金额，快超支时会替你担心。点一下，它就告诉你这笔之后今天还能花多少。保存时，它的星星会飞到总额。", "It sits beside the amount in every form, follows what you type and worries when it gets too much. Tap it to hear what this leaves for today. When you save, its star flies to your total.", "Ia duduk di sebelah jumlah dalam setiap borang, mengikut apa yang anda taip dan risau apabila terlalu banyak. Ketik untuk tahu baki hari ini selepasnya. Apabila disimpan, bintangnya terbang ke jumlah anda.")),
@@ -351,11 +357,7 @@ struct WhatsNew: Identifiable {
          WhatsNew(symbol: "square.grid.3x3.fill", color: IslandPalette.lavender, title: tr("记什么，一眼看全", "Every kind of entry at a glance", "Semua jenis rekod sepintas lalu"),
                   detail: tr("点新账目最上面的名称，12 种都在眼前。数字键盘会自己打开，上面就有“保存”和“完成”。", "Tap the name at the top of a new entry: all 12 kinds are there as tiles. The number pad opens by itself, with Save and Done right above it.", "Ketik nama di atas rekod baharu: semua 12 jenis ada di situ. Pad nombor terbuka sendiri, dengan Simpan dan Selesai di atasnya.")),
          WhatsNew(symbol: "hand.tap.fill", color: IslandPalette.lagoon, title: tr("按住图标就开始", "Start from the app icon", "Mula dari ikon app"),
-                  detail: iconDetail),
-         WhatsNew(symbol: "target", color: IslandPalette.coral, title: tr("目标和账单，当场搞定", "Goals and bills, answered in the list", "Matlamat dan bil, terus dari senarai"),
-                  detail: tr("在储蓄目标点“存入”就能加钱。找到可能的账单付款时，下面直接点“是”或“不是”。", "Tap Add on a savings goal to put money in. When a bill's payment may have been found, say yes or no right under it.", "Ketik Tambah pada matlamat simpanan untuk menyimpan. Apabila bayaran bil mungkin ditemui, jawab ya atau tidak di bawahnya.")),
-         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
-                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir."))]
+                  detail: iconDetail)]
     }
 }
 
