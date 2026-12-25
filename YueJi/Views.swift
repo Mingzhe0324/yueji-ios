@@ -402,6 +402,8 @@ struct MainView: View {
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
     @State private var selectedTab = 0
+    /// Today, answered with "nothing today" on the Home Screen.
+    @State private var quietDay: Int?
     @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
@@ -438,7 +440,23 @@ struct MainView: View {
             }
         }
     }
+    /// The answer given on the Home Screen, once the page is there to show the star it earns.
+    private func answerQuietDay() {
+        guard let day = quietDay, model.loaded, model.didFinishLaunch, phase == .active else { return }
+        quietDay = nil
+        guard day == DayNumber.of(Date()), !model.isPreview, !model.writtenDays.has(day) else { return }
+        Task {
+            // The page is seen first, still asking.
+            try? await Task.sleep(for: .milliseconds(700))
+            guard !model.writtenDays.has(day) else { return }
+            DailyStars.shared.answering()
+            MoonHeart.shared.feel(.proud, for: 2.4)
+            MoonHeart.shared.hop(0.5)
+            model.change { $0.setQuiet(day, true) }
+        }
+    }
     private func openPendingNotification() {
+        answerQuietDay()
         guard model.loaded, model.didFinishLaunch, !showingGuide, !showingNewTNG, notificationDestination == nil, model.allocationRequest == nil,
               model.feedbackOwners.isVisible(nil),
               let value = UserDefaults.standard.dictionary(forKey: "pendingNotificationDestination"),
@@ -636,7 +654,14 @@ struct MainView: View {
             .onOpenURL { url in
                 // yueji://add from the budget widget or the Control Center button, and the widget's other tiles
                 // (yueji://scan, income, transfer). It waits for launch like a notification.
-                guard url.scheme == "yueji", let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
+                guard url.scheme == "yueji" else { return }
+                // The moon's widget: the Overview, where the same moon is, and its answer "nothing today".
+                if url.host == "moon" || url.host == "quiet" {
+                    selectedTab = 0
+                    if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
+                    return
+                }
+                guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
                 UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
                 openPendingNotification()
             }

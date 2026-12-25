@@ -563,6 +563,23 @@ struct YueJiLoadingView: View {
     }
 }
 
+/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then the moon thinking.
+struct PatientMoon: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var waited = false
+    var body: some View {
+        ZStack {
+            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
+        .task {
+            do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { waited = true }
+        }
+    }
+}
+
 // MARK: - Spending trend chart
 
 struct SpendingTrendPoint: Identifiable, Equatable {

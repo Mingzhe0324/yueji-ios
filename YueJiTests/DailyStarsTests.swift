@@ -317,7 +317,7 @@ final class DailyStarsTests: XCTestCase {
         for name in ["small", "medium", "large"] { XCTAssertNotNil(UIImage(named: "MoonFriend/" + name), name) }
         var last: Double = 9
         for size in stride(from: 20.0, through: 320, by: 4) {
-            let scale: Double = MoonFriend.faceScale(size)
+            let scale: Double = MoonFace.scale(for: size)
             XCTAssertLessThanOrEqual(scale, last, "The smaller the moon, the larger its face")
             XCTAssertGreaterThanOrEqual(scale, 1)
             last = scale

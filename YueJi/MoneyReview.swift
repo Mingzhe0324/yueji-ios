@@ -18,7 +18,8 @@ extension BudgetSnapshot {
         self.init(month: BudgetSnapshot.monthKey(now, calendar: calendar), day: calendar.startOfDay(for: now),
                   budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                   todaySpent: todaySpent, language: AppLanguage.code,
-                  hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now)
+                  hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now,
+                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil)
     }
 }
 

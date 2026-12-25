@@ -44,6 +44,9 @@ struct BudgetSnapshot: Codable, Equatable {
     /// Amounts are hidden on the Overview; the widget hides them too.
     var hidden: Bool
     var updatedAt: Date
+    /// The days written down, for the moon's widget. Nil while the daily star is turned off, and in a file written by a
+    /// version from before it.
+    var stars: StarSnapshot? = nil
 
     static func monthKey(_ date: Date, calendar: Calendar = .app) -> String {
         let parts = calendar.dateComponents([.year, .month], from: date)
@@ -74,6 +77,82 @@ struct BudgetSnapshot: Codable, Equatable {
     }
     /// The month's budget used, from 0; above 1 when over budget.
     var used: Double { budget > 0 ? Double(max(0, spent)) / Double(budget) : 0 }
+}
+
+/// What the moon on the Home Screen feels and says at one moment. Each is true at that hour, also when the app has not
+/// been opened since.
+struct MoonMoment: Equatable {
+    let date: Date
+    let stars: StarSnapshot?
+    let language: String
+    init(snapshot: BudgetSnapshot?, date: Date) {
+        self.date = date
+        stars = snapshot?.stars
+        language = snapshot?.language ?? Self.deviceLanguage
+    }
+    /// The app's own three languages; any other falls back to English.
+    static func say(_ zh: String, _ en: String, _ ms: String, _ language: String) -> String {
+        language == "zh" ? zh : language == "ms" ? ms : en
+    }
+    /// Before the app has written anything the phone's language decides.
+    static var deviceLanguage: String {
+        let code: String = Locale.preferredLanguages.first.map { String($0.prefix(2)) } ?? "en"
+        return ["zh", "ms"].contains(code) ? code : "en"
+    }
+    private func say(_ zh: String, _ en: String, _ ms: String) -> String { Self.say(zh, en, ms, language) }
+
+    var hour: Int { Calendar.app.component(.hour, from: date) }
+    var today: Int { DayNumber.of(date) }
+    /// Whether the day is written down.
+    var written: Bool { stars?.has(today) ?? false }
+    /// Days in a row; nil while they are not counted.
+    var run: Int? { stars?.run(on: today) }
+    var asleep: Bool { hour >= 23 || hour < 5 }
+    /// Late enough in the day to ask about it.
+    var asks: Bool { stars != nil && !written && hour >= 11 && !asleep }
+    var mood: MoonMood {
+        if asleep { return .sleepy }
+        if written { return .proud }
+        return stars != nil && hour >= 20 ? .curious : .happy
+    }
+    var week: [DayStar]? { stars?.week(of: today) }
+    /// Which of the week's seven days it is.
+    var place: Int { today - DayNumber.weekStart(today) }
+
+    var title: String {
+        guard let run else { return locale.map { date.formatted(Date.FormatStyle(locale: $0, calendar: Calendar(identifier: .gregorian)).weekday(.wide).day().month(.wide)) } ?? "" }
+        guard run > 0 else { return say("今天就开始", "Start today", "Mula hari ini") }
+        return say("连续 \(run) 天", run == 1 ? "1 day in a row" : "\(run) days in a row", "\(run) hari berturut-turut")
+    }
+    /// The words beside the figure.
+    var inARow: String { say("天，一天不漏", run == 1 ? "day in a row" : "days in a row", "hari berturut-turut") }
+    var words: String {
+        if stars == nil { return greeting }
+        if asleep { return written || hour < 5 ? say("晚安，明天见。", "Good night. See you tomorrow.", "Selamat malam. Jumpa esok.") : say("今天的星星还空着。", "Today's star is still open.", "Bintang hari ini masih kosong.") }
+        if written { return say("今天的星星亮了。", "Today's star is lit.", "Bintang hari ini sudah menyala.") }
+        if hour < 11 { return greeting }
+        return say("今天花钱了吗？", "Did you spend anything today?", "Ada belanja hari ini?")
+    }
+    private var greeting: String {
+        switch hour {
+        case 5..<11: return say("早上好！", "Good morning!", "Selamat pagi!")
+        case 11..<18: return say("下午好！", "Good afternoon!", "Selamat petang!")
+        case 18..<23: return say("晚上好！", "Good evening!", "Selamat malam!")
+        default: return say("晚安，明天见。", "Good night. See you tomorrow.", "Selamat malam. Jumpa esok.")
+        }
+    }
+    var addIt: String { say("记一笔", "Add it", "Tambah") }
+    var nothingToday: String { say("今天没花", "Nothing today", "Tiada hari ini") }
+    private var locale: Locale? { Locale(identifier: language == "zh" ? "zh-Hans" : language == "ms" ? "ms" : "en_MY") }
+    /// One letter for each day of the week, from the phone's first.
+    var letters: [String] {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = locale
+        let symbols: [String] = calendar.veryShortStandaloneWeekdaySymbols
+        guard symbols.count == 7 else { return Array(repeating: "", count: 7) }
+        let first: Int = Calendar.app.firstWeekday - 1
+        return (0..<7).map { symbols[(first + $0) % 7] }
+    }
 }
 
 /// The App Group folder the app and the widget share. Sideloading renames App Groups: AltStore and SideStore append

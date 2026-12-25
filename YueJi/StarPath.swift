@@ -176,6 +176,10 @@ struct StarPathView: View {
                 }
                 .onAppear { if isThisMonth && !arrived { scroll.scrollTo("start", anchor: .top) } }
                 .task(id: monthKey(month)) { await arrive(plan, scroll: scroll) }
+                .onChange(of: asked) { _, day in
+                    guard let day else { return }
+                    withAnimation(ElegantMotion.allowed(.smooth(duration: 0.5))) { scroll.scrollTo(Self.mark(day), anchor: UnitPoint(x: 0.5, y: 0.36)) }
+                }
             }
         }
         .yuejiPageSurface(glow: true, softTop: true)
@@ -284,9 +288,16 @@ struct StarPathView: View {
                 Color.clear.frame(width: 1, height: max(0, here))
                 Color.clear.frame(width: 1, height: 1).id("today")
             }
+            ForEach(plan.days) { day in
+                VStack(spacing: 0) {
+                    Color.clear.frame(width: 1, height: max(0, day.place.y))
+                    Color.clear.frame(width: 1, height: 1).id(Self.mark(day.number))
+                }
+            }
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
+    private static func mark(_ day: Int) -> String { "day." + String(day) }
     private func banner(_ week: StarPathPlan.Week) -> some View {
         let spent: Int = (week.first...week.last).reduce(0) { $0 + (spending[$1] ?? 0) }
         let begun: Bool = week.first <= today
