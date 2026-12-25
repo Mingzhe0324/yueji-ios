@@ -817,7 +817,7 @@ struct BankTransferForm: View {
         FeedbackHaptics.selection()
     }
     @ViewBuilder private var amountSection: some View {
-        ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil) {
+        ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
@@ -1282,6 +1282,7 @@ struct BankAccountEditor: View {
                                 .accessibilityIdentifier("bankAccount.openingBalance")
                         }
                     }
+                    .amountMoon(AmountCompany(picked: institution, saving: saving))
                     .pageRow(top: 12, bottom: 12)
                 }.listSectionSpacing(8)
                 if original == nil { Section { BankTileGrid(selection: $institution).padding(.vertical, 4) } }

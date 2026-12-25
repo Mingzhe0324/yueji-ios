@@ -627,6 +627,7 @@ struct RecurringEditor: View {
                 if rateBusy { ProgressView().controlSize(.small) }
                 else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(.secondary) }
             }
+            .amountMoon(AmountCompany(picked: category, saving: saving))
             .pageRow(top: 12, bottom: 12)
         }.listSectionSpacing(8)
     }

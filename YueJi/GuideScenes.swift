@@ -260,6 +260,16 @@ private struct GuideSmallPage<Content: View>: View {
     }
 }
 
+private extension View {
+    /// The moon beside an amount, as on the forms.
+    func guideMoon() -> some View {
+        let size: CGFloat = 76
+        return environment(\.amountRoom, size)
+            .frame(maxWidth: .infinity, minHeight: size, alignment: .leading)
+            .overlay(alignment: .trailing) { MoonFriend(mood: .happy, size: size) }
+    }
+}
+
 private struct GuideCard<Content: View>: View {
     @ViewBuilder let content: () -> Content
     var body: some View {
@@ -484,7 +494,7 @@ private struct GuideEntryForm: View {
     private static let categories: [String] = [GuideEntry.food, GuideEntry.transport, GuideEntry.shopping, GuideEntry.bills]
     var body: some View {
         GuideSmallPage(title: tr("新增账目", "New entry", "Rekod baharu"), leading: "xmark", trailing: "checkmark", saves: true, spot: true) {
-            EntryAmountRow(amount: "18.00", currency: "MYR") { Text(verbatim: "18.00") }
+            EntryAmountRow(amount: "18.00", currency: "MYR") { Text(verbatim: "18.00") }.guideMoon()
             HStack(alignment: .top, spacing: 4) {
                 ForEach(Self.categories, id: \.self) { key in
                     ChoiceTile(title: categoryLabel(key), symbol: GuideEntry.symbol(key), color: GuideEntry.tint(key), chosen: key == GuideEntry.food)
@@ -827,7 +837,7 @@ private struct GuideFriendPage: View {
                 VStack(alignment: .leading, spacing: 0) {
                     GuideCaption(text: tr("Amy 付给我", "Amy pays me", "Amy bayar saya"))
                     EntryAmountRow(amount: "48.00", currency: "MYR") { Text(verbatim: "48.00") }
-                }
+                }.guideMoon()
                 GuideCard {
                     VStack(alignment: .leading, spacing: 9) {
                         Text(tr("收款账户", "Goes into", "Masuk ke"))
@@ -945,7 +955,7 @@ private struct GuideBills: View {
             }
         } else {
             GuideSmallPage(title: tr("固定消费", "Recurring expense", "Belanja berulang"), leading: "xmark", trailing: "checkmark", saves: true, spot: true) {
-                EntryAmountRow(amount: "129.00", currency: "MYR") { Text(verbatim: "129.00") }
+                EntryAmountRow(amount: "129.00", currency: "MYR") { Text(verbatim: "129.00") }.guideMoon()
                 GuideCard { GuideRow(title: "Unifi", value: tr("账单", "Bill", "Bil"), first: true) }
                 GuideCard {
                     GuideRow(title: tr("付款周期", "Billing cycle", "Kitaran bil"), value: tr("每月", "Monthly", "Bulanan"), first: true)

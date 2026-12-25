@@ -775,6 +775,32 @@ final class MotionWalk: XCTestCase {
             chooseType(names, name); sleep(1); shot("company_" + name)
         }
     }
+    /// A goal's jar: its page opens, a finger taps it, money goes in and comes out, the goal is reached, and the phone leans.
+    func testJar() {
+        continueAfterFailure = true
+        func start(_ more: [String]) {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+"] + more
+            app.launch(); sleep(6)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start(["-screenshotSample", "NO", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", "savings"])
+        shot("jars")
+        guard tap(app.buttons["savings.open"].firstMatch, "jarOpen", wait: 4) else { return }
+        mark("jarTap"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap(); sleep(4)
+        func money(_ button: String, _ figure: String, _ name: String, wait: UInt32 = 5) {
+            guard tap(app.buttons[button].firstMatch, name + "Ask", wait: 1) else { return }
+            app.alerts.textFields.firstMatch.typeText(figure); sleep(1)
+            tap(app.alerts.buttons["Confirm"].firstMatch, name, wait: wait)
+        }
+        money("Add savings", "150", "jarAdd")
+        money("Withdraw", "100", "jarTake")
+        money("Add savings", "370", "jarFull", wait: 9)
+        start(["-screenshotSample", "YES", "-previewScreen", "goal", "-previewGoals", "62", "-previewLean", "YES"]); sleep(8)
+        shot("jar_after_shaking")
+    }
     /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
     func testOffer() {
         continueAfterFailure = true

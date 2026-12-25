@@ -35,8 +35,8 @@ enum IslandPalette {
 /// Static: nothing here moves or takes touches.
 struct IslandBackdrop: View {
     var body: some View {
-        if UserDefaults.standard.double(forKey: "previewSky") > 0 { AmbientGlowBackdrop(soft: UserDefaults.standard.double(forKey: "previewSky")) }
-        else { IslandTheme.paper.ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true) }
+        IslandTheme.paper
+            .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -56,7 +56,6 @@ extension EnvironmentValues {
 /// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
 /// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
-    var soft: Double = 1
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -116,7 +115,7 @@ struct AmbientGlowBackdrop: View {
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: colors(at: date, festive: festive), strength: (dark ? 0.5 : 0.3) * soft, stars: stars, moving: moving && soft == 1)
+                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                     if stars && moving { FallingStar() }
@@ -241,8 +240,7 @@ struct YueJiBarAppearance: ViewModifier {
             // Liquid Glass: the system draws floating glass bars over the content with
             // its own scroll-edge effect, exactly as in iOS 26/27. MainView also sets the
             // app's light/dark choice on the window, so the bars always follow it.
-            if UserDefaults.standard.bool(forKey: "previewBarsFree") { content.toolbarColorScheme(scheme, for: .navigationBar) }
-            else { content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar) }
+            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
         } else {
             content
                 // Keep native chrome in the same resolved theme as the page. A

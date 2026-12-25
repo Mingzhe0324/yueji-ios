@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import CoreMotion
 
 /// The moments that move across the whole screen: the opening's moon going home to its place beside the total, and the gold
@@ -36,6 +37,11 @@ import CoreMotion
     private(set) var landed: CGRect?
     private var star: Task<Void, Never>?
     var holding: Bool { starGoal != nil }
+    /// Where the star sets out: from the moon beside the amount that was saved. Nil is the bottom of the screen.
+    private(set) var starFrom: CGPoint?
+    private var lent: (place: CGPoint, at: Date)?
+    /// The moon beside an amount lets its star go as the entry is saved.
+    func lend(_ place: CGPoint) { lent = (place, Date()) }
 
     /// The opening ends: its moon glides to the Overview's. When there is no such place (another page came first), it
     /// just gives way.
@@ -73,6 +79,9 @@ import CoreMotion
         PreviewMarks.note("save on tab \(tab), total at \(String(describing: frame(of: .total(tab)))), moon flying \(moonFlying)")
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
         starAlong = 0
+        // Saving takes a moment; a star let go longer ago belonged to something else.
+        starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
+        lent = nil
         starGoal = goal; PreviewMarks.mark("appStar")
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
@@ -139,8 +148,15 @@ struct MoonFlightLayer: View {
                         .transition(.identity)
                 }
                 if let goal = stage.starGoal, !reduceMotion {
-                    FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size)
+                    let from: CGPoint? = stage.starFrom.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+                    FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size, from: from)
                         .transition(.identity)
+                    if let from, stage.starAlong == 0 {
+                        // The form's moon has let it go: it hangs there as the form leaves, then flies.
+                        WaitingStar()
+                            .position(from)
+                            .transition(.asymmetric(insertion: .scale(scale: 0.2).combined(with: .opacity).animation(.spring(duration: 0.3, bounce: 0.4)), removal: .identity))
+                    }
                 }
                 if spread < 1, let place = stage.landed, !reduceMotion {
                     StarBurst(spread: spread, goal: place.offsetBy(dx: -origin.x, dy: -origin.y))
@@ -206,11 +222,15 @@ private struct FlyingStar: View, Animatable {
     }
     let goal: CGRect
     let screen: CGSize
+    /// Where it sets out, when a moon let it go.
+    var from: CGPoint? = nil
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let start = CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
+        let start: CGPoint = from ?? CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
         let end = CGPoint(x: goal.midX, y: goal.midY)
-        let bend = CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
+        // Up and over from a moon; around from the bottom of the screen.
+        let bend: CGPoint = from == nil ? CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
+            : CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
         let head: Double = along
         let dark: Bool = scheme == .dark
         Canvas { context, _ in
@@ -273,6 +293,19 @@ private struct FlyingStar: View, Animatable {
         let glow = Gradient(colors: [StarGold.middle.opacity(dark ? 0.7 : 0.85), StarGold.middle.opacity(0)])
         context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
         StarGold.draw(in: context, at: place, size: size, turn: head * 180)
+    }
+}
+
+/// The star before it flies, as large as it sets out.
+private struct WaitingStar: View {
+    var body: some View {
+        Canvas { context, size in
+            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+            let glow = Gradient(colors: [StarGold.middle.opacity(0.8), StarGold.middle.opacity(0)])
+            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .radialGradient(glow, center: middle, startRadius: 0, endRadius: size.width / 2))
+            StarGold.draw(in: context, at: middle, size: 40)
+        }
+        .frame(width: 80, height: 80)
     }
 }
 
@@ -406,13 +439,19 @@ struct MoonNearer: ViewModifier {
     static let shared = PhoneTilt()
     /// Sideways and towards or away from the person, each from -1 to 1.
     @Published private(set) var lean = CGPoint(x: UserDefaults.standard.double(forKey: "previewTiltX"), y: UserDefaults.standard.double(forKey: "previewTiltY"))
+    /// Which way things fall on the screen: to the right and down, 1 for all of the earth's pull, more when it is shaken.
+    let falling = PassthroughSubject<CGPoint, Never>()
     /// Made when a page first asks for it, never while the app starts.
     private var sensor: CMMotionManager?
     private var rest: CGPoint?
+    /// Who wants to know. The sensor rests when nobody does.
+    private var askers: Set<String> = []
 
-    func follow(_ wanted: Bool) {
+    func follow(_ wanted: Bool, for asker: String = "tabs") {
         if UserDefaults.standard.object(forKey: "previewTiltX") != nil { return }
-        guard wanted else {
+        if UserDefaults.standard.bool(forKey: "previewLean") && asker == "jar" { PreviewLean.run(wanted, falling); return }
+        if wanted { askers.insert(asker) } else { askers.remove(asker) }
+        guard !askers.isEmpty else {
             sensor?.stopDeviceMotionUpdates()
             rest = nil
             if lean != .zero { withAnimation(.smooth(duration: 0.4)) { lean = .zero } }
@@ -423,9 +462,15 @@ struct MoonNearer: ViewModifier {
         guard sensor.isDeviceMotionAvailable, !sensor.isDeviceMotionActive else { return }
         sensor.deviceMotionUpdateInterval = 1.0 / 30
         sensor.startDeviceMotionUpdates(to: .main) { [weak self] motion, _ in
-            guard let gravity = motion?.gravity else { return }
+            guard let motion else { return }
+            let gravity: CMAcceleration = motion.gravity, push: CMAcceleration = motion.userAcceleration
             let reading = CGPoint(x: gravity.x, y: atan2(gravity.z, -gravity.y))
-            Task { @MainActor [weak self] in self?.read(reading) }
+            // What lies in the phone is left behind when it is pushed.
+            let fall = CGPoint(x: gravity.x - 1.2 * push.x, y: 1.2 * push.y - gravity.y)
+            Task { @MainActor [weak self] in
+                self?.read(reading)
+                self?.falling.send(fall)
+            }
         }
     }
     private func read(_ reading: CGPoint) {
@@ -701,5 +746,35 @@ enum PreviewMarks {
         if let handle = FileHandle(forWritingAtPath: path) {
             handle.seekToEndOfFile(); handle.write(Data(line.utf8)); try? handle.close()
         } else { try? line.write(toFile: path, atomically: false, encoding: .utf8) }
+    }
+}
+
+/// The preview's hand; never part of the app. It leans the phone to the right, to the left, lays it down, and shakes it.
+@MainActor enum PreviewLean {
+    private static var running: Task<Void, Never>?
+    static func run(_ wanted: Bool, _ falling: PassthroughSubject<CGPoint, Never>) {
+        running?.cancel(); running = nil
+        guard wanted else { return }
+        let start = Date()
+        running = Task { @MainActor in
+            PreviewMarks.mark("appLean")
+            while !Task.isCancelled {
+                falling.send(pull(Date().timeIntervalSince(start)))
+                do { try await Task.sleep(for: .milliseconds(33)) } catch { return }
+            }
+        }
+    }
+    private static func pull(_ t: Double) -> CGPoint {
+        func hold(_ angle: Double) -> CGPoint { CGPoint(x: sin(angle), y: cos(angle)) }
+        func ease(_ from: Double, _ to: Double, _ begin: Double, _ length: Double) -> Double {
+            let part: Double = max(0, min(1, (t - begin) / length))
+            return from + (to - from) * part * part * (3 - 2 * part)
+        }
+        if t < 1.5 { return hold(0) }
+        if t < 3.5 { return hold(ease(0, 0.85, 1.5, 0.6)) }
+        if t < 5.5 { return hold(ease(0.85, -0.85, 3.5, 0.8)) }
+        if t < 7 { return hold(ease(-0.85, 0, 5.5, 0.5)) }
+        if t < 8 { return CGPoint(x: 2.6 * sin((t - 7) * 2 * Double.pi * 3), y: 1 - 1.6 * sin((t - 7) * 2 * Double.pi * 2)) }
+        return hold(0)
     }
 }
