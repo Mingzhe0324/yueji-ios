@@ -325,6 +325,7 @@ struct SavingsGoalEditor: View {
                         .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
                 }
             }
+            .amountMoon()
             .pageRow(top: 12, bottom: 12)
         }.listSectionSpacing(8)
     }

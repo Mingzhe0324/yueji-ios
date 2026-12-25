@@ -36,6 +36,11 @@ import CoreMotion
     private(set) var landed: CGRect?
     private var star: Task<Void, Never>?
     var holding: Bool { starGoal != nil }
+    /// Where the star sets out: from the moon beside the amount that was saved. Nil is the bottom of the screen.
+    private(set) var starFrom: CGPoint?
+    private var lent: (place: CGPoint, at: Date)?
+    /// The moon beside an amount lets its star go as the entry is saved.
+    func lend(_ place: CGPoint) { lent = (place, Date()) }
 
     /// The opening ends: its moon glides to the Overview's. When there is no such place (another page came first), it
     /// just gives way.
@@ -73,6 +78,9 @@ import CoreMotion
         PreviewMarks.note("save on tab \(tab), total at \(String(describing: frame(of: .total(tab)))), moon flying \(moonFlying)")
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
         starAlong = 0
+        // Saving takes a moment; a star let go longer ago belonged to something else.
+        starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
+        lent = nil
         starGoal = goal; PreviewMarks.mark("appStar")
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
@@ -139,8 +147,15 @@ struct MoonFlightLayer: View {
                         .transition(.identity)
                 }
                 if let goal = stage.starGoal, !reduceMotion {
-                    FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size)
+                    let from: CGPoint? = stage.starFrom.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
+                    FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size, from: from)
                         .transition(.identity)
+                    if let from, stage.starAlong == 0 {
+                        // The form's moon has let it go: it hangs there as the form leaves, then flies.
+                        WaitingStar()
+                            .position(from)
+                            .transition(.asymmetric(insertion: .scale(scale: 0.2).combined(with: .opacity).animation(.spring(duration: 0.3, bounce: 0.4)), removal: .identity))
+                    }
                 }
                 if spread < 1, let place = stage.landed, !reduceMotion {
                     StarBurst(spread: spread, goal: place.offsetBy(dx: -origin.x, dy: -origin.y))
@@ -206,11 +221,15 @@ private struct FlyingStar: View, Animatable {
     }
     let goal: CGRect
     let screen: CGSize
+    /// Where it sets out, when a moon let it go.
+    var from: CGPoint? = nil
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let start = CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
+        let start: CGPoint = from ?? CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
         let end = CGPoint(x: goal.midX, y: goal.midY)
-        let bend = CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
+        // Up and over from a moon; around from the bottom of the screen.
+        let bend: CGPoint = from == nil ? CGPoint(x: screen.width * 0.98, y: screen.height * 0.44)
+            : CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
         let head: Double = along
         let dark: Bool = scheme == .dark
         Canvas { context, _ in
@@ -273,6 +292,19 @@ private struct FlyingStar: View, Animatable {
         let glow = Gradient(colors: [StarGold.middle.opacity(dark ? 0.7 : 0.85), StarGold.middle.opacity(0)])
         context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
         StarGold.draw(in: context, at: place, size: size, turn: head * 180)
+    }
+}
+
+/// The star before it flies, as large as it sets out.
+private struct WaitingStar: View {
+    var body: some View {
+        Canvas { context, size in
+            let middle = CGPoint(x: size.width / 2, y: size.height / 2)
+            let glow = Gradient(colors: [StarGold.middle.opacity(0.8), StarGold.middle.opacity(0)])
+            context.fill(Path(ellipseIn: CGRect(origin: .zero, size: size)), with: .radialGradient(glow, center: middle, startRadius: 0, endRadius: size.width / 2))
+            StarGold.draw(in: context, at: middle, size: 40)
+        }
+        .frame(width: 80, height: 80)
     }
 }
 
@@ -619,6 +651,27 @@ struct PassingLight: View {
                     LinearKeyframe(CardLight.away, duration: gleam.wait)
                     LinearKeyframe(CardLight.gone, duration: Self.length, timingCurve: .easeInOut)
                 }
+            }
+    }
+}
+
+/// The gold of a button to press: a capsule of the stars' own gold. Light crosses it once, under its words, as soon as it
+/// can be pressed.
+struct GoldCapsule: ViewModifier {
+    /// Seconds until then; nil while the button isn't there yet.
+    let lit: Double?
+    @State private var gleam = CardGleam()
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    func body(content: Content) -> some View {
+        content
+            .background {
+                PassingLight(gleam: gleam, pale: true)
+                    .background(StarGold.fill)
+                    .clipShape(Capsule())
+            }
+            .onChange(of: lit, initial: true) { _, lit in
+                guard let lit, !reduceMotion else { return }
+                gleam = CardGleam(beat: gleam.beat + 1, wait: max(0.05, lit))
             }
     }
 }

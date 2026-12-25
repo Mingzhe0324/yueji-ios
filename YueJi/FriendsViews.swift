@@ -544,6 +544,7 @@ struct RepaymentView: View {
                                 .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                         }
                     }
+                    .amountMoon(AmountCompany(saving: saving))
                     .pageRow(top: 12, bottom: 12)
                 }.listSectionSpacing(8)
                 Section {

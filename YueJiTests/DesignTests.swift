@@ -612,6 +612,39 @@ final class DesignTests: XCTestCase {
         XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 11), 45)
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
         XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
+        // Beside the moon there is less room: an everyday amount keeps its size, a long one gives way sooner.
+        XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 5, room: 187), 52, "12.50 on the narrowest phone")
+        XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 8, room: 187), EntryAmountRow<EmptyView>.size(52, characters: 8))
+        XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40, room: 187), 24)
+    }
+
+    func testMoonKnowsWhatAnAmountDoesToTheBudget() {
+        func meaning(_ cents: Int?, today: Int? = 5_000, month: Int? = 50_000) -> AmountMeaning {
+            AmountMeaning.of(cents, todayLeft: today, monthLeft: month, spent: 10_000)
+        }
+        XCTAssertEqual(meaning(nil), .empty)
+        XCTAssertEqual(meaning(0), .empty)
+        XCTAssertEqual(meaning(1_250), .fits(3_750))
+        XCTAssertEqual(meaning(5_000), .fits(0), "All of today's share still fits")
+        XCTAssertEqual(meaning(8_000), .overDay(3_000))
+        XCTAssertEqual(meaning(50_000), .overDay(45_000), "All that the month has left")
+        XCTAssertEqual(meaning(60_000), .overMonth(10_000))
+        XCTAssertEqual(meaning(1_000, today: -2_000, month: -2_000), .overMonth(3_000), "The month's budget was gone already")
+        XCTAssertEqual(meaning(1_000, today: -500, month: 20_000), .overDay(1_500), "Today's share was gone already")
+        XCTAssertEqual(meaning(1_250, today: nil, month: nil), .month(11_250), "Without a budget: what the month comes to")
+        // It worries only when the month hasn't got that much.
+        XCTAssertEqual(meaning(60_000).mood, .worried)
+        XCTAssertNil(meaning(8_000).mood)
+        XCTAssertNil(meaning(1_250).mood)
+    }
+
+    func testMoonSaysNoAmountsWhileTheyAreHidden() {
+        let all: [AmountMeaning] = [.empty, .month(11_250), .fits(3_750), .overDay(3_000), .overMonth(10_000)]
+        for meaning in all { XCTAssertNil(meaning.words(hidden: true).rangeOfCharacter(from: .decimalDigits), "\(meaning)") }
+        XCTAssertTrue(AmountMeaning.fits(3_750).words(hidden: false).contains("37.50"))
+        XCTAssertTrue(AmountMeaning.overDay(3_000).words(hidden: false).contains("30.00"))
+        XCTAssertTrue(AmountMeaning.overMonth(10_000).words(hidden: false).contains("100.00"))
+        XCTAssertTrue(AmountMeaning.month(11_250).words(hidden: false).contains("112.50"))
     }
 
     func testSettlementSuggestsTheAccountUsedLast() throws {
