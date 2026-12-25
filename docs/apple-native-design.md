@@ -343,7 +343,7 @@ in view; asleep it breathes slower.
   line (`ReadingMoon`), closes its eyes while a password is typed. `MoonHeart` holds a passing feeling and brings the moon
   back to its own by itself.
 - It speaks only when tapped, in one line over the page (`MoonWordsLayer`), with no amount while amounts are hidden.
-- A small moon has a larger face (`faceScale`), or nobody could read it.
+- A small moon has a larger face (`MoonFace.scale`), or nobody could read it.
 - It takes no touches itself (`moonTap`), makes no list row taller, and stands still with Reduce Motion, Animations off or
   Low Power Mode, with the same face.
 - The photographs of the real moon remain where the month itself is meant: at the end of the star path.
@@ -362,10 +362,25 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   night sky, one star for each day (`StarFigure`): the Big Dipper, a crescent, a star, a full moon. Each once for a run.
 - **The star path** (`StarPathView`), behind the star at the top of the Overview: the month as a winding path, a gold
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
-  own moon, as full as the month is written down.
+  own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
+  star, a day's words or a week's title, on any day, width or text size.
 - **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card.
 - **Off** in Settings, under Appearance & language: no question, no stars, no card.
 - Gold (`StarGold`) means a day or an entry kept, and nothing else.
+
+**The moon on the Home Screen** (`MoonWidget`, the first of the app's widgets). The same moon under a sky that follows the
+hour (`MoonSky`: dawn, day, dusk, night; always night with the phone's dark appearance), with the days in a row.
+
+- It is awake by day, curious in the evening while today is open, proud once it has its star, asleep from eleven to five.
+  `MoonMoment` works that out for any hour from what the app wrote last (`BudgetSnapshot.stars`), so it stays true for days
+  without the app: a day nobody wrote down ends the run by itself.
+- The medium size asks the day's question from eleven in the morning. Its two answers open the app (`yueji://add`,
+  `yueji://quiet`), where the star is seen to land: the answer is worth more than saving one tap. Answered, it shows the week.
+- A widget can't move, so everything is in the pose, the face and the sky. On a tinted or clear Home Screen the moon is a
+  picture of itself and keeps its colours; the Lock Screen has the star, the number and the week in one colour.
+- With the daily star off it shows the day and a greeting.
+- Drawing and day counting are compiled into both targets (`MoonDrawing.swift`, `DayNumbers.swift`), so the two moons can't
+  drift apart. The widget has one picture of its own (`YueJiWidgets/Assets.xcassets/Moon`).
 
 Functional UI tests launch with `-dailyStar NO`, because the day's card lies over the page after the first save of a day.
 

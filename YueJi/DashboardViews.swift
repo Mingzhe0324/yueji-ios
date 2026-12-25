@@ -419,7 +419,8 @@ struct DashboardView: View {
                 }
                 // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
                 .frame(maxWidth: .infinity, alignment: .leading)
-                MonthMoonColumn(month: month, today: today, resting: moonMood, facts: moonFacts) { returnToThisMonth() }
+                MonthMoonColumn(month: month, today: today, resting: moonMood, facts: moonFacts,
+                                mayGreet: { !model.isPreview && model.feedbackOwners.isVisible(nil) }) { returnToThisMonth() }
             }
             Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)

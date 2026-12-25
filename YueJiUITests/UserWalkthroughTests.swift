@@ -638,7 +638,7 @@ final class MotionWalk: XCTestCase {
     func testStars() {
         continueAfterFailure = true
         let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
-                      "-expense-draft-v1.new", "none", "-feedbackSounds", "NO"]
+                      "-expense-draft-v1.new", "none", "-feedbackSounds", "NO", "-moon.greeted.v1", "YES"]
         func start(_ more: [String], wait: UInt32) { app.terminate(); app.launchArguments = common + more; app.launch(); _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(wait) }
         func pay(_ amount: String, _ name: String) {
             app.buttons["overview.manualEntry"].firstMatch.tap(); sleep(2)

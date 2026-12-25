@@ -782,7 +782,7 @@ struct PreviewMoons: View {
     var body: some View {
         LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: 3), spacing: 34) {
             ForEach([0, 0.032, 0.1, 0.2, 0.32, 0.42, 0.5, 0.6, 0.7, 0.8, 0.9, 1], id: \.self) { (lit: Double) in
-                VStack(spacing: 22) { MonthMoon(lit: lit); Text(String(lit)).font(.caption) }
+                VStack(spacing: 22) { MoonPhotograph(phase: lit).frame(width: 78, height: 78); Text(String(lit)).font(.caption) }
             }
         }
         .padding(20)
