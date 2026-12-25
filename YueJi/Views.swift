@@ -296,12 +296,14 @@ private struct YueJiPlainListSurface: ViewModifier {
     }
 }
 private struct YueJiScrollEdge: ViewModifier {
+    /// A page without rows of text, such as the star path, dissolves at the top as well.
+    var softTop = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *), !reduceTransparency {
             // The bottom dissolves beneath the floating tab bar. The top ends in a clean edge, so a title or a
             // pinned day is never read through the rows passing behind it.
-            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(.hard, for: .top)
+            content.scrollEdgeEffectStyle(.soft, for: .bottom).scrollEdgeEffectStyle(softTop ? .soft : .hard, for: .top)
         } else { content }
     }
 }
@@ -311,13 +313,13 @@ extension View {
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
     func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
-    func yuejiPageSurface(glow: Bool = false) -> some View {
+    func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
-            .modifier(YueJiScrollEdge())
+            .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
-            .modifier(YueJiScrollEdge())
+            .modifier(YueJiScrollEdge(softTop: softTop))
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
         overlay(alignment: .top) { if updating { UpdatingMoon() } }

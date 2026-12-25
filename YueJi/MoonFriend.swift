@@ -330,7 +330,7 @@ struct MoonFriend: View {
     @State private var glance: CGPoint = .zero
 
     private static let middle = UnitPoint(x: 366 / 732, y: 420 / 730)
-    private static let feet = UnitPoint(x: 366 / 732, y: 712 / 730)
+    nonisolated private static let feet = UnitPoint(x: 366 / 732, y: 712 / 730)
     /// Height for a width: the drawing's box is 832 by 830 units, with the body 50 from its left and 70 from its top.
     static func height(_ width: CGFloat) -> CGFloat { width * 830 / 832 }
     /// A face is drawn larger, compared with its moon, the smaller the moon is.

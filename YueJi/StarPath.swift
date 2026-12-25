@@ -178,7 +178,7 @@ struct StarPathView: View {
                 .task(id: monthKey(month)) { await arrive(plan, scroll: scroll) }
             }
         }
-        .yuejiPageSurface(glow: true)
+        .yuejiPageSurface(glow: true, softTop: true)
         .overlay { dayCard }
         .navigationTitle(tr("星星之路", "Star path", "Laluan bintang"))
         .navigationBarTitleDisplayMode(.inline)

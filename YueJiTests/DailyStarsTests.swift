@@ -302,6 +302,9 @@ final class DailyStarsTests: XCTestCase {
             }
             XCTAssertGreaterThan(nearest, 6, "\(days)")
             XCTAssertTrue(figure.lines.allSatisfy { figure.places.indices.contains($0) })
+            // Each has a place to go to when the moon has come, still on the screen.
+            XCTAssertEqual(figure.wide.count, days)
+            for place in figure.wide { XCTAssertLessThan(abs(place.x), 190, "\(days)"); XCTAssertLessThan(abs(place.y), 200, "\(days)") }
             // However many there are, the last arrives before they all flash.
             XCTAssertLessThan(MilestoneSky.arrival(figure.places.count - 1, of: figure), 2.58, "\(days)")
         }
