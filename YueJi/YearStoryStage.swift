@@ -336,11 +336,16 @@ struct StoryStage {
         }
         let from: StorySeat? = moment.before?.seat
         let here: StorySeat = seat(moment.card, moment.time, from: from, frame)
-        // On its way from the scene before it swings out a little.
-        guard let from, moment.time < 1, moment.card != .month, moment.card != .place else { return here }
+        guard let from, let before = moment.before, moment.time < 1, moment.card != .month, moment.card != .place else { return here }
         let part: Double = StoryEase.both(StoryEase.part(moment.time, 0, 1))
         var way: StorySeat = from.moved(to: here, part)
-        way.x += 46 * frame.k * sin(part * Double.pi) * (here.x >= from.x ? -1 : 1)
+        // On its way up or down it swings out a little; along the ground it hops.
+        let out: Double = 46 * frame.k * sin(part * Double.pi)
+        if StorySky.height(before.card) == StorySky.height(moment.card) {
+            way.y -= out * 1.3
+        } else {
+            way.x += here.x >= from.x ? -out : out
+        }
         return way
     }
     private func seat(_ card: YearStory.Card, _ time: Double, from: StorySeat?, _ frame: StoryFrame) -> StorySeat {

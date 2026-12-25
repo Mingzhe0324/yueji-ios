@@ -280,6 +280,15 @@ private struct SparkRing: View, Animatable {
 
 // MARK: - The Overview's moon
 
+/// Something the moon has to show: its bubble then has a button, and a tap on the moon says yes as well.
+struct MoonOffer {
+    let words: String
+    let button: String
+    /// It has been seen, so it isn't said again.
+    let seen: @MainActor () -> Void
+    let accept: @MainActor () -> Void
+}
+
 /// What the moon beside the Overview's total feels and says, for the rest of the app to set. It comes back to its mood of
 /// the day by itself.
 @MainActor final class MoonHeart: ObservableObject {
@@ -292,6 +301,8 @@ private struct SparkRing: View, Animatable {
     @Published private(set) var sparks = 0
     /// What it says in its bubble.
     @Published private(set) var words: String?
+    /// What it offers along with its words. It goes when they go.
+    @Published private(set) var offer: MoonOffer?
     private var calming: Task<Void, Never>?
     private var hushing: Task<Void, Never>?
 
@@ -313,16 +324,28 @@ private struct SparkRing: View, Animatable {
         feel(.cheer, for: 2.2)
         hop()
     }
-    func say(_ words: String, for seconds: Double = 2.8) {
+    func say(_ words: String, for seconds: Double = 2.8, offering offer: MoonOffer? = nil) {
         hushing?.cancel()
+        self.offer = offer
         self.words = words
         hushing = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(seconds)) } catch { return }
             self?.words = nil
+            self?.offer = nil
         }
     }
     func hush() {
         hushing?.cancel()
         if words != nil { words = nil }
+        if offer != nil { offer = nil }
+    }
+    /// Somebody said yes to what it offers.
+    func accept() {
+        guard let offer else { return }
+        hush()
+        offer.seen()
+        Feedback.play(.moon)
+        cheer()
+        offer.accept()
     }
 }

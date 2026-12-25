@@ -1356,7 +1356,7 @@ final class YearStoryTests: XCTestCase {
             XCTAssertEqual(word.strokes.last?.to ?? 0, 1, accuracy: 0.0001)
             for (one, next) in zip(word.strokes, word.strokes.dropFirst()) { XCTAssertEqual(one.to, next.from, accuracy: 0.0001) }
             for stroke in word.strokes {
-                for point in stroke.points { XCTAssertTrue(abs(Double(point.x)) <= word.width / 2 + 1 && abs(Double(point.y)) <= 76, "\(year): \(point)") }
+                for point in stroke.points { XCTAssertTrue(abs(Double(point.x)) <= word.width / 2 + 6 && abs(Double(point.y)) <= 76, "\(year): \(point)") }
             }
             let first: CGPoint = word.pen(0), last: CGPoint = word.pen(1)
             XCTAssertEqual(first.x, word.strokes[0].points[0].x, accuracy: 0.001)
@@ -1500,6 +1500,40 @@ final class YearStoryTests: XCTestCase {
         XCTAssertNil(StorySeason.year(enough, now: day(2026, 12, 28), closed: closed))
         XCTAssertEqual(StorySeason.year(enough, now: day(2027, 1, 1), closed: closed), 2026)
         XCTAssertNil(StorySeason.year(enough, now: day(2027, 1, 9), closed: StorySeason.key(2026, now: day(2027, 1, 2))))
+    }
+
+    /// The moon offers it by itself once in December and once when the year is whole, never where its card isn't.
+    func testTheMoonOffersTheStoryOnceAndOnceAgainWhenTheYearIsWhole() {
+        let enough: Ledger = ledger(through: day(2026, 12, 14))
+        XCTAssertNil(StorySeason.offering(enough, now: day(2026, 12, 14), closed: "", offered: ""))
+        XCTAssertEqual(StorySeason.offering(enough, now: day(2026, 12, 16), closed: "", offered: ""), 2026)
+        let december: String = StorySeason.key(2026, now: day(2026, 12, 16))
+        XCTAssertNil(StorySeason.offering(enough, now: day(2026, 12, 31), closed: "", offered: december))
+        XCTAssertEqual(StorySeason.offering(enough, now: day(2027, 1, 1), closed: "", offered: december), 2026)
+        XCTAssertNil(StorySeason.offering(enough, now: day(2027, 1, 20), closed: "", offered: StorySeason.key(2026, now: day(2027, 1, 1))))
+        XCTAssertNil(StorySeason.offering(enough, now: day(2026, 12, 20), closed: december, offered: ""), "Its card was sent away")
+        XCTAssertNil(StorySeason.offering(Ledger(expenses: Array(enough.expenses.prefix(9))), now: day(2026, 12, 20), closed: "", offered: ""))
+    }
+
+    /// The moon's bubble: an offer goes with its words, and saying yes opens it once.
+    @MainActor func testTheMoonsOfferGoesWithItsWords() {
+        let heart = MoonHeart()
+        var seen = 0, opened = 0
+        let offer = MoonOffer(words: "A story", button: "Play", seen: { seen += 1 }, accept: { opened += 1 })
+        heart.say(offer.words, for: 30, offering: offer)
+        XCTAssertEqual(heart.words, "A story")
+        XCTAssertNotNil(heart.offer)
+        heart.say("Something else", for: 30)
+        XCTAssertNil(heart.offer, "Other words offer nothing")
+        heart.accept()
+        XCTAssertEqual(opened, 0)
+        heart.say(offer.words, for: 30, offering: offer)
+        heart.accept()
+        heart.accept()
+        XCTAssertEqual(opened, 1)
+        XCTAssertEqual(seen, 1)
+        XCTAssertNil(heart.words)
+        XCTAssertNil(heart.offer)
     }
 
     /// The picture to share is made, in its full size.

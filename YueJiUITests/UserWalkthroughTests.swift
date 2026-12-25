@@ -63,7 +63,9 @@ final class UserWalkthroughTests: XCTestCase {
         walkOpen("Star path", app.buttons["overview.stars"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
-            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
+            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch) {
+                self.walkOpen("Year story", self.app.buttons["year.story"].firstMatch)
+            }
         }
     }
 
