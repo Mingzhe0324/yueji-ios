@@ -203,14 +203,16 @@ private struct StoryPlayer: View {
     }
     private func tell() async {
         guard !clock.held else { return }
+        let scene: Int = index
         let beats: [StoryBeat] = stage.beats(card, still: reduceMotion)
-        while told < beats.count {
+        // Once the view has moved on, by itself or by a finger, nothing of this scene happens any more.
+        while scene == index, told < beats.count {
             let beat: StoryBeat = beats[told]
             let wait: Double = beat.at - clock.time(Date())
             if wait > 0 {
                 do { try await Task.sleep(for: .seconds(wait)) } catch { return }
             }
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, scene == index else { return }
             told += 1
             perform(beat.cue)
         }
@@ -579,8 +581,10 @@ struct StorySeasonCard: View {
 
     private struct Query: Hashable { let year: Int; let revision: Int }
     private var offered: Int? {
-        let key: String = "story.season." + closed
-        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { StorySeason.year(model.ledger, now: Date(), closed: closed) }
+        // It comes and goes with the date, so the day belongs to the key.
+        let now = Date()
+        let key: String = "story.season." + String(DayNumber.of(now)) + "." + closed
+        return DerivedCache.shared.value(key, revision: model.ledgerRevision) { StorySeason.year(model.ledger, now: now, closed: closed) }
     }
     var body: some View {
         let _ = uiLocale.identifier

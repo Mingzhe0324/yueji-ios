@@ -380,10 +380,12 @@ struct StoryTown {
         let most: Int = max(1, months.max() ?? 1)
         let shown: ClosedRange<Int> = first...end
         let words: [String] = shown.count > 7 ? letters : names
-        towers = shown.map { index in
+        let risen: [Tower] = shown.map { index in
             Tower(month: index + 1, cents: months[index], tall: Double(max(0, months[index])) / Double(most), name: words.indices.contains(index) ? words[index] : "")
         }
-        chosen = towers.indices.max { towers[$0].cents < towers[$1].cents || (towers[$0].cents == towers[$1].cents && $0 > $1) }
+        towers = risen
+        // The first of two that are alike.
+        chosen = risen.indices.max { risen[$0].cents < risen[$1].cents || (risen[$0].cents == risen[$1].cents && $0 > $1) }
         step = min(0.42, 2.52 / Double(shown.count))
     }
     /// When the last tower stands.
