@@ -275,7 +275,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   pause, and mark cancelled (YueJi only).
 - Progress: `ThinMeter`, a 6 pt bar whose track is a lighter step of its fill. The older
   `SpendingMeter` (the system `ProgressView`) remains where it has not been replaced yet.
-- Empty states: `IslandEmptyState` is `ContentUnavailableView`.
+- Empty states: `IslandEmptyState`, in the measures of `ContentUnavailableView`. The system's own view, inside a list,
+  sometimes left the picture out and cut the title off at the largest text sizes, so the layout is the app's own.
 - Liquid Glass on iOS 26+: system glass navigation and tab bars (MainView also applies
   the app's light/dark choice to the window so UIKit chrome follows it), `.glassProminent`
   and `.glass` buttons, and glass in-app notification banners that show the app logo

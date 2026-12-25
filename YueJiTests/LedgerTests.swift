@@ -4404,14 +4404,13 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(asked.count, 2)
         XCTAssertNil(asked[0], "The app's own icon has no name")
     }
-    /// Every icon that Settings offers has its picture and is declared to iOS, on the phone and on an iPad that runs it.
+    /// Every icon that Settings offers has its picture and is declared to iOS. An iPhone leaves the iPad's list out when
+    /// it reads this one, so scripts/check_project.py looks at that in the file.
     @MainActor func testEveryAppIconIsBuiltIn() throws {
-        for key in ["CFBundleIcons", "CFBundleIcons~ipad"] {
-            let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: key) as? [String: Any], key)
-            let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any], key)
-            XCTAssertEqual(Set(others.keys), Set(AppIconChoice.allCases.compactMap(\.iconSet)), key)
-            XCTAssertNotNil(icons["CFBundlePrimaryIcon"], key)
-        }
+        let icons = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "CFBundleIcons") as? [String: Any])
+        let others = try XCTUnwrap(icons["CFBundleAlternateIcons"] as? [String: Any])
+        XCTAssertEqual(Set(others.keys), Set(AppIconChoice.allCases.compactMap(\.iconSet)))
+        XCTAssertNotNil(icons["CFBundlePrimaryIcon"])
         for choice in AppIconChoice.allCases {
             XCTAssertNotNil(UIImage(named: choice.picture), choice.rawValue)
             XCTAssertEqual(AppIconChoice.wearing(choice.iconSet), choice)

@@ -34,6 +34,8 @@ struct JarPhysics {
         fileprivate var wallX: Double = 0
         fileprivate var wallY: Double = 0
         fileprivate var touched = 0
+        /// It has met the pile or the glass.
+        fileprivate var landed = false
         fileprivate var restX: Double = 1e9
         fileprivate var restY: Double = 1e9
         fileprivate var apart: Bool { wait > 0 || gone > 0 }
@@ -107,8 +109,8 @@ struct JarPhysics {
         defer { hardest = 0 }
         return hardest
     }
-    /// Some are still on their way in.
-    var pouring: Bool { stars.contains { $0.coming } }
+    /// Some are still on their way in. In a full jar the last one lies in the neck: it has arrived too.
+    var pouring: Bool { stars.contains { $0.coming && !$0.landed } }
     /// The time between two of so many stars: a few can be counted, many are a shower of a second and a half.
     static func gap(_ count: Int) -> Double { min(0.09, 1.5 / Double(max(1, count))) }
     /// Stars of these sizes let go above the neck, one after another.
@@ -286,7 +288,10 @@ struct JarPhysics {
             for i in 0..<n where !s[i].apart {
                 s[i].vx = (s[i].x - s[i].fromX) / h
                 s[i].vy = (s[i].y - s[i].fromY) / h
+                // Two that meet in the neck push each other away: it hops there, and never flies past the moon.
+                if s[i].coming && s[i].vy < -180 { s[i].vy = -180 }
                 if s[i].touched > 0 {
+                    s[i].landed = true
                     // What it lost in this moment is how hard it hit.
                     let lostX: Double = s[i].wasX - s[i].vx, lostY: Double = s[i].wasY - s[i].vy
                     let hit: Double = (lostX * lostX + lostY * lostY).squareRoot()
