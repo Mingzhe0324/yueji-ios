@@ -436,10 +436,10 @@ enum Moment: Equatable {
         waiting = moment
         land(after: Self.patience)
     }
-    /// A star has taken it along. False when there is nothing to take.
-    @discardableResult func carry() -> Bool {
+    /// A star has taken it along. False when there is nothing to take. One that calls at two bank cards may take longer.
+    @discardableResult func carry(atMost seconds: Double = ArrivalCue.longest) -> Bool {
         guard waiting != nil else { return false }
-        land(after: Self.longest)
+        land(after: seconds)
         return true
     }
     func land() {
