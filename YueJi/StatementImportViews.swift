@@ -163,7 +163,7 @@ struct StatementImportView: View {
                 }
             }
         }
-        .yuejiListSurface().underInlineTitle()
+        .yuejiListSurface()
         .navigationTitle(tr("月结单核对", "Statement reconciliation", "Semakan penyata"))
         .navigationBarTitleDisplayMode(.inline)
         .fileImporter(isPresented: $picking, allowedContentTypes: [.pdf]) { result in

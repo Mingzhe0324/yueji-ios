@@ -283,6 +283,35 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Every page on the entry form's standard (2.2.0)
+
+The owner asked for the whole app to follow the page where an expense is written down. That page is the measure and stays
+as it is. Where an older paragraph above says something else, this section holds.
+
+- **One page.** Every pushed page and every sheet is as plain as the form: grey page, white cards with the one corner
+  (`YueJiShape.card`, 26 pt), a small centred title, 10 pt above the first card and 20 pt between cards
+  (`yuejiListSurface()`, `yuejiPageSurface()`, `yuejiSheetSurface()`). The coloured light and the large title belong to
+  the five tabs and the star path.
+- **One place for the figure.** A page's main amount stands on the page itself in large type (`HeroAmount`, `PageHeadline`),
+  with one line under it. No card around it, no heading over it.
+- **What can be done is a tile.** Under the figure stands one white card of tinted tiles with a word each, exactly like the
+  form's categories (`QuickActionBar`, `QuickActionButton`): Overview (scan, income, transfer, savings), Accounts
+  (Transfer, Add account, Investments, Parking), a friend, an account, a goal, a trip, a parked car. A tile is 46 pt where
+  something is chosen or done, 44 pt for a record or a row with a second line, 34 pt for a row that only leads on
+  (`IslandRowLabel`). A filled tile means "chosen", nothing else.
+- **The + writes an entry** at the top right of all five tabs, and adds an item on a page that is a list.
+- **The month is a capsule** (`MonthPicker`), like the kind of entry on the form: swipe or arrows for the next one, a tap for
+  the whole year with every month's total. `YearPicker` is the same for years.
+- **Which part of a list** is chosen with chips (`ChipPicker`, `ChipShape`: 0.16 of the accent and a 1.5 pt outline when
+  chosen), or the finished part is folded into one last row with its count. A segmented control is only left for a
+  property inside a form.
+- **Values stand at the row's end**, in grey, and in orange when they need something done. A count of 0 is not written.
+- **No heading and no sentence where the row is clear by itself.** Headings that stay are `DashboardSectionHeader`; a
+  longer explanation is a footer or a fold.
+- **Words** are one or two to a tile and never broken inside a word (`TileCaption`).
+- **iOS questions** (location, motion, notifications) come only from the switch that needs them. Even
+  `stopActivityUpdates()` makes iOS ask about Motion & Fitness, so `AutomaticParking` calls it only where updates run.
+
 ## Motion
 
 The system owns all motion: navigation push/pop, sheets, menus, context-menu previews,
@@ -311,6 +340,10 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
+- **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
+  first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
+  little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves
+  (`MoonStage.expectMove`), so no new balance is seen ahead of the star. If a card is out of sight nothing waits.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
 - **Bank cards** stand up as one movement the first time their page is opened (`DealtCard`), each 0.04 s after the one above
   it, light crosses them all once, and a card tilts under the finger. They turn around their lower edge, inside their own
@@ -371,6 +404,9 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   night sky, one star for each day (`StarFigure`): the Big Dipper, a crescent, a star, a full moon. Each once for a run.
   The sheet with all of them (`StarMomentsView`) is a piece of the same sky and solid: on glass, the path's stars and the
   tab bar shone through its figures. Every ring is drawn at the same moment, once the sheet is up.
+- **The months' moons** (`MoonShelf`, 2.2.0) stand under those figures and peek over the sheet's lower edge until it is
+  pulled up: twelve places from the first month written down, each moon as full as its month, a full one ringed in gold.
+  They wax together once they are seen. A tap goes to that month's path, where a missing day can still be filled in.
 - **The star path** (`StarPathView`), behind the star at the top of the Overview: the month as a winding path, a gold
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
@@ -429,6 +465,16 @@ inside another, all at rest within four seconds. Then nothing is drawn any more 
 - Reached: the last star lands, everything jumps, the glass lights up, and only then comes the moon's card.
 - With Reduce Motion or Animations off the stars simply lie there. In a list the jar is a small drawing with its own count of
   stars, at least one as soon as anything is saved and full only when the goal is.
+
+**The jar on the Home Screen** (`JarWidget`, 2.2.0). The same jar with the moon on its rim, under the sky of the moon's widget
+(`MoonSky`): glass and words turn light when the sky is dark. Small holds one goal; medium up to three side by side, each a link
+of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id=…`), where more stars can be dropped in.
+- Which goal can be chosen in the widget's settings. Without a choice it shows the one that money was put in last. A chosen goal
+  that has been deleted makes room for the next.
+- The app writes only a goal's name, what is saved and the target into the shared file, twelve goals at most.
+- The stars have come to rest before the widget is drawn (`JarPhysics.settled`, worked out once per share). On a tinted or clear
+  Home Screen the jar is a picture of itself and keeps its gold.
+- `JarDrawing.swift` is compiled into both targets, so the two jars can't drift apart.
 
 ## Sound and touch (1.98.0)
 
@@ -514,10 +560,13 @@ the drawing in the script, never in Icon Composer: the next run writes the three
 `YueJiNoticeRecorded`, `YueJiNoticeReview`, `YueJiNoticeReminder` and `YueJiNoticeBudget` are thumbnails that
 notifications carried in earlier versions. Nothing attaches them any more, and `check_project.py` keeps it that way.
 
-The daily reminder repeats with the text it was scheduled with, so one saved under an older build would keep
-that build's words and language. After the opening, `LedgerNotifications.refreshDailyReminder`
-schedules it again at the same time whenever the build or the app language has changed;
-the same identifier replaces the old request.
+**The daily reminder is the moon's** (`MoonReminder`, 2.2.0). A repeating request can't know the ledger, so each of the next
+two weeks has its own (`yueji.daily-reminder.2026-12-26`), and none for a day that is written down. `MoonReminderKeeper`
+plans them again after every change to the ledger, after automatic entries and whenever the app comes to the front, and
+replaces only what is different: another language, another time. Only the first open day names the days in a row, because
+nobody knows yet whether the ones after it will hold. The last of the fourteen says goodbye: who has stopped is left in
+peace until they open the app again. "Nothing spent" on the notification gives the day its star without opening the app;
+"Add it" opens a new entry. Settings show the next one as it will look (`ReminderPreview`), with the icon that is worn.
 
 ## Validation
 

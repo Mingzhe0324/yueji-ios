@@ -20,23 +20,29 @@ struct MoonProvider: TimelineProvider {
     func getTimeline(in context: Context, completion: @escaping (Timeline<BudgetEntry>) -> Void) {
         let now = Date()
         let snapshot = SharedStore.read()
+        let entries: [BudgetEntry] = ([now] + Self.changes(after: now)).map { BudgetEntry(date: $0, snapshot: snapshot) }
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+    /// The next times the sky or the moon's face changes, for three days.
+    static func changes(after now: Date) -> [Date] {
         let calendar = Calendar.app
-        var entries: [BudgetEntry] = [BudgetEntry(date: now, snapshot: snapshot)]
         let today: Date = calendar.startOfDay(for: now)
+        var times: [Date] = []
         for day in 0..<3 {
             guard let morning = calendar.date(byAdding: .day, value: day, to: today) else { continue }
-            for hour in Self.hours {
+            for hour in hours {
                 guard let moment = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: morning), moment > now else { continue }
-                entries.append(BudgetEntry(date: moment, snapshot: snapshot))
+                times.append(moment)
             }
         }
-        completion(Timeline(entries: entries, policy: .atEnd))
+        return times
     }
 }
 
 // MARK: - The moon, standing still
 
-private struct StillMoon: View {
+/// Also on the rim of the jar's widget.
+struct StillMoon: View {
     let mood: MoonMood
     /// The width of its box, as `MoonFriend` counts it.
     let size: CGFloat
@@ -52,7 +58,8 @@ private struct StillMoon: View {
                     .offset(x: -size * 0.1, y: -size * 0.09)
             }
             ZStack {
-                Image("Moon").resizable().interpolation(.high)
+                // It holds nobody's figures: it may show while the widget is still loading.
+                Image("Moon").resizable().interpolation(.high).unredacted()
                 MoonFace(pose: .of(mood), scale: MoonFace.scale(for: size))
             }
             .frame(width: 732 * k, height: 730 * k)

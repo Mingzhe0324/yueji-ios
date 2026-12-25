@@ -417,7 +417,7 @@ enum Moment: Equatable {
     /// Long enough to learn whether a star sets out, too short to notice.
     static let patience: Double = 0.09
     /// A star that never lands doesn't swallow the chime. It takes a second; a busy phone may need longer.
-    static let longest: Double = 2.6
+    nonisolated static let longest: Double = 2.6
     /// Between a chime and what follows from it.
     static let breath: Double = 0.55
     private let tell: @MainActor (Moment) -> Void
@@ -433,10 +433,10 @@ enum Moment: Equatable {
         waiting = moment
         land(after: Self.patience)
     }
-    /// A star has taken it along. False when there is nothing to take.
-    @discardableResult func carry() -> Bool {
+    /// A star has taken it along. False when there is nothing to take. One that calls at two bank cards may take longer.
+    @discardableResult func carry(atMost seconds: Double = ArrivalCue.longest) -> Bool {
         guard waiting != nil else { return false }
-        land(after: Self.longest)
+        land(after: seconds)
         return true
     }
     func land() {
