@@ -58,7 +58,7 @@ struct MoonWordsLayer: View {
                     Label(offer.button, systemImage: "play.fill")
                         .font(.subheadline.weight(.semibold)).foregroundStyle(StarGold.onFill)
                         .padding(.horizontal, 26).frame(minHeight: 40)
-                        .background(StarGold.fill, in: Capsule())
+                        .modifier(GoldCapsule(lit: 0.9))
                         .frame(minHeight: 44)
                         .contentShape(Capsule())
                 }
@@ -583,7 +583,7 @@ struct MilestoneView: View {
                 Text(tr("继续", "Continue", "Teruskan"))
                     .font(.headline).foregroundStyle(StarGold.onFill)
                     .frame(maxWidth: 360, minHeight: 52)
-                    .background(StarGold.fill, in: Capsule())
+                    .modifier(GoldCapsule(lit: told ? 1 : nil))
                     .contentShape(Capsule())
             }
             .buttonStyle(TilePressStyle())

@@ -65,6 +65,7 @@ private struct StoryPlayer: View {
     @State private var sharing: StoryPicture?
     @State private var problem: String?
     @State private var keptAwake = false
+    @State private var begun = false
 
     private struct Telling: Equatable { let index: Int; let held: Bool; let still: Bool }
 
@@ -103,7 +104,11 @@ private struct StoryPlayer: View {
         .accessibilityAction(named: Text(tr("上一张", "Previous", "Sebelumnya"))) { back() }
         .accessibilityAction(.escape) { dismiss() }
         .onAppear(perform: begin)
-        .onDisappear { if keptAwake { UIApplication.shared.isIdleTimerDisabled = false } }
+        .onDisappear {
+            guard keptAwake else { return }
+            UIApplication.shared.isIdleTimerDisabled = false
+            keptAwake = false
+        }
         .onChange(of: waits) { _, waits in if waits { clock.hold() } else { clock.go() } }
         .onChange(of: finger) { old, new in
             if old == nil { touched = Date() }
@@ -164,7 +169,7 @@ private struct StoryPlayer: View {
                 Label(tr("分享", "Share", "Kongsi"), systemImage: "square.and.arrow.up")
                     .font(.headline).foregroundStyle(StarGold.onFill)
                     .frame(maxWidth: 360, minHeight: 52)
-                    .background(StarGold.fill, in: Capsule())
+                    .modifier(GoldCapsule(lit: 0.8))
                     .contentShape(Capsule())
             }
             .accessibilityIdentifier("year.story.share")
@@ -185,13 +190,16 @@ private struct StoryPlayer: View {
     // MARK: What happens
 
     private func begin() {
-        FeedbackHaptics.prepare()
-        FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         // Nobody touches a story while it plays, and the screen shouldn't go dark over it.
         if !UIApplication.shared.isIdleTimerDisabled {
             UIApplication.shared.isIdleTimerDisabled = true
             keptAwake = true
         }
+        // Shown again, it goes on where it was.
+        guard !begun else { return }
+        begun = true
+        FeedbackHaptics.prepare()
+        FeedbackSounds.shared.prepare([.flight, .festive, .landed, .goal, .moon])
         if let standing, let place = stage.cards.firstIndex(of: standing.card) {
             stand(at: place, standing)
         } else if waits {
@@ -700,6 +708,8 @@ private struct StoryPostcard: View {
     @State private var began: Date?
     /// Its writing is well in view, above the tab bar.
     @State private var inView = false
+    /// The star has just written it.
+    @State private var finished = false
     /// The star writes once; after that the year stands written.
     @MainActor private static var written = false
 
@@ -722,7 +732,7 @@ private struct StoryPostcard: View {
             Label(tr("播放", "Play", "Main"), systemImage: "play.fill")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(StarGold.onFill)
                 .padding(.horizontal, 16).frame(minHeight: 34)
-                .background(StarGold.fill, in: Capsule())
+                .modifier(GoldCapsule(lit: finished ? 0.05 : nil))
                 .padding(.top, 12)
         }
         .multilineTextAlignment(.leading)
@@ -744,7 +754,7 @@ private struct StoryPostcard: View {
             do { try await Task.sleep(for: .seconds(0.25)) } catch { return }
             Self.written = true
             began = Date()
-            do { try await Task.sleep(for: .seconds(StoryPostcardArt.seconds)) } catch {}
+            do { try await Task.sleep(for: .seconds(StoryPostcardArt.seconds)); finished = true } catch {}
             began = nil
         }
     }
