@@ -47,10 +47,9 @@ struct MoonWordsLayer: View {
     }
     private func bubble(_ words: String, tail: CGFloat, right: Bool) -> some View {
         let shape = MoonBubble(tail: tail, trailing: right)
-        return Text(words)
+        return EvenLines { Text(words.unbrokenAmounts) }
             .font(.subheadline.weight(.semibold)).monospacedDigit()
             .foregroundStyle(Color.primary)
-            .fixedSize(horizontal: false, vertical: true)
             .padding(.horizontal, 16).padding(.vertical, 12)
             .padding(.top, MoonBubble.point)
             .background {
@@ -58,6 +57,29 @@ struct MoonWordsLayer: View {
                 shape.fill(IslandTheme.card).overlay { shape.stroke(StarGold.thread, lineWidth: 1.5) }
             }
             .frame(maxWidth: 268, alignment: right ? .trailing : .leading)
+    }
+}
+
+/// Words in as many lines as they need and no wider than that takes, so the last line is not left with a single word.
+struct EvenLines: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { fit(proposal, subviews) }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let words = subviews.first else { return }
+        words.place(at: CGPoint(x: bounds.minX, y: bounds.minY), proposal: ProposedViewSize(bounds.size))
+    }
+    private func fit(_ proposal: ProposedViewSize, _ subviews: Subviews) -> CGSize {
+        guard let words = subviews.first else { return .zero }
+        let whole: CGSize = words.sizeThatFits(.unspecified)
+        guard let limit = proposal.width, limit.isFinite, limit > 0, whole.width > limit else { return whole }
+        let tall: CGFloat = words.sizeThatFits(ProposedViewSize(width: limit, height: nil)).height
+        var low: CGFloat = limit * 0.4
+        var high: CGFloat = limit
+        while high - low > 4 {
+            let middle: CGFloat = (low + high) / 2
+            let size: CGSize = words.sizeThatFits(ProposedViewSize(width: middle, height: nil))
+            if size.height <= tall + 0.5 && size.width <= middle + 0.5 { high = middle } else { low = middle }
+        }
+        return CGSize(width: high.rounded(.up), height: tall)
     }
 }
 
@@ -98,31 +120,103 @@ struct MoonBubble: Shape {
 struct DayCardLayer: View {
     @ObservedObject private var stars = DailyStars.shared
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
     var body: some View {
         ZStack(alignment: .bottom) {
             if let done = stars.card {
-                // Dusk behind it, so that a white card needs no shadow on a white page.
-                LinearGradient(stops: [
-                    Gradient.Stop(color: Color.black.opacity(0), location: 0.3),
-                    Gradient.Stop(color: Color.black.opacity(scheme == .dark ? 0.6 : 0.34), location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-                    .contentShape(Rectangle())
-                    .onTapGesture { stars.closeCard() }
-                    .accessibilityHidden(true)
-                    .transition(.opacity.animation(.easeOut(duration: 0.26)))
+                MoonDusk { stars.closeCard() }
                 DayCard(done: done) { stars.closeCard() }
                     .id(done.id)
-                    .transition(coming)
+                    .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
             }
         }
         .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: stars.card)
         .ignoresSafeArea()
     }
-    private var coming: AnyTransition {
-        guard !reduceMotion else { return .opacity }
+}
+
+/// A card at the foot of the page with the moon on its upper edge, and stars that fly up from behind it: the day's star, a
+/// goal and a finished week are all told this way.
+struct MoonCard<Words: View>: View {
+    static var moon: CGFloat { 194 }
+    let mood: MoonMood
+    var look: CGPoint = .zero
+    let hops: Int
+    /// Goes up when stars fly, and how many of them.
+    let beat: Int
+    let stars: Int
+    @ViewBuilder let words: () -> Words
+    var body: some View {
+        VStack(spacing: 0) { words() }
+            .padding(.top, 100).padding(.horizontal, 20).padding(.bottom, 28)
+            .frame(maxWidth: 440)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
+            .overlay(alignment: .top) {
+                MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
+                    .background { MoonGlow(size: Self.moon * 1.2) }
+                    .background { StarFountain(beat: beat, count: stars) }
+                    .offset(y: -Self.moon * 0.52)
+            }
+            .padding(.horizontal, 12).padding(.bottom, 14)
+            .contentShape(Rectangle())
+    }
+    /// It comes up from below and goes down again.
+    static func coming(still: Bool) -> AnyTransition {
+        guard !still else { return .opacity }
         return .asymmetric(insertion: AnyTransition.offset(y: 480).animation(.spring(duration: 0.55, bounce: 0.22)),
                            removal: AnyTransition.offset(y: 480).animation(.easeIn(duration: 0.3)))
+    }
+}
+
+/// Dusk behind a card, so that a white one needs no shadow on a white page.
+struct MoonDusk: View {
+    let tap: () -> Void
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        LinearGradient(stops: [
+            Gradient.Stop(color: Color.black.opacity(0), location: 0.3),
+            Gradient.Stop(color: Color.black.opacity(scheme == .dark ? 0.6 : 0.34), location: 1),
+        ], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .contentShape(Rectangle())
+            .onTapGesture(perform: tap)
+            .accessibilityHidden(true)
+            .transition(.opacity.animation(.easeOut(duration: 0.26)))
+    }
+}
+
+/// A goal is reached, or a week's challenges are all met: the moon jumps for joy over a few words.
+struct CheerCard: View {
+    let message: String
+    let close: () -> Void
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var mood: MoonMood = .curious
+    @State private var hops = 0
+    @State private var beat = 0
+    var body: some View {
+        MoonCard(mood: mood, hops: hops, beat: beat, stars: 30) {
+            EvenLines { Text(message) }.font(.title2.weight(.bold))
+                .multilineTextAlignment(.center)
+                .padding(.bottom, 4)
+        }
+        .onTapGesture(perform: close)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { close() }
+        .accessibilityIdentifier("celebration.card")
+        .task {
+            do {
+                if !reduceMotion { try await Task.sleep(for: .seconds(0.42)) }
+                mood = .cheer
+                hops += 1
+                beat += 1
+                Feedback.play(.reached)
+                try await Task.sleep(for: .seconds(0.9))
+                hops += 1
+                try await Task.sleep(for: .seconds(2.3))
+                close()
+            } catch { return }
+        }
     }
 }
 
@@ -140,7 +234,6 @@ private struct DayCard: View {
     @State private var mood: MoonMood = .happy
     @State private var look = CGPoint(x: 0, y: 11)
     @State private var hops = 0
-    static let moon: CGFloat = 194
 
     init(done: DayDone, close: @escaping () -> Void) {
         self.done = done
@@ -154,26 +247,19 @@ private struct DayCard: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        VStack(spacing: 0) {
+        MoonCard(mood: mood, look: look, hops: hops, beat: beat, stars: done.best && done.run > 1 ? 30 : 16) {
             Text(StarWords.run(counted))
                 .font(.title.weight(.bold)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(counted)))
                 .animation(reduceMotion ? nil : YueJiMotion.roll, value: counted)
-            Text(StarWords.cheer(run: done.run, best: done.best, today: done.today))
+            EvenLines { Text(StarWords.cheer(run: done.run, best: done.best, today: done.today)) }
                 .font(.subheadline).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.top, 5)
             WeekStars(week: week, place: done.place, width: 34, plucked: plucked, beat: beat)
                 .padding(.top, 18)
         }
-        .padding(.top, 100).padding(.horizontal, 20).padding(.bottom, 28)
-        .frame(maxWidth: 440)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
-        .overlay(alignment: .top) { companion }
-        .padding(.horizontal, 12).padding(.bottom, 14)
-        .contentShape(Rectangle())
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(StarWords.run(done.run) + ". " + StarWords.cheer(run: done.run, best: done.best, today: done.today))
@@ -181,12 +267,6 @@ private struct DayCard: View {
         .accessibilityAction { close() }
         .accessibilityIdentifier("stars.dayCard")
         .task { await play() }
-    }
-    private var companion: some View {
-        MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
-            .background { MoonGlow(size: Self.moon * 1.2) }
-            .background { StarFountain(beat: beat, count: done.best && done.run > 1 ? 30 : 16) }
-            .offset(y: -Self.moon * 0.52)
     }
     private func play() async {
         if UIAccessibility.isVoiceOverRunning {
@@ -299,14 +379,29 @@ private struct FountainDrawing: View, Animatable {
 struct StarFigure: Equatable {
     /// Around the middle, in points on a screen 402 wide.
     let places: [CGPoint]
+    /// Where each goes when the moon has come: the crescent's run around it like a string of lights, the others open into
+    /// a ring.
+    let wide: [CGPoint]
     /// Stars tied together by a line, each with the one named by its number here.
     let lines: [Int]
-    /// The Dipper stays in the sky; the others open into a ring of light around the moon.
+    /// The Dipper stays in the sky; the others move aside for the moon.
     let stays: Bool
     let star: CGFloat
 
     /// No more than this are drawn, however long the run.
     static let most = 365
+    /// The outline of the smiling moon itself as it sits here, leaning a little: close to its edge, and further out. Both
+    /// begin at its upper tip and run down its back.
+    private static let edge: [(Double, Double)] = [
+        (-21, -112), (-48, -103), (-71, -89), (-91, -70), (-106, -47), (-115, -20), (-118, 7), (-113, 34), (-102, 60), (-86, 82),
+        (-65, 100), (-40, 112), (-12, 117), (15, 116), (42, 109), (66, 95), (86, 76), (102, 53), (111, 28), (114, 0),
+        (98, -16), (78, 4), (54, 16), (26, 17), (1, 7), (-18, -13), (-26, -39), (-20, -66), (-3, -87), (6, -110),
+    ]
+    private static let around: [(Double, Double)] = [
+        (-24, -129), (-54, -119), (-81, -103), (-103, -81), (-120, -55), (-131, -26), (-134, 5), (-130, 36), (-119, 65), (-101, 90),
+        (-78, 111), (-50, 126), (-20, 133), (11, 133), (42, 127), (70, 113), (94, 93), (112, 69), (125, 40), (131, 9),
+        (125, -21), (99, -33), (74, -15), (48, 0), (17, -3), (-5, -24), (-7, -54), (12, -78), (25, -105), (7, -128),
+    ]
 
     init(days: Int) {
         switch days {
@@ -314,26 +409,19 @@ struct StarFigure: Equatable {
             // Alkaid, Mizar, Alioth, Megrez, Phecda, Merak, Dubhe, and back to Megrez.
             let sky: [(Double, Double)] = [(-142, -14), (-92, -45), (-49, -36), (0, -18), (9, 37), (88, 42), (102, -21)]
             places = sky.map { CGPoint(x: $0.0, y: $0.1) }
+            wide = places
             lines = [0, 1, 2, 3, 4, 5, 6, 3]
             stays = true
             star = 26
         case 10..<40:
-            // The outer curve of a crescent, then back along the inner one.
-            var found: [CGPoint] = []
-            for index in 0..<19 {
-                let angle: Double = (-78 - 243 * Double(index) / 18) * Double.pi / 180
-                found.append(CGPoint(x: -4 + 118 * cos(angle), y: 116 * sin(angle)))
-            }
-            for index in 0..<11 {
-                let angle: Double = (28 + 196 * (Double(index) + 0.5) / 11) * Double.pi / 180
-                found.append(CGPoint(x: 34 + 82 * cos(angle), y: -34 + 80 * sin(angle)))
-            }
-            places = found
+            places = Self.edge.map { CGPoint(x: $0.0, y: $0.1) }
+            wide = Self.around.map { CGPoint(x: $0.0, y: $0.1) }
             lines = []
             stays = false
             star = 20
         case 40..<80:
             places = Self.outline(50)
+            wide = Self.opened(places)
             lines = []
             stays = false
             star = 16
@@ -345,11 +433,13 @@ struct StarFigure: Equatable {
                 let away: Double = 124 * ((Double(index) + 0.5) / Double(count)).squareRoot()
                 return CGPoint(x: away * cos(angle), y: away * sin(angle))
             }
+            wide = Self.opened(places)
             lines = []
             stays = false
             star = count > 150 ? 11 : 16
         }
     }
+    private static func opened(_ places: [CGPoint]) -> [CGPoint] { places.map { CGPoint(x: $0.x * 1.42, y: $0.y * 1.42) } }
     /// So many places evenly along the edge of the day's own star.
     private static func outline(_ count: Int) -> [CGPoint] {
         let edge: Path = StarShape.drawing
@@ -419,8 +509,10 @@ struct MilestoneView: View {
         let _ = uiLocale.identifier
         GeometryReader { proxy in
             let size: CGSize = proxy.size
+            let small: Bool = size.height < 740
             let scale: CGFloat = min(size.width / 402, size.height / 800, 1.25)
-            let middle = CGPoint(x: size.width / 2, y: size.height * 0.395)
+            let middle = CGPoint(x: size.width / 2, y: size.height * (small ? 0.36 : 0.395))
+            let text: CGFloat = middle.y + (figure.stays ? 194 : 206) * scale
             ZStack {
                 RadialGradient(colors: [Color(red: 36 / 255, green: 67 / 255, blue: 168 / 255), Color(red: 11 / 255, green: 26 / 255, blue: 92 / 255),
                                         Color(red: 5 / 255, green: 11 / 255, blue: 48 / 255)],
@@ -428,7 +520,7 @@ struct MilestoneView: View {
                 TimelineView(.animation(paused: reduceMotion)) { moment in
                     let time: Double = reduceMotion ? 9 : moment.date.timeIntervalSince(began)
                     Canvas { context, area in
-                        MilestoneSky.draw(figure, time: time, middle: middle, scale: scale, in: context, size: area)
+                        MilestoneSky.draw(figure, time: time, middle: middle, scale: scale, words: text, in: context, size: area)
                     }
                 }
                 StarFountain(beat: beat, count: 30).position(moonPlace(middle, scale: scale))
@@ -436,9 +528,9 @@ struct MilestoneView: View {
                     .background { MoonGlow(size: (figure.stays ? 230 : 310) * scale).opacity(awake ? 0.8 : 0.35) }
                     .scaleEffect(moonHere ? 1 : 0.8)
                     .opacity(moonHere ? 1 : 0)
+                    .moonTap { if awake { hops += 1; Feedback.play(.moon) } }
                     .position(moonPlace(middle, scale: scale))
-                    .onTapGesture { hops += 1 }
-                words(size)
+                words(size, from: text, small: small)
             }
             .frame(width: size.width, height: size.height)
         }
@@ -455,18 +547,17 @@ struct MilestoneView: View {
     private func moonPlace(_ middle: CGPoint, scale: CGFloat) -> CGPoint {
         CGPoint(x: middle.x, y: middle.y + (figure.stays ? 62 : -4) * scale)
     }
-    private func words(_ size: CGSize) -> some View {
+    private func words(_ size: CGSize, from top: CGFloat, small: Bool) -> some View {
         VStack(spacing: 0) {
-            Spacer(minLength: size.height * 0.62)
-            VStack(spacing: 6) {
-                Text(String(days)).font(.system(size: 66, weight: .heavy)).foregroundStyle(StarGold.middle)
+            Spacer(minLength: top)
+            VStack(spacing: small ? 3 : 6) {
+                Text(String(days)).font(.system(size: small ? 54 : 66, weight: .heavy)).foregroundStyle(StarGold.middle)
                     .scaleEffect(told ? 1 : 0.5).opacity(told ? 1 : 0)
                     .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.36), value: told)
                 Text(StarWords.inARow).font(.title2.weight(.bold)).foregroundStyle(Color.white)
                     .modifier(MilestoneWords(told: told, order: 1))
-                Text(StarWords.figure(days)).font(.body).foregroundStyle(Color(red: 203 / 255, green: 214 / 255, blue: 1))
+                EvenLines { Text(StarWords.figure(days)) }.font(.body).foregroundStyle(Color(red: 203 / 255, green: 214 / 255, blue: 1))
                     .multilineTextAlignment(.center)
-                    .fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, 34).padding(.top, 2)
                     .modifier(MilestoneWords(told: told, order: 2))
             }
@@ -480,10 +571,11 @@ struct MilestoneView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(TilePressStyle())
-            .padding(.horizontal, 28).padding(.bottom, 40)
+            .padding(.horizontal, 28).padding(.bottom, small ? 22 : 40)
             .modifier(MilestoneWords(told: told, order: 3))
             .accessibilityIdentifier("stars.milestone.continue")
         }
+        .dynamicTypeSize(...(small ? DynamicTypeSize.large : DynamicTypeSize.xxxLarge))
         .frame(width: size.width, height: size.height)
     }
     private func play() async {
@@ -551,16 +643,19 @@ enum MilestoneSky {
     /// When a star is in its place.
     static func arrival(_ index: Int, of figure: StarFigure) -> Double { 0.25 + apart(figure) * Double(index) + flight }
 
-    static func draw(_ figure: StarFigure, time: Double, middle: CGPoint, scale: CGFloat, in context: GraphicsContext, size: CGSize) {
-        dust(time: time, in: context, size: size)
+    /// `words` is where the words begin; only faint stars are behind them.
+    static func draw(_ figure: StarFigure, time: Double, middle: CGPoint, scale: CGFloat, words: CGFloat, in context: GraphicsContext, size: CGSize) {
+        dust(time: time, words: words, in: context, size: size)
         let lift: CGFloat = figure.stays ? -128 * scale : 0
         let opened: Double = figure.stays ? 0 : min(1, max(0, (time - 2.55) / 0.7))
-        let away: Double = 1 + 0.42 * (1 - (1 - opened) * (1 - opened))
+        let away: Double = 1 - (1 - opened) * (1 - opened)
         // All of them swell for a moment as the last one arrives.
         let swell: Double = 1 + 0.5 * max(0, 1 - abs(time - 2.5) / 0.22)
         func home(_ index: Int) -> CGPoint {
-            let place: CGPoint = figure.places[index]
-            return CGPoint(x: middle.x + place.x * CGFloat(away) * scale, y: middle.y + lift + place.y * CGFloat(away) * scale)
+            let near: CGPoint = figure.places[index], far: CGPoint = figure.wide[index]
+            let x: CGFloat = near.x + (far.x - near.x) * CGFloat(away)
+            let y: CGFloat = near.y + (far.y - near.y) * CGFloat(away)
+            return CGPoint(x: middle.x + x * scale, y: middle.y + lift + y * scale)
         }
         lines(figure, time: time, home: home, in: context)
         for index in figure.places.indices {
@@ -579,12 +674,13 @@ enum MilestoneSky {
         light(time: time, middle: CGPoint(x: middle.x, y: middle.y + lift), scale: scale, in: context, size: size)
     }
     /// Far stars that were always there.
-    private static func dust(time: Double, in context: GraphicsContext, size: CGSize) {
+    private static func dust(time: Double, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         for index in 0..<54 {
             let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
             let y: Double = (Double(index) * 89.3).truncatingRemainder(dividingBy: Double(max(1, size.height)))
-            let radius: Double = 0.6 + Double(index % 5) * 0.3
-            let light: Double = 0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))
+            let behind: Bool = y > Double(words)
+            let radius: Double = behind ? 0.6 : 0.6 + Double(index % 5) * 0.3
+            let light: Double = (0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))) * (behind ? 0.5 : 1)
             context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)), with: .color(Color.white.opacity(light)))
         }
     }

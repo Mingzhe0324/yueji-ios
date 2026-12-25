@@ -1,35 +1,31 @@
-# 1.99.0: does it build, and how it looks.
+# 1.99.0: does the widget build, what it looks like at its hours, and what changed since the last pictures.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES"
-still s_moods 5 -previewScreen moods $N
-still s_sizes 5 -previewScreen moodsizes $N
-still s_stars 5 -previewScreen stars $N
-still s_overview 7 -previewTab 0 $N
+still g_moon1 6 -previewScreen moonwidgets $N
+still g_moon2 6 -previewScreen moonwidgets2 $N
 bash preview/publish.sh
-still s_question 9 -previewSeed YES -previewRun 12 $N
-still s_bubble 9 -previewSeed YES -previewRun 12 -previewAction bubble $N
-still s_card 4 -previewScreen daycard -previewRun 12 $N
-still s_card3 4 -previewScreen daycard -previewRun 3 $N
-still s_path 8 -previewScreen path $N
-still s_moments 6 -previewScreen moments -previewRun 52 $N
-still s_seven 6 -previewScreen milestone -previewDays 7 $N
-still s_thirty 6 -previewScreen milestone -previewDays 30 $N
-still s_fifty 6 -previewScreen milestone -previewDays 50 $N
-still s_hundred 6 -previewScreen milestone -previewDays 100 $N
-still s_reading 5 -previewScreen reading $N
-still s_empty 5 -previewScreen empty $N
+still g_moonzh 6 -previewScreen moonwidgets -appLanguage zh $N
+still g_moonms 6 -previewScreen moonwidgets -appLanguage ms $N
+still g_budget 6 -previewScreen widgets $N
+still g_question 9 -screenshotSample NO -previewSeed YES -previewRun 12 $N
+still g_bubble 9 -screenshotSample NO -previewSeed YES -previewRun 12 -previewAction bubble $N
+still g_path 8 -screenshotSample NO -previewSeed YES -previewRun 12 -previewScreen path $N
+still g_empty 5 -previewScreen empty $N
+still g_thirty 7 -previewScreen milestone -previewDays 30 $N
 bash preview/publish.sh
+size accessibility-large
+still g_lpath 8 -previewScreen path $N
+still g_lgoal 5 -previewScreen goal $N
+still g_lwidgets 6 -previewScreen moonwidgets $N
+size large
 look dark
 clock 21
-still n_moods 5 -previewScreen moods $N
-still n_stars 5 -previewScreen stars $N
-still n_question 9 -previewSeed YES -previewRun 12 $N
-still n_card 4 -previewScreen daycard -previewRun 12 $N
-still n_path 8 -previewScreen path $N
-still n_moments 6 -previewScreen moments -previewRun 12 $N
+still h_moon1 6 -previewScreen moonwidgets $N
+still h_question 9 -screenshotSample NO -previewSeed YES -previewRun 12 $N
+still h_path 8 -previewScreen path $N
 bash preview/publish.sh
 look light
 clock 13
-motion testStars
+motion testWidget
 bash preview/publish.sh

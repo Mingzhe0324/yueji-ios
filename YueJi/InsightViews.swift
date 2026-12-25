@@ -834,6 +834,23 @@ private struct AlertRowLabel: View {
 
 // MARK: - Year story
 
+/// The moon opens the year's story and closes it with a jump.
+private struct StoryMoon: View {
+    let mood: MoonMood
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @State private var hops = 0
+    var body: some View {
+        MoonFriend(mood: mood, size: 150, hops: hops, high: 0.8)
+            .background { MoonGlow(size: 196) }
+            // Its box is a little wider than itself; the words under it begin where it begins.
+            .padding(.leading, -9)
+            .task {
+                do { try await Task.sleep(for: .milliseconds(480)) } catch { return }
+                if !reduceMotion { hops += 1 }
+            }
+    }
+}
+
 /// The year as full-screen cards, one after another like a story. Tap the right side for the next card and the left
 /// for the one before; each moves on by itself after a few seconds, except with VoiceOver. Amounts follow the
 /// Overview's eye.
@@ -844,7 +861,7 @@ struct YearStoryView: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var voiceOver
     @EnvironmentObject private var model: LedgerModel
-    @State private var index = 0
+    @State private var index = UserDefaults.standard.integer(forKey: "previewStep")
     @State private var progress: Double = 0
     private static let seconds: Double = 5
     private static let confetti = FestivalEffect(motion: .fall, look: .confetti,
@@ -923,7 +940,7 @@ struct YearStoryView: View {
         VStack(alignment: .leading, spacing: 14) {
             switch card {
             case .opening:
-                Text("✨").font(.system(size: 60))
+                StoryMoon(mood: .happy)
                 caption(story.ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
                 headline(yearText)
                 let count: Int = story.entries
@@ -976,7 +993,7 @@ struct YearStoryView: View {
                     detail(tr("最长连续 \(streak) 天", LocalizedPhrase("Longest run: \(streak) days in a row"), "Paling lama: \(streak) hari berturut-turut"))
                 }
             case .closing:
-                Text("🎆").font(.system(size: 60))
+                StoryMoon(mood: .cheer)
                 let next: String = String(story.year + 1)
                 caption(story.ongoing ? tr("这一年还没结束", "The year isn't over yet", "Tahun ini belum berakhir") : tr("这就是你的 \(yearText)", LocalizedPhrase("That was your \(yearText)"), "Itulah \(yearText) anda"))
                 headline(story.ongoing ? tr("继续加油", "Keep going", "Teruskan") : tr("\(next) 见", LocalizedPhrase("See you in \(next)"), "Jumpa pada \(next)"))

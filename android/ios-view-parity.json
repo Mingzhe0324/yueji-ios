@@ -389,6 +389,34 @@
       "evidence": []
     },
     {
+      "id": "DailyStars.swift:DayStarMark",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "DailyStars.swift:WeekStars",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "DailyStars.swift:AnswerPill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "DailyStars.swift:StarChip",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "DashboardViews.swift:DashboardView",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
@@ -580,21 +608,21 @@
       "evidence": []
     },
     {
-      "id": "ElegantStyle.swift:CelebrationBurst",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:BurstPiece",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "ElegantStyle.swift:ReceiptScanningCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ReadingMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ReadingRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1492,6 +1520,13 @@
       "evidence": []
     },
     {
+      "id": "InsightViews.swift:StoryMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "InsightViews.swift:YearStoryView",
       "android": [],
       "behavior": "unreviewed",
@@ -2235,6 +2270,97 @@
     },
     {
       "id": "MonthlyReport.swift:MonthlyReportSecondPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:MoonWordsLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:DayCardLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:MoonCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:MoonDusk",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:CheerCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:DayCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:StarFountain",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:MilestoneLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:MilestoneView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonFriend.swift:GoldStar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonFriend.swift:MoonFriend",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonFriend.swift:MoonGlow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonFriend.swift:SparkBurst",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3041,6 +3167,48 @@
     },
     {
       "id": "ShoppingViews.swift:BarcodeLookupView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:StarPathView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:PathDay",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:StarDayCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:StarDayEntries",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:StarMomentsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "StarPath.swift:StarMedal",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
