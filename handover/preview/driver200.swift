@@ -116,6 +116,14 @@ enum PreviewExtras {
             ledger.expenses = year(from: first)
             for back in stride(from: 9, to: 150, by: 9) { ledger.setQuiet(DayNumber.of(Date()) - back, true) }
         }
+        // Goals this far, in percent: -previewGoals 30,62,100,0
+        if let shares = UserDefaults.standard.string(forKey: "previewGoals") {
+            let names = ["Japan trip", "Laptop", "Emergency fund", "New phone", "Wedding"], targets = [600_000, 450_000, 1_000_000, 480_000, 2_500_000]
+            ledger.savingsGoals = shares.split(separator: ",").enumerated().map { place, text in
+                let target: Int = targets[place % 5], saved: Int = target * (Int(text) ?? 0) / 100
+                return SavingsGoal(name: names[place % 5], target: target, entries: saved == 0 ? [] : [SavingsEntry(cents: saved, date: day(3))], deadline: place == 0 ? day(-120) : nil)
+            }
+        }
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
@@ -184,6 +192,18 @@ struct PreviewDriverRoot<Content: View>: View {
             else { PreviewScreens(name: PreviewDriver.screen).environmentObject(model) }
         }
         .task {
+            // -previewBanner SECONDS: a real notification then, and a second one sixteen seconds later for the Lock Screen.
+            let wait: Double = UserDefaults.standard.double(forKey: "previewBanner")
+            if wait > 0 {
+                let center = UNUserNotificationCenter.current()
+                _ = try? await center.requestAuthorization(options: [.alert, .sound])
+                let content = UNMutableNotificationContent()
+                content.title = tr("今天的消费记好了吗？", "Have you recorded today's spending?", "Sudah rekod belanja hari ini?")
+                content.body = tr("打开月记，补上今天的消费，也检查自动记账有没有遗漏。", "Open YueJi to record today's spending and check for missing automatic entries.", "Buka YueJi untuk merekod belanja hari ini dan semak rekod automatik.")
+                for (index, after) in [wait, wait + 16].enumerated() {
+                    try? await center.add(UNNotificationRequest(identifier: "preview-banner-\(index)", content: content, trigger: UNTimeIntervalNotificationTrigger(timeInterval: after, repeats: false)))
+                }
+            }
             // A small REAL ledger, so that saving can be tried; the picture sample is read-only.
             if UserDefaults.standard.bool(forKey: "previewSeed"), !model.isPreview {
                 let start = Date().addingTimeInterval(-20 * 86_400)
@@ -192,6 +212,10 @@ struct PreviewDriverRoot<Content: View>: View {
                     ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Seed Bank", openingCents: 100_000, openingDate: start)]
                     ledger.expenses = [Expense(id: "seed-e", merchant: "Seed Dinner", cents: 9_600, date: start.addingTimeInterval(86_400), category: "餐饮",
                         shares: [Share(id: "seed-s", name: "Amy", cents: 3_200)])]
+                    if UserDefaults.standard.bool(forKey: "previewCards") {
+                        ledger.bankAccounts = [BankAccount(id: "seed-a", name: "Maybank", openingCents: 325_040, openingDate: start), BankAccount(id: "seed-b", name: "TNG eWallet", openingCents: 4_810, openingDate: start),
+                                               BankAccount(id: "seed-c", name: "Wise", openingCents: 120_000, openingDate: start)]
+                    }
                     if UserDefaults.standard.object(forKey: "previewRun") != nil {
                         // Days in a row up to yesterday, one of them without spending; before them one missing day, then more.
                         for key in ["dailyStar.seen.v1", "dailyStar.reached.v1", "opening.wokeDay"] { UserDefaults.standard.removeObject(forKey: key) }

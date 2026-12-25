@@ -270,3 +270,14 @@ Next: 2.0.0 (145): the year's story (offered from 15 December to the end of Janu
   Gold buttons (Play, Continue, Share) get the light that passes over the bank cards, once (`GoldCapsule`).
   The living moon settles after 40 s without a touch, and rests while the story lies over it.
   Fixed on the way: Share at the end began the whole story anew (a cover attached in a List row; see section 8 of README), the moon's glow, one test of the star's handwriting that allowed too little.
+- 25 December, 08:43 UTC: **2.0.0 (145) shipped** (bdc6997). The season's card stands below Budget and not above it: there it pushed the budget off the first screen for six weeks.
+  09:48 UTC: **passed**, run 51755465791, 65 minutes. IPA artifact 17839468001, kept until 1 January. The owner has the link.
+- 25 December, about 08:50 UTC: The owner: "Can you change the app icon and notification icon too". Four icons are built in: Moon (the smiling moon of the app, the new one everybody gets), Hello (its face, near), Night, and Classic
+  (the old one). They are chosen in Settings, Appearance & language. A private page with all four is with the owner; without an answer Moon stays the new icon.
+  iOS has no separate notification icon: a notification always shows the icon that is worn.
+- **2.1.0 (146)**: the icons (`AppIconViews.swift`, `scripts/generate_icon.py`), a jar of stars on every savings goal (`StarJar.swift`: each star falls by its own small physics; tap or tilt it), the moon beside the amount in
+  every form (`AmountMoon.swift`), the star's flight on its own clock (`StarClock`), empty pages in the app's own layout (`IslandEmptyState`). Files: laptop/better.
+  Tried in the lanes: 766 unit tests; the icon's change in the simulator (d10): the first change is taken, all later ones are refused with code 35 because the simulator can't show iOS's own message about it, whose
+  token is then never given back. The app asks again three times (0.7, 1.4, 2.4 s), stops at once if the icon has changed after all, and otherwise says so in its own words, right where it was tapped.
+- **2.2.0 (147)**, in work on laptop/moon: a star that carries money from one bank card to another (`MoonStage.expectMove/carryMove`), the months' moons under the runs of days (`MoonShelf.swift`), and the daily reminder in the
+  moon's voice, only for days with nothing written down (`MoonReminder.swift`). Lane recordings: `testCardStar`, `testMoonShelf`, `testReminder`; driver `driver220.swift` (it needs 2.2.0's files), `plan_220a.sh`.

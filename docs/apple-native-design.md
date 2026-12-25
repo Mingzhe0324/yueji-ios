@@ -518,7 +518,7 @@ sideloading tools read from `CFBundleIconFiles`. iOS puts the icon that is worn 
 separate notification icon. A new default icon needs a new version: AltStore and iOS keep showing the icon they
 cached for an already-installed version.
 
-**The same icons in layers** (2.2.0), for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
+**The same icons in layers**, for iOS 26 and later: `YueJi/Icons/AppIcon.icon`, `AppIconHello.icon` and
 `AppIconNight.icon`, in Icon Composer's format. The script takes each drawing apart into the star, the face, the moon
 and the light behind them; the sky is a gradient in `icon.json`. The star and the moon are glass, the face lies on the
 moon and never is, so the smile stays clear in the clear and tinted looks too. iOS draws the edge light, the depth and

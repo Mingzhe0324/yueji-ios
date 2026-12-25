@@ -320,6 +320,257 @@ final class MotionWalk: XCTestCase {
         tap(app.buttons["overview.story.close"].firstMatch, "storyCardClose", wait: 2)
         print("MOTION-STORY|card gone: \(!app.buttons["overview.story"].firstMatch.exists)")
     }
+    /// The moon beside the amount that is typed: it comes up with the form, follows the digits, says what the amount means
+    /// when it is tapped, looks at what is picked, worries when the month hasn't got that much, and lends its star to the
+    /// entry that is saved. Then the other kinds of entry, where it should simply be there.
+    func testCompany() {
+        continueAfterFailure = true
+        app.terminate(); sleep(1)
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                               "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+",
+                               "-expense-draft-v1.new", "none", "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "14"]
+        app.launch()
+        _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        let amount = app.textFields["transaction.amount"].firstMatch
+        func ask(_ name: String) {
+            guard amount.exists else { return }
+            mark(name)
+            app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: app.frame.width - 68, dy: amount.frame.midY - 22)).tap()
+            usleep(900_000); shot(name); sleep(4)
+        }
+        func type(_ figure: String) {
+            if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+            amount.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 7) + figure); sleep(1)
+        }
+        guard tap(app.buttons["overview.manualEntry"].firstMatch, "companyOpen", wait: 3) else { return }
+        if question.exists { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+        ask("companyEmpty")
+        mark("companyType"); for digit in ["1", "2", ".", "5"] { amount.typeText(digit); usleep(250_000) }
+        sleep(1); shot("company_typed"); sleep(1)
+        ask("companyFits")
+        tap(app.buttons.matching(identifier: "transaction.category.tile").matching(NSPredicate(format: "label == %@", "Shopping")).firstMatch, "companyPick", wait: 2)
+        type("300"); ask("companyDay")
+        type("900"); shot("company_worried"); ask("companyMonth")
+        type(""); tap(app.navigationBars["New entry"].buttons["Save"].firstMatch, "companyMissing", wait: 3)
+        type("12.50"); tap(app.buttons["transaction.keyboardSave"].firstMatch, "companySave", wait: 5)
+        guard tap(app.buttons["overview.manualEntry"].firstMatch, "companyAgain", wait: 3) else { return }
+        if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+        amount.typeText("45")
+        for (names, name) in [(["Income"], "companyIncome"), (["Transfer or top-up"], "companyTransfer"), (["Lend money"], "companyLoan")] {
+            chooseType(names, name); sleep(1); shot("company_" + name)
+        }
+    }
+    /// An entry saved with the moon beside its amount: the star it lets go flies to the total. Once slowly, once as it is.
+    func testSaveStar() {
+        continueAfterFailure = true
+        for (round, slow) in ["4", "1"].enumerated() {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
+                                   "-automationNotifications", "NO", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES",
+                                   "-expense-draft-v1.new", "none", "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "14", "-previewSlow", slow]
+            app.launch()
+            _ = app.tabBars.buttons["Overview"].waitForExistence(timeout: 25); sleep(5)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            guard tap(app.buttons["overview.manualEntry"].firstMatch, "starOpen\(round)", wait: 3) else { return }
+            let amount = app.textFields["transaction.amount"].firstMatch
+            if !app.keyboards.firstMatch.exists { amount.tap(); sleep(1) }
+            amount.typeText("12.50"); sleep(1)
+            tap(app.buttons["transaction.keyboardSave"].firstMatch, "starSave\(round)", wait: 8)
+        }
+    }
+    /// A goal's jar: its page opens, a finger taps it, money goes in and comes out, the goal is reached, and the phone leans.
+    func testJar() {
+        continueAfterFailure = true
+        func start(_ more: [String]) {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+"] + more
+            app.launch(); sleep(6)
+            let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        start(["-screenshotSample", "NO", "-previewSeed", "YES", "-previewPlans", "YES", "-previewScreen", "savings"])
+        shot("jars")
+        guard tap(app.buttons["savings.open"].firstMatch, "jarOpen", wait: 4) else { return }
+        mark("jarTap"); app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.34)).tap(); sleep(4)
+        func money(_ button: String, _ figure: String, _ name: String, wait: UInt32 = 5) {
+            guard tap(app.buttons[button].firstMatch, name + "Ask", wait: 1) else { return }
+            app.alerts.textFields.firstMatch.typeText(figure); sleep(1)
+            tap(app.alerts.buttons["Confirm"].firstMatch, name, wait: wait)
+        }
+        money("Add savings", "150", "jarAdd")
+        money("Withdraw", "100", "jarTake")
+        money("Add savings", "370", "jarFull", wait: 9)
+        start(["-screenshotSample", "YES", "-previewScreen", "goal", "-previewGoals", "62", "-previewLean", "YES"]); sleep(8)
+        shot("jar_after_shaking")
+    }
+    /// The icon on the real Home Screen by day and by night, on a notification, on the Lock Screen, and changed in Settings.
+    func testIcon() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func start(_ more: [String]) {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-screenshotSample", "YES", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES"] + more
+            app.launch()
+        }
+        func home(_ name: String) {
+            XCUIDevice.shared.press(.home); sleep(2)
+            let icon = board.icons.matching(NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")).firstMatch
+            for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+            print("MOTION-ICON|\(name): on the Home Screen \(icon.exists && icon.isHittable) at \(icon.frame)"); shot(name)
+        }
+        func notice(_ name: String) {
+            start(["-previewBanner", "14"]); let began = Date()
+            let ask = board.alerts.firstMatch
+            if ask.waitForExistence(timeout: 5) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
+            home(name + "_home")
+            let banner = board.otherElements["NotificationShortLookView"].firstMatch
+            print("MOTION-ICON|\(name): banner \(banner.waitForExistence(timeout: 20)) after \(Date().timeIntervalSince(began))"); usleep(700_000); shot(name + "_banner")
+            // The second one arrives while the phone is locked.
+            let lock = NSSelectorFromString("pressLockButton")
+            if XCUIDevice.shared.responds(to: lock) {
+                sleep(5); XCUIDevice.shared.perform(lock)
+                sleep(UInt32(max(2, 33 - Date().timeIntervalSince(began)))); shot(name + "_lock")
+                XCUIDevice.shared.press(.home); sleep(2); board.swipeUp(); sleep(1)
+            } else { print("MOTION-ICON|no lock button") }
+        }
+        XCUIDevice.shared.appearance = .light
+        notice("icon_light")
+        XCUIDevice.shared.appearance = .dark; sleep(2)
+        notice("icon_dark")
+        XCUIDevice.shared.appearance = .light; sleep(1)
+        start(["-previewScreen", "looks"]); sleep(6); shot("icon_page")
+        for name in ["hello", "night", "classic", "moon"] {
+            let choice = app.buttons["settings.appIcon." + name].firstMatch
+            guard choice.waitForExistence(timeout: 5) else { print("MOTIONMISS|icon " + name); shot("miss_icon"); return }
+            mark("iconPick_" + name); choice.tap(); sleep(3); shot("icon_said_" + name)
+            let said = board.alerts.firstMatch
+            print("MOTION-ICON|\(name): the system says so \(said.exists) \(said.exists ? said.label : "")")
+            if said.exists { said.buttons.firstMatch.tap(); sleep(1) } else if app.alerts.firstMatch.exists { print("MOTION-ICON|app alert " + app.alerts.firstMatch.label); app.alerts.buttons.firstMatch.tap() }
+            home("icon_home_" + name)
+            app.activate(); sleep(2)
+            print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
+        }
+    }
+    /// Several changes of the icon one after another, then again after a new start. The app writes down each answer.
+    func testIconAgain() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func start() {
+            app.terminate(); sleep(1)
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-screenshotSample", "YES", "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES", "-previewScreen", "looks"]
+            app.launch(); sleep(6)
+        }
+        func pick(_ name: String, _ step: String) {
+            let choice = app.buttons["settings.appIcon." + name].firstMatch
+            guard choice.waitForExistence(timeout: 6) else { print("MOTIONMISS|icon " + name); shot("again_miss"); return }
+            choice.tap(); sleep(2); shot("again_" + step + "_a"); sleep(6); shot("again_" + step + "_b")
+            for (place, called) in [(app, "app"), (board, "system")] {
+                let said = place.alerts.firstMatch
+                guard said.exists else { continue }
+                print("MOTION-ICON|\(step): the \(called) says \(said.label) | " + said.staticTexts.allElementsBoundByIndex.map(\.label).joined(separator: " / "))
+                said.buttons.firstMatch.tap(); sleep(1)
+            }
+            print("MOTION-ICON|\(step): chosen \(choice.isSelected)")
+        }
+        start(); pick("hello", "1_hello"); pick("night", "2_night")
+        start(); pick("night", "3_night"); pick("moon", "4_moon")
+        XCUIDevice.shared.press(.home); sleep(2); shot("again_home")
+        start(); pick("classic", "5_classic")
+    }
+    /// Money moved from one card to another on the Accounts tab: the star that carries it, to a near card and to a far one.
+    func testCardStar() {
+        continueAfterFailure = true
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES", "-expense-draft-v1.new", "none",
+                               "-screenshotSample", "NO", "-previewSeed", "YES", "-previewCards", "YES", "-previewTab", "5"]
+        app.terminate(); app.launch(); sleep(7)
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        shot("cards_before")
+        func move(_ amount: String, to: String, _ name: String) {
+            guard tap(app.buttons["bankAccount.transfer"].firstMatch, name + "Form", wait: 3) else { return }
+            let field = app.textFields["transfer.amount"].firstMatch
+            guard field.waitForExistence(timeout: 6) else { print("MOTIONMISS|amount " + name); return }
+            if !app.keyboards.firstMatch.exists { field.tap(); sleep(1) }
+            field.typeText(amount); sleep(1)
+            let there = app.buttons["transfer.to"].firstMatch
+            if there.exists, !(there.value as? String ?? "").hasPrefix(to) {
+                there.tap(); sleep(1)
+                let choice = app.buttons[to].firstMatch
+                if choice.waitForExistence(timeout: 4) { choice.tap(); sleep(1) } else { print("MOTIONMISS|\(to)") }
+            }
+            shot(name + "_filled")
+            print("MOTION-CARDS|\(name): from \(app.buttons["transfer.from"].firstMatch.value ?? "") to \(there.value ?? "")")
+            let save = app.buttons["entry.keyboardSave"].firstMatch.exists ? app.buttons["entry.keyboardSave"].firstMatch : app.navigationBars.buttons["Save"].firstMatch
+            guard save.exists else { print("MOTIONMISS|save " + name); shot("miss_save_" + name); return }
+            mark(name); save.tap(); sleep(6); shot(name + "_after")
+        }
+        move("200", to: "TNG eWallet", "cardNear")
+        move("55.50", to: "Wise", "cardFar")
+    }
+    /// The months' moons: the sheet from the star path is pulled up, they wax, and one of them leads to its month.
+    func testMoonShelf() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES",
+                               "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "88", "-previewScreen", "path"]
+        app.terminate(); app.launch(); sleep(8)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        guard tap(app.navigationBars.buttons["overview.stars"].firstMatch, "shelfSheet", wait: 3) else { return }
+        mark("shelfUp"); app.swipeUp(velocity: .slow); sleep(4); shot("shelf_up")
+        app.swipeUp(velocity: .slow); sleep(2); shot("shelf_end")
+        let moons = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'stars.shelf.'"))
+        print("MOTION-SHELF|\(moons.count) moons: " + moons.allElementsBoundByIndex.map { $0.label + " " + ($0.value as? String ?? "") }.joined(separator: "; "))
+        let november = app.buttons["stars.shelf.2026-11-01"].firstMatch
+        tap(november.exists ? november : moons.firstMatch, "shelfMonth", wait: 4)
+    }
+    /// The reminder in Settings, then as a real notification, held to see its answers, and answered.
+    func testReminder() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let common = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                      "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES",
+                      "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "6"]
+        app.terminate(); app.launchArguments = common + ["-previewScreen", "notify"]; app.launch(); sleep(6)
+        shot("reminder_off")
+        let toggle = app.switches["Daily spending reminder"].firstMatch
+        if toggle.waitForExistence(timeout: 5) {
+            mark("reminderOn"); toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
+            let ask = board.alerts.firstMatch
+            if ask.waitForExistence(timeout: 5) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap() }
+            sleep(4); shot("reminder_on")
+            let words = app.descendants(matching: .any)["notifications.preview"].firstMatch
+            print("MOTION-REMINDER|preview: " + (words.exists ? words.label : "none"))
+        } else { print("MOTIONMISS|reminder switch") }
+        func notice(_ name: String, _ answer: String) {
+            app.terminate(); app.launchArguments = common + ["-previewReminder", "9"]; app.launch(); sleep(4)
+            let ask = board.alerts.firstMatch
+            if ask.waitForExistence(timeout: 2) { let allow = ask.buttons["Allow"]; (allow.exists ? allow : ask.buttons.element(boundBy: 1)).tap(); sleep(1) }
+            XCUIDevice.shared.press(.home)
+            let banner = board.otherElements["NotificationShortLookView"].firstMatch
+            print("MOTION-REMINDER|\(name): banner \(banner.waitForExistence(timeout: 20))"); usleep(600_000); shot("reminder_" + name + "_banner")
+            guard banner.exists else { return }
+            banner.press(forDuration: 1.4); sleep(2); shot("reminder_" + name + "_held")
+            let choice = board.buttons[answer].firstMatch
+            print("MOTION-REMINDER|\(name): \(answer) offered \(choice.waitForExistence(timeout: 4))")
+            guard choice.exists else { return }
+            choice.tap(); sleep(4); shot("reminder_" + name + "_answered")
+        }
+        notice("nothing", "Nothing spent")
+        // The same ledger again, without seeding it anew: the day has its star now.
+        app.terminate(); app.launchArguments = Array(common.dropLast(4)); app.launch(); sleep(6); shot("reminder_star")
+        notice("add", "Add it")
+        sleep(3); shot("reminder_form")
+        print("MOTION-REMINDER|form open \(app.textFields["transaction.amount"].firstMatch.exists)")
+    }
     /// The moon offers it by itself, once: its bubble, Play, the story growing out of the moon, and no second time.
     func testOffer() {
         continueAfterFailure = true
