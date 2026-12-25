@@ -31,6 +31,8 @@ enum Feel: Equatable {
     case opening, landed, moon
     /// So many bank cards coming to rest one after another.
     case dealt(Int)
+    /// So many stars of the week, one after another, and then today's.
+    case stars(Int)
     /// Mind this, and not yet: the system's own warning and error, which people know from every other app.
     case caution, refused
 
@@ -57,6 +59,10 @@ enum Feel: Equatable {
         case .moon: return [TouchBeat(at: 0, force: 0.5, edge: 0.05, length: 0.5), TouchBeat(at: 0.56, force: 0.42, edge: 0.7)]
         case .dealt(let count):
             return (0..<max(0, min(count, 9))).map { TouchBeat(at: 0.24 + 0.04 * Double($0), force: 0.46 - 0.025 * Double($0), edge: 0.5) }
+        case .stars(let count):
+            let row: [TouchBeat] = (0..<max(0, min(count, 6))).map { TouchBeat(at: DayDone.step * Double($0), force: 0.28 + 0.04 * Double($0), edge: 0.62) }
+            let last: Double = DayDone.lands(after: row.count)
+            return row + [TouchBeat(at: last, force: 0.95, edge: 0.42), TouchBeat(at: last + 0.02, force: 0.45, edge: 0.08, length: 0.26)]
         case .caution: return [TouchBeat(at: 0, force: 0.7, edge: 0.4), TouchBeat(at: 0.13, force: 0.9, edge: 0.25)]
         case .refused: return [TouchBeat(at: 0, force: 0.85, edge: 0.85), TouchBeat(at: 0.095, force: 0.7, edge: 0.85)]
         }
@@ -200,10 +206,11 @@ private actor HapticHand {
         files[cue] = data
         return data
     }
-    func play(_ cue: Cue) {
+    /// `volume` is for a cue that accompanies another.
+    func play(_ cue: Cue, volume: Float = 1) {
         guard allowed(cue), UIApplication.shared.applicationState == .active, let data = file(cue) else { return }
         let asked: Double = ProcessInfo.processInfo.systemUptime
-        Task { await voice.play(cue, data: data, asked: asked) }
+        Task { await voice.play(cue, data: data, asked: asked, volume: volume) }
     }
     /// Gets the sounds of a moment about to come ready, so that they start with it.
     func prepare(_ cues: [Cue]) {
@@ -238,7 +245,7 @@ private actor SoundVoice {
         }
         restLater(after: 0)
     }
-    func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double) {
+    func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double, volume: Float) {
         wake()
         guard fits(cue, asked: asked), let player = free(cue.rawValue, data: data) else {
             restLater(after: 0)
@@ -248,7 +255,7 @@ private actor SoundVoice {
         if !player.isPlaying { player.prepareToPlay() }
         guard fits(cue, asked: asked) else { restLater(after: 0); return }
         if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = ProcessInfo.processInfo.systemUptime }
-        player.volume = 1
+        player.volume = volume
         player.currentTime = 0
         if !player.play() {
             // A call or another app took the audio: once more, awake again.

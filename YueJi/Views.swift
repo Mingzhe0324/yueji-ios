@@ -310,10 +310,11 @@ extension View {
     /// A tab's root list: the grouped list over the kit's softly lit page.
     func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
     func yuejiPlainListSurface() -> some View { modifier(YueJiPlainListSurface()) }
-    func yuejiPageSurface() -> some View {
+    /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
+    func yuejiPageSurface(glow: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
             .modifier(YueJiScrollEdge())
-            .background(IslandBackdrop())
+            .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -539,7 +540,10 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
             MoonFlightLayer().zIndex(4)
+            DayCardLayer().zIndex(5)
+            MilestoneLayer().zIndex(6)
             // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
             if !model.loaded, let failure = model.launchFailure {
                 LedgerRecoveryView(failure: failure)
@@ -560,6 +564,7 @@ struct MainView: View {
             .onChange(of: model.loaded) { _, loaded in
                 if loaded { finishLaunchIfReady() }
             }
+            .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }

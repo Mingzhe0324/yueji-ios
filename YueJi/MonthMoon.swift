@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The Overview's moon of the month and the bars beside it. The opening draws the month as a moon that waxes; here the
-/// same moon keeps the month's time, so a glance says how much of it has passed. Everything that moves runs once and
-/// honours Reduce Motion and the Animations setting.
+/// The Overview's moon and the bars beside it. The app's own smiling moon (MoonFriend.swift) lives beside the total: its
+/// face says how the month is going, and the words under it how much of the month is left. Everything here honours Reduce
+/// Motion and the Animations setting.
 
 // MARK: - The moon of the month
 
@@ -120,38 +120,46 @@ struct MonthMoon: View {
     }
 }
 
-/// The moon beside the Overview's total, with what it means underneath: the days left this month, today included. A tap
-/// waxes it once more and says which day of the month it is; on any other month the tap leads back to this one.
+/// The app's moon beside the Overview's total, with the days left this month underneath, today included. How it looks says
+/// something true about the month (`MoonMood.resting`). A tap makes it hop and tell one thing more; on any other month the
+/// tap leads back to this one.
 struct MonthMoonColumn: View {
     let month: Date
     let today: Date
+    /// How it feels while nothing happens.
+    var resting: MoonMood = .happy
+    /// What it can tell, one thing for each tap.
+    var facts: [MoonFact] = []
     let returnToThisMonth: () -> Void
+    static let size: CGFloat = 112
+    /// All of the glow is inside the column: a list row cuts off whatever leaves it.
+    static let width: CGFloat = 120
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.ambientActive) private var active
     @ObservedObject private var stage = MoonStage.shared
-    @State private var taps = 0
-    /// For a moment after a tap.
-    @State private var telling = false
+    @ObservedObject private var heart = MoonHeart.shared
+    @State private var told = 0
     private var pace: BudgetPace { BudgetPace(spent: 0, budget: 0, month: month, now: today) }
 
     var body: some View {
         let _ = uiLocale.identifier
         let pace: BudgetPace = self.pace
         let back: String = tr("回到本月", "This month", "Bulan ini")
-        // One view for every month, so the moon keeps its identity and moves between phases.
-        VStack(spacing: 12) {
-            // The glow needs the room around it: a row cuts off whatever leaves it.
-            MonthMoon(lit: pace.elapsed, again: taps)
+        // One view for every month, so the moon keeps its identity and only its face changes.
+        VStack(spacing: 2) {
+            MoonFriend(mood: heart.mood ?? resting, size: Self.size, hops: heart.hops, high: heart.high,
+                       // A star with a saved entry is on its way: it follows it with its eyes.
+                       look: stage.holding ? CGPoint(x: -11, y: 8) : .zero)
+                .frame(width: Self.width, height: Self.width)
+                .background { MoonGlow(size: Self.width) }
                 .modifier(StageMark(spot: .moon))
-                .overlay { MoonRipple(size: 78, beat: taps + stage.moonLandings) }
                 .modifier(MoonNearer())
-                .modifier(TiltDepth(points: 4))
                 // The opening's moon is still on its way here.
                 .opacity(stage.moonFlying ? 0 : 1)
-                .padding(.top, 18)
             ZStack {
                 if pace.ongoing {
-                    Text(telling ? Self.dayOfMonth(pace) : Self.daysLeft(pace)).foregroundStyle(.secondary)
+                    Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
                         .contentTransition(.opacity)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
@@ -165,24 +173,27 @@ struct MonthMoonColumn: View {
             .lineLimit(1).fixedSize()
             .animation(reduceMotion ? nil : YueJiMotion.pop, value: pace.ongoing)
         }
-        .frame(minWidth: 112)
+        .frame(minWidth: Self.width)
         .contentShape(Rectangle())
         .onTapGesture { if pace.ongoing { tell() } else { returnToThisMonth() } }
-        .task(id: taps) {
-            guard telling else { return }
-            do { try await Task.sleep(for: .milliseconds(2800)) } catch { return }
-            withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = false }
-        }
+        // Its words are drawn over the page, so they go when the moon moves or another page comes.
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY.rounded() }) { _ in heart.hush() }
+        .onChange(of: active) { _, now in if !now { heart.hush() } }
+        .onDisappear { heart.hush() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
-        .accessibilityAddTraits(pace.ongoing ? [] : .isButton)
-        .accessibilityAction { if !pace.ongoing { returnToThisMonth() } }
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { if pace.ongoing { tell() } else { returnToThisMonth() } }
         .accessibilityIdentifier("overview.moon")
     }
     private func tell() {
         Feedback.play(.moon)
-        withAnimation(reduceMotion ? nil : YueJiMotion.content) { telling = true }
-        taps += 1
+        let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
+        told += 1
+        heart.feel(fact.mood == .happy ? .proud : fact.mood, for: 2.8)
+        heart.hop(0.7)
+        heart.say(fact.words)
+        if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: fact.words) }
     }
     static func dayOfMonth(_ pace: BudgetPace) -> String {
         let day: Int = min(max(pace.daysPassed, 1), pace.days)
@@ -192,6 +203,55 @@ struct MonthMoonColumn: View {
         let days: Int = max(1, pace.days - pace.daysPassed + 1)
         if days == 1 { return tr("本月最后一天", "Last day", "Hari terakhir") }
         return tr("还剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi")
+    }
+}
+
+/// One true thing the moon can say when it is tapped, and how it feels about it.
+struct MoonFact: Equatable {
+    let words: String
+    var mood: MoonMood = .happy
+
+    /// What there is to say about a month: today's share, the day of the month, the days in a row, where the money went.
+    /// No amounts while they are hidden.
+    static func all(pace: BudgetPace, spent: Int, today: TodayBudget?, run: Int, top: (name: String, percent: Int)?, hidden: Bool) -> [MoonFact] {
+        var facts: [MoonFact] = []
+        if let today, !hidden {
+            facts.append(today.over
+                ? MoonFact(words: tr("今天超出了 \(money(-today.left))，明天会好的。", LocalizedPhrase("Today went \(money(-today.left)) over. Tomorrow will be better."), "Hari ini lebih \(money(-today.left)). Esok pasti lebih baik."), mood: .worried)
+                : MoonFact(words: tr("今天还可以花 \(money(today.left))。", LocalizedPhrase("You can still spend \(money(today.left)) today."), "Anda masih boleh belanja \(money(today.left)) hari ini."), mood: .proud))
+        }
+        let day: String = MonthMoonColumn.dayOfMonth(pace) + tr("。", ".", ".")
+        if spent > 0, pace.daysPassed > 0, !hidden {
+            let each: String = money(spent / pace.daysPassed)
+            facts.append(MoonFact(words: day + tr("平均每天 \(each)。", LocalizedPhrase(" \(each) a day so far."), " \(each) sehari setakat ini.")))
+        } else {
+            facts.append(MoonFact(words: day))
+        }
+        if run > 1 {
+            facts.append(MoonFact(words: tr("连续 \(run) 天了，我都数着呢！", LocalizedPhrase("\(run) days in a row. I'm counting!"), "\(run) hari berturut-turut. Saya kira!"), mood: .cheer))
+        } else {
+            facts.append(MoonFact(words: tr("今天就是开始的好日子。", "Today is a good day to start.", "Hari ini hari yang baik untuk bermula."), mood: .cheer))
+        }
+        if let top, top.percent > 0 {
+            facts.append(MoonFact(words: tr("这个月花最多的是\(top.name)：\(top.percent)%。", LocalizedPhrase("\(top.name) took the most this month: \(top.percent)%."), "\(top.name) paling banyak bulan ini: \(top.percent)%."), mood: .curious))
+        }
+        return facts
+    }
+}
+
+extension MoonMood {
+    /// How the moon feels about a month while nothing happens. `written` says whether today is written down.
+    static func resting(_ pace: BudgetPace, hour: Int, written: Bool) -> MoonMood {
+        guard pace.ongoing else {
+            // A month still to come is asleep; one that kept to its budget makes the moon proud.
+            guard pace.daysPassed > 0 else { return .sleepy }
+            guard pace.budget > 0 else { return .happy }
+            return pace.spent <= pace.budget ? .proud : .curious
+        }
+        if pace.budget > 0, pace.spent >= pace.budget || (pace.ahead && pace.used >= 0.8) { return .worried }
+        if hour >= 23 || hour < 5 { return written ? .sleepy : .curious }
+        // In the evening it wonders whether there is something to write down.
+        return hour >= 20 && !written ? .curious : .happy
     }
 }
 

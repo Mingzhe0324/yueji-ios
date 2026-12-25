@@ -1006,7 +1006,7 @@ struct ReceiptScanView: View {
                 if let scanningImage {
                     ReceiptScanningCard(image: scanningImage, label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
                 } else {
-                    ProgressView(tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
+                    ReadingRow(label: tr("正在识别并核对金额…", "Reading and checking amounts…", "Membaca dan menyemak amaun…"))
                 }
             }
             if let receiptImage {

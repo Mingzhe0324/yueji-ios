@@ -1,13 +1,13 @@
 import SwiftUI
 import CoreMotion
 
-/// The moments that move across the whole screen: the opening's moon gliding to its place beside the total, and the gold
-/// star that carries a saved entry to it. Both say something (the month's moon lives there; this is what you just saved),
+/// The moments that move across the whole screen: the opening's moon going home to its place beside the total, and the gold
+/// star that carries a saved entry to it. Both say something (the moon lives there; this is what you just saved),
 /// take no touches and never hold the app up. With Reduce Motion or Animations off neither is drawn.
 @MainActor final class MoonStage: ObservableObject {
     static let shared = MoonStage()
     /// The opening's moon, before it leaves.
-    static let openingSize: CGFloat = 116
+    static let openingSize: CGFloat = 150
     static let flight: Double = 0.86
     /// The star waits for the entry form to be on its way out, then flies.
     static let starWait: Double = 0.34
@@ -43,6 +43,8 @@ import CoreMotion
         guard !moonFlying, moonLandings == 0 else { return }
         moonAlong = 0
         moonFlying = true
+        // The same face all the way: the one it has when it leaves is the one it arrives with.
+        MoonHeart.shared.feel(.cheer, for: Self.flight + 1.5)
         Task { @MainActor in
             // The Overview has only just been put on the screen; its place is known a moment later.
             for _ in 0..<30 where moonFrame == nil { try? await Task.sleep(for: .milliseconds(16)) }
@@ -59,6 +61,8 @@ import CoreMotion
             }
             moonFlying = false
             moonLandings += 1
+            MoonHeart.shared.sparkle()
+            MoonHeart.shared.hop(0.4)
         }
     }
 
@@ -81,6 +85,7 @@ import CoreMotion
             landed = frame(of: .total(tab)) ?? goal
             starGoal = nil
             starLandings += 1
+            if tab == 0 { MoonHeart.shared.cheer() }
             if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
         }
         return true
@@ -129,7 +134,7 @@ struct MoonFlightLayer: View {
             let origin: CGPoint = proxy.frame(in: .global).origin
             ZStack {
                 if stage.moonFlying && !reduceMotion {
-                    FlyingMoon(along: stage.moonAlong, lit: Self.lit(), screen: proxy.size, origin: origin)
+                    FlyingMoon(along: stage.moonAlong, screen: proxy.size, origin: origin)
                         .transition(.identity)
                 }
                 if let goal = stage.starGoal, !reduceMotion {
@@ -159,8 +164,6 @@ struct MoonFlightLayer: View {
             }
         }
     }
-    /// This month's moon, as the Overview draws it.
-    static func lit(_ now: Date = Date()) -> Double { BudgetPace(spent: 0, budget: 0, month: now, now: now).elapsed }
 }
 
 /// The opening's moon between the middle of the screen and its place. The place is read afresh for every frame, so it
@@ -171,7 +174,6 @@ private struct FlyingMoon: View, Animatable {
         get { along }
         set { along = newValue }
     }
-    let lit: Double
     let screen: CGSize
     let origin: CGPoint
     var body: some View {
@@ -182,16 +184,19 @@ private struct FlyingMoon: View, Animatable {
         let end = CGPoint(x: goal.midX, y: goal.midY)
         let bend = CGPoint(x: start.x + (end.x - start.x) * 0.2, y: min(start.y, end.y) - 60)
         let place: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: along)
-        let size: CGFloat = MoonStage.openingSize + (goal.width - MoonStage.openingSize) * CGFloat(along)
-        MoonPhotograph(phase: lit)
-            .frame(width: size, height: size)
-            .background { MoonHalo(size: size).opacity(0.3 + 0.7 * lit) }
+        let near: CGFloat = goal.width / MoonStage.openingSize
+        // Its face grows a little as the moon gets smaller, as every small moon's does.
+        let first: Double = MoonFriend.faceScale(MoonStage.openingSize), last: Double = MoonFriend.faceScale(goal.width)
+        MoonFriend(mood: .cheer, size: MoonStage.openingSize, lively: false, face: first + (last - first) * along)
+            .background { MoonGlow(size: MoonStage.openingSize * 1.12) }
+            .scaleEffect(1 + (near - 1) * CGFloat(along))
+            // It leans into its flight and is upright again as it lands.
+            .rotationEffect(.degrees(sin(min(1, max(0, along)) * Double.pi) * 9))
             .position(place)
     }
 }
 
-/// A saved entry on its way to the total: a gold star with a comet's tail, shedding a few sparks. Deeper gold on a light
-/// page, where a pale one would be lost.
+/// A saved entry on its way to the total: the day's gold star with a comet's tail, shedding a few small ones.
 private struct FlyingStar: View, Animatable {
     var along: Double
     var animatableData: Double {
@@ -253,22 +258,20 @@ private struct FlyingStar: View, Animatable {
             let y: CGFloat = from.y + 26 * CGFloat(age * age)
             let size: CGFloat = (index % 3 == 0 ? 8 : 5) * CGFloat(1 - 0.6 * age)
             let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
-            let shape: Path = index % 3 == 0 ? OpeningSparkle().path(in: box) : Path(ellipseIn: box)
-            context.fill(shape, with: .color((dark ? MoonGold.light : MoonGold.deep).opacity(0.9 * (1 - age))))
+            if index % 3 == 0 {
+                StarGold.draw(in: context, at: CGPoint(x: x, y: y), size: size * 1.6, turn: age * 90, opacity: 0.95 * (1 - age))
+            } else {
+                context.fill(Path(ellipseIn: box), with: .color((dark ? StarGold.middle : StarGold.deep).opacity(0.9 * (1 - age))))
+            }
         }
     }
     private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, dark: Bool) {
         // It gives its light away as it arrives.
-        let size: CGFloat = 34 - 10 * CGFloat(head)
+        let size: CGFloat = 40 - 12 * CGFloat(head)
         let halo = CGRect(x: place.x - size, y: place.y - size, width: size * 2, height: size * 2)
-        let glow = Gradient(colors: [MoonGold.glow.opacity(0.85), MoonGold.glow.opacity(0)])
+        let glow = Gradient(colors: [StarGold.middle.opacity(dark ? 0.7 : 0.85), StarGold.middle.opacity(0)])
         context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
-        var turned = context
-        turned.translateBy(x: place.x, y: place.y)
-        turned.rotate(by: .degrees(head * 180))
-        let box = CGRect(x: -size / 2, y: -size / 2, width: size, height: size)
-        turned.fill(OpeningSparkle().path(in: box), with: .color(MoonGold.light))
-        turned.stroke(OpeningSparkle().path(in: box), with: .color(MoonGold.deep), lineWidth: dark ? 0.75 : 1.25)
+        StarGold.draw(in: context, at: place, size: size, turn: head * 180)
     }
 }
 
@@ -282,7 +285,7 @@ private struct StarBurst: View, Animatable {
     let goal: CGRect
     @Environment(\.colorScheme) private var scheme
     var body: some View {
-        let gold: Color = scheme == .dark ? MoonGold.light : MoonGold.deep
+        let gold: Color = scheme == .dark ? StarGold.middle : StarGold.deep
         Canvas { context, _ in
             guard spread > 0.001, spread < 0.999 else { return }
             let out: Double = 1 - (1 - spread) * (1 - spread)
@@ -291,10 +294,13 @@ private struct StarBurst: View, Animatable {
                 let reach: Double = (index % 2 == 0 ? 1 : 0.62) * out
                 let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach) * (goal.width * 0.5 + 22)
                 let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach) * (goal.height * 0.5 + 20)
-                let size: CGFloat = (index % 2 == 0 ? 9 : 5) * CGFloat(1 - 0.7 * spread)
-                let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
-                let shape: Path = index % 2 == 0 ? OpeningSparkle().path(in: box) : Path(ellipseIn: box)
-                context.fill(shape, with: .color(gold.opacity(1 - spread)))
+                if index % 2 == 0 {
+                    StarGold.draw(in: context, at: CGPoint(x: x, y: y), size: 15 * CGFloat(1 - 0.65 * spread), turn: spread * 120,
+                                  opacity: min(1, (1 - spread) * 1.6))
+                } else {
+                    let size: CGFloat = 5 * CGFloat(1 - 0.7 * spread)
+                    context.fill(Path(ellipseIn: CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)), with: .color(gold.opacity(1 - spread)))
+                }
             }
         }
     }

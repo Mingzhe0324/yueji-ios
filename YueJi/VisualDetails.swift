@@ -391,15 +391,21 @@ private struct TimeOfDaySpendingIcon: View {
     }
 }
 
-/// Today on the Overview: what has been spent and, with a budget, what is left to spend today, so whether something is
-/// still affordable needs no working out. The widget shows the same figure.
+/// Today on the Overview. While nothing is written down it asks one question, answered with one tap; then it shows what has
+/// been spent and, with a budget, what is left to spend today, so whether something is still affordable needs no working
+/// out. The widget shows the same figure. Underneath, the week's stars: one for each day written down.
 struct TodaySpendingRow: View {
     let day: Date
+    /// Opens the entry form.
+    var add: () -> Void = {}
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var model: LedgerModel
     /// The Overview's eye hides this amount too.
     @AppStorage("hideOverviewAmounts") private var hidden = false
+    @AppStorage(DailyStars.settingKey) private var starred = true
+    @ObservedObject private var stars = DailyStars.shared
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {
         let calendar = Calendar.app
@@ -417,9 +423,60 @@ struct TodaySpendingRow: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
+        let number: Int = DayNumber.of(day)
+        let days: WrittenDays = model.writtenDays
+        // Written down, but its star is still on its way: the question stays until it lands.
+        let open: Bool = starred && stars.isOpen(days, today: number, sample: model.isPreview)
+        VStack(alignment: .leading, spacing: 14) {
+            if open {
+                question(number).transition(.opacity)
+            } else {
+                figures.transition(.opacity)
+            }
+            if starred { week(days, today: number, open: open) }
+        }
+        .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, starred ? 14 : 16)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+    }
+    /// One question a day, and its two answers.
+    private func question(_ number: Int) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(StarWords.question).font(.title3.weight(.bold))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+                if let budget, !hidden {
+                    Text(Self.leftTitle(budget) + " " + money(abs(budget.left)))
+                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                }
+            }
+            answers {
+                AnswerPill(title: StarWords.addIt, gold: false, identifier: "overview.today.add", action: add)
+                AnswerPill(title: StarWords.nothingToday, gold: true, identifier: "overview.today.nothing") { nothing(number) }
+            }
+        }
+    }
+    /// Side by side, or one above the other where the words need the width.
+    private var answers: AnyLayout {
+        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
+    }
+    private func nothing(_ number: Int) {
+        MoonHeart.shared.feel(.proud, for: 2.4)
+        MoonHeart.shared.hop(0.5)
+        model.change { $0.setQuiet(number, true) }
+    }
+    private func week(_ days: WrittenDays, today: Int, open: Bool) -> some View {
+        let place: Int = today - DayNumber.weekStart(today)
+        var shown: [DayStar] = days.week(of: today)
+        if open, shown.indices.contains(place) { shown[place] = .open }
+        return WeekStars(week: shown, place: place, beat: stars.landings)
+            // The stars stand under the card's words, not under its rounded corners.
+            .padding(.horizontal, -8)
+    }
+    private var figures: some View {
         let spent: Int = today
         let budget: TodayBudget? = self.budget
-        VStack(alignment: .leading, spacing: 12) {
+        return VStack(alignment: .leading, spacing: 12) {
             if let budget {
                 layout {
                     figure(spentTitle, cents: spent, sun: true)
@@ -438,8 +495,6 @@ struct TodaySpendingRow: View {
                 .font(.subheadline)
             }
         }
-        .padding(.horizontal, 20).padding(.vertical, 16)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(spentTitle)
         .accessibilityValue(hidden ? tr("今天的金额已隐藏", "Today's amount hidden", "Amaun hari ini disembunyikan") : Self.spoken(spent, budget))

@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date) }
+enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date), stars }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -21,6 +21,7 @@ struct DashboardView: View {
     @State private var today = Date()
     /// Hides the spending summary's amounts and the trend values.
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
+    @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
     private var festive: Bool { festivals && Festival.showing(on: today, preview: festivalPreview) != nil }
@@ -159,6 +160,7 @@ struct DashboardView: View {
         case .insights: insightsPage
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
+        case .stars: StarPathView()
         }
     }
     /// Worked out once per ledger change, not on every redraw of the Overview.
@@ -214,18 +216,7 @@ struct DashboardView: View {
             }
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
             .modifier(OverviewSubtitle(festive: festive, settingsOpen: showingSettings))
-            .toolbar {
-                // Tools has its own tab; Settings opens from here.
-                ToolbarItem(placement: .topBarLeading) {
-                    Button { showingSettings = true } label: { ToolbarSymbol(name: "gearshape") }
-                        .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
-                        .accessibilityIdentifier("overview.settings")
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    NewEntryButton { guard !adding else { return }; adding = true }
-                    .accessibilityIdentifier("overview.manualEntry")
-                }
-            }
+            .toolbar { bar }
             .toolbar(.hidden, for: .bottomBar)
             .sheet(isPresented: $adding) {
                 ExpenseEditor(original: nil, initialDate: dateForNewExpense(in: month))
@@ -342,7 +333,7 @@ struct DashboardView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
                 if showsThisMonth {
-                    TodaySpendingRow(day: today)
+                    TodaySpendingRow(day: today) { addEntry() }
                         .modifier(Arrives(order: 3))
                         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
                 }
@@ -428,7 +419,7 @@ struct DashboardView: View {
                 }
                 // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
                 .frame(maxWidth: .infinity, alignment: .leading)
-                MonthMoonColumn(month: month, today: today) { returnToThisMonth() }
+                MonthMoonColumn(month: month, today: today, resting: moonMood, facts: moonFacts) { returnToThisMonth() }
             }
             Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)
@@ -436,6 +427,48 @@ struct DashboardView: View {
                 .modifier(MonthSummaryMotion(month: loadedSummary?.month))
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+    /// The gear, the days in a row and the +.
+    @ToolbarContentBuilder private var bar: some ToolbarContent {
+        // Tools has its own tab; Settings opens from here.
+        ToolbarItem(placement: .topBarLeading) {
+            Button { showingSettings = true } label: { ToolbarSymbol(name: "gearshape") }
+                .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
+                .accessibilityIdentifier("overview.settings")
+        }
+        if starred {
+            ToolbarItem(placement: .topBarTrailing) {
+                StarChip(days: model.writtenDays, today: DayNumber.of(today), sample: model.isPreview) { path.append(OverviewRoute.stars) }
+            }
+            if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
+        }
+        ToolbarItem(placement: .topBarTrailing) {
+            NewEntryButton { addEntry() }
+                .accessibilityIdentifier("overview.manualEntry")
+        }
+    }
+    private func addEntry() {
+        guard !adding else { return }
+        adding = true
+    }
+    /// How the moon beside the total feels about the month in view.
+    private var moonMood: MoonMood {
+        let pace = BudgetPace(spent: budgetSpent, budget: budget, month: month)
+        let written: Bool = !starred || model.writtenDays.has(DayNumber.of(today))
+        return MoonMood.resting(pace, hour: Calendar.app.component(.hour, from: Date()), written: written)
+    }
+    /// What it can tell about it.
+    private var moonFacts: [MoonFact] {
+        guard showsThisMonth, loadedSummary != nil else { return [] }
+        let ledger: Ledger = model.ledger
+        let content = CategoryRibbonParts(totals: summary.categoryTotals)
+        let first: CategoryRibbonParts.Part? = content.parts.first { !$0.id.isEmpty }
+        let top: (name: String, percent: Int)? = first.map { (categoryLabel($0.id), content.percent($0)) }
+        let share: TodayBudget? = DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
+            TodayBudget(BudgetSnapshot(ledger: ledger, now: today), now: today)
+        }
+        return MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
+                            run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
     }
     /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
     private var heroLayout: AnyLayout {
