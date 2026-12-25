@@ -177,8 +177,8 @@ struct RefundsView: View {
                                 if let cents = r.shares[share.id], cents > 0 { Text("\(share.name): \(money(cents))").font(.caption) }
                             }
                             ForEach(model.ledger.tngNotices.filter { $0.resolution == "refund" && $0.relatedRecordID == e.id && $0.relatedRefundID == r.id }) { notice in
-                                NavigationLink(tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik")) {
-                                    TNGNoticeView(id: notice.id)
+                                NavigationLink { TNGNoticeView(id: notice.id) } label: {
+                                    IslandRowLabel(title: tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik"), symbol: "bell.fill", color: IslandPalette.pebble)
                                 }
                             }
                         }
@@ -204,15 +204,7 @@ struct RefundsView: View {
                     Section {
                         DisclosureGroup(tr("关联收付款", "Linked receipts and payments", "Penerimaan dan bayaran dipautkan")) {
                             ForEach(model.ledger.settlements.filter { $0.lines.contains { $0.expense.id == e.id && $0.applied != 0 } }) { record in
-                                NavigationLink {
-                                    SettlementDetailView(id: record.id)
-                                } label: {
-                                    VStack(alignment: .leading, spacing: 4) {
-                                        Text(record.name + " · " + settlementDirection(record.transfer, name: record.name))
-                                        Text(money(abs(record.transfer)) + " · " + dateLabel(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan")))
-                                            .font(.caption).foregroundStyle(.secondary)
-                                    }
-                                }
+                                NavigationLink { SettlementDetailView(id: record.id) } label: { SettlementRecordRow(record: record, named: true) }
                             }
                             ForEach(e.shares) { share in
                                 ForEach(share.repayments) { payment in
@@ -504,7 +496,9 @@ struct AutomationStatusView: View {
                 Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada."))
             }
             Section {
-                NavigationLink(tr("查看设置步骤", "Setup instructions", "Langkah persediaan")) { AutomationSetupView() }
+                NavigationLink { AutomationSetupView() } label: {
+                    IslandRowLabel(title: tr("查看设置步骤", "Setup instructions", "Langkah persediaan"), symbol: "list.number", color: IslandPalette.sky)
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")).navigationBarTitleDisplayMode(.inline)
             .task { loadRecoveryInputs() }
@@ -1237,7 +1231,10 @@ struct CSVExportView: View {
                     Text(tr("消费明细", "Expense details", "Butiran belanja")).tag(false)
                     Text(tr("分账与往来明细", "Friend split details", "Butiran bahagian rakan")).tag(true)
                 }
-                Text(tr("含原币金额和汇率，以及每位朋友的份额、还款和尚欠金额（马币，以导出时为准）。", "Includes the original currency and rate, and each friend's share, repayments and balance in ringgit as of today.", "Termasuk mata wang asal dan kadar, serta bahagian, bayaran dan baki setiap rakan dalam ringgit setakat hari ini.")).font(.footnote)
+            } footer: {
+                Text(tr("含原币金额和汇率，以及每位朋友的份额、还款和尚欠金额（马币，以导出时为准）。", "Includes the original currency and rate, and each friend's share, repayments and balance in ringgit as of today.", "Termasuk mata wang asal dan kadar, serta bahagian, bayaran dan baki setiap rakan dalam ringgit setakat hari ini."))
+            }
+            Section {
                 Button {
                     guard !preparing else { return }
                     let selectedMonth = all ? nil : month, selectedSplits = splits
@@ -1248,9 +1245,10 @@ struct CSVExportView: View {
                         catch is CancellationError { return }
                         catch { model.error = error.localizedDescription }
                     }
-                } label: { Label(tr("导出 CSV 文件", "Export CSV file", "Eksport fail CSV"), systemImage: "square.and.arrow.up") }
+                } label: { IslandRowLabel(title: tr("导出 CSV 文件", "Export CSV file", "Eksport fail CSV"), symbol: "square.and.arrow.up", color: IslandPalette.sky) }
+            } footer: {
+                Text(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran."))
             }
-            Text(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran.")).font(.footnote)
         }.yuejiListSurface().disabled(preparing).moonAtWork(preparing, tr("正在准备导出", "Preparing export", "Menyediakan eksport")).navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText, defaultFilename: "YueJi-\(splits ? "splits" : "expenses")-\(all ? "all" : monthKey(month))") { result in
                 if case .failure(let error) = result { model.error = error.localizedDescription }

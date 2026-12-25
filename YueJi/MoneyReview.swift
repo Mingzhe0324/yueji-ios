@@ -568,11 +568,7 @@ struct MonthlyReviewView: View {
                     }
                 }
                 Section {
-                    if review.budget > 0 {
-                        LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
-                        Text(budgetResult(review))
-                            .foregroundStyle(review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin)
-                    }
+                    if review.budget > 0 { budget(review) }
                     if review.income > 0 {
                         LabeledContent(tr("收入", "Income", "Pendapatan"), value: money(review.income))
                         LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"), value: signed(review.income - review.spent))
@@ -606,13 +602,10 @@ struct MonthlyReviewView: View {
                 Section(tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
                     ForEach(review.largest) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.displayName).lineLimit(1)
-                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 12)
-                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                            RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                                TransactionAmount(cents: entry.personalSpending, direction: .outgoing)
+                            } details: {
+                                Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -620,8 +613,8 @@ struct MonthlyReviewView: View {
                 if review.findings > 0 {
                     Section {
                         NavigationLink { ChargeWatchView() } label: {
-                            Label(tr("有 \(review.findings) 笔扣款值得检查", LocalizedPhrase("\(review.findings) charges worth checking"), "\(review.findings) caj perlu disemak"),
-                                  systemImage: "exclamationmark.shield.fill")
+                            IslandRowLabel(title: tr("值得检查的扣款", "Charges worth checking", "Caj perlu disemak"), symbol: "exclamationmark.shield.fill",
+                                           color: IslandPalette.pumpkin, value: String(review.findings), alert: true)
                         }
                     }
                 }
@@ -670,6 +663,19 @@ struct MonthlyReviewView: View {
     private func signed(_ cents: Int) -> String {
         let sign: String = cents >= 0 ? "+" : "−"
         return sign + money(abs(cents))
+    }
+    /// How much of the budget it took, as a bar, and what that came to.
+    private func budget(_ review: MonthlyReview) -> some View {
+        let tint: Color = review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin
+        return VStack(alignment: .leading, spacing: 9) {
+            LabeledContent(tr("预算", "Budget", "Bajet")) {
+                Text("\(money(review.budgetSpent)) / \(money(review.budget))").monospacedDigit()
+            }
+            ThinMeter(value: Double(review.budgetSpent) / Double(max(1, review.budget)), tint: tint)
+            Text(budgetResult(review)).font(.footnote.weight(.medium)).foregroundStyle(tint)
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
     }
     private func budgetResult(_ review: MonthlyReview) -> String {
         if review.budgetSpent <= review.budget {

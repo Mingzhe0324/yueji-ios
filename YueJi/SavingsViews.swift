@@ -532,7 +532,9 @@ struct SavingsGoalDetail: View {
                         }
                     }
                     if let monthly = goal.monthlyContribution { LabeledContent(tr("计划每月存入", "Planned monthly", "Simpanan bulanan"), value: money(monthly)) }
-                    Button(tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan")) { editing = true }
+                    Button { editing = true } label: {
+                        IslandRowLabel(title: tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan"), symbol: "slider.horizontal.3", color: IslandPalette.lavender)
+                    }
                 }
                 Section(tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
                     if goal.entries.isEmpty { Text(tr("记录第一笔存入吧。", "Record your first contribution.", "Rekod simpanan pertama anda.")) }

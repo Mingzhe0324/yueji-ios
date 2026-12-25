@@ -183,6 +183,7 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .labelStyle(TightLabelStyle(spacing: 8))
             .font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)

@@ -800,6 +800,8 @@ private struct YueJiSolidButtonBody: View {
         let ink: Color = enabled ? base : Color.secondary
         let wash: Double = color == nil ? 0.05 : 0.13
         configuration.label
+            // In a list a label keeps its symbol a row's icon column away from the words; in a button they stand together.
+            .labelStyle(TightLabelStyle(spacing: 8))
             .font(.body.weight(.semibold))
             .multilineTextAlignment(.center)
             .foregroundStyle(ink)
@@ -1186,13 +1188,21 @@ struct NotificationDestinationView: View {
             if target.kind == "summary" {
                 NavigationStack {
                     List {
-                        NavigationLink { LedgerReviewQueue() } label: { Label(tr("待核对", "To review", "Untuk disemak"), systemImage: "checklist") }
-                        ForEach(model.ledger.expenses.sorted { $0.date > $1.date }.prefix(30)) { entry in
-                            NavigationLink { ExpenseEditor(original: entry) } label: {
-                                Text(entry.displayName + " · " + money(entry.cents))
+                        let waiting: Int = model.readIndex.reviewItems.count
+                        if waiting > 0 {
+                            Section {
+                                NavigationLink { LedgerReviewQueue() } label: {
+                                    IslandRowLabel(title: tr("待核对", "To review", "Untuk disemak"), symbol: "checklist", color: IslandPalette.pumpkin,
+                                                   value: String(waiting), alert: true)
+                                }
                             }
                         }
-                    }.navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
+                        Section {
+                            ForEach(model.ledger.expenses.sorted { $0.date > $1.date }.prefix(30)) { entry in
+                                NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
+                            }
+                        }
+                    }.yuejiListSurface().navigationTitle(tr("最近账目", "Recent entries", "Rekod terkini"))
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "add" {

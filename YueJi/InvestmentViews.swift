@@ -1242,6 +1242,125 @@ private struct StockResearchView: View {
     @State private var previousReport: ResearchHistoryEntry?
     @State private var previousScope: String?
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private func forget() { imported = nil; report = nil; error = ""; saveMessage = "" }
+    /// Whose reports are read, as each company stands in the list of stocks.
+    private var companies: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            ForEach(symbols, id: \.self) { symbol in
+                let stock: ObservedStock = ObservedStock.saved(symbol).first ?? ObservedStock(symbol: symbol, name: symbol)
+                HStack(spacing: 12) {
+                    StockCompanyLogo(stock: stock, size: 44)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(stock.title).font(.title3.bold())
+                        if stock.title != symbol { Text(symbol).font(.footnote).foregroundStyle(.secondary) }
+                    }
+                }.accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.horizontal, 4)
+    }
+    private func lastTime(_ entry: ResearchHistoryEntry, scope: String) -> some View {
+        NavigationLink { ResearchHistoryDetail(entry: entry, scope: scope) } label: {
+            VStack(alignment: .leading, spacing: 8) {
+                HStack {
+                    Text(tr("上次研究 · 尚未重新核对来源", "Previous research · sources not refreshed", "Kajian terdahulu · sumber belum dikemas kini")).font(.headline)
+                    Spacer(minLength: 0)
+                    RowChevron()
+                }
+                Text(entry.generatedAt).font(.footnote).foregroundStyle(.secondary)
+                Text(String(entry.text.prefix(400))).font(.subheadline).lineLimit(5)
+            }
+            .foregroundStyle(Color.primary).multilineTextAlignment(.leading)
+            .researchCard()
+        }.buttonStyle(ElegantPressStyle())
+    }
+    /// What it does and the button; while it runs, the moon at work and a way to stop it.
+    private var request: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            if running {
+                ReadingRow(label: tr("服务正在读取资料、分析并核对引用。完成后会显示报告，你也可以随时取消。", "The service reads sources, analyzes them and checks citations. Your report will appear when ready; you can cancel at any time.", "Perkhidmatan membaca sumber, menganalisis dan menyemak petikan. Laporan dipaparkan apabila siap; anda boleh membatalkan bila-bila masa."), size: 64)
+                Button(tr("取消", "Cancel", "Batal")) { task?.cancel() }.yuejiSecondaryButton()
+            } else {
+                Text(imported == nil ? tr("不需要准备文件。点下面的按钮，App 会尝试读取公司的公开财报，帮你了解赚钱能力、负债和风险。", "No files to prepare. Tap below and the app will try to read public company reports to explain earnings, debt and risks.", "Tidak perlu menyediakan fail. Tekan butang di bawah untuk mendapatkan laporan awam dan memahami pendapatan, hutang serta risiko syarikat.")
+                     : tr("本次仅分析用户导入资料，不自动获取网页；资料未独立核实。", "This analysis uses only user imports, without fetching websites. Materials are not independently verified.", "Analisis ini hanya menggunakan import pengguna tanpa mendapatkan laman web. Bahan tidak disahkan secara bebas."))
+                    .font(.subheadline).foregroundStyle(.secondary)
+                if imported == nil, symbols.contains(where: { !ObservedStock(symbol: $0, name: $0).hasOfficialImporter }) {
+                    Text(tr("所选公司中，有些尚未接入自动研究。能否研究以服务返回为准；暂不支持时，你可以先查看行情或选择其他公司，不必自己找文件。", "Some selected companies are not yet listed for automatic research. The service will confirm availability. If unsupported, view charts or choose another company; you do not need to find files.", "Sesetengah syarikat belum disenaraikan untuk kajian automatik. Perkhidmatan akan mengesahkan ketersediaan. Jika tidak disokong, lihat carta atau pilih syarikat lain; tidak perlu mencari fail."))
+                        .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
+                }
+                Button { startResearch() } label: {
+                    Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
+                }.yuejiActionButton()
+                if imported != nil {
+                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(.borderless)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .researchCard()
+    }
+    private var problem: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(error).font(.footnote).foregroundStyle(IslandPalette.coral)
+            if report == nil {
+                Button(tr("重试研究", "Retry research", "Cuba semula kajian")) { startResearch() }.yuejiSecondaryButton().disabled(running)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .researchCard()
+    }
+    /// What the research reads and what its marks mean, for whoever wants to know; and one's own files.
+    private var more: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            VStack(alignment: .leading, spacing: 13) {
+                InvestmentDisclosure(tr("研究范围与资料说明", "Research scope and sources", "Skop kajian dan sumber"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky) {
+                    Text(tr("公开财报会交给 Gemini 整理，报告会注明日期和来源。部分资料可能较旧，不能据此判断今天是否值得买入。仅限已开通的个人账号使用，不上传你的账本。", "Public reports are sent to Gemini for analysis, with dates and sources shown. Some materials may be old and cannot establish whether today's price is attractive. Available to the enabled personal account; your ledger is not uploaded.", "Laporan awam dihantar ke Gemini untuk analisis dengan tarikh dan sumber. Sesetengah bahan mungkin lama dan tidak menentukan nilai harga hari ini. Untuk akaun peribadi yang diaktifkan; lejar anda tidak dimuat naik."))
+                        .font(.footnote).foregroundStyle(.secondary).padding(.top, 10)
+                }
+                if symbols.count == 1 {
+                    Divider().padding(.leading, 46)
+                    InvestmentDisclosure(tr("进阶选项 · 自备资料", "Advanced · Use your own files", "Lanjutan · Guna fail sendiri"), symbol: "tray.and.arrow.down.fill", color: IslandPalette.lavender) {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text(tr("可跳过。仅适合已经有股价 CSV 和财报文字的人。自动研究失败时，不代表你必须导入。", "Optional, for people who already have a price CSV and financial report text. An automatic research failure does not require an import.", "Pilihan untuk pengguna yang sudah mempunyai CSV harga dan teks laporan kewangan. Kegagalan kajian automatik tidak memerlukan import."))
+                                .font(.footnote).foregroundStyle(.secondary)
+                            Button(tr("导入行情与财报文本", "Import prices and financial text", "Import harga dan teks kewangan")) { showingImport = true }
+                            if imported != nil { Button(tr("清除导入", "Clear import", "Kosongkan import")) { forget() } }
+                        }
+                        .buttonStyle(.borderless).disabled(running).padding(.top, 10)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                }
+            }
+            .researchCard()
+            Text(tr("分析会列出机会、风险、资料日期和下一步条件。评分是研究评价，不是上涨概率；缺少关键资料时不计算综合分。当前不是实时行情或后台持续监控。", "Analysis lists opportunities, risks, evidence dates and next steps. Ratings are research judgments, not winning probabilities; incomplete evidence means no overall score. This is not live pricing or background monitoring.", "Analisis menyenaraikan peluang, risiko, tarikh bukti dan langkah seterusnya. Penilaian bukan kebarangkalian untung; bukti tidak lengkap bermakna tiada skor keseluruhan. Bukan harga langsung atau pemantauan latar."))
+                .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 18)
+        }
+    }
+    @ViewBuilder private func result(_ report: StockResearchReport) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if report.cached == true {
+                Text(tr("复用 24 小时内的报告；已重新核对来源内容。", "Reused a report from the last 24 hours; source content was checked again.", "Laporan dalam 24 jam digunakan semula; kandungan sumber disemak semula."))
+            }
+            Text(tr("生成时间（不是行情时间）：", "Generated at (not quote time): ", "Dijana pada (bukan masa harga): ") + report.generatedAt)
+            if !saveMessage.isEmpty { Text(saveMessage) }
+        }
+        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 4)
+        if saveMessage.isEmpty, let text = report.text, !text.isEmpty {
+            Button(tr("保存到研究历史", "Save to research history", "Simpan ke sejarah")) { keep(text, of: report) }.yuejiSecondaryButton()
+        }
+        if let assessments = report.assessments, !assessments.isEmpty {
+            ResearchReportCards(report: report).id(report.generatedAt).transition(.opacity)
+        } else {
+            ResearchWebView(html: report.html).frame(minHeight: 600).id(report.generatedAt)
+        }
+    }
+    private func keep(_ text: String, of report: StockResearchReport) {
+        do {
+            guard let scope = account.researchHistoryScope else { throw CloudFailure.session }
+            try ResearchHistory.save(symbols: symbols, text: text, generatedAt: report.generatedAt, scope: scope)
+            saveMessage = tr("已保存原文，保留 30 天", "Original text saved for 30 days", "Teks asal disimpan selama 30 hari")
+        } catch { self.error = error.localizedDescription }
+    }
     private func startResearch() {
         guard !running else { return }
         report = nil; error = ""; saveMessage = ""; running = true
@@ -1265,103 +1384,16 @@ private struct StockResearchView: View {
     }
     var body: some View {
         ScrollView {
-        VStack(alignment: .leading, spacing: 14) {
-            if report == nil, imported == nil, let previousReport, let previousScope, previousScope == account.researchHistoryScope {
-                VStack(alignment: .leading, spacing: 8) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("上次研究 · 尚未重新核对来源", "Previous research · sources not refreshed", "Kajian terdahulu · sumber belum dikemas kini")).font(.headline)
-                        Text(previousReport.generatedAt).font(.caption).foregroundStyle(.secondary)
-                        Text(String(previousReport.text.prefix(400))).font(.subheadline)
-                        NavigationLink { ResearchHistoryDetail(entry: previousReport, scope: previousScope) } label: {
-                            Text(tr("查看完整报告", "Read full report", "Baca laporan penuh"))
-                        }
-                    }
-                }.elegantCard(padding: 18)
-            }
-            Text(symbols.joined(separator: " / ")).font(.headline)
-            if imported == nil {
-                Text(tr("不需要准备文件。点下面的按钮，App 会尝试读取公司的公开财报，帮你了解赚钱能力、负债和风险。", "No files to prepare. Tap below and the app will try to read public company reports to explain earnings, debt and risks.", "Tidak perlu menyediakan fail. Tekan butang di bawah untuk mendapatkan laporan awam dan memahami pendapatan, hutang serta risiko syarikat.")).font(.subheadline)
-            }
-            InvestmentDisclosure(tr("研究范围与资料说明", "Research scope and sources", "Skop kajian dan sumber")) {
-            Text(tr("公开财报会交给 Gemini 整理，报告会注明日期和来源。部分资料可能较旧，不能据此判断今天是否值得买入。仅限已开通的个人账号使用，不上传你的账本。", "Public reports are sent to Gemini for analysis, with dates and sources shown. Some materials may be old and cannot establish whether today's price is attractive. Available to the enabled personal account; your ledger is not uploaded.", "Laporan awam dihantar ke Gemini untuk analisis dengan tarikh dan sumber. Sesetengah bahan mungkin lama dan tidak menentukan nilai harga hari ini. Untuk akaun peribadi yang diaktifkan; lejar anda tidak dimuat naik."))
-                .font(.caption).foregroundStyle(.secondary)
-            }
-            if symbols.contains(where: { !ObservedStock(symbol: $0, name: $0).hasOfficialImporter }) && imported == nil {
-                Text(tr("所选公司中，有些尚未接入自动研究。能否研究以服务返回为准；暂不支持时，你可以先查看行情或选择其他公司，不必自己找文件。", "Some selected companies are not yet listed for automatic research. The service will confirm availability. If unsupported, view charts or choose another company; you do not need to find files.", "Sesetengah syarikat belum disenaraikan untuk kajian automatik. Perkhidmatan akan mengesahkan ketersediaan. Jika tidak disokong, lihat carta atau pilih syarikat lain; tidak perlu mencari fail."))
-                    .font(.caption).foregroundStyle(IslandPalette.pumpkin)
-            }
-            HStack {
-                Button {
-                    startResearch()
-                } label: {
-                    Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
-                }.yuejiActionButton().disabled(running)
-                if running {
-                    ProgressView()
-                    Button(tr("取消", "Cancel", "Batal")) { task?.cancel() }
+            VStack(alignment: .leading, spacing: 20) {
+                companies
+                if report == nil, imported == nil, let previousReport, let previousScope, previousScope == account.researchHistoryScope {
+                    lastTime(previousReport, scope: previousScope)
                 }
+                request
+                if !error.isEmpty { problem.transition(.opacity) }
+                if let report { result(report) } else { more }
             }
-            if symbols.count == 1 {
-                InvestmentDisclosure(tr("进阶选项 · 自备资料", "Advanced · Use your own files", "Lanjutan · Guna fail sendiri")) {
-                Text(tr("可跳过。仅适合已经有股价 CSV 和财报文字的人。自动研究失败时，不代表你必须导入。", "Optional, for people who already have a price CSV and financial report text. An automatic research failure does not require an import.", "Pilihan untuk pengguna yang sudah mempunyai CSV harga dan teks laporan kewangan. Kegagalan kajian automatik tidak memerlukan import.")).font(.caption).foregroundStyle(.secondary)
-                HStack {
-                    Button(tr("导入行情与财报文本", "Import prices and financial text", "Import harga dan teks kewangan")) { showingImport = true }
-                    if imported != nil {
-                        Button(tr("清除导入", "Clear import", "Kosongkan import")) { imported = nil; report = nil; error = ""; saveMessage = "" }
-                    }
-                }.buttonStyle(.borderless).disabled(running)
-                }
-                if imported != nil {
-                    Text(tr("本次仅分析用户导入资料，不自动获取网页；资料未独立核实。", "This analysis uses only user imports, without fetching websites. Materials are not independently verified.", "Analisis ini hanya menggunakan import pengguna tanpa mendapatkan laman web. Bahan tidak disahkan secara bebas."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { imported = nil; report = nil; error = ""; saveMessage = "" }.disabled(running)
-                }
-            }
-            if running {
-                VStack(alignment: .leading, spacing: 8) {
-                    Label(tr("正在准备研究报告", "Preparing research report", "Menyediakan laporan penyelidikan"), systemImage: "doc.text.magnifyingglass").font(.headline)
-                    Text(tr("服务正在读取资料、分析并核对引用。完成后会显示报告，你也可以随时取消。", "The service reads sources, analyzes them and checks citations. Your report will appear when ready; you can cancel at any time.", "Perkhidmatan membaca sumber, menganalisis dan menyemak petikan. Laporan dipaparkan apabila siap; anda boleh membatalkan bila-bila masa."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }.researchCard().accessibilityElement(children: .combine).transition(.opacity)
-            }
-            if !error.isEmpty {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text(error).font(.footnote).foregroundStyle(IslandPalette.coral)
-                    if report == nil {
-                        Button(tr("重试研究", "Retry research", "Cuba semula kajian")) { startResearch() }
-                            .buttonStyle(.bordered).disabled(running)
-                    }
-                }.researchCard().transition(.opacity)
-            }
-            if let report {
-                if report.cached == true {
-                    Text(tr("复用 24 小时内的报告；已重新核对来源内容。", "Reused a report from the last 24 hours; source content was checked again.", "Laporan dalam 24 jam digunakan semula; kandungan sumber disemak semula."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Text(tr("生成时间（不是行情时间）：", "Generated at (not quote time): ", "Dijana pada (bukan masa harga): ") + report.generatedAt)
-                    .font(.caption).foregroundStyle(.secondary)
-                if let text = report.text, !text.isEmpty {
-                    Button(tr("保存到研究历史", "Save to research history", "Simpan ke sejarah")) {
-                        do {
-                            guard let scope = account.researchHistoryScope else { throw CloudFailure.session }
-                            try ResearchHistory.save(symbols: symbols, text: text, generatedAt: report.generatedAt, scope: scope)
-                            saveMessage = tr("已保存原文，保留 30 天", "Original text saved for 30 days", "Teks asal disimpan selama 30 hari")
-                        } catch { self.error = error.localizedDescription }
-                    }.disabled(!saveMessage.isEmpty)
-                }
-                if !saveMessage.isEmpty { Text(saveMessage).font(.caption).foregroundStyle(.secondary) }
-                if let assessments = report.assessments, !assessments.isEmpty {
-                    ResearchReportCards(report: report).id(report.generatedAt).transition(.opacity)
-                } else {
-                    ResearchWebView(html: report.html).frame(minHeight: 600).id(report.generatedAt)
-                }
-            } else if !running && error.isEmpty {
-                Spacer()
-                Text(tr("分析会列出机会、风险、资料日期和下一步条件。评分是研究评价，不是上涨概率；缺少关键资料时不计算综合分。当前不是实时行情或后台持续监控。", "Analysis lists opportunities, risks, evidence dates and next steps. Ratings are research judgments, not winning probabilities; incomplete evidence means no overall score. This is not live pricing or background monitoring.", "Analisis menyenaraikan peluang, risiko, tarikh bukti dan langkah seterusnya. Penilaian bukan kebarangkalian untung; bukti tidak lengkap bermakna tiada skor keseluruhan. Bukan harga langsung atau pemantauan latar."))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                Spacer()
-            }
-        }.padding()
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
         }
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: running)
         .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.2), value: report?.generatedAt)
@@ -1449,7 +1481,9 @@ private struct ResearchHistoryView: View {
         List {
             Text(tr("仅保存你主动保存的研究原文，供当前账号回看。此设备最多保留 20 条、30 天；不自动重新分析，不代表最新建议。", "Only research text you choose to save, for this account to reread. Up to 20 entries for 30 days on this device; no automatic reanalysis or current advice.", "Hanya teks yang anda pilih untuk simpan, bagi akaun ini. Sehingga 20 rekod selama 30 hari pada peranti ini; bukan analisis semula automatik atau nasihat terkini."))
                 .font(.caption).foregroundStyle(.secondary)
-            if entries.isEmpty { Text(tr("暂无研究记录", "No saved research", "Tiada penyelidikan disimpan")) }
+            if entries.isEmpty {
+                IslandEmptyState(title: tr("暂无研究记录", "No saved research", "Tiada penyelidikan disimpan")).listRowBackground(Color.clear)
+            }
             if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             ForEach(entries) { entry in
                 NavigationLink {
@@ -1507,21 +1541,18 @@ private struct StockComparisonPicker: View {
         var values = ObservedStock.saved(watchlist) + ObservedStock.examples
         if let custom = ObservedStock.normalized(search) { values.insert(.init(symbol: custom, name: custom), at: 0) }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        return values.filter { seen.insert($0.symbol).inserted && (query.isEmpty || $0.name.localizedCaseInsensitiveContains(query) || $0.symbol.localizedCaseInsensitiveContains(query)) }
+        // A chosen company stays in sight, whatever is being looked for.
+        return values.filter { seen.insert($0.symbol).inserted && (query.isEmpty || selected.contains($0.symbol) || $0.name.localizedCaseInsensitiveContains(query) || $0.symbol.localizedCaseInsensitiveContains(query)) }
     }
     var body: some View {
         List {
             Section {
-                Text(tr("选择 2–3 只股票，按相同的 6–12 个月周期比较机会、财务、估值和风险。缺少数据时明确留空。", "Select 2–3 stocks to compare opportunities, finances, valuation and risks over the same 6–12 months. Missing data stays unavailable.", "Pilih 2–3 saham untuk membandingkan peluang, kewangan, penilaian dan risiko sepanjang 6–12 bulan. Data tiada kekal tidak tersedia."))
-                    .font(.caption).foregroundStyle(.secondary)
-                ForEach(selected, id: \.self) { symbol in
-                    Button { selected.removeAll { $0 == symbol } } label: {
-                        Label(symbol, systemImage: "minus.circle")
-                    }
-                }
                 NavigationLink { StockResearchView(symbols: selected) } label: {
-                    Label(tr("开始对比研究", "Compare online", "Banding dalam talian"), systemImage: "sparkles")
+                    IslandRowLabel(title: tr("开始对比研究", "Compare online", "Banding dalam talian"), symbol: "sparkles", color: IslandPalette.lavender,
+                                   value: selected.isEmpty ? nil : "\(selected.count) / 3")
                 }.disabled(selected.count < 2)
+            } footer: {
+                Text(tr("选择 2–3 只股票，按相同的 6–12 个月周期比较机会、财务、估值和风险。缺少数据时明确留空。", "Select 2–3 stocks to compare opportunities, finances, valuation and risks over the same 6–12 months. Missing data stays unavailable.", "Pilih 2–3 saham untuk membandingkan peluang, kewangan, penilaian dan risiko sepanjang 6–12 bulan. Data tiada kekal tidak tersedia."))
             }
             ForEach(stocks) { stock in
                 Button {
