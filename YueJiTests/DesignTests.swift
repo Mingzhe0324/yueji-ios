@@ -739,9 +739,25 @@ final class DesignTests: XCTestCase {
         jar.pour(JarPhysics.sizes(1), every: JarPhysics.gap(JarPhysics.count), after: 0.28)
         XCTAssertTrue(jar.pouring)
         for _ in 0..<Int(2.1 / JarPhysics.step) { jar.step() }
-        XCTAssertFalse(jar.pouring, "All of them are through the neck")
+        XCTAssertFalse(jar.pouring, "All of them have landed, also one that lies in the neck")
         jar.take(downTo: 0.5)
         XCTAssertFalse(jar.pouring, "Leaving isn't coming")
+    }
+
+    /// Stars that meet in the neck hop there; none is thrown up past the moon that lets them go.
+    func testNoStarLeavesTheShower() {
+        for share in [0.6, 0.95, 1] {
+            var jar = JarPhysics()
+            let sizes: [Double] = JarPhysics.sizes(share)
+            jar.pour(sizes, every: JarPhysics.gap(sizes.count))
+            var highest: Double = JarPhysics.bottom
+            for _ in 0..<Int(3 / JarPhysics.step) {
+                jar.step()
+                for star in jar.stars { highest = min(highest, star.y) }
+            }
+            XCTAssertGreaterThan(highest, 25, "\(share)")
+            XCTAssertFalse(jar.pouring, "\(share)")
+        }
     }
 
     func testJarOnATable() {
