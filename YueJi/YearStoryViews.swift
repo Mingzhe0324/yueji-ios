@@ -658,9 +658,15 @@ struct StoryOpening: Identifiable {
     let story: MoonStory
     let from: String
     var id: String { from + String(describing: story.span) }
+    /// "Play your November", or "so far" while the month is under way.
+    static func play(_ month: Date, now: Date = Date()) -> String {
+        let name: String = month.appFormatted(Date.FormatStyle().month(.wide))
+        if monthKey(month) == monthKey(now) { return tr("播放\(name)至今的故事", LocalizedPhrase("Play your \(name) so far"), "Main kisah \(name) setakat ini") }
+        return tr("播放\(name)的故事", LocalizedPhrase("Play your \(name)"), "Main kisah \(name) anda")
+    }
 }
 
-/// The button on a review that plays its story, which grows out of it.
+/// The button on a review, or under a month's moon on the star path, that plays its story, which grows out of it.
 struct StoryPlayButton: View {
     let title: String
     let growth: Namespace.ID

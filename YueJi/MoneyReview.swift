@@ -543,7 +543,7 @@ struct MonthlyReviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .pageRow(top: 8, bottom: 12)
-                    StoryPlayButton(title: storyTitle(review), growth: growth) {
+                    StoryPlayButton(title: StoryOpening.play(review.month), growth: growth) {
                         story = StoryOpening(story: MoonStory(ledger: model.ledger, review: review), from: StoryOpening.button)
                     }
                     .pageRow(top: 0, bottom: 10)
@@ -641,12 +641,6 @@ struct MonthlyReviewView: View {
         .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
         .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: review.facts) { await write(review) }
-    }
-    /// "Play your November", or "so far" while the month is under way.
-    private func storyTitle(_ review: MonthlyReview) -> String {
-        let name: String = review.month.appFormatted(Date.FormatStyle().month(.wide))
-        if monthKey(review.month) == monthKey(Date()) { return tr("播放\(name)至今的故事", LocalizedPhrase("Play your \(name) so far"), "Main kisah \(name) setakat ini") }
-        return tr("播放\(name)的故事", LocalizedPhrase("Play your \(name)"), "Main kisah \(name) anda")
     }
     private func share(_ review: MonthlyReview) {
         let extras: MonthlyReportExtras = model.ledger.monthlyReportExtras(review.month)
