@@ -585,6 +585,7 @@ struct MainView: View {
                 if loaded { finishLaunchIfReady() }
             }
             .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
+            .modifier(WidgetsFollowSettings())
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
                 guard model.didFinishLaunch, phase == .active, !model.isPreview else { return }

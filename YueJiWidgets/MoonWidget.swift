@@ -34,51 +34,6 @@ struct MoonProvider: TimelineProvider {
     }
 }
 
-// MARK: - The sky
-
-/// The sky behind the moon. With the phone's dark appearance it is always night.
-struct MoonSky: View {
-    let hour: Int
-    let dark: Bool
-    enum Light { case night, dawn, day, dusk }
-    static func light(hour: Int, dark: Bool) -> Light {
-        if dark || hour >= 20 || hour < 5 { return .night }
-        if hour < 8 { return .dawn }
-        return hour < 17 ? .day : .dusk
-    }
-    /// What is written on it.
-    static func ink(hour: Int, dark: Bool) -> Color {
-        switch light(hour: hour, dark: dark) {
-        case .day, .dawn: return Color(red: 13 / 255, green: 22 / 255, blue: 80 / 255)
-        case .night, .dusk: return .white
-        }
-    }
-    private var colors: [Color] {
-        switch Self.light(hour: hour, dark: dark) {
-        case .night: return [Color(red: 34 / 255, green: 62 / 255, blue: 158 / 255), Color(red: 14 / 255, green: 29 / 255, blue: 100 / 255), Color(red: 6 / 255, green: 13 / 255, blue: 54 / 255)]
-        case .dawn: return [Color(red: 156 / 255, green: 184 / 255, blue: 238 / 255), Color(red: 236 / 255, green: 203 / 255, blue: 224 / 255), Color(red: 1, green: 227 / 255, blue: 188 / 255)]
-        case .day: return [Color(red: 164 / 255, green: 203 / 255, blue: 247 / 255), Color(red: 205 / 255, green: 227 / 255, blue: 251 / 255), Color(red: 238 / 255, green: 245 / 255, blue: 1)]
-        case .dusk: return [Color(red: 70 / 255, green: 73 / 255, blue: 158 / 255), Color(red: 150 / 255, green: 98 / 255, blue: 172 / 255), Color(red: 232 / 255, green: 144 / 255, blue: 148 / 255)]
-        }
-    }
-    var body: some View {
-        ZStack {
-            LinearGradient(colors: colors, startPoint: .top, endPoint: .bottom)
-            if Self.light(hour: hour, dark: dark) == .night {
-                Canvas { context, size in
-                    for index in 0..<26 {
-                        let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
-                        let y: Double = (Double(index) * 61.7).truncatingRemainder(dividingBy: Double(max(1, size.height)))
-                        let radius: Double = 0.5 + Double(index % 4) * 0.25
-                        context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)),
-                                     with: .color(Color.white.opacity(0.25 + 0.12 * Double(index % 4))))
-                    }
-                }
-            }
-        }
-    }
-}
-
 // MARK: - The moon, standing still
 
 private struct StillMoon: View {

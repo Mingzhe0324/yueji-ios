@@ -277,6 +277,28 @@ final class DailyStarsTests: XCTestCase {
         }
     }
 
+    /// Beside today's star, whichever day that is, the moon covers no star, no day's words and no week's title.
+    func testTheMoonRestsWhereNothingStands() {
+        let sizes: [(moon: CGFloat, words: CGSize)] = [(92, CGSize(width: 84, height: 36)), (70, CGSize(width: 150, height: 62))]
+        for width in [320, 375, 402, 440] as [CGFloat] {
+            for count in [28, 31] {
+                for shift in 0..<7 {
+                    let first: Int = number(2026, 12, 1) + shift
+                    for day in first..<(first + count) {
+                        let plan = StarPathPlan(first: first, count: count, today: day, width: width, firstWeekday: 1)
+                        let near: [StarPathPlan.Day] = plan.days.filter { abs($0.number - day) <= 3 }
+                        for (moon, words) in sizes {
+                            let rest: CGPoint = plan.rest(beside: day, size: moon, words: words)
+                            let room: CGFloat = plan.clearance(around: rest, reach: moon * 0.45, near: near, today: day, words: words)
+                            if room < 3 { XCTFail("Day \(day - first + 1) of \(count) at \(width): \(room)") }
+                            if rest.x < moon / 2 || rest.x > width - moon / 2 { XCTFail("Day \(day - first + 1) at \(width) leaves the page: \(rest)") }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     func testTheGoldThreadTiesDaysThatFollowOneAnother() {
         let first: Int = number(2026, 12, 1)
         let plan = StarPathPlan(first: first, count: 31, today: today, width: 402, firstWeekday: 1)
@@ -286,7 +308,8 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertEqual(plan.runs { _ in true }.map(\.count), [31])
         // Its line goes through every star.
         let points: [CGPoint] = plan.days.map(\.place)
-        XCTAssertEqual(StarRoad(points: points).path(in: .zero).currentPoint, points.last)
+        let end: CGPoint = StarRoad(points: points).path(in: .zero).currentPoint ?? .zero
+        XCTAssertEqual(end.x, points[30].x, accuracy: 0.01); XCTAssertEqual(end.y, points[30].y, accuracy: 0.01)
         XCTAssertTrue(StarRoad(points: []).path(in: .zero).isEmpty)
     }
 
@@ -379,6 +402,85 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertEqual(hidden.count, 2)
         for fact in hidden { XCTAssertFalse(fact.words.contains("RM"), fact.words) }
         XCTAssertEqual(Set(open.map(\.words)).count, open.count)
+    }
+
+    // MARK: - The moon on the Home Screen
+
+    /// What the widget is told stays true on the days after, when the app has not been opened.
+    func testTheWidgetCountsOnWithoutTheApp() {
+        let twelve = StarSnapshot(WrittenDays(entries: Set((0..<12).map { today - $0 })), today: today)
+        XCTAssertEqual(twelve.run, 12)
+        XCTAssertEqual(twelve.run(on: today), 12)
+        XCTAssertEqual(twelve.run(on: today + 1), 12, "Tomorrow is still open")
+        XCTAssertEqual(twelve.run(on: today + 2), 0, "A day nobody wrote down ends it")
+        let open = StarSnapshot(WrittenDays(entries: Set((1..<5).map { today - $0 })), today: today)
+        XCTAssertEqual(open.run(on: today), 4, "Today can still be written down")
+        XCTAssertEqual(open.run(on: today + 1), 0)
+        XCTAssertFalse(open.has(today))
+        for firstWeekday in [1, 2, 7] {
+            for days in [twelve, open] {
+                let week: [DayStar] = days.week(of: today, firstWeekday: firstWeekday)
+                XCTAssertEqual(week.count, 7)
+                let place: Int = today - DayNumber.weekStart(today, firstWeekday: firstWeekday)
+                XCTAssertEqual(week[place], days == twelve ? .written : .open)
+                for index in 0..<7 where index > place { XCTAssertEqual(week[index], .ahead) }
+            }
+        }
+        // Three weeks are kept, not the whole ledger.
+        XCTAssertEqual(StarSnapshot(WrittenDays(entries: Set((0..<400).map { today - $0 })), today: today).days.count, 22)
+        XCTAssertEqual(StarSnapshot(WrittenDays(entries: Set((0..<400).map { today - $0 })), today: today).run, 400)
+    }
+
+    func testTheWidgetsMoonFollowsTheHour() throws {
+        func moment(_ hour: Int, written: Bool, counts: Bool = true, language: String = "en") throws -> MoonMoment {
+            let noon: Date = DayNumber.noon(today)
+            let date: Date = try XCTUnwrap(Calendar.app.date(bySettingHour: hour, minute: 10, second: 0, of: noon))
+            let days = WrittenDays(entries: Set(((written ? 0 : 1)...6).map { today - $0 }))
+            let snapshot = BudgetSnapshot(month: BudgetSnapshot.monthKey(noon), day: Calendar.app.startOfDay(for: noon), budget: 0, spent: 0, todaySpent: 0,
+                                          language: language, hidden: false, updatedAt: noon, stars: counts ? StarSnapshot(days, today: today) : nil)
+            return MoonMoment(snapshot: snapshot, date: date)
+        }
+        let morning = try moment(9, written: false)
+        XCTAssertEqual(morning.mood, .happy); XCTAssertFalse(morning.asks, "It lets the day begin first"); XCTAssertEqual(morning.words, "Good morning!")
+        XCTAssertEqual(morning.title, "6 days in a row")
+        let noon = try moment(13, written: false)
+        XCTAssertTrue(noon.asks); XCTAssertEqual(noon.words, "Did you spend anything today?")
+        XCTAssertEqual(try moment(21, written: false).mood, .curious)
+        let done = try moment(21, written: true)
+        XCTAssertEqual(done.mood, .proud); XCTAssertFalse(done.asks); XCTAssertEqual(done.title, "7 days in a row"); XCTAssertEqual(done.words, "Today's star is lit.")
+        for hour in [23, 0, 4] {
+            let night = try moment(hour, written: false)
+            XCTAssertEqual(night.mood, .sleepy); XCTAssertFalse(night.asks, "Nobody is asked at night")
+        }
+        // With the daily star off there is no question and nothing is counted.
+        for hour in [9, 13, 21, 23] {
+            let plain = try moment(hour, written: false, counts: false)
+            XCTAssertNil(plain.run); XCTAssertNil(plain.week); XCTAssertFalse(plain.asks); XCTAssertFalse(plain.title.isEmpty); XCTAssertFalse(plain.words.isEmpty)
+        }
+        // Each language has its own words; one the app does not speak falls back to English.
+        let said: [String] = try ["zh", "en", "ms"].map { try moment(13, written: false, language: $0).words }
+        XCTAssertEqual(Set(said).count, 3)
+        XCTAssertEqual(try moment(13, written: false, language: "ja").words, said[1])
+        for language in ["zh", "en", "ms"] {
+            let week = try moment(13, written: true, language: language)
+            XCTAssertEqual(week.letters.count, 7); XCTAssertFalse(week.letters.contains(""))
+            XCTAssertTrue((0..<7).contains(week.place))
+        }
+        // Nothing written by the app yet: the moon is there all the same.
+        XCTAssertFalse(MoonMoment(snapshot: nil, date: Date()).title.isEmpty)
+    }
+
+    /// Files written by the versions before, and the days in a new one.
+    func testTheWidgetReadsOldAndNewFiles() throws {
+        let encoder = JSONEncoder(), decoder = JSONDecoder()
+        encoder.dateEncodingStrategy = .iso8601; decoder.dateDecodingStrategy = .iso8601
+        let noon = Date(timeIntervalSince1970: 1_798_171_200)
+        var snapshot = BudgetSnapshot(month: "2026-12", day: noon, budget: 150_000, spent: 62_000, todaySpent: 1_850, language: "en", hidden: false, updatedAt: noon)
+        let old: Data = try encoder.encode(snapshot)
+        XCTAssertFalse(String(decoding: old, as: UTF8.self).contains("stars"))
+        XCTAssertNil(try decoder.decode(BudgetSnapshot.self, from: old).stars)
+        snapshot.stars = StarSnapshot(today: today, run: 3, days: [today - 2, today - 1, today])
+        XCTAssertEqual(try decoder.decode(BudgetSnapshot.self, from: encoder.encode(snapshot)), snapshot)
     }
 
     @MainActor func testTheMoonCalmsDownByItself() async throws {

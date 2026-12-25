@@ -36,6 +36,20 @@ extension BudgetSnapshot {
         WidgetCenter.shared.reloadAllTimelines()
     }
 }
+/// The widgets also say what these settings decide, so they are written again as soon as one of them changes.
+struct WidgetsFollowSettings: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @AppStorage("appLanguage") private var language = "system"
+    @AppStorage(DailyStars.settingKey) private var starred = true
+    private struct Choice: Equatable { let hidden: Bool; let language: String; let starred: Bool }
+    func body(content: Content) -> some View {
+        content.onChange(of: Choice(hidden: hidden, language: language, starred: starred)) { _, _ in
+            guard model.loaded, !model.isPreview else { return }
+            WidgetBridge.publish(model.ledger)
+        }
+    }
+}
 
 // MARK: - Charge watch
 

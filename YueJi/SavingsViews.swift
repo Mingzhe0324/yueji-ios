@@ -486,6 +486,12 @@ private struct SavingsGoalDetail: View {
     /// Whole steps of the gold sweep run around the ring (one per goal reached).
     @State private var sweep: CGFloat = 0
     private var goal: SavingsGoal? { model.ledger.savingsGoals.first { $0.id == id } }
+    @ViewBuilder private func buttons(_ goal: SavingsGoal) -> some View {
+        Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
+            .yuejiActionButton().buttonBorderShape(.capsule)
+        Button(tr("取出", "Withdraw", "Keluarkan")) { withdrawing = true; amount = ""; recording = true }
+            .yuejiSecondaryButton().buttonBorderShape(.capsule).disabled(goal.balance == 0)
+    }
     var body: some View {
         let _ = uiLocale.identifier
         List {
@@ -519,11 +525,10 @@ private struct SavingsGoalDetail: View {
                         AnimatedMoney(cents: goal.balance).font(.title.bold())
                         Text(tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).foregroundStyle(.secondary)
                         Text(tr("还差 ", "Remaining ", "Baki ") + money(max(0, goal.target - goal.balance))).font(.subheadline)
-                        HStack {
-                            Button(tr("存入", "Add savings", "Tambah simpanan")) { withdrawing = false; amount = ""; recording = true }
-                                .yuejiActionButton().buttonBorderShape(.capsule)
-                            Button(tr("取出", "Withdraw", "Keluarkan")) { withdrawing = true; amount = ""; recording = true }
-                                .yuejiSecondaryButton().buttonBorderShape(.capsule).disabled(goal.balance == 0)
+                        // Beside each other while both fit on one line.
+                        ViewThatFits(in: .horizontal) {
+                            HStack { buttons(goal) }
+                            VStack(spacing: 10) { buttons(goal) }
                         }
                     }.frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
