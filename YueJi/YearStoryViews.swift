@@ -653,6 +653,7 @@ struct StorySeasonCard: View {
         if let year = offered {
             Section {
                 card(year)
+                    .modifier(Arrives(order: 8))
                     .listRowInsets(EdgeInsets())
                     .listRowBackground(Color.clear)
                     .listRowSeparator(.hidden)
