@@ -117,6 +117,7 @@ struct SettingsView: View {
                     }
 
             }
+            AppIconSection()
             Section {
                 Toggle(tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"), isOn: $starred)
                     .accessibilityIdentifier("settings.dailyStar")
@@ -192,9 +193,7 @@ struct SettingsView: View {
         List {
             Section {
                 VStack(spacing: 10) {
-                    Image("LoginMoon").resizable().scaledToFit().frame(width: 92, height: 92)
-                        .clipShape(RoundedRectangle(cornerRadius: 21, style: .continuous))
-                        .accessibilityHidden(true)
+                    AppIconPicture(size: 92).accessibilityHidden(true)
                     Text(tr("月记", "YueJi", "YueJi")).font(.title2.weight(.bold))
                     Text(installedVersionLabel.replacingOccurrences(of: "YueJi · ", with: "")).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -329,7 +328,13 @@ struct WhatsNew: Identifiable {
         return detail + " " + first
     }
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "play.rectangle.fill", color: IslandPalette.leaf, title: tr("你的一年，月亮讲给你听", "Your year, told by your moon", "Tahun anda, diceritakan oleh bulan"),
+        [WhatsNew(symbol: "moon.stars.circle.fill", color: IslandPalette.lagoon, title: tr("月亮成了图标", "Your moon is the app icon", "Bulan anda kini ikon app"),
+                  detail: tr("主屏幕和每条通知上，都是它的笑脸。在设置的外观与语言里还可以换：靠近的笑脸、夜晚，或原来的图标。", "Its smile is on your Home Screen and on every notification. In Settings, under Appearance & language, you can switch to a close-up, to night or back to the old icon.", "Senyumannya ada di Skrin Utama dan pada setiap notifikasi. Dalam Tetapan, di Paparan & bahasa, anda boleh menukarnya kepada wajah dekat, malam atau ikon lama.")),
+         WhatsNew(symbol: "character.bubble.fill", color: IslandPalette.pumpkin, title: tr("记账时，月亮就在旁边", "The moon keeps you company", "Bulan menemani anda"),
+                  detail: tr("它看着你输入金额，快超支时会替你担心。点一下，它就告诉你这笔之后今天还能花多少。保存时，它的星星会飞到总额。", "It sits beside the amount in every form, follows what you type and worries when it gets too much. Tap it to hear what this leaves for today. When you save, its star flies to your total.", "Ia duduk di sebelah jumlah dalam setiap borang, mengikut apa yang anda taip dan risau apabila terlalu banyak. Ketik untuk tahu baki hari ini selepasnya. Apabila disimpan, bintangnya terbang ke jumlah anda.")),
+         WhatsNew(symbol: "star.circle.fill", color: IslandPalette.sky, title: tr("每个目标一罐星星", "A jar of stars for every goal", "Sebalang bintang untuk setiap matlamat"),
+                  detail: tr("存进去的钱变成星星，一颗颗落进罐子，存满时整个罐子都会发光。点一下罐子，或倾斜手机，星星也会跟着动。", "What you save falls in as stars, and a full jar lights up. Tap the jar or tilt your iPhone and the stars move.", "Simpanan anda jatuh ke dalamnya sebagai bintang, dan balang yang penuh bersinar. Ketik balang atau sengetkan iPhone, dan bintang-bintangnya bergerak.")),
+         WhatsNew(symbol: "play.rectangle.fill", color: IslandPalette.leaf, title: tr("你的一年，月亮讲给你听", "Your year, told by your moon", "Tahun anda, diceritakan oleh bulan"),
                   detail: tr("它的星星在夜空里写下年份，每个月变成一座亮灯的塔，最后还有烟花。从 12 月 15 日到 1 月底，在概览上点“播放”；其他时候在工具里的年度回顾。结尾可以分享一张没有金额的图片。", "Its star writes the year in the sky, every month becomes a lit tower, and it ends with fireworks. Tap Play on the Overview from 15 December to the end of January, or open Year in review in Tools at any time. At the end you can share a picture of it, without any amounts.", "Bintangnya menulis tahun di langit, setiap bulan menjadi menara bercahaya, dan berakhir dengan bunga api. Ketik Main di Ringkasan dari 15 Disember hingga akhir Januari, atau buka Ulasan tahunan dalam Alat pada bila-bila masa. Di penghujungnya anda boleh berkongsi gambar tanpa sebarang jumlah.")),
          WhatsNew(symbol: "moon.stars.fill", color: IslandPalette.lavender, title: tr("你的月亮活了", "Your moon is alive", "Bulan anda kini hidup"),
                   detail: tr("它会眨眼，为每一笔账欢呼，预算快用完时也会替你担心。点一下，它就告诉你今天还能花多少。", "It blinks, cheers for every entry, and worries with you when the budget is nearly gone. Tap it and it tells you what is left for today.", "Ia berkelip, bersorak untuk setiap rekod, dan turut risau apabila bajet hampir habis. Ketik dan ia memberitahu baki untuk hari ini.")),
@@ -350,13 +355,7 @@ struct WhatsNew: Identifiable {
          WhatsNew(symbol: "target", color: IslandPalette.coral, title: tr("目标和账单，当场搞定", "Goals and bills, answered in the list", "Matlamat dan bil, terus dari senarai"),
                   detail: tr("在储蓄目标点“存入”就能加钱。找到可能的账单付款时，下面直接点“是”或“不是”。", "Tap Add on a savings goal to put money in. When a bill's payment may have been found, say yes or no right under it.", "Ketik Tambah pada matlamat simpanan untuk menyimpan. Apabila bayaran bil mungkin ditemui, jawab ya atau tidak di bawahnya.")),
          WhatsNew(symbol: "building.columns.fill", color: IslandPalette.sky, title: tr("点银行标志就好", "Tap the bank you paid from", "Ketik bank yang anda guna"),
-                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir.")),
-         WhatsNew(symbol: "person.2.fill", color: IslandPalette.mint, title: tr("一点就分账", "Split in one tap", "Bahagi dengan satu ketikan"),
-                  detail: tr("打开一笔付款，分账、退款、报销和再记一笔都在眼前。在账本按住一笔账也可以。", "Open a payment: Split, Refund, Claim back and Repeat are right there. Holding an entry in the Ledger works too.", "Buka satu bayaran: Bahagi, Bayaran balik, Tuntut dan Ulang ada di situ. Tekan lama rekod dalam Lejar juga boleh.")),
-         WhatsNew(symbol: "checkmark.circle.fill", color: IslandPalette.berry, title: tr("朋友还钱，一页记完", "Paid back, on one page", "Dibayar balik, satu halaman"),
-                  detail: tr("点谁还的，就列出还了哪几笔，再点 ✓。结算也是一页就好。", "Tap who paid you, see which entries it covers, tap ✓. Settling up is one page too.", "Ketik siapa yang membayar, lihat rekod yang dilangsaikan, ketik ✓. Penyelesaian pun satu halaman.")),
-         WhatsNew(symbol: "tray.full.fill", color: IslandPalette.pumpkin, title: tr("要确认的就在概览", "What needs you is on the Overview", "Yang perlu anda ada di Ringkasan"),
-                  detail: tr("最新一笔待确认的付款直接显示，点一下就能回答。", "The newest payment to review shows itself there, one tap from its answer.", "Bayaran terbaharu untuk disemak terus dipaparkan, satu ketikan sahaja untuk menjawab."))]
+                  detail: tr("记账时账户排成一行标志。去过的商店会自动选好上次用的账户。", "Your accounts are a row of logos in every form. A shop you know picks the account you used last time.", "Akaun anda ialah sebaris logo dalam setiap borang. Kedai yang dikenali memilih akaun yang anda guna kali terakhir."))]
     }
 }
 

@@ -31,8 +31,10 @@ import CoreMotion
     @Published private(set) var moonLandings = 0
     /// A saved entry's star is on its way to a tab's total, which keeps its old figure until it lands.
     @Published private(set) var starGoal: CGRect?
-    @Published private(set) var starAlong: Double = 0
+    /// It no longer waits where it was let go, but flies.
+    @Published private(set) var starFlies = false
     @Published private(set) var starLandings = 0
+    let starClock = StarClock()
     /// Where the last one landed.
     private(set) var landed: CGRect?
     private var star: Task<Void, Never>?
@@ -78,7 +80,7 @@ import CoreMotion
         let screen: CGSize = window?.screen.bounds.size ?? .zero
         PreviewMarks.note("save on tab \(tab), total at \(String(describing: frame(of: .total(tab)))), moon flying \(moonFlying)")
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: screen) else { return false }
-        starAlong = 0
+        starFlies = false
         // Saving takes a moment; a star let go longer ago belonged to something else.
         starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
         lent = nil
@@ -89,11 +91,17 @@ import CoreMotion
         star = Task { @MainActor in
             try? await Task.sleep(for: .seconds(Self.starWait))
             FeedbackSounds.shared.play(.flight)
-            withAnimation(.easeInOut(duration: Self.starFlight)) { starAlong = 1 }
-            try? await Task.sleep(for: .seconds(Self.starFlight))
+            starClock.begin()
+            starFlies = true
+            // It lands once it has been seen to fly all the way. If it can't be seen, the total doesn't wait for ever.
+            let latest: Date = Date().addingTimeInterval(Self.starFlight * 3.3)
+            while !starClock.over && Date() < latest {
+                do { try await Task.sleep(for: .milliseconds(16)) } catch { break }
+            }
             // The total may have moved a little since it set out.
             landed = frame(of: .total(tab)) ?? goal; PreviewMarks.card("SEEN star lands", "tab " + String(tab))
             starGoal = nil
+            starFlies = false
             starLandings += 1
             if tab == 0 { MoonHeart.shared.cheer() }
             if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
@@ -103,6 +111,21 @@ import CoreMotion
     /// Only a total that can be seen is worth flying to: below the bars and above the tab bar.
     nonisolated static func inView(_ frame: CGRect, screen: CGSize) -> Bool {
         frame.width > 1 && frame.minY > 60 && frame.maxY < screen.height - 120
+    }
+}
+
+/// How far the saved entry's star has flown. Its time goes on only while pictures of it are drawn, by a twentieth of a
+/// second at most for each: a phone that is busy saving shows the whole flight a moment later, not a part of it or nothing.
+@MainActor final class StarClock {
+    private(set) var part: Double = 0
+    private var last: Date?
+    var over: Bool { part >= 1 }
+    func begin() { part = 0; last = nil }
+    /// 0 where it sets out, 1 at the total.
+    func along(at now: Date, seconds: Double) -> Double {
+        if let last { part = min(1, part + max(0, min(0.05, now.timeIntervalSince(last))) / seconds) }
+        last = now
+        return UnitCurve.easeInOut.value(at: part)
     }
 }
 
@@ -149,9 +172,13 @@ struct MoonFlightLayer: View {
                 }
                 if let goal = stage.starGoal, !reduceMotion {
                     let from: CGPoint? = stage.starFrom.map { CGPoint(x: $0.x - origin.x, y: $0.y - origin.y) }
-                    FlyingStar(along: stage.starAlong, goal: goal.offsetBy(dx: -origin.x, dy: -origin.y), screen: proxy.size, from: from)
+                    let there: CGRect = goal.offsetBy(dx: -origin.x, dy: -origin.y)
+                    if stage.starFlies {
+                        TimelineView(.animation) { line in
+                            FlyingStar(along: stage.starClock.along(at: line.date, seconds: MoonStage.starFlight), goal: there, screen: proxy.size, from: from)
+                        }
                         .transition(.identity)
-                    if let from, stage.starAlong == 0 {
+                    } else if let from {
                         // The form's moon has let it go: it hangs there as the form leaves, then flies.
                         WaitingStar()
                             .position(from)
@@ -214,12 +241,8 @@ private struct FlyingMoon: View, Animatable {
 }
 
 /// A saved entry on its way to the total: the day's gold star with a comet's tail, shedding a few small ones.
-private struct FlyingStar: View, Animatable {
-    var along: Double
-    var animatableData: Double {
-        get { along }
-        set { along = newValue }
-    }
+private struct FlyingStar: View {
+    let along: Double
     let goal: CGRect
     let screen: CGSize
     /// Where it sets out, when a moon let it go.
@@ -233,12 +256,14 @@ private struct FlyingStar: View, Animatable {
             : CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
         let head: Double = along
         let dark: Bool = scheme == .dark
+        // One that nobody let go grows out of nothing first.
+        let grown: Double = from == nil ? min(1, 0.2 + head * 12) : 1
         Canvas { context, _ in
-            guard head > 0.001, head < 0.999 else { return }
+            guard head < 0.999 else { return }
             let place: (Double) -> CGPoint = { MoonPath.point(from: start, to: end, bend: bend, at: $0) }
             Self.drawTail(in: context, place: place, head: head, dark: dark)
             Self.drawSparks(in: context, place: place, head: head, dark: dark)
-            Self.drawStar(in: context, at: place(head), head: head, dark: dark)
+            Self.drawStar(in: context, at: place(head), head: head, grown: grown, dark: dark)
         }
         .frame(width: screen.width, height: screen.height)
     }
@@ -286,9 +311,9 @@ private struct FlyingStar: View, Animatable {
             }
         }
     }
-    private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, dark: Bool) {
+    private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, grown: Double, dark: Bool) {
         // It gives its light away as it arrives.
-        let size: CGFloat = 40 - 12 * CGFloat(head)
+        let size: CGFloat = (40 - 12 * CGFloat(head)) * CGFloat(grown)
         let halo = CGRect(x: place.x - size, y: place.y - size, width: size * 2, height: size * 2)
         let glow = Gradient(colors: [StarGold.middle.opacity(dark ? 0.7 : 0.85), StarGold.middle.opacity(0)])
         context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
