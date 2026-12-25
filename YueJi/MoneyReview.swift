@@ -19,7 +19,18 @@ extension BudgetSnapshot {
                   budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                   todaySpent: todaySpent, language: AppLanguage.code,
                   hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now,
-                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil)
+                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil,
+                  goals: BudgetSnapshot.goals(of: ledger.savingsGoals))
+    }
+    /// The goals as jars, the one with the newest entry first; without one they keep the ledger's order.
+    static func goals(of goals: [SavingsGoal]) -> [JarSnapshot] {
+        let newest: [Date] = goals.map { $0.entries.map(\.date).max() ?? .distantPast }
+        let order: [Int] = goals.indices.sorted { newest[$0] == newest[$1] ? $0 < $1 : newest[$0] > newest[$1] }
+        // More than anybody would look through in a widget's settings.
+        return order.prefix(12).map { index -> JarSnapshot in
+            let goal: SavingsGoal = goals[index]
+            return JarSnapshot(id: goal.id, name: goal.name, saved: goal.balance, target: goal.target)
+        }
     }
 }
 

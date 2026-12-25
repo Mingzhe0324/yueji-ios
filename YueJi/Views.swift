@@ -437,8 +437,8 @@ struct MainView: View {
         }
     }
     /// yueji://add from the budget widget or the Control Center button, and the widget's other tiles (yueji://scan,
-    /// income, transfer): it waits for launch like a notification. And the moon's widget: the Overview, where the same
-    /// moon is, and its answer "nothing today".
+    /// income, transfer): it waits for launch like a notification. So does yueji://goal?id=… from the savings jar. And the
+    /// moon's widget: the Overview, where the same moon is, and its answer "nothing today".
     private func open(_ url: URL) {
         guard url.scheme == "yueji" else { return }
         if url.host == "moon" || url.host == "quiet" {
@@ -446,9 +446,20 @@ struct MainView: View {
             if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
             return
         }
-        guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return }
-        UserDefaults.standard.set(["recordID": "new", "kind": shortcut.rawValue, "action": "view"], forKey: "pendingNotificationDestination")
+        guard let target = Self.destination(url) else { return }
+        UserDefaults.standard.set(target, forKey: "pendingNotificationDestination")
         openPendingNotification()
+    }
+    /// The page a link leads to, as a notification would name it.
+    static func destination(_ url: URL) -> [String: String]? {
+        guard url.scheme == "yueji" else { return nil }
+        if url.host == "goal" {
+            // Without a goal, or with one that is gone, the list of goals opens.
+            let id: String? = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "id" }?.value
+            return ["recordID": id ?? "", "kind": "goal", "action": "view"]
+        }
+        guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return nil }
+        return ["recordID": "new", "kind": shortcut.rawValue, "action": "view"]
     }
     /// The answer given on the Home Screen, once the page is there to show the star it earns.
     private func answerQuietDay() {
@@ -1309,6 +1320,15 @@ struct NotificationDestinationView: View {
                 NavigationStack {
                     FriendDetailView(key: target.recordID)
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == "goal" {
+                // The savings jar on the Home Screen opens its goal.
+                NavigationStack {
+                    Group {
+                        if model.ledger.savingsGoals.contains(where: { $0.id == target.recordID }) { SavingsGoalDetail(id: target.recordID) }
+                        else { SavingsGoalsView() }
+                    }
+                    .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
             } else if target.kind == "shopping" {
                 // The weekly cheaper-nearby note opens the shopping list.

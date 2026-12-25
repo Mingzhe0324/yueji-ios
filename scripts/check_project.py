@@ -214,7 +214,7 @@ widget = next(o for o in objects.values() if o['isa'] == 'PBXNativeTarget' and o
 assert widget['productType'] == 'com.apple.product-type.app-extension'
 widget_sources = next(objects[i] for i in widget['buildPhases'] if objects[i]['isa'] == 'PBXSourcesBuildPhase')
 widget_compiled = {objects[objects[i]['fileRef']]['path'] for i in widget_sources['files']}
-shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'MoonDrawing.swift', 'DayNumbers.swift'}
+shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'MoonDrawing.swift', 'DayNumbers.swift', 'JarDrawing.swift'}
 assert widget_compiled == shared_with_widget | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
 assert shared_with_widget <= compiled, 'The app must compile the files it shares with the widget extension too'
 embed = [p for p in phases if p['isa'] == 'PBXCopyFilesBuildPhase' and p['dstSubfolderSpec'] == 13]
