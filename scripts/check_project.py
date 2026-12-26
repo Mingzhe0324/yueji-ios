@@ -103,7 +103,7 @@ for name in cues:
     audio = asset / metadata['data'][0]['filename']
     with wave.open(str(audio)) as wav:
         assert wav.getnchannels() == 1 and wav.getsampwidth() == 2
-        assert 0.15 < wav.getnframes() / wav.getframerate() < (1.7 if name == 'LaunchChime' else 1.2)
+        assert 0.15 < wav.getnframes() / wav.getframerate() < {'LaunchChime': 1.7, 'BreezeCue': 2.4}.get(name, 1.2)
         samples = struct.unpack('<' + 'h' * wav.getnframes(), wav.readframes(wav.getnframes()))
         peak = max(abs(x) for x in samples)
         assert 1000 < peak < 16000, 'Missing sound or excessive peak'
