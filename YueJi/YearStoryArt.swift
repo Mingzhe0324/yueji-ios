@@ -73,6 +73,10 @@ struct StoryTone: Equatable {
 struct StoryFrame: Equatable {
     let width: Double
     let height: Double
+    /// Where the page begins under the clock.
+    var top: Double = 62
+    /// Under the bars, the title and the cross.
+    var head: Double { top + 58 }
     var k: Double { min(width / 402, height / 720, 1.25) }
     /// Where the town, the shop and the hill stand.
     var ground: Double { height * 0.635 }
@@ -1079,31 +1083,45 @@ private enum StarPicture {
 
 // MARK: - 9. The end
 
+/// Fireworks at the end. They open in the free sky only: under the title and the cross, above the words, and in a month's
+/// story in the corners that the numbers of its days leave free.
 enum StoryFireworks {
-    private static let tones: [StoryTone] = [.gold, StoryTone(255, 150, 130), StoryTone(140, 190, 255), StoryTone(190, 160, 255), StoryTone(130, 230, 190)]
     /// When a firework goes off: close together at first, then now and then.
     static func moment(_ number: Int) -> Double { 0.5 + 0.34 * Double(number) + 0.7 * Double(max(0, number - 6)) }
+    struct Place: Equatable { let x: Double, y: Double, radius: Double }
+    /// How far a firework's stars fly, and how far its sparks sink, in its own radius.
+    static let wide: Double = 1.17, deep: Double = 1.5
 
-    static func draw(_ time: Double, in context: GraphicsContext, frame: StoryFrame) {
+    /// Where one opens; nil where there is no room for it. `words` is where the words begin, `ring` the middle of the days.
+    static func place(_ number: Int, frame: StoryFrame, words: Double, ring: Double?) -> Place? {
         let k: Double = frame.k
+        guard let ring else {
+            var radius: Double = 100 * k
+            radius = min(radius, (words - frame.head) / (wide + deep))
+            guard radius > 14 * k else { return nil }
+            let side: Double = number % 2 == 0 ? 0.2 : 0.8
+            let x: Double = frame.width * (side + 0.13 * (StoryEase.chance(number, 3.1) * 2 - 1))
+            let y: Double = StoryEase.mix(frame.head + radius * wide, words - radius * deep, StoryEase.chance(number, 1.7))
+            return Place(x: x, y: y, radius: radius)
+        }
+        let left: Bool = number % 4 == 0 || number % 4 == 3, high: Bool = number % 2 == 0
+        for size in stride(from: 46.0, through: 18, by: -4) {
+            let radius: Double = size * k
+            let away: Double = 184 * k + radius * wide, across: Double = frame.middle - radius * 0.95
+            let down: Double = max(0, away * away - across * across).squareRoot()
+            let from: Double = high ? frame.head + radius * wide : ring + down
+            let to: Double = high ? ring - down : words - radius * deep
+            if from <= to { return Place(x: left ? radius * 0.95 : frame.width - radius * 0.95, y: (from + to) / 2, radius: radius) }
+        }
+        return nil
+    }
+    static func draw(_ time: Double, in context: GraphicsContext, frame: StoryFrame, words: Double, ring: Double?) {
         // Those of the last two seconds.
         let newest: Int = time < moment(6) ? 6 : 6 + Int((time - moment(6)) / 1.04)
         for number in max(0, newest - 6)...max(0, newest) {
             let age: Double = time - moment(number)
-            guard age > 0, age < 1.8 else { continue }
-            let side: Double = number % 2 == 0 ? 0.2 : 0.8
-            let x: Double = frame.width * (side + 0.13 * (StoryEase.chance(number, 3.1) * 2 - 1))
-            let y: Double = frame.height * (0.13 + 0.27 * StoryEase.chance(number, 1.7))
-            let tone: StoryTone = tones[number % tones.count]
-            let open: Double = 1 - exp(-3.6 * age), left: Double = min(1, (1.8 - age) / 1.1)
-            if age < 0.2 { StoryBrush.glow(context, x, y, 60 * k, tone, 0.8 * (1 - age / 0.2)) }
-            for ray in 0..<22 {
-                let angle: Double = Double(ray) / 22 * 2 * Double.pi + Double(number)
-                let away: Double = (ray % 2 == 0 ? 62 : 96) * k * open
-                let px: Double = x + cos(angle) * away, py: Double = y + sin(angle) * away + 34 * k * age * age
-                if ray % 2 == 0 { StoryBrush.dot(context, px, py, 2.1 * k, tone, left) }
-                else { StoryBrush.star(context, px, py, 12 * k * left, turn: age * 200, opacity: left) }
-            }
+            guard age > 0, age < 1.8, let one = place(number, frame: frame, words: words, ring: ring) else { continue }
+            SkyArt.firework(context, one.x, one.y, one.radius, age: age * 1.8, tone: SkyArt.fire(number, dark: true), seed: Double(number), dark: true, halo: 1.2)
         }
     }
 }

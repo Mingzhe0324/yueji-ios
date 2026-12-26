@@ -678,27 +678,6 @@
       "evidence": []
     },
     {
-      "id": "ElegantStyle.swift:FestivalParticles",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:FestivalBanner",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:FestivalScene",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "EntryFormViews.swift:NewEntryButton",
       "android": [],
       "behavior": "unreviewed",
@@ -1857,20 +1836,6 @@
     },
     {
       "id": "LivingSky.swift:LivingSky",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "LivingSky.swift:FallingStar",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "LivingSky.swift:StarField",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3341,13 +3306,6 @@
       "evidence": []
     },
     {
-      "id": "SkyViews.swift:SkyShowLayer",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "SkyViews.swift:SkyPageView",
       "android": [],
       "behavior": "unreviewed",
@@ -3677,20 +3635,6 @@
       ],
       "behavior": "partial",
       "design": "partial",
-      "evidence": []
-    },
-    {
-      "id": "Views.swift:FestivalMotionLayer",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "Views.swift:FestivePage",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
       "evidence": []
     },
     {

@@ -1256,7 +1256,7 @@ enum Festival: String, CaseIterable, Identifiable {
         return current(on: date)
     }
     /// Whether Settings let the app dress for festivals.
-    static var themed: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    static var themed: Bool { UserDefaults.standard.isOn(settingKey) }
     /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
     /// its own, so another festival in January comes first.
     static func of(month: Int, year: Int) -> Festival? {
@@ -1306,7 +1306,7 @@ enum Festival: String, CaseIterable, Identifiable {
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
-        case .newYear: return (before: 1, after: 0)
+        case .newYear: return (before: 1, after: 2)
         case .thaipusam: return (before: 2, after: 1)
         case .wesak: return (before: 2, after: 1)
         case .kaamatan: return (before: 1, after: 1)
@@ -1335,7 +1335,7 @@ enum Festival: String, CaseIterable, Identifiable {
         }
         return nil
     }
-    /// How near the day is, for the Overview's festival card: "19 days to Christmas", "Today is Deepavali".
+    /// How near the day is, as the moon says it: "19 days to Christmas", "Today is Deepavali".
     func countdown(from date: Date) -> String {
         guard let days = daysAway(from: date) else { return title }
         let name: String = title
@@ -1345,7 +1345,7 @@ enum Festival: String, CaseIterable, Identifiable {
         let dayNumber: Int = 1 - days
         return tr("\(name)第 \(dayNumber) 天", LocalizedPhrase("Day \(dayNumber) of \(name)"), "Hari ke-\(dayNumber) \(name)")
     }
-    /// The little scene on the Overview's festival card: the main picture first, then two beside it.
+    /// What hangs in its sky until it has drawings of its own: the main picture first, then two beside it.
     var scene: [String] {
         switch self {
         case .christmas: return ["🎄", "🎁", "⛄"]
@@ -1463,11 +1463,24 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
         }
     }
+    /// Its colours as the light behind a page's words. By day they are paler than in a picture and by night fainter, so that
+    /// grey lettering reads as easily as on any other day.
+    func light(dark: Bool) -> [Color] {
+        guard !dark else { return palette }
+        return palette.map { color in
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
+            func pale(_ part: CGFloat) -> Double { Double(part + (1 - part) * 0.45) }
+            return Color(red: pale(red), green: pale(green), blue: pale(blue))
+        }
+    }
+    /// How strong that light is.
+    static func strength(dark: Bool) -> Double { dark ? 0.38 : 0.3 }
     /// The three soft colours the background glows take on.
     var palette: [Color] {
         switch self {
         case .newYear:
-            return [Color(red: 0.15, green: 0.20, blue: 0.55), Color(red: 0.95, green: 0.80, blue: 0.35), Color(red: 0.70, green: 0.72, blue: 0.80)]
+            return [Color(red: 0.42, green: 0.46, blue: 0.98), Color(red: 1.0, green: 0.80, blue: 0.40), Color(red: 0.85, green: 0.55, blue: 0.95)]
         case .thaipusam:
             return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
         case .wesak:
@@ -1563,45 +1576,16 @@ extension Festival {
     }
 }
 
-/// The festival's gentle motion over the page: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer
-/// particles are bigger, quicker and clearer, which gives depth. Each particle's path follows from its number and the
-/// time, so nothing is stored; it never takes touches.
-struct FestivalParticles: View {
-    let effect: FestivalEffect
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let colors: [Color] = effect.palette(dark: scheme == .dark)
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0)) { timeline in
-            Canvas { context, size in
-                let time: Double = timeline.date.timeIntervalSinceReferenceDate
-                for index in 0..<effect.count {
-                    FestivalParticles.draw(index, time: time, size: size, effect: effect, colors: colors, in: &context)
-                }
-            } symbols: {
-                FestivalParticles.symbols(effect.glyphList, colors: colors)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-    /// One moment of it on a page that has a clock of its own.
-    static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize) {
-        var context = base
+/// A festival's gentle motion: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer particles are bigger, quicker
+/// and clearer, which gives depth. Each one's path follows from its number and the time, so nothing is stored.
+enum FestivalParticles {
+    /// One moment of it. Beside a page's words `clear` says how much of a particle so wide may be seen at a place, 0–1.
+    static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize, clear: ((Double, Double, Double) -> Double)? = nil) {
         let colors: [Color] = effect.palette(dark: dark)
         let words: [GraphicsContext.ResolvedText] = colors.flatMap { color in
             effect.glyphList.map { base.resolve(Text($0).font(.system(size: 20)).foregroundStyle(color)) }
         }
-        for index in 0..<effect.count { draw(index, time: time, size: size, effect: effect, colors: colors, words: words, in: &context) }
-    }
-    /// The glyphs to draw in each colour, each drawn at 20 points and scaled.
-    private static func symbols(_ glyphs: [String], colors: [Color]) -> some View {
-        let count: Int = glyphs.count * colors.count
-        return ForEach(0..<count, id: \.self) { tag in
-            Text(glyphs[tag % glyphs.count])
-                .font(.system(size: 20))
-                .foregroundStyle(colors[(tag / glyphs.count) % colors.count])
-                .tag(tag)
-        }
+        for index in 0..<effect.count { draw(index, time: time, size: size, effect: effect, colors: colors, words: words, clear: clear, in: base) }
     }
     /// A steady pseudo-random number from 0 to 1 for a particle and a purpose.
     private static func unit(_ index: Int, _ salt: Int) -> Double {
@@ -1638,8 +1622,8 @@ struct FestivalParticles: View {
         let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
         layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
     }
-    /// `words` are the glyphs in every colour, where the page doesn't keep them as symbols.
-    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], words: [GraphicsContext.ResolvedText]? = nil, in context: inout GraphicsContext) {
+    /// `words` are the glyphs in every colour.
+    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], words: [GraphicsContext.ResolvedText], clear: ((Double, Double, Double) -> Double)?, in context: GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
         guard width > 0, height > 0, !colors.isEmpty else { return }
@@ -1661,10 +1645,12 @@ struct FestivalParticles: View {
             let pulse: Double = 0.5 + 0.5 * sin(time * mix(effect.speed, unit(index, 2)) * 2 + phase)
             alpha = 0.1 + 0.6 * pulse
         }
+        if let clear { alpha *= clear(x, y, side) }
+        guard alpha > 0.01 else { return }
         let colorIndex: Int = Int(unit(index, 9) * Double(colors.count)) % colors.count
         let color: Color = colors[colorIndex]
         var layer = context
-        layer.opacity = alpha
+        layer.opacity *= alpha
         layer.translateBy(x: x, y: y)
         switch effect.look {
         case .glyphs(let glyphs):
@@ -1672,11 +1658,7 @@ struct FestivalParticles: View {
             let place: Int = glyph + colorIndex * glyphs.count
             layer.rotate(by: .radians(sin(time * 0.6 + phase) * 0.5))
             layer.scaleBy(x: side / 20, y: side / 20)
-            if let words {
-                if words.indices.contains(place) { layer.draw(words[place], at: .zero) }
-            } else if let symbol = layer.resolveSymbol(id: place) {
-                layer.draw(symbol, at: .zero)
-            }
+            if words.indices.contains(place) { layer.draw(words[place], at: .zero) }
         case .confetti:
             layer.rotate(by: .radians(time * (0.8 + unit(index, 11) * 1.6) + phase))
             let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)
@@ -1692,80 +1674,6 @@ struct FestivalParticles: View {
             } else {
                 // A farther one: a soft round flake, out of focus.
                 softDot(radius: side * 0.95, color: color, core: 0.2, in: &layer)
-            }
-        }
-    }
-}
-
-/// The Overview's festival card: the greeting with the person's name, how near the day is, and a small scene that
-/// bobs gently. A flat panel like the other cards, washed with the festival's colours; no shadow.
-struct FestivalBanner: View {
-    let festival: Festival
-    let name: String
-    let date: Date
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("playfulAnimations") private var animations = true
-    var body: some View {
-        let colors: [Color] = festival.palette
-        let tone: (Int) -> Color = { colors.isEmpty ? Color.clear : colors[min($0, colors.count - 1)] }
-        // The list rounds its first row by the cards' radius, so the banner shares it.
-        let shape = RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous)
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
-                Text(festival.greeting + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
-                    .font(.headline)
-                    .foregroundStyle(.primary)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(festival.countdown(from: date))
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
-                .frame(width: 92, height: 58)
-                .accessibilityHidden(true)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background {
-            shape.fill(Color(uiColor: .secondarySystemGroupedBackground))
-                .overlay(shape.fill(LinearGradient(colors: [tone(0).opacity(0.22), tone(1).opacity(0.10), tone(2).opacity(0.18)],
-                                                   startPoint: .topLeading, endPoint: .bottomTrailing)))
-                .overlay(shape.strokeBorder(tone(0).opacity(0.22), lineWidth: 1))
-        }
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// The festival card's pictures: the main one in the middle, the other two tucked either side, bobbing gently.
-private struct FestivalScene: View {
-    let pictures: [String]
-    let moving: Bool
-    var body: some View {
-        if moving {
-            PhaseAnimator([false, true]) { up in
-                layout(up: up)
-            } animation: { _ in .easeInOut(duration: 1.8) }
-        } else {
-            layout(up: false)
-        }
-    }
-    private func layout(up: Bool) -> some View {
-        ZStack {
-            if pictures.count > 1 {
-                Text(pictures[1]).font(.system(size: 22))
-                    .rotationEffect(.degrees(up ? -8 : 4))
-                    .offset(x: -30, y: up ? 12 : 16)
-            }
-            if pictures.count > 2 {
-                Text(pictures[2]).font(.system(size: 20))
-                    .rotationEffect(.degrees(up ? 6 : -6))
-                    .offset(x: 32, y: up ? -16 : -11)
-            }
-            if let main = pictures.first {
-                Text(main).font(.system(size: 40))
-                    .offset(y: up ? -3 : 3)
             }
         }
     }

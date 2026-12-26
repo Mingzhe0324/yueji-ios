@@ -912,10 +912,14 @@ private func dayGreeting(at date: Date) -> String {
     }
 }
 
-/// The line under the Overview's title on iOS 26 and later: a greeting by name, then the day. While a festival's card
-/// does the greeting, the day stands alone.
+/// The greeting with the person's name; a festival's takes the place of the hour's.
+private func greeting(at date: Date, festival: Festival?, name: String) -> String {
+    (festival?.greeting ?? dayGreeting(at: date)) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name)
+}
+
+/// The line under the Overview's title on iOS 26 and later: a greeting by name, then the day.
 struct OverviewSubtitle: ViewModifier {
-    let festive: Bool
+    let festival: Festival?
     /// The name can change in Settings, so it is read again once Settings closes.
     let settingsOpen: Bool
     @ObservedObject private var cloud = CloudAccount.shared
@@ -923,15 +927,17 @@ struct OverviewSubtitle: ViewModifier {
     private var text: String {
         let now = Date()
         let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
-        guard !festive else { return day }
         let accountID: String = cloud.link?.userID.uuidString ?? cloud.email
         let stored: String = cloud.signedIn ? (UserDefaults.standard.string(forKey: "accountProfile.name." + accountID) ?? "") : ""
         let name: String = stored.trimmingCharacters(in: .whitespacesAndNewlines)
-        return dayGreeting(at: now) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name) + " · " + day
+        return greeting(at: now, festival: festival, name: name) + " · " + day
     }
     func body(content: Content) -> some View {
         let _ = scenePhase
+        let text: String = self.text
+        // The sky keeps clear of these words.
         content.yuejiSubtitle(text)
+            .onChange(of: text, initial: true) { _, now in SkyStage.shared.greets(now) }
     }
 }
 
@@ -962,16 +968,11 @@ private struct OverviewProfileGreeting: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let name = signedIn ? nickname.trimmingCharacters(in: .whitespacesAndNewlines) : ""
-            // During a festival (or one previewed in Settings) the Overview greets with its card instead.
-            if festivals, let festival = Festival.showing(on: context.date, preview: festivalPreview) {
-                FestivalBanner(festival: festival, name: name, date: context.date)
-                    .accessibilityIdentifier("overview.greeting")
-            } else {
-                Text(dayGreeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier("overview.greeting")
-            }
+            let festival: Festival? = festivals ? Festival.showing(on: context.date, preview: festivalPreview) : nil
+            Text(greeting(at: context.date, festival: festival, name: name))
+                .font(.subheadline).foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("overview.greeting")
         }
     }
 }

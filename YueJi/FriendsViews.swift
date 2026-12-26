@@ -184,7 +184,7 @@ struct FriendsView: View {
                         }
                     }
                 }
-            }.yuejiDashboardSurface()
+            }.yuejiDashboardSurface(SkyHead(title: tr("分账", "Friends", "Rakan")))
                 .navigationDestination(item: $opened) { id in
                     FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
                 }
