@@ -32,7 +32,14 @@ enum Lab {
 struct Line: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            if Lab.has("place") {
+            if Lab.has("own") {
+                content.toolbar { ToolbarItem(placement: .largeSubtitle) {
+                    Text(Lab.words).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        .frame(maxWidth: Lab.has("wide") ? .infinity : nil, alignment: .leading)
+                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { Lab.note("own line at \($0)") }
+                } }
+            }
+            else if Lab.has("place") {
                 content.navigationSubtitle(Lab.has("none") ? "" : "Sat, 26 December")
                     .toolbar { ToolbarItem(placement: .largeSubtitle) {
                         Text(Lab.words).font(Lab.has("sub") ? .subheadline : .footnote).foregroundStyle(.secondary)
@@ -74,11 +81,15 @@ struct LabRoot: View {
             try? await Task.sleep(for: .seconds(2))
             look("rest")
             if Lab.has("scrolled") {
-                spot.scrollTo(y: 300)
+                for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) { for window in scene.windows { scroll(window) } }
                 try? await Task.sleep(for: .seconds(1.5))
                 look("scrolled")
             }
         }
+    }
+    @MainActor private func scroll(_ view: UIView) {
+        if let list = view as? UIScrollView, list.contentSize.height > 900 { list.setContentOffset(CGPoint(x: 0, y: 260), animated: true) }
+        for one in view.subviews { scroll(one) }
     }
     @MainActor private func look(_ when: String) {
         for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {

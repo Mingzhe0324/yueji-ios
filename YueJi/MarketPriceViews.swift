@@ -297,12 +297,19 @@ struct PriceHistoryChart: View {
         }
         return best
     }
+    /// The first day, the last, and the one halfway.
+    private var ticks: [Date] {
+        let days: [Date] = points.map { $0.date }
+        guard let first = days.min(), let last = days.max() else { return [] }
+        let long: TimeInterval = last.timeIntervalSince(first)
+        return long < 2 * 86_400 ? [first] : [first, first.addingTimeInterval(long / 2), last]
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
-                ChartReadout(title: point.shop + " · " + point.date.appFormatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
+                ChartReadout(title: point.shop + " · " + recordDay(point.date), value: money(point.unitCents))
             } else if let latest = points.max(by: { $0.date < $1.date }) {
-                ChartReadout(title: latest.shop + " · " + latest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(latest.unitCents))
+                ChartReadout(title: latest.shop + " · " + recordDay(latest.date), value: money(latest.unitCents))
             }
             Chart {
                 ForEach(points) { point in
@@ -320,6 +327,7 @@ struct PriceHistoryChart: View {
                         .foregroundStyle(IslandTheme.accent)
                 }
             }
+            .chartXAxis { DayAxisMarks.marks(ticks) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 180)
@@ -335,7 +343,7 @@ struct PricePurchaseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(point.shop).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(point.date.appFormatted(date: .abbreviated, time: .omitted))
+                    Text(recordDay(point.date))
                     if point.priceOnly {
                         Text(tr("只记价格", "Price only", "Harga sahaja"))
                             .padding(.horizontal, 6).padding(.vertical, 1)

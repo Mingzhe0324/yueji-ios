@@ -8,7 +8,7 @@ import Vision
 // MARK: - Shared pieces
 
 /// Picks one ledger entry, newest first, for linking a claim or warranty to the purchase.
-private struct PlanningExpensePicker: View {
+struct PlanningExpensePicker: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -56,6 +56,8 @@ private struct PlanningExpensePicker: View {
 /// A label and a money amount on one row, the amount right-aligned.
 private struct PlanningAmountRow: View {
     let title: String
+    /// How it is worked out, small under the title.
+    var note = ""
     let cents: Int
     var sign: String = ""
     var tint: Color = .primary
@@ -65,7 +67,10 @@ private struct PlanningAmountRow: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
         layout {
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if !note.isEmpty { Text(note).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+            }
             if !large { Spacer() }
             // An amount is never broken over two lines.
             Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
@@ -176,7 +181,7 @@ private struct NetWorthItemRow: View {
     }
 }
 
-private struct NetWorthItemEditor: View {
+struct NetWorthItemEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -297,7 +302,8 @@ struct CashForecastView: View {
                 Section {
                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
                     PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: IslandPalette.coral)
-                    PlanningAmountRow(title: tr("日常消费（\(money(forecast.dailySpending))／天 × \(forecast.days) 天）", LocalizedPhrase("Everyday spending (\(money(forecast.dailySpending))/day × \(forecast.days) days)"), "Belanja harian (\(money(forecast.dailySpending))/hari × \(forecast.days) hari)"),
+                    PlanningAmountRow(title: tr("日常消费", "Everyday spending", "Belanja harian"),
+                                      note: tr("每天 \(money(forecast.dailySpending)) × \(forecast.days) 天", LocalizedPhrase("\(money(forecast.dailySpending)) a day × \(forecast.days) days"), "\(money(forecast.dailySpending)) sehari × \(forecast.days) hari"),
                                       cents: forecast.spendingTotal, sign: "−", tint: IslandPalette.coral)
                     PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint)
                 }
@@ -1033,7 +1039,7 @@ private struct TaxReliefSuggestionRow: View {
     }
 }
 
-private struct TaxReliefCategoryView: View {
+struct TaxReliefCategoryView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let categoryID: String
@@ -1130,7 +1136,7 @@ private struct TaxReliefCategoryView: View {
 }
 
 /// Every relief of the year in its group, sub-limits indented under their main relief, with the limit on the right.
-private struct TaxReliefCategoryPicker: View {
+struct TaxReliefCategoryPicker: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: LedgerModel
@@ -1212,7 +1218,7 @@ struct TaxReliefClaimDraft: Identifiable {
     }
 }
 
-private struct TaxReliefClaimEditor: View {
+struct TaxReliefClaimEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -1288,10 +1294,10 @@ private struct TaxReliefClaimEditor: View {
                         Button(tr("移除收据", "Remove receipt", "Buang resit"), role: .destructive) { self.receipt = nil; receiptChanged = true }
                     }
                     PhotosPicker(selection: $photoItem, matching: .images) {
-                        Label(receipt == nil ? tr("添加收据照片", "Add receipt photo", "Tambah foto resit") : tr("更换照片", "Replace photo", "Tukar foto"), systemImage: "photo")
+                        IslandRowLabel(title: receipt == nil ? tr("添加收据照片", "Add receipt photo", "Tambah foto resit") : tr("更换照片", "Replace photo", "Tukar foto"), symbol: "photo.fill", color: IslandPalette.sky)
                     }
                     if VNDocumentCameraViewController.isSupported {
-                        Button { scanning = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
+                        Button { scanning = true } label: { IslandRowLabel(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder.fill", color: IslandPalette.lagoon) }
                     }
                 } header: {
                     Text(tr("收据", "Receipt", "Resit"))
@@ -1302,12 +1308,12 @@ private struct TaxReliefClaimEditor: View {
                     if let link = eInvoice.flatMap(EInvoice.parse) {
                         LabeledContent(tr("文件编号", "Document ID", "ID dokumen"), value: link.documentID)
                         if let url = URL(string: link.url) {
-                            Link(destination: url) { Label(tr("在 MyInvois 打开", "Open in MyInvois", "Buka dalam MyInvois"), systemImage: "safari") }
+                            Link(destination: url) { IslandRowLabel(title: tr("在 MyInvois 打开", "Open in MyInvois", "Buka dalam MyInvois"), symbol: "safari.fill", color: IslandPalette.sky) }
                         }
                         Button(tr("移除电子发票", "Remove e-invoice", "Buang e-invois"), role: .destructive) { eInvoice = nil }
                     } else if DataScannerViewController.isSupported {
                         Button { scanningInvoice = true } label: {
-                            Label(tr("扫描电子发票二维码", "Scan e-Invoice QR code", "Imbas kod QR e-Invois"), systemImage: "qrcode.viewfinder")
+                            IslandRowLabel(title: tr("扫描电子发票二维码", "Scan e-Invoice QR code", "Imbas kod QR e-Invois"), symbol: "qrcode.viewfinder", color: IslandPalette.leaf)
                         }
                     } else {
                         Text(tr("这部 iPhone 无法在这里扫描二维码。", "This iPhone can't scan QR codes here.", "iPhone ini tidak dapat mengimbas kod QR di sini.")).foregroundStyle(.secondary)
@@ -1521,7 +1527,7 @@ private struct WarrantyRow: View {
     }
 }
 
-private struct WarrantyEditor: View {
+struct WarrantyEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss

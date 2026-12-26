@@ -198,7 +198,7 @@ struct LedgerProtectionView: View {
                 }
             }
             Section {
-                Button(tr("30 天后再提醒我", "Remind me in 30 days", "Ingatkan saya dalam 30 hari")) {
+                ActionRow(title: tr("30 天后再提醒我", "Remind me in 30 days", "Ingatkan saya dalam 30 hari"), symbol: "bell.fill", color: IslandPalette.pumpkin) {
                     snoozedUntil = Date().addingTimeInterval(LedgerProtection.snooze).timeIntervalSince1970
                     dismiss()
                 }

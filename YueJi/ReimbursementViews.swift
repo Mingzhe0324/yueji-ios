@@ -22,7 +22,7 @@ struct ReimbursementMatchFields: View {
             Button {
                 selected = suggested
             } label: {
-                Label(tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), systemImage: "sparkles")
+                IslandRowLabel(title: tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), symbol: "sparkles", color: IslandPalette.lavender)
             }
             Text(model.ledger.openReimbursements().filter { suggested.contains($0.id) }.map(\.displayName).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -49,7 +49,7 @@ struct ReimbursementMatchFields: View {
     }
 }
 
-private struct ReimbursementMatchPicker: View {
+struct ReimbursementMatchPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let cents: Int
@@ -84,10 +84,11 @@ private struct ReimbursementMatchPicker: View {
                 }
             }
             if entries.isEmpty {
-                Text(tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"))
+                    .listRowBackground(Color.clear)
             }
             NavigationLink { ReimbursementEntryPicker() } label: {
-                Text(tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"))
+                IslandRowLabel(title: tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"), symbol: "plus", color: IslandPalette.sky)
             }
         }.yuejiListSurface().searchable(text: $search)
             .onChange(of: model.ledgerRevision) { _, _ in selected.formIntersection(Set(entries.map(\.id))) }
@@ -272,7 +273,7 @@ struct ReimbursementsView: View {
     }
 }
 
-private struct ReimbursementEntryPicker: View {
+struct ReimbursementEntryPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
     @State private var source = "all"
@@ -300,8 +301,8 @@ private struct ReimbursementEntryPicker: View {
                 }
             }
             if entries.isEmpty {
-                Text(tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
+                    .listRowBackground(Color.clear)
             }
         }.yuejiListSurface()
             .searchable(text: $search)
@@ -393,7 +394,7 @@ struct ReimbursementDetailView: View {
                 } else {
                     Section {
                         Button { editing = ReimbursementEditorRoute(expense: entry, receiptMode: false) } label: {
-                            Label(tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
+                            IslandRowLabel(title: tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), symbol: "doc.text.fill", color: IslandPalette.leaf).faintWhenDisabled()
                         }.disabled(entry.personal <= 0 || entry.isLoan)
                     } footer: {
                         Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan."))
@@ -452,7 +453,7 @@ struct ReimbursementDetailView: View {
     }
 }
 
-private struct ReimbursementEditor: View {
+struct ReimbursementEditor: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale

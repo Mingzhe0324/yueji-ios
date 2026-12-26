@@ -119,7 +119,8 @@ final class DesignTests: XCTestCase {
         XCTAssertNil(stage.starGoal, "It came to nothing")
         stage.expectMove(from: "a", to: "b")
         stage.carryMove(from: "a", to: "b")
-        XCTAssertEqual(stage.starGoal, one.frame)
+        // Beside the balance, never on it.
+        XCTAssertEqual(stage.starGoal, CGRect(x: 378, y: 323, width: 20, height: 20))
         var seen: [Set<String>] = [stage.waiting]
         let latest: Date = Date().addingTimeInterval(10)
         while !stage.waiting.isEmpty && Date() < latest {

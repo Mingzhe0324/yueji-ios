@@ -729,7 +729,7 @@ private struct StarDayCard: View {
 }
 
 /// A day's entries, opened from its star.
-private struct StarDayEntries: View {
+struct StarDayEntries: View {
     let day: Int
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
@@ -762,7 +762,8 @@ private struct StarDayEntries: View {
                 }
             }
             if spent.isEmpty && earned.isEmpty && moved.isEmpty {
-                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"))
+                    .listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface()
