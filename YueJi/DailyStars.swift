@@ -27,6 +27,11 @@ struct WrittenDays: Equatable {
     }
 
     func has(_ day: Int) -> Bool { entries.contains(day) || quiet.contains(day) }
+    /// The first day there is anything about; nil in a new ledger. Nobody missed a day before it.
+    var first: Int? {
+        guard let entry = entries.min() else { return quiet.min() }
+        return min(entry, quiet.min() ?? entry)
+    }
 
     /// Days in a row up to today. While today is still open the run stands where yesterday left it.
     func run(on today: Int) -> Int {

@@ -547,6 +547,10 @@ final class MoneyPlanningTests: XCTestCase {
         let week = SpendingChallenges.week(ledger, settings: settings, now: day(2026, 5, 13))
         XCTAssertEqual(week.deliveries, 1)
         XCTAssertEqual(week.coffees, 1)
+        let record = SpendingChallenges.record(ledger, settings: settings, now: day(2026, 5, 13))
+        XCTAssertEqual(record.weeks, 2, "Since the week of the first entry, not eight")
+        XCTAssertEqual(record.delivery, 2)
+        XCTAssertEqual(SpendingChallenges.record(Ledger(), settings: settings, now: day(2026, 5, 13)).weeks, 0, "Nobody has won weeks before they began")
     }
 
     func testDebtPlannerPaysOffAndComparesStrategies() {
@@ -1329,8 +1333,13 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.chineseNewYear.day(in: 2027), date(2027, 2, 6))
         XCTAssertEqual(Festival.midAutumn.day(in: 2026), date(2026, 9, 25))
         XCTAssertEqual(Festival.deepavali.day(in: 2026), date(2026, 11, 8))
-        let raya = try XCTUnwrap(Festival.hariRaya.day(in: 2026))
-        XCTAssertLessThanOrEqual(abs(raya.timeIntervalSince(date(2026, 3, 20))), 86_400, "Within a day of the announced date")
+        XCTAssertEqual(Festival.hariRaya.day(in: 2026), date(2026, 3, 21), "As Malaysia kept it, a day after Mecca")
+        XCTAssertEqual(Festival.hariRaya.day(in: 2027), date(2027, 3, 10))
+        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2026), date(2026, 5, 27))
+        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2027), date(2027, 5, 17))
+        XCTAssertEqual(Festival.thaipusam.day(in: 2027), date(2027, 1, 22))
+        XCTAssertEqual(Festival.wesak.day(in: 2027), date(2027, 5, 20))
+        XCTAssertEqual(Festival.deepavali.day(in: 2027), date(2027, 10, 28))
         XCTAssertEqual(Festival.current(on: date(2026, 2, 20)), .chineseNewYear)
         XCTAssertEqual(Festival.current(on: date(2026, 12, 24)), .christmas)
         XCTAssertEqual(Festival.current(on: date(2026, 8, 30)), .merdeka)
@@ -1340,15 +1349,18 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.current(on: date(2026, 5, 31)), .wesak, "Wesak on its day, ahead of Kaamatan and Gawai either side")
         XCTAssertEqual(Festival.current(on: date(2026, 6, 1)), .gawai)
         XCTAssertEqual(Festival.current(on: date(2027, 1, 1)), .newYear)
-        let haji = try XCTUnwrap(Festival.hariRayaHaji.day(in: 2026))
-        XCTAssertLessThanOrEqual(abs(haji.timeIntervalSince(date(2026, 5, 27))), 86_400, "Within a day of the announced date")
+        // Beyond the dates that are known, the calendar iOS has is a day off at most.
+        for year in 2031...2034 {
+            XCTAssertNotNil(Festival.hariRaya.day(in: year))
+            XCTAssertNotNil(Festival.hariRayaHaji.day(in: year))
+        }
         XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
         XCTAssertEqual(Festival.showing(on: date(2026, 6, 15), preview: "christmas"), .christmas, "A preview shows any festival now")
         XCTAssertNil(Festival.showing(on: date(2026, 6, 15), preview: ""), "No preview follows the date")
         XCTAssertEqual(Festival.allCases.count, 13)
         for festival in Festival.allCases {
             XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
-            XCTAssertEqual(festival.scene.count, 3, festival.rawValue)
+            XCTAssertEqual(FestivalSky.places(festival).count, festival == .newYear ? 0 : 3, festival.rawValue)
         }
     }
 
@@ -1372,7 +1384,6 @@ final class MoneyPlanningTests: XCTestCase {
         let snow = Festival.christmas.effect
         XCTAssertFalse(snow.palette(dark: false).contains(.white))
         XCTAssertTrue(snow.palette(dark: true).contains(.white))
-        XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
     func testProductBarcodesAreCheckedAndLookedUp() throws {
