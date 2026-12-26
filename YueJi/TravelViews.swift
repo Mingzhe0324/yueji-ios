@@ -898,21 +898,24 @@ private struct TravelSpendingMap: View {
     }
     var body: some View {
         let located: [MapSpot] = MapSpot.all(entries)
-        Map {
-            ForEach(located) { spot in
-                Annotation(spot.name, coordinate: spot.coordinate) {
-                    NavigationLink { page(spot) } label: { tag(spot) }
-                }
-            }
-        }.navigationTitle(tr("消费地图", "Spending map", "Peta belanja")).navigationBarTitleDisplayMode(.inline)
-            .overlay {
-                if located.isEmpty {
+        Group {
+            if located.isEmpty {
+                List {
                     IslandEmptyState(title: tr("暂无地点", "No locations", "Tiada lokasi"),
-                                     message: tr("记账时加上地点，就会出现在这里。", "Add a place to an entry and it will appear here.", "Tambah lokasi pada rekod dan ia akan muncul di sini."),
-                                     mood: .sleepy)
-                        .elegantCard(radius: 24)
-                        .padding(24)
+                                     message: tr("记账时加上地点，就会出现在这里。", "Add a place to an entry and it will appear here.", "Tambah lokasi pada rekod dan ia akan muncul di sini."))
+                        .listRowBackground(Color.clear)
+                }
+                .yuejiListSurface()
+            } else {
+                Map {
+                    ForEach(located) { spot in
+                        Annotation(spot.name, coordinate: spot.coordinate) {
+                            NavigationLink { page(spot) } label: { tag(spot) }
+                        }
+                    }
                 }
             }
+        }
+        .navigationTitle(tr("消费地图", "Spending map", "Peta belanja")).navigationBarTitleDisplayMode(.inline)
     }
 }

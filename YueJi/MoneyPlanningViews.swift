@@ -27,20 +27,20 @@ private struct PlanningExpensePicker: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        List(entries) { entry in
-            Button {
-                onPick(entry); dismiss()
-            } label: {
-                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
-                    Text(money(entry.cents))
-                } details: {
-                    Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
-                }.rowInk()
-            }
-        }
-        .overlay {
+        List {
             if entries.isEmpty {
-                IslandEmptyState(title: tr("没有账目", "No entries", "Tiada rekod"))
+                IslandEmptyState(title: tr("没有账目", "No entries", "Tiada rekod")).listRowBackground(Color.clear)
+            }
+            ForEach(entries) { entry in
+                Button {
+                    onPick(entry); dismiss()
+                } label: {
+                    RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                        Text(money(entry.cents))
+                    } details: {
+                        Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                    }.rowInk()
+                }
             }
         }
         .searchable(text: $search)
@@ -105,13 +105,11 @@ struct NetWorthView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
-            Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
-                if snapshot.accounts.isEmpty {
-                    Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(snapshot.accounts) { account in
-                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
+            if !snapshot.accounts.isEmpty {
+                Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
+                    ForEach(snapshot.accounts) { account in
+                        PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
+                    }
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 {
@@ -130,6 +128,7 @@ struct NetWorthView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
+                    if snapshot.accounts.isEmpty { Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik.")) }
                     if snapshot.setAside > 0 && !hideAmounts {
                         Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi."))
                     }
@@ -475,32 +474,35 @@ struct TaxReliefView: View {
                     }
                 }
             }
-            Section {
-                if scan.running {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ThinMeter(value: Double(scan.checked) / Double(max(scan.total, 1)), tint: IslandPalette.leaf).padding(.top, 4)
-                        HStack {
-                            Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
-                                .font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
-                            Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+            // With nothing paid yet there is nothing to check.
+            if payments > 0 || scan.running {
+                Section {
+                    if scan.running {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ThinMeter(value: Double(scan.checked) / Double(max(scan.total, 1)), tint: IslandPalette.leaf).padding(.top, 4)
+                            HStack {
+                                Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+                            }
                         }
+                    } else if waiting == 0 {
+                        IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
+                                       symbol: "checkmark.seal.fill", color: IslandPalette.mint)
+                    } else if YueJiAI.appleModelReady {
+                        Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
+                            IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
+                                           symbol: "sparkles", color: IslandPalette.leaf).rowInk()
+                        }
+                    } else {
+                        Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                } else if waiting == 0 {
-                    IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
-                                   symbol: "checkmark.seal.fill", color: IslandPalette.mint)
-                } else if YueJiAI.appleModelReady {
-                    Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
-                        IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
-                                       symbol: "sparkles", color: IslandPalette.leaf).rowInk()
-                    }
-                } else {
-                    Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
-                        .font(.footnote).foregroundStyle(.secondary)
+                    if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                } footer: {
+                    Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
                 }
-                if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            } footer: {
-                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {

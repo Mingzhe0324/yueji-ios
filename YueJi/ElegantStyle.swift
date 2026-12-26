@@ -1335,8 +1335,18 @@ enum Festival: String, CaseIterable, Identifiable {
         2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
     ]
     /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
-    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
+    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2025: (month: 2, day: 11), 2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
     private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
+    /// Both Raya days follow the moon as it is seen from Malaysia, mostly a day after the calendar of Mecca, which is the one
+    /// iOS has: the days of the federal holidays, from 2028 as they are expected.
+    private static let rayaDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 4, day: 22), 2024: (month: 4, day: 10), 2025: (month: 3, day: 31), 2026: (month: 3, day: 21), 2027: (month: 3, day: 10),
+        2028: (month: 2, day: 27), 2029: (month: 2, day: 15), 2030: (month: 2, day: 5)
+    ]
+    private static let hajiDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 6, day: 29), 2024: (month: 6, day: 17), 2025: (month: 6, day: 7), 2026: (month: 5, day: 27), 2027: (month: 5, day: 17),
+        2028: (month: 5, day: 5), 2029: (month: 4, day: 24), 2030: (month: 4, day: 14)
+    ]
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
@@ -1379,23 +1389,6 @@ enum Festival: String, CaseIterable, Identifiable {
         let dayNumber: Int = 1 - days
         return tr("\(name)第 \(dayNumber) 天", LocalizedPhrase("Day \(dayNumber) of \(name)"), "Hari ke-\(dayNumber) \(name)")
     }
-    /// What hangs in its sky until it has drawings of its own: the main picture first, then two beside it.
-    var scene: [String] {
-        switch self {
-        case .christmas: return ["🎄", "🎁", "⛄"]
-        case .chineseNewYear: return ["🏮", "🧧", "🍊"]
-        case .hariRaya: return ["🌙", "🕌", "✨"]
-        case .hariRayaHaji: return ["🕌", "🌙", "✨"]
-        case .deepavali: return ["🪔", "🪷", "✨"]
-        case .midAutumn: return ["🥮", "🏮", "🌕"]
-        case .newYear: return ["🎆", "🥂", "🎇"]
-        case .thaipusam: return ["🦚", "🌼", "✨"]
-        case .wesak: return ["🪷", "🕯", "✨"]
-        case .kaamatan, .gawai: return ["🌾", "🍚", "🎶"]
-        case .merdeka: return ["🇲🇾", "🎆", "🎉"]
-        case .malaysiaDay: return ["🇲🇾", "🤝", "🎉"]
-        }
-    }
     /// The festival's day in a Gregorian year, in Malaysian time.
     func day(in year: Int) -> Date? {
         let calendar: Calendar = Festival.gregorian
@@ -1411,6 +1404,7 @@ enum Festival: String, CaseIterable, Identifiable {
             if let date = Festival.wesakDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 4, startDay: 20, days: 60, in: .chinese, month: 4, day: 15)
         case .hariRayaHaji:
+            if let date = Festival.hajiDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 12, day: 10)
         case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
         case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
@@ -1423,6 +1417,7 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn:
             return Festival.search(year: year, startMonth: 8, startDay: 25, days: 50, in: .chinese, month: 8, day: 15)
         case .hariRaya:
+            if let date = Festival.rayaDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 10, day: 1)
         }
     }
@@ -1440,6 +1435,18 @@ enum Festival: String, CaseIterable, Identifiable {
             date = next
         }
         return nil
+    }
+    /// The festivals' own days in a year by day number, worked out once.
+    private static var years: [Int: [Int: Festival]] = [:]
+    static func days(in year: Int) -> [Int: Festival] {
+        if let known = years[year] { return known }
+        var found: [Int: Festival] = [:]
+        for festival in allCases {
+            guard let day = festival.day(in: year) else { continue }
+            found[DayNumber.of(day, zone: zone)] = festival
+        }
+        years[year] = found
+        return found
     }
     private static var cached: (day: Date, festival: Festival?)?
     /// The festival showing on a date, if any: the one whose day is nearest. Worked out once a day.
@@ -1464,21 +1471,6 @@ enum Festival: String, CaseIterable, Identifiable {
         }
         cached = (day: today, festival: best)
         return best
-    }
-    var emoji: String {
-        switch self {
-        case .newYear: return "🎆"
-        case .thaipusam: return "🦚"
-        case .wesak: return "🪷"
-        case .kaamatan, .gawai: return "🌾"
-        case .hariRayaHaji: return "🕌"
-        case .chineseNewYear: return "🏮"
-        case .hariRaya: return "🌙"
-        case .deepavali: return "🪔"
-        case .christmas: return "🎄"
-        case .merdeka, .malaysiaDay: return "🇲🇾"
-        case .midAutumn: return "🥮"
-        }
     }
     var greeting: String {
         switch self {
@@ -1544,7 +1536,7 @@ enum Festival: String, CaseIterable, Identifiable {
 /// How a festival's page moves: what falls, rises or twinkles, in which colours, and how much of it.
 struct FestivalEffect {
     enum Motion { case fall, rise, twinkle }
-    enum Look { case glyphs([String]), confetti, sparks, snow }
+    enum Look { case motes([FestivalMote]), snow }
     let motion: Motion
     let look: Look
     /// Colours on a dark page.
@@ -1561,13 +1553,6 @@ struct FestivalEffect {
         let chosen: [Color] = dark ? colors : (lightColors ?? colors)
         return chosen.isEmpty ? [Color.white] : chosen
     }
-    /// The glyphs drawn, if the look is glyphs.
-    var glyphList: [String] {
-        switch look {
-        case .glyphs(let glyphs): return glyphs
-        case .confetti, .sparks, .snow: return []
-        }
-    }
 }
 
 extension Festival {
@@ -1582,30 +1567,29 @@ extension Festival {
                                   lightColors: [Color(red: 0.48, green: 0.65, blue: 0.88), Color(red: 0.62, green: 0.77, blue: 0.94)],
                                   count: 36, size: 4...15, speed: 16...44)
         case .chineseNewYear:
-            return FestivalEffect(motion: .fall, look: .glyphs(["🧧", "🍊", "🌸"]), colors: [.white], count: 12, size: 12...19, speed: 16...32)
+            return FestivalEffect(motion: .fall, look: .motes([.blossom, .petal(0), .foil(0), .petal(0)]), colors: [gold], count: 18, size: 8...14, speed: 14...30)
         case .midAutumn:
-            return FestivalEffect(motion: .rise, look: .glyphs(["🏮"]), colors: [.white], count: 8, size: 14...22, speed: 8...16)
+            return FestivalEffect(motion: .rise, look: .motes([.lantern]), colors: [gold], count: 8, size: 12...20, speed: 8...16)
         case .deepavali:
-            return FestivalEffect(motion: .rise, look: .sparks,
-                                  colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)],
-                                  lightColors: [deepGold, Color(red: 0.95, green: 0.45, blue: 0.08), Color(red: 0.88, green: 0.28, blue: 0.50)],
-                                  count: 28, size: 3...6, speed: 14...34)
+            // Sparks that rise from the lamps.
+            return FestivalEffect(motion: .rise, look: .motes([.sparkle]),
+                                  colors: [gold, Color(red: 1.0, green: 0.62, blue: 0.22), Color(red: 0.98, green: 0.50, blue: 0.62)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.90, green: 0.36, blue: 0.52)],
+                                  count: 22, size: 6...12, speed: 12...28)
         case .hariRaya, .hariRayaHaji, .newYear:
-            return FestivalEffect(motion: .twinkle, look: .glyphs(["✦"]),
+            return FestivalEffect(motion: .twinkle, look: .motes([.sparkle]),
                                   colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)],
                                   lightColors: [deepGold, Color(red: 0.80, green: 0.55, blue: 0.20)],
                                   count: 16, size: 8...15, speed: 1...2)
         case .merdeka, .malaysiaDay:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: palette, count: 30, size: 5...9, speed: 26...52)
+            // Foil in the flag's colours.
+            return FestivalEffect(motion: .fall, look: .motes([.foil(1), .foil(4), .foil(2), .foil(0)]), colors: [gold], count: 24, size: 6...11, speed: 22...44)
         case .thaipusam:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.98, green: 0.60, blue: 0.10)],
-                                  lightColors: [deepGold, Color(red: 0.95, green: 0.52, blue: 0.08)], count: 24, size: 5...9, speed: 20...40)
+            return FestivalEffect(motion: .fall, look: .motes([.petal(1), .petal(2)]), colors: [gold], count: 18, size: 7...12, speed: 14...30)
         case .wesak:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [Color(red: 0.97, green: 0.62, blue: 0.75), Color(red: 1.0, green: 0.85, blue: 0.90)],
-                                  lightColors: [Color(red: 0.93, green: 0.50, blue: 0.66), Color(red: 0.96, green: 0.68, blue: 0.78)], count: 20, size: 6...10, speed: 14...30)
+            return FestivalEffect(motion: .fall, look: .motes([.petal(0), .petal(3)]), colors: [gold], count: 16, size: 8...13, speed: 12...26)
         case .gawai, .kaamatan:
-            return FestivalEffect(motion: .fall, look: .confetti, colors: [gold, Color(red: 0.35, green: 0.62, blue: 0.30)],
-                                  lightColors: [deepGold, Color(red: 0.30, green: 0.55, blue: 0.26)], count: 22, size: 5...9, speed: 18...36)
+            return FestivalEffect(motion: .fall, look: .motes([.grain, .grain, .leaf]), colors: [gold], count: 20, size: 5...9, speed: 14...30)
         }
     }
 }
@@ -1616,10 +1600,7 @@ enum FestivalParticles {
     /// One moment of it. Beside a page's words `clear` says how much of a particle so wide may be seen at a place, 0–1.
     static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize, clear: ((Double, Double, Double) -> Double)? = nil) {
         let colors: [Color] = effect.palette(dark: dark)
-        let words: [GraphicsContext.ResolvedText] = colors.flatMap { color in
-            effect.glyphList.map { base.resolve(Text($0).font(.system(size: 20)).foregroundStyle(color)) }
-        }
-        for index in 0..<effect.count { draw(index, time: time, size: size, effect: effect, colors: colors, words: words, clear: clear, in: base) }
+        for index in 0..<effect.count { draw(index, time: time, dark: dark, size: size, effect: effect, colors: colors, clear: clear, in: base) }
     }
     /// A steady pseudo-random number from 0 to 1 for a particle and a purpose.
     private static func unit(_ index: Int, _ salt: Int) -> Double {
@@ -1656,8 +1637,7 @@ enum FestivalParticles {
         let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
         layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
     }
-    /// `words` are the glyphs in every colour.
-    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], words: [GraphicsContext.ResolvedText], clear: ((Double, Double, Double) -> Double)?, in context: GraphicsContext) {
+    private static func draw(_ index: Int, time: Double, dark: Bool, size: CGSize, effect: FestivalEffect, colors: [Color], clear: ((Double, Double, Double) -> Double)?, in context: GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
         guard width > 0, height > 0, !colors.isEmpty else { return }
@@ -1687,18 +1667,15 @@ enum FestivalParticles {
         layer.opacity *= alpha
         layer.translateBy(x: x, y: y)
         switch effect.look {
-        case .glyphs(let glyphs):
-            let glyph: Int = Int(unit(index, 10) * Double(glyphs.count)) % max(1, glyphs.count)
-            let place: Int = glyph + colorIndex * glyphs.count
-            layer.rotate(by: .radians(sin(time * 0.6 + phase) * 0.5))
-            layer.scaleBy(x: side / 20, y: side / 20)
-            if words.indices.contains(place) { layer.draw(words[place], at: .zero) }
-        case .confetti:
-            layer.rotate(by: .radians(time * (0.8 + unit(index, 11) * 1.6) + phase))
-            let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)
-            layer.fill(Path(roundedRect: rect, cornerRadius: side / 6), with: .color(color))
-        case .sparks:
-            softDot(radius: side * 1.3, color: color, core: 0.32, in: &layer)
+        case .motes(let motes):
+            guard !motes.isEmpty else { return }
+            let mote: FestivalMote = motes[Int(unit(index, 10) * Double(motes.count)) % motes.count]
+            // What falls tumbles; lanterns stay upright.
+            let turn: Double = effect.motion == .fall ? time * (0.35 + unit(index, 11) * 0.7) + phase : sin(time * 0.6 + phase) * 0.16
+            layer.opacity = min(1, layer.opacity * 1.3)
+            layer.rotate(by: .radians(turn))
+            layer.scaleBy(x: side / 10, y: side / 10)
+            mote.draw(layer, flip: sin(time * (1.1 + unit(index, 12)) + phase), color: color, dark: dark)
         case .snow:
             if side >= 10 {
                 // A nearer flake: a crystal turning slowly as it falls.

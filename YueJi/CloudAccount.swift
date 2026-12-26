@@ -907,11 +907,17 @@ struct OverviewSubtitle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     private var text: String {
         let now = Date()
-        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        let date: Date.FormatStyle = .dateTime.weekday(.abbreviated).day().locale(Locale(identifier: AppLanguage.localeID))
+        let day: String = now.formatted(date.month(.wide)), near: String = now.formatted(date.month(.abbreviated)), bare: String = now.formatted(date)
         let accountID: String = cloud.link?.userID.uuidString ?? cloud.email
         let stored: String = cloud.signedIn ? (UserDefaults.standard.string(forKey: "accountProfile.name." + accountID) ?? "") : ""
         let name: String = stored.trimmingCharacters(in: .whitespacesAndNewlines)
-        return greeting(at: now, festival: festival, name: name) + " · " + day
+        let named: String = greeting(at: now, festival: festival, name: name), unnamed: String = greeting(at: now, festival: festival, name: "")
+        // With a sky beside it a long line takes a shorter date: the month stands right below it anyway. At very large text, where
+        // no sky has room, it says everything.
+        let whole: String = named + " · " + day
+        guard festival != nil || SkyScene.now != nil else { return whole }
+        return SkyHead.fitting([whole, named + " · " + near, named + " · " + bare, unnamed + " · " + near, unnamed + " · " + bare, unnamed, whole])
     }
     func body(content: Content) -> some View {
         let _ = scenePhase
