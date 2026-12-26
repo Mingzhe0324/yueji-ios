@@ -156,6 +156,10 @@ final class UserWalkthroughTests: XCTestCase {
                                    "Spending categories", "Foreign currency", "Backups & export", "About YueJi"]
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
+                    if page == "Appearance & language" {
+                        self.walkOpen("Overview shortcuts", self.app.buttons["settings.shortcuts"].firstMatch)
+                        self.walkOpen("Sky & festivals", self.app.buttons["settings.sky"].firstMatch)
+                    }
                     if page == "Spending categories" {
                         self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))
                     }

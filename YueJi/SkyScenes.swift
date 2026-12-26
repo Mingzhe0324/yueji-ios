@@ -42,6 +42,9 @@ enum SkyScene: String, CaseIterable, Identifiable {
         return calendar.component(.day, from: date) == 15
     }
 
+    /// The moment of it that looks well when nothing may move: the plane shows its wings, and so do the butterflies.
+    var still: Double { self == .butterflies ? 15.1 : 18 }
+
     var title: String {
         switch self {
         case .planes: return tr("纸飞机", "Paper planes", "Kapal terbang kertas")
@@ -57,7 +60,7 @@ enum SkyScene: String, CaseIterable, Identifiable {
     /// What the moon says about it.
     func words(dark: Bool) -> String {
         switch self {
-        case .planes: return tr("今天放纸飞机，看它们转圈！", "Paper planes today. Watch them circle!", "Hari ini kapal terbang kertas. Lihat ia berpusing!")
+        case .planes: return tr("今天放纸飞机，看它们转圈！", "Paper planes today. Watch them circle!", "Kapal terbang kertas! Lihat ia berpusing.")
         case .seeds: return tr("许个愿，让蒲公英带走。", "Make a wish. The seeds will carry it.", "Buat hajat. Biji dandelion akan membawanya.")
         case .bubbles: return tr("今天是泡泡天，别戳破哦！", "It's a bubble day. Don't pop them!", "Hari ini hari buih. Jangan pecahkan!")
         case .butterflies:
@@ -611,7 +614,7 @@ enum SkyArt {
     private static let stalk = SkyInk.shape("M0,36 Q2,14 0,-14")
     private static let grain = SkyInk.shape("M0,32 Q4.2,40 0,51 Q-4.2,40 0,32 Z")
     static func seed(_ context: GraphicsContext, time: Double, seed: Double, dark: Bool) {
-        let thread: StoryTone = dark ? StoryTone(255, 250, 236) : StoryTone(136, 152, 200)
+        let thread: StoryTone = dark ? StoryTone(255, 250, 236) : StoryTone(104, 122, 190)
         StoryBrush.glow(context, 0, -32, 46, dark ? StoryTone(255, 236, 190) : .white, dark ? 0.42 : 0.85)
         context.stroke(stalk, with: .color(thread.color(dark ? 0.85 : 0.8)), style: SkyInk.line(1.2))
         // Its umbrella opens and closes a little as it drifts.
@@ -631,7 +634,7 @@ enum SkyArt {
         return long > 0.000_1 ? a / long : Way(1, 0, 0)
     }
     /// How far from above it is seen.
-    private static let above: (Double, Double) = (cos(0.5), sin(0.5))
+    private static let above: (Double, Double) = (cos(0.68), sin(0.68))
     /// A folded plane flying along a way across, up and towards the eye, leaning into its turn by `bank`.
     static func plane(_ c: GraphicsContext, along way: SIMD3<Double>, bank: Double, gold: Bool, dark: Bool) {
         let forward: Way = unit(way)
@@ -745,9 +748,9 @@ enum SkyPainter {
 
     private struct Flight { let x: Double, y: Double, wide: Double, deep: Double, rise: Double, speed: Double, from: Double, size: Double, gold: Bool, low: Bool }
     private static let flights: [Flight] = [
-        Flight(x: 0.765, y: 95, wide: 70, deep: 44, rise: 8, speed: 0.42, from: 0.4, size: 0.46, gold: false, low: false),
-        Flight(x: 0.8, y: 76, wide: 104, deep: 30, rise: 11, speed: -0.27, from: 2.6, size: 0.24, gold: true, low: false),
-        Flight(x: 0.46, y: 0.5, wide: 250, deep: 420, rise: 30, speed: 0.15, from: 4.2, size: 0.36, gold: false, low: true),
+        Flight(x: 0.765, y: 95, wide: 70, deep: 44, rise: 8, speed: 0.42, from: 0.4, size: 0.66, gold: false, low: false),
+        Flight(x: 0.8, y: 76, wide: 104, deep: 30, rise: 11, speed: -0.27, from: 2.6, size: 0.42, gold: true, low: false),
+        Flight(x: 0.46, y: 0.5, wide: 250, deep: 420, rise: 30, speed: 0.15, from: 4.2, size: 0.42, gold: false, low: true),
     ]
     /// A wide ring, seen a little from above: across, down, and towards the eye.
     private static func ring(_ f: Flight, _ u: Double, _ m: SkyMoment) -> SIMD3<Double> {
@@ -770,7 +773,7 @@ enum SkyPainter {
             let ahead = SIMD3<Double>(next.x - here.x, -(next.y - here.y) * 0.6, (next.z - here.z) * f.deep * 0.9)
             let x: Double = SkyInk.mix(-60, here.x, come), y: Double = SkyInk.mix(m.height * 0.4, here.y, come)
             let scale: Double = f.size * (1 + here.z * 0.22) * m.k
-            SkyArt.plane(SkyInk.place(c, x, y, scale: scale), along: ahead, bank: -0.5 * way * (1 + m.stir), gold: f.gold, dark: m.dark)
+            SkyArt.plane(SkyInk.place(c, x, y, scale: scale), along: ahead, bank: -0.28 * way * (1 + 2 * m.stir), gold: f.gold, dark: m.dark)
         }
     }
     /// What a plane leaves behind it: a dotted line by day, small gold stars at night.
@@ -798,7 +801,7 @@ enum SkyPainter {
             SkyArt.seed(SkyInk.place(c, x, y, scale: size, turn: 0.24 + 0.2 * sin(m.time * 0.7 + i * 2), opacity: light), time: m.time, seed: i, dark: m.dark)
         }
         // Three near ones hang about the moon.
-        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.74, 0.36), (0.9, 86.6, 0.5, 0.5), (0.56, 83, 0.38, 0.2)]
+        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.86, 0.36), (0.9, 86.6, 0.6, 0.5), (0.56, 86, 0.46, 0.2)]
         for (index, one) in near.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.13, 0.75)
@@ -859,9 +862,9 @@ enum SkyPainter {
     }
     private struct Wander { let x: Double, y: Double, wide: Double, high: Double, speed: Double, size: Double, look: Int, low: Bool }
     private static let wanders: [Wander] = [
-        Wander(x: 0.69, y: 82, wide: 46, high: 17, speed: 0.42, size: 0.52, look: 0, low: false),
-        Wander(x: 0.88, y: 69, wide: 30, high: 20, speed: 0.52, size: 0.34, look: 1, low: false),
-        Wander(x: 0.55, y: 117, wide: 34, high: 12, speed: 0.36, size: 0.26, look: 2, low: false),
+        Wander(x: 0.72, y: 92, wide: 36, high: 15, speed: 0.42, size: 0.66, look: 0, low: false),
+        Wander(x: 0.925, y: 66, wide: 16, high: 18, speed: 0.52, size: 0.46, look: 1, low: false),
+        Wander(x: 0.6, y: 112, wide: 16, high: 10, speed: 0.36, size: 0.38, look: 2, low: false),
         Wander(x: 0.2, y: 0.52, wide: 70, high: 40, speed: 0.21, size: 0.24, look: 0, low: true),
         Wander(x: 0.86, y: 0.72, wide: 60, high: 70, speed: 0.19, size: 0.26, look: 1, low: true),
         Wander(x: 0.5, y: 0.86, wide: 90, high: 40, speed: 0.17, size: 0.2, look: 2, low: true),

@@ -312,6 +312,24 @@ as it is. Where an older paragraph above says something else, this section holds
 - **iOS questions** (location, motion, notifications) come only from the switch that needs them. Even
   `stopActivityUpdates()` makes iOS ask about Motion & Fitness, so `AutomaticParking` calls it only where updates run.
 
+**The second pass (2.3.0)** brought the pages people seldom see onto the same standard.
+- **Account & sync** opens with what is true now in one line of large type (the last sync, "waiting", what went wrong), one
+  button for what helps, and everything else as rows. Signing in, a code and a new password are the entry form's shape.
+- **Refunds** start with the amount and the moon beside it, with a chip for "all of it"; the purchase and the refunds so far
+  stand below. A form's button is always `LedgerPrimaryActionStyle`, never a row of text.
+- An explanation that stands above an empty list belongs into the section's footer: with it inside, the card is cut off flat.
+
+**Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
+write something down or any tool.
+- Three ways lead there: hold a tile › Change shortcuts, Settings › Overview shortcuts, or hold a tool in Tools ›
+  Put on the Overview, where it says which tile makes way.
+- The four stand on top of the page as they stand on the Overview. A ring marks the one that changes next and moves on after
+  each tap; what is on the Overview is filled. Choosing something that is already there swaps the two, so nothing is ever
+  there twice and no tile is ever empty.
+- Stored in `home.shortcuts.v1` as a list of names; the usual four are stored as nothing, so a later change of the usual
+  four reaches everybody who never chose. Transfer needs two accounts and shows Automation until then.
+- `ToolRoute.page(month:hidden:)` is the only place that knows which page belongs to a tool.
+
 ## Motion
 
 The system owns all motion: navigation push/pop, sheets, menus, context-menu previews,
@@ -485,6 +503,40 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 - The stars have come to rest before the widget is drawn (`JarPhysics.settled`, worked out once per share). On a tinted or clear
   Home Screen the jar is a picture of itself and keeps its gold.
 - `JarDrawing.swift` is compiled into both targets, so the two jars can't drift apart.
+
+## The sky on ordinary days (2.3.0)
+
+After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the sky
+behind the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
+
+| Day | Its scene | In dark mode |
+| --- | --- | --- |
+| Monday | paper planes | they draw a trail of light |
+| Tuesday | dandelion seeds | silver threads |
+| Wednesday | soap bubbles | the colours of the night in them |
+| Thursday | butterflies | fireflies |
+| Friday | cherry blossom | deeper pink |
+| Saturday | hot-air balloons | lit from inside |
+| Sunday | kites | glowing paper |
+| 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
+
+- **Behind, never in the way.** The scene lies on the page's light and under every card, strongest under the bar and gone
+  before the middle of the screen. Nothing of it can be tapped and VoiceOver doesn't read it. No words lie on it that aren't
+  readable without it.
+- **Three things that move.** It drifts all the time, slowly; it comes in over two seconds when the app opens (or comes back
+  after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s a flourish of the day's things crosses
+  the page in front of the cards, from the moon outwards. Once a day the flourish comes by itself, 1.9 s after the moon has
+  landed. On a festival it is made of the festival's own things.
+- **Its sound and touch** are one breath of wind with a few small bells (`BreezeCue`, −32 dB, the longest sound but the
+  opening's) and one soft swell in the hand (`Feel.breeze`).
+- **Drawn, not pictures.** Everything is a `Canvas` with paths and gradients in the app's own colours (`SkyInk`), at 30 frames a
+  second, 15 once nothing has happened for a minute, 60 while a flourish crosses. The same time gives the same picture on all five tabs, so changing the tab doesn't
+  move the sky.
+- **Still** with Reduce Motion, Animations off or Low Power Mode: one finished picture, no flourish. Gone with Increase Contrast
+  and Reduce Transparency.
+- **Settings › Appearance & language › Sky & festivals** (`SkyPageView`) shows the sky as large as it is and lets one choose:
+  one for each day, or always the same (`skyScene`). Two switches turn the everyday sky (`skyScenes`) and the festivals
+  (`festivalThemes`) off. The moon mentions the day's scene and the next festival among its facts.
 
 ## Sound and touch (1.98.0)
 

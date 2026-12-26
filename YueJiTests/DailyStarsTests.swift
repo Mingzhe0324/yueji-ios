@@ -751,7 +751,7 @@ final class SkyTests: XCTestCase {
         for scene in SkyScene.allCases {
             for dark in [false, true] {
                 let name: String = scene.rawValue + (dark ? ", dark" : ", light")
-                let here = SkyMoment(time: SkyStage.still, dark: dark, width: 201, height: 437)
+                let here = SkyMoment(time: scene.still, dark: dark, width: 201, height: 437)
                 var early: SkyMoment = here
                 early.come = 0
                 let shown: Double = try covered(page) { SkyPainter.paint(scene, here, in: $0) }
