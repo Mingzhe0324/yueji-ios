@@ -659,3 +659,129 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertNil(heart.words)
     }
 }
+
+/// What is in the sky on an ordinary day.
+final class SkyTests: XCTestCase {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Festival.zone
+        return calendar
+    }
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+
+    /// Every day of the week has a sky of its own, the full moon has the lanterns, and one kept in Settings stays.
+    func testEveryDayHasItsSky() {
+        let days: [Date] = (27...31).map { day(2026, 12, $0) } + (1...2).map { day(2027, 1, $0) }
+        let week: [SkyScene] = days.map { SkyScene.of($0, calendar: calendar) }
+        XCTAssertEqual(week, [.kites, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons])
+        for (index, scene) in week.enumerated() { XCTAssertEqual(scene.weekday, index + 1, scene.rawValue) }
+        XCTAssertEqual(SkyScene.of(day(2026, 12, 23), calendar: calendar), .lanterns, "The fifteenth of the lunar month")
+        XCTAssertEqual(SkyScene.of(day(2027, 1, 22), calendar: calendar), .lanterns)
+        XCTAssertNil(SkyScene.lanterns.weekday)
+        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "lanterns"), .lanterns)
+        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "rain"), SkyScene.of(day(2026, 12, 28)), "An unknown one follows the week")
+    }
+
+    /// Each has a name, a day and something for the moon to say in every language, short enough for its bubble.
+    func testEverySkyHasWords() {
+        let store = UserDefaults.standard
+        let before = store.object(forKey: "appLanguage")
+        defer { store.set(before, forKey: "appLanguage") }
+        for language in ["zh", "en", "ms"] {
+            store.set(language, forKey: "appLanguage")
+            XCTAssertEqual(Set(SkyScene.allCases.map(\.title)).count, SkyScene.allCases.count, language)
+            XCTAssertEqual(Set(SkyScene.allCases.map(\.when)).count, SkyScene.allCases.count, language)
+            for scene in SkyScene.allCases {
+                for dark in [false, true] {
+                    let words: String = scene.words(dark: dark)
+                    XCTAssertFalse(words.isEmpty, scene.rawValue)
+                    XCTAssertLessThan(words.count, 48, words)
+                }
+            }
+            XCTAssertNotEqual(SkyScene.butterflies.words(dark: true), SkyScene.butterflies.words(dark: false), "By night they are fireflies")
+        }
+    }
+
+    func testTheSkySwaysAndComesToRest() {
+        XCTAssertEqual(SkyStage.stir(-1), 0)
+        XCTAssertEqual(SkyStage.stir(SkyStage.stirring), 0)
+        let after: [Double] = stride(from: 0.2, to: SkyStage.stirring, by: 0.1).map { SkyStage.stir($0) }
+        XCTAssertGreaterThan(after.first ?? 0, 0.7)
+        XCTAssertEqual(after, after.sorted(by: >), "Strong at the touch, then fading")
+        XCTAssertEqual(SkyStage.part(1, of: 2), 0.5)
+        XCTAssertEqual(SkyStage.part(9, of: 2), 1)
+        XCTAssertEqual(SkyStage.part(-1, of: 2), 0)
+    }
+
+    /// A festival has the sky first; Settings can turn either off, and says what is on.
+    @MainActor func testAFestivalHasTheSkyFirst() {
+        let store = UserDefaults.standard
+        let keys: [String] = [SkyScene.settingKey, SkyScene.choiceKey, Festival.settingKey, Festival.previewKey, "appLanguage"]
+        let before: [Any?] = keys.map { store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { store.set(value, forKey: key) } }
+        store.set("en", forKey: "appLanguage")
+        store.set(true, forKey: SkyScene.settingKey)
+        store.set("planes", forKey: SkyScene.choiceKey)
+        store.set(true, forKey: Festival.settingKey)
+        store.set("christmas", forKey: Festival.previewKey)
+        XCTAssertNil(SkyScene.now)
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "planes", festivals: true, preview: "christmas"), "Christmas")
+        store.set(false, forKey: Festival.settingKey)
+        XCTAssertEqual(SkyScene.now, .planes)
+        XCTAssertEqual(MoonFact.sky(on: day(2026, 7, 1), dark: false).map(\.words), [SkyScene.planes.words(dark: false)])
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "planes", festivals: false, preview: "christmas"), "Paper planes")
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "", festivals: false, preview: ""), "Changes every day")
+        store.set(false, forKey: SkyScene.settingKey)
+        XCTAssertNil(SkyScene.now)
+        XCTAssertEqual(SkyPageView.summary(skies: false, choice: "planes", festivals: true, preview: ""), "Off")
+    }
+
+    /// Within three weeks of it, the moon looks forward to a festival.
+    @MainActor func testTheMoonLooksForwardToAFestival() {
+        XCTAssertEqual(Festival.next(after: day(2026, 12, 10)), .christmas)
+        XCTAssertEqual(Festival.next(after: day(2026, 12, 27)), .newYear)
+        XCTAssertNil(Festival.next(after: day(2026, 7, 1)))
+    }
+
+    /// Every sky, its flourish and its small picture are there in the light and in the dark. Before a sky comes in and
+    /// after a flourish there is nothing left on the page.
+    @MainActor func testEverySkyIsDrawn() throws {
+        let page = CGSize(width: 201, height: 437), small = CGSize(width: 110, height: 76)
+        let from = CGPoint(x: 160, y: 120)
+        for scene in SkyScene.allCases {
+            for dark in [false, true] {
+                let name: String = scene.rawValue + (dark ? ", dark" : ", light")
+                let here = SkyMoment(time: scene.still, dark: dark, width: 201, height: 437)
+                var early: SkyMoment = here
+                early.come = 0
+                let shown: Double = try covered(page) { SkyPainter.paint(scene, here, in: $0) }
+                let ahead: Double = try covered(page) { SkyPainter.paint(scene, early, in: $0) }
+                let flourish: Double = try covered(page) { SkyShow.paint(scene, 1.2, from: from, dark: dark, size: page, in: $0) }
+                let over: Double = try covered(page) { SkyShow.paint(scene, SkyShow.seconds, from: from, dark: dark, size: page, in: $0) }
+                let picture: Double = try covered(small) { SkyPicture.paint(scene, dark: dark, size: small, in: $0) }
+                XCTAssertGreaterThan(shown, 0.02, name)
+                XCTAssertLessThan(ahead, 0.002, name)
+                XCTAssertGreaterThan(flourish, 0.02, name)
+                XCTAssertLessThan(over, 0.002, name)
+                XCTAssertGreaterThan(picture, 0.05, name)
+            }
+        }
+    }
+    /// How much of a page has something on it, 0–1.
+    @MainActor private func covered(_ size: CGSize, _ draw: @escaping (GraphicsContext) -> Void) throws -> Double {
+        let renderer = ImageRenderer(content: Canvas { context, _ in draw(context) }.frame(width: size.width, height: size.height))
+        let picture: CGImage = try XCTUnwrap(renderer.cgImage)
+        let width: Int = picture.width, height: Int = picture.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let copied: Bool = bytes.withUnsafeMutableBytes { space in
+            guard let copy = CGContext(data: space.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            copy.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(copied)
+        var there = 0
+        for index in stride(from: 3, to: bytes.count, by: 4) where bytes[index] > 8 { there += 1 }
+        return Double(there) / Double(width * height)
+    }
+}

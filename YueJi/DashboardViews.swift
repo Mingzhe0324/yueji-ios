@@ -5,10 +5,11 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date), stars }
+enum OverviewRoute: Hashable { case automation, savings, travel, protection, insights, comparison(Date), year(Date), stars, tool(ToolRoute) }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.ambientActive) private var isActive
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -42,6 +43,10 @@ struct DashboardView: View {
     @State private var budgeting = false
     /// Income or a transfer, from the quick actions.
     @State private var quickForm: QuickForm?
+    /// The four tiles that end the header, and the place of the one being changed.
+    @AppStorage(HomeShortcut.key) private var shortcuts = ""
+    @State private var changing: ShortcutPlace?
+    @State private var showingRecurring = false
     @State private var focusedSave: UUID?
     /// The year's story while it plays, from mid-December to the end of January.
     @State private var story: StoryOpening?
@@ -154,7 +159,6 @@ struct DashboardView: View {
     private func amountText(_ cents: Int) -> String { hideAmounts ? Self.maskedAmount : money(cents) }
     @ViewBuilder private func screen(for route: OverviewRoute) -> some View {
         switch route {
-        case .receipt: ReceiptScanView()
         case .automation: AutomationSetupView()
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
@@ -163,6 +167,7 @@ struct DashboardView: View {
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
         case .stars: StarPathView()
+        case .tool(let route): route.page(month: month, hidden: hideAmounts).yuejiZoom(id: "home." + route.rawValue, namespace: navigationMotion)
         }
     }
     /// Worked out once per ledger change, not on every redraw of the Overview.
@@ -240,6 +245,7 @@ struct DashboardView: View {
                 }
             }
             .sheet(item: $quickForm) { form in form.editor }
+            .modifier(ShortcutSheets(changing: $changing, recurring: $showingRecurring))
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
@@ -375,28 +381,32 @@ struct DashboardView: View {
         }
     }
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
-    /// What is done most besides an expense, as tiles like the entry form's. They end the page's header.
+    /// What is done most besides an expense, as tiles like the entry form's. They end the page's header. Held, a tile can be
+    /// changed for another.
     private var quickActions: some View {
-        QuickActionBar {
-            QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
-                path.append(OverviewRoute.receipt)
-            }.modifier(Arrives(order: 4, pops: true))
-            QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint,
-                              identifier: "overview.recordIncome") { quickForm = .income }
-                .modifier(Arrives(order: 5, pops: true))
-            // Moving money needs two accounts; until then the place goes to setting up automatic recording.
-            if model.ledger.bankAccounts.count > 1 {
-                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
-                                  identifier: "overview.transfer") { quickForm = .transfer }
-                    .modifier(Arrives(order: 6, pops: true))
-            } else {
-                QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
-                    path.append(OverviewRoute.automation)
-                }.modifier(Arrives(order: 6, pops: true))
+        let four: [HomeShortcut] = HomeShortcut.shown(shortcuts, accounts: model.ledger.bankAccounts.count)
+        return QuickActionBar {
+            ForEach(Array(four.enumerated()), id: \.element) { place, shortcut in
+                QuickActionButton(title: shortcut.name, symbol: shortcut.symbol, tint: shortcut.tint, identifier: shortcut.identifier) { open(shortcut) }
+                    .environment(\.tileZoom, TileZoom(id: "home." + shortcut.id, namespace: navigationMotion))
+                    .contextMenu {
+                        Button { changing = ShortcutPlace(id: place) } label: {
+                            Label(tr("更换快捷方式", "Change shortcuts", "Tukar pintasan"), systemImage: "square.grid.2x2")
+                        }
+                    }
+                    .modifier(Arrives(order: 4 + place, pops: true))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
             }
-            QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
-                path.append(OverviewRoute.savings)
-            }.modifier(Arrives(order: 7, pops: true))
+        }
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: four)
+    }
+    private func open(_ shortcut: HomeShortcut) {
+        switch shortcut {
+        case .income: quickForm = .income
+        case .transfer: quickForm = .transfer
+        case .automation: path.append(OverviewRoute.automation)
+        case .tool(.recurring): showingRecurring = true
+        case .tool(let route): path.append(OverviewRoute.tool(route))
         }
     }
     private func editBudget() {
@@ -481,8 +491,9 @@ struct DashboardView: View {
         let share: TodayBudget? = DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
             TodayBudget(BudgetSnapshot(ledger: ledger, now: today), now: today)
         }
-        return MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
-                            run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
+        return MoonFact.sky(on: today, dark: scheme == .dark)
+            + MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
+                           run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
     }
     /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
     private var heroLayout: AnyLayout {
@@ -963,7 +974,7 @@ struct CategoryPaymentsView: View {
                 Circle().fill(slice.color).frame(width: 12, height: 12)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(slice.name).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(slice.name).font(.body.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(payments + " · " + share(slice.cents))
                         .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
                 }
@@ -1033,7 +1044,7 @@ struct OverviewToolsView: View {
         // The same softly lit page as the other tabs, with the festival's colours and motion.
         .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
-            destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
+            opening.route.page(month: month, hidden: hideAmounts).yuejiZoom(id: opening.id, namespace: tiles)
         }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
@@ -1051,6 +1062,7 @@ struct OverviewToolsView: View {
             ToolTile(route: route, badge: badge, namespace: tiles, order: Self.order[route] ?? 0)
         }
         .buttonStyle(TilePressStyle())
+        .contextMenu { PutOnOverview(shortcut: .tool(route), accounts: model.ledger.bankAccounts.count) }
         .accessibilityIdentifier(route.identifier)
     }
     /// Each tool's place on the page.
@@ -1061,34 +1073,6 @@ struct OverviewToolsView: View {
     }()
     private func open(_ opening: ToolOpening) {
         if opening.route == .recurring { showingRecurring = true } else { selected = opening }
-    }
-    private func destination(_ route: ToolRoute) -> AnyView {
-        switch route {
-        case .receipt: return AnyView(ReceiptScanView())
-        case .screenshot: return AnyView(TransactionScreenshotBatchView())
-        case .reimbursements: return AnyView(ReimbursementsView())
-        case .recurring: return AnyView(EmptyView())
-        case .upcoming: return AnyView(UpcomingView(initialMonth: month))
-        case .prices: return AnyView(PriceTrackerView())
-        case .parking: return AnyView(ParkingView())
-        case .carCosts: return AnyView(CarCostsView())
-        case .fuel: return AnyView(FuelSubsidyView())
-        case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
-        case .yearReview: return AnyView(YearReviewView(month: MoonStory.reviewDate(month)))
-        case .chargeWatch: return AnyView(ChargeWatchView())
-        case .duplicates: return AnyView(DuplicateReviewView())
-        case .savings: return AnyView(SavingsGoalsView())
-        case .challenges: return AnyView(ChallengesView())
-        case .debts: return AnyView(DebtPlannerView())
-        case .budgetSavings: return AnyView(BudgetSavingsView(initialMonth: month, hidden: hideAmounts))
-        case .health: return AnyView(MoneyHealthView())
-        case .netWorth: return AnyView(NetWorthView())
-        case .forecast: return AnyView(CashForecastView())
-        case .market: return AnyView(InvestmentWatchView())
-        case .taxRelief: return AnyView(TaxReliefView())
-        case .warranties: return AnyView(WarrantiesView())
-        case .travel: return AnyView(TravelBooksView())
-        }
     }
 }
 
