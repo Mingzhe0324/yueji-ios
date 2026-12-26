@@ -549,7 +549,7 @@ struct ReimbursementEditor: View {
                                 .foregroundStyle(IslandPalette.mint)
                                 .accessibilityIdentifier("reimbursement.extraIncome")
                         }
-                        DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                         BankAccountPicker(selection: $accountID, side: .into)
                             .accessibilityIdentifier("reimbursement.received.account")
                     } footer: {

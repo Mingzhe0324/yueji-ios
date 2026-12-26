@@ -427,6 +427,11 @@ struct PriceCheckDetailView: View {
                     Button(role: .destructive) { confirmingDelete = true } label: {
                         Text(tr("删除这张收据", "Delete this receipt", "Padam resit ini"))
                     }
+                        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                        } message: {
+                            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
+                        }
                 }
             } else {
                 IslandEmptyState(title: tr("这张收据已删除", "This receipt was deleted", "Resit ini telah dipadam"), mood: .sad)
@@ -439,11 +444,6 @@ struct PriceCheckDetailView: View {
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
         .sheet(isPresented: $showingPhoto) {
             if let photo { ReceiptPhotoViewer(image: photo) }
-        }
-        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
-        } message: {
-            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
         }
     }
     private static func match(_ line: PriceCheck.Item, in items: [TrackedItem]) -> TrackedItem? {

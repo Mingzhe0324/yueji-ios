@@ -509,8 +509,9 @@ private struct ParkingPaymentReturn: ViewModifier {
         content.onAppear { check() }
             .onChange(of: sessionID) { _, _ in check() }
             .onChange(of: scenePhase) { _, phase in if phase == .active { check() } }
-            .confirmationDialog(tr("已在 TNG 完成付款？", "Did you pay in TNG?", "Sudah bayar dalam TNG?"), isPresented: $asking, titleVisibility: .visible) {
-                Button(tr("已付款，核对资料", "Paid — review details", "Sudah bayar — semak butiran")) { clear(); review() }
+            // No button raised it, so it stands in the middle of the screen.
+            .alert(tr("已在 TNG 完成付款？", "Did you pay in TNG?", "Sudah bayar dalam TNG?"), isPresented: $asking) {
+                Button(tr("已付款，核对资料", "Paid, review details", "Sudah bayar, semak butiran")) { clear(); review() }
                 Button(tr("还没付款", "Not paid yet", "Belum bayar"), role: .cancel) { clear() }
             } message: {
                 Text(tr("请核对收据金额与到期时间，确认后再记账。", "Check the receipt amount and expiry before recording the expense.", "Semak amaun resit dan masa tamat sebelum merekod belanja."))
@@ -1145,9 +1146,9 @@ private struct ParkingHome: View {
                 QuickActionButton(title: tr("缴费 / 续费", "Pay / renew", "Bayar / lanjut"), symbol: "creditcard.fill", tint: IslandPalette.lavender) { launchTNG() }
                 QuickActionButton(title: tr("详情", "Details", "Butiran"), symbol: "list.bullet.rectangle.fill", tint: IslandPalette.lagoon, identifier: "parking.details") { openedSession = session }
                 QuickActionButton(title: tr("结束停车", "End parking", "Tamatkan parkir"), symbol: "flag.checkered", tint: IslandPalette.coral, identifier: "parking.end") { askingEnd = true }
+                    .modifier(ParkingEnding(asking: $askingEnd) { end(session) })
             }
             .disabled(startingID != nil || endingNow)
-            .modifier(ParkingEnding(asking: $askingEnd) { end(session) })
             .pageRow(top: 3, bottom: 4)
         }
         if ParkingMapCard.shows(session) { Section { ParkingMapCard(session: session) } }
@@ -1629,7 +1630,7 @@ struct ParkingDetail: View {
                 Text(tr("点选候选资料填入表单，不会自动确认付款。", "Tap a candidate to fill the form; this does not confirm payment.", "Tekan cadangan untuk mengisi borang; bayaran tidak disahkan automatik."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            DatePicker(tr("已付费至", "Paid until", "Dibayar sehingga"), selection: $until)
+            DatePicker(tr("已付费至", "Paid until", "Sah hingga"), selection: $until)
             TextField(tr("累计付款金额 MYR（可选）", "Total paid MYR (optional)", "Jumlah dibayar MYR (pilihan)"), text: $amount).keyboardType(.decimalPad)
             Picker(tr("提前提醒", "Remind before", "Ingatkan sebelum"), selection: $session.reminderMinutes) {
                 ForEach([5, 10, 15], id: \.self) { Text(parkingMinutes($0)).tag($0) }
@@ -1673,9 +1674,9 @@ struct ParkingDetail: View {
                         }
                         QuickActionButton(title: tr("缴费 / 续费", "Pay / renew", "Bayar / lanjut"), symbol: "creditcard.fill", tint: IslandPalette.lavender) { launchTNG() }
                         QuickActionButton(title: tr("结束停车", "End parking", "Tamatkan parkir"), symbol: "flag.checkered", tint: IslandPalette.coral, identifier: "parking.end") { ending = true }
+                            .modifier(ParkingEnding(asking: $ending) { finishParking() })
                     }
                     .disabled(busy)
-                    .modifier(ParkingEnding(asking: $ending) { finishParking() })
                     .pageRow(top: 3, bottom: 4)
                 } footer: { if !message.isEmpty { Text(message) } }
             }

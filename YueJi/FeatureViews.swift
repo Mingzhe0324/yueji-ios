@@ -20,8 +20,8 @@ struct DuplicateReviewView: View {
             }
             ForEach(pairs) { pair in
                 Section {
-                    DuplicateEntryRow(entry: pair.first, open: { opened = pair.first.id }) { deleting = pair.first }
-                    DuplicateEntryRow(entry: pair.second, open: { opened = pair.second.id }) { deleting = pair.second }
+                    DuplicateEntryRow(entry: pair.first, asked: $deleting) { opened = pair.first.id }
+                    DuplicateEntryRow(entry: pair.second, asked: $deleting) { opened = pair.second.id }
                     Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
@@ -36,17 +36,6 @@ struct DuplicateReviewView: View {
             }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $opened) { id in ExpenseDetailView(id: id, embeddedInNavigation: true) }
-            .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
-                    guard let entry = deleting else { return }
-                    deleting = nil
-                    // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
-                    Task {
-                        do { try await model.deleteExpense(entry) }
-                        catch { model.error = error.localizedDescription }
-                    }
-                }
-            }
     }
 }
 /// One of two entries that may be the same payment: where it came from and when tell them apart, and each has its own Delete.
@@ -54,8 +43,8 @@ private struct DuplicateEntryRow: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: Expense
+    @Binding var asked: Expense?
     let open: () -> Void
-    let delete: () -> Void
     private var pill: some View {
         Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.coral)
             .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
@@ -87,13 +76,15 @@ private struct DuplicateEntryRow: View {
         .buttonStyle(ElegantPressStyle())
         .accessibilityIdentifier("duplicate.open")
         .rowAction {
-            Button(action: delete) {
+            Button { asked = entry } label: {
                 pill.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
                     .padding(.horizontal, -12).padding(.vertical, -9)
             }
             .buttonStyle(TilePressStyle())
             .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
             .accessibilityIdentifier("duplicate.delete")
+            // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $asked))
         }
     }
 }
@@ -193,6 +184,13 @@ struct RefundsView: View {
                 }
             }
             RowPillButton(title: tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
+                .confirmationDialog(tr("撤销这笔退款？", "Undo this refund?", "Batalkan bayaran balik ini?"), isPresented: $undo.asks(about: r.id), titleVisibility: .visible) {
+                    Button(tr("撤销", "Undo", "Batal"), role: .destructive) {
+                        model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved(moment: .returned) })
+                    }
+                } message: {
+                    Text(tr("若已退钱给对方，请先核对返款记录。", "Check any money already returned to friends first.", "Semak wang yang sudah dipulangkan kepada rakan dahulu."))
+                }
         }
     }
     private func save(_ e: Expense) {
@@ -266,9 +264,6 @@ struct RefundsView: View {
         }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
-            .confirmationDialog(tr("撤销退款？若已退钱给对方，请先核对返款记录。", "Undo refund? Check any money already returned to friends first.", "Batalkan bayaran balik? Semak wang yang sudah dipulangkan kepada rakan dahulu."), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
-                Button(tr("撤销", "Undo", "Batal"), role: .destructive) { if let r = undo { model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved(moment: .returned) }) }; undo = nil }
-            }
     }
 }
 private struct RefundAllocationPreview: View {
@@ -823,25 +818,25 @@ struct RestorePreviewView: View {
                     LabeledContent(tr("当前账目数量", "Current entries", "Rekod semasa"), value: String(model.ledger.expenses.count))
                     Text(tr("这会取代现在的账本。现在的数据会另外留着，直到下一次恢复。", "This replaces your ledger. What you have now is kept aside until the next restore.", "Ini menggantikan lejar anda. Data sekarang disimpan berasingan sehingga pemulihan seterusnya."))
                     Button(tr("恢复这份备份", "Restore this backup", "Pulihkan sandaran ini"), role: .destructive) { confirm = true }
+                        .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
+                            Button(tr("确认恢复", "Restore", "Pulihkan"), role: .destructive) {
+                                guard !restoring else { return }
+                                restoring = true
+                                let data = preview.data
+                                Task {
+                                    defer { restoring = false }
+                                    do {
+                                        try await LedgerRefreshWorker.shared.restore(data: data)
+                                        await model.refresh()
+                                        onRestored(); dismiss()
+                                    } catch { self.error = error.localizedDescription }
+                                }
+                            }
+                        }
                 }
             }.yuejiListSurface().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
                 .moonAtWork(restoring, tr("正在恢复", "Restoring", "Memulihkan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(restoring) } }
-                .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
-                    Button(tr("确认恢复", "Restore", "Pulihkan"), role: .destructive) {
-                        guard !restoring else { return }
-                        restoring = true
-                        let data = preview.data
-                        Task {
-                            defer { restoring = false }
-                            do {
-                                try await LedgerRefreshWorker.shared.restore(data: data)
-                                await model.refresh()
-                                onRestored(); dismiss()
-                            } catch { self.error = error.localizedDescription }
-                        }
-                    }
-                }
                 .alert(tr("恢复失败", "Restore failed", "Pemulihan gagal"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
     }

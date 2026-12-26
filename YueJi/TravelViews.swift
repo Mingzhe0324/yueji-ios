@@ -609,6 +609,13 @@ struct TravelBookEditor: View {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }
                             .frame(maxWidth: .infinity)
+                            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
+                                                isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
+                                    onDelete?()
+                                    dismiss()
+                                }
+                            } message: { Text(original.map { deletionMessage($0) } ?? "") }
                     } footer: {
                         Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
                     }
@@ -617,13 +624,6 @@ struct TravelBookEditor: View {
             .yuejiListSurface().numberPadBar()
             .navigationTitle(original == nil ? tr("新增旅行", "New trip", "Perjalanan baharu") : tr("旅行资料", "Trip details", "Butiran perjalanan"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
-                                isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
-                    onDelete?()
-                    dismiss()
-                }
-            } message: { Text(original.map { deletionMessage($0) } ?? "") }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if hasChanges { confirming = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {

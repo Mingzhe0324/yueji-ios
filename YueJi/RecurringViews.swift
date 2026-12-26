@@ -184,7 +184,7 @@ struct RecurringView: View {
                 } else {
                     Section {
                         ForEach(active) { rule in
-                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, deleting: $deleting)
                             // Its question is answered where it is asked, not a page further on.
                             if let payment = model.ledger.possibleRenewal(for: rule) { RenewalQuestionRow(rule: rule, payment: payment) }
                         }
@@ -231,7 +231,7 @@ struct RecurringView: View {
                     if !stopped.isEmpty {
                         DisclosureGroup(isExpanded: $showingStopped) {
                             ForEach(stopped) { rule in
-                                RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                                RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, deleting: $deleting)
                             }
                         } label: {
                             IslandRowLabel(title: tr("暂停或取消", "Paused or cancelled", "Dijeda atau dibatalkan"), symbol: "pause.fill", color: IslandPalette.pebble, value: String(stopped.count))
@@ -273,9 +273,6 @@ struct RecurringView: View {
                     case .candidate(let candidate): RecurringEditor(original: nil, candidate: candidate).ledgerFeedback(modal: true)
                     }
                 }
-                .confirmationDialog(tr("删除固定项目？已入账记录会保留。", "Delete schedule? Recorded entries will stay.", "Padam jadual? Rekod sedia ada dikekalkan."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                    Button(tr("删除", "Delete", "Padam"), role: .destructive) { if let rule = deleting { model.change { $0.recurring.removeAll { $0.id == rule.id } } }; deleting = nil }
-                }
         }
     }
     private func hide(_ candidate: SubscriptionCandidate) {
@@ -306,7 +303,8 @@ struct RecurringScheduleRow: View {
     @EnvironmentObject var model: LedgerModel
     let rule: RecurringExpense
     let edit: () -> Void
-    let delete: () -> Void
+    /// The schedule the page asks about before it is deleted; the question hangs on this row.
+    @Binding var deleting: RecurringExpense?
     private var facts: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
     }
@@ -330,7 +328,12 @@ struct RecurringScheduleRow: View {
         }
         .contextMenu {
             Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil", action: edit)
-            Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+            Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = rule }
+        }
+        .confirmationDialog(tr("删除这个固定项目？", "Delete this schedule?", "Padam jadual ini?"), isPresented: $deleting.asks(about: rule.id), titleVisibility: .visible) {
+            Button(tr("删除", "Delete", "Padam"), role: .destructive) { model.change { [id = rule.id] in $0.recurring.removeAll { $0.id == id } } }
+        } message: {
+            Text(tr("已入账的记录会保留。", "Entries already recorded stay.", "Rekod sedia ada dikekalkan."))
         }
     }
     /// One line: cancelled or paused, a payment to confirm or not seen, or the next expected one.
@@ -791,6 +794,23 @@ struct RecurringEditor: View {
     }
 }
 
+/// Asks at the button that marks a schedule as cancelled.
+private struct CancelledQuestion: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    let rule: RecurringExpense
+    @Binding var asking: Bool
+    func body(content: Content) -> some View {
+        content.confirmationDialog(tr("在月记中标记为已取消？", "Mark as cancelled in YueJi?", "Tandakan sebagai dibatalkan dalam YueJi?"), isPresented: $asking, titleVisibility: .visible) {
+            Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) {
+                model.change { [id = rule.id] in $0.cancelRule(id) }
+            }
+        } message: {
+            let name = rule.name
+            Text(tr("只会停止月记的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops YueJi's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan YueJi. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
+        }
+    }
+}
+
 /// One schedule: what it is, when its next payment is expected, whether a payment was seen,
 /// and its reminder. Renewal reminders open here.
 struct RecurringDetailView: View {
@@ -801,6 +821,7 @@ struct RecurringDetailView: View {
     @State private var editing: RecurringExpense?
     @State private var changingDate: RecurringExpense?
     @State private var confirmingCancel = false
+    @State private var cancellingMissed = false
     @State private var notificationStatus: UNAuthorizationStatus?
     var body: some View {
         let _ = uiLocale.identifier
@@ -814,14 +835,6 @@ struct RecurringDetailView: View {
         .task(id: phase) { notificationStatus = await RenewalReminders.authorizationStatus() }
         .sheet(item: $editing) { RecurringEditor(original: $0).ledgerFeedback(modal: true) }
         .sheet(item: $changingDate) { NextPaymentSheet(rule: $0).ledgerFeedback(modal: true) }
-        .confirmationDialog(tr("在月记中标记为已取消？", "Mark as cancelled in YueJi?", "Tandakan sebagai dibatalkan dalam YueJi?"), isPresented: $confirmingCancel, titleVisibility: .visible) {
-            Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) {
-                model.change { [id = ruleID] in $0.cancelRule(id) }
-            }
-        } message: {
-            let name = rule?.name ?? ""
-            Text(tr("只会停止月记的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops YueJi's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan YueJi. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
-        }
     }
     private func details(_ rule: RecurringExpense) -> some View {
         let possible = model.ledger.possibleRenewal(for: rule)
@@ -852,6 +865,7 @@ struct RecurringDetailView: View {
                         QuickActionButton(title: rule.active ? tr("暂停", "Pause", "Jeda") : tr("恢复", "Resume", "Sambung"), symbol: rule.active ? "pause.fill" : "play.fill",
                                           tint: IslandPalette.pumpkin, identifier: "bill.pause") { pause(rule) }
                         QuickActionButton(title: tr("标记取消", "Mark cancelled", "Tanda batal"), symbol: "xmark", tint: IslandPalette.coral, identifier: "bill.cancel") { confirmingCancel = true }
+                            .modifier(CancelledQuestion(rule: rule, asking: $confirmingCancel))
                     }
                 }
                 .pageRow(top: 3, bottom: 4)
@@ -920,9 +934,10 @@ struct RecurringDetailView: View {
                 IslandRowLabel(title: tr("记为一笔支出", "Record it as an expense", "Rekod sebagai belanja"), symbol: "plus", color: IslandPalette.sky)
             }
             if awaited.missed {
-                Button { confirmingCancel = true } label: {
+                Button { cancellingMissed = true } label: {
                     IslandRowLabel(title: tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), symbol: "xmark", color: IslandPalette.coral)
                 }
+                .modifier(CancelledQuestion(rule: rule, asking: $cancellingMissed))
             }
         } header: {
             Text(awaited.missed ? tr("未检测到最近付款", "No recent payment detected", "Tiada bayaran terkini dikesan") : tr("等待付款", "Waiting for payment", "Menunggu bayaran"))
