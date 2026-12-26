@@ -1,0 +1,1 @@
+Test Case '-[YueJiUITests.MotionWalk testEveryPage]' passed (792.799 seconds).

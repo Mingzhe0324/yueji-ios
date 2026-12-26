@@ -1,0 +1,21 @@
+Xcode 26.6 Build version 17F113 
+15s simulator 8AE78EEB-4FA1-45F8-B224-9DD122CDDA18
+410s build exit 0
+BUILD OK
+410s booted
+source: dfc6dff Main pages with very big words, second try
+published: Sat Dec 26 14:19:33 UTC 2026
+428s clock 13 Etc/GMT+1
+1490s forms exit 0
+1501s very large text over
+source: dfc6dff Main pages with very big words, second try
+published: Sat Dec 26 14:37:44 UTC 2026
+1647s phone iPhone SE (3rd generation)
+1648s clock 13 Etc/GMT+1
+2498s forms exit 0
+2505s smallest phone over
+source: dfc6dff Main pages with very big words, second try
+published: Sat Dec 26 14:54:28 UTC 2026
+2508s done
+source: dfc6dff Main pages with very big words, second try
+published: Sat Dec 26 14:54:31 UTC 2026
