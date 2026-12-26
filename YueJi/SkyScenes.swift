@@ -289,7 +289,8 @@ enum SkyArt {
         }
         return all
     }()
-    private static func petals(_ x: Double, _ y: Double, _ radius: Double, _ count: Int) -> Path {
+    /// A flower's petals around a point, to be filled in one colour.
+    static func petals(_ x: Double, _ y: Double, _ radius: Double, _ count: Int) -> Path {
         var all = Path()
         for index in 0..<count {
             let one = Path(ellipseIn: CGRect(x: -radius * 0.34, y: -radius * 1.12, width: radius * 0.68, height: radius))

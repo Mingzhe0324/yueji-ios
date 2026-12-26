@@ -22,7 +22,8 @@ for line in diff.splitlines():
         continue
     if not current or not line.startswith('+') or line.startswith('+++'):
         continue
-    for name, owners in private_names.items():
-        if current not in owners and re.search(r'\b' + re.escape(name) + r'\b', line):
-            problems.append(f'{current}: uses {name} (private in {", ".join(sorted(owners))}): {line[1:].strip()[:120]}')
+    # Whole words, looked up all at once: one search for each name and line took twelve seconds.
+    for name in sorted(set(re.findall(r'\w+', line)) & private_names.keys()):
+        if current not in private_names[name]:
+            problems.append(f'{current}: uses {name} (private in {", ".join(sorted(private_names[name]))}): {line[1:].strip()[:120]}')
 print('\n'.join(problems) if problems else 'private scan: no cross-file uses of private types')

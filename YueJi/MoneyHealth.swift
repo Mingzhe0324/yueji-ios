@@ -198,7 +198,9 @@ extension Ledger {
         let months: Double = Double(cash) / Double(monthlySpending)
         let score: Int = Int((min(1, months / 6) * 100).rounded())
         let shown: String = String(format: "%.1f", months)
-        let summary = tr("现金够用 \(shown) 个月的消费", LocalizedPhrase("Cash covers \(shown) months of spending"), "Tunai cukup untuk \(shown) bulan belanja")
+        let summary: String = months > 24
+            ? tr("现金够用两年以上的消费", "Cash covers more than two years of spending", "Tunai cukup untuk lebih dua tahun belanja")
+            : tr("现金够用 \(shown) 个月的消费", LocalizedPhrase("Cash covers \(shown) months of spending"), "Tunai cukup untuk \(shown) bulan belanja")
         let tip: String = months < 3
             ? tr("目标是在随时可取的账户里留 3 到 6 个月的消费。", "Aim for 3 to 6 months of spending in an account you can reach quickly.", "Sasarkan 3 hingga 6 bulan belanja dalam akaun yang mudah dicapai.")
             : tr("储备很充足；超过 6 个月的部分可以考虑放进收益更高的地方。", "A solid cushion. Money beyond 6 months could earn more in savings or investments.", "Kusyen yang kukuh. Wang melebihi 6 bulan boleh menjana lebih dalam simpanan atau pelaburan.")
@@ -596,7 +598,7 @@ struct FuelSubsidyView: View {
         }
         let left = FuelSubsidy.litres(summary.left)
         var line = tr("还剩约 \(left)", LocalizedPhrase("About \(left) left"), "Kira-kira \(left) lagi")
-        if let projected = summary.projected {
+        if let projected = summary.projected, summary.used > 0 {
             let shown = FuelSubsidy.litres(projected)
             if projected > summary.quota {
                 line += tr("；按目前速度整个月会用约 \(shown)，超出配额。", LocalizedPhrase("; at this pace you'll use about \(shown) this month, over the quota."), "; pada kadar ini anda akan guna kira-kira \(shown) bulan ini, melebihi kuota.")
