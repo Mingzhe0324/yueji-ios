@@ -1555,6 +1555,10 @@ struct ZoomPhoto: UIViewRepresentable {
             showsHorizontalScrollIndicator = false
             photo.contentMode = .scaleAspectFit
             photo.image = image
+            // Round like the card it stands in, also when it is shorter than that.
+            photo.layer.cornerRadius = YueJiShape.card
+            photo.layer.cornerCurve = .continuous
+            photo.clipsToBounds = true
             photo.isAccessibilityElement = true
             photo.accessibilityTraits = .image
             photo.accessibilityLabel = tr("收据照片", "Receipt photo", "Foto resit")

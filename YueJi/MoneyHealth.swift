@@ -198,7 +198,9 @@ extension Ledger {
         let months: Double = Double(cash) / Double(monthlySpending)
         let score: Int = Int((min(1, months / 6) * 100).rounded())
         let shown: String = String(format: "%.1f", months)
-        let summary = tr("现金够用 \(shown) 个月的消费", LocalizedPhrase("Cash covers \(shown) months of spending"), "Tunai cukup untuk \(shown) bulan belanja")
+        let summary: String = months > 24
+            ? tr("现金够用两年以上的消费", "Cash covers more than two years of spending", "Tunai cukup untuk lebih dua tahun belanja")
+            : tr("现金够用 \(shown) 个月的消费", LocalizedPhrase("Cash covers \(shown) months of spending"), "Tunai cukup untuk \(shown) bulan belanja")
         let tip: String = months < 3
             ? tr("目标是在随时可取的账户里留 3 到 6 个月的消费。", "Aim for 3 to 6 months of spending in an account you can reach quickly.", "Sasarkan 3 hingga 6 bulan belanja dalam akaun yang mudah dicapai.")
             : tr("储备很充足；超过 6 个月的部分可以考虑放进收益更高的地方。", "A solid cushion. Money beyond 6 months could earn more in savings or investments.", "Kusyen yang kukuh. Wang melebihi 6 bulan boleh menjana lebih dalam simpanan atau pelaburan.")
@@ -426,10 +428,11 @@ struct MoneyHealthView: View {
                     MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                        Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
                         if health.score == nil {
-                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
+                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面还没有评分的，就有分数了。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones below that are not scored yet."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang belum dinilai di bawah."))
                                 .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }
@@ -595,7 +598,7 @@ struct FuelSubsidyView: View {
         }
         let left = FuelSubsidy.litres(summary.left)
         var line = tr("还剩约 \(left)", LocalizedPhrase("About \(left) left"), "Kira-kira \(left) lagi")
-        if let projected = summary.projected {
+        if let projected = summary.projected, summary.used > 0 {
             let shown = FuelSubsidy.litres(projected)
             if projected > summary.quota {
                 line += tr("；按目前速度整个月会用约 \(shown)，超出配额。", LocalizedPhrase("; at this pace you'll use about \(shown) this month, over the quota."), "; pada kadar ini anda akan guna kira-kira \(shown) bulan ini, melebihi kuota.")

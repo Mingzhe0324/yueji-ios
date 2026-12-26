@@ -589,6 +589,16 @@ enum PreviewExtras {
         }
     }
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        if let bare = UserDefaults.standard.string(forKey: "previewBare") {
+            ledger = Ledger()
+            if bare == "first" {
+                ledger.bankAccounts = [BankAccount(id: "tour-maybank", name: "Maybank Savings", openingCents: 325_040, openingDate: day(3), institution: "Maybank")]
+                var meal = Expense(id: "tour-e1", merchant: "Restoran Ali Maju", cents: 1_250, date: day(0), category: "餐饮")
+                meal.bankAccountID = "tour-maybank"
+                ledger.expenses = [meal]
+            }
+            return
+        }
         pages(&ledger, day)
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
@@ -2925,6 +2935,8 @@ private struct PreviewActivity: View {
     @State private var words = "starting"
     var body: some View {
         Text(words).task {
+            // The app ends every timer the moment it wakes up with nobody signed in, so this one starts after that.
+            try? await Task.sleep(for: .seconds(2))
             for old in Activity<ParkingActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
             let now = Date()
             let place = ParkingActivityAttributes(sessionID: "p", title: "Suria KLCC", detail: "WXY 1234 · P2 · Zone C · 214",

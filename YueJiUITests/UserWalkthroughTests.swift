@@ -1149,15 +1149,15 @@ final class MotionWalk: XCTestCase {
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
                                "-openingAnimationEnabled", "NO", "-screenshotSample", "YES", "-previewScreen", "x_activity"]
-        app.terminate(); app.launch(); sleep(6)
+        app.terminate(); app.launch(); sleep(40)
         shot("park_app")
-        XCUIDevice.shared.press(.home); sleep(3); shot("park_island")
-        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.3); sleep(1); shot("park_opened")
+        XCUIDevice.shared.press(.home); sleep(5); shot("park_island"); sleep(20); shot("park_island2")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.3); sleep(1); shot("park_opened"); sleep(3); shot("park_opened2")
         home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
         let lock = NSSelectorFromString("pressLockButton")
         guard XCUIDevice.shared.responds(to: lock) else { print("MOTIONMISS|lock button"); return }
         _ = XCUIDevice.shared.perform(lock); sleep(2)
-        _ = XCUIDevice.shared.perform(lock); sleep(3); shot("park_locked")
+        _ = XCUIDevice.shared.perform(lock); sleep(3); shot("park_locked"); sleep(15); shot("park_locked3")
         let question = home.buttons["Allow"].firstMatch
         if question.exists { question.tap(); sleep(2); shot("park_locked2") }
     }

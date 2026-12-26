@@ -248,6 +248,9 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   Overview, with the same names and signs. They take the road of a tapped notification, so they wait until the app is
   ready, and never close a form that is open.
 - A photo to read closely stands on the page's own paper as a card (`ZoomPhoto` with `ZoomPhotoHint` under it).
+- A page with nothing in it yet is looked at too (the lanes' `-previewBare YES`): the moon and one sentence (`IslandEmptyState`)
+  instead of an empty chart or a lonely line. Steps for the first time are record rows with their own tiles.
+- A number is said once. What the chips above a list count is not repeated in a card beside them.
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.

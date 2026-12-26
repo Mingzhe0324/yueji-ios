@@ -2689,13 +2689,6 @@
       "evidence": []
     },
     {
-      "id": "PriceTrackerViews.swift:PriceCountPill",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "PriceTrackerViews.swift:PriceFilterBar",
       "android": [],
       "behavior": "unreviewed",

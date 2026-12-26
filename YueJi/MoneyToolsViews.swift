@@ -477,16 +477,24 @@ struct CarCostsView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
-            Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
-            Section(tr("本月明细", "This month", "Bulan ini")) {
-                if total == 0 {
-                    Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
+            if earlier.isEmpty && total == 0 {
+                Section {
+                    IslandEmptyState(title: tr("最近没有用车花费", "No car costs lately", "Tiada kos kereta kebelakangan ini"),
+                                     message: tr("加油、停车、过路费和维修，记下后会自动归到这里。", "Petrol, parking, tolls and repairs gather here by themselves once you write them down.", "Petrol, parkir, tol dan pembaikan terkumpul di sini dengan sendirinya selepas anda merekodnya."))
+                        .listRowBackground(Color.clear)
                 }
-                let largest: Int = current?.totals.values.max() ?? 0
-                ForEach(CarCostKind.allCases) { kind in
-                    let cents: Int = current?.totals[kind] ?? 0
-                    if cents > 0 {
-                        ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
+            } else {
+                Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
+                Section(tr("本月明细", "This month", "Bulan ini")) {
+                    if total == 0 {
+                        Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
+                    }
+                    let largest: Int = current?.totals.values.max() ?? 0
+                    ForEach(CarCostKind.allCases) { kind in
+                        let cents: Int = current?.totals[kind] ?? 0
+                        if cents > 0 {
+                            ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
+                        }
                     }
                 }
             }
@@ -660,7 +668,7 @@ struct ChallengesView: View {
             Section {
                 Toggle(tr("本周不叫外卖", "No food delivery this week", "Tiada penghantaran makanan minggu ini"), isOn: $settings.noDelivery)
                 if settings.noDelivery {
-                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery)
+                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery, weeks: record.weeks)
                 }
                 Toggle(tr("限制咖啡店次数", "Limit coffee shop visits", "Hadkan kunjungan kedai kopi"), isOn: coffeeOn)
                 if let limit = settings.coffeeLimit {
@@ -669,7 +677,7 @@ struct ChallengesView: View {
                     }
                     ChallengeStatus(good: week.coffees <= limit,
                                     text: tr("本周 \(week.coffees) / \(limit) 次", LocalizedPhrase("\(week.coffees) of \(limit) this week"), "\(week.coffees) daripada \(limit) minggu ini"),
-                                    record: record.coffee, used: Self.share(week.coffees, of: limit))
+                                    record: record.coffee, weeks: record.weeks, used: Self.share(week.coffees, of: limit))
                 }
                 Toggle(tr("给一个分类设每周上限", "Weekly cap on a category", "Had mingguan untuk kategori"), isOn: capOn)
                 if let category = settings.capCategory {
@@ -680,7 +688,7 @@ struct ChallengesView: View {
                         LabeledContent(tr("每周上限", "Weekly cap", "Had mingguan"), value: money(settings.capCents))
                     }
                     ChallengeStatus(good: week.capped <= settings.capCents, text: Self.capText(week.capped, cap: settings.capCents),
-                                    record: record.cap, used: Self.share(week.capped, of: settings.capCents))
+                                    record: record.cap, weeks: record.weeks, used: Self.share(week.capped, of: settings.capCents))
                 }
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
@@ -776,6 +784,8 @@ private struct ChallengeStatus: View {
     let good: Bool
     let text: String
     let record: Int
+    /// How many weeks could be won since the first entry, eight at most.
+    let weeks: Int
     var used: Double? = nil
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -784,7 +794,9 @@ private struct ChallengeStatus: View {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
+                if weeks > 0 {
+                    Text(tr("近 \(weeks) 周赢 \(record) 周", LocalizedPhrase("Won \(record) of \(weeks) weeks"), "Menang \(record) daripada \(weeks) minggu")).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }
@@ -897,6 +909,7 @@ struct DebtPlannerView: View {
     @AppStorage(DebtPlanner.strategyKey) private var strategyRaw = DebtStrategy.avalanche.rawValue
     @State private var editing: NetWorthItem?
     @State private var extraText = ""
+    @State private var openingNetWorth = false
     var body: some View {
         let _ = uiLocale.identifier
         let debts: [DebtAccount] = DebtPlanner.debts(model.ledger)
@@ -909,7 +922,7 @@ struct DebtPlannerView: View {
                 IslandEmptyState(title: tr("还没有记录债务", "No debts recorded", "Tiada hutang direkod"),
                                  message: tr("在净资产里加上信用卡、车贷或 PTPTN 等债务，就能在这里规划还款。", "Add debts such as a credit card, car loan or PTPTN under Net worth to plan paying them off here.", "Tambah hutang seperti kad kredit, pinjaman kereta atau PTPTN di Nilai bersih untuk merancang bayaran di sini."),
                                  mood: .happy) {
-                    NavigationLink { NetWorthView() } label: { Text(tr("打开净资产", "Open Net worth", "Buka Nilai bersih")) }
+                    Button(tr("打开净资产", "Open Net worth", "Buka Nilai bersih")) { openingNetWorth = true }.yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -952,6 +965,7 @@ struct DebtPlannerView: View {
         }
         .yuejiListSurface().numberPadBar()
         .navigationTitle(tr("还债计划", "Debt payoff", "Pelan bayar hutang"))
+        .navigationDestination(isPresented: $openingNetWorth) { NetWorthView() }
         .sheet(item: $editing) { item in DebtTermsEditor(item: item).ledgerFeedback(modal: true) }
         .onAppear { if extraText.isEmpty && extraCents > 0 { extraText = Currency.input(extraCents, "MYR") } }
         .onChange(of: extraText) { _, text in extraCents = (try? toCents(text)) ?? 0 }

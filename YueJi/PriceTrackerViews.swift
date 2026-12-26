@@ -140,13 +140,13 @@ struct PriceTrackerView: View {
                 }
             } else {
                 Section {
-                    PriceStep(symbol: "doc.text.viewfinder",
+                    PriceStep(symbol: "doc.text.viewfinder", color: IslandPalette.leaf,
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
                               detail: tr("超市、市场或任何商店的收据都可以，包括朋友付的。", "Any shop, supermarket or market receipt, including ones a friend paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar rakan."))
-                    PriceStep(symbol: "arrow.triangle.2.circlepath",
+                    PriceStep(symbol: "arrow.triangle.2.circlepath", color: IslandPalette.sky,
                               title: tr("再次买到", "Buy it again", "Beli lagi"),
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
-                    PriceStep(symbol: "chart.line.uptrend.xyaxis",
+                    PriceStep(symbol: "chart.line.uptrend.xyaxis", color: IslandPalette.mint,
                               title: tr("看价格变化", "See the change", "Lihat perubahan"),
                               detail: tr("这里会分析价格是涨了还是降了。", "See whether each price went up or down.", "Lihat sama ada setiap harga naik atau turun."))
                 } header: {
@@ -259,7 +259,8 @@ extension PriceFilter {
     }
 }
 
-/// Up, down or steady overall, with the counts and the biggest moves.
+/// Up, down or steady overall, and the two items that moved most, each a tap from its page. How many went which way stands
+/// on the chips below.
 private struct PriceSummaryCard: View {
     let summary: PriceSummary
     private var headline: String {
@@ -269,58 +270,30 @@ private struct PriceSummaryCard: View {
         default: return tr("整体价格持平", "Prices are holding steady", "Harga kekal stabil")
         }
     }
-    var body: some View {
-        let average: String = PriceTracker.percentText(summary.averageChange)
-        let tracked: Int = summary.tracked
-        VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 12) {
-                Image(systemName: summary.direction.symbol)
-                    .font(.title2.weight(.bold))
-                    .foregroundStyle(summary.direction.color)
-                    .frame(width: 44, height: 44)
-                    .background(summary.direction.color.opacity(0.14), in: Circle())
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(headline).font(.headline)
-                    Text(tr("\(tracked) 样商品平均 \(average)", LocalizedPhrase("\(average) on average across \(tracked) items"), "\(average) secara purata bagi \(tracked) item"))
-                        .font(.subheadline).foregroundStyle(.secondary)
-                }
-            }
-            HStack(spacing: 8) {
-                PriceCountPill(trend: .dearer, count: summary.dearer, label: tr("变贵", "dearer", "lebih mahal"))
-                PriceCountPill(trend: .cheaper, count: summary.cheaper, label: tr("变便宜", "cheaper", "lebih murah"))
-                PriceCountPill(trend: .steady, count: summary.steady, label: tr("持平", "steady", "stabil"))
-            }
-            if let rise = summary.biggestRise {
-                LabeledContent(tr("涨最多", "Biggest rise", "Naik paling banyak")) {
-                    Text(rise.name + " " + PriceTracker.percentText(rise.change)).foregroundStyle(IslandPalette.pumpkin).lineLimit(1)
-                }
-                .font(.subheadline)
-            }
-            if let drop = summary.biggestDrop {
-                LabeledContent(tr("降最多", "Biggest drop", "Turun paling banyak")) {
-                    Text(drop.name + " " + PriceTracker.percentText(drop.change)).foregroundStyle(IslandPalette.mint).lineLimit(1)
-                }
-                .font(.subheadline)
-            }
-        }
-        .padding(.vertical, 6)
-        .accessibilityElement(children: .combine)
+    private var compared: String {
+        let count: Int = summary.tracked
+        if count == 1 { return tr("目前只有一样商品可以比较", "One item to compare so far", "Satu item untuk dibandingkan setakat ini") }
+        return tr("\(count) 样商品的平均变化", LocalizedPhrase("On average across \(count) items"), "Purata bagi \(count) item")
     }
-}
-
-private struct PriceCountPill: View {
-    let trend: PriceTrend
-    let count: Int
-    let label: String
     var body: some View {
-        HStack(spacing: 4) {
-            Image(systemName: trend.symbol).font(.caption.weight(.bold))
-            Text("\(count) " + label).font(.caption.weight(.semibold)).monospacedDigit()
+        RecordRow(symbol: summary.direction.symbol, color: summary.direction.color, title: headline) {
+            Text(PriceTracker.percentText(summary.averageChange)).foregroundStyle(summary.direction.color)
+        } details: {
+            Text(compared).font(.footnote).foregroundStyle(.secondary)
         }
-        .foregroundStyle(trend.color)
-        .padding(.horizontal, 10).padding(.vertical, 5)
-        .background(trend.color.opacity(0.12), in: Capsule())
+        .accessibilityElement(children: .combine)
+        if let rise = summary.biggestRise { extreme(tr("涨最多", "Biggest rise", "Naik paling banyak"), rise, IslandPalette.pumpkin) }
+        if let drop = summary.biggestDrop { extreme(tr("降最多", "Biggest drop", "Turun paling banyak"), drop, IslandPalette.mint) }
+    }
+    private func extreme(_ title: String, _ item: TrackedItem, _ color: Color) -> some View {
+        NavigationLink { PriceItemView(item: item) } label: {
+            LabeledContent(title) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(item.name).lineLimit(1)
+                    Text(PriceTracker.percentText(item.change)).fontWeight(.semibold).monospacedDigit().foregroundStyle(color).fixedSize()
+                }
+            }
+        }
     }
 }
 
@@ -541,21 +514,13 @@ extension PriceReceiptPhotos {
 /// One step of how the price tracker works, shown until there are prices to follow.
 private struct PriceStep: View {
     let symbol: String
+    let color: Color
     let title: String
     let detail: String
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(IslandPalette.leaf)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
-            }
+        RecordRow(symbol: symbol, color: color, title: title) { EmptyView() } details: {
+            Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }
