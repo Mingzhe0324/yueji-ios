@@ -194,7 +194,7 @@ struct RecurringView: View {
                 if !rises.isEmpty { Section {
                     ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(IslandPalette.pumpkin)
+                            Label(alert.title, systemImage: "arrow.up.right").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
                             Text(alert.detail).font(.subheadline)
                             if let id = alert.ruleID, let rule = model.ledger.recurring.first(where: { $0.id == id }) {
                                 Button(tr("查看订阅", "Review subscription", "Semak langganan")) { editor = .edit(rule) }
@@ -488,7 +488,7 @@ struct HiddenSubscriptionsView: View {
             }
             if !model.ledger.dismissedSubscriptions.isEmpty {
                 Section {
-                    Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
+                    ActionRow(title: tr("全部恢复", "Restore all", "Pulihkan semua"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { $0.dismissedSubscriptions = [] } }
                 }
             }
         }
@@ -511,9 +511,20 @@ struct ReminderPermissionNotice: View {
                 }
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
-        } else if status == .notDetermined {
-            Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
-                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What stands under a reminder's choices: when it comes, and that the iPhone will ask first if it hasn't yet.
+struct ReminderNote: View {
+    let words: String
+    let status: UNAuthorizationStatus?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(words)
+            if status == .notDetermined {
+                Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
+            }
         }
     }
 }
@@ -688,7 +699,7 @@ struct RecurringEditor: View {
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
                 } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."))
+                    ReminderNote(words: tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."), status: reminderDays == nil ? nil : notificationStatus)
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
@@ -851,7 +862,7 @@ struct RecurringDetailView: View {
                 Section {
                     Text(tr("已在月记中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in YueJi: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam YueJi: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
                         .font(.subheadline)
-                    Button(tr("重新追踪", "Track it again", "Jejak semula")) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
+                    ActionRow(title: tr("重新追踪", "Track it again", "Jejak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
                 }
             }
             Section {
@@ -862,9 +873,10 @@ struct RecurringDetailView: View {
                 .disabled(!rule.isTracking)
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
             } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                Text(rule.isTracking
-                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
-                     : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."))
+                ReminderNote(words: rule.isTracking
+                             ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
+                             : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."),
+                             status: rule.isTracking && rule.reminderDays != nil ? notificationStatus : nil)
             }
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),

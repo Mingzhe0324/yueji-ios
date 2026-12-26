@@ -822,7 +822,7 @@ struct TravelEntrySelection: View {
 
 // MARK: - Where the money went on the map
 
-private struct TravelSpendingMap: View {
+struct TravelSpendingMap: View {
     let entries: [Expense]
     private var located: [Expense] { entries.filter { $0.place?.latitude != nil && $0.place?.longitude != nil } }
     var body: some View {

@@ -485,8 +485,9 @@ struct MarketLinkRows: View {
             .accessibilityIdentifier("prices.item.suggestedMatch")
         }
         Button(action: browse) {
-            Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
+            IslandRowLabel(title: tr("和官方市场价格比较", "Compare with the official price", "Banding dengan harga rasmi"), symbol: "building.columns.fill", color: IslandPalette.sky)
         }
+        .rowInk()
         .task(id: itemName) {
             let items: [MarketItem] = (try? await MarketPriceStore.shared.items()) ?? []
             match = MarketPrices.bestMatch(for: itemName, in: items)
@@ -646,11 +647,12 @@ struct OpenPricesView: View {
                 if prices.isEmpty && loading {
                     ReadingRow(label: tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"), size: 56)
                 } else if prices.isEmpty && failed {
-                    Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
+                    ActionRow(title: tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                         Task { await load(force: true) }
                     }
                 } else if shown.isEmpty {
-                    Text(tr("没有符合的价格", "No shared prices match", "Tiada harga dikongsi yang sepadan")).foregroundStyle(.secondary)
+                    IslandEmptyState(title: tr("没有符合的价格", "No shared prices match", "Tiada harga dikongsi yang sepadan"))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { price in OpenPriceRow(price: price) }
             } header: {
@@ -825,7 +827,7 @@ struct BarcodeLookupView: View {
             } else {
                 Section {
                     Button { scanning = true } label: {
-                        Label(tr("用相机扫描条码", "Scan with the camera", "Imbas dengan kamera"), systemImage: "barcode.viewfinder")
+                        IslandRowLabel(title: tr("用相机扫描条码", "Scan with the camera", "Imbas dengan kamera"), symbol: "barcode.viewfinder", color: IslandPalette.lagoon).faintWhenDisabled()
                     }
                     .disabled(!DataScannerViewController.isSupported)
                     .accessibilityIdentifier("prices.barcode.camera")

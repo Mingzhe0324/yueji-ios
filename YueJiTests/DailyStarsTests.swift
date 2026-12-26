@@ -753,7 +753,7 @@ final class SkyTests: XCTestCase {
             let place: CGRect? = moon.map { CGRect(x: width - 136, y: $0, width: 120, height: 120) }
             let room: SkyRoom = .head(width: width, top: top, title: CGSize(width: title, height: 41), line: line > 0 ? CGSize(width: line, height: 16) : .zero, moon: place)
             // The title begins under the bar; between the bar's buttons there may be stars.
-            var said: [CGRect] = [CGRect(x: 0, y: top + 46, width: title, height: 52)]
+            var said: [CGRect] = [CGRect(x: 0, y: top + 46, width: title, height: line > 0 ? 60 : 52)]
             if line > 0 { said.append(CGRect(x: 0, y: top + 97, width: line, height: 40)) }
             if let place { said.append(CGRect(x: 0, y: place.minY, width: place.minX - 12, height: 200)) }
             return (name: name, room: room, said: said)
@@ -943,6 +943,8 @@ final class SkyTests: XCTestCase {
         XCTAssertEqual(room.ceiling, 108); XCTAssertEqual(room.floor, 318); XCTAssertEqual(room.moon, CGPoint(x: 326, y: 260))
         XCTAssertEqual(room.scale, 1, accuracy: 0.001); XCTAssertTrue(room.dressed)
         XCTAssertEqual(room.clear(100, 140, 10), 0, "On the title"); XCTAssertEqual(room.clear(120, 230, 10), 0, "On the total")
+        let short: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 164, height: 41), line: CGSize(width: 110, height: 16), moon: CGRect(x: 266, y: 200, width: 120, height: 120))
+        XCTAssertEqual(short.clear(140, 164, 3), 0, "On the title's foot, which a line pushes lower")
         XCTAssertEqual(room.clear(320, 160, 20), 1); XCTAssertEqual(room.clear(320, 100, 5), 0, "Under the buttons"); XCTAssertEqual(room.clear(320, 330, 5), 0, "On the days left")
         XCTAssertEqual(room.side(from: 110, to: 150), 172); XCTAssertEqual(room.side(from: 165, to: 190), 214); XCTAssertEqual(room.side(from: 190, to: 230), 254)
         let low: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 166, height: 41))

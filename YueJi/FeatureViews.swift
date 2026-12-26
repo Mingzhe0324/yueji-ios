@@ -404,17 +404,20 @@ struct FuelCalculatorView: View {
                         LabeledContent(title, value: money(values[index]))
                     }
                     LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(total - values.reduce(0, +)))
-                    Button {
+                    ShareLink(item: shareText(total: total, values: values)) {
+                        IslandRowLabel(title: tr("分享估算", "Share estimate", "Kongsi anggaran"), symbol: "square.and.arrow.up", color: IslandPalette.sky)
+                    }
+                }
+                Section {
+                    Button(tr("保存到账本", "Save to ledger", "Simpan ke lejar")) {
                         let shares: [Share] = values.indices.map { Share(name: names[$0], cents: values[$0]) }
                         draft = Expense(merchant: tr("行程费用", "Trip cost", "Kos perjalanan"), cents: total, category: "交通", fuel: true, shares: shares)
-                    } label: {
-                        Label(tr("保存到账本", "Save to ledger", "Simpan ke lejar"), systemImage: "plus.circle")
-                    }.disabled(total <= 0)
-                    ShareLink(item: shareText(total: total, values: values)) { Label(tr("分享估算", "Share estimate", "Kongsi anggaran"), systemImage: "square.and.arrow.up") }
+                    }
+                    .buttonStyle(LedgerPrimaryActionStyle()).disabled(total <= 0).pageRow(top: 3, bottom: 3)
                 }
             } else { Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")) }
             Section(tr("常用行程资料", "Trip defaults", "Tetapan perjalanan")) {
-                Button(tr("保存油耗、油价和同行朋友", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan rakan")) {
+                ActionRow(title: tr("保存油耗、油价和同行朋友", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan rakan"), symbol: "bookmark.fill", color: IslandPalette.sky) {
                     do {
                         let defaults = TripDefaults(consumption: consumption, price: price, companions: Array(names.prefix(friends)), includeDriver: includeMe)
                         try defaults.validate(); model.perform(key: "trip-defaults", action: { $0.tripDefaults = defaults }, completion: { _ in model.showSaved() })
@@ -524,9 +527,11 @@ struct AutomationStatusView: View {
             }
             Section {
                 if model.ledger.automationEvents.isEmpty {
-                    Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
-                    Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
+                        Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
                 }
                 ForEach(model.ledger.automationEvents) { event in
                     VStack(alignment: .leading, spacing: 6) {
@@ -672,10 +677,16 @@ struct FriendStatementView: View {
         let _ = uiLocale.identifier
         let requestedQuery = query, selectedMonth = all ? nil : month
         List {
-            Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $all)
-            if !all { MonthPicker(month: $month, inCard: true) }
-            Text(statement).textSelection(.enabled)
-            ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }.disabled(loadedQuery != requestedQuery || statement.isEmpty)
+            Section {
+                Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $all)
+                if !all { MonthPicker(month: $month, inCard: true) }
+            }
+            Section { Text(statement).textSelection(.enabled) }
+            Section {
+                ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }
+                    .buttonStyle(LedgerPrimaryActionStyle()).disabled(loadedQuery != requestedQuery || statement.isEmpty)
+                    .pageRow(top: 3, bottom: 3)
+            }
         }.yuejiListSurface().navigationTitle(tr("分账账单", "Friend statement", "Penyata rakan")).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
             .task(id: requestedQuery) {
@@ -830,7 +841,7 @@ struct NotificationSettingsView: View {
             Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)
                 if !notificationHint.isEmpty { Text(notificationHint).font(.footnote).foregroundStyle(.secondary) }
-                Button(tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone")) {
+                ActionRow(title: tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone"), symbol: "gearshape.fill", color: IslandPalette.pebble) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } footer: {

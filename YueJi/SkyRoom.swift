@@ -63,21 +63,23 @@ struct SkyRoom: Equatable {
     /// how far those words reach from the page's left edge, and how high they are; `moon` is where the Overview's moon stands.
     static func head(width: Double, top: Double, title: CGSize, line: CGSize = .zero, moon: CGRect? = nil) -> SkyRoom {
         let ceiling: Double = top + 46
-        let under: Double = ceiling + 12 + Double(title.height)
+        // With a line under it the title stands a little lower.
+        let lower: Double = line.width > 0 ? 8 : 0
+        let under: Double = ceiling + 12 + Double(title.height) + lower
         // Some air around the words: the sky leans a little with the phone.
         var words: [CGRect] = [CGRect(x: 0, y: ceiling - 6, width: Double(title.width) + 8, height: under - ceiling + 6)]
-        if line.width > 0 { words.append(CGRect(x: 0, y: under - 3, width: Double(line.width) + 8, height: Double(line.height) + 25)) }
+        if line.width > 0 { words.append(CGRect(x: 0, y: under - lower - 3, width: Double(line.width) + 8, height: Double(line.height) + 25)) }
         let bar: [CGRect] = [CGRect(x: 0, y: 0, width: width, height: top), CGRect(x: 0, y: top, width: 72, height: 48),
                              CGRect(x: width - 156, y: top, width: 156, height: 48)]
         guard let moon, Double(moon.minX) > width * 0.5, Double(moon.minY) > under else {
             // A field, a card or a row follows close under the words.
-            let deep: Double = under - ceiling + (line.width > 0 ? -2 : 7)
+            let deep: Double = under - lower - ceiling + (line.width > 0 ? -2 : 7)
             return SkyRoom(width: width, words: words, bar: bar, ceiling: ceiling, floor: ceiling + deep, high: deep, moon: nil)
         }
         words.append(CGRect(x: 0, y: Double(moon.minY) - 4, width: Double(moon.minX) - 12, height: 900))
         // A long name in the line leaves too little beside it: the large things then stay above it.
         let narrow: Bool = width - Double(line.width) < 128
-        let deep: Double = narrow ? under - ceiling - 2 : min(104, Double(moon.minY) + 12 - ceiling)
+        let deep: Double = narrow ? under - lower - ceiling - 2 : min(104, Double(moon.minY) + 12 - ceiling)
         return SkyRoom(width: width, words: words, bar: bar, ceiling: ceiling, floor: Double(moon.maxY) - 2, high: deep, moon: CGPoint(x: moon.midX, y: moon.midY))
     }
     /// The card on the sky's own page: its words in the upper left corner, the moon in the lower right one.
@@ -158,13 +160,14 @@ struct SkyMoment {
     /// A place, moved by how it sways at this moment.
     func swayed(_ place: CGPoint, _ dx: Double, _ dy: Double) -> CGPoint { CGPoint(x: Double(place.x) + dx * k, y: Double(place.y) + dy * k) }
     struct Arrival { let x: Double, y: Double, size: Double, light: Double }
-    /// A large thing on the way to its place, out from behind the moon or in from the page's right edge. There it is clear of
-    /// the words anyway; on the way it is seen only where it is.
+    /// A large thing on the way to its place, out from behind the moon or in from the page's right edge. It rises first and comes
+    /// across after that, around the words. At its place it is clear of them anyway; on the way it is seen only where it is.
     func enter(_ place: CGPoint, _ come: Double, wide: Double, high: Double) -> Arrival {
         let toX = Double(place.x), toY = Double(place.y)
         guard come < 1 else { return Arrival(x: toX, y: toY, size: 1, light: 1) }
         let from: CGPoint = room.moon ?? CGPoint(x: room.width + 40, y: toY)
-        let x: Double = SkyInk.mix(Double(from.x), toX, come), y: Double = SkyInk.mix(Double(from.y), toY, come), size: Double = SkyInk.mix(0.35, 1, come)
+        let rise: Double = 1 - pow(1 - come, 2.4), over: Double = pow(come, 1.8), size: Double = SkyInk.mix(0.35, 1, come)
+        let x: Double = SkyInk.mix(Double(from.x), toX, over), y: Double = SkyInk.mix(Double(from.y), toY, rise)
         let clear: Double = room.clear(x, y, wide: wide * size, high: high * size, soft: 10)
         return Arrival(x: x, y: y, size: size, light: SkyInk.smooth(come * 3) * SkyInk.mix(clear, 1, SkyInk.smooth((come - 0.8) / 0.2)))
     }

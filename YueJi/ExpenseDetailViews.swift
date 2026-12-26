@@ -293,7 +293,7 @@ struct ExpenseDetailView: View {
             // Retain tab navigation; reserve a separate row above it for transaction actions.
             .toolbar(.visible, for: .tabBar)
             .toolbar(.hidden, for: .bottomBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .footBar {
                 if let entry = detail?.entry {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 12))

@@ -341,7 +341,7 @@ struct InvestmentWatchView: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(stock.title).font(.headline)
                     Text([stock.symbol, stock.profile?.industry ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -384,6 +384,19 @@ struct StockChartView: View {
             }
         }
     }
+    /// A card of rows, as a list draws them; this page is no list, as its chart would be built anew with every scroll.
+    private func rows<Content: View>(@ViewBuilder _ content: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 0, content: content).padding(.horizontal, 16).padding(.vertical, 5).elegantCard(padding: 0)
+    }
+    private func fact(_ name: String, _ value: String) -> some View {
+        LabeledContent(name, value: value).frame(minHeight: 44)
+    }
+    private func page(_ name: String, _ symbol: String, _ color: Color, _ address: URL) -> some View {
+        Link(destination: address) {
+            IslandRowLabel(title: name, symbol: symbol, color: color).frame(minHeight: 50).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -395,33 +408,44 @@ struct StockChartView: View {
                 .multilineTextAlignment(.center).frame(maxWidth: .infinity)
                 primaryActions
                 if let profile = stock.profile {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Text(tr("公司资料", "Company profile", "Profil syarikat")).font(.headline)
-                        LabeledContent(tr("交易所", "Exchange", "Bursa"), value: stock.market)
-                        LabeledContent(tr("板块", "Sector", "Sektor"), value: profile.sector)
-                        LabeledContent(tr("行业", "Industry", "Industri"), value: profile.industry)
-                        if let website = profile.website {
-                            Link(tr("公司官网 ↗", "Company website ↗", "Laman web syarikat ↗"), destination: website)
+                    VStack(alignment: .leading, spacing: 8) {
+                        DashboardSectionHeader(title: tr("公司资料", "Company profile", "Profil syarikat")).padding(.horizontal, 16)
+                        rows {
+                            fact(tr("交易所", "Exchange", "Bursa"), stock.market)
+                            Divider()
+                            fact(tr("板块", "Sector", "Sektor"), profile.sector)
+                            Divider()
+                            fact(tr("行业", "Industry", "Industri"), profile.industry)
                         }
-                        Link(tr("完整公司资料 · TradingView ↗", "Full profile · TradingView ↗", "Profil penuh · TradingView ↗"), destination: profile.profileURL)
-                        Link(tr("财务数据 ↗", "Financials ↗", "Kewangan ↗"), destination: profile.profileURL.appendingPathComponent("financials-overview"))
-                        Link(tr("公司新闻 ↗", "Company news ↗", "Berita syarikat ↗"), destination: profile.profileURL.appendingPathComponent("news"))
+                    }
+                    VStack(alignment: .leading, spacing: 8) {
+                        rows {
+                            if let website = profile.website {
+                                page(tr("公司官网 ↗", "Company website ↗", "Laman web syarikat ↗"), "globe", IslandPalette.sky, website)
+                                Divider().padding(.leading, 46)
+                            }
+                            page(tr("完整公司资料 ↗", "Full profile ↗", "Profil penuh ↗"), "building.2.fill", IslandPalette.leaf, profile.profileURL)
+                            Divider().padding(.leading, 46)
+                            page(tr("财务数据 ↗", "Financials ↗", "Kewangan ↗"), "chart.bar.fill", IslandPalette.mint, profile.profileURL.appendingPathComponent("financials-overview"))
+                            Divider().padding(.leading, 46)
+                            page(tr("公司新闻 ↗", "Company news ↗", "Berita syarikat ↗"), "newspaper.fill", IslandPalette.pumpkin, profile.profileURL.appendingPathComponent("news"))
+                        }
                         Text(tr("公司分类与图标来源：TradingView。核对日期：", "Company classifications and logos: TradingView. Checked: ", "Klasifikasi syarikat dan logo: TradingView. Disemak: ") + profile.checkedAt)
-                            .font(.caption2).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                         Text(tr("外部页面可能延迟或缺少资料；这些链接不代表 AI 已读取其内容。", "External pages may be delayed or incomplete. These links do not mean AI has read their contents.", "Halaman luar mungkin tertunda atau tidak lengkap. Pautan ini tidak bermakna AI telah membaca kandungannya."))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }.elegantCard(padding: 18)
+                            .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+                    }
                 } else {
                     Text(tr("这只股票尚未收录公司资料和图标；请核对交易所及代码。", "Company details and logo are not in the directory yet. Check the exchange and symbol.", "Butiran syarikat dan logo belum ada dalam direktori. Semak bursa dan kod."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 }
                 Text(stock.hasOfficialImporter
                      ? tr("已提供自动读取适配；需恢复云端部署后使用。资料范围为官方网页摘要，仍可能加载失败。", "Automatic importer available; requires cloud deployment. Covers official page summaries and may fail to load.", "Pengimport automatik tersedia; memerlukan penggunaan awan. Meliputi ringkasan halaman rasmi dan mungkin gagal dimuatkan.")
                      : tr("这只股票尚未接入自动财务分析；图表可用不代表 AI 已有资料。", "Automatic financial analysis is not connected for this stock. A chart does not mean AI has its data.", "Analisis kewangan automatik belum disambungkan untuk saham ini. Carta tidak bermakna AI mempunyai datanya."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 if prefersFullPage {
-                    Text(tr("此市场优先使用 TradingView 完整网页。点击下方按钮查看，关闭网页即可返回股票详情。", "This market opens the full TradingView website. Use the button below, then close the page to return to stock details.", "Pasaran ini membuka laman penuh TradingView. Gunakan butang di bawah, kemudian tutup halaman untuk kembali ke butiran saham."))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Text(tr("此市场优先使用 TradingView 完整网页。点上面的“查看行情”打开，关闭网页即可返回股票详情。", "This market opens the full TradingView website. Tap View chart above, then close the page to return to stock details.", "Pasaran ini membuka laman penuh TradingView. Ketik Lihat carta di atas, kemudian tutup halaman untuk kembali ke butiran saham."))
+                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 } else if phase != .background {
                     TradingStockChart(symbol: stock.symbol, dark: scheme == .dark, failed: $failed)
                         .id(stock.symbol + (scheme == .dark ? "dark" : "light") + reload.uuidString)
@@ -435,15 +459,16 @@ struct StockChartView: View {
                         .foregroundStyle(IslandPalette.pumpkin)
                 }
                 Text(tr("价格、更新时间及延迟状态请查看图表。网页加载完成不代表行情是实时的；不可用时不会补造价格。", "Read prices, timestamps and delay status in the chart. A loaded page does not imply real-time data. Missing prices are never fabricated.", "Lihat harga, masa dan status kelewatan pada carta. Halaman dimuatkan tidak bermakna data masa nyata. Harga yang tiada tidak direka."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
                 if !prefersFullPage {
                     Button { failed = false; reload = UUID() } label: {
                         Label(tr("重新加载", "Reload", "Muat semula"), systemImage: "arrow.clockwise")
                     }.yuejiActionButton()
                 }
                 Text(tr("打开图表会连接 TradingView，其服务和隐私政策适用。不会发送月记账本内容。", "Charts connect to TradingView and are subject to its service and privacy policies. Your ledger contents are not sent.", "Carta bersambung ke TradingView dan tertakluk pada dasar perkhidmatan dan privasinya. Kandungan lejar tidak dihantar."))
-                    .font(.caption).foregroundStyle(.secondary)
-            }.padding(20)
+                    .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
+            }
+            .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
         }.yuejiPageSurface().navigationTitle(tr("股票详情", "Stock details", "Butiran saham"))
             .investmentAssistant()
             .navigationDestination(isPresented: $researching) { StockResearchView(stock: stock) }
@@ -803,7 +828,7 @@ struct StockResearchImport {
     let notes: String
 }
 
-private struct StockImportForm: View {
+struct StockImportForm: View {
     let symbol: String
     let onConfirm: (StockResearchImport) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -824,7 +849,7 @@ private struct StockImportForm: View {
                     Text("symbol,currency,date,open,high,low,close,volume").font(.caption.monospaced()).textSelection(.enabled)
                     Text(tr("下行仅演示格式，数字是虚构的，不可用于分析；正式文件需至少 20 行真实记录。", "The row below only illustrates the format. Numbers are fictional and must not be analyzed; use at least 20 real rows.", "Baris di bawah hanya contoh format. Angka rekaan tidak boleh dianalisis; gunakan sekurang-kurangnya 20 baris sebenar.")).font(.caption).foregroundStyle(.secondary)
                     Text("\(symbol),\(symbol.hasPrefix("MYX:") ? "MYR" : "USD"),2025-01-02,10,11,9,10.5,1000").font(.caption.monospaced()).textSelection(.enabled)
-                    Button(tr("选择行情 CSV", "Choose price CSV", "Pilih CSV harga")) { choosingFile = true }
+                    ActionRow(title: tr("选择行情 CSV", "Choose price CSV", "Pilih CSV harga"), symbol: "tablecells.fill", color: IslandPalette.leaf) { choosingFile = true }
                     if !csv.isEmpty {
                         Text(String(csv.prefix(1500))).font(.caption.monospaced()).textSelection(.enabled)
                     }
@@ -839,7 +864,8 @@ private struct StockImportForm: View {
                     if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
                     Button(tr("确认导入", "Confirm import", "Sahkan import")) {
                         onConfirm(StockResearchImport(csv: csv, source: source, notes: notes)); dismiss()
-                    }.disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
+                    }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 }
             }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
@@ -916,9 +942,13 @@ struct LocalMarketScanView: View {
         List {
             Section {
                 Text(tr("把电脑生成的 report.json 存到 iPhone 的“文件”，然后在这里选择。无需提供密钥。", "Save the computer's report.json in iPhone Files, then select it here. No API key needed.", "Simpan report.json komputer dalam Fail iPhone, kemudian pilih di sini. Tiada kunci API diperlukan."))
+            }
+            Section {
                 Button(tr("选择采集结果文件", "Choose scan report", "Pilih laporan imbasan")) { choosingFile = true }
-                Text(tr("只在本页读取文件，不发送给 AI。这里显示采集进度，不是股票推荐；仍缺财报、估值和公告。", "Read locally on this screen; nothing is sent to AI. This shows collection progress, not stock recommendations. Financials, valuations and announcements are still missing.", "Dibaca setempat di halaman ini; tidak dihantar ke AI. Ini kemajuan pengumpulan, bukan cadangan saham. Kewangan, penilaian dan pengumuman masih tiada.")).font(.caption).foregroundStyle(.secondary)
+                    .buttonStyle(LedgerPrimaryActionStyle()).pageRow(top: 3, bottom: 3)
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
+            } footer: {
+                Text(tr("只在本页读取文件，不发送给 AI。这里显示采集进度，不是股票推荐；仍缺财报、估值和公告。", "Read locally on this screen; nothing is sent to AI. This shows collection progress, not stock recommendations. Financials, valuations and announcements are still missing.", "Dibaca setempat di halaman ini; tidak dihantar ke AI. Ini kemajuan pengumpulan, bukan cadangan saham. Kewangan, penilaian dan pengumuman masih tiada."))
             }
             if let snapshot {
                 Section(tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail")) {
@@ -1035,12 +1065,12 @@ struct InvestmentCoverageView: View {
             Section {
                 Text(tr("免费优先：马股、美股、港股", "Free first: Malaysia, US, Hong Kong", "Percuma dahulu: Malaysia, AS, Hong Kong")).font(.headline)
                 Text(tr("这一步检查已接入的官方财务来源，不是全市场选股。不会调用 AI 或使用研究分析额度，也不会开通收费数据。", "This checks connected official financial sources, not the whole market. It does not call AI, use research analysis allowance or activate paid data.", "Ini menyemak sumber kewangan rasmi yang disambungkan, bukan seluruh pasaran. Tiada panggilan AI, penggunaan kuota analisis atau pengaktifan data berbayar."))
-                Button(action: check) { Label(tr("检查现有资料", "Check available sources", "Semak sumber tersedia"), systemImage: "arrow.clockwise") }.disabled(running)
+                ActionRow(title: tr("检查现有资料", "Check available sources", "Semak sumber tersedia"), symbol: "arrow.clockwise", color: IslandPalette.sky, action: check).disabled(running)
                 if running { ProgressView(); Button(tr("取消", "Cancel", "Batal")) { task?.cancel() } }
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             }
             Section(tr("当前结论", "Current conclusion", "Kesimpulan semasa")) {
-                Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").foregroundStyle(IslandPalette.pumpkin)
+                Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
                 Text(tr("仍缺三个市场的完整股票目录、近期股价、可比估值及完整风险资料。财报能读取不代表今天值得买；没有资料也不等于公司不好。", "Complete stock directories, recent prices, comparable valuations and full risk evidence are still missing. Readable reports do not establish a good entry today; missing evidence does not mean a bad company.", "Senarai saham lengkap, harga terkini, penilaian setanding dan bukti risiko lengkap masih tiada. Laporan boleh dibaca tidak bermakna sesuai dibeli hari ini; kekurangan bukti bukan syarikat buruk."))
             }
             if let result {
@@ -1092,7 +1122,8 @@ struct BeginnerInvestmentView: View {
         Form {
             Section {
                 Text(tr("先了解怎样开始，再考虑买什么。这里准备的是学习问题，不会自动选股或下单。", "Learn how to start before choosing investments. This prepares a learning question; it does not pick stocks or place orders.", "Belajar cara bermula sebelum memilih pelaburan. Ini menyediakan soalan pembelajaran, bukan memilih saham atau membuat pesanan."))
-                Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata.")) .font(.caption).foregroundStyle(.secondary)
+            } footer: {
+                Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata."))
             }
             Section(tr("了解你的准备情况", "Your starting point", "Persediaan anda")) {
                 Picker(tr("资金多久要用", "When money is needed", "Bila wang diperlukan"), selection: $horizon) { ForEach(horizons.indices, id: \.self) { Text(horizons[$0]).tag($0) } }
@@ -1102,7 +1133,7 @@ struct BeginnerInvestmentView: View {
             }
             Section {
                 NavigationLink { StockChatView(initialQuestion: question) } label: {
-                    Label(tr("检查问题，再问 AI", "Review question, then ask AI", "Semak soalan, kemudian tanya AI"), systemImage: "bubble.left")
+                    IslandRowLabel(title: tr("检查问题，再问 AI", "Review question, then ask AI", "Semak soalan, kemudian tanya AI"), symbol: "bubble.left.fill", color: IslandPalette.sky)
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("新手起步", "Get started", "Mula belajar"))
@@ -1290,7 +1321,7 @@ struct StockResearchView: View {
                 }
                 Button { startResearch() } label: {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
-                }.yuejiActionButton()
+                }.buttonStyle(LedgerPrimaryActionStyle())
                 if imported != nil {
                     Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(.borderless)
                 }

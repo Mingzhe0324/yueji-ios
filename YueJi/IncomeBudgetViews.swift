@@ -355,9 +355,8 @@ struct IncomeBudgetSection: View {
                 LabeledContent(left > 0 ? tr("尚未加入预算", "Not yet in a budget", "Belum dalam bajet") : tr("已全部加入预算", "All added to budgets", "Semua dalam bajet"), value: money(left))
                 if left > 0 {
                     Button { request = IncomeAllocationRequest(source: source) } label: {
-                        Label(tr("加入预算", "Add to budget", "Tambah ke bajet"), systemImage: "plus.circle.fill")
+                        IslandRowLabel(title: tr("加入预算", "Add to budget", "Tambah ke bajet"), symbol: "plus", color: IslandPalette.mint)
                     }
-                    .foregroundStyle(IncomeStyle.tint)
                     .accessibilityIdentifier("income.budget.add")
                 }
             } header: {
@@ -630,11 +629,11 @@ struct IncomeDetailView: View {
                 }
                 IncomeBudgetSection(source: entry.sourceKey, request: $allocationRequest, removing: $removingAllocation)
             } else {
-                Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui"))
+                IslandEmptyState(title: tr("记录不存在", "Record not found", "Rekod tidak ditemui"), mood: .sad).listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface()
-        .safeAreaInset(edge: .bottom, spacing: 0) {
+        .footBar {
             if let entry { RecordActionBar(edit: { editing = entry }, delete: { deleting = true }) }
         }
         .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)

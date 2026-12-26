@@ -651,7 +651,9 @@ struct CloudWelcomeView: View {
                     .offset(y: appeared || !motion ? 0 : 16)
             }.scrollDismissesKeyboard(.interactively)
         }
-        .foregroundStyle(.white).tint(gold).preferredColorScheme(.dark)
+        .foregroundStyle(.white).tint(gold)
+        // Its glass and its fields are dark at once, not only when the window has followed.
+        .environment(\.colorScheme, .dark).preferredColorScheme(.dark)
         .toolbar(.hidden, for: .navigationBar)
         .onAppear {
             withAnimation(motion ? .spring(response: 0.65, dampingFraction: 0.86) : nil) { appeared = true }

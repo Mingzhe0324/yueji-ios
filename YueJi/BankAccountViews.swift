@@ -471,7 +471,7 @@ struct BankAccountDetail: View {
 }
 
 /// An account's entries from before its opening balance, which already includes them.
-private struct EarlierMovementsView: View {
+struct EarlierMovementsView: View {
     let entries: [BankHistory.Entry]
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @State private var editing: BankTransfer?
@@ -491,7 +491,7 @@ private struct EarlierMovementsView: View {
 
 /// Brings an account's balance in line with the bank's. The difference goes into the opening balance: no income or
 /// expense is made up, and every record stays as it is.
-private struct BalanceCorrectionView: View {
+struct BalanceCorrectionView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: LedgerModel
@@ -556,7 +556,7 @@ private struct BalanceCorrectionView: View {
     }
 }
 
-private struct BankTransfersView: View {
+struct BankTransfersView: View {
     @EnvironmentObject var model: LedgerModel
     var accountID: String? = nil
     @State private var adding = false
@@ -571,8 +571,10 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
+                let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
-                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
+                                 message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
+                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -598,12 +600,6 @@ private struct BankTransfersView: View {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
                 .disabled(model.ledger.bankAccounts.count < 2)
-        }
-        .safeAreaInset(edge: .bottom) {
-            if model.ledger.bankAccounts.count < 2 {
-                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
-                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
-            }
         }
         .sheet(isPresented: $adding) { BankTransferEditor(initialAccountID: accountID) }
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
