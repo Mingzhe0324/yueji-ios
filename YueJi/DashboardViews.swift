@@ -234,7 +234,6 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) { settingsSheet }
             .sheet(item: $entryForm) { form in form.editor }
-            .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
                 TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
                 Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
@@ -372,7 +371,7 @@ struct DashboardView: View {
                 .id("expense:" + entry.id)
                 .modifier(ExpenseContextActions(entry: entry,
                     open: { form in guard !adding, entryForm == nil else { return }; entryForm = form },
-                    delete: { deletingExpense = entry }))
+                    deleting: $deletingExpense))
             }
         } header: {
             DashboardSectionHeader(title: tr("最近账目", "Recent entries", "Rekod terkini"),

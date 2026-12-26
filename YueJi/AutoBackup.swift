@@ -536,9 +536,9 @@ private struct BackupDetailsLink: View {
     var body: some View {
         Button { showing = true } label: {
             Text(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).font(.footnote.weight(.semibold))
-                .frame(minHeight: 32).contentShape(Rectangle())
+                .frame(minHeight: 32)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(RowWordStyle())
         .accessibilityIdentifier("backup.auto.details")
         .sheet(isPresented: $showing) { BackupDetailsView() }
     }
@@ -716,11 +716,12 @@ struct LedgerRecoveryView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do { read(try result.get()) } catch { self.error = error.localizedDescription }
             }
-            .confirmationDialog(tr("用这一份替换打不开的账本？", "Use this copy in place of the ledger that won't open?", "Guna salinan ini menggantikan lejar yang tidak dapat dibuka?"),
-                                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
+            .alert(tr("用这一份替换打不开的账本？", "Use this copy in place of the ledger that won't open?", "Guna salinan ini menggantikan lejar yang tidak dapat dibuka?"),
+                   isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
                 Button(tr("使用这一份", "Use this copy", "Guna salinan ini"), role: .destructive) {
                     if let data = pending?.data { replace(with: data) }
                 }
+                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
             } message: {
                 let which: String = pending?.label ?? ""
                 let kept: String = tr("打不开的账本会另外保留，不会删除。", "The ledger that won't open is kept aside, not deleted.", "Lejar yang tidak dapat dibuka disimpan berasingan, tidak dipadam.")

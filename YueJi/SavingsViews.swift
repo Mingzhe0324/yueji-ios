@@ -239,24 +239,19 @@ private struct GoalIdea: Identifiable {
 private struct GoalIdeaChips: View {
     let pick: (GoalIdea) -> Void
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(GoalIdea.all) { idea in
-                    Button { pick(idea) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
-                            Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(GoalIdea.all) { idea in
+                Button { pick(idea) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
+                        Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(TilePressStyle())
-                    .accessibilityIdentifier("goal.idea")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityIdentifier("goal.idea")
             }
         }
-        .scrollClipDisabled()
     }
 }
 
@@ -554,6 +549,11 @@ struct SavingsGoalDetail: View {
                 Button(tr("编辑目标", "Edit goal", "Edit matlamat")) { editing = true }
                 Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) { deleting = true }
             } label: { Image(systemName: "ellipsis.circle") }
+                .confirmationDialog(tr("删除目标及全部储蓄记录？", "Delete this goal and its savings history?", "Padam matlamat dan sejarahnya?"), isPresented: $deleting, titleVisibility: .visible) {
+                    Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) {
+                        model.perform(key: "goal-" + id, postRecurring: false, action: { [id] in $0.savingsGoals.removeAll { $0.id == id } }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
+                    }
+                }
         }
         .sheet(isPresented: $editing) { if let goal { SavingsGoalEditor(original: goal).ledgerFeedback(modal: true) } }
         .alert(withdrawing ? tr("记录取出 · RM", "Record withdrawal · RM", "Rekod pengeluaran · RM") : tr("记录存入 · RM", "Record savings · RM", "Rekod simpanan · RM"), isPresented: $recording) {
@@ -562,11 +562,6 @@ struct SavingsGoalDetail: View {
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
         }
         .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button(tr("重新输入", "Edit amount", "Edit amaun")) { recording = true }; Button(tr("关闭", "Close", "Tutup"), role: .cancel) {} } message: { Text(error ?? "") }
-        .confirmationDialog(tr("删除目标及全部储蓄记录？", "Delete this goal and its savings history?", "Padam matlamat dan sejarahnya?"), isPresented: $deleting, titleVisibility: .visible) {
-            Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) {
-                model.perform(key: "goal-" + id, postRecurring: false, action: { [id] in $0.savingsGoals.removeAll { $0.id == id } }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
-            }
-        }
         .disabled(model.isWorking("goal-" + id))
         .celebration(trigger: congratulate, message: SavingsGoalsView.reachedText(goal?.name ?? ""))
     }

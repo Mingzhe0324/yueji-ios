@@ -254,7 +254,7 @@ struct InvestmentWatchView: View {
                 IslandRowLabel(title: tr("在 TradingView 查找全球股票 ↗", "Find global stocks on TradingView ↗", "Cari saham global di TradingView ↗"), symbol: "globe", color: IslandPalette.leaf)
             }
             InvestmentDisclosure(tr("行情说明", "About market data", "Tentang data pasaran"), symbol: "info.circle.fill", color: IslandPalette.pebble) {
-                Text(tr("行情由 TradingView 提供；部分市场延迟或不可用，以图表标示为准。示例清单不是实时热门榜或买入建议。自选仅保存在此设备。", "Quotes are provided by TradingView. Some markets are delayed or unavailable; follow the chart label. Examples are not live popularity rankings or recommendations. The watchlist stays on this device.", "Harga disediakan oleh TradingView. Sesetengah pasaran lewat atau tidak tersedia. Contoh bukan kedudukan langsung atau cadangan. Senarai pantau disimpan pada peranti ini."))
+                Text(tr("行情由 TradingView 提供，部分市场有延迟。示例不是买入建议。自选只保存在这台 iPhone。", "Quotes come from TradingView; some markets are delayed. The examples are not recommendations. Your watchlist stays on this iPhone.", "Harga daripada TradingView; sesetengah pasaran lewat. Contoh bukan cadangan. Senarai pantau disimpan pada iPhone ini sahaja."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
@@ -395,7 +395,7 @@ private struct StockChartView: View {
         Link(destination: address) {
             IslandRowLabel(title: name, symbol: symbol, color: color).frame(minHeight: 50).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ElegantPressStyle())
     }
     var body: some View {
         ScrollView {
@@ -900,7 +900,7 @@ private struct StockImportForm: View {
             step(2, tr("按下方表头整理至少 20 个交易日，使用当前股票代码、同一币种，并按日期从旧到新排列。", "Match the header below: at least 20 trading days, this symbol, one currency, oldest date first.", "Ikuti pengepala di bawah: sekurang-kurangnya 20 hari dagangan, kod ini, satu mata wang, tarikh paling lama dahulu."))
             step(3, tr("财报文字可从公司官网的「投资者关系／财务业绩」复制，保留标题、日期和单位。", "Copy financial text from the company's Investor Relations page, with its headings, dates and units.", "Salin teks kewangan daripada halaman Hubungan Pelabur syarikat, bersama tajuk, tarikh dan unit."))
         } footer: {
-            Text(tr("股价文件：记录每天开盘价、最高价、最低价、收盘价和成交量。财报文字：公司公开说明赚了多少、欠了多少，以及有什么风险。都不是你的银行账单或持仓截图。", "Price files record daily open, high, low, close and trading volume. Financial reports explain company earnings, debt and risks. Neither is your bank statement or a screenshot of your holdings.", "Fail harga mencatat harga buka, tinggi, rendah, tutup dan volum harian. Laporan kewangan menerangkan pendapatan, hutang dan risiko syarikat. Bukan penyata bank atau tangkap layar pegangan anda."))
+            Text(tr("股价文件：每天的开盘、最高、最低、收盘价和成交量。财报：公司赚了多少、欠了多少、有什么风险。不是你的银行账单。", "Price file: each day's open, high, low, close and volume. Report: what the company earned, what it owes and its risks. Not your bank statement.", "Fail harga: harga buka, tinggi, rendah, tutup dan volum setiap hari. Laporan: pendapatan, hutang dan risiko syarikat. Bukan penyata bank anda."))
         }
     }
     private var priceFile: some View {
@@ -946,7 +946,7 @@ private struct StockImportForm: View {
                     .buttonStyle(LedgerPrimaryActionStyle()).pageRow(top: 3, bottom: 3)
                     .disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 } footer: {
-                    Text(tr("确认后仅在本页准备资料；点击分析才会发送所选行情和财报文本到 Gemini。资料未独立核实，不会保存到云端报告缓存。仅导入你有权使用的资料，不含账户或个人信息。", "Confirm prepares the data on this screen. Analyze sends the selected prices and financial text to Gemini. Materials are not independently verified or stored in the cloud report cache. Import only data you may use, without account or personal details.", "Sahkan menyediakan data di halaman ini. Analisis menghantar harga dan teks kewangan terpilih ke Gemini. Bahan tidak disahkan secara bebas atau disimpan dalam cache laporan awan. Import data yang dibenarkan sahaja, tanpa butiran akaun atau peribadi."))
+                    Text(tr("确认只在本页准备资料；点击分析才会把所选行情和文字发给 Gemini，资料未经核实，也不会存到云端。只用你可以分享的资料，不含账户或个人信息。", "Confirm only prepares the data here. Analyze sends the chosen prices and text to Gemini, unchecked and not kept in the cloud. Use only data you may share, without account or personal details.", "Sahkan hanya menyediakan data di sini. Analisis menghantar harga dan teks terpilih ke Gemini, tidak disemak dan tidak disimpan di awan. Guna data yang boleh dikongsi sahaja, tanpa butiran akaun atau peribadi."))
                 }
             }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
@@ -1073,7 +1073,7 @@ private struct LocalMarketScanView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
-                    Text(tr("只在本页读取文件，不发送给 AI。这里显示采集进度，不是股票推荐；仍缺财报、估值和公告。", "Read locally on this screen; nothing is sent to AI. This shows collection progress, not stock recommendations. Financials, valuations and announcements are still missing.", "Dibaca setempat di halaman ini; tidak dihantar ke AI. Ini kemajuan pengumpulan, bukan cadangan saham. Kewangan, penilaian dan pengumuman masih tiada."))
+                    Text(tr("只在本机读取，不发送给 AI。这里显示收集进度，不是推荐；仍缺财报、估值和公告。", "Read on this iPhone only; nothing is sent to AI. It shows what has been collected, not what to buy. Reports, valuations and announcements are still missing.", "Dibaca pada iPhone ini sahaja; tiada apa dihantar ke AI. Ini kemajuan pengumpulan, bukan cadangan. Laporan, penilaian dan pengumuman masih tiada."))
                 }
             }
             if let snapshot {
@@ -1182,7 +1182,7 @@ private struct InvestmentCoverageView: View {
             }
             Section(tr("当前结论", "Current conclusion", "Kesimpulan semasa")) {
                 Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
-                Text(tr("仍缺三个市场的完整股票目录、近期股价、可比估值及完整风险资料。财报能读取不代表今天值得买；没有资料也不等于公司不好。", "Complete stock directories, recent prices, comparable valuations and full risk evidence are still missing. Readable reports do not establish a good entry today; missing evidence does not mean a bad company.", "Senarai saham lengkap, harga terkini, penilaian setanding dan bukti risiko lengkap masih tiada. Laporan boleh dibaca tidak bermakna sesuai dibeli hari ini; kekurangan bukti bukan syarikat buruk."))
+                Text(tr("还缺完整的股票目录、近期股价、可比估值和风险资料。读得到财报不等于今天值得买，没有资料也不等于公司不好。", "Still missing: full stock lists, recent prices, comparable valuations and risks. A readable report doesn't mean it's worth buying today, and missing data doesn't mean a bad company.", "Masih tiada: senarai saham penuh, harga terkini, penilaian setanding dan risiko. Laporan yang boleh dibaca tidak bermakna sesuai dibeli hari ini, dan data yang tiada tidak bermakna syarikat itu buruk."))
             }
             if let result {
                 Section {
@@ -1308,7 +1308,7 @@ private struct StockChatView: View {
                         .background(IslandTheme.accent.opacity(running || sendable ? 0.16 : 0.06), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain).disabled(!running && !sendable)
+                .buttonStyle(TilePressStyle()).disabled(!running && !sendable)
                 .accessibilityLabel(running ? tr("取消", "Cancel", "Batal") : tr("发送", "Send", "Hantar"))
             }
             if draft.utf16.count > 1800 {
@@ -1323,16 +1323,16 @@ private struct StockChatView: View {
         ScrollViewReader { proxy in
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                Text(tr("可以问术语、财报、ETF、风险和投资入门。这里解释知识，没有接入实时行情；不能核实今天该买什么。", "Ask about terms, reports, ETFs, risks and getting started. This explains concepts without live market data; it cannot verify what to buy today.", "Tanya istilah, laporan, ETF, risiko dan asas pelaburan. Ini menerangkan konsep tanpa data pasaran langsung; tidak dapat mengesahkan apa yang patut dibeli hari ini.")).font(.subheadline)
-                Text(tr("发送时，问题和最近最多三轮对话会交给 Gemini，使用研究额度。失败也可能消耗额度。对话只在本页暂存，离开或切换账号后清除；不要输入账户密码等敏感资料。", "Send shares your question and up to three recent exchanges with Gemini, using research allowance. Failed requests may also use allowance. Chats stay on this screen and clear on leaving or switching accounts. Do not enter passwords or sensitive details.", "Hantar berkongsi soalan dan sehingga tiga pertukaran terkini dengan Gemini menggunakan kuota kajian. Permintaan gagal mungkin menggunakan kuota. Perbualan dipadam apabila keluar atau bertukar akaun. Jangan masukkan kata laluan atau maklumat sensitif.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("可以问术语、财报、ETF、风险和投资入门。它只解释知识，没有实时行情，也不能说今天该买什么。", "Ask about terms, reports, ETFs, risks and getting started. It explains; it has no live prices and can't say what to buy today.", "Tanya istilah, laporan, ETF, risiko dan asas pelaburan. Ia hanya menerangkan; tiada harga langsung dan tidak dapat kata apa yang patut dibeli hari ini.")).font(.subheadline)
+                Text(tr("你的问题和最近最多三轮对话会发给 Gemini，并使用研究额度，失败也可能算。离开或切换账号后对话会清除。请不要输入密码等敏感资料。", "Your question and up to three recent exchanges go to Gemini and use research allowance; a failed one may count too. The chat is cleared when you leave or switch accounts. Never enter passwords.", "Soalan anda dan sehingga tiga pertukaran terkini dihantar ke Gemini dan menggunakan kuota kajian; yang gagal mungkin dikira juga. Perbualan dipadam apabila anda keluar atau bertukar akaun. Jangan masukkan kata laluan.")).font(.caption).foregroundStyle(.secondary)
                 if messages.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(suggestions, id: \.self) { suggestion in
-                            Button { draft = suggestion } label: {
+                            Button { FeedbackHaptics.selection(); draft = suggestion } label: {
                                 Text(suggestion).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                                    .modifier(ChipShape(chosen: false))
+                                    .modifier(ChipShape(chosen: false)).faintWhenDisabled()
                             }
-                            .buttonStyle(.plain).disabled(running)
+                            .buttonStyle(TilePressStyle()).disabled(running)
                         }
                     }
                 }
@@ -1430,14 +1430,14 @@ private struct StockResearchView: View {
                      : tr("本次仅分析用户导入资料，不自动获取网页；资料未独立核实。", "This analysis uses only user imports, without fetching websites. Materials are not independently verified.", "Analisis ini hanya menggunakan import pengguna tanpa mendapatkan laman web. Bahan tidak disahkan secara bebas."))
                     .font(.subheadline).foregroundStyle(.secondary)
                 if imported == nil, symbols.contains(where: { !ObservedStock(symbol: $0, name: $0).hasOfficialImporter }) {
-                    Text(tr("所选公司中，有些尚未接入自动研究。能否研究以服务返回为准；暂不支持时，你可以先查看行情或选择其他公司，不必自己找文件。", "Some selected companies are not yet listed for automatic research. The service will confirm availability. If unsupported, view charts or choose another company; you do not need to find files.", "Sesetengah syarikat belum disenaraikan untuk kajian automatik. Perkhidmatan akan mengesahkan ketersediaan. Jika tidak disokong, lihat carta atau pilih syarikat lain; tidak perlu mencari fail."))
+                    Text(tr("有些公司可能还不支持自动研究。遇到时可以看行情或换一家，不必自己找文件。", "Some of these companies may not support automatic research yet. If one doesn't, look at its charts or choose another; you never need to find files yourself.", "Sesetengah syarikat mungkin belum menyokong kajian automatik. Jika begitu, lihat cartanya atau pilih syarikat lain; tidak perlu mencari fail sendiri."))
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
                 Button { startResearch() } label: {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
                 }.buttonStyle(LedgerPrimaryActionStyle())
                 if imported != nil {
-                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(.borderless)
+                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(RowWordStyle())
                 }
             }
         }
@@ -1459,7 +1459,7 @@ private struct StockResearchView: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 13) {
                 InvestmentDisclosure(tr("研究范围与资料说明", "Research scope and sources", "Skop kajian dan sumber"), symbol: "doc.text.magnifyingglass", color: IslandPalette.sky) {
-                    Text(tr("公开财报会交给 Gemini 整理，报告会注明日期和来源。部分资料可能较旧，不能据此判断今天是否值得买入。仅限已开通的个人账号使用，不上传你的账本。", "Public reports are sent to Gemini for analysis, with dates and sources shown. Some materials may be old and cannot establish whether today's price is attractive. Available to the enabled personal account; your ledger is not uploaded.", "Laporan awam dihantar ke Gemini untuk analisis dengan tarikh dan sumber. Sesetengah bahan mungkin lama dan tidak menentukan nilai harga hari ini. Untuk akaun peribadi yang diaktifkan; lejar anda tidak dimuat naik."))
+                    Text(tr("Gemini 会阅读公开财报，并注明日期和来源；有些资料较旧，不能判断今天的价格是否合适。仅限已开通的个人账号，不会上传你的账本。", "Gemini reads public reports and shows their dates and sources; some are old and can't tell if today's price is good. Only for the enabled personal account. Your ledger is never sent.", "Gemini membaca laporan awam dan menunjukkan tarikh serta sumbernya; ada yang lama dan tidak dapat menilai harga hari ini. Hanya untuk akaun peribadi yang diaktifkan. Lejar anda tidak dihantar."))
                         .font(.footnote).foregroundStyle(.secondary).padding(.top, 10)
                 }
                 if symbols.count == 1 {
@@ -1471,13 +1471,13 @@ private struct StockResearchView: View {
                             Button(tr("导入行情与财报文本", "Import prices and financial text", "Import harga dan teks kewangan")) { showingImport = true }
                             if imported != nil { Button(tr("清除导入", "Clear import", "Kosongkan import")) { forget() } }
                         }
-                        .buttonStyle(.borderless).disabled(running).padding(.top, 10)
+                        .buttonStyle(RowWordStyle()).disabled(running).padding(.top, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }
             }
             .researchCard()
-            Text(tr("分析会列出机会、风险、资料日期和下一步条件。评分是研究评价，不是上涨概率；缺少关键资料时不计算综合分。当前不是实时行情或后台持续监控。", "Analysis lists opportunities, risks, evidence dates and next steps. Ratings are research judgments, not winning probabilities; incomplete evidence means no overall score. This is not live pricing or background monitoring.", "Analisis menyenaraikan peluang, risiko, tarikh bukti dan langkah seterusnya. Penilaian bukan kebarangkalian untung; bukti tidak lengkap bermakna tiada skor keseluruhan. Bukan harga langsung atau pemantauan latar."))
+            Text(tr("分析会列出机会、风险、资料日期和下一步。评分是研究看法，不是上涨概率；关键资料不足时不评分。不含实时行情。", "It lists opportunities, risks, the dates of its sources and what to look at next. A rating is an opinion, not a chance of winning; with too little data there is no score. No live prices.", "Ia menyenaraikan peluang, risiko, tarikh sumber dan langkah seterusnya. Penilaian ialah pendapat, bukan peluang untung; jika data kurang, tiada skor. Tiada harga langsung."))
                 .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 18)
         }
     }

@@ -216,6 +216,31 @@ private struct ScrolledFlag: ViewModifier {
     }
 }
 
+/// Suggestions under a field, one tap each, in a row that scrolls sideways. A finger may land a little above or below
+/// them, while the row takes no more room in the form than its chips do.
+struct FieldChips<Chips: View>: View {
+    @ViewBuilder let chips: () -> Chips
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) { chips() }.padding(.vertical, FieldChipShape.reach)
+        }
+        .scrollClipDisabled()
+        .padding(.vertical, -FieldChipShape.reach)
+        .buttonStyle(TilePressStyle())
+    }
+}
+/// One of them: a grey capsule in the form's card, ringed where it can be chosen.
+struct FieldChipShape: ViewModifier {
+    static let reach: CGFloat = 6
+    var chosen = false
+    func body(content: Content) -> some View {
+        content
+            .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+            .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
+            .fingerRoom(0, Self.reach)
+    }
+}
+
 /// The few ways to look at one list, as chips above it: one of them is always chosen.
 struct ChipPicker<Choice: Hashable>: View {
     /// What the row is called for VoiceOver.

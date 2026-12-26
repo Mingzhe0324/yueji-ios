@@ -28,6 +28,11 @@ struct StatementImportView: View {
     private var account: BankAccount? { model.ledger.bankAccounts.first { $0.id == accountID } }
     private var isTNG: Bool { financialProvider(account?.institution ?? account?.automaticSource ?? "") == "TNG" }
     private var key: String { "statement-" + accountID }
+    private func takeBack(_ batch: String) {
+        model.perform(key: key, postRecurring: false, action: { try $0.undoStatementImport(batch: batch) }, completion: { _ in
+            message = tr("已撤销导入。", "Import undone.", "Import dibatalkan."); error = nil; importResult = nil
+        }, failure: { error = $0.localizedDescription })
+    }
     private var working: Bool { busy || model.isWorking(key) }
     private var batches: [StatementBatch] {
         let notices = model.ledger.tngNotices.filter { $0.bankAccountID == accountID && StatementImportStamp.read($0) != nil }
@@ -158,6 +163,12 @@ struct StatementImportView: View {
                             }
                         }
                         Button(tr("撤销这次导入", "Undo this import", "Batal import ini"), role: .destructive) { undoBatch = batch.id }.disabled(working)
+                            .confirmationDialog(tr("撤销这次导入？", "Undo this import?", "Batalkan import ini?"),
+                                                isPresented: Binding(get: { undoBatch == batch.id }, set: { if !$0, undoBatch == batch.id { undoBatch = nil } }), titleVisibility: .visible) {
+                                Button(tr("撤销导入", "Undo import", "Batal import"), role: .destructive) { takeBack(batch.id) }
+                            } message: {
+                                Text(tr("由它新增的记录会移除。", "The records it added are removed.", "Rekod yang ditambah akan dibuang."))
+                            }
                     } header: {
                         Text(tr("导入于 ", "Imported ", "Diimport ") + dateLabel(batch.date) + " · " + lines(batch.notices.count))
                     } footer: {
@@ -175,16 +186,6 @@ struct StatementImportView: View {
             switch result {
             case .success(let url): load(url)
             case .failure(let issue): error = issue.localizedDescription
-            }
-        }
-        .confirmationDialog(tr("撤销本批次新增记录？", "Undo entries added by this import?", "Batalkan rekod import ini?"), isPresented: Binding(get: { undoBatch != nil }, set: { if !$0 { undoBatch = nil } })) {
-            if let batch = undoBatch {
-                Button(tr("撤销导入", "Undo import", "Batal import"), role: .destructive) {
-                    model.perform(key: key, postRecurring: false, action: { try $0.undoStatementImport(batch: batch) }, completion: { _ in
-                        message = tr("已撤销导入。", "Import undone.", "Import dibatalkan."); error = nil; importResult = nil
-                    }, failure: { error = $0.localizedDescription })
-                    undoBatch = nil
-                }
             }
         }
         .onDisappear { task?.cancel() }
