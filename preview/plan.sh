@@ -1,4 +1,4 @@
-# The tests of 2.3.0 with the sky beside the words.
-units
+# Only the sky's and the design's tests, for a quick answer.
+units SkyTests DesignTests
 stamp "units over"
 bash preview/publish.sh

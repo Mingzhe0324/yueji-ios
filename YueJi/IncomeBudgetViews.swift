@@ -787,11 +787,13 @@ struct BudgetSavingsView: View {
         let counted: [BudgetSavingsMonth] = rows.filter(\.included)
         List {
             Section {
-                YearPicker(year: year, years: years) { next in
-                    FeedbackHaptics.selection()
-                    withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
-                }.pageRow()
-                if !counted.isEmpty { headline(counted).pageRow(top: 4, bottom: 12) }
+                if years.count > 1 {
+                    YearPicker(year: year, years: years) { next in
+                        FeedbackHaptics.selection()
+                        withAnimation(reduceMotion ? nil : YueJiMotion.content) { year = next }
+                    }.pageRow()
+                }
+                if !counted.isEmpty { headline(counted).pageRow(top: years.count > 1 ? 4 : 12, bottom: 12) }
             }.listSectionSpacing(8)
             if counted.isEmpty {
                 IslandEmptyState(title: tr("\(String(year)) 年没有预算", LocalizedPhrase("No budgets in \(String(year))"), "Tiada bajet pada \(String(year))"),

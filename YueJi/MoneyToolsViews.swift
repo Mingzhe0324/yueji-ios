@@ -57,7 +57,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         switch self {
         case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
         case .screenshot: return tr("导入截图", "Import screenshot", "Import skrin")
-        case .reimbursements: return tr("报销", "Reimbursements", "Tuntutan")
+        case .reimbursements: return tr("报销", "Claims", "Tuntutan")
         case .recurring: return tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")
         case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
         case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")

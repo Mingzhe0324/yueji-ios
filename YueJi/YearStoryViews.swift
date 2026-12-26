@@ -685,7 +685,11 @@ struct StoryPlayButton: View {
             Label(title, systemImage: "play.fill").frame(maxWidth: .infinity)
         }
         .yuejiActionButton()
+        // The page grows out of a frame a little larger than the button: corners cut at the button itself would take the ends
+        // off its outline.
+        .padding(3)
         .yuejiZoomSource(id: StoryOpening.button, namespace: growth, cornerRadius: 26)
+        .padding(-3)
     }
 }
 

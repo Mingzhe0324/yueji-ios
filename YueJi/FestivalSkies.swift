@@ -112,20 +112,21 @@ enum FestivalSky {
     // MARK: Festivals with pictures
 
     private struct Hung { let x: Double, y: Double, size: Double }
-    private static let places: [Hung] = [Hung(x: 0.735, y: 95, size: 50), Hung(x: 0.915, y: 80, size: 27), Hung(x: 0.56, y: 84, size: 25)]
+    private static let places: [Hung] = [Hung(x: 0.735, y: 96, size: 50), Hung(x: 0.915, y: 80, size: 27), Hung(x: 0.55, y: 70, size: 25)]
     /// Its three pictures hang in the sky like balloons, the main one in the middle.
     private static func pictures(_ festival: Festival, _ m: SkyMoment, in c: GraphicsContext) {
         let light: Double = SkyInk.smooth(m.come * 1.6 - 0.2)
         FestivalParticles.paint(festival.effect, time: m.time, dark: m.dark, in: c, size: CGSize(width: m.width, height: m.room.floor)) { x, y, side in
             light * m.room.clear(x, y, side * 0.7, soft: 18)
         }
+        let spots: [CGPoint?] = m.row(places.map { SkyMoment.Spot.sized($0.x, $0.y, $0.size, wide: 0.62, high: 0.62, sway: 7, lift: 5) })
         for (index, picture) in festival.scene.prefix(places.count).enumerated() {
             let one: Hung = places[index]
             let i = Double(index)
             let come: Double = SkyPainter.arrived(m, index, 0.12, 0.8)
-            guard come > 0 else { continue }
+            guard come > 0, let spot = spots[index] else { continue }
             let half: Double = one.size * 0.62
-            let place: CGPoint = m.stand(one.x, one.y, wide: half + 7, high: half + 5, dx: 6 * sin(m.time * 0.32 + i * 2.1), dy: 4 * sin(m.time * 0.5 + i * 1.4))
+            let place: CGPoint = m.swayed(spot, 6 * sin(m.time * 0.32 + i * 2.1), 4 * sin(m.time * 0.5 + i * 1.4))
             let comes: SkyMoment.Arrival = m.enter(place, come, wide: half * m.k, high: half * m.k)
             let turn: Double = 0.08 * sin(m.time * 0.7 + i * 1.6) + 0.16 * m.stir * sin(m.time * 6 + i)
             draw(picture, in: SkyInk.place(c, comes.x, comes.y, scale: one.size / 40 * m.k * comes.size, turn: turn, opacity: comes.light))
@@ -149,6 +150,20 @@ enum FestivalSky {
         }
     }
     private static func draw(_ picture: String, in c: GraphicsContext) { c.draw(Text(picture).font(.system(size: 40)), at: .zero) }
+
+    /// A small still picture of it, in a box measured as 100 points high.
+    static func picture(_ festival: Festival, dark: Bool, size: CGSize, in context: GraphicsContext) {
+        let c: GraphicsContext = SkyInk.place(context, Double(size.width) / 2, Double(size.height) / 2, scale: Double(size.height) / 100)
+        guard !drawn(festival) else {
+            SkyArt.firework(c, -36, 20, 21, age: 0.95, tone: SkyArt.fire(2, dark: dark), seed: 0.7, dark: dark, halo: 1.1)
+            SkyArt.firework(c, 14, -4, 38, age: 0.9, tone: SkyArt.fire(0, dark: dark), seed: 0.2, dark: dark, halo: 1.1)
+            SkyArt.foil(SkyInk.place(c, -48, -26, turn: 0.6), 1, flip: 0.9, curled: false)
+            SkyArt.foil(SkyInk.place(c, 54, 34, turn: -0.4), 3, flip: 0.8, curled: true)
+            return
+        }
+        let places: [(Double, Double, Double, Double)] = [(4, 2, 58, 0), (46, -24, 24, 0.14), (-44, 24, 26, -0.12)]
+        for (picture, one) in zip(festival.scene.prefix(places.count), places) { draw(picture, in: SkyInk.place(c, one.0, one.1, scale: one.2 / 40, turn: one.3)) }
+    }
 }
 
 // MARK: - Fireworks and foil

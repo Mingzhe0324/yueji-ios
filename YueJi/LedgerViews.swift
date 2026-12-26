@@ -113,6 +113,36 @@ struct ShareRow<Amount: View>: View {
     }
 }
 
+/// One of the shops that took the most, in the month's review and in the year's: its place, its name, how many payments and
+/// what they came to.
+struct ShopRow: View {
+    let place: Int
+    let name: String
+    let payments: Int
+    /// Already written out, or dots while amounts are hidden.
+    let amount: String
+    private var count: String {
+        payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(payments) + tr(" 笔付款", " payments", " bayaran")
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(String(place)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
+                .frame(minWidth: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                Text(count).font(.footnote).foregroundStyle(.secondary)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Spacer(minLength: 8)
+            Text(amount).font(.body.weight(.semibold)).monospacedDigit().layoutPriority(1)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+    static var heading: String { tr("花得最多的商家", "Top shops", "Kedai utama") }
+}
+
 struct ExpenseRow: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel

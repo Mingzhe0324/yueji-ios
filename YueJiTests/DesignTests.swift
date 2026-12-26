@@ -74,6 +74,13 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: -40, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
+        // The star lands beside a figure, its 28 points clear of the digits, and on the screen.
+        for figure in [CGRect(x: 16, y: 280, width: 190, height: 40), CGRect(x: 250, y: 500, width: 120, height: 24), CGRect(x: 60, y: 300, width: screen.width - 70, height: 40)] {
+            let there: CGRect = MoonStage.beside(figure, screen: screen)
+            XCTAssertFalse(CGRect(x: there.midX - 14, y: there.midY - 14, width: 28, height: 28).intersects(figure))
+            XCTAssertEqual(there.midY, figure.midY)
+            XCTAssertTrue(there.minX >= 0 && there.maxX <= screen.width)
+        }
     }
     /// A phone that is busy saving draws nothing for a while; the star's flight waits for it instead of being over unseen.
     @MainActor func testTheStarFliesOnlyWhileItIsDrawn() {

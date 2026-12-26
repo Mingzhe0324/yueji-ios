@@ -1909,8 +1909,9 @@ struct NoticeSettlementFriendView: View {
                 NavigationLink { NoticeNetSettlementView(noticeID: noticeID, friend: friend.id) } label: { FriendBalanceRow(friend: friend) }
             }
             if friends.isEmpty {
-                Text(tr("没有可结算的欠款，请先记录原账目及分账。", "No debts to settle. Record the original entries and shares first.", "Tiada hutang untuk diselesaikan. Rekod transaksi asal dan bahagian dahulu."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有可结算的欠款", "No debts to settle", "Tiada hutang untuk diselesaikan"),
+                                 message: tr("请先记录原账目及分账。", "Record the original entries and shares first.", "Rekod transaksi asal dan bahagian dahulu."))
+                    .listRowBackground(Color.clear)
             }
         }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a friend", "Pilih rakan"))
     }

@@ -42,8 +42,14 @@ enum SkyScene: String, CaseIterable, Identifiable {
         return calendar.component(.day, from: date) == 15
     }
 
-    /// The moment of it that looks well when nothing may move: the plane shows its wings, and so do the butterflies.
-    var still: Double { self == .butterflies ? 15.1 : 18 }
+    /// The moment of it that looks well when nothing may move: the planes are apart, and the butterflies' wings are open.
+    var still: Double {
+        switch self {
+        case .planes: return 34.7
+        case .butterflies: return 15.1
+        default: return 18
+        }
+    }
 
     var title: String {
         switch self {
@@ -818,12 +824,13 @@ enum SkyPainter {
             SkyArt.seed(SkyInk.place(c, x, y, scale: size, turn: 0.24 + 0.2 * sin(m.time * 0.7 + i * 2), opacity: light), time: m.time, seed: i, dark: m.dark)
         }
         // Three near ones hang about the moon.
-        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.86, 0.36), (0.9, 86.6, 0.6, 0.5), (0.56, 84, 0.42, 0.2)]
+        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.86, 0.36), (0.9, 86.6, 0.6, 0.5), (0.55, 71, 0.36, 0.2)]
+        let spots: [CGPoint?] = m.row(near.map { SkyMoment.Spot.sized($0.0, $0.1, $0.2, wide: 40, high: 46, sway: 12, lift: 7) })
         for (index, one) in near.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.13, 0.75)
-            guard come > 0 else { continue }
-            let place: CGPoint = m.stand(one.0, one.1, wide: 40 * one.2 + 12, high: 46 * one.2 + 7, dx: 12 * sin(m.time * 0.33 + i * 2.1), dy: 7 * sin(m.time * 0.47 + i))
+            guard come > 0, let spot = spots[index] else { continue }
+            let place: CGPoint = m.swayed(spot, 12 * sin(m.time * 0.33 + i * 2.1), 7 * sin(m.time * 0.47 + i))
             let comes: SkyMoment.Arrival = m.enter(place, come, wide: 40 * one.2 * m.k, high: 46 * one.2 * m.k)
             let turn: Double = one.3 + 0.16 * sin(m.time * 0.6 + i * 1.4) - (1 - come) * 1.2 + m.stir * 0.3 * sin(m.time * 5 + i)
             SkyArt.seed(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: turn, opacity: comes.light), time: m.time, seed: i + 20, dark: m.dark)
@@ -849,12 +856,13 @@ enum SkyPainter {
             one(x, y, radius, i, 0.85 * SkyInk.smooth(m.come * 1.4) * m.room.clear(x, y, radius * 1.1, soft: 16))
         }
         let near: [(Double, Double, Double)] = [(0.72, 95.3, 31), (0.905, 79.6, 16), (0.56, 72, 11), (0.6, 122, 8), (0.835, 63, 7)]
-        for (index, spot) in near.enumerated() {
+        let spots: [CGPoint?] = m.row(near.map { SkyMoment.Spot.sized($0.0, $0.1, $0.2, wide: 1.06, high: 1.06, sway: 9, lift: 6) })
+        for (index, bubble) in near.enumerated() {
             let i = Double(index)
             let open: Double = StoryEase.back(min(1, max(0, (m.come - i * 0.1) / 0.6)))
-            guard open > 0 else { continue }
-            let place: CGPoint = m.stand(spot.0, spot.1, wide: spot.2 * 1.06 + 9, high: spot.2 * 1.06 + 6, dx: 8 * sin(m.time * 0.42 + i * 1.9), dy: 6 * sin(m.time * 0.55 + i * 1.2))
-            one(Double(place.x), Double(place.y), spot.2 * m.k * min(1.06, open), i + 30, 1)
+            guard open > 0, let spot = spots[index] else { continue }
+            let place: CGPoint = m.swayed(spot, 8 * sin(m.time * 0.42 + i * 1.9), 6 * sin(m.time * 0.55 + i * 1.2))
+            one(Double(place.x), Double(place.y), bubble.2 * m.k * min(1.06, open), i + 30, 1)
         }
     }
 
@@ -876,15 +884,15 @@ enum SkyPainter {
     }
     private struct Wander { let x: Double, y: Double, wide: Double, high: Double, speed: Double, size: Double }
     private static let wanders: [Wander] = [
-        Wander(x: 0.72, y: 92, wide: 34, high: 13, speed: 0.42, size: 0.66), Wander(x: 0.925, y: 70, wide: 12, high: 14, speed: 0.52, size: 0.44),
-        Wander(x: 0.575, y: 74, wide: 14, high: 8, speed: 0.36, size: 0.36),
+        Wander(x: 0.72, y: 92, wide: 20, high: 12, speed: 0.42, size: 0.66), Wander(x: 0.925, y: 72, wide: 8, high: 12, speed: 0.52, size: 0.44),
+        Wander(x: 0.56, y: 71, wide: 8, high: 5, speed: 0.36, size: 0.36),
     ]
     private static func butterflies(_ m: SkyMoment, in c: GraphicsContext) {
+        let spots: [CGPoint?] = m.row(wanders.map { SkyMoment.Spot.sized($0.x, $0.y, $0.size, wide: 44, high: 40, sway: $0.wide * 1.3, lift: $0.high + 4) })
         for (index, w) in wanders.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.09, 0.7)
-            guard come > 0 else { continue }
-            let middle: CGPoint = m.stand(w.x, w.y, wide: w.wide * 1.3 + 44 * w.size, high: w.high + 4 + 40 * w.size)
+            guard come > 0, let middle = spots[index] else { continue }
             func wandered(_ time: Double) -> CGPoint {
                 let u: Double = time * w.speed
                 let dx: Double = w.wide * sin(u + i * 2.2) + w.wide * 0.3 * sin(u * 2.3 + i), dy: Double = w.high * cos(u * 1.35 + i) + 4 * sin(time * 3.1 + i)
@@ -913,25 +921,24 @@ enum SkyPainter {
             SkyArt.petal(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: light), flip: sin(m.time * (1.3 + SkyInk.chance(index, 4.3)) + i), dark: m.dark)
         }
         // The bough reaches in from the page's edge, as far as there is room.
-        let y: Double = m.under(88), long: Double = 172 * m.k
-        let side: Double = m.room.side(from: y - 42 * m.k, to: y + 42 * m.k)
-        SkyArt.bough(SkyInk.place(c, max(m.width * 1.015, side + long), y, scale: m.k), time: m.time, grown: m.come * 1.05, stir: m.stir, dark: m.dark)
+        let size: Double = 0.93 * m.k, y: Double = m.under(95.5)
+        let side: Double = m.room.side(from: y - 42 * size, to: y + 42 * size)
+        SkyArt.bough(SkyInk.place(c, max(m.width * 1.015, side + 172 * size), y, scale: size), time: m.time, grown: m.come * 1.05, stir: m.stir, dark: m.dark)
     }
 
     // MARK: Saturday
 
     private struct Lift { let x: Double, y: Double, size: Double, look: Int, light: Double }
     private static let lifts: [Lift] = [
-        Lift(x: 0.915, y: 78, size: 0.36, look: 3, light: 0.9), Lift(x: 0.56, y: 88, size: 0.42, look: 1, light: 0.95), Lift(x: 0.735, y: 95, size: 0.8, look: 0, light: 1),
+        Lift(x: 0.915, y: 78, size: 0.36, look: 3, light: 0.9), Lift(x: 0.545, y: 71, size: 0.36, look: 1, light: 0.95), Lift(x: 0.735, y: 96, size: 0.8, look: 0, light: 1),
     ]
     private static func balloons(_ m: SkyMoment, in c: GraphicsContext) {
+        let spots: [CGPoint?] = m.row(lifts.map { SkyMoment.Spot.sized($0.x, $0.y, $0.size, wide: 37, high: 50, sway: 9, lift: 6) })
         for (index, one) in lifts.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.1, 0.8)
-            guard come > 0 else { continue }
-            let sway: Double = 5 + 4 * one.size
-            let place: CGPoint = m.stand(one.x, one.y, wide: 33 * one.size + sway + 4, high: 50 * one.size + 6,
-                                         dx: sway * sin(m.time * 0.21 + i * 1.8), dy: (3 + 3 * one.size) * sin(m.time * 0.43 + i * 2.4))
+            guard come > 0, let spot = spots[index] else { continue }
+            let place: CGPoint = m.swayed(spot, (5 + 4 * one.size) * sin(m.time * 0.21 + i * 1.8), (3 + 3 * one.size) * sin(m.time * 0.43 + i * 2.4))
             let comes: SkyMoment.Arrival = m.enter(place, come, wide: 33 * one.size * m.k, high: 50 * one.size * m.k)
             let burst: Double = pow(min(1, max(0, sin(m.time * 0.9 + i * 2.1) * 1.4)), 1.5)
             let turn: Double = 0.035 * sin(m.time * 0.5 + i) + 0.08 * m.stir * sin(m.time * 5 + i)
@@ -942,18 +949,18 @@ enum SkyPainter {
 
     // MARK: Sunday
 
-    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 68, 0.31, 2, 0.95), (0.545, 72, 0.38, 1, 1), (0.73, 97, 0.78, 0, 1)]
+    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 72, 0.31, 2, 0.95), (0.545, 71, 0.34, 1, 1), (0.73, 99, 0.74, 0, 1)]
     private static func kites(_ m: SkyMoment, in c: GraphicsContext) {
         // The Overview's moon holds their strings; on the other tabs they fade out above the cards.
         let hand: CGPoint = m.room.moon ?? SkyInk.point(m.across(0.8), m.room.floor + 14)
         let held: Bool = m.room.moon != nil
+        let spots: [CGPoint?] = m.row(tethers.map { SkyMoment.Spot.sized($0.0, $0.1, $0.2, wide: 61, high: 61, sway: 5.4, lift: 3) })
         for (index, one) in tethers.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.12, 0.76)
-            guard come > 0 else { continue }
+            guard come > 0, let spot = spots[index] else { continue }
             let play: Double = 0.6 + one.2
-            let place: CGPoint = m.stand(one.0, one.1, wide: 52 * one.2 + 9 * play, high: 56 * one.2 + 5 * play,
-                                         dx: 9 * play * sin(m.time * 0.52 + i * 2.2), dy: 5 * play * sin(m.time * 1.04 + i * 2.2 + 0.5))
+            let place: CGPoint = m.swayed(spot, 9 * play * sin(m.time * 0.52 + i * 2.2), 5 * play * sin(m.time * 1.04 + i * 2.2 + 0.5))
             let comes: SkyMoment.Arrival = m.enter(place, come, wide: 52 * one.2 * m.k, high: 56 * one.2 * m.k)
             let turn: Double = -0.12 + (index == 0 ? 0.2 : 0) + 0.12 * sin(m.time * 0.9 + i * 1.9) + 0.06 * sin(m.time * 1.7 + i) + 0.22 * m.stir * sin(m.time * 6 + i)
             let from: CGPoint = SkyInk.point(comes.x - 2 * one.2 * sin(turn), comes.y)
@@ -983,12 +990,13 @@ enum SkyPainter {
             guard light > 0.01 else { continue }
             SkyArt.lantern(SkyInk.place(c, x, y, scale: size, turn: 0.06 * sin(m.time * 0.8 + i), opacity: light), flame: 0.85 + 0.15 * sin(m.time * 5 + i * 3), dark: m.dark)
         }
-        let near: [(Double, Double, Double)] = [(0.73, 95, 1.7), (0.915, 78, 0.95), (0.565, 84, 1)]
+        let near: [(Double, Double, Double)] = [(0.73, 95, 1.7), (0.915, 78, 0.95), (0.55, 71, 1)]
+        let spots: [CGPoint?] = m.row(near.map { SkyMoment.Spot.sized($0.0, $0.1, $0.2, wide: 13, high: 18, sway: 9, lift: 6) })
         for (index, one) in near.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.12, 0.76)
-            guard come > 0 else { continue }
-            let place: CGPoint = m.stand(one.0, one.1, wide: 13 * one.2 + 9, high: 18 * one.2 + 6, dx: 7 * sin(m.time * 0.36 + i * 2), dy: 6 * sin(m.time * 0.5 + i * 1.3))
+            guard come > 0, let spot = spots[index] else { continue }
+            let place: CGPoint = m.swayed(spot, 7 * sin(m.time * 0.36 + i * 2), 6 * sin(m.time * 0.5 + i * 1.3))
             let comes: SkyMoment.Arrival = m.enter(place, come, wide: 13 * one.2 * m.k, high: 18 * one.2 * m.k)
             SkyArt.lantern(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: 0.07 * sin(m.time * 0.8 + i) + 0.1 * m.stir * sin(m.time * 5 + i), opacity: comes.light),
                            flame: 0.86 + 0.14 * sin(m.time * 5.3 + i * 2), dark: m.dark)

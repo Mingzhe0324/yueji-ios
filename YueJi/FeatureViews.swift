@@ -1114,7 +1114,8 @@ struct SpendingComparisonView: View {
     @State private var priorSummary = OverviewSnapshot()
     @State private var loadedQuery: LedgerTimelineQuery?
     private var previous: Date { shiftedMonth(month, by: -1) }
-    private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
+    /// Short, so that the month before and the change stay on one line.
+    private var previousName: String { MonthNames.short(previous) }
     /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
     private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
         let largest: Double = Double(max(1, current, prior))
@@ -1124,7 +1125,7 @@ struct SpendingComparisonView: View {
             ThinMeter(value: Double(current) / largest, tint: tint)
             ThinMeter(value: Double(prior) / largest, tint: IslandPalette.pebble)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { before(prior); Spacer(minLength: 8); difference(current, prior, ink) }
+                HStack(spacing: 0) { before(prior); Spacer(minLength: 10); difference(current, prior, ink) }
                 VStack(alignment: .leading, spacing: 2) { before(prior); difference(current, prior, ink) }
             }
             .font(.footnote).monospacedDigit()
@@ -1421,7 +1422,7 @@ struct LedgerStoryEntries: View {
     let entries: [Expense]
     var body: some View {
         List {
-            if entries.isEmpty { Text(tr("暂无记录", "No entries", "Tiada rekod")) }
+            if entries.isEmpty { IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod")).listRowBackground(Color.clear) }
             ForEach(entries) { entry in
                 NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
             }

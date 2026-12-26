@@ -328,7 +328,7 @@ struct PriceHiddenView: View {
         let items: [String] = PriceHidden.names(hiddenItems)
         List {
             if shops.isEmpty && items.isEmpty {
-                Text(tr("没有隐藏的商店或商品", "Nothing is hidden", "Tiada yang disembunyikan")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有隐藏的商店或商品", "Nothing is hidden", "Tiada yang disembunyikan")).listRowBackground(Color.clear)
             }
             if !shops.isEmpty {
                 Section {
