@@ -212,7 +212,7 @@ final class DesignTests: XCTestCase {
 
     @MainActor func testEveryTouchCanBePlayed() throws {
         let feels: [Feel] = [.press, .tick(0), .tick(1), .saved(0), .saved(0.5), .saved(1), .received, .reached, .removed, .returned,
-                             .ready, .opening, .landed, .moon, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
+                             .ready, .opening, .landed, .moon, .breeze, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
         for feel in feels {
             let beats: [TouchBeat] = feel.beats
             XCTAssertFalse(beats.isEmpty, "\(feel)")

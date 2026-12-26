@@ -9,6 +9,7 @@ enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protec
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.ambientActive) private var isActive
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -481,8 +482,9 @@ struct DashboardView: View {
         let share: TodayBudget? = DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
             TodayBudget(BudgetSnapshot(ledger: ledger, now: today), now: today)
         }
-        return MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
-                            run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
+        return MoonFact.sky(on: today, dark: scheme == .dark)
+            + MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
+                           run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
     }
     /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
     private var heroLayout: AnyLayout {

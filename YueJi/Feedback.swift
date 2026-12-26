@@ -29,6 +29,8 @@ enum Feel: Equatable {
     case received, reached, removed, returned, ready
     /// The opening, the moon or a star reaching its place, a finger on the moon.
     case opening, landed, moon
+    /// The sky stirs: a breath of wind that swells and is gone, with a few light touches in it.
+    case breeze
     /// So many bank cards coming to rest one after another.
     case dealt(Int)
     /// So many stars of the week, one after another, and then today's.
@@ -57,6 +59,9 @@ enum Feel: Equatable {
         case .opening: return [TouchBeat(at: 0.04, force: 0.36, edge: 0.05, length: 0.56), TouchBeat(at: 0.66, force: 0.8, edge: 0.45)]
         case .landed: return [TouchBeat(at: 0, force: 0.62, edge: 0.3)]
         case .moon: return [TouchBeat(at: 0, force: 0.5, edge: 0.05, length: 0.5), TouchBeat(at: 0.56, force: 0.42, edge: 0.7)]
+        case .breeze:
+            let touches: [TouchBeat] = [(0.24, 0.2), (0.45, 0.24), (0.66, 0.18), (0.92, 0.12)].map { TouchBeat(at: $0.0, force: $0.1, edge: 0.65) }
+            return [TouchBeat(at: 0.05, force: 0.3, edge: 0.05, length: 0.92)] + touches
         case .dealt(let count):
             return (0..<max(0, min(count, 9))).map { TouchBeat(at: 0.24 + 0.04 * Double($0), force: 0.46 - 0.025 * Double($0), edge: 0.5) }
         case .stars(let count):
@@ -173,6 +178,8 @@ private actor HapticHand {
         case moon = "MoonCue", ready = "ReadyCue", caution = "CautionCue", refused = "RefusedCue"
         /// A festival's small bells, once the opening's moon has landed.
         case festive = "FestiveCue"
+        /// The day's sky stirs: a breath of wind, and a few bells hung in it.
+        case breeze = "BreezeCue"
         /// Values passing under a finger, low to high.
         case pluck1 = "Pluck1", pluck2 = "Pluck2", pluck3 = "Pluck3", pluck4 = "Pluck4"
         case pluck5 = "Pluck5", pluck6 = "Pluck6", pluck7 = "Pluck7", pluck8 = "Pluck8"
