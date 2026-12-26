@@ -53,6 +53,7 @@
 		"D8C00000000000000000001C" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "UserWalkthroughTests.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001D" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001C"; };
 		"D8C00000000000000000001E" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LedgerSafety.swift"; "sourceTree" = "<group>"; };
+		"D8C000000000000000000085" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "FestivalArt.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000006F" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "PeriodPicker.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000081" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "ReportPaper.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000079" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "SkyRoom.swift"; "sourceTree" = "<group>"; };
@@ -84,6 +85,7 @@
 		"D8C000000000000000000022" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "LivingSky.swift"; "sourceTree" = "<group>"; };
 		"D8C000000000000000000020" = { "isa" = "PBXFileReference"; "lastKnownFileType" = "sourcecode.swift"; "path" = "MonthMoon.swift"; "sourceTree" = "<group>"; };
 		"D8C00000000000000000001F" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000001E"; };
+		"D8C000000000000000000086" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000085"; };
 		"D8C000000000000000000070" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C00000000000000000006F"; };
 		"D8C000000000000000000082" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000081"; };
 		"D8C000000000000000000080" = { "isa" = "PBXBuildFile"; "fileRef" = "D8C000000000000000000079"; };
@@ -487,6 +489,7 @@
 				"D8C000000000000000000018",
 				"D8C00000000000000000001A",
 				"D8C00000000000000000001E",
+				"D8C000000000000000000085",
 				"D8C00000000000000000006F",
 				"D8C000000000000000000081",
 				"D8C000000000000000000079",
@@ -634,6 +637,7 @@
 				"D8C000000000000000000019",
 				"D8C00000000000000000001B",
 				"D8C00000000000000000001F",
+				"D8C000000000000000000086",
 				"D8C000000000000000000070",
 				"D8C000000000000000000082",
 				"D8C000000000000000000080",

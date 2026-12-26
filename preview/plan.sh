@@ -1,5 +1,7 @@
-# All unit tests on the final state.
+# The parking timer's new layout, in every state and language.
+signed
 look light
-units
-stamp "all units over"
+clock 13
+motion testParkingStates
+stamp "timer states over"
 bash preview/publish.sh

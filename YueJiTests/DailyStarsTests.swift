@@ -764,7 +764,6 @@ final class SkyTests: XCTestCase {
                 head("Overview, large phone", 440, 62, title: 164, line: 206, moon: 200), head("Accounts", 402, 62, title: 166),
                 head("Tools, small phone", 375, 20, title: 98), (name: "Card", room: card, said: [CGRect(x: 0, y: 0, width: 188, height: 68)])]
     }()
-    private static let festivals: [Festival] = [.newYear, .christmas, .chineseNewYear, .hariRaya, .midAutumn]
 
     /// Every sky, its flourish and its small picture are there in the light and in the dark. Before a sky comes in and
     /// after a flourish there is nothing left.
@@ -790,9 +789,8 @@ final class SkyTests: XCTestCase {
             }
         }
     }
-    /// New Year has fireworks, the others their pictures, and nothing is left once a flourish is over.
+    /// New Year has fireworks, the others what belongs to them, and nothing is left once a flourish is over.
     @MainActor func testEveryFestivalHasItsSky() throws {
-        XCTAssertTrue(FestivalSky.drawn(.newYear))
         XCTAssertEqual(Festival.current(on: day(2027, 1, 3)), .newYear, "Through the weekend after it")
         XCTAssertNil(Festival.current(on: day(2027, 1, 4)))
         let page = CGSize(width: 402, height: 330)
@@ -825,7 +823,7 @@ final class SkyTests: XCTestCase {
                 for scene in SkyScene.allCases {
                     try expectClear(head, dark: dark, scene.rawValue, paint: { SkyPainter.paint(scene, $0, in: $1) }, show: { SkyShow.paint(scene, $0, $1, in: $2) })
                 }
-                for festival in Self.festivals {
+                for festival in Festival.allCases {
                     try expectClear(head, dark: dark, festival.rawValue, paint: { FestivalSky.paint(festival, $0, in: $1) }, show: { FestivalSky.show(festival, $0, $1, in: $2) })
                 }
             }

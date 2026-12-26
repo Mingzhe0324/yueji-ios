@@ -224,8 +224,14 @@ struct ReceiptCreditUseView: View {
 struct ReceiptCreditList: View {
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
+        let open: [TNGNotice] = model.ledger.tngNotices.filter { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }
         List {
-            ForEach(model.ledger.tngNotices.filter { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }) { notice in
+            if open.isEmpty {
+                IslandEmptyState(title: tr("没有余额了", "No credit left", "Tiada baki lagi"),
+                                 message: tr("多收的钱都已退回或抵扣。", "Whatever you received too much has been returned or applied.", "Semua lebihan yang diterima telah dipulangkan atau digunakan."), mood: .excited)
+                    .listRowBackground(Color.clear)
+            }
+            ForEach(open) { notice in
                 NavigationLink { ReceiptAllocationView(noticeID: notice.id) } label: {
                     let parts: [ReceiptPart] = (notice.receiptParts ?? []).filter { $0.purpose == "credit" && notice.creditRemaining($0) > 0 }
                     RecordRow(symbol: "arrow.uturn.backward", color: IslandPalette.lagoon, title: parts.map(\.person).joined(separator: ", ")) {
@@ -1154,7 +1160,13 @@ struct SettlementSelectionView: View {
                 moneySection(net, side: net == 0 ? total(debts) : net, empty: chosen.isEmpty, typed: typed)
                 confirmSection(net, empty: chosen.isEmpty, typed: typed)
             }
-            coverSection(debts, left: stillOpen(chosen, net: net, typed: typed))
+            if debts.isEmpty {
+                IslandEmptyState(title: tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai"),
+                                 message: tr("你们之间没有欠款。", "Neither of you owes the other anything.", "Tiada hutang antara anda berdua."), mood: .excited)
+                    .listRowBackground(Color.clear)
+            } else {
+                coverSection(debts, left: stillOpen(chosen, net: net, typed: typed))
+            }
         }
         // Nothing turns grey for the half second it takes: the button alone says what is going on.
         .allowsHitTesting(!saving).interactiveDismissDisabled(saving)
@@ -1291,7 +1303,6 @@ struct SettlementSelectionView: View {
         let items: [FriendDebtItem] = debts.sorted { $0.expense.date > $1.expense.date }
         return Section {
             ForEach(items) { item in itemRow(item, left: left[item.id] ?? 0) }
-            if items.isEmpty { Text(tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai")).foregroundStyle(.secondary) }
         } header: {
             if items.count > 1 {
                 let all: Set<String> = everything(items, on: date)

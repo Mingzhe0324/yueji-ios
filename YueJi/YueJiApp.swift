@@ -2939,10 +2939,16 @@ private struct PreviewActivity: View {
             try? await Task.sleep(for: .seconds(2))
             for old in Activity<ParkingActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
             let now = Date()
-            let place = ParkingActivityAttributes(sessionID: "p", title: "Suria KLCC", detail: "WXY 1234 · P2 · Zone C · 214",
-                                                  labels: .init(parked: "Parked", remaining: "Left", expired: "Expired", ended: "Ended", paidUntil: "Paid until"))
-            let state = ParkingActivityAttributes.ContentState(startedAt: now.addingTimeInterval(-4_320), paidUntil: now.addingTimeInterval(2_940), endedAt: nil, paidText: "RM 6.00")
-            do { _ = try Activity.request(attributes: place, content: ActivityContent(state: state, staleDate: now.addingTimeInterval(2_940)), pushType: nil); words = "started" }
+            // paid (as usual), over, free, ended, long
+            let way: String = UserDefaults.standard.string(forKey: "previewParking") ?? "paid"
+            let labels = ParkingActivityAttributes.Labels(parked: tr("已停", "Parked", "Diparkir"), remaining: tr("剩余", "Left", "Baki"), expired: tr("已到期", "Expired", "Tamat"),
+                                                          ended: tr("已结束", "Ended", "Tamat"), paidUntil: tr("已付费至", "Paid until", "Dibayar sehingga"))
+            let place = ParkingActivityAttributes(sessionID: "p", title: way == "long" ? "Mid Valley Megamall Kuala Lumpur" : way == "free" ? "Taman Tasik Titiwangsa" : "Suria KLCC",
+                                                  detail: way == "free" ? "WXY 1234" : way == "long" ? "WXY 1234 · Basement 2 · Zone C · 214" : "WXY 1234 · P2 · Zone C · 214", labels: labels)
+            let left: TimeInterval = way == "over" ? -760 : way == "long" ? 9_540 : 2_940
+            let until: Date? = way == "free" ? nil : now.addingTimeInterval(left)
+            let state = ParkingActivityAttributes.ContentState(startedAt: now.addingTimeInterval(-4_320), paidUntil: until, endedAt: way == "ended" ? now : nil, paidText: way == "free" ? nil : "RM 6.00")
+            do { _ = try Activity.request(attributes: place, content: ActivityContent(state: state, staleDate: until), pushType: nil); words = "started" }
             catch { words = String(describing: error) }
         }
     }

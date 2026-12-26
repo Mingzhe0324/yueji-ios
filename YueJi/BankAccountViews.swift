@@ -477,6 +477,9 @@ struct EarlierMovementsView: View {
     @State private var editing: BankTransfer?
     var body: some View {
         List {
+            if entries.isEmpty {
+                IslandEmptyState(title: tr("没有更早的记录", "Nothing before that", "Tiada rekod sebelum itu")).listRowBackground(Color.clear)
+            }
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
