@@ -1212,6 +1212,11 @@ struct NotificationDestinationView: View {
                                 }
                             }
                         }
+                        if model.ledger.expenses.isEmpty {
+                            IslandEmptyState(title: tr("暂无账目", "No entries", "Tiada rekod"),
+                                             message: tr("记下的消费会出现在这里。", "What you write down appears here.", "Apa yang anda catat muncul di sini."))
+                                .listRowBackground(Color.clear)
+                        }
                         Section {
                             ForEach(model.ledger.expenses.sorted { $0.date > $1.date }.prefix(30)) { entry in
                                 NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }

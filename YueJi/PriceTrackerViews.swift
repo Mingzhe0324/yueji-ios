@@ -140,13 +140,13 @@ struct PriceTrackerView: View {
                 }
             } else {
                 Section {
-                    PriceStep(symbol: "doc.text.viewfinder",
+                    PriceStep(symbol: "doc.text.viewfinder", color: IslandPalette.leaf,
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
                               detail: tr("超市、市场或任何商店的收据都可以，包括朋友付的。", "Any shop, supermarket or market receipt, including ones a friend paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar rakan."))
-                    PriceStep(symbol: "arrow.triangle.2.circlepath",
+                    PriceStep(symbol: "arrow.triangle.2.circlepath", color: IslandPalette.sky,
                               title: tr("再次买到", "Buy it again", "Beli lagi"),
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
-                    PriceStep(symbol: "chart.line.uptrend.xyaxis",
+                    PriceStep(symbol: "chart.line.uptrend.xyaxis", color: IslandPalette.mint,
                               title: tr("看价格变化", "See the change", "Lihat perubahan"),
                               detail: tr("这里会分析价格是涨了还是降了。", "See whether each price went up or down.", "Lihat sama ada setiap harga naik atau turun."))
                 } header: {
@@ -514,21 +514,13 @@ extension PriceReceiptPhotos {
 /// One step of how the price tracker works, shown until there are prices to follow.
 private struct PriceStep: View {
     let symbol: String
+    let color: Color
     let title: String
     let detail: String
     var body: some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.body.weight(.semibold))
-                .foregroundStyle(IslandPalette.leaf)
-                .frame(width: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.subheadline.weight(.semibold))
-                Text(detail).font(.footnote).foregroundStyle(.secondary)
-            }
+        RecordRow(symbol: symbol, color: color, title: title) { EmptyView() } details: {
+            Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
-        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }

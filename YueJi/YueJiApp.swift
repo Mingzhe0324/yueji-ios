@@ -2935,6 +2935,8 @@ private struct PreviewActivity: View {
     @State private var words = "starting"
     var body: some View {
         Text(words).task {
+            // The app ends every timer the moment it wakes up with nobody signed in, so this one starts after that.
+            try? await Task.sleep(for: .seconds(2))
             for old in Activity<ParkingActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
             let now = Date()
             let place = ParkingActivityAttributes(sessionID: "p", title: "Suria KLCC", detail: "WXY 1234 · P2 · Zone C · 214",

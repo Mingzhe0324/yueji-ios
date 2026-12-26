@@ -445,6 +445,8 @@ struct DashboardView: View {
             }
             Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)
+                // Like the total, it waits until the ledger is read instead of saying "none" first.
+                .opacity(loadedSummary == nil ? 0 : 1)
                 .contentTransition(.opacity)
                 .modifier(MonthSummaryMotion(month: loadedSummary?.month))
         }
@@ -504,6 +506,9 @@ struct DashboardView: View {
     }
     /// How many expenses make up the total, and what it leaves out, in one line.
     private var heroFootnote: String {
+        guard summary.counted > 0 || personal != 0 else {
+            return showsThisMonth ? tr("还没有消费", "No expenses yet", "Belum ada belanja") : tr("没有消费", "No expenses", "Tiada belanja")
+        }
         let count: String = tr("\(summary.counted) 笔消费", LocalizedPhrase("\(summary.counted) expenses"), "\(summary.counted) belanja")
         let without: String = summary.reimbursementClaimed > 0
             ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")

@@ -354,10 +354,11 @@ struct StarPathView: View {
             ForEach(plan.weeks) { week in
                 banner(week).padding(.horizontal, 16).offset(y: week.top)
             }
+            let first: Int = days.first ?? today
             ForEach(plan.days) { day in
                 let state: DayStar = star(day.number)
                 PathDay(day: day, state: state, isToday: day.number == today, lit: !isThisMonth || arrived || day.number <= lit,
-                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], width: width) {
+                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], before: day.number < first, width: width) {
                     tap(day.number, state)
                 }
             }
@@ -579,6 +580,8 @@ private struct PathDay: View {
     let beat: Int
     /// Nil when nothing was spent or amounts are hidden.
     let spent: Int?
+    /// Before the first day written down, when nothing could be missing yet.
+    let before: Bool
     let width: CGFloat
     let tap: () -> Void
     @Environment(\.locale) private var uiLocale
@@ -666,7 +669,7 @@ private struct PathDay: View {
             return tr("已记", "Written down", "Dicatat")
         case .quiet: return tr("没有花钱", "Nothing spent", "Tiada belanja")
         case .open: return tr("还没记", "Not yet", "Belum lagi")
-        case .missing: return tr("漏了", "Missing", "Tertinggal")
+        case .missing: return before ? "" : tr("漏了", "Missing", "Tertinggal")
         case .ahead: return ""
         }
     }

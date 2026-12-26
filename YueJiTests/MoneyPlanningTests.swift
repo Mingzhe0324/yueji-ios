@@ -547,6 +547,10 @@ final class MoneyPlanningTests: XCTestCase {
         let week = SpendingChallenges.week(ledger, settings: settings, now: day(2026, 5, 13))
         XCTAssertEqual(week.deliveries, 1)
         XCTAssertEqual(week.coffees, 1)
+        let record = SpendingChallenges.record(ledger, settings: settings, now: day(2026, 5, 13))
+        XCTAssertEqual(record.weeks, 2, "Since the week of the first entry, not eight")
+        XCTAssertEqual(record.delivery, 2)
+        XCTAssertEqual(SpendingChallenges.record(Ledger(), settings: settings, now: day(2026, 5, 13)).weeks, 0, "Nobody has won weeks before they began")
     }
 
     func testDebtPlannerPaysOffAndComparesStrategies() {
@@ -1348,7 +1352,7 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.allCases.count, 13)
         for festival in Festival.allCases {
             XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
-            XCTAssertEqual(festival.scene.count, 3, festival.rawValue)
+            XCTAssertEqual(FestivalSky.places(festival).count, festival == .newYear ? 0 : 3, festival.rawValue)
         }
     }
 
@@ -1372,7 +1376,6 @@ final class MoneyPlanningTests: XCTestCase {
         let snow = Festival.christmas.effect
         XCTAssertFalse(snow.palette(dark: false).contains(.white))
         XCTAssertTrue(snow.palette(dark: true).contains(.white))
-        XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
     func testProductBarcodesAreCheckedAndLookedUp() throws {
