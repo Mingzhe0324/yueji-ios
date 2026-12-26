@@ -478,7 +478,7 @@ struct TaxReliefView: View {
             Section {
                 if scan.running {
                     VStack(alignment: .leading, spacing: 8) {
-                        ProgressView(value: Double(scan.checked), total: Double(max(scan.total, 1)))
+                        ThinMeter(value: Double(scan.checked) / Double(max(scan.total, 1)), tint: IslandPalette.leaf).padding(.top, 4)
                         HStack {
                             Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
                                 .font(.footnote).foregroundStyle(.secondary)

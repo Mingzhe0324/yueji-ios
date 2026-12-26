@@ -303,7 +303,6 @@ private struct ShoppingTotalCard: View {
 }
 
 struct ShoppingLineRow: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let item: ShoppingItem
     var line: ShoppingLine? = nil
     let toggle: () -> Void
@@ -321,10 +320,7 @@ struct ShoppingLineRow: View {
     var body: some View {
         Button(action: toggle) {
             HStack(spacing: 12) {
-                Image(systemName: item.done ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(item.done ? IslandPalette.mint : Color.secondary)
-                    .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
+                ChoiceTick(on: item.done, tint: IslandPalette.mint)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
                         .foregroundStyle(item.done ? Color.secondary : Color.primary)
@@ -409,11 +405,21 @@ private struct ShopPriceRow: View {
     let facts: String
     let cents: Int
     var saving: String? = nil
+    /// A word of its own at the end of the line, in the tile's colour, such as "Promo".
+    var mark: String? = nil
     var body: some View {
         RecordRow(symbol: symbol, color: color, title: title) {
             Text(money(cents))
         } details: {
-            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(.secondary) }
+            if !facts.isEmpty || mark != nil {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Text(facts).font(.footnote).foregroundStyle(.secondary)
+                    if let mark {
+                        Spacer(minLength: 0)
+                        Text(mark).font(.footnote.weight(.semibold)).foregroundStyle(color).fixedSize()
+                    }
+                }
+            }
             if let saving { Text(saving).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.mint) }
         }
         .accessibilityElement(children: .combine)
@@ -604,7 +610,8 @@ struct OpenPriceRow: View {
     var paid: Int? = nil
     var body: some View {
         ShopPriceRow(symbol: "tag.fill", color: IslandPalette.berry, title: Self.eased(price.name), facts: Self.detail(price),
-                     cents: price.cents, saving: ShopPriceRow.less(price.cents, than: paid))
+                     cents: price.cents, saving: ShopPriceRow.less(price.cents, than: paid),
+                     mark: price.discounted ? tr("促销", "Promo", "Promosi") : nil)
     }
     /// A name typed in capitals, as tills print them, in ordinary letters. Sizes and short codes ("1.6L", "KG") stay.
     static func eased(_ name: String) -> String {
@@ -620,7 +627,6 @@ struct OpenPriceRow: View {
         if !price.shop.isEmpty { parts.append(price.shop) }
         if !price.city.isEmpty { parts.append(price.city) }
         if !price.date.isEmpty { parts.append(recordDay(text: price.date)) }
-        if price.discounted { parts.append(tr("促销", "Promo", "Promosi")) }
         return parts.joined(separator: " · ")
     }
 }

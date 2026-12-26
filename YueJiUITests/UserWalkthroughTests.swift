@@ -864,6 +864,38 @@ final class MotionWalk: XCTestCase {
             print("MOTION-ICON|\(name): chosen \(choice.isSelected)")
         }
     }
+    /// What holding the app's icon offers: a new entry and the first three shortcuts of one's own, each opening its page.
+    func testIconHold() {
+        continueAfterFailure = true
+        let board = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        func start(_ own: String, _ language: String) {
+            app.terminate()
+            app.launchArguments = ["-appLanguage", language, "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                                   "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES",
+                                   "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "6", "-home.shortcuts.v1", own]
+            app.launch(); sleep(8)
+            let question = board.alerts.firstMatch
+            if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        }
+        func hold(_ name: String, _ words: String) {
+            XCUIDevice.shared.press(.home); sleep(2)
+            let icon = board.icons.matching(NSPredicate(format: "label CONTAINS '月记' OR label CONTAINS 'YueJi'")).firstMatch
+            for _ in 0..<4 where !(icon.exists && icon.isHittable) { board.swipeLeft(); sleep(1) }
+            guard icon.exists && icon.isHittable else { print("MOTIONMISS|icon for " + name); shot("hold_" + name + "_none"); return }
+            icon.press(forDuration: 1.6); sleep(2); shot("hold_" + name + "_menu")
+            let offered = board.buttons.allElementsBoundByIndex.suffix(14).map(\.label).filter { !$0.isEmpty }
+            print("MOTION-HOLD|\(name): " + offered.joined(separator: "; "))
+            let choice = board.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch
+            guard choice.waitForExistence(timeout: 4) else { print("MOTIONMISS|" + words); XCUIDevice.shared.press(.home); return }
+            choice.tap(); sleep(5); shot("hold_" + name + "_opened")
+            print("MOTION-HOLD|\(name) opened: " + app.navigationBars.allElementsBoundByIndex.map(\.identifier).joined(separator: "; "))
+            let close = app.buttons["Done"].firstMatch
+            if close.exists { close.tap(); sleep(1) }
+        }
+        start("", "en"); hold("usual", "Income")
+        start("parking,fuel,recurring", "en"); hold("parking", "Parking"); hold("fuel", "BUDI95"); hold("bills", "Bills")
+        start("health,prices,automation", "zh"); hold("zh", "自动记账")
+    }
     /// The icon in every way the Home Screen can show it: as it is, dark, see-through and in one colour.
     func testIconLooks() {
         continueAfterFailure = true

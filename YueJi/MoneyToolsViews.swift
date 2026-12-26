@@ -477,16 +477,24 @@ struct CarCostsView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
-            Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
-            Section(tr("本月明细", "This month", "Bulan ini")) {
-                if total == 0 {
-                    Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
+            if earlier.isEmpty && total == 0 {
+                Section {
+                    IslandEmptyState(title: tr("最近没有用车花费", "No car costs lately", "Tiada kos kereta kebelakangan ini"),
+                                     message: tr("加油、停车、过路费和维修，记下后会自动归到这里。", "Petrol, parking, tolls and repairs gather here by themselves once you write them down.", "Petrol, parkir, tol dan pembaikan terkumpul di sini dengan sendirinya selepas anda merekodnya."))
+                        .listRowBackground(Color.clear)
                 }
-                let largest: Int = current?.totals.values.max() ?? 0
-                ForEach(CarCostKind.allCases) { kind in
-                    let cents: Int = current?.totals[kind] ?? 0
-                    if cents > 0 {
-                        ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
+            } else {
+                Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
+                Section(tr("本月明细", "This month", "Bulan ini")) {
+                    if total == 0 {
+                        Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
+                    }
+                    let largest: Int = current?.totals.values.max() ?? 0
+                    ForEach(CarCostKind.allCases) { kind in
+                        let cents: Int = current?.totals[kind] ?? 0
+                        if cents > 0 {
+                            ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
+                        }
                     }
                 }
             }
