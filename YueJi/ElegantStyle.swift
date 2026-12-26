@@ -1256,7 +1256,7 @@ enum Festival: String, CaseIterable, Identifiable {
         return current(on: date)
     }
     /// Whether Settings let the app dress for festivals.
-    static var themed: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    static var themed: Bool { UserDefaults.standard.isOn(settingKey) }
     /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
     /// its own, so another festival in January comes first.
     static func of(month: Int, year: Int) -> Festival? {
