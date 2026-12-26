@@ -670,17 +670,18 @@ final class SkyTests: XCTestCase {
     }
     private func day(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
 
-    /// Every day of the week has a sky of its own, the full moon has the lanterns, and one kept in Settings stays.
+    /// An ordinary day is calm. Whoever chooses the week has a sky for each day and the lanterns at the full moon, and one kept in Settings stays.
     func testEveryDayHasItsSky() {
         let days: [Date] = (27...31).map { day(2026, 12, $0) } + (1...2).map { day(2027, 1, $0) }
         let week: [SkyScene] = days.map { SkyScene.of($0, calendar: calendar) }
-        XCTAssertEqual(week, [.kites, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons])
+        XCTAssertEqual(week, [.calm, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons])
         for (index, scene) in week.enumerated() { XCTAssertEqual(scene.weekday, index + 1, scene.rawValue) }
         XCTAssertEqual(SkyScene.of(day(2026, 12, 23), calendar: calendar), .lanterns, "The fifteenth of the lunar month")
         XCTAssertEqual(SkyScene.of(day(2027, 1, 22), calendar: calendar), .lanterns)
         XCTAssertNil(SkyScene.lanterns.weekday)
         XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "lanterns"), .lanterns)
-        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "rain"), SkyScene.of(day(2026, 12, 28)), "An unknown one follows the week")
+        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: SkyScene.weekly), SkyScene.of(day(2026, 12, 28)))
+        for choice in ["", "kites", "rain"] { XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: choice), .calm, "Nothing chosen, or one that is gone") }
     }
 
     /// Each has a name, a day and something for the moon to say in every language, short enough for its bubble.
@@ -743,7 +744,9 @@ final class SkyTests: XCTestCase {
         XCTAssertEqual(SkyScene.now, .planes)
         XCTAssertEqual(MoonFact.sky(on: day(2026, 7, 1), dark: false).map(\.words), [SkyScene.planes.words(dark: false)])
         XCTAssertEqual(SkyPageView.summary(skies: true, choice: "planes", festivals: false, preview: "christmas"), "Paper planes")
-        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "", festivals: false, preview: ""), "Changes every day")
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: SkyScene.weekly, festivals: false, preview: ""), "Changes every day")
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "", festivals: false, preview: ""), "Clouds & stars")
+        XCTAssertFalse(SkyStage.shared.owesGreeting, "On an ordinary day nothing comes out unasked")
         store.set(false, forKey: SkyScene.settingKey)
         XCTAssertNil(SkyScene.now)
         XCTAssertEqual(SkyPageView.summary(skies: false, choice: "planes", festivals: true, preview: ""), "Off")
@@ -792,12 +795,14 @@ final class SkyTests: XCTestCase {
                 let flourish: Double = try covered(page) { SkyShow.paint(scene, 1.2, here, in: $0) }
                 let over: Double = try covered(page) { SkyShow.paint(scene, SkyShow.seconds, here, in: $0) }
                 let picture: Double = try covered(small) { SkyPicture.paint(scene, dark: dark, size: small, in: $0) }
-                XCTAssertGreaterThan(shown, 0.012, name)
+                // A calm day has a few small stars only.
+                let few: Bool = scene == .calm
+                XCTAssertGreaterThan(shown, few ? 0.0004 : 0.012, name)
                 XCTAssertEqual(ahead, 0, name)
                 // Petals and seeds are small.
-                XCTAssertGreaterThan(flourish, 0.005, name)
+                XCTAssertGreaterThan(flourish, few ? 0.0004 : 0.005, name)
                 XCTAssertEqual(over, 0, name)
-                XCTAssertGreaterThan(picture, 0.05, name)
+                XCTAssertGreaterThan(picture, few ? 0.02 : 0.05, name)
             }
         }
     }

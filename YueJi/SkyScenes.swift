@@ -1,31 +1,32 @@
 import SwiftUI
 
-/// What is in the sky on an ordinary day. Every day of the week has a scene of its own, so the app is dressed all year and
-/// not only for a festival: paper planes on Monday, dandelion seeds on Tuesday, soap bubbles on Wednesday, butterflies on
-/// Thursday (fireflies on a dark page), blossoms on Friday, hot-air balloons on Saturday and the moon's own kites on Sunday.
-/// On the night of the full moon the lanterns rise. A festival brings its own sky (`Festival`).
+/// What is in the sky on an ordinary day: soft clouds and a few small gold stars, and nothing else. Whoever likes more
+/// chooses it in Settings: one of the livelier skies for every day, or a different one each day of the week. A festival
+/// brings its own sky (`Festival`).
 enum SkyScene: String, CaseIterable, Identifiable {
-    case planes, seeds, bubbles, butterflies, blossoms, balloons, kites, lanterns
+    case calm, planes, seeds, bubbles, butterflies, blossoms, balloons, lanterns
     var id: String { rawValue }
     /// Off, the sky shows its light only.
     static let settingKey = "skyScenes"
-    /// A sky kept every day; empty follows the week.
+    /// The sky that was chosen; empty is the calm one.
     static let choiceKey = "skyScene"
+    /// The choice of a different one each day of the week.
+    static let weekly = "week"
 
-    /// The one that belongs to a date.
+    /// The one that belongs to a date, for those who chose the week.
     static func of(_ date: Date, calendar: Calendar = .autoupdatingCurrent) -> SkyScene {
         if isFullMoon(date) { return .lanterns }
         // From Sunday, as the calendar counts.
-        let week: [SkyScene] = [.kites, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons]
+        let week: [SkyScene] = [.calm, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons]
         let day: Int = calendar.component(.weekday, from: date) - 1
         return week[min(max(day, 0), 6)]
     }
-    /// The one to show: the one kept in Settings, or else the date's.
-    static func showing(on date: Date, choice: String) -> SkyScene { SkyScene(rawValue: choice) ?? of(date) }
+    /// The one to show: calm, unless Settings says otherwise.
+    static func showing(on date: Date, choice: String) -> SkyScene { choice == weekly ? of(date) : SkyScene(rawValue: choice) ?? .calm }
     /// The day of the week it belongs to, 1 for Sunday; nil for the full moon's.
     var weekday: Int? {
         switch self {
-        case .kites: return 1
+        case .calm: return 1
         case .planes: return 2
         case .seeds: return 3
         case .bubbles: return 4
@@ -59,7 +60,7 @@ enum SkyScene: String, CaseIterable, Identifiable {
         case .butterflies: return tr("蝴蝶与萤火虫", "Butterflies & fireflies", "Rama-rama & kelip-kelip")
         case .blossoms: return tr("落花", "Falling blossoms", "Bunga gugur")
         case .balloons: return tr("热气球", "Hot-air balloons", "Belon udara panas")
-        case .kites: return tr("月亮风筝", "Moon kites", "Wau bulan")
+        case .calm: return tr("云和星星", "Clouds & stars", "Awan & bintang")
         case .lanterns: return tr("天灯", "Sky lanterns", "Tanglung langit")
         }
     }
@@ -74,7 +75,7 @@ enum SkyScene: String, CaseIterable, Identifiable {
                 : tr("蝴蝶来看我了。", "The butterflies came to see me.", "Rama-rama datang melawat saya.")
         case .blossoms: return tr("花开了，好香！", "The blossoms are out. Smell that!", "Bunga sudah mekar. Harumnya!")
         case .balloons: return tr("想坐热气球上来找我吗？", "Care to come up in a balloon?", "Mahu naik belon ke sini?")
-        case .kites: return tr("我在放风筝，线在我手里！", "I'm flying my kites. Hold on tight!", "Saya sedang bermain wau!")
+        case .calm: return dark ? tr("星星都出来了。", "The stars are out.", "Bintang sudah keluar.") : tr("今天的天空很安静。", "A quiet sky today.", "Langit tenang hari ini.")
         case .lanterns: return tr("天灯升起来了，许个愿吧。", "The lanterns are rising. Make a wish.", "Tanglung sudah naik. Buatlah hajat.")
         }
     }
@@ -706,7 +707,7 @@ enum SkyPainter {
         case .butterflies: if m.dark { fireflies(m, in: c) } else { butterflies(m, in: c) }
         case .blossoms: blossoms(m, in: c)
         case .balloons: balloons(m, in: c)
-        case .kites: kites(m, in: c)
+        case .calm: calm(m, in: c)
         case .lanterns: lanterns(m, in: c)
         }
     }
@@ -948,63 +949,23 @@ enum SkyPainter {
         }
     }
 
-    // MARK: Sunday
+    // MARK: An ordinary day
 
-    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 72, 0.31, 2, 0.95), (0.545, 71, 0.34, 1, 1), (0.73, 99, 0.74, 0, 1)]
-    /// A kite's string on its way to the hand that holds it. It hangs through, around the words.
-    private struct Tether {
-        let from: CGPoint, middle: CGPoint, hand: CGPoint
-        init(_ from: CGPoint, to hand: CGPoint, in room: SkyRoom) {
-            let low: Double = SkyInk.mix(Double(from.y), Double(hand.y), 0.62)
-            let side: Double = room.side(from: low - 20, to: low + 20) + 16
-            self.from = from
-            self.hand = hand
-            middle = SkyInk.point(max(SkyInk.mix(Double(from.x), Double(hand.x), 0.5) - 12, side), low)
-        }
-        /// How much of it there is before it would come near a word, or to the end of the free sky.
-        func reach(in room: SkyRoom) -> Double {
-            var before: Double = 1
-            for step in 1...16 {
-                let u: Double = Double(step) / 16, q: Double = 1 - u
-                let x: Double = q * q * Double(from.x) + 2 * u * q * Double(middle.x) + u * u * Double(hand.x)
-                let y: Double = q * q * Double(from.y) + 2 * u * q * Double(middle.y) + u * u * Double(hand.y)
-                let now: Double = room.clear(x, y, 5, soft: 4)
-                if now < 0.5 { return (Double(step) - (0.5 - now) / max(0.01, before - now)) / 16 }
-                before = now
-            }
-            return 1
-        }
-        /// So much of it, and where that ends.
-        func part(_ reach: Double) -> (path: Path, end: CGPoint) {
-            func between(_ a: CGPoint, _ b: CGPoint) -> CGPoint { SkyInk.point(SkyInk.mix(Double(a.x), Double(b.x), reach), SkyInk.mix(Double(a.y), Double(b.y), reach)) }
-            let bend: CGPoint = between(from, middle), end: CGPoint = between(bend, between(middle, hand))
-            var path = Path()
-            path.move(to: from)
-            path.addQuadCurve(to: end, control: bend)
-            return (path: path, end: end)
-        }
-    }
-    private static func kites(_ m: SkyMoment, in c: GraphicsContext) {
-        // The Overview's moon holds their strings; on the other tabs, and over a long name, they fade out before they end.
-        let hand: CGPoint = m.room.moon ?? SkyInk.point(m.across(0.8), m.room.floor + 14)
-        let spots: [CGPoint?] = m.row(tethers.map { SkyMoment.Spot.sized($0.0, $0.1, $0.2, wide: 61, high: 61, sway: 5.4, lift: 3) })
-        for (index, one) in tethers.enumerated() {
-            let i = Double(index)
-            let come: Double = arrived(m, index, 0.12, 0.76)
-            guard come > 0, let spot = spots[index] else { continue }
-            let play: Double = 0.6 + one.2
-            let place: CGPoint = m.swayed(spot, 9 * play * sin(m.time * 0.52 + i * 2.2), 5 * play * sin(m.time * 1.04 + i * 2.2 + 0.5))
-            let comes: SkyMoment.Arrival = m.enter(place, come, wide: 52 * one.2 * m.k, high: 56 * one.2 * m.k)
-            let turn: Double = -0.12 + (index == 0 ? 0.2 : 0) + 0.12 * sin(m.time * 0.9 + i * 1.9) + 0.06 * sin(m.time * 1.7 + i) + 0.22 * m.stir * sin(m.time * 6 + i)
-            let from: CGPoint = SkyInk.point(comes.x - 2 * one.2 * sin(turn), comes.y)
-            // How far the string may go is asked where the kite rests, so that it doesn't grow and shrink as the kite sways.
-            let reach: Double = Tether(come < 1 ? from : spot, to: hand, in: m.room).reach(in: m.room)
-            let string = Tether(from, to: hand, in: m.room).part(reach)
-            let tone: StoryTone = m.dark ? StoryTone(255, 240, 206) : StoryTone(150, 112, 72)
-            let fade: Gradient = SkyInk.gradient([(0, tone.color(0.5 * comes.light)), (reach < 1 ? 0.45 : 0.7, tone.color(0.35 * comes.light)), (1, tone.color(0))])
-            c.stroke(string.path, with: .linearGradient(fade, startPoint: from, endPoint: string.end), style: SkyInk.line(0.8))
-            SkyArt.kite(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: turn, opacity: one.4 * comes.light), one.3,
-                        time: m.time, seed: i * 2, dark: m.dark, small: one.2 < 0.6)
+    /// Where the few stars stand: across, down, how large, and how fast they shimmer.
+    private static let quiet: [(Double, Double, Double, Double)] = [(0.72, 96, 15, 0.42), (0.9, 86, 9, 0.6), (0.615, 78, 6, 0.75), (0.83, 121, 6.5, 0.52)]
+    /// A few small gold stars beside the title. They shimmer slowly; nothing crosses the page.
+    private static func calm(_ m: SkyMoment, in c: GraphicsContext) {
+        let gold: Color = m.dark ? StarGold.middle : StarGold.deep
+        for (index, one) in quiet.enumerated() {
+            let come: Double = arrived(m, index, 0.14, 0.55)
+            guard come > 0 else { continue }
+            let x: Double = m.across(one.0), y: Double = m.under(one.1)
+            let pulse: Double = 0.5 + 0.5 * sin(m.time * one.3 + Double(index) * 1.9)
+            let size: Double = one.2 * m.small * (0.88 + 0.12 * pulse + 0.2 * m.stir)
+            let light: Double = come * (0.55 + 0.45 * pulse) * m.room.clear(x, y, size * 0.6)
+            guard light > 0.02 else { continue }
+            let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+            c.fill(OpeningSparkle().path(in: box), with: .color(gold.opacity(light)))
         }
     }
 
@@ -1036,8 +997,7 @@ enum SkyPainter {
 
 // MARK: - The flourish
 
-/// A flourish of the day's things when the moon is touched, and once by itself when the app is opened for the first time
-/// each day: they come out from behind the moon, up through the free sky beside the words. Two and a half seconds.
+/// A flourish of the day's things when the moon is touched, and at a festival once a day by itself: they come out from behind the moon, up through the free sky beside the words. Two and a half seconds.
 enum SkyShow {
     static let seconds: Double = 2.75
 
@@ -1052,7 +1012,7 @@ enum SkyShow {
         case .butterflies: if m.dark { fireflies(g, in: c) } else { butterflies(g, in: c) }
         case .blossoms: petals(g, in: c)
         case .balloons: balloons(g, in: c)
-        case .kites: kites(g, in: c)
+        case .calm: calm(g, in: c)
         case .lanterns: lanterns(g, in: c)
         }
     }
@@ -1212,44 +1172,21 @@ enum SkyShow {
             SkyArt.balloon(SkyInk.place(c, x, y, scale: size, turn: 0.06 * sin(g.p * 1.4 + i), opacity: light), one.3, spin: g.p * 0.05 + i * 0.2, burn: 0.6 + 0.4 * sin(g.p * 5 + i), dark: g.dark)
         }
     }
-    private struct Soar { let way: [Double], wait: Double, size: Double, look: Int }
-    private static let soars: [Soar] = [
-        Soar(way: [0, -6, -70, -30, -150, -120, -30, -140], wait: 0, size: 0.46, look: 1), Soar(way: [6, -6, 80, -30, 90, -130, -60, -118], wait: 0.3, size: 0.4, look: 2),
-        Soar(way: [0, -10, -50, -90, 40, -160, 74, -80], wait: 0.55, size: 0.34, look: 0),
-    ]
-    private static let ribbonTones: [StoryTone] = [StoryTone(255, 200, 70), StoryTone(110, 118, 240), StoryTone(58, 184, 190)]
-    /// Kites loop out from behind the moon, each with two ribbons after it.
-    private static func kites(_ g: Flight, in c: GraphicsContext) {
-        for (index, one) in soars.enumerated() {
-            let i = Double(index)
-            let s: Double = (g.p - one.wait) / 1.9
+    /// A handful of small gold stars rises from behind the moon and fades.
+    private static func calm(_ g: Flight, in c: GraphicsContext) {
+        let gold: Color = g.dark ? StarGold.middle : StarGold.deep
+        for index in 0..<9 {
+            let s: Double = g.life(index, wait: 0.7, long: 1.9)
             guard s > 0, s < 1 else { continue }
-            let along: Double = SkyInk.mix(s, SkyInk.smooth(s), 0.35)
-            let here: CGPoint = g.curve(one.way, along), next: CGPoint = g.curve(one.way, along + 0.02)
-            let light: Double = g.seen(Double(here.x), Double(here.y), 50 * one.size, s)
-            guard light > 0.01 else { continue }
-            let ribbons: [(Double, StoryTone)] = [(-1, StoryTone(240, 108, 96)), (1, ribbonTones[one.look % ribbonTones.count])]
-            for (side, tone) in ribbons {
-                var last: CGPoint?
-                for step in 0...24 {
-                    let q: Double = Double(step) / 24
-                    let near: CGPoint = g.curve(one.way, along - q * 0.34), far: CGPoint = g.curve(one.way, along - 0.02 - q * 0.34)
-                    let dx: Double = Double(near.x - far.x), dy: Double = Double(near.y - far.y)
-                    let long: Double = max(0.001, (dx * dx + dy * dy).squareRoot())
-                    let wave: Double = side * (6 * one.size * (1 - q) + 6 * q * sin(q * 11 - g.p * 8 + side))
-                    let spot = CGPoint(x: Double(far.x) - dy / long * wave, y: Double(far.y) + dx / long * wave)
-                    let shown: Double = 0.9 * (1 - q) * light * g.room.clear(Double(spot.x), Double(spot.y), 4)
-                    if let last, shown > 0.01 {
-                        var piece = Path()
-                        piece.move(to: last)
-                        piece.addLine(to: spot)
-                        c.stroke(piece, with: .color(tone.color(shown)), style: SkyInk.line(4.4 * one.size * (1 - q * 0.75)))
-                    }
-                    last = spot
-                }
-            }
-            let turn: Double = atan2(Double(next.x - here.x), Double(here.y - next.y)) * 0.6 + 0.1 * sin(g.p * 5 + i)
-            SkyArt.kite(SkyInk.place(c, Double(here.x), Double(here.y), scale: one.size * SkyInk.mix(0.5, 1, SkyInk.smooth(s * 3)), turn: turn, opacity: light), one.look, time: g.p * 2, seed: i, dark: g.dark)
+            let side: Double = SkyInk.mix(-1, 1, SkyInk.chance(index, 2.9))
+            let way: [Double] = [0, 0, side * 30, -40, side * 74, -84, side * 92, -128]
+            let here: CGPoint = g.curve(way, StoryEase.out(s))
+            let x = Double(here.x), y = Double(here.y)
+            let size: Double = SkyInk.mix(7, 14, SkyInk.chance(index, 5.1))
+            let light: Double = g.seen(x, y, size * 0.6, s)
+            guard light > 0.02 else { continue }
+            let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
+            c.fill(OpeningSparkle().path(in: box), with: .color(gold.opacity(light)))
         }
     }
     private static func lanterns(_ g: Flight, in c: GraphicsContext) {

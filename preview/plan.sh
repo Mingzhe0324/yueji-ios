@@ -1,14 +1,14 @@
-# The corrected star path test first, then every form test and the walkthrough of 2.5.0.
 look light
 clock 13
-forms TransactionFormTests/testAMissingDayIsFilledInOnTheStarPath
-stamp "star day filled over"
-bash preview/publish.sh
-rm -rf Forms.xcresult
-again
-forms
-stamp "every form over"
-bash preview/publish.sh
-walk
-stamp "walk finished"
+still cs_overview 6 -previewTab 0
+still cs_ledger 5 -previewTab 1
+still cs_accounts 5 -previewTab 5
+still cs_friends 5 -previewTab 3
+still cs_tap 4 -previewTab 0 -previewShow 1.2
+still cs_sky 5 -previewScreen sky
+look dark
+clock 21
+still cd_overview 6 -previewTab 0
+still cd_sky 5 -previewScreen sky
+stamp "quiet sky seen"
 bash preview/publish.sh
