@@ -32,7 +32,14 @@ enum Lab {
 struct Line: ViewModifier {
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            if Lab.has("footnote") { content.navigationSubtitle(Text(Lab.words).font(.footnote)) }
+            if Lab.has("place") {
+                content.navigationSubtitle(Lab.has("none") ? "" : "Sat, 26 December")
+                    .toolbar { ToolbarItem(placement: .largeSubtitle) {
+                        Text(Lab.words).font(Lab.has("sub") ? .subheadline : .footnote).foregroundStyle(.secondary)
+                            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { Lab.note("own line at \($0)") }
+                    } }
+            }
+            else if Lab.has("footnote") { content.navigationSubtitle(Text(Lab.words).font(.footnote)) }
             else if Lab.has("sub") { content.navigationSubtitle(Text(Lab.words).font(.subheadline)) }
             else if Lab.has("string") { content.navigationSubtitle(Lab.words) }
             else if Lab.has("attr") { content.navigationSubtitle(Text(attributed)) }
