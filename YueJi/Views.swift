@@ -144,11 +144,11 @@ struct FestivalMotionLayer: View {
     }
 }
 
-/// The page of the five tabs: its light, then the festival's motion. Snow and lanterns drift behind the cards and the
-/// words, so nothing ever crosses a figure.
+/// The page of the five tabs: its light, then what the day has in its sky (`SkySceneLayer`), or a festival's motion. All of
+/// it drifts behind the cards and the words, so nothing ever crosses a figure.
 private struct FestivePage: View {
     var body: some View {
-        AmbientGlowBackdrop().overlay { FestivalMotionLayer() }
+        AmbientGlowBackdrop().overlay { SkySceneLayer() }.overlay { FestivalMotionLayer() }
     }
 }
 
@@ -574,6 +574,7 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
+            if model.didFinishLaunch { SkyShowLayer().zIndex(3.2) }
             if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
             MoonFlightLayer().zIndex(4)
             DayCardLayer().zIndex(5)

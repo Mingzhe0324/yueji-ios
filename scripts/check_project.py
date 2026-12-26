@@ -96,18 +96,18 @@ assert all(float(color['color']['components']['alpha']) == 1 for color in launch
 print('PASS: launch screen background resolves to bundled, opaque light and dark colors.')
 cues = re.findall(r'case ([^\n]+)', re.search(r'enum Cue: String.*?\n        static', (root / 'YueJi/Feedback.swift').read_text(encoding='utf-8'), re.S).group(0))
 cues = re.findall(r'= "(\w+)"', ' '.join(cues))
-assert len(cues) == 23, cues
+assert len(cues) == 24, cues
 for name in cues:
     asset = root / 'YueJi/Assets.xcassets' / (name + '.dataset')
     metadata = json.loads((asset / 'Contents.json').read_text())
     audio = asset / metadata['data'][0]['filename']
     with wave.open(str(audio)) as wav:
         assert wav.getnchannels() == 1 and wav.getsampwidth() == 2
-        assert 0.15 < wav.getnframes() / wav.getframerate() < (1.7 if name == 'LaunchChime' else 1.2)
+        assert 0.15 < wav.getnframes() / wav.getframerate() < {'LaunchChime': 1.7, 'BreezeCue': 2.4}.get(name, 1.2)
         samples = struct.unpack('<' + 'h' * wav.getnframes(), wav.readframes(wav.getnframes()))
         peak = max(abs(x) for x in samples)
         assert 1000 < peak < 16000, 'Missing sound or excessive peak'
-print('PASS: 1024px opaque icon, dedicated opening logo and 23 decodable PCM sound assets.')
+print('PASS: 1024px opaque icon, dedicated opening logo and 24 decodable PCM sound assets.')
 
 # AltStore and other sideloading tools read the loose CFBundleIconFiles icons.
 def png_header(path):

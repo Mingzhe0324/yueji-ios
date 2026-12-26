@@ -1559,7 +1559,9 @@ final class YearStoryTests: XCTestCase {
         let stages: [StoryStage] = [stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)), stage(ledger(from: 11, through: day(2026, 12, 24)), now: day(2027, 1, 4)),
                                     stage(ledger(through: day(2026, 12, 24)), month: 12, now: day(2026, 12, 25)), stage(ledger(through: day(2026, 12, 24)), month: 11, now: day(2026, 12, 25))]
         for stage in stages {
-            XCTAssertEqual(stage.cards, stage.story.month == nil ? year : year.filter { $0 != .stars })
+            // A month has no sky of days, and a biggest day that was one large buy is told with that buy.
+            let oneBuy: Bool = (stage.story.biggest?.cents ?? 0) * 5 >= stage.story.busiestCents * 4
+            XCTAssertEqual(stage.cards, stage.story.month == nil ? year : year.filter { $0 != .stars && !($0 == .busiest && oneBuy) })
             for frame in pages {
                 var before: StoryLeaving?
                 for card in stage.cards {
