@@ -443,13 +443,12 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   and the friends' faces. A list makes its rows at different moments, some only when it is scrolled, so each asks how
   long it still has to wait; what is first seen later is simply there. A row counting for itself pops up alone.
 - **The phone in the hand** (`PhoneTilt`, Core Motion's gravity, no permission needed): light slides over the bank cards
-  as the phone turns, an account's own card turns with it by up to 9°, and the moon and the stars shift against each
-  other by a few points. It is measured against the way the phone has been held for the last seconds, so everything
+  as the phone turns, an account's own card turns with it by up to 9°, and the moon shifts
+  by a few points. It is measured against the way the phone has been held for the last seconds, so everything
   rests in the middle however it is held. It runs only while the Overview or Accounts is in view, never in Low Power Mode.
 - **Charts** draw themselves in the first time they are seen: lines and bars from their axis (`chartReveal`), rings from
   twelve o'clock (`ringReveal`), the days of the Ledger and of a trip like a wave (`BarWave`).
 - **The Overview's rows** rise into place once per start (`Arrives`).
-- At night a star falls now and then behind the tabs (`FallingStar`).
 
 With Reduce Motion or Animations off none of this is drawn, and nothing waits for it.
 
@@ -578,7 +577,7 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 
 ## The sky on ordinary days (2.3.0)
 
-**Calm by default since 2.5.1.** After Christmas the owner missed the decorations, so 2.3.0 gave each day of the week a scene of its
+**The stars stand still (2.5.2).** Asked why the stars moved down during a swipe, the sky lost everything that moved them against the title: it no longer leans with the phone, and no star falls at night. Only the page carries it. **Calm by default since 2.5.1.** After Christmas the owner missed the decorations, so 2.3.0 gave each day of the week a scene of its
 own. On the first Sunday the kites were too much: "I want clean neat design and elegant style not this kind". So an ordinary day has
 soft clouds and four small gold stars (`SkyScene.calm`), nothing comes out by itself except at a festival, and the kites are gone. The livelier
 skies below are a choice in Settings: one for every day, or "Changes every day" (`SkyScene.weekly`). `SkyScenes.swift` draws, `SkyViews.swift` keeps the time.

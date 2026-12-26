@@ -68,7 +68,7 @@ struct SkyRoom: Equatable {
         // With a line under it the title stands a little lower.
         let lower: Double = line.width > 0 ? 8 : 0
         let under: Double = ceiling + 12 + Double(title.height) + lower
-        // Some air around the words: the sky leans a little with the phone.
+        // Some air around the words.
         var words: [CGRect] = [CGRect(x: 0, y: ceiling - 6, width: Double(title.width) + 8, height: under - ceiling + 6)]
         if line.width > 0 { words.append(CGRect(x: 0, y: under - lower - 3, width: Double(line.width) + 8, height: Double(line.height) + 25)) }
         let bar: [CGRect] = [CGRect(x: 0, y: 0, width: width, height: top), CGRect(x: 0, y: top, width: 72, height: 48),
