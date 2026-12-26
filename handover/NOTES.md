@@ -309,3 +309,19 @@ Next: 2.0.0 (145): the year's story (offered from 15 December to the end of Janu
      (`signedAmount`). Two companies can be compared check by check (`ResearchComparisonCards`). Lists to choose from have one round tick (`ChoiceTick`), and a server's time reads like the app's own dates (`momentLabel(text:)`).
      What the icon opens keeps amounts hidden when the Overview's eye hides them.
   Lanes: `plan_244a.sh` to `plan_244d.sh`, `plan_246c.sh`, `plan_247.sh` (the first day, with nothing written down: `-previewBare YES|first`), `plan_249d.sh` (parking timer and widgets, signed), driver `driver242.swift`, pages `pages242.py`; `testIconHold` holds the icon on the Home Screen. 807 unit tests on the state before the last pages: 0 failures.
+- 26 December, 09:18 UTC: **2.3.0 (148) passed**, run 51920401274, 63 minutes. IPA artifact 17903682001, kept until 2 January 2027. The owner has the link.
+- The parking timer on a signed simulator (`plan_251.sh`, `testParkingCard`): the island is empty for some seconds after the very first start, because iOS is still waking the widget extension; after 25 seconds the island, the opened island and the
+  Lock Screen card are all there. What was wrong with it was its layout (next version). In a debug build on a busy simulator iOS also gives up on the widgets ("Disallowing reload due to bad extension" in chronod's log): the fourteen
+  placeholders need more than the 30 seconds it allows, and it tries again a day later. That is why the widget gallery answered "No Results for 月记" there. Measure widgets only with `signed` and `optimised` together (`plan_262d.sh`).
+- 26 December, evening, the owner's wish for the next version, in their words: "Ensure that every corner of the app has a clear layout and easy to operate, the most important it has elegant and wonderful design".
+- **2.4.0 (149)** holds six things.
+  1. **Every festival is drawn** (`FestivalArt.swift`, `FestivalSkies.swift`): lanterns and red packets, crescent and ketupat, lamps, lotus, marigolds, rice, gong, hibiscus, flag, moon kites, mooncakes, the fir tree. They replace the emoji, in the hand the moon is drawn in.
+     The flourish after a touch on the moon brings the same things, and all of it passes behind the national flag. A long greeting takes a shorter date, so the sky keeps its size (`SkyHead.fitting`).
+  2. **The star path knows the festivals** (`Festival.days(in:)`, `FestivalMark`): one that is still ahead waits with its drawing and its name, one that has passed leaves its sticker on the day's star.
+  3. **The parking timer** says the whole place, plate and bay on the Lock Screen and in the opened island (`YueJiWidgets.swift`); before, all three were cut.
+  4. **No page is ever blank**: whatever can be empty shows the moon and one sentence, and nobody is told they "missed" a day before their first entry.
+  5. Solid buttons answer a press like everything else (0.97 and a little lighter).
+  6. **Both Raya days as Malaysia keeps them** (`rayaDates`, `hajiDates` in `ElegantStyle.swift`, until 2030): iOS only has the calendar of Mecca, which is mostly a day ahead. 2027: Aidilfitri Wed 10 March, Haji Mon 17 May.
+     From 2028 they are the expected dates; check them once a year when the federal list comes out in August (kabinet.gov.my), together with Thaipusam, Wesak and Deepavali.
+  Lanes: `plan_260a.sh` (festivals), `plan_260b.sh` (empty pages and all unit tests), `plan_262c.sh` (timer in five states), `plan_264.sh` (long greetings, star path), and `plan_263a.sh` to `plan_263d.sh`: `testEveryPage` opens 199 pages one after another,
+  measures every element and asks Apple's accessibility audit about small targets, cut words and weak contrast; `ocr.swift` reads the pictures for words that end in "…". `layout.py` lists what is too small, too close or off the margin.
