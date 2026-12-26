@@ -1124,6 +1124,7 @@ struct PreviewScreens: View {
         case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
         case "export": NavigationStack { CSVExportView() }
         case "cloud": NavigationStack { CloudAccountView() }
+        case "sky": NavigationStack { SkyPageView() }
         case "cloudpassword": NavigationStack { AccountSecurityView() }
         case "cloudregister": NavigationStack { CloudRegistrationView() }
         case "recent": NotificationDestinationView(target: NotificationDestination(recordID: "all", kind: "summary", action: "view"))

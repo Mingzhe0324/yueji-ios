@@ -168,6 +168,11 @@ def festive(o):  # A festival: a handful of small bells, shaken once.
     for i, (name, level) in enumerate((('A6', .42), ('D7', .5), ('B6', .36), ('E7', .46), ('D7', .3), ('A6', .26), ('E7', .2))):
         strike(o, .055 * i + (.012 if i % 2 else 0), NOTE[name], level, .42, GLINT, .002)
     strike(o, .12, NOTE['D6'], .3, .8, soft=.01)
+def breeze(o):  # The day's sky stirs: a breath of wind, and a few bells hung in it.
+    air(o, 0, 1.7, .5, 700, 2600, lambda x: math.sin(math.pi * x ** .8) ** 1.8)
+    for at, name, level in ((.24, 'A5', .34), (.45, 'D6', .36), (.66, 'E6', .32), (.92, 'B6', .18), (1.2, 'A6', .12)):
+        strike(o, at, NOTE[name], level, 1.1, GLINT, .012)
+    swell(o, .1, NOTE['D5'], .2, .7, .05, .8)
 def pluck(name):
     return lambda o: (strike(o, 0, NOTE[name], .9, .42, soft=.002), strike(o, 0, NOTE[name] / 2, .16, .2, FELT, .004))
 def drop(o):  # A notice from outside the app: the signature, with time around it.
@@ -186,7 +191,7 @@ CUES = {
     'SavedDeep': (saved('A4', 'E5', 1.15, .42), 1.0, -23),
     'DepositCue': (deposit, .96, -23), 'GoalChime': (goal, 1.18, -21), 'DeleteCue': (delete, .46, -26), 'RestoreCue': (restore, .66, -25),
     'MoonCue': (moon, 1.15, -27), 'ReadyCue': (ready, 1.0, -23), 'CautionCue': (caution, .72, -24), 'RefusedCue': (refused, .3, -27),
-    'FestiveCue': (festive, .95, -29),
+    'FestiveCue': (festive, .95, -29), 'BreezeCue': (breeze, 2.2, -32),
     **{f'Pluck{i + 1}': (pluck(name), .42, -30) for i, name in enumerate(LADDER)},
 }
 # The notices iOS plays: their lengths and peaks are fixed by scripts/check_project.py and LedgerTests.
