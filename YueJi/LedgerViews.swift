@@ -19,7 +19,7 @@ struct TransactionAmount: View {
 }
 
 /// Source symbols describe how a record arrived, independently of its category.
-private func ledgerSourceSymbol(_ source: String) -> String {
+func ledgerSourceSymbol(_ source: String) -> String {
     if source == "手动" { return "square.and.pencil" }
     if source == "Apple Pay" || source == "Grab Card" { return "creditcard.fill" }
     if source == "固定消费" { return "repeat" }
