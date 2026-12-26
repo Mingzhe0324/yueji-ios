@@ -475,32 +475,35 @@ struct TaxReliefView: View {
                     }
                 }
             }
-            Section {
-                if scan.running {
-                    VStack(alignment: .leading, spacing: 8) {
-                        ThinMeter(value: Double(scan.checked) / Double(max(scan.total, 1)), tint: IslandPalette.leaf).padding(.top, 4)
-                        HStack {
-                            Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
-                                .font(.footnote).foregroundStyle(.secondary)
-                            Spacer()
-                            Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+            // With nothing paid yet there is nothing to check.
+            if payments > 0 || scan.running {
+                Section {
+                    if scan.running {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ThinMeter(value: Double(scan.checked) / Double(max(scan.total, 1)), tint: IslandPalette.leaf).padding(.top, 4)
+                            HStack {
+                                Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
+                                    .font(.footnote).foregroundStyle(.secondary)
+                                Spacer()
+                                Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+                            }
                         }
+                    } else if waiting == 0 {
+                        IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
+                                       symbol: "checkmark.seal.fill", color: IslandPalette.mint)
+                    } else if YueJiAI.appleModelReady {
+                        Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
+                            IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
+                                           symbol: "sparkles", color: IslandPalette.leaf).rowInk()
+                        }
+                    } else {
+                        Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
-                } else if waiting == 0 {
-                    IslandRowLabel(title: tr("\(payments) 笔账目已全部检查", LocalizedPhrase("All \(payments) payments checked"), "Semua \(payments) bayaran telah disemak"),
-                                   symbol: "checkmark.seal.fill", color: IslandPalette.mint)
-                } else if YueJiAI.appleModelReady {
-                    Button { scan.start(ledger: model.ledger, year: year, dismissed: dismissed) } label: {
-                        IslandRowLabel(title: tr("用本机 AI 检查其余 \(waiting) 笔", LocalizedPhrase("Check the other \(waiting) with on-device AI"), "Semak \(waiting) lagi dengan AI pada peranti"),
-                                       symbol: "sparkles", color: IslandPalette.leaf).rowInk()
-                    }
-                } else {
-                    Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
-                        .font(.footnote).foregroundStyle(.secondary)
+                    if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                } footer: {
+                    Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
                 }
-                if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
-            } footer: {
-                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
             }
             if !suggestions.isEmpty {
                 Section {

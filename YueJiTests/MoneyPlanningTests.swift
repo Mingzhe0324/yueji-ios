@@ -547,6 +547,10 @@ final class MoneyPlanningTests: XCTestCase {
         let week = SpendingChallenges.week(ledger, settings: settings, now: day(2026, 5, 13))
         XCTAssertEqual(week.deliveries, 1)
         XCTAssertEqual(week.coffees, 1)
+        let record = SpendingChallenges.record(ledger, settings: settings, now: day(2026, 5, 13))
+        XCTAssertEqual(record.weeks, 2, "Since the week of the first entry, not eight")
+        XCTAssertEqual(record.delivery, 2)
+        XCTAssertEqual(SpendingChallenges.record(Ledger(), settings: settings, now: day(2026, 5, 13)).weeks, 0, "Nobody has won weeks before they began")
     }
 
     func testDebtPlannerPaysOffAndComparesStrategies() {

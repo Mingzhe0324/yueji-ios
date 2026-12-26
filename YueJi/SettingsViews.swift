@@ -425,7 +425,8 @@ struct AutomationSetupView: View {
             } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")) }
             Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
                 NavigationLink { LedgerReviewQueue() } label: {
-                    IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: "\(model.readIndex.reviewItems.count)")
+                    let unread: Int = model.readIndex.reviewItems.count
+                    IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: unread > 0 ? String(unread) : nil)
                 }
                 NavigationLink { AutomationStatusView() } label: {
                     IslandRowLabel(title: tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini"), symbol: "clock.arrow.circlepath", color: IslandPalette.lavender)
