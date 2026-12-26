@@ -1424,6 +1424,18 @@ enum Festival: String, CaseIterable, Identifiable {
         }
         return nil
     }
+    /// The festivals' own days in a year by day number, worked out once.
+    private static var years: [Int: [Int: Festival]] = [:]
+    static func days(in year: Int) -> [Int: Festival] {
+        if let known = years[year] { return known }
+        var found: [Int: Festival] = [:]
+        for festival in allCases {
+            guard let day = festival.day(in: year) else { continue }
+            found[DayNumber.of(day, zone: zone)] = festival
+        }
+        years[year] = found
+        return found
+    }
     private static var cached: (day: Date, festival: Festival?)?
     /// The festival showing on a date, if any: the one whose day is nearest. Worked out once a day.
     static func current(on date: Date = Date()) -> Festival? {
@@ -1512,7 +1524,7 @@ enum Festival: String, CaseIterable, Identifiable {
 /// How a festival's page moves: what falls, rises or twinkles, in which colours, and how much of it.
 struct FestivalEffect {
     enum Motion { case fall, rise, twinkle }
-    enum Look { case motes([FestivalMote]), sparks, snow }
+    enum Look { case motes([FestivalMote]), snow }
     let motion: Motion
     let look: Look
     /// Colours on a dark page.
@@ -1547,10 +1559,11 @@ extension Festival {
         case .midAutumn:
             return FestivalEffect(motion: .rise, look: .motes([.lantern]), colors: [gold], count: 8, size: 12...20, speed: 8...16)
         case .deepavali:
-            return FestivalEffect(motion: .rise, look: .sparks,
-                                  colors: [gold, Color(red: 1.0, green: 0.55, blue: 0.15), Color(red: 0.95, green: 0.35, blue: 0.55)],
-                                  lightColors: [deepGold, Color(red: 0.95, green: 0.45, blue: 0.08), Color(red: 0.88, green: 0.28, blue: 0.50)],
-                                  count: 28, size: 3...6, speed: 14...34)
+            // Sparks that rise from the lamps.
+            return FestivalEffect(motion: .rise, look: .motes([.sparkle]),
+                                  colors: [gold, Color(red: 1.0, green: 0.62, blue: 0.22), Color(red: 0.98, green: 0.50, blue: 0.62)],
+                                  lightColors: [deepGold, Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.90, green: 0.36, blue: 0.52)],
+                                  count: 22, size: 6...12, speed: 12...28)
         case .hariRaya, .hariRayaHaji, .newYear:
             return FestivalEffect(motion: .twinkle, look: .motes([.sparkle]),
                                   colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)],
@@ -1651,8 +1664,6 @@ enum FestivalParticles {
             layer.rotate(by: .radians(turn))
             layer.scaleBy(x: side / 10, y: side / 10)
             mote.draw(layer, flip: sin(time * (1.1 + unit(index, 12)) + phase), color: color, dark: dark)
-        case .sparks:
-            softDot(radius: side * 1.3, color: color, core: 0.32, in: &layer)
         case .snow:
             if side >= 10 {
                 // A nearer flake: a crystal turning slowly as it falls.

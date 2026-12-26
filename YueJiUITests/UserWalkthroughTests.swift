@@ -1161,6 +1161,77 @@ final class MotionWalk: XCTestCase {
         let question = home.buttons["Allow"].firstMatch
         if question.exists { question.tap(); sleep(2); shot("park_locked2") }
     }
+    /// Every page measured, from its top to its end: where each word and button stands (/tmp/layout.jsonl), a picture of it
+    /// (/tmp/pages), and what Apple's own audit says about taps, cut words, contrast and names (/tmp/audit.txt). The pages come
+    /// from /tmp/pages.txt, a line each: "fuel|-previewScreen fuel". The first line is the language and "audit" or "places".
+    func testEveryPage() {
+        continueAfterFailure = true
+        let list: [String] = ((try? String(contentsOfFile: "/tmp/pages.txt", encoding: .utf8)) ?? "").components(separatedBy: "\n").filter { !$0.isEmpty }
+        let head: [String] = (list.first ?? "en audit").components(separatedBy: " ")
+        let language: String = head[0], audits: Bool = head.count > 1 && head[1] == "audit"
+        let common: [String] = ["-appLanguage", language, "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                "-openingAnimationEnabled", "NO", "-screenshotSample", "YES", "-expense-draft-v1.new", "none", "-feedbackSounds", "NO", "-previewStill", "YES",
+                                "-yearStory.offered.v1", "2026+", "-moon.greeted.v1", "YES"]
+        try? FileManager.default.createDirectory(atPath: "/tmp/pages", withIntermediateDirectories: true)
+        var places: [String] = [], said: [String] = []
+        let began = Date()
+        func keep() {
+            try? places.joined(separator: "\n").write(toFile: "/tmp/layout.jsonl", atomically: true, encoding: .utf8)
+            try? said.joined(separator: "\n").write(toFile: "/tmp/audit.txt", atomically: true, encoding: .utf8)
+        }
+        /// Everything on the screen that has words or can be tapped.
+        func parts() -> [[Any]] {
+            guard let top = try? app.snapshot() else { return [] }
+            var found: [[Any]] = []
+            func walk(_ part: XCUIElementSnapshot, _ depth: Int) {
+                let kind = Int(part.elementType.rawValue), box: CGRect = part.frame
+                if kind == 19 { return }
+                if !part.label.isEmpty || [9, 21, 22, 24, 32, 33, 37, 40, 42, 45, 46, 49, 50, 52, 75].contains(kind) {
+                    let numbers: [Double] = [box.minX, box.minY, box.width, box.height].map { $0.isFinite ? (Double($0) * 10).rounded() / 10 : -999 }
+                    found.append([kind, numbers[0], numbers[1], numbers[2], numbers[3], String(part.label.prefix(90)), part.identifier, part.isEnabled ? 1 : 0, depth])
+                }
+                for child in part.children { walk(child, depth + 1) }
+            }
+            walk(top, 0)
+            return found
+        }
+        func text(_ parts: [[Any]]) -> String { parts.map { $0.map { String(describing: $0) }.joined(separator: ",") }.joined(separator: ";") }
+        app.launchArguments = common + ["-previewTab", "0"]
+        app.terminate(); app.launch(); sleep(15)
+        for line in list.dropFirst() {
+            guard Date().timeIntervalSince(began) < 2100 else { said.append("stopped before " + line); break }
+            let halves: [String] = line.components(separatedBy: "|")
+            guard halves.count == 2 else { continue }
+            let name: String = halves[0]
+            app.launchArguments = common + halves[1].components(separatedBy: " ").filter { !$0.isEmpty }
+            app.terminate(); app.launch(); usleep(2_800_000)
+            var before = ""
+            for step in 0..<5 {
+                let found: [[Any]] = parts(), now: String = text(found)
+                if now == before { break }
+                before = now
+                if let data = try? JSONSerialization.data(withJSONObject: ["page": name, "step": step, "items": found] as [String: Any]), let words = String(data: data, encoding: .utf8) { places.append(words) }
+                try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/pages/" + name + "_" + String(step) + ".png"))
+                if audits {
+                    do {
+                        try app.performAccessibilityAudit(for: [.hitRegion, .textClipped, .contrast, .sufficientElementDescription, .trait]) { issue in
+                            let box: CGRect = issue.element?.frame ?? .zero
+                            let where_: String = [box.minX, box.minY, box.width, box.height].map { String(format: "%.0f", Double($0)) }.joined(separator: ",")
+                            said.append([name, String(step), String(issue.auditType.rawValue), issue.compactDescription, issue.element?.label ?? "-", where_].joined(separator: "|").replacingOccurrences(of: "\n", with: " "))
+                            return true
+                        }
+                    } catch { said.append([name, String(step), "error", String(describing: error).replacingOccurrences(of: "\n", with: " ")].joined(separator: "|")) }
+                }
+                // As far as the page's lower part, and held there, so that nothing is flown past.
+                let low = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.8)), high = app.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.26))
+                low.press(forDuration: 0.04, thenDragTo: high, withVelocity: .fast, thenHoldForDuration: 0.12)
+                usleep(700_000)
+            }
+            print("EVERYPAGE|" + name + "|" + String(Int(Date().timeIntervalSince(began))))
+            keep()
+        }
+        keep()
+    }
     /// The timer in its other states and in the app's other languages, in the island and on the Lock Screen.
     func testParkingStates() {
         continueAfterFailure = true
@@ -1716,6 +1787,11 @@ final class MotionWalk: XCTestCase {
     func testIdleBalloons() { idle(["-skyScene", "balloons"], name: "balloons") }
     func testIdleSeeds() { idle(["-skyScene", "seeds"], name: "seeds") }
     func testIdleNewYear() { idle(["-festivalThemes", "YES", "-festivalPreview", "newYear"], name: "newyear") }
+    /// The drawn festivals: hanging things, standing ones, and many small lights.
+    func testIdleChristmas() { idle(["-festivalThemes", "YES", "-festivalPreview", "christmas"], name: "christmas") }
+    func testIdleLanterns() { idle(["-festivalThemes", "YES", "-festivalPreview", "chineseNewYear"], name: "chinesenewyear") }
+    func testIdleLamps() { idle(["-festivalThemes", "YES", "-festivalPreview", "deepavali"], name: "deepavali") }
+    func testIdleRaya() { idle(["-festivalThemes", "YES", "-festivalPreview", "hariRaya"], name: "hariraya") }
     func testSaveSpeed() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",

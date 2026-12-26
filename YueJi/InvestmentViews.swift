@@ -864,7 +864,7 @@ struct StockResearchImport {
     let notes: String
 }
 
-struct StockImportForm: View {
+private struct StockImportForm: View {
     let symbol: String
     let onConfirm: (StockResearchImport) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -1378,8 +1378,8 @@ struct StockResearchView: View {
     @ObservedObject private var account = CloudAccount.shared
     @Environment(\.scenePhase) private var phase
     @State private var report: StockResearchReport?
-    @State private var error = UserDefaults.standard.bool(forKey: "previewRefused") ? "The service is busy. Please try again in a few minutes." : ""
-    @State private var running = UserDefaults.standard.bool(forKey: "previewRunning")
+    @State private var error = ""
+    @State private var running = false
     @State private var task: Task<Void, Never>?
     @State private var saveMessage = ""
     @State private var imported: StockResearchImport?
@@ -1842,45 +1842,5 @@ private struct TradingStockChart: UIViewRepresentable {
             if let url = action.request.url, url.scheme == "https" { UIApplication.shared.open(url) }
             return nil
         }
-    }
-}
-
-struct PreviewResearchResult: View {
-    private static let text = """
-    {"symbol":"NASDAQ:NVDA","symbols":["NASDAQ:NVDA"],"generatedAt":"2026-12-26T06:00:00Z","html":"","text":"Full report. Revenue grew in every quarter that was read.",
-     "sources":[{"id":"S1","company":"NVIDIA","url":"https://www.sec.gov/","scope":"Form 10-Q","fetchedAt":"2026-12-26"}],
-     "assessments":[{"symbol":"NASDAQ:NVDA","summary":"Sales and profit keep growing fast, and the company holds more cash than debt. The price already expects much more of the same.",
-     "period":"Quarter to October 2026","action":"consider","conditions":"Read the next quarterly report and compare data centre sales with this one.","missing":"Orders by customer are not published.","overall":74,
-     "dimensions":[{"key":"growth","score":18,"reason":"Revenue rose against the year before in every quarter read.","evidence":[{"sourceId":"S1","quote":"Revenue increased from a year ago."}]},
-     {"key":"profitability","score":18,"reason":"More than half of each sale is left as operating profit.","evidence":[]},{"key":"balanceSheet","score":17,"reason":"More cash than debt.","evidence":[]},
-     {"key":"valuation","score":8,"reason":"The price is high against last year's profit.","evidence":[]},{"key":"risk","score":13,"reason":"A few customers make up a large part of sales.","evidence":[]}]}]}
-    """
-    var body: some View {
-        ScrollView {
-            if let report = try? JSONDecoder().decode(StockResearchReport.self, from: Data(Self.text.utf8)) {
-                ResearchReportCards(report: report).padding(.horizontal, 16).padding(.top, 10)
-            } else { Text("no report") }
-        }
-        .yuejiPageSurface().navigationTitle("AI company research").navigationBarTitleDisplayMode(.inline)
-    }
-}
-
-struct PreviewResearchComparison: View {
-    private static func company(_ symbol: String, _ marks: [String], overall: String) -> String {
-        let keys = ["growth", "profitability", "balanceSheet", "valuation", "risk"]
-        let checks = zip(keys, marks).map { "{\"key\":\"\($0)\",\"score\":\($1),\"reason\":\"Read in the last two quarterly reports.\",\"evidence\":[{\"sourceId\":\"S1\",\"quote\":\"Revenue increased from a year ago.\"}]}" }.joined(separator: ",")
-        return "{\"symbol\":\"\(symbol)\",\"summary\":\"Sales keep growing and there is more cash than debt.\",\"period\":\"Quarter to October 2026\",\"action\":\"watch\",\"conditions\":\"Read the next quarterly report.\",\"missing\":\"Orders by customer.\",\"overall\":\(overall),\"dimensions\":[\(checks)]}"
-    }
-    private static var text: String {
-        let both = [company("NASDAQ:NVDA", ["18", "18", "17", "8", "13"], overall: "74"), company("NASDAQ:MSFT", ["15", "18", "16", "10", "null"], overall: "null")].joined(separator: ",")
-        return "{\"symbol\":\"NASDAQ:NVDA\",\"symbols\":[\"NASDAQ:NVDA\",\"NASDAQ:MSFT\"],\"generatedAt\":\"2026-12-26T06:00:00.000Z\",\"html\":\"\",\"text\":\"Full report.\",\"sources\":[{\"id\":\"S1\",\"company\":\"NVIDIA\",\"url\":\"https://www.sec.gov/\",\"scope\":\"Form 10-Q\",\"fetchedAt\":\"2026-12-26T06:00:00.000Z\"}],\"assessments\":[\(both)]}"
-    }
-    var body: some View {
-        ScrollView {
-            if let report = try? JSONDecoder().decode(StockResearchReport.self, from: Data(Self.text.utf8)) {
-                ResearchReportCards(report: report).padding(.horizontal, 16).padding(.top, 10)
-            } else { Text("no report") }
-        }
-        .yuejiPageSurface().navigationTitle("Compare stocks").navigationBarTitleDisplayMode(.inline)
     }
 }

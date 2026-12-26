@@ -714,6 +714,18 @@ final class SkyTests: XCTestCase {
         XCTAssertEqual(SkyStage.part(-1, of: 2), 0)
     }
 
+    /// A long greeting takes a shorter date, so that the sky beside it keeps its size.
+    @MainActor func testALongGreetingLeavesTheSkyItsRoom() {
+        let short: [String] = ["Good evening · Sat, 26 December", "Good evening · Sat, 26 Dec", "Good evening"]
+        XCTAssertEqual(SkyHead.fitting(short, width: 402), short[0])
+        let long: [String] = ["Selamat Hari Raya Aidiladha, Chong Ming · Sat, 26 December", "Selamat Hari Raya Aidiladha, Chong Ming · Sat, 26 Dec", "Selamat Hari Raya Aidiladha · Sat 26", "Selamat Hari Raya Aidiladha"]
+        let chosen: String = SkyHead.fitting(long, width: 402)
+        XCTAssertNotEqual(chosen, long[0])
+        XCTAssertNotEqual(chosen, long[1])
+        // On a narrow phone nothing may fit: then it is the last one.
+        XCTAssertEqual(SkyHead.fitting(long, width: 160), long[3])
+    }
+
     /// A festival has the sky first; Settings can turn either off, and says what is on.
     @MainActor func testAFestivalHasTheSkyFirst() {
         let store = UserDefaults.standard
@@ -825,6 +837,28 @@ final class SkyTests: XCTestCase {
                 }
                 for festival in Festival.allCases {
                     try expectClear(head, dark: dark, festival.rawValue, paint: { FestivalSky.paint(festival, $0, in: $1) }, show: { FestivalSky.show(festival, $0, $1, in: $2) })
+                }
+            }
+        }
+    }
+    /// Whatever flies up out of the moon passes behind the national flag, and the flag is there on both of its days.
+    @MainActor func testNothingFliesInFrontOfTheFlag() throws {
+        for head in Self.heads {
+            let page = CGSize(width: head.room.width, height: head.room.floor + 40)
+            for festival in [Festival.merdeka, Festival.malaysiaDay] {
+                for step in 0..<6 {
+                    let now = SkyMoment(time: 812_345_678 + Double(step) * 3.7, dark: false, room: head.room)
+                    let name: String = festival.rawValue + ", " + head.name
+                    let cloth: Path = try XCTUnwrap(FestivalSky.cloth(festival, now), name)
+                    let box: CGRect = cloth.boundingRect
+                    // A little inside its edge, where both sides are half there.
+                    let within: Path = cloth.applying(CGAffineTransform(translationX: box.midX, y: box.midY).scaledBy(x: 0.86, y: 0.86).translatedBy(x: -box.midX, y: -box.midY))
+                    let ink: Ink = try drawn(page) { context in
+                        var c = context
+                        c.clip(to: within)
+                        FestivalSky.show(festival, 0.3 + Double(step) * 0.4, now, in: c)
+                    }
+                    XCTAssertLessThan(ink.most(in: CGRect(origin: .zero, size: page)).light, 8, name)
                 }
             }
         }

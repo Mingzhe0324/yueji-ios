@@ -18,10 +18,12 @@ enum FestivalSky {
         }
         things(places(festival), m, in: c)
     }
-    /// The flourish, out from behind the moon. `p` is the seconds since it began.
-    static func show(_ festival: Festival, _ p: Double, _ m: SkyMoment, in c: GraphicsContext) {
+    /// The flourish, out from behind the moon. `p` is the seconds since it began. All of it passes behind the national flag.
+    static func show(_ festival: Festival, _ p: Double, _ m: SkyMoment, in context: GraphicsContext) {
         guard m.room.dressed, p > 0, p < SkyShow.seconds else { return }
         let g = SkyShow.Flight(p: p, m: m)
+        var c = context
+        if let flag: Path = cloth(festival, m) { c.clip(to: flag, options: .inverse) }
         switch festival {
         case .newYear: fireworks(g, foils: foils, looks: [0, 1, 2, 3, 0], in: c)
         // Red, white, blue and gold.
@@ -123,6 +125,10 @@ enum FestivalSky {
             default: return .floats
             }
         }
+        var isFlag: Bool {
+            if case .flag = self { return true }
+            return false
+        }
         /// How far it reaches from its middle at size 1, to the side and up or down.
         var reach: (wide: Double, high: Double) {
             switch self {
@@ -139,7 +145,8 @@ enum FestivalSky {
             case .flag: return (wide: 48, high: 52)
             case .kite: return (wide: 58, high: 58)
             case .mooncake: return (wide: 42, high: 40)
-            case .tree: return (wide: 42, high: 55)
+            // With the cloud it stands on.
+            case .tree: return (wide: 46, high: 55)
             case .present: return (wide: 36, high: 46)
             case .star: return (wide: 44, high: 50)
             }
@@ -174,35 +181,41 @@ enum FestivalSky {
     }
     /// Where one of them would like to be, measured as the everyday sky's large things are.
     struct Place { let thing: Thing, x: Double, y: Double, size: Double }
-    /// The main one, the one at the right, and the one beside the title.
+    /// The main one, the one at the right, and the one beside the title, which ends above the greeting: a long one may run
+    /// on below it. Where there isn't room for all three, the least wide of them stays away.
     static func places(_ festival: Festival) -> [Place] {
         func three(_ main: Thing, _ size: Double, _ right: Thing, _ second: Double, _ left: Thing, _ third: Double) -> [Place] {
             // What hangs has its thread above it.
             func height(_ thing: Thing, _ size: Double, _ free: Double) -> Double { thing.way == .hangs ? 55 + thing.reach.high * size : free }
+            let above: Double = min(72, 89.5 - left.reach.high * third)
             return [Place(thing: main, x: 0.735, y: height(main, size, 97), size: size), Place(thing: right, x: 0.915, y: height(right, second, 78), size: second),
-                    Place(thing: left, x: 0.55, y: height(left, third, 72), size: third)]
+                    Place(thing: left, x: 0.55, y: height(left, third, above), size: third)]
         }
         switch festival {
         case .newYear: return []
         case .thaipusam: return three(.feather, 0.84, .garland, 0.56, .garland, 0.5)
         case .chineseNewYear: return three(.lantern(0), 0.82, .packet, 0.44, .lantern(1), 0.38)
-        case .hariRaya: return three(.crescent, 0.82, .ketupat, 0.42, .glassLantern, 0.42)
+        case .hariRaya: return three(.crescent, 0.82, .ketupat, 0.42, .glassLantern, 0.4)
         case .hariRayaHaji: return three(.glassLantern, 0.84, .crescent, 0.42, .glassLantern, 0.38)
         case .wesak: return three(.lotus(0), 0.84, .lotus(1), 0.4, .lotus(2), 0.38)
-        case .kaamatan: return three(.rice, 0.78, .gong, 0.42, .rice, 0.36)
+        case .kaamatan: return three(.rice, 0.78, .gong, 0.42, .rice, 0.34)
         case .gawai: return three(.gong, 0.82, .rice, 0.38, .rice, 0.34)
-        case .merdeka: return three(.flag, 0.84, .hibiscus, 0.34, .kite(0), 0.34)
-        case .malaysiaDay: return three(.hibiscus, 0.7, .flag, 0.4, .kite(2), 0.34)
+        case .merdeka: return three(.flag, 0.84, .hibiscus, 0.34, .kite(0), 0.3)
+        // The flag beside the title is never the one that gives way.
+        case .malaysiaDay: return three(.hibiscus, 0.7, .kite(2), 0.29, .flag, 0.36)
         case .midAutumn: return three(.lantern(1), 0.82, .lantern(0), 0.4, .lantern(2), 0.38)
         case .deepavali: return three(.lamp, 0.74, .lamp, 0.36, .garland, 0.5)
         case .christmas: return three(.tree, 0.8, .ball(0), 0.4, .ball(1), 0.36)
         }
     }
-    private static func things(_ places: [Place], _ m: SkyMoment, in c: GraphicsContext) {
-        let spots: [CGPoint?] = m.row(places.map { one -> SkyMoment.Spot in
+    private static func stand(_ places: [Place], _ m: SkyMoment) -> [CGPoint?] {
+        m.row(places.map { one -> SkyMoment.Spot in
             let reach: (wide: Double, high: Double) = one.thing.reach
             return SkyMoment.Spot.sized(one.x, one.y, one.size, wide: reach.wide, high: reach.high, sway: 7, lift: one.thing.way == .hangs ? 0 : 5)
         })
+    }
+    private static func things(_ places: [Place], _ m: SkyMoment, in c: GraphicsContext) {
+        let spots: [CGPoint?] = stand(places, m)
         for (index, one) in places.enumerated() {
             let come: Double = SkyPainter.arrived(m, index, 0.12, 0.76)
             guard come > 0, let spot = spots[index] else { continue }
@@ -231,18 +244,34 @@ enum FestivalSky {
         let tone: StoryTone = FestivalArt.thread(dark)
         c.stroke(path, with: SkyInk.down(from, to, [(0, tone.color(0)), (1, tone.color(0.8))]), style: SkyInk.line(1))
     }
-    /// It floats, or stands on a cloud that does.
-    private static func float(_ one: Place, at spot: CGPoint, _ index: Int, _ come: Double, _ m: SkyMoment, in c: GraphicsContext) {
-        let i = Double(index), stands: Bool = one.thing.way == .stands
+    /// Where something that floats is at this moment, how large, and how far it leans.
+    private static func floating(_ one: Place, at spot: CGPoint, _ index: Int, _ come: Double, _ m: SkyMoment) -> (comes: SkyMoment.Arrival, size: Double, turn: Double) {
+        let i = Double(index)
         let reach: (wide: Double, high: Double) = one.thing.reach
         let place: CGPoint = m.swayed(spot, 6 * sin(m.time * 0.32 + i * 2.1), 4 * sin(m.time * 0.5 + i * 1.4))
         let comes: SkyMoment.Arrival = m.enter(place, come, wide: reach.wide * one.size * m.k, high: reach.high * one.size * m.k)
-        let calm: Double = stands ? 0.25 : 1
+        let calm: Double = one.thing.way == .stands ? 0.25 : 1
         let turn: Double = calm * (0.07 * sin(m.time * 0.7 + i * 1.6) + 0.16 * m.stir * sin(m.time * 6 + i))
-        let size: Double = one.size * m.k * comes.size
-        one.thing.draw(SkyInk.place(c, comes.x, comes.y, scale: size, turn: turn, opacity: comes.light), time: m.time, seed: i * 2,
+        return (comes: comes, size: one.size * m.k * comes.size, turn: turn)
+    }
+    /// It floats, or stands on a cloud that does.
+    private static func float(_ one: Place, at spot: CGPoint, _ index: Int, _ come: Double, _ m: SkyMoment, in c: GraphicsContext) {
+        let i = Double(index)
+        let now: (comes: SkyMoment.Arrival, size: Double, turn: Double) = floating(one, at: spot, index, come, m)
+        let at: SkyMoment.Arrival = now.comes
+        one.thing.draw(SkyInk.place(c, at.x, at.y, scale: now.size, turn: now.turn, opacity: at.light), time: m.time, seed: i * 2,
                        swing: 0.4 * sin(m.time * 0.7 + i * 1.6 - 0.8) + m.stir * sin(m.time * 6 + i), dark: m.dark, small: one.size < 0.6)
-        if stands { cloud(c, comes.x, comes.y, size, light: comes.light, dark: m.dark) }
+        if one.thing.way == .stands { cloud(c, at.x, at.y, now.size, light: at.light, dark: m.dark) }
+    }
+    /// The cloth of the national flag at this moment, where a festival shows it.
+    static func cloth(_ festival: Festival, _ m: SkyMoment) -> Path? {
+        let all: [Place] = places(festival)
+        guard let index: Int = all.firstIndex(where: { $0.thing.isFlag }), let spot: CGPoint = stand(all, m)[index] else { return nil }
+        let come: Double = SkyPainter.arrived(m, index, 0.12, 0.76)
+        guard come > 0 else { return nil }
+        let now: (comes: SkyMoment.Arrival, size: Double, turn: Double) = floating(all[index], at: spot, index, come, m)
+        let there = CGAffineTransform(translationX: CGFloat(now.comes.x), y: CGFloat(now.comes.y)).rotated(by: CGFloat(now.turn)).scaledBy(x: CGFloat(now.size), y: CGFloat(now.size))
+        return FestivalArt.cloth(m.time).applying(there)
     }
     /// The little cloud something stands on.
     private static func cloud(_ c: GraphicsContext, _ x: Double, _ y: Double, _ size: Double, light: Double, dark: Bool) {
@@ -294,6 +323,16 @@ enum FestivalSky {
         }
     }
 
+    /// Its main thing alone, in the middle of the box and `high` points tall; New Year is one firework.
+    static func mark(_ festival: Festival, high: Double, dark: Bool, size: CGSize, in context: GraphicsContext) {
+        let x: Double = Double(size.width) / 2, y: Double = Double(size.height) / 2
+        guard let one = places(festival).first else {
+            SkyArt.firework(SkyInk.place(context, x, y, scale: high / 100), 0, 0, 44, age: 0.9, tone: SkyArt.fire(0, dark: dark), seed: 0.2, dark: dark, halo: 1.1)
+            return
+        }
+        let c: GraphicsContext = SkyInk.place(context, x, y, scale: high / (2 * one.thing.reach.high))
+        one.thing.draw(c, time: 1.2, seed: 0, swing: 0.3, dark: dark, small: true)
+    }
     /// A small still picture of it, in a box measured as 100 points high.
     static func picture(_ festival: Festival, dark: Bool, size: CGSize, in context: GraphicsContext) {
         let c: GraphicsContext = SkyInk.place(context, Double(size.width) / 2, Double(size.height) / 2, scale: Double(size.height) / 100)
@@ -312,6 +351,21 @@ enum FestivalSky {
             one.thing.draw(SkyInk.place(c, spot.x, spot.y, scale: large, turn: one.thing.way == .hangs ? 0 : spot.turn), time: 1.2, seed: Double(index), swing: 0.4, dark: dark, small: one.size < 0.6)
             if one.thing.way == .stands { cloud(c, spot.x, spot.y, large, light: 1, dark: dark) }
         }
+    }
+}
+
+/// A festival's main thing by itself, on the day it falls. What shines around it may reach past its place.
+struct FestivalMark: View {
+    let festival: Festival
+    let height: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark: Bool = scheme == .dark
+        Canvas { context, size in FestivalSky.mark(festival, high: Double(height), dark: dark, size: size, in: context) }
+            .frame(width: height * 1.8, height: height * 1.8)
+            .frame(width: height, height: height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

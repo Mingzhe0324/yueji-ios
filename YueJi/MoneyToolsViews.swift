@@ -1117,7 +1117,7 @@ private struct DebtChart: View {
     }
 }
 
-struct DebtTermsEditor: View {
+private struct DebtTermsEditor: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let item: NetWorthItem
