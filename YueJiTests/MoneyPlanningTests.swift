@@ -1,8 +1,29 @@
 import XCTest
 import ActivityKit
+import PDFKit
 @testable import YueJi
 
 final class MoneyPlanningTests: XCTestCase {
+    /// Names as tills print them, and days as price lists write them, are said the way the rest of the app says them.
+    func testPriceListsReadLikeTheApp() {
+        XCTAssertEqual(OpenPriceRow.eased("DAIA SOFTENER MORNING MIST 1.6L"), "Daia Softener Morning Mist 1.6L")
+        XCTAssertEqual(OpenPriceRow.eased("PREMIUM CILI KERING (668) KG"), "Premium Cili Kering (668) KG")
+        XCTAssertEqual(OpenPriceRow.eased("Daging Lembu Mince"), "Daging Lembu Mince")
+        XCTAssertEqual(OpenPriceRow.eased("鸡蛋 30 粒"), "鸡蛋 30 粒")
+        let now: Date = DayNumber.noon(DayNumber.number("2026-12-26") ?? 0)
+        XCTAssertEqual(recordDay(text: "2026-12-26", now: now), recordDay(now, now: now))
+        XCTAssertEqual(dateLabel(text: "2026-12-01", now: now), dateLabel(DayNumber.noon(DayNumber.number("2026-12-01") ?? 0), now: now))
+        XCTAssertFalse(dateLabel(text: "2026-12-01", now: now).contains("2026-"))
+        XCTAssertEqual(recordDay(text: "soon", now: now), "soon")
+        XCTAssertEqual(dateLabel(text: "", now: now), "")
+    }
+    /// Every kind of asset and debt has a short name for its tile.
+    func testAssetTilesHaveShortNames() {
+        for group in NetWorthGroup.allCases {
+            XCTAssertFalse(group.short.isEmpty)
+            XCTAssertLessThanOrEqual(group.short.count, 12, group.short)
+        }
+    }
     private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
@@ -1526,6 +1547,41 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(extras.saved, 5_000, "Only February's savings")
         XCTAssertEqual(extras.goals.first?.balance, 7_000)
         XCTAssertEqual(extras.year, 2026)
+    }
+
+    func testTaxReportSpreadsALongYearOverPagesWithoutLosingAClaim() throws {
+        let heights: [[CGFloat]] = [Array(repeating: 18, count: 70), [29], Array(repeating: 29, count: 24)]
+        let tail: CGFloat = TaxReportLayout.note + TaxReportLayout.estimate
+        let pages = TaxReportLayout.pages(heights, tail: tail)
+        var seen: [[Int]] = [[], [], []]
+        for (number, pieces) in pages.enumerated() {
+            var used: CGFloat = number == pages.count - 1 ? tail : -TaxReportLayout.gap
+            for piece in pieces {
+                XCTAssertFalse(piece.rows.isEmpty, "No card stands there with only its name")
+                used += TaxReportLayout.head + TaxReportLayout.gap
+                for row in piece.rows { used += heights[piece.relief][row] }
+                seen[piece.relief] += Array(piece.rows)
+            }
+            XCTAssertLessThanOrEqual(used, number == 0 ? TaxReportLayout.first : TaxReportLayout.next, "Page \(number + 1) holds what it is given")
+        }
+        XCTAssertEqual(seen, [Array(0..<70), [0], Array(0..<24)], "Every claim once, in its order")
+        XCTAssertEqual(TaxReportLayout.pages([], tail: tail), [[]], "A year without claims is one page")
+    }
+
+    @MainActor func testTaxReportIsAPDFOfThosePages() throws {
+        var ledger = Ledger()
+        for index in 0..<45 {
+            let claim = TaxReliefClaim(year: 2026, category: index % 2 == 0 ? "lifestyle" : "medical.dental", cents: 1_000 + index, date: day(2026, 3, 1 + index % 28), title: "Claim \(index)")
+            try ledger.saveTaxReliefClaim(claim, replacing: nil)
+        }
+        let report = TaxReport(ledger: ledger, year: 2026, estimate: nil, hasReceipt: { _ in false })
+        XCTAssertEqual(report.reliefs.map(\.rows.count).reduce(0, +), 45)
+        XCTAssertEqual(report.total, ledger.taxReliefTotal(year: 2026))
+        let pages = TaxReportLayout.pages(report.reliefs.map { $0.rows.map(\.height) }, tail: TaxReportLayout.note)
+        let url = try TaxReliefPDF.make(ledger: ledger, year: 2026, estimate: nil, locale: Locale(identifier: "en"))
+        let document = try XCTUnwrap(PDFDocument(url: url))
+        XCTAssertEqual(document.pageCount, pages.count)
+        XCTAssertGreaterThan(document.pageCount, 1)
     }
 
     func testHealthSaysThisMonthsBudgetIsSetBeforeAFullMonthHasOne() throws {

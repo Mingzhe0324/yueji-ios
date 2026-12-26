@@ -47,6 +47,16 @@ func recordDay(_ date: Date, now: Date = Date()) -> String {
     return dateLabel(date, now: now)
 }
 
+/// A day as a price list writes it ("2026-12-01"), said the way the app says every other day: in a list, and in a sentence.
+func recordDay(text: String, now: Date = Date()) -> String {
+    guard let number = DayNumber.number(text) else { return text }
+    return recordDay(DayNumber.noon(number), now: now)
+}
+func dateLabel(text: String, now: Date = Date()) -> String {
+    guard let number = DayNumber.number(text) else { return text }
+    return dateLabel(DayNumber.noon(number), now: now)
+}
+
 /// The shape every record in a list shares: an icon tile, the name with its amount, then quieter lines. Rows line up,
 /// so a month reads as one column of names and one of amounts.
 struct RecordRow<Amount: View, Details: View>: View {
@@ -447,7 +457,7 @@ private struct LedgerMonthSummary: View {
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StarLanding(tab: 1))
+                    .modifier(StageMark(spot: .total(1)))
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)

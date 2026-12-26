@@ -1414,14 +1414,36 @@ struct ParkingVehicleEditor: View {
     var onSaved: (String) -> Void = { _ in }
     @State private var newPlate = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var error = ""
+    /// The paint itself instead of its name in a list.
+    private var paints: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 0)], spacing: 0) {
+            ForEach(VehicleChoices.colours, id: \.self) { colour in
+                let chosen: Bool = colour == vehicle.color
+                Button { vehicle.color = colour } label: {
+                    Circle().fill(ParkingVehicle(color: colour).tint).frame(width: 28, height: 28)
+                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1) }
+                        .padding(5)
+                        .overlay { Circle().strokeBorder(IslandTheme.accent, lineWidth: 2.5).opacity(chosen ? 1 : 0) }
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(VehicleChoices.colourName(colour)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: vehicle.color)
+        .yuejiHaptic(.selection, trigger: vehicle.color)
+    }
     var body: some View {
         NavigationStack {
             Form {
-                Section(plate) {
+                Section {
                     if adding {
                         TextField(tr("车牌号码", "Plate number", "Nombor plat"), text: $newPlate)
                             .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    } else {
+                        LabeledContent(tr("车牌", "Plate", "Plat"), value: plate)
                     }
                     NavigationLink {
                         VehicleChoiceList(title: tr("选择品牌", "Choose brand", "Pilih jenama"), choices: VehicleChoices.brands.map { $0.0 },
@@ -1455,15 +1477,21 @@ struct ParkingVehicleEditor: View {
                         Text(tr("皮卡", "Pickup", "Pikap")).tag("pickup")
                         Text(tr("跑车 / 双门轿跑", "Sports / coupe", "Sport / coupe")).tag("coupe")
                     }
-                    Text(tr("常见车型会自动匹配；不同年份或版本有差异时，可在这里调整车身类型。", "Common models match automatically. Adjust the body style here for a different year or variant.", "Model biasa dipadankan automatik. Laraskan jenis badan untuk tahun atau varian berbeza."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Picker(tr("车身颜色", "Vehicle colour", "Warna kenderaan"), selection: $vehicle.color) {
-                        ForEach(VehicleChoices.colours, id: \.self) { colour in
-                            Text(VehicleChoices.colourName(colour)).tag(colour)
-                        }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
+                        Text(tr("常见车型会自动匹配；不同年份或版本有差异时，可在这里调整车身类型。", "Common models match automatically. Adjust the body style here for a different year or variant.", "Model biasa dipadankan automatik. Laraskan jenis badan untuk tahun atau varian berbeza."))
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
+                Section {
+                    paints
+                } header: {
+                    HStack {
+                        Text(tr("车身颜色", "Vehicle colour", "Warna kenderaan"))
+                        Spacer()
+                        Text(VehicleChoices.colourName(vehicle.color)).fontWeight(.regular).accessibilityHidden(true)
+                    }
+                }
             }
             .yuejiListSurface().navigationTitle(tr("我的车辆", "My vehicle", "Kenderaan saya"))
             .toolbar {

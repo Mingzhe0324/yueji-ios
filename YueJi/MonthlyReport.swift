@@ -64,117 +64,47 @@ struct MonthlyReportFile: Identifiable {
     let url: URL
 }
 
-/// A two-page A4 report of a month, drawn from SwiftUI pages so text and charts stay sharp.
+/// A two-page A4 report of a month.
 enum MonthlyReportPDF {
-    static let width: CGFloat = 595.2
-    static let height: CGFloat = 841.8
-    static let margin: CGFloat = 40
-    static var contentWidth: CGFloat { width - margin * 2 }
-
     @MainActor static func make(review: MonthlyReview, extras: MonthlyReportExtras, ledger: Ledger, summary: String?, locale: Locale) -> URL? {
         let monthName: String = review.month.appFormatted(.dateTime.year().month(.wide))
         let title: String = tr("月记月报 · ", "YueJi monthly report · ", "Laporan bulanan YueJi · ") + monthName
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Monthly-" + monthKey(review.month) + ".pdf")
-        var box = CGRect(x: 0, y: 0, width: width, height: height)
-        let info: [CFString: Any] = [kCGPDFContextTitle: title, kCGPDFContextCreator: "YueJi"]
-        guard let context = CGContext(url as CFURL, mediaBox: &box, info as CFDictionary) else { return nil }
+        guard let book = ReportBook(url: url, title: title, locale: locale) else { return nil }
         let made: Date = Date()
-        draw(MonthlyReportFirstPage(review: review, extras: extras, ledger: ledger, summary: summary, made: made), in: context, locale: locale)
-        draw(MonthlyReportSecondPage(review: review, extras: extras, made: made), in: context, locale: locale)
-        context.closePDF()
+        let moon: UIImage? = ReportBook.moon()
+        book.add(MonthlyReportFirstPage(review: review, extras: extras, ledger: ledger, summary: summary, made: made, moon: moon))
+        book.add(MonthlyReportSecondPage(review: review, extras: extras, ledger: ledger, made: made, moon: moon))
+        book.close()
         return url
-    }
-    @MainActor private static func draw<Page: View>(_ page: Page, in context: CGContext, locale: Locale) {
-        let content = page
-            .frame(width: width, height: height, alignment: .topLeading)
-            .background(Color.white)
-            .environment(\.colorScheme, .light)
-            .environment(\.locale, locale)
-            .environment(\.dynamicTypeSize, .large)
-        let renderer = ImageRenderer(content: content)
-        renderer.proposedSize = ProposedViewSize(width: width, height: height)
-        renderer.render { _, render in
-            context.beginPDFPage(nil)
-            render(context)
-            context.endPDFPage()
-        }
     }
 }
 
 // MARK: - Pages
 
-private enum ReportStyle {
-    static let ink = Color(white: 0.12)
-    static let muted = Color(white: 0.45)
-    static let panel = Color(white: 0.955)
-    static let track = Color(white: 0.9)
-    static let accent = IslandPalette.lagoon
-}
-
-private struct ReportHeading: View {
-    let text: String
-    var body: some View {
-        Text(text).font(.system(size: 12, weight: .semibold)).foregroundStyle(ReportStyle.ink)
-    }
-}
-
 private struct ReportFigure: View {
+    let symbol: String
+    let color: Color
     let title: String
     let value: String
     let note: String
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(ReportStyle.muted)
-            Text(value).font(.system(size: 19, weight: .bold)).monospacedDigit().foregroundStyle(ReportStyle.ink).lineLimit(1).minimumScaleFactor(0.6)
-            Text(note).font(.system(size: 8.5)).foregroundStyle(ReportStyle.muted).lineLimit(2)
+            HStack(spacing: 4) {
+                Image(systemName: symbol).font(.system(size: 9, weight: .semibold)).foregroundStyle(color)
+                ReportLine(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(ReportPaper.muted)
+            }
+            ReportLine(value).font(.system(size: 16, weight: .bold)).monospacedDigit().foregroundStyle(ReportPaper.ink)
+            Text(note).font(.system(size: 8.5)).foregroundStyle(ReportPaper.muted).lineLimit(2)
         }
         .padding(12)
-        .frame(maxWidth: .infinity, minHeight: 74, alignment: .topLeading)
-        .background(ReportStyle.panel, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .frame(maxWidth: .infinity, minHeight: 74, maxHeight: .infinity, alignment: .topLeading)
+        .background(ReportPaper.card, in: RoundedRectangle(cornerRadius: ReportPaper.corner, style: .continuous))
     }
 }
 
-private struct ReportBar: View {
-    let share: Double
-    let color: Color
-    var body: some View {
-        let full: CGFloat = MonthlyReportPDF.contentWidth
-        let clamped: Double = min(1, max(0, share))
-        let filled: CGFloat = max(5, full * CGFloat(clamped))
-        ZStack(alignment: .leading) {
-            Capsule().fill(ReportStyle.track).frame(width: full, height: 5)
-            Capsule().fill(color).frame(width: filled, height: 5)
-        }
-    }
-}
-
-private struct ReportPageHeader: View {
-    let month: Date
-    let made: Date
-    var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(tr("月记 · 月报", "YueJi · Monthly report", "YueJi · Laporan bulanan")).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportStyle.accent)
-                Text(month.appFormatted(.dateTime.year().month(.wide))).font(.system(size: 24, weight: .bold)).foregroundStyle(ReportStyle.ink)
-            }
-            Spacer()
-            Text(tr("生成于 ", "Made on ", "Dibuat pada ") + made.appFormatted(date: .abbreviated, time: .omitted))
-                .font(.system(size: 9)).foregroundStyle(ReportStyle.muted)
-        }
-    }
-}
-
-private struct ReportPageFooter: View {
-    let page: Int
-    var body: some View {
-        HStack {
-            Text(tr("由月记根据你自己的记录生成", "Made by YueJi from your own records", "Dibuat oleh YueJi daripada rekod anda sendiri"))
-            Spacer()
-            Text(tr("第 \(page) / 2 页", LocalizedPhrase("Page \(page) of 2"), "Halaman \(page) daripada 2"))
-        }
-        .font(.system(size: 8.5))
-        .foregroundStyle(ReportStyle.muted)
-    }
+@MainActor private func reportHeader(_ month: Date, made: Date, moon: UIImage?) -> ReportHeader {
+    ReportHeader(kind: tr("月报", "Monthly report", "Laporan bulanan"), title: month.appFormatted(.dateTime.year().month(.wide)), made: made, moon: moon)
 }
 
 private struct MonthlyReportFirstPage: View {
@@ -183,10 +113,16 @@ private struct MonthlyReportFirstPage: View {
     let ledger: Ledger
     let summary: String?
     let made: Date
+    let moon: UIImage?
     private var comparison: String {
         guard review.previous > 0 else { return tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
         let change: Int = Int((Double(review.spent - review.previous) / Double(review.previous) * 100).rounded())
         let less: Int = -change
+        // After a month with hardly anything in it a percentage says nothing.
+        if change > 300 {
+            let before: String = money(review.previous)
+            return tr("上月 \(before)", LocalizedPhrase("\(before) the month before"), "\(before) bulan sebelumnya")
+        }
         if change >= 0 { return tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya") }
         return tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya")
     }
@@ -196,76 +132,91 @@ private struct MonthlyReportFirstPage: View {
         let sign: String = net >= 0 ? "+" : "−"
         return tr("收入减消费 ", "Income minus spending ", "Pendapatan tolak belanja ") + sign + money(abs(net))
     }
-    private var budgetValue: String {
-        guard review.budget > 0 else { return "—" }
-        let spent: String = money(review.budgetSpent)
-        return spent + " / " + money(review.budget)
+    private var budgetTitle: String {
+        let name: String = tr("预算", "Budget", "Bajet")
+        return review.budget > 0 ? name + " " + money(review.budget) : name
     }
     private var budgetNote: String {
         guard review.budget > 0 else { return tr("没有设预算", "No budget set", "Tiada bajet ditetapkan") }
         if review.budgetSpent <= review.budget { return tr("比预算少花 ", "Under budget by ", "Bawah bajet sebanyak ") + money(review.budget - review.budgetSpent) }
         return tr("超出预算 ", "Over budget by ", "Melebihi bajet sebanyak ") + money(review.budgetSpent - review.budget)
     }
+    private var figures: some View {
+        HStack(spacing: 10) {
+            ReportFigure(symbol: "arrow.down.left", color: IslandPalette.mint, title: tr("收入", "Income", "Pendapatan"),
+                         value: review.income > 0 ? money(review.income) : "—", note: incomeNote)
+            ReportFigure(symbol: "chart.pie.fill", color: review.budget > 0 && review.budgetSpent > review.budget ? IslandPalette.coral : IslandPalette.sky, title: budgetTitle,
+                         value: review.budget > 0 ? money(review.budgetSpent) : "—", note: budgetNote)
+            ReportFigure(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"),
+                         value: "\(review.quietDays) / \(review.days)",
+                         note: tr("共 \(review.entries) 笔消费", LocalizedPhrase("\(review.entries) payments in all"), "\(review.entries) bayaran semuanya"))
+        }
+        .fixedSize(horizontal: false, vertical: true)
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            ReportPageHeader(month: review.month, made: made)
-            HStack(spacing: 10) {
-                ReportFigure(title: tr("消费", "Spent", "Belanja"), value: money(review.spent), note: comparison)
-                ReportFigure(title: tr("收入", "Income", "Pendapatan"), value: review.income > 0 ? money(review.income) : "—", note: incomeNote)
-            }
-            HStack(spacing: 10) {
-                ReportFigure(title: tr("预算", "Budget", "Bajet"), value: budgetValue, note: budgetNote)
-                ReportFigure(title: tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)",
-                             note: tr("共 \(review.entries) 笔消费", LocalizedPhrase("\(review.entries) payments in all"), "\(review.entries) bayaran semuanya"))
-            }
+        VStack(alignment: .leading, spacing: 14) {
+            reportHeader(review.month, made: made, moon: moon).padding(.bottom, 4)
+            ReportHero(title: tr("消费", "Spent", "Belanja"), cents: review.spent, note: comparison)
+            figures
             if let summary, !summary.isEmpty {
-                VStack(alignment: .leading, spacing: 6) {
-                    ReportHeading(text: tr("小结", "Summary", "Ringkasan"))
-                    Text(summary).font(.system(size: 10.5)).foregroundStyle(ReportStyle.ink).lineLimit(7).fixedSize(horizontal: false, vertical: true)
+                ReportCard {
+                    Text(summary).font(.system(size: 10.5)).lineSpacing(1.5).foregroundStyle(ReportPaper.ink).lineLimit(6).fixedSize(horizontal: false, vertical: true)
                 }
             }
-            MonthlyReportDailyChart(daily: extras.daily)
+            MonthlyReportDailyChart(month: review.month, daily: extras.daily)
             MonthlyReportCategories(review: review, ledger: ledger)
             Spacer(minLength: 0)
-            ReportPageFooter(page: 1)
+            ReportFooter(page: 1, count: 2)
         }
-        .padding(MonthlyReportPDF.margin)
     }
 }
 
 private struct MonthlyReportDailyChart: View {
+    let month: Date
     let daily: [Int]
     private struct Day: Identifiable {
         let day: Int
-        let ringgit: Double
+        let cents: Int
         var id: Int { day }
+        var ringgit: Double { Double(cents) / 100 }
     }
     private var days: [Day] {
         var result: [Day] = []
-        for (index, cents) in daily.enumerated() { result.append(Day(day: index + 1, ringgit: Double(cents) / 100)) }
+        for (index, cents) in daily.enumerated() { result.append(Day(day: index + 1, cents: cents)) }
         return result
     }
+    /// The day most was spent on: the only bar in the full colour, named beside the heading.
+    private var largest: Day? {
+        var best: Day?
+        for day in days where day.cents > (best?.cents ?? 0) { best = day }
+        return best
+    }
+    private var note: String? {
+        guard let largest, let date = Calendar.app.date(byAdding: .day, value: largest.day - 1, to: month) else { return nil }
+        let day: String = date.appFormatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        return tr("最多的一天：\(day)，\(money(largest.cents))", LocalizedPhrase("Most on \(day): \(money(largest.cents))"), "Paling banyak pada \(day): \(money(largest.cents))")
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ReportHeading(text: tr("每日消费", "Spending by day", "Belanja mengikut hari"))
+        let top: Int = largest?.day ?? 0
+        ReportCard(title: tr("每日消费", "Spending by day", "Belanja mengikut hari"), note: note) {
             Chart(days) { day in
-                BarMark(x: .value("Day", day.day), y: .value("RM", day.ringgit))
-                    .foregroundStyle(ReportStyle.accent)
-                    .cornerRadius(2)
+                BarMark(x: .value("Day", day.day), y: .value("RM", day.ringgit), width: .fixed(9))
+                    .foregroundStyle(ReportPaper.accent.opacity(day.day == top ? 1 : 0.42))
+                    .cornerRadius(3)
             }
             .chartXScale(domain: 0...(daily.count + 1))
             .chartXAxis {
                 AxisMarks(values: [1, 8, 15, 22, 29]) { _ in
-                    AxisValueLabel().font(.system(size: 8))
+                    AxisValueLabel().font(.system(size: 8)).foregroundStyle(ReportPaper.muted)
                 }
             }
             .chartYAxis {
-                AxisMarks(position: .leading) { _ in
-                    AxisGridLine().foregroundStyle(ReportStyle.track)
-                    AxisValueLabel().font(.system(size: 8))
+                AxisMarks(position: .trailing, values: .automatic(desiredCount: 3)) { _ in
+                    AxisGridLine().foregroundStyle(ReportPaper.track)
+                    AxisValueLabel().font(.system(size: 8)).foregroundStyle(ReportPaper.muted)
                 }
             }
-            .frame(height: 130)
+            .frame(height: 94)
         }
     }
 }
@@ -278,34 +229,27 @@ private struct MonthlyReportCategories: View {
         let sign: String = part.growth >= 0 ? "+" : "−"
         return sign + money(abs(part.growth))
     }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            ReportHeading(text: tr("分类", "Categories", "Kategori"))
-            ForEach(review.categories) { part in
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        Text(part.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(ReportStyle.ink)
-                        Spacer()
-                        Text(change(part)).font(.system(size: 9)).foregroundStyle(part.cents > part.previous ? IslandPalette.pumpkin : ReportStyle.muted).monospacedDigit()
-                        Text(money(part.cents)).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(ReportStyle.ink).monospacedDigit()
-                    }
-                    ReportBar(share: review.spent > 0 ? Double(part.cents) / Double(review.spent) : 0, color: ledger.categoryTint(part.id))
+    private func row(_ part: MonthlyReview.Part) -> some View {
+        let color: Color = ledger.categoryTint(part.id)
+        let share: Double = review.spent > 0 ? Double(part.cents) / Double(review.spent) : 0
+        return HStack(spacing: 10) {
+            ReportTile(symbol: ledger.categorySymbol(part.id), color: color)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(part.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(ReportPaper.ink).lineLimit(1)
+                    Spacer(minLength: 6)
+                    Text(change(part)).font(.system(size: 9)).foregroundStyle(ReportPaper.muted).monospacedDigit()
+                    Text(money(part.cents)).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(ReportPaper.ink).monospacedDigit().frame(minWidth: 72, alignment: .trailing)
                 }
+                ReportBar(share: share, color: color)
             }
-            Text(tr("右边的变化和上个月比较。", "Changes are against the month before.", "Perubahan berbanding bulan sebelumnya."))
-                .font(.system(size: 8.5)).foregroundStyle(ReportStyle.muted)
         }
     }
-}
-
-private struct ReportListRow: View {
-    let title: String
-    let value: String
     var body: some View {
-        HStack(spacing: 8) {
-            Text(title).font(.system(size: 10.5)).foregroundStyle(ReportStyle.ink).lineLimit(1)
-            Spacer(minLength: 6)
-            Text(value).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(ReportStyle.ink).monospacedDigit()
+        if !review.categories.isEmpty {
+            ReportCard(title: tr("分类", "Categories", "Kategori"), note: tr("和上个月比较", "Against the month before", "Berbanding bulan sebelumnya"), spacing: 9) {
+                ForEach(review.categories) { part in row(part) }
+            }
         }
     }
 }
@@ -313,7 +257,9 @@ private struct ReportListRow: View {
 private struct MonthlyReportSecondPage: View {
     let review: MonthlyReview
     let extras: MonthlyReportExtras
+    let ledger: Ledger
     let made: Date
+    let moon: UIImage?
     private var friendsLine: String {
         if extras.owedToYou == 0 && extras.youOwe == 0 { return tr("朋友之间都结清了", "All settled with friends", "Semua selesai dengan rakan") }
         let owed: String = tr("朋友欠你 ", "Friends owe you ", "Rakan berhutang ") + money(extras.owedToYou)
@@ -324,50 +270,51 @@ private struct MonthlyReportSecondPage: View {
         let year: String = String(extras.year)
         return tr("\(year) 年可申报扣税", LocalizedPhrase("Claimable tax relief, \(year)"), "Pelepasan cukai boleh dituntut, \(year)")
     }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            ReportPageHeader(month: review.month, made: made)
-            HStack(alignment: .top, spacing: 24) {
-                VStack(alignment: .leading, spacing: 7) {
-                    ReportHeading(text: tr("花得最多的商家", "Top shops", "Kedai utama"))
-                    if review.merchants.isEmpty { Text("—").font(.system(size: 10.5)).foregroundStyle(ReportStyle.muted) }
-                    ForEach(review.merchants) { part in
-                        ReportListRow(title: part.name + " · \(part.count)×", value: money(part.cents))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                VStack(alignment: .leading, spacing: 7) {
-                    ReportHeading(text: tr("最大的几笔", "Largest purchases", "Pembelian terbesar"))
-                    ForEach(review.largest) { entry in
-                        ReportListRow(title: entry.displayName, value: money(entry.personalSpending))
-                    }
-                }
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                ReportHeading(text: tr("储蓄", "Savings", "Simpanan"))
-                ReportListRow(title: tr("这个月存入", "Saved this month", "Disimpan bulan ini"), value: money(extras.saved))
-                ForEach(extras.goals) { goal in
+    private var shops: some View {
+        ReportCard(title: tr("花得最多的商家", "Top shops", "Kedai utama")) {
+            if review.merchants.isEmpty { Text("—").font(.system(size: 10.5)).foregroundStyle(ReportPaper.muted) }
+            ForEach(review.merchants) { part in ReportListRow(title: part.name + " · \(part.count)×", value: money(part.cents)) }
+        }
+    }
+    private var purchases: some View {
+        ReportCard(title: tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
+            if review.largest.isEmpty { Text("—").font(.system(size: 10.5)).foregroundStyle(ReportPaper.muted) }
+            ForEach(review.largest) { entry in ReportListRow(title: entry.displayName, value: money(entry.personalSpending)) }
+        }
+    }
+    private var savings: some View {
+        ReportCard(title: tr("储蓄", "Savings", "Simpanan"), spacing: 10) {
+            ReportListRow(title: tr("这个月存入", "Saved this month", "Disimpan bulan ini"), value: money(extras.saved), strong: true)
+            ForEach(extras.goals) { goal in
+                HStack(spacing: 10) {
+                    ReportTile(symbol: "star.fill", color: IslandPalette.pumpkin)
                     VStack(alignment: .leading, spacing: 4) {
                         ReportListRow(title: goal.name, value: money(goal.balance) + " / " + money(goal.target))
                         ReportBar(share: goal.progress, color: IslandPalette.mint)
                     }
                 }
             }
-            VStack(alignment: .leading, spacing: 8) {
-                ReportHeading(text: tr("现在的情况", "Where things stand now", "Keadaan sekarang"))
-                ReportListRow(title: tr("朋友", "Friends", "Rakan"), value: friendsLine)
-                ReportListRow(title: taxTitle, value: money(extras.taxRelief))
-                ReportListRow(title: tr("财务健康", "Money health", "Kesihatan kewangan"), value: extras.health.map { "\($0) / 100" } ?? "—")
-                if review.findings > 0 {
-                    ReportListRow(title: tr("值得检查的扣款", "Charges worth checking", "Caj perlu disemak"), value: "\(review.findings)")
-                }
-                Text(tr("这一栏是生成报告当天的数字，不只是这个月。", "These figures are as of the day the report was made, not only this month.", "Angka ini setakat hari laporan dibuat, bukan bulan ini sahaja."))
-                    .font(.system(size: 8.5)).foregroundStyle(ReportStyle.muted)
-            }
-            Spacer(minLength: 0)
-            ReportPageFooter(page: 2)
         }
-        .padding(MonthlyReportPDF.margin)
+    }
+    private var now: some View {
+        ReportCard(title: tr("现在的情况", "Where things stand now", "Keadaan sekarang"),
+                   note: tr("生成报告当天的数字", "On the day this report was made", "Pada hari laporan ini dibuat")) {
+            ReportListRow(title: tr("朋友", "Friends", "Rakan"), value: friendsLine)
+            ReportListRow(title: taxTitle, value: money(extras.taxRelief))
+            ReportListRow(title: tr("财务健康", "Money health", "Kesihatan kewangan"), value: extras.health.map { "\($0) / 100" } ?? "—")
+            if review.findings > 0 {
+                ReportListRow(title: tr("值得检查的扣款", "Charges worth checking", "Caj perlu disemak"), value: "\(review.findings)", tint: IslandPalette.pumpkin)
+            }
+        }
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 18) {
+            reportHeader(review.month, made: made, moon: moon)
+            HStack(alignment: .top, spacing: 14) { shops; purchases }
+            savings
+            now
+            Spacer(minLength: 0)
+            ReportFooter(page: 2, count: 2)
+        }
     }
 }

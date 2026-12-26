@@ -254,6 +254,18 @@ extension View {
     func underInlineTitle() -> some View { contentMargins(.top, 10, for: .scrollContent) }
 }
 
+/// The round tick in front of a row that can be chosen, the same wherever several are picked.
+struct ChoiceTick: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let on: Bool
+    var body: some View {
+        Image(systemName: on ? "checkmark.circle.fill" : "circle")
+            .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
+            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+            .accessibilityHidden(true)
+    }
+}
+
 /// Where a row keeps room for a small button of its own.
 private struct RowActionSpot: PreferenceKey {
     static let defaultValue: Anchor<CGRect>? = nil

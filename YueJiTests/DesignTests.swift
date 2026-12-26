@@ -75,10 +75,12 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
         // The star lands beside a figure, its 28 points clear of the digits, and on the screen.
-        for figure in [CGRect(x: 16, y: 280, width: 190, height: 40), CGRect(x: 250, y: 500, width: 120, height: 24), CGRect(x: 60, y: 300, width: screen.width - 70, height: 40)] {
+        for figure in [CGRect(x: 16, y: 280, width: 190, height: 40), CGRect(x: 250, y: 500, width: 120, height: 24),
+                       CGRect(x: 60, y: 300, width: screen.width - 70, height: 40), CGRect(x: 16, y: 300, width: screen.width - 32, height: 40)] {
             let there: CGRect = MoonStage.beside(figure, screen: screen)
             XCTAssertFalse(CGRect(x: there.midX - 14, y: there.midY - 14, width: 28, height: 28).intersects(figure))
-            XCTAssertEqual(there.midY, figure.midY)
+            // Only over a figure that fills the whole line.
+            XCTAssertEqual(there.midY, figure.minX < 32 && figure.width > screen.width - 44 ? figure.minY - 16 : figure.midY)
             XCTAssertTrue(there.minX >= 0 && there.maxX <= screen.width)
         }
     }
@@ -133,15 +135,57 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(stage.touches, ["a": 1, "b": 1])
         XCTAssertNil(stage.starGoal)
     }
-    /// Between two cards the star swings out over the names, and stays on the screen.
-    func testTheStarSwingsOutBetweenCards() {
-        let screen = CGSize(width: 375, height: 667)
-        let start = CGPoint(x: 310, y: 300), end = CGPoint(x: 310, y: 360)
-        let bend: CGPoint = MoonPath.bend(from: start, to: end, swings: true, screen: screen)
-        let middle: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: 0.5)
-        XCTAssertLessThan(middle.x, start.x - 60)
-        XCTAssertGreaterThan(middle.x, 40)
-        XCTAssertLessThan(MoonPath.bend(from: start, to: end, swings: false, screen: screen).y, start.y)
+    /// On its way to the total the star touches none of the words: not the month's switcher, not the line above the total with
+    /// the Ledger's count at its end, not the total itself. Measured on both pages.
+    func testTheStarGoesAroundTheWords() {
+        for width: CGFloat in [375, 402, 440] {
+            let screen = CGSize(width: width, height: 874)
+            for total: CGFloat in [165, 195, 230] {
+                let figure = CGRect(x: 16, y: 285, width: total, height: 39)
+                let words: [CGRect] = [CGRect(x: 16, y: 214, width: 218, height: 40), CGRect(x: 16, y: 261, width: 164, height: 20),
+                                       CGRect(x: width - 86, y: 262, width: 70, height: 18), figure]
+                let there: CGRect = MoonStage.beside(figure, screen: screen)
+                let end = CGPoint(x: there.midX, y: there.midY)
+                // From the form's moon, or from the edge when no moon let it go.
+                for from: CGPoint? in [CGPoint(x: width - 80, y: 197), nil] {
+                    let way = StarWay.to(end, from: from, screen: screen)
+                    if let from { XCTAssertEqual(way.point(at: 0), from) }
+                    XCTAssertEqual(way.point(at: 1), end)
+                    for step in 0...60 {
+                        let along = Double(step) / 60
+                        let star: CGRect = square(way.point(at: along), side: 40 - 12 * CGFloat(along))
+                        XCTAssertFalse(words.contains { star.intersects($0) }, "\(width) \(total) \(along)")
+                    }
+                }
+            }
+        }
+    }
+    /// Between two bank cards it goes along their edge, behind the balances and on the screen.
+    func testTheStarStaysBehindTheBalances() {
+        for width: CGFloat in [375, 402, 440] {
+            let screen = CGSize(width: width, height: 874)
+            let one = CGRect(x: width - 152, y: 452, width: 120, height: 24), two = CGRect(x: width - 172, y: 522, width: 140, height: 24)
+            let first: CGRect = MoonStage.beside(one, screen: screen), second: CGRect = MoonStage.beside(two, screen: screen)
+            let start = CGPoint(x: first.midX, y: first.midY), end = CGPoint(x: second.midX, y: second.midY)
+            for way in [StarWay.hop(from: start, to: end, screen: screen), StarWay.hop(from: end, to: start, screen: screen)] {
+                for step in 0...40 {
+                    let place: CGPoint = way.point(at: Double(step) / 40)
+                    XCTAssertFalse(square(place, side: 28).intersects(one) || square(place, side: 28).intersects(two))
+                    XCTAssertLessThanOrEqual(place.x, width)
+                }
+            }
+            // It reaches the first card from above, past the shortcuts.
+            let arrives = StarWay.to(start, from: CGPoint(x: width - 72, y: 170), screen: screen)
+            let tile = CGRect(x: width - 86, y: 335, width: 50, height: 60)
+            for step in 0...40 {
+                let along = Double(step) / 40
+                let star: CGRect = square(arrives.point(at: along), side: 40 - 12 * CGFloat(along))
+                XCTAssertFalse(star.intersects(tile) || star.intersects(one), "\(width) \(along)")
+            }
+        }
+    }
+    private func square(_ middle: CGPoint, side: CGFloat) -> CGRect {
+        CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
     }
     /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
     /// the second one's place, and then no star flew from Save.

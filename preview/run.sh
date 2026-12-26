@@ -37,7 +37,7 @@ lab() { [ -f /tmp/labready ] || { labready && touch /tmp/labready || return 1; }
   sleep "${3:-6}"; sips -Z 900 -s format jpeg "$OUT/lab_$1.png" --out "$OUT/lab_$1.jpg" >/dev/null 2>&1; rm -f "$OUT/lab_$1.png"; cp /tmp/lab.txt "$OUT/lab.txt" 2>/dev/null; stamp "lab $1"; }
 if grep -q '^labonly' preview/plan.sh; then labonly() { :; }; . preview/plan.sh; stamp "done"; exit 0; fi
 ACTION=build; grep -q '^walk' preview/plan.sh && ACTION=build-for-testing
-grep -q -E '^(gallery|motion|units|forms)' preview/plan.sh && ACTION=build-for-testing
+grep -q -E '(^|do )(gallery|motion|units|forms|profile)( |$)' preview/plan.sh && ACTION=build-for-testing
 # optimised: compiled like the app people install, for measuring speed.
 EXTRA=(); grep -q '^optimised' preview/plan.sh && EXTRA=(SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule ENABLE_DEBUG_DYLIB=NO)
 optimised() { :; }
