@@ -209,7 +209,7 @@ struct TNGInboxView: View {
         let items: [BookkeepingReviewItem] = model.readIndex.reviewItems
         let kinds: [BookkeepingReviewFilter] = BookkeepingReviewFilter.allCases.filter { kind in kind == .all || kind == reviewFilter || items.contains { $0.reason == kind } }
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(tr("\(items.count) 笔需要你确认", LocalizedPhrase("\(items.count) entries need your review"), "\(items.count) rekod perlukan semakan anda"))
+            Text(tr("\(items.count) 笔待确认", LocalizedPhrase("\(items.count) to review"), "\(items.count) untuk disemak")).monospacedDigit()
             Spacer(minLength: 0)
             if kinds.count > 2 {
                 Picker(tr("处理事项", "Review task", "Tugas semakan"), selection: $reviewFilter) {
@@ -610,7 +610,7 @@ struct TNGIncomingView: View {
                         }
                         if n.status == "pending" {
                             NavigationLink { FinancialNoticeReviewView(id: id) } label: {
-                                IslandRowLabel(title: n.possibleDuplicate ? tr("核对重复收款", "Review duplicate receipt", "Semak penerimaan pendua") : tr("账户转账 / 充值 / 退款关联", "Link account transfer / top-up / refund", "Pautkan pindahan akaun / tambah nilai / bayaran balik"),
+                                IslandRowLabel(title: n.possibleDuplicate ? tr("核对重复收款", "Review duplicate receipt", "Semak penerimaan pendua") : tr("关联转账、充值或退款", "Link a transfer, top-up or refund", "Pautkan pindahan atau bayaran balik"),
                                                symbol: n.possibleDuplicate ? "doc.on.doc.fill" : "link", color: IslandPalette.sky)
                             }
                         }

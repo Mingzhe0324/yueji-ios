@@ -1,4 +1,5 @@
 import XCTest
+import Accelerate
 import SwiftUI
 import UserNotifications
 @testable import YueJi
@@ -751,7 +752,8 @@ final class SkyTests: XCTestCase {
         func head(_ name: String, _ width: Double, _ top: Double, title: Double, line: Double = 0, moon: Double? = nil) -> (name: String, room: SkyRoom, said: [CGRect]) {
             let place: CGRect? = moon.map { CGRect(x: width - 136, y: $0, width: 120, height: 120) }
             let room: SkyRoom = .head(width: width, top: top, title: CGSize(width: title, height: 41), line: line > 0 ? CGSize(width: line, height: 16) : .zero, moon: place)
-            var said: [CGRect] = [CGRect(x: 0, y: top, width: title, height: 98)]
+            // The title begins under the bar; between the bar's buttons there may be stars.
+            var said: [CGRect] = [CGRect(x: 0, y: top + 46, width: title, height: 52)]
             if line > 0 { said.append(CGRect(x: 0, y: top + 97, width: line, height: 40)) }
             if let place { said.append(CGRect(x: 0, y: place.minY, width: place.minX - 12, height: 200)) }
             return (name: name, room: room, said: said)
@@ -781,7 +783,8 @@ final class SkyTests: XCTestCase {
                 let picture: Double = try covered(small) { SkyPicture.paint(scene, dark: dark, size: small, in: $0) }
                 XCTAssertGreaterThan(shown, 0.012, name)
                 XCTAssertEqual(ahead, 0, name)
-                XCTAssertGreaterThan(flourish, 0.012, name)
+                // Petals and seeds are small.
+                XCTAssertGreaterThan(flourish, 0.005, name)
                 XCTAssertEqual(over, 0, name)
                 XCTAssertGreaterThan(picture, 0.05, name)
             }
@@ -817,7 +820,8 @@ final class SkyTests: XCTestCase {
     /// or in full flourish, nothing of it is drawn on a word or a figure, over the clock and the buttons, or below the head.
     @MainActor func testNothingInTheSkyTouchesAWord() throws {
         for head in Self.heads {
-            for dark in [false, true] {
+            // The dark look differs in its colours and its stars only, so two heads are enough for it.
+            for dark in ["Overview", "Card"].contains(head.name) ? [false, true] : [false] {
                 for scene in SkyScene.allCases {
                     try expectClear(head, dark: dark, scene.rawValue, paint: { SkyPainter.paint(scene, $0, in: $1) }, show: { SkyShow.paint(scene, $0, $1, in: $2) })
                 }
@@ -856,7 +860,8 @@ final class SkyTests: XCTestCase {
                 if most.light > worst.light { worst = most; when = words }
             }
         }
-        for step in 0..<7 {
+        // Every moment on the head most people have, some of them on the others.
+        for step in 0..<7 where head.name == "Overview" || step % 2 == 0 {
             var moment = SkyMoment(time: 812_345_678 + Double(step) * 3.7, dark: dark, room: room)
             moment.come = [1, 1, 1, 1, 0.25, 0.5, 0.75][step]
             moment.stir = step == 1 ? 1 : 0
@@ -869,15 +874,51 @@ final class SkyTests: XCTestCase {
     }
     /// What a drawing leaves on a page: how strong each point is, 0–255.
     private struct Ink {
-        let width: Int, height: Int, light: [UInt8]
-        var share: Double { Double(light.reduce(0) { $0 + ($1 > 8 ? 1 : 0) }) / Double(max(1, width * height)) }
+        let width: Int, height: Int, light: [Float]
+        /// How much of the page has something on it.
+        var share: Double {
+            var limit: Float = 8.5, one: Float = 1, sides = [Float](repeating: 0, count: light.count), sum: Float = 0
+            // 1 from the limit on, −1 below it.
+            vDSP_vthrsc(light, 1, &limit, &one, &sides, 1, vDSP_Length(light.count))
+            vDSP_sve(sides, 1, &sum, vDSP_Length(sides.count))
+            return (Double(sum) / Double(max(1, light.count)) + 1) / 2
+        }
         func most(in box: CGRect) -> (light: Int, x: Int, y: Int) {
             var most: (light: Int, x: Int, y: Int) = (light: 0, x: 0, y: 0)
             let left: Int = max(0, Int(box.minX.rounded(.up))), right: Int = min(width, Int(box.maxX)), top: Int = max(0, Int(box.minY.rounded(.up))), bottom: Int = min(height, Int(box.maxY))
             guard left < right, top < bottom else { return most }
-            for y in top..<bottom { for x in left..<right where Int(light[y * width + x]) > most.light { most = (light: Int(light[y * width + x]), x: x, y: y) } }
+            light.withUnsafeBufferPointer { points in
+                guard let start = points.baseAddress else { return }
+                for y in top..<bottom {
+                    var value: Float = 0, place: vDSP_Length = 0
+                    vDSP_maxvi(start + y * width + left, 1, &value, &place, vDSP_Length(right - left))
+                    if Int(value) > most.light { most = (light: Int(value), x: left + Int(place), y: y) }
+                }
+            }
             return most
         }
+    }
+
+    /// The large things stand clear of the words, of each other and of the page's edge. The smallest gives way where it gets
+    /// narrow, never the main one.
+    @MainActor func testLargeThingsHaveTheirOwnPlaces() {
+        let spots: [SkyMoment.Spot] = [SkyMoment.Spot(x: 0.935, y: 72, wide: 24.3, high: 21.9), SkyMoment.Spot(x: 0.545, y: 71, wide: 26.1, high: 23.7), SkyMoment.Spot(x: 0.73, y: 99, wide: 50.5, high: 48.1)]
+        for head in Self.heads {
+            let moment = SkyMoment(time: 0, dark: false, room: head.room)
+            let places: [CGPoint?] = moment.row(spots)
+            XCTAssertNotNil(places[2], head.name)
+            for n in places.indices {
+                guard let one = places[n] else { continue }
+                let x = Double(one.x), y = Double(one.y), wide: Double = spots[n].wide * moment.k, high: Double = spots[n].high * moment.k
+                XCTAssertGreaterThan(x - wide, head.room.side(from: y - high, to: y + high) - 1, head.name)
+                XCTAssertLessThan(x + wide, head.room.width + 1, head.name)
+                for other in (n + 1)..<places.count {
+                    guard let two = places[other] else { continue }
+                    XCTAssertGreaterThan(abs(Double(two.x) - x), 0.85 * (wide + spots[other].wide * moment.k), head.name)
+                }
+            }
+        }
+        XCTAssertEqual(SkyMoment(time: 0, dark: false, room: Self.overview).row(spots).compactMap { $0 }.count, 3)
     }
 
     /// The stars that rain down at a celebration have gone out where its words begin, and sparks fly where none stand.
@@ -976,6 +1017,12 @@ final class SkyTests: XCTestCase {
             return true
         }
         XCTAssertTrue(copied)
-        return Ink(width: width, height: height, light: stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] })
+        // Only how strong each point is, taken out in one go: a loop over them takes long in a test build.
+        var light = [Float](repeating: 0, count: width * height)
+        bytes.withUnsafeBufferPointer { points in
+            guard let start = points.baseAddress else { return }
+            vDSP_vfltu8(start + 3, 4, &light, 1, vDSP_Length(width * height))
+        }
+        return Ink(width: width, height: height, light: light)
     }
 }

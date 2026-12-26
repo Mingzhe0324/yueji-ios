@@ -485,8 +485,9 @@ struct MarketLinkRows: View {
             .accessibilityIdentifier("prices.item.suggestedMatch")
         }
         Button(action: browse) {
-            Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
+            IslandRowLabel(title: tr("和官方市场价格比较", "Compare with the official price", "Banding dengan harga rasmi"), symbol: "building.columns.fill", color: IslandPalette.sky)
         }
+        .rowInk()
         .task(id: itemName) {
             let items: [MarketItem] = (try? await MarketPriceStore.shared.items()) ?? []
             match = MarketPrices.bestMatch(for: itemName, in: items)

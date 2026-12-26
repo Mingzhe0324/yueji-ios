@@ -56,6 +56,8 @@ private struct PlanningExpensePicker: View {
 /// A label and a money amount on one row, the amount right-aligned.
 private struct PlanningAmountRow: View {
     let title: String
+    /// How it is worked out, small under the title.
+    var note = ""
     let cents: Int
     var sign: String = ""
     var tint: Color = .primary
@@ -65,7 +67,10 @@ private struct PlanningAmountRow: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
         layout {
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if !note.isEmpty { Text(note).font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+            }
             if !large { Spacer() }
             // An amount is never broken over two lines.
             Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
@@ -297,7 +302,8 @@ struct CashForecastView: View {
                 Section {
                     PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
                     PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: IslandPalette.coral)
-                    PlanningAmountRow(title: tr("日常消费（\(money(forecast.dailySpending))／天 × \(forecast.days) 天）", LocalizedPhrase("Everyday spending (\(money(forecast.dailySpending))/day × \(forecast.days) days)"), "Belanja harian (\(money(forecast.dailySpending))/hari × \(forecast.days) hari)"),
+                    PlanningAmountRow(title: tr("日常消费", "Everyday spending", "Belanja harian"),
+                                      note: tr("每天 \(money(forecast.dailySpending)) × \(forecast.days) 天", LocalizedPhrase("\(money(forecast.dailySpending)) a day × \(forecast.days) days"), "\(money(forecast.dailySpending)) sehari × \(forecast.days) hari"),
                                       cents: forecast.spendingTotal, sign: "−", tint: IslandPalette.coral)
                     PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint)
                 }

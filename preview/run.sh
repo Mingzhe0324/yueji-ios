@@ -28,7 +28,7 @@ labready() { mkdir -p Lab.app; cat > Lab.app/Info.plist <<'PLIST'
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
 PLIST
-  xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -o Lab.app/Lab preview/lab.swift > lab.log 2>&1; local r=$?; grep -E 'error:' lab.log | head -40 > "$OUT/errors.txt"
+  xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -o Lab.app/Lab preview/lab.swift > lab.log 2>&1; local r=$?; grep -E 'error:' lab.log | head -40 > "$OUT/errors.txt"
   [ $r -eq 0 ] || { stamp "lab compile $r"; echo "BUILD FAILED" >> "$OUT/status.txt"; return 1; }
   codesign -s - Lab.app >/dev/null 2>&1; for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
   xcrun simctl install "$ID" Lab.app && stamp "lab ready"; }
@@ -110,9 +110,10 @@ for t in (json.load(open(m)) if os.path.exists(m) else []):
         if os.path.isfile(s): shutil.copy(s,os.path.join(out,'gallery_'+n+os.path.splitext(s)[1]))
 PY
 }
-# units: every unit test. forms: the entry form's UI tests.
-units() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiTests > units.log 2>&1; stamp "units exit $?"
-  grep -E "error:|Executed [0-9]+ tests|Test Case .*failed|Test case .*failed|Restarting after" units.log | sed "s#$PWD/##" | sort -u | head -90 > "$OUT/units.txt"; again; fresh; }
+# units: every unit test, or only the classes named after it. forms: the entry form's UI tests.
+units() { local only=(); for one in "$@"; do only+=(-only-testing:YueJiTests/$one); done; [ $# -eq 0 ] && only=(-only-testing:YueJiTests)
+  xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd "${only[@]}" > units.log 2>&1; stamp "units exit $?"
+  grep -E "error:|Executed [0-9]+ tests|Test Case .*failed|Test case .*failed|Restarting after" units.log | sed "s#$PWD/##" | sort -u | head -400 | cut -c1-420 > "$OUT/units.txt"; grep -E "Test Case .*passed \([0-9]{2,}\." units.log | tail -20 >> "$OUT/units.txt"; again; fresh; }
 # again: the phone started afresh, so that a question a test left on the screen (notifications) does not cover the pictures.
 again() { xcrun simctl shutdown "$ID" >/dev/null 2>&1; xcrun simctl boot "$ID" >/dev/null 2>&1; xcrun simctl bootstatus "$ID" -b >/dev/null 2>&1
   xcrun simctl status_bar "$ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3; stamp "phone started again"; }
