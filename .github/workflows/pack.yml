@@ -1,0 +1,80 @@
+name: Pack YueJi for installing
+on:
+  push:
+    branches: [pack-2.5.1]
+concurrency:
+  group: pack-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  pack:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: 109d34823b16d4ee3457293a1a4ccf0aa84382b6
+      - name: Verify source version and required features
+        id: release
+        run: |
+          python3 scripts/check_project.py
+          python3 - <<'PYCODE'
+          import plistlib, os
+          from pathlib import Path
+          info=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
+          version=info['CFBundleShortVersionString']; build=info['CFBundleVersion']
+          assert (version,build)==('2.5.1','151'), 'Wrong source version; expected 2.5.1 build 151'
+          # Views live in several files; the check only needs them somewhere in the app.
+          source=''.join(f.read_text(encoding='utf-8') for f in sorted(Path('YueJi').glob('*.swift')))
+          for name in ['DuplicateReviewView','RefundsView','FriendSummaryView','FuelCalculatorView','UpcomingView','AutomationStatusView','FriendSpendingView','MerchantRulesView','FriendStatementView','RestorePreviewView','NotificationSettingsView','CategoriesView','SpendingComparisonView','LedgerFilterEditor','RefundAllocationFields','CSVExportView','TNGInboxView','TNGNoticeView','TNGSetupView','ReceiptScanView','TNGIncomingView','SavingsGoalsView','ExpenseItemsFields','ExpenseBookkeepingDetails','SavedTransactionItemsSection','PendingBookkeepingCard']:
+              assert 'struct '+name in source, 'Missing feature: '+name
+          with open(os.environ['GITHUB_OUTPUT'],'a') as f: f.write('label='+version+'-build'+build+'\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as f: f.write('Source: '+version+' ('+build+')\nCommit: '+os.environ['GITHUB_SHA']+'\n')
+          PYCODE
+      - name: Show Xcode version
+        run: xcodebuild -version
+      - name: Build unsigned device app
+        env:
+          YUEJI_SUPABASE_URL: ${{ vars.YUEJI_SUPABASE_URL }}
+          YUEJI_SUPABASE_PUBLIC_KEY: ${{ vars.YUEJI_SUPABASE_PUBLIC_KEY }}
+          YUEJI_REQUIRE_CLOUD: ${{ vars.YUEJI_REQUIRE_CLOUD }}
+        run: |
+          set -euo pipefail
+          python3 scripts/configure_cloud.py
+          xcodebuild build -project YueJi.xcodeproj -scheme YueJi -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO
+      - name: Package for personal signing
+        run: |
+          python3 - <<'PYCODE'
+          import plistlib
+          from pathlib import Path
+          source=plistlib.loads(Path('YueJi/Info.plist').read_bytes())
+          app=plistlib.loads(Path('build-device/Build/Products/Release-iphoneos/YueJi.app/Info.plist').read_bytes())
+          for key in ['CFBundleShortVersionString','CFBundleVersion']:
+              assert app[key]==source[key], 'Built app version does not match source'
+          PYCODE
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIncoming.wav
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiOutgoing.wav
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@2x.png
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@3x.png
+          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/PlugIns/YueJiWidgets.appex/Info.plist
+          # AltStore and SideStore keep the entitlements they find in the binaries, so the app and widget are ad-hoc
+          # signed with the App Group the budget widget reads from. They re-sign with your own Apple ID when installing.
+          app=build-device/Build/Products/Release-iphoneos/YueJi.app
+          if [ -d "$app/Frameworks" ]; then
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - --entitlements Signing/YueJiWidgets.entitlements "$app/PlugIns/YueJiWidgets.appex"
+          codesign --force --sign - --entitlements Signing/YueJi.entitlements "$app"
+          codesign -d --entitlements - "$app" 2>&1 | grep group.com.yueji.personal.ledger > /dev/null
+          codesign -d --entitlements - "$app/PlugIns/YueJiWidgets.appex" 2>&1 | grep group.com.yueji.personal.ledger > /dev/null
+          mkdir -p package/Payload
+          cp -R build-device/Build/Products/Release-iphoneos/YueJi.app package/Payload/
+          cd package
+          zip -qr ../YueJi-${{ steps.release.outputs.label }}-unsigned.ipa Payload
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: YueJi-${{ steps.release.outputs.label }}-run${{ github.run_number }}
+          path: YueJi-${{ steps.release.outputs.label }}-unsigned.ipa
+          retention-days: 7
