@@ -311,7 +311,7 @@ struct ExpenseItemsFields: View {
                     updateRows(animate: animate) { items.removeAll { $0.id == id } }
                     FeedbackHaptics.selection()
                 } label: {
-                    Label(tr("删除物品", "Remove item", "Buang item"), systemImage: "minus.circle")
+                    Text(tr("删除物品", "Remove item", "Buang item"))
                 }.buttonStyle(.borderless)
                     .accessibilityIdentifier("transaction.item.remove")
                     .accessibilityValue("\(ordinal)")
@@ -325,7 +325,7 @@ struct ExpenseItemsFields: View {
                 let draft = ExpenseItemDraft(category: defaultCategory)
                 updateRows(animate: focus.wrappedValue == nil) { items.append(draft) }
                 FeedbackHaptics.selection()
-            } label: { Label(tr("添加物品", "Add item", "Tambah item"), systemImage: "plus.circle") }
+            } label: { IslandRowLabel(title: tr("添加物品", "Add item", "Tambah item"), symbol: "plus", color: IslandPalette.mint).faintWhenDisabled() }
                 .buttonStyle(.borderless)
                 .accessibilityIdentifier("transaction.item.add")
                 .accessibilityValue(tr("共 \(items.count) 件物品", LocalizedPhrase("\(items.count) items"), "\(items.count) item"))
@@ -407,7 +407,7 @@ struct ItemOwnershipPicker: View {
                 }
                 if payer == nil {
                     Button { newName = ""; addingFriend = true } label: {
-                        Label(tr("添加朋友", "Add friend", "Tambah rakan"), systemImage: "person.badge.plus")
+                        IslandRowLabel(title: tr("添加朋友", "Add friend", "Tambah rakan"), symbol: "person.badge.plus", color: IslandPalette.sky)
                     }
                 }
             } footer: {

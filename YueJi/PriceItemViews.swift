@@ -89,7 +89,7 @@ struct PriceScanView: View {
                         }
                         .onDelete { offsets in drafts.remove(atOffsets: offsets) }
                         Button { drafts.append(PriceDraft(name: "", price: "")) } label: {
-                            Label(tr("添加商品", "Add item", "Tambah item"), systemImage: "plus.circle")
+                            IslandRowLabel(title: tr("添加商品", "Add item", "Tambah item"), symbol: "plus", color: IslandPalette.mint)
                         }
                     } header: {
                         Text(tr("商品单价", "Price of each item", "Harga setiap item"))
@@ -333,7 +333,7 @@ struct PriceHiddenView: View {
             if !shops.isEmpty {
                 Section {
                     ForEach(shops, id: \.self) { name in
-                        PriceHiddenRow(name: name, symbol: "storefront") {
+                        PriceHiddenRow(name: name, symbol: "storefront.fill") {
                             withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { hiddenShops = PriceHidden.removing(name, from: hiddenShops) }
                         }
                     }
@@ -344,7 +344,7 @@ struct PriceHiddenView: View {
             if !items.isEmpty {
                 Section {
                     ForEach(items, id: \.self) { name in
-                        PriceHiddenRow(name: name, symbol: "tag") {
+                        PriceHiddenRow(name: name, symbol: "tag.fill") {
                             withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { hiddenItems = PriceHidden.removing(name, from: hiddenItems) }
                         }
                     }
@@ -364,8 +364,7 @@ private struct PriceHiddenRow: View {
     let restore: () -> Void
     var body: some View {
         HStack(spacing: 12) {
-            Label(name, systemImage: symbol).lineLimit(2)
-            Spacer(minLength: 8)
+            IslandRowLabel(title: name, symbol: symbol, color: IslandPalette.pebble).lineLimit(2)
             Button(tr("恢复", "Show again", "Tunjuk semula"), action: restore)
                 .buttonStyle(.borderless)
                 .font(.subheadline)

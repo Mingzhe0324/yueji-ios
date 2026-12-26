@@ -249,7 +249,7 @@ struct AppLanguageSettings: View {
 }
 
 @available(iOS 18.0, *)
-private struct LanguagePackPreparation: View {
+struct LanguagePackPreparation: View {
     let option: AppLanguage.Option
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appLanguage") private var language = "system"
@@ -278,7 +278,7 @@ private struct LanguagePackPreparation: View {
                     if checked && !supported {
                         Text(tr("此设备或系统暂不支持该翻译语言；保留原界面语言。", "This device or system does not support this translation language; your interface language is unchanged.", "Peranti atau sistem ini belum menyokong bahasa terjemahan ini; bahasa antara muka tidak berubah."))
                     }
-                    Button(tr("准备／补全语言包", "Prepare / complete language pack", "Sediakan / lengkapkan pek bahasa")) {
+                    ActionRow(title: tr("准备／补全语言包", "Prepare / complete language pack", "Sediakan / lengkapkan pek bahasa"), symbol: "arrow.down.circle", color: IslandPalette.lagoon) {
                         failure = nil; busy = true; progress = completed
                         if configuration == nil {
                             configuration = .init(source: Locale.Language(identifier: "en"), target: Locale.Language(identifier: option.id))
@@ -288,10 +288,11 @@ private struct LanguagePackPreparation: View {
                         language = option.id
                         revision += 1
                         dismiss()
-                    }.disabled(busy || completed == 0)
+                    }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || completed == 0)
+                } footer: {
                     if completed < LanguagePacks.templates.count {
                         Text(tr("未准备的文案继续显示英文。", "Unprepared strings continue to use English.", "Teks belum disediakan kekal dalam bahasa Inggeris."))
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }

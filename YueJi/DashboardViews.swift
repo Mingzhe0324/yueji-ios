@@ -585,7 +585,10 @@ struct DashboardView: View {
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: monthBudget)
             } else {
                 Button(action: editBudget) {
-                    Label(tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), systemImage: "gauge.with.dots.needle.33percent")
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), symbol: "gauge.with.dots.needle.33percent", color: IslandPalette.leaf)
+                        RowChevron()
+                    }.rowInk()
                 }
             }
             if outsideBudget > 0 {
@@ -800,7 +803,7 @@ private struct SpendingCategoryBreakdown: View {
             let rows: [CategorySlice] = ranked
             let largest: Int = rows.first?.cents ?? 1
             if rows.isEmpty {
-                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf")
+                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(rows) { slice in

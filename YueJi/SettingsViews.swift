@@ -193,7 +193,7 @@ struct SettingsView: View {
                         }.rowInk()
                     }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
-                        Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
+                        ActionRow(title: tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin) {
                             previewBackup(LocalStore.shared.recoveryFile)
                         }
                     }

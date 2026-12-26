@@ -543,7 +543,7 @@ enum GoogleMapsLocationImport {
     }
 }
 
-private struct GooglePlaceImportSheet: View {
+struct GooglePlaceImportSheet: View {
     private enum Field: Hashable { case input, name }
     let onSelect: (ExpensePlace) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -760,9 +760,10 @@ struct ExpensePlaceMapSheet: View {
                     }
                     if let url = googleMapsURL {
                         Link(destination: url) {
-                            Label(tr("在 Google Maps 打开", "Open in Google Maps", "Buka dalam Google Maps"), systemImage: "arrow.up.right.square")
-                                .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
-                        }.accessibilityIdentifier("place.googleMaps")
+                            IslandRowLabel(title: tr("在 Google Maps 打开 ↗", "Open in Google Maps ↗", "Buka dalam Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
+                                .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                                .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+                        }.buttonStyle(.plain).accessibilityIdentifier("place.googleMaps")
                     }
                     if editing || draft.applePlaceID == nil { searchPanel }
                     if editing {
@@ -788,7 +789,7 @@ struct ExpensePlaceMapSheet: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
                     }
-                }.padding(16)
+                }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: merchantMatcher.loading)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: draft.applePlaceID)
             }
@@ -898,19 +899,18 @@ struct ExpensePlaceMapSheet: View {
                     select(ExpensePlace(name: tr("地图选点", "Selected on map", "Dipilih pada peta"),
                         latitude: center.latitude, longitude: center.longitude), animated: false)
                 } label: {
-                    Label(tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), systemImage: "mappin.and.ellipse")
-                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(16)
-                }.disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
-                Divider()
+                    IslandRowLabel(title: tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), symbol: "mappin.and.ellipse", color: IslandPalette.coral)
+                        .faintWhenDisabled().padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
+                Divider().padding(.leading, 62)
                 Button {
                     merchantMatcher.cancel(); cancelSearch(); searchFocused = false; mapLocator.start()
                 } label: {
                     HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("重新定位", "Locate again", "Cari lokasi semula"), symbol: "location.fill", color: IslandPalette.sky)
                         if mapLocator.busy { ProgressView().controlSize(.small) }
-                        else { Image(systemName: "location.fill") }
-                        Text(tr("重新定位", "Locate again", "Cari lokasi semula"))
-                    }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(14)
-                }.disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
+                    }.padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
                 if let message = mapLocator.message {
                     Text(message).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -954,15 +954,15 @@ struct ExpensePlaceMapSheet: View {
             if let message { Text(message).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
             if let url = searchGoogleMapsURL {
                 Link(destination: url) {
-                    Label(tr("在 Google Maps 搜索", "Search Google Maps", "Cari di Google Maps"), systemImage: "arrow.up.right.square")
-                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                }.accessibilityIdentifier("place.searchGoogleMaps")
+                    IslandRowLabel(title: tr("在 Google Maps 搜索 ↗", "Search Google Maps ↗", "Cari di Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("place.searchGoogleMaps")
             }
             if editing {
                 Button { importingGooglePlace = true } label: {
-                    Label(tr("导入 Google 地点", "Import Google place", "Import tempat Google"), systemImage: "link")
-                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                }.accessibilityIdentifier("place.googleImport")
+                    IslandRowLabel(title: tr("导入 Google 地点", "Import Google place", "Import tempat Google"), symbol: "link", color: IslandPalette.sky)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("place.googleImport")
             }
             ForEach(Array(results.enumerated()), id: \.offset) { pair in
                 let item: MKMapItem = pair.element

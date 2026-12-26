@@ -828,7 +828,7 @@ struct StockResearchImport {
     let notes: String
 }
 
-private struct StockImportForm: View {
+struct StockImportForm: View {
     let symbol: String
     let onConfirm: (StockResearchImport) -> Void
     @Environment(\.dismiss) private var dismiss
@@ -849,7 +849,7 @@ private struct StockImportForm: View {
                     Text("symbol,currency,date,open,high,low,close,volume").font(.caption.monospaced()).textSelection(.enabled)
                     Text(tr("下行仅演示格式，数字是虚构的，不可用于分析；正式文件需至少 20 行真实记录。", "The row below only illustrates the format. Numbers are fictional and must not be analyzed; use at least 20 real rows.", "Baris di bawah hanya contoh format. Angka rekaan tidak boleh dianalisis; gunakan sekurang-kurangnya 20 baris sebenar.")).font(.caption).foregroundStyle(.secondary)
                     Text("\(symbol),\(symbol.hasPrefix("MYX:") ? "MYR" : "USD"),2025-01-02,10,11,9,10.5,1000").font(.caption.monospaced()).textSelection(.enabled)
-                    Button(tr("选择行情 CSV", "Choose price CSV", "Pilih CSV harga")) { choosingFile = true }
+                    ActionRow(title: tr("选择行情 CSV", "Choose price CSV", "Pilih CSV harga"), symbol: "tablecells.fill", color: IslandPalette.leaf) { choosingFile = true }
                     if !csv.isEmpty {
                         Text(String(csv.prefix(1500))).font(.caption.monospaced()).textSelection(.enabled)
                     }
@@ -864,7 +864,8 @@ private struct StockImportForm: View {
                     if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
                     Button(tr("确认导入", "Confirm import", "Sahkan import")) {
                         onConfirm(StockResearchImport(csv: csv, source: source, notes: notes)); dismiss()
-                    }.disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
+                    }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 }
             }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
@@ -950,9 +951,7 @@ struct LocalMarketScanView: View {
                 Text(tr("只在本页读取文件，不发送给 AI。这里显示采集进度，不是股票推荐；仍缺财报、估值和公告。", "Read locally on this screen; nothing is sent to AI. This shows collection progress, not stock recommendations. Financials, valuations and announcements are still missing.", "Dibaca setempat di halaman ini; tidak dihantar ke AI. Ini kemajuan pengumpulan, bukan cadangan saham. Kewangan, penilaian dan pengumuman masih tiada."))
             }
             if let snapshot {
-                Section(tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail")) {
-                    Text(snapshot.generatedAt).font(.caption).foregroundStyle(.secondary)
-                    Text(tr("离线快照，不会自动更新。下列状态以文件生成时为准。", "Offline snapshot; does not update automatically. Statuses are as of file generation.", "Petikan luar talian; tidak dikemas kini automatik. Status pada masa fail dijana.")).font(.caption)
+                Section {
                     ForEach(snapshot.markets) { market in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(market.market == "KLSE" ? tr("马股", "Malaysia", "Malaysia") : market.market == "US" ? tr("美股", "US", "AS") : tr("港股", "Hong Kong", "Hong Kong")).font(.headline)
@@ -964,6 +963,13 @@ struct LocalMarketScanView: View {
                                 if let count = market.states[status], count > 0 { Text("\(label(status)): \(count)").font(.caption) }
                             }
                         }.padding(.vertical, 4)
+                    }
+                } header: {
+                    Text(tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail"))
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(snapshot.generatedAt)
+                        Text(tr("离线快照，不会自动更新。下列状态以文件生成时为准。", "Offline snapshot; does not update automatically. Statuses are as of file generation.", "Petikan luar talian; tidak dikemas kini automatik. Status pada masa fail dijana."))
                     }
                 }
                 Section(tr("已尝试的股票 · 非排名，最多显示 200 条", "Attempted stocks · Unranked, up to 200", "Saham dicuba · Tanpa kedudukan, sehingga 200")) {
@@ -1064,22 +1070,25 @@ struct InvestmentCoverageView: View {
             Section {
                 Text(tr("免费优先：马股、美股、港股", "Free first: Malaysia, US, Hong Kong", "Percuma dahulu: Malaysia, AS, Hong Kong")).font(.headline)
                 Text(tr("这一步检查已接入的官方财务来源，不是全市场选股。不会调用 AI 或使用研究分析额度，也不会开通收费数据。", "This checks connected official financial sources, not the whole market. It does not call AI, use research analysis allowance or activate paid data.", "Ini menyemak sumber kewangan rasmi yang disambungkan, bukan seluruh pasaran. Tiada panggilan AI, penggunaan kuota analisis atau pengaktifan data berbayar."))
-                Button(action: check) { Label(tr("检查现有资料", "Check available sources", "Semak sumber tersedia"), systemImage: "arrow.clockwise") }.disabled(running)
+                ActionRow(title: tr("检查现有资料", "Check available sources", "Semak sumber tersedia"), symbol: "arrow.clockwise", color: IslandPalette.sky, action: check).disabled(running)
                 if running { ProgressView(); Button(tr("取消", "Cancel", "Batal")) { task?.cancel() } }
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             }
             Section(tr("当前结论", "Current conclusion", "Kesimpulan semasa")) {
-                Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").foregroundStyle(IslandPalette.pumpkin)
+                Label(tr("暂不推荐买入或卖出时机", "No entry or exit recommendation yet", "Belum ada cadangan masa beli atau jual"), systemImage: "clock").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
                 Text(tr("仍缺三个市场的完整股票目录、近期股价、可比估值及完整风险资料。财报能读取不代表今天值得买；没有资料也不等于公司不好。", "Complete stock directories, recent prices, comparable valuations and full risk evidence are still missing. Readable reports do not establish a good entry today; missing evidence does not mean a bad company.", "Senarai saham lengkap, harga terkini, penilaian setanding dan bukti risiko lengkap masih tiada. Laporan boleh dibaca tidak bermakna sesuai dibeli hari ini; kekurangan bukti bukan syarikat buruk."))
             }
             if let result {
-                Section(tr("实际检查范围", "Actual check coverage", "Liputan semakan sebenar")) {
+                Section {
                     Text(result.checkedAt).font(.caption).foregroundStyle(.secondary)
                     Text(tr("以下数量仅指已配置来源。全市场股票总数未知，未计算全市场覆盖率。", "Counts refer only to configured sources. Total market stock counts are unknown; no whole-market coverage rate is calculated.", "Bilangan hanya merujuk sumber dikonfigurasi. Jumlah saham seluruh pasaran tidak diketahui; kadar liputan tidak dikira."))
                     ForEach(result.markets) { market in
                         LabeledContent(market.market, value: "\(market.readable) / \(market.configured)")
                     }
-                    Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap.")).font(.caption)
+                } header: {
+                    Text(tr("实际检查范围", "Actual check coverage", "Liputan semakan sebenar"))
+                } footer: {
+                    Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap."))
                 }
                 Section(tr("逐项结果 · 不是推荐排名", "Per-source results · Not a ranking", "Keputusan sumber · Bukan kedudukan")) {
                     ForEach(result.rows) { row in
@@ -1121,7 +1130,8 @@ struct BeginnerInvestmentView: View {
         Form {
             Section {
                 Text(tr("先了解怎样开始，再考虑买什么。这里准备的是学习问题，不会自动选股或下单。", "Learn how to start before choosing investments. This prepares a learning question; it does not pick stocks or place orders.", "Belajar cara bermula sebelum memilih pelaburan. Ini menyediakan soalan pembelajaran, bukan memilih saham atau membuat pesanan."))
-                Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata.")) .font(.caption).foregroundStyle(.secondary)
+            } footer: {
+                Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata."))
             }
             Section(tr("了解你的准备情况", "Your starting point", "Persediaan anda")) {
                 Picker(tr("资金多久要用", "When money is needed", "Bila wang diperlukan"), selection: $horizon) { ForEach(horizons.indices, id: \.self) { Text(horizons[$0]).tag($0) } }
@@ -1319,7 +1329,7 @@ struct StockResearchView: View {
                 }
                 Button { startResearch() } label: {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
-                }.yuejiActionButton()
+                }.buttonStyle(LedgerPrimaryActionStyle())
                 if imported != nil {
                     Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(.borderless)
                 }

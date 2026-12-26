@@ -1056,7 +1056,7 @@ struct ReceiptScanView: View {
         }
     }
     private var reviewSection: some View {
-        Section(tr("1. 核对收据", "1. Review receipt", "1. Semak resit")) {
+        Section {
             LabeledContent(tr("商家", "Merchant", "Peniaga")) {
                 TextField(tr("商家名称", "Merchant name", "Nama peniaga"), text: $merchant).multilineTextAlignment(.trailing)
             }
@@ -1097,7 +1097,10 @@ struct ReceiptScanView: View {
                     Text(money(ringgit)).monospacedDigit().fontWeight(.semibold)
                 }
             }
-            Text(amountsNote).font(.caption).foregroundStyle(.secondary)
+        } header: {
+            Text(tr("1. 核对收据", "1. Review receipt", "1. Semak resit"))
+        } footer: {
+            Text(amountsNote)
         }
     }
     private var peopleSection: some View {
@@ -1120,7 +1123,7 @@ struct ReceiptScanView: View {
                         .accessibilityLabel(tr("移除朋友", "Remove friend", "Buang rakan"))
                 }
             }
-            Button(tr("添加朋友", "Add friend", "Tambah rakan")) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
+            ActionRow(title: tr("添加朋友", "Add friend", "Tambah rakan"), symbol: "person.badge.plus", color: IslandPalette.sky) { friends.append(ReceiptPerson(name: "")) }.disabled(friends.count >= 20)
             Toggle(tr("包括我", "Include me", "Termasuk saya"), isOn: $includeMe)
                 .onChange(of: includeMe) { _, value in if !value { for i in items.indices { items[i].people.remove(myID) } } }
             Picker(tr("怎样分账", "Split method", "Cara bahagi"), selection: $byItem) {
@@ -1215,7 +1218,7 @@ struct ReceiptScanView: View {
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
     }
     private var itemsSection: some View {
-        Section(tr("3. 项目明细", "3. Items", "3. Butiran item")) {
+        Section {
             if existingID.isEmpty {
                 Toggle(tr("按物品保存分类", "Save categories by item", "Simpan kategori mengikut item"), isOn: $itemizeCategories)
                 if savesCategories {
@@ -1240,7 +1243,7 @@ struct ReceiptScanView: View {
                     }), identifier: "receipt.item.category")
                 }
             }
-            Button(tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal")) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
+            ActionRow(title: tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal"), symbol: "plus", color: IslandPalette.mint) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
             if !items.isEmpty {
                 let sum = items.reduce(0) { $0 + ((try? optionalMoney($1.amount)) ?? 0) }
                 LabeledContent(tr("商品合计", "Items total", "Jumlah item"), value: receiptMoney(sum))
@@ -1250,14 +1253,17 @@ struct ReceiptScanView: View {
             }
             // The dishes in the middle of the table, once everyone has their own.
             if byItem && named.count > 1 && !unassigned.isEmpty && unassigned.count < items.count {
-                Button(tr("剩下的大家平分", "Share the rest equally", "Kongsi baki sama rata"), systemImage: "person.2") {
+                ActionRow(title: tr("剩下的大家平分", "Share the rest equally", "Kongsi baki sama rata"), symbol: "person.2.fill", color: IslandPalette.berry) {
                     let everyone: Set<UUID> = Set(named.map(\.id))
                     for index in unassigned { items[index].people = everyone }
                     FeedbackHaptics.selection()
                 }
                 .accessibilityIdentifier("receipt.shareRest")
             }
-            if byItem { Text(tr("共享项目可选择多人；所选的人均分这项费用。", "Select several people for a shared item; they split its cost equally.", "Pilih beberapa orang untuk berkongsi kos item sama rata.")).font(.caption).foregroundStyle(.secondary) }
+        } header: {
+            Text(tr("3. 项目明细", "3. Items", "3. Butiran item"))
+        } footer: {
+            if byItem { Text(tr("共享项目可选择多人；所选的人均分这项费用。", "Select several people for a shared item; they split its cost equally.", "Pilih beberapa orang untuk berkongsi kos item sama rata.")) }
         }
     }
     private var resultSection: some View {
@@ -1298,7 +1304,7 @@ struct ReceiptScanView: View {
                     }.padding(.vertical, 6)
                 }
                 ShareLink(item: splitSummary(result)) {
-                    Label(tr("分享分账明细", "Share split details", "Kongsi butiran pembahagian"), systemImage: "square.and.arrow.up")
+                    IslandRowLabel(title: tr("分享分账明细", "Share split details", "Kongsi butiran pembahagian"), symbol: "square.and.arrow.up", color: IslandPalette.sky).faintWhenDisabled()
                 }.disabled(!reviewed)
 
                 Text(tr("税费、服务费、折扣和舍入按各自的项目金额比例分摊；全部均分时平均分摊，尾数自动补齐。", "Charges, discounts and rounding follow each person's item amount, or are shared equally when splitting equally; cents are balanced automatically.", "Caj, diskaun dan pembundaran mengikut amaun item setiap orang, atau dibahagi sama rata jika dipilih; baki sen diseimbangkan.")).font(.caption).foregroundStyle(.secondary)
@@ -1307,7 +1313,7 @@ struct ReceiptScanView: View {
             }
             if !matches.isEmpty || !existingID.isEmpty {
                 if existingID.isEmpty, matches.count == 1, let match = matches.first {
-                    Button(tr("补充到已有付款", "Attach to existing payment", "Lampir pada bayaran sedia ada")) { existingID = match.id }
+                    ActionRow(title: tr("补充到已有付款", "Attach to existing payment", "Lampir pada bayaran sedia ada"), symbol: "link", color: IslandPalette.sky) { existingID = match.id }
                     Text(match.displayName + " · " + money(match.cents)).font(.caption).foregroundStyle(.secondary)
                 }
                 Picker(tr("保存到", "Save to", "Simpan ke"), selection: $existingID) {
@@ -1518,7 +1524,7 @@ struct ReceiptScanView: View {
     }
 }
 
-private struct ReceiptComparisonView: View {
+struct ReceiptComparisonView: View {
     @Environment(\.locale) private var uiLocale
     let image: UIImage
     let item: ScannedReceipt.Item

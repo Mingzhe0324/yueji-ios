@@ -223,13 +223,21 @@ struct YueJiBarAppearance: ViewModifier {
         }
     }
 }
-/// The subtitle under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit.
-/// Earlier systems show the title alone.
+/// The line under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit. The system's own subtitle is lettered in two other
+/// ways, small under the large title and in Helvetica in the small bar, where it is also cut off. This one has the app's
+/// lettering, and the small bar shows the title alone, as on the other tabs. Earlier systems show the title alone.
 private struct YueJiNavigationSubtitle: ViewModifier {
     let text: String
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.navigationSubtitle(Text(text))
+            content.toolbar {
+                ToolbarItem(placement: .largeSubtitle) {
+                    Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        // The bar offers less height than the words need; they would shrink.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         } else { content }
     }
 }
@@ -339,6 +347,18 @@ private struct YueJiTabBarMotion: ViewModifier {
             // Keep tab navigation in its own safe area, away from transaction actions.
             content.tabBarMinimizeBehavior(.never)
         } else { content }
+    }
+}
+
+extension View {
+    /// The buttons at the foot of a page. What scrolls beneath them dissolves, as it does under the tab bar, instead of being
+    /// read between and behind them.
+    @ViewBuilder func footBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0, content: bar)
+        }
     }
 }
 
