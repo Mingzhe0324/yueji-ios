@@ -1166,7 +1166,10 @@ final class MotionWalk: XCTestCase {
         one.press(forDuration: 1.8); sleep(2); shot("jarw_menu")
         let change = home.buttons["Edit Widget"].firstMatch
         guard change.waitForExistence(timeout: 5) else { print("MOTIONMISS|edit widget among " + labels(home.buttons)); return }
-        change.tap(); sleep(4); shot("jarw_settings")
+        change.tap()
+        // The first time the phone is slow to read what there is to choose.
+        _ = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Goal' OR label CONTAINS 'Choose'")).firstMatch.waitForExistence(timeout: 40)
+        sleep(2); shot("jarw_settings")
         print("MOTION-JARW|settings: " + labels(home.buttons) + " || " + labels(home.staticTexts))
         let choose = home.buttons.matching(NSPredicate(format: "label CONTAINS 'Goal' OR label CONTAINS 'Choose'")).firstMatch
         if choose.exists { choose.tap(); sleep(4); shot("jarw_goals"); print("MOTION-JARW|goals: " + labels(home.buttons) + " || " + labels(home.staticTexts)) }

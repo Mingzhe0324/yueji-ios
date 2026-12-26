@@ -1,174 +1,88 @@
-// A small app for one question at a time; it drives itself and writes what happens to /tmp/lab.txt.
+// A small app for one question at a time: which font does the line under a large title get? It writes what it finds to /tmp/lab.txt.
 import SwiftUI
 import UIKit
 
 enum Lab {
     static let start = Date()
-    static let variant: String = UserDefaults.standard.string(forKey: "variant") ?? "row.zoom"
+    static let variant: String = UserDefaults.standard.string(forKey: "variant") ?? "plain"
     static func has(_ word: String) -> Bool { variant.split(separator: ".").contains { $0 == word } }
     static func note(_ text: String) {
         let line = String(format: "%6.2f ", Date().timeIntervalSince(start)) + variant + " | " + text + "\n"
         let url = URL(fileURLWithPath: "/tmp/lab.txt")
         if let file = try? FileHandle(forWritingTo: url) { file.seekToEndOfFile(); file.write(Data(line.utf8)); try? file.close() } else { try? Data(line.utf8).write(to: url) }
     }
-    static var players = 0
+    static let words = "Good afternoon · Sat, 26 December"
 }
 
 @main struct LabApp: App {
+    init() {
+        if Lab.has("bar"), #available(iOS 26.0, *) {
+            for bar in [UINavigationBar.appearance()] {
+                let look = UINavigationBarAppearance()
+                look.configureWithTransparentBackground()
+                look.largeSubtitleTextAttributes = [.font: UIFont.preferredFont(forTextStyle: .footnote)]
+                look.subtitleTextAttributes = [.font: UIFont.preferredFont(forTextStyle: .caption1)]
+                bar.standardAppearance = look
+                bar.scrollEdgeAppearance = look
+            }
+        }
+    }
     var body: some Scene { WindowGroup { LabRoot() } }
 }
-struct Story: Identifiable, Equatable { let year: Int; var id: Int { year } }
-struct Shared: Identifiable { let id = UUID(); let url: URL }
-
-struct LabRoot: View {
-    var body: some View {
-        TabView {
-            LabPage().tabItem { Label("Overview", systemImage: "chart.pie.fill") }
-            Text("Two").tabItem { Label("Ledger", systemImage: "list.bullet") }
-        }
-    }
-}
-struct Zoomed: ViewModifier {
-    let id: String
-    let space: Namespace.ID
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), Lab.has("zoom") { content.navigationTransition(.zoom(sourceID: id, in: space)) } else { content }
-    }
-}
-struct Source: ViewModifier {
-    let id: String
-    let space: Namespace.ID
-    @ViewBuilder func body(content: Content) -> some View {
-        if #available(iOS 18.0, *), Lab.has("zoom") {
-            content.matchedTransitionSource(id: id, in: space) { $0.clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous)) }
+struct Line: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            if Lab.has("footnote") { content.navigationSubtitle(Text(Lab.words).font(.footnote)) }
+            else if Lab.has("sub") { content.navigationSubtitle(Text(Lab.words).font(.subheadline)) }
+            else if Lab.has("string") { content.navigationSubtitle(Lab.words) }
+            else if Lab.has("attr") { content.navigationSubtitle(Text(attributed)) }
+            else { content.navigationSubtitle(Text(Lab.words)) }
         } else { content }
     }
+    private var attributed: AttributedString {
+        var words = AttributedString(Lab.words)
+        words.uiKit.font = UIFont.preferredFont(forTextStyle: .footnote)
+        return words
+    }
 }
-struct LabPage: View {
-    @Namespace private var space
-    @State private var path = NavigationPath()
-    @State private var outer: Story?
+struct LabRoot: View {
+    @State private var spot = ScrollPosition(edge: .top)
     var body: some View {
-        NavigationStack(path: $path) {
-            ScrollViewReader { reader in
+        TabView {
+            NavigationStack {
                 List {
-                    ForEach(0..<(Lab.has("scroll") ? 9 : 5), id: \.self) { row in Section { Text("Row \(row)").frame(height: 44) } }
-                    LabCard(space: space, outer: $outer).id("card")
-                    ForEach(9..<30, id: \.self) { row in Section { Text("Row \(row)").frame(height: 44) } }
+                    Text(Lab.words).font(.footnote)
+                    Text(Lab.words).font(.subheadline)
+                    Text(Lab.words).font(.custom("Helvetica", size: 12))
+                    ForEach(0..<30, id: \.self) { Text("Row \($0)") }
                 }
-                .task {
-                    guard Lab.has("scroll") else { return }
-                    try? await Task.sleep(for: .seconds(2))
-                    Lab.note("scrolls"); withAnimation { reader.scrollTo("card", anchor: .center) }
-                    try? await Task.sleep(for: .seconds(2))
-                    Lab.note("scrolls away"); withAnimation { reader.scrollTo(25, anchor: .center) }
-                }
+                .scrollPosition($spot)
+                .navigationTitle("Overview")
+                .modifier(Line())
+                .toolbar { ToolbarItem(placement: .topBarLeading) { Button("Set", systemImage: "gearshape") {} } }
             }
-            .navigationTitle("Overview")
+            .tabItem { Label("Overview", systemImage: "chart.pie.fill") }
         }
-        .fullScreenCover(item: $outer) { story in Player(story: story).modifier(Zoomed(id: "story", space: space)) }
-    }
-}
-struct LabCard: View {
-    let space: Namespace.ID
-    @Binding var outer: Story?
-    @State private var inner: Story?
-    var body: some View {
-        Section {
-            Button("The year's story") { open() }
-                .frame(maxWidth: .infinity, minHeight: 170)
-                .background(Color.indigo)
-                .modifier(Source(id: "story", space: space))
-                .onGeometryChange(for: String.self) { geometry in
-                    let place = geometry.frame(in: .global), page = geometry.bounds(of: .scrollView)
-                    return "\(Int(place.minY)) to \(Int(place.maxY)), scroll view \(page.map { "\(Int($0.minY)) to \(Int($0.maxY))" } ?? "none")"
-                } action: { if Lab.has("scroll") { Lab.note("the card is at " + $0) } }
-                .task {
-                    guard !Lab.has("scroll") else { return }
-                    try? await Task.sleep(for: .seconds(1.5))
-                    open()
-                }
-                .modifier(RowCover(inner: $inner, space: space))
-                .listRowInsets(EdgeInsets()).listRowBackground(Color.clear)
-        }
-    }
-    private func open() {
-        Lab.note("opens")
-        if Lab.has("row") { inner = Story(year: 2026) } else { outer = Story(year: 2026) }
-    }
-}
-struct RowCover: ViewModifier {
-    @Binding var inner: Story?
-    let space: Namespace.ID
-    func body(content: Content) -> some View {
-        content.fullScreenCover(item: $inner) { story in Player(story: story).modifier(Zoomed(id: "story", space: space)) }
-    }
-}
-struct Bars: ViewModifier {
-    @ViewBuilder func body(content: Content) -> some View {
-        if Lab.has("plain") { content } else { content.environment(\.colorScheme, .dark).statusBarHidden().persistentSystemOverlays(.hidden) }
-    }
-}
-struct ShareSheet: UIViewControllerRepresentable {
-    let items: [Any]
-    func makeUIViewController(context: Context) -> UIActivityViewController { Lab.note("share sheet made"); return UIActivityViewController(activityItems: items, applicationActivities: nil) }
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
-}
-struct Player: View {
-    let story: Story
-    @Environment(\.dismiss) private var dismiss
-    @Environment(\.scenePhase) private var phase
-    @State private var number = 0
-    @State private var sharing: Shared?
-    @State private var began = Date()
-    var body: some View {
-        GeometryReader { space in
-            TimelineView(.animation(minimumInterval: 1 / 60, paused: sharing != nil)) { line in
-                Canvas { context, size in
-                    let time = line.date.timeIntervalSince(began)
-                    context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Color(hue: 0.66, saturation: 0.8, brightness: 0.4)))
-                    context.fill(Path(ellipseIn: CGRect(x: 60 + time * 12, y: 300, width: 60, height: 60)), with: .color(.yellow))
-                }
-            }
-            .overlay { Text("Player \(number)").font(.largeTitle).foregroundStyle(.white) }
-            .ignoresSafeArea()
-        }
-        .background(Color.black.ignoresSafeArea())
-        .modifier(Bars())
-        .onAppear {
-            if number == 0 { Lab.players += 1; number = Lab.players }
-            Lab.note("player \(number) appears"); began = Date()
-        }
-        .onDisappear { Lab.note("player \(number) disappears") }
-        .onChange(of: phase) { _, phase in Lab.note("player \(number): the app is \(phase)") }
         .task {
-            try? await Task.sleep(for: .seconds(2.5))
-            guard Lab.players == 1 else { return }
-            share()
-            try? await Task.sleep(for: .seconds(4))
-            Lab.note("player \(number) still shares: \(sharing != nil), players made: \(Lab.players)")
-            sharing = nil
-            if Lab.has("direct") { top()?.dismiss(animated: true) }
             try? await Task.sleep(for: .seconds(2))
-            Lab.note("player \(number) closes, players made: \(Lab.players)")
-            dismiss()
+            look("rest")
+            if Lab.has("scrolled") {
+                spot.scrollTo(y: 300)
+                try? await Task.sleep(for: .seconds(1.5))
+                look("scrolled")
+            }
         }
-        .sheet(item: $sharing) { picture in ShareSheet(items: [picture.url]).presentationDetents([.medium, .large]) }
     }
-    private func top() -> UIViewController? {
-        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
-        var top = window?.rootViewController
-        while let next = top?.presentedViewController, !next.isBeingDismissed { top = next }
-        return top
+    @MainActor private func look(_ when: String) {
+        for scene in UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }) {
+            for window in scene.windows { walk(window, when) }
+        }
     }
-    private func share() {
-        let picture = UIGraphicsImageRenderer(size: CGSize(width: 360, height: 640)).image { UIColor.systemIndigo.setFill(); $0.fill(CGRect(x: 0, y: 0, width: 360, height: 640)) }
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("lab.jpg")
-        try? picture.jpegData(compressionQuality: 0.9)?.write(to: url)
-        Lab.note("player \(number) shares")
-        if Lab.has("direct") {
-            let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
-            top()?.present(sheet, animated: true)
-        } else { sharing = Shared(url: url) }
+    @MainActor private func walk(_ view: UIView, _ when: String) {
+        if let label = view as? UILabel, let words = label.text, words.hasPrefix("Good") || words == "Overview" {
+            Lab.note("\(when) \(type(of: view)) '\(words)' font \(label.font.fontName) \(label.font.pointSize) wide \(label.bounds.width) seen \(label.window != nil && label.alpha > 0) at \(label.convert(label.bounds, to: nil))")
+            if let whole = label.attributedText, whole.length > 0 { Lab.note("   attributes \(whole.attributes(at: 0, effectiveRange: nil).map { "\($0.key.rawValue)=\($0.value)" }.joined(separator: "; ").prefix(300))") }
+        }
+        for one in view.subviews { walk(one, when) }
     }
 }

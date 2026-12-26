@@ -19,7 +19,7 @@ struct MoonWordsLayer: View {
             let side: Alignment = right ? .topTrailing : .topLeading
             ZStack(alignment: side) {
                 Color.clear.allowsHitTesting(false)
-                SparkBurst(beat: heart.sparks, reach: 76, count: 11)
+                SparkBurst(beat: heart.sparks, reach: 66, count: 11, way: .up)
                     .position(x: moon.midX, y: moon.midY)
                     .allowsHitTesting(false)
                 ZStack(alignment: side) {
@@ -333,11 +333,16 @@ struct StarFountain: View {
     /// Goes up each time.
     let beat: Int
     var count = 16
+    /// How far under its middle a star may come. The words begin a little lower, and by then it has gone out.
+    var floor: Double = StarFountain.cardFloor
+    nonisolated static let cardFloor: Double = 88
+    /// How clearly a star is seen so far under the middle, 1 to 0.
+    nonisolated static func light(_ under: Double, floor: Double) -> Double { min(1, max(0, (floor - under) / 46)) }
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var time: Double = 0
     private static let length: Double = 1.7
     var body: some View {
-        FountainDrawing(time: time, count: count)
+        FountainDrawing(time: time, count: count, floor: floor)
             .frame(width: 400, height: 560)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -353,6 +358,7 @@ struct StarFountain: View {
 private struct FountainDrawing: View, Animatable {
     var time: Double
     let count: Int
+    let floor: Double
     var animatableData: Double {
         get { time }
         set { time = newValue }
@@ -373,7 +379,8 @@ private struct FountainDrawing: View, Animatable {
                 let speed: Double = 330 + 250 * Self.chance(index, 2.3)
                 let x: Double = Double(size.width) / 2 + sin(aim) * speed * age * 0.82
                 let y: Double = Double(size.height) / 2 - cos(aim) * speed * age + 430 * age * age
-                let out: Double = min(1, max(0, (1.56 - time) / 0.5))
+                let out: Double = min(1, max(0, (1.56 - time) / 0.5)) * StarFountain.light(y - Double(size.height) / 2, floor: floor)
+                guard out > 0.01 else { continue }
                 let small: Bool = index % 3 == 2
                 let place = CGPoint(x: x, y: y)
                 if small {
@@ -539,7 +546,7 @@ struct MilestoneView: View {
                         MilestoneSky.draw(figure, time: time, middle: middle, scale: scale, words: text, in: context, size: area)
                     }
                 }
-                StarFountain(beat: beat, count: 30).position(moonPlace(middle, scale: scale))
+                StarFountain(beat: beat, count: 30, floor: Double(text - moonPlace(middle, scale: scale).y) - 14).position(moonPlace(middle, scale: scale))
                 MoonFriend(mood: mood, size: (figure.stays ? 196 : 262) * scale, hops: hops, high: 1.1, star: awake)
                     .background { MoonGlow(size: (figure.stays ? 230 : 310) * scale).opacity(awake ? 0.8 : 0.35) }
                     .scaleEffect(moonHere ? 1 : 0.8)
@@ -664,7 +671,7 @@ enum MilestoneSky {
     /// When a star is in its place.
     static func arrival(_ index: Int, of figure: StarFigure) -> Double { 0.25 + apart(figure) * Double(index) + flight }
 
-    /// `words` is where the words begin; only faint stars are behind them.
+    /// `words` is where the words begin; no star stands behind them.
     static func draw(_ figure: StarFigure, time: Double, middle: CGPoint, scale: CGFloat, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         dust(time: time, words: words, in: context, size: size)
         let lift: CGFloat = figure.stays ? -128 * scale : 0
@@ -694,14 +701,14 @@ enum MilestoneSky {
         }
         light(time: time, middle: CGPoint(x: middle.x, y: middle.y + lift), scale: scale, in: context, size: size)
     }
-    /// Far stars that were always there.
+    /// Far stars that were always there, down to where the words begin.
     static func dust(time: Double, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         for index in 0..<54 {
             let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
             let y: Double = (Double(index) * 89.3).truncatingRemainder(dividingBy: Double(max(1, size.height)))
-            let behind: Bool = y > Double(words)
-            let radius: Double = behind ? 0.6 : 0.6 + Double(index % 5) * 0.3
-            let light: Double = (0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))) * (behind ? 0.5 : 1)
+            guard y < Double(words) - 8 else { continue }
+            let radius: Double = 0.6 + Double(index % 5) * 0.3
+            let light: Double = 0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))
             context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)), with: .color(Color.white.opacity(light)))
         }
     }

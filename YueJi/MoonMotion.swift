@@ -87,7 +87,7 @@ import CoreMotion
         PreviewMarks.note("save on tab \(tab), total at \(String(describing: frame(of: .total(tab)))), moon flying \(moonFlying)")
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: Self.screen) else { return false }
         takeUp()
-        starGoal = goal; PreviewMarks.mark("appStar")
+        starGoal = Self.beside(goal, screen: Self.screen); PreviewMarks.mark("appStar")
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
         star?.cancel()
@@ -96,7 +96,7 @@ import CoreMotion
             FeedbackSounds.shared.play(.flight)
             await fly(seconds: Self.starFlight)
             // The total may have moved a little since it set out.
-            landed = frame(of: .total(tab)) ?? goal; PreviewMarks.card("SEEN star lands", "tab " + String(tab))
+            landed = Self.beside(frame(of: .total(tab)) ?? goal, screen: Self.screen); PreviewMarks.card("SEEN star lands", "tab " + String(tab))
             starGoal = nil
             starFlies = false
             starLandings += 1
@@ -137,7 +137,7 @@ import CoreMotion
         guard waiting.contains(first), waiting.contains(second), starGoal == nil, !moonFlying,
               let here = card(first), let there = card(second) else { forgetMove(); return }
         takeUp()
-        starGoal = here; PreviewMarks.mark("appMove")
+        starGoal = Self.beside(here, screen: Self.screen); PreviewMarks.mark("appMove")
         // Two flights: what follows from it waits for the second to end, also on a busy phone.
         let told: Bool = ArrivalCue.shared.carry(atMost: ArrivalCue.longest * 2)
         star?.cancel()
@@ -149,9 +149,10 @@ import CoreMotion
             touch(first, at: one)
             FeedbackSounds.shared.play(.pluck2, volume: 0.5); FeedbackHaptics.play(.tick(0.45))
             // On at once: it only dips into the first card.
-            starFrom = CGPoint(x: one.midX, y: one.midY)
+            let dip: CGRect = Self.beside(one, screen: Self.screen)
+            starFrom = CGPoint(x: dip.midX, y: dip.midY)
             starSwings = true
-            starGoal = frame(of: .card(second)) ?? there
+            starGoal = Self.beside(frame(of: .card(second)) ?? there, screen: Self.screen)
             await fly(seconds: Self.starFlight)
             starGoal = nil
             starFlies = false
@@ -161,7 +162,7 @@ import CoreMotion
         }
     }
     private func touch(_ account: String, at place: CGRect) {
-        landed = place
+        landed = Self.beside(place, screen: Self.screen)
         starLandings += 1
         waiting.remove(account)
         touches[account, default: 0] += 1
@@ -173,6 +174,13 @@ import CoreMotion
     private static var screen: CGSize {
         let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return window?.screen.bounds.size ?? .zero
+    }
+    /// Where a star lands for a figure: right behind its last digit, or before the first where the screen ends there. It never
+    /// covers one.
+    nonisolated static func beside(_ figure: CGRect, screen: CGSize) -> CGRect {
+        let away: CGFloat = 18, side: CGFloat = 20
+        let x: CGFloat = figure.maxX + away + 8 <= screen.width ? figure.maxX + away : figure.minX - away
+        return CGRect(x: x - side / 2, y: figure.midY - side / 2, width: side, height: side)
     }
     /// Only a total that can be seen is worth flying to: below the bars and above the tab bar.
     nonisolated static func inView(_ frame: CGRect, screen: CGSize) -> Bool {
@@ -408,7 +416,7 @@ private struct WaitingStar: View {
     }
 }
 
-/// Sparks leaving the total as the star lands in it.
+/// Sparks where the star lands, away from the figure beside it.
 private struct StarBurst: View, Animatable {
     var spread: Double
     var animatableData: Double {
@@ -422,11 +430,11 @@ private struct StarBurst: View, Animatable {
         Canvas { context, _ in
             guard spread > 0.001, spread < 0.999 else { return }
             let out: Double = 1 - (1 - spread) * (1 - spread)
-            for index in 0..<14 {
-                let angle: Double = Double(index) / 14 * 2 * Double.pi + 0.2
-                let reach: Double = (index % 2 == 0 ? 1 : 0.62) * out
-                let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach) * (goal.width * 0.5 + 22)
-                let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach) * (goal.height * 0.5 + 20)
+            for index in 0..<11 {
+                let angle: Double = SparkWay.right.angle(index, of: 11)
+                let reach: Double = (index % 2 == 0 ? 1 : 0.62) * (4 + 28 * out)
+                let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach)
+                let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach)
                 if index % 2 == 0 {
                     StarGold.draw(in: context, at: CGPoint(x: x, y: y), size: 15 * CGFloat(1 - 0.65 * spread), turn: spread * 120,
                                   opacity: min(1, (1 - spread) * 1.6))

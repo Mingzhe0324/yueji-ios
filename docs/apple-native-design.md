@@ -506,8 +506,8 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 
 ## The sky on ordinary days (2.3.0)
 
-After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the sky
-behind the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
+After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the free
+sky beside the titles of the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
 
 | Day | Its scene | In dark mode |
 | --- | --- | --- |
@@ -520,22 +520,39 @@ behind the five tabs, and a festival takes its place when there is one (`SkyScen
 | Sunday | kites | glowing paper |
 | 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
 
-- **Behind, never in the way.** The scene lies on the page's light and under every card, strongest under the bar and gone
-  before the middle of the screen. Nothing of it can be tapped and VoiceOver doesn't read it. No words lie on it that aren't
-  readable without it.
-- **Three things that move.** It drifts all the time, slowly; it comes in over two seconds when the app opens (or comes back
-  after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s a flourish of the day's things crosses
-  the page in front of the cards, from the moon outwards. Once a day the flourish comes by itself, 1.9 s after the moon has
-  landed. On a festival it is made of the festival's own things.
-- **A festival can have a sky of its own**, drawn the same way (`FestivalSkies.swift`), with a small picture for its card on the
-  Overview instead of emoji. New Year is the first: fireworks whose outer sparks end in the app's gold stars, and falling foil,
-  from 31 December to 3 January. The year's story ends with the same fireworks. `FestivalSky.drawn` says which festivals have
-  one; the others keep their particles (`FestivalParticles`).
+- **Never on a word (the owner's rule, 26 December 2026).** Nothing that decorates, on an ordinary day or at a festival, may
+  touch a word, a figure or a button, change the lettering or its colours, or move anything on the page. `SkyRoom` works out
+  what is free: beside the title and the line under it, and on the Overview around the moon down to its label. Large things are
+  moved clear of the words beside them and shrink where the head is low; small drifting ones fade before they reach one;
+  nothing is drawn below the head or over the clock and the buttons, and with very large lettering there is no scene at all.
+  `testNothingInTheSkyTouchesAWord` paints every sky and every flourish on eight kinds of heads and looks at each point.
+- **Each thing has a place of its own** (`SkyMoment.row`): the main one, a small one beside the title and a small one at the
+  right, never over each other. Where a long greeting leaves too little room the smallest stays away.
+- **Celebrations keep to the rule as well.** The gold star of a saved entry lands behind the last digit of the total or of a
+  card's balance and its sparks fly away from it (`MoonStage.beside`); a day's star throws its sparks along the week, between
+  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars that rain down behind the
+  moon on a card have gone out where its words begin (`StarFountain.light`); no far star stands behind the words of a
+  milestone.
+- **It belongs to the head of the page** and scrolls away with it (`SkyAnchor`), so words never pass over it. Before iOS 18 a page
+  can't say how far it is scrolled; there the five tabs keep their light only.
+- **Three things that move.** It drifts all the time, slowly; it comes out from behind the moon over two seconds when the app
+  opens (or comes back after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s more of the day's
+  things fly up from behind the moon through the same free sky. Once a day this flourish comes by itself, 1.9 s after the moon
+  has landed. On a festival it is made of the festival's own things.
+- **A festival has the sky first.** Its greeting takes the place of "Good evening" in the line under the title, so the page
+  stands as on any other day (the card it used to have pushed the figures down by 85 points). New Year is drawn like the days
+  of the week (`FestivalSkies.swift`): fireworks whose outer sparks end in the app's gold stars, and falling foil, from
+  31 December to 3 January. The others hang their three pictures in the free sky, with their snow, petals or lights around
+  them, until they are drawn too (`FestivalSky.drawn`).
+- **Its colours behind the page** are paler than in a picture by day and fainter by night (`Festival.light`), so grey words
+  stand out as well as on any other day; `testAFestivalsLightLeavesWordsReadable` holds them to it.
+- **The stories keep to it too.** Fireworks open between the title and the words, in a month's story in the corners its days
+  leave free (`StoryFireworks.place`), and a festival's snow is gone before it reaches a line.
 - **Its sound and touch** are one breath of wind with a few small bells (`BreezeCue`, −32 dB, the longest sound but the
   opening's) and one soft swell in the hand (`Feel.breeze`).
 - **Drawn, not pictures.** Everything is a `Canvas` with paths and gradients in the app's own colours (`SkyInk`), at 30 frames a
-  second, 15 once nothing has happened for a minute, 60 while a flourish crosses. The same time gives the same picture on all five tabs, so changing the tab doesn't
-  move the sky.
+  second, 15 once nothing has happened for a minute, 60 during a flourish. The same time gives the same sky on all five tabs, so
+  changing the tab doesn't start it anew.
 - **Still** with Reduce Motion, Animations off or Low Power Mode: one finished picture, no flourish. Gone with Increase Contrast
   and Reduce Transparency.
 - **Settings › Appearance & language › Sky & festivals** (`SkyPageView`) shows the sky as large as it is and lets one choose:
