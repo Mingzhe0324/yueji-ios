@@ -1,4 +1,6 @@
 labonly
+lab plain.scrolled 5 2
+lab footnote 5 2
 lab place 5 2
 lab place.scrolled 5 2
 lab place.none.scrolled 5 2

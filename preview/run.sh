@@ -28,7 +28,7 @@ labready() { mkdir -p Lab.app; cat > Lab.app/Info.plist <<'PLIST'
 <key>CFBundleSupportedPlatforms</key><array><string>iPhoneSimulator</string></array>
 <key>UIApplicationSceneManifest</key><dict><key>UIApplicationSupportsMultipleScenes</key><false/></dict></dict></plist>
 PLIST
-  xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios17.0-simulator -o Lab.app/Lab preview/lab.swift > lab.log 2>&1; local r=$?; grep -E 'error:' lab.log | head -40 > "$OUT/errors.txt"
+  xcrun -sdk iphonesimulator swiftc -parse-as-library -target arm64-apple-ios26.0-simulator -o Lab.app/Lab preview/lab.swift > lab.log 2>&1; local r=$?; grep -E 'error:' lab.log | head -40 > "$OUT/errors.txt"
   [ $r -eq 0 ] || { stamp "lab compile $r"; echo "BUILD FAILED" >> "$OUT/status.txt"; return 1; }
   codesign -s - Lab.app >/dev/null 2>&1; for i in $(seq 1 90); do [ -f /tmp/booted ] && break; sleep 2; done
   xcrun simctl install "$ID" Lab.app && stamp "lab ready"; }
