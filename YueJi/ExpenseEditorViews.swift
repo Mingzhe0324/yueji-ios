@@ -210,6 +210,8 @@ struct ExpenseEditor: View {
     private var draftStorageID: String? { pendingNotice.map { "notice-" + $0.id } ?? original?.id ?? (screenshotImport ? initialDraft?.id : nil) }
     private var screenshotMatches: Set<String> { model.ledger.screenshotMatches(cents: (try? total()) ?? 0, date: date) }
     var startWithSplit = false
+    /// The friend whose page it was opened from, already on the split.
+    var splitWith: String? = nil
     /// The trip whose page it was opened from.
     var startingTrip: String? = nil
     var onSaved: (() -> Void)? = nil
@@ -1021,6 +1023,7 @@ struct ExpenseEditor: View {
         if !model.isPreview { recoverable = ExpenseDraftStorage.read(draftStorageID) }
         if original == nil {
             date = initialDate; splitting = startWithSplit
+            if startWithSplit, let splitWith { addFriend(splitWith) }
             reimbursementEnabled = startsReimbursement
             if initialDraft == nil {
                 tripID = startingTrip ?? TripMath.continuing(model.ledger, on: initialDate)
@@ -1188,16 +1191,12 @@ private struct UsualPaymentChips: View {
             Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles").labelStyle(.tight)
                 .font(.caption.weight(.medium))
                 .foregroundStyle(.secondary)
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(payments) { payment in
-                        Button { pick(payment) } label: { chip(payment) }
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("transaction.usual")
-                    }
+            FieldChips {
+                ForEach(payments) { payment in
+                    Button { pick(payment) } label: { chip(payment) }
+                        .accessibilityIdentifier("transaction.usual")
                 }
             }
-            .scrollClipDisabled()
         }
         .padding(.vertical, 4)
     }

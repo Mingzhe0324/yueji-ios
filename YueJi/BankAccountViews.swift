@@ -14,9 +14,7 @@ struct AccountChip: View {
             Text(name).font(.subheadline.weight(chosen ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
-        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
-        .contentShape(Capsule())
+        .modifier(FieldChipShape(chosen: chosen))
     }
 }
 
@@ -44,7 +42,6 @@ struct BankAccountPicker: View {
         return Button { selection = on ? nil : account.id } label: {
             AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
         }
-        .buttonStyle(TilePressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("account.choice")
     }
@@ -52,10 +49,7 @@ struct BankAccountPicker: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title)
             ScrollViewReader { row in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
-                }
-                .scrollClipDisabled()
+                FieldChips { ForEach(accounts) { account in chip(account) } }
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
                 .onChange(of: selection) { _, next in
                     guard let next else { return }
@@ -355,7 +349,7 @@ struct BankAccountDetail: View {
                 }
                 QuickActionButton(title: tr("导入月结单", "Statement", "Penyata"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.lavender,
                                   identifier: "bankAccount.statement") { reconciling = true }
-                QuickActionButton(title: tr("更正余额", "Correct balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
+                QuickActionButton(title: tr("更正余额", "Set balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
             }
             .pageRow(top: 10, bottom: 10)
         }
@@ -536,7 +530,7 @@ struct BalanceCorrectionView: View {
                 }
             }
             .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
-            .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("更正余额", "Set balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -1117,7 +1111,7 @@ private struct TransferAmountChips: View {
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
                         .background(picked ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(picked ? 1 : 0))
-                        .contentShape(Capsule())
+                        .fingerRoom(0, 2)
                 }
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("transfer.amount.usual")

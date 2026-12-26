@@ -85,6 +85,43 @@ private struct PaymentActions: View {
     }
 }
 
+/// Everyone with a part in the payment and how it stands with them. Each leads to their page, where it is settled.
+private struct PaymentFriends: View {
+    let detail: ExpenseDetailSnapshot
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        if let payer = detail.entry.paidByFriend {
+            let owing: Int = detail.payableToPayer
+            link(payer, FriendLineRow(name: payer, status: FriendWords.owes(-owing), cents: owing == 0 ? detail.entry.owingToPayer : owing,
+                                      color: owing == 0 ? Color.secondary : IslandPalette.pumpkin, settled: owing == 0))
+        } else {
+            ForEach(detail.entry.shares) { share in
+                link(share.name, row(share, balance: detail.shareBalances[share.id] ?? 0))
+            }
+        }
+    }
+    private func link(_ name: String, _ row: FriendLineRow) -> some View {
+        NavigationLink { FriendDetailView(key: friendKey(name)) } label: { row }
+    }
+    /// What is still open on their part, or the part itself once nothing is.
+    private func row(_ share: Share, balance: Int) -> FriendLineRow {
+        let part: Int = share.cents - share.refunded
+        let back: Int = part - balance
+        if balance == 0 {
+            return FriendLineRow(name: share.name, status: part > 0 ? FriendWords.owes(0) : tr("已退款", "Refunded", "Dipulangkan"),
+                                 cents: part > 0 ? part : share.cents, color: .secondary, settled: true)
+        }
+        if balance < 0 {
+            return FriendLineRow(name: share.name, status: tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan"), cents: -balance, color: IslandPalette.pumpkin)
+        }
+        let status: String = back > 0
+            ? tr("已还 \(money(back))，共 \(money(part))", LocalizedPhrase("Repaid \(money(back)) of \(money(part))"), "Dibayar \(money(back)) daripada \(money(part))")
+            : FriendWords.owes(balance)
+        return FriendLineRow(name: share.name, status: status, cents: balance, color: IslandPalette.mint)
+    }
+}
+
 struct ExpenseDetailView: View {
     @Environment(\.locale) private var uiLocale
     let id: String
@@ -201,12 +238,6 @@ struct ExpenseDetailView: View {
                         }
                         if entry.paidByFriend != nil {
                             LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: entry.cents, direction: .outgoing) }
-                            LabeledContent(tr("我尚欠付款朋友", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
-                            if let payer = entry.paidByFriend {
-                                NavigationLink { FriendDetailView(key: friendKey(payer)) } label: {
-                                    IslandRowLabel(title: tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)"), symbol: "person.fill", color: IslandPalette.mint)
-                                }
-                            }
                         }
                         if entry.refunded > 0 {
                             LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(entry.refunded))
@@ -247,19 +278,8 @@ struct ExpenseDetailView: View {
                             LabeledContent(tr("待到账", "Outstanding", "Belum diterima"), value: money(claim.outstanding))
                         }
                     }
-                    if !entry.shares.isEmpty && entry.paidByFriend == nil {
-                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) {
-                            ForEach(entry.shares) { share in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    LabeledContent(share.name, value: money(share.cents)).font(.headline)
-                                    LabeledContent(tr("已还", "Repaid", "Telah dibayar"), value: money(share.repaid))
-                                    if entry.paidByFriend == nil {
-                                        let balance = detail.shareBalances[share.id] ?? 0
-                                        LabeledContent(balance < 0 ? tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan") : tr("待还", "Outstanding", "Belum dibayar"), value: money(abs(balance)))
-                                    }
-                                }.font(.subheadline).padding(.vertical, 6)
-                            }
-                        }
+                    if entry.paidByFriend != nil || !entry.shares.isEmpty {
+                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) { PaymentFriends(detail: detail) }
                     }
                     if !detail.settlements.isEmpty {
                     Section(tr("关联结算", "Linked settlements", "Penyelesaian dipautkan")) {

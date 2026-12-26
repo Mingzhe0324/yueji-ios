@@ -1113,7 +1113,7 @@ struct AutomaticRecordDeletion: ViewModifier {
     private var deleteButton: some View {
         Button(role: .destructive) { confirming = true } label: {
             Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-        }.disabled(notice == nil)
+        }.tint(IslandPalette.coral).disabled(notice == nil)
             .confirmationDialog(tr("删除这笔自动记录？", "Delete this automatic record?", "Padam rekod automatik ini?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                     guard let notice else { return }

@@ -98,7 +98,6 @@ struct QuickActionBar<Content: View>: View {
     }
 }
 
-/// An action as a tile with its name underneath, exactly as large and as tinted as a category in the entry form.
 extension Binding {
     /// True while the question is about this one. A question belongs on the row or the button that raises it: iOS 26 lets it
     /// grow out of the view it hangs on, and one that hangs on the page shows up in the middle, pointing at something else.
@@ -107,6 +106,7 @@ extension Binding {
     }
 }
 
+/// An action as a tile with its name underneath, exactly as large and as tinted as a category in the entry form.
 struct QuickActionButton: View {
     let title: String
     let symbol: String

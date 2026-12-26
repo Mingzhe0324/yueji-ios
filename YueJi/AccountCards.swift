@@ -110,7 +110,7 @@ struct BankIdentity: Equatable {
         "AmBank": "BankAmBank", "Affin Bank": "BankAffin", "Alliance Bank": "BankAlliance", "HSBC": "BankHSBC", "OCBC": "BankOCBC",
         "UOB": "BankUOB", "Standard Chartered": "BankStandardChartered", "Bank Islam": "BankBankIslam", "Al Rajhi": "BankAlRajhi",
         "GXBank": "BankGX", "Boost Bank": "BankBoost", "AEON Bank": "BankAEON", "Ryt Bank": "BankRyt", "KAF Digital Bank": "BankKAF",
-        "Bank Rakyat": "BankRakyat",
+        "Bank Rakyat": "BankRakyat", "BSN": "BankBSN", "Bank of China": "BankOfChina", "ICBC": "BankICBC",
         "TNG": "BankTNG", "YouTrip": "BankYouTrip", "Wise": "BankWise", "GrabPay": "BankGrab", "Grab Card": "BankGrab", "ShopeePay": "BankShopeePay",
     ]
     /// Finding the bank in a name tries every known spelling, so each name is looked up once.
@@ -130,7 +130,8 @@ struct BankIdentity: Equatable {
         let wallet: Bool = MalaysianBanks.walletsAndPayments.contains(name)
         let symbol: String = wallet ? "wallet.pass.fill" : "building.columns.fill"
         if let provider, let look = BankCardLook.banks[provider] {
-            return BankIdentity(look: look, logo: logos[provider], symbol: symbol)
+            // The card for the toll gate has a mark of its own, beside the wallet's.
+            return BankIdentity(look: look, logo: name == "TNG Card" ? "BankTNGCard" : logos[provider], symbol: symbol)
         }
         if name.range(of: #"(?i)\b(cash|tunai)\b|现金"#, options: .regularExpression) != nil {
             return BankIdentity(look: BankCardLook.cash, logo: nil, symbol: "banknote.fill")
@@ -140,21 +141,27 @@ struct BankIdentity: Equatable {
     }
 }
 
-/// The bank's logo on white, or a symbol in the card's colour, all one size so the names beside them line up.
+/// The bank's mark, or a symbol in the card's colour, all one size so the names beside them line up. Every mark is a full
+/// square picture with the emblem at the same weight (docs/bank-logo-sources.md), so all that is left is to round it.
 struct BankMark: View {
     let identity: BankIdentity
     var size: CGFloat = 44
+    /// On its own bank's card a mark of the same colour is set off by a fine line.
+    var onCard = false
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
         ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28, style: .continuous).fill(Color.white)
+            shape.fill(Color.white)
             if let logo = identity.logo {
-                Image(logo).resizable().scaledToFit().frame(width: size * 0.78, height: size * 0.62)
+                Image(logo).resizable().scaledToFit()
             } else {
                 Image(systemName: identity.symbol).font(.system(size: size * 0.4, weight: .semibold))
                     .foregroundStyle(identity.look.line(dark: false).color)
             }
         }
         .frame(width: size, height: size)
+        .clipShape(shape)
+        .overlay { if onCard { shape.strokeBorder(Color.white.opacity(0.75), lineWidth: 1) } }
         .accessibilityHidden(true)
     }
 }
@@ -453,7 +460,7 @@ struct AccountCard: View {
         let identity: BankIdentity = BankIdentity.of(account)
         layout {
             HStack(spacing: 12) {
-                BankMark(identity: identity)
+                BankMark(identity: identity, onCard: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
                     note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
@@ -502,7 +509,7 @@ struct AccountHeroCard: View {
         let ink: Color = identity.look.ink.color
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
-                BankMark(identity: identity)
+                BankMark(identity: identity, onCard: true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(account.name).font(.headline).lineLimit(2)
                     Text(place).font(.footnote.weight(.medium))

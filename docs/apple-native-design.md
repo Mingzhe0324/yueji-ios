@@ -56,8 +56,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
-  page: Settle, Remind, My QR, Statement, and only those that apply. An account's page: Transfer, Interest, Statement,
-  Correct balance. At accessibility sizes each takes a line of its own.
+  page: Settle, Remind, My QR, Split, Statement, and only those that apply. An account's page: Transfer, Interest,
+  Statement, Set balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
   Overview: Budget › Edit (with a budget), Recent entries › View all (opens Ledger on the
@@ -129,7 +129,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   much), then an `AccountCard` for each in its bank's own colours (`BankCardLook`); words on
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
-  left, as on a bank statement. Correct balance changes the opening balance only.
+  left, as on a bank statement. Set balance changes the opening balance only.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
   What the money was for is one tap on a tile (`PurposeTiles`), the usual answers first and the rest
@@ -371,6 +371,21 @@ hard to read.
   `ElegantPressStyle`. `.plain` is left on the entry form and nowhere else. Pills and crosses also give the light touch of a
   choice (`FeedbackHaptics.selection()`), in the button itself, so no action has to think of it.
 - **An explanation is two lines, three at most.** What is sent to whom, and what is not, always stays in it.
+- **A question opens where it was raised.** The `confirmationDialog` hangs on the row or the button that was tapped, never on the
+  page, so its arrow points there; in a list the page keeps which row it is about (`$asked.asks(about: id)`), and a menu's
+  question hangs on the menu. The title is the short question, what follows from it stands in `message:`, and the title is
+  always shown. What nobody tapped for (an error, a warning) is an `.alert` with a Cancel of its own.
+- **The last row of a form says what it deletes** ("Delete this warranty"), in red words without a shape. Inside the question a
+  plain "Delete" is enough. A bin in a page's corner is red too.
+- **A row with a date and a time leaves room for one short label** ("Received", "Start date"): the two take about 220 pt, and a
+  longer label breaks them onto a second line.
+- **Suggestions for a field are one row of chips right under it** (`FieldChips`, each a `FieldChipShape`): friends, shops, sources,
+  usual amounts, places. The row slides sideways and its chips reach 6 pt above and below themselves, without taking room.
+- **A friend inside a payment or a trip is `FriendLineRow`:** their picture, their name, what is still open in words, the amount. It
+  leads to their page.
+- **Every bank is one tile** (`BankMark`): the mark on its own ground, filled to the edge, with a corner of 0.28 of its side, so all of
+  them weigh the same in a list. On a card in the bank's colour a hairline of white holds its edge (`onCard`). Where each mark
+  comes from is in `docs/bank-logo-sources.md`; a bank without one keeps its symbol.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.

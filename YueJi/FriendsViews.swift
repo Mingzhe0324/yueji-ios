@@ -271,6 +271,38 @@ struct FriendBalanceRow: View {
     }
 }
 
+/// A friend within something else, such as one payment or one trip: who, how it stands between you, and how much.
+struct FriendLineRow: View {
+    let name: String
+    let status: String
+    let cents: Int
+    let color: Color
+    var settled = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var columns: AnyLayout {
+        large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            IslandAvatar(name: name, settled: settled).accessibilityHidden(true)
+            columns {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
+                    Text(status).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                AnimatedMoney(cents: cents).font(.body.weight(.semibold)).foregroundStyle(color)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The one thing a row is for, said on a small pill at its end.
 struct RowPill: View {
     let title: String

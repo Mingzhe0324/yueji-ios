@@ -1103,19 +1103,16 @@ private struct ParkingHome: View {
             }.padding(.vertical, 2)
             let places: [String] = recentPlaces
             if !places.isEmpty {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(places, id: \.self) { place in
-                            // A bay can change on every visit; never silently reuse it.
-                            Button { FeedbackHaptics.selection(); name = place; bay = "" } label: {
-                                Text(place).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                                    .padding(.horizontal, 12).padding(.vertical, 8)
-                                    .background(Color(.tertiarySystemFill), in: Capsule())
-                                    .frame(minHeight: 44).contentShape(Rectangle())
-                            }.buttonStyle(TilePressStyle())
+                FieldChips {
+                    ForEach(places, id: \.self) { place in
+                        // A bay can change on every visit; never silently reuse it.
+                        Button { FeedbackHaptics.selection(); name = place; bay = "" } label: {
+                            Text(place).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                                .padding(.horizontal, 12).padding(.vertical, 8)
+                                .modifier(FieldChipShape())
                         }
                     }
-                }.scrollClipDisabled().padding(.vertical, -4)
+                }
             }
             HStack(spacing: 12) {
                 IslandIconTile(symbol: "number", color: IslandPalette.lavender, size: 44).accessibilityHidden(true)

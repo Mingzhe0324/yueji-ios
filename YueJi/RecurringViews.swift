@@ -555,24 +555,19 @@ private struct CommonBillChips: View {
     let bills: [CommonBill]
     let pick: (CommonBill) -> Void
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(bills) { bill in
-                    Button { pick(bill) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: bill.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender).accessibilityHidden(true)
-                            Text(bill.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(bills) { bill in
+                Button { pick(bill) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: bill.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.lavender).accessibilityHidden(true)
+                        Text(bill.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(TilePressStyle())
-                    .accessibilityIdentifier("recurring.common")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityIdentifier("recurring.common")
             }
         }
-        .scrollClipDisabled()
     }
 }
 

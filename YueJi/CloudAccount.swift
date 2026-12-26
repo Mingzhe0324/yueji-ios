@@ -634,15 +634,16 @@ struct CloudWelcomeView: View {
                             Text(cloud.message).font(.footnote).textSelection(.enabled)
                             Button(tr("检查云端连接", "Check cloud connection", "Semak sambungan awan")) {
                                 field = nil; Task { await cloud.checkConnection() }
-                            }.font(.footnote.weight(.semibold)).disabled(cloud.busy || !cloud.configured)
+                            }.font(.footnote.weight(.semibold)).buttonStyle(RowWordStyle()).disabled(cloud.busy || !cloud.configured)
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
                     }
                     if !cloud.configured { Text(CloudFailure.configuration.localizedDescription).font(.footnote) }
                     if cloud.link == nil {
-                        Button(tr("先逛逛，使用本机账本", "Explore with a local ledger", "Teroka dengan lejar setempat")) {
-                            field = nil; cloud.usingLocal = true
-                        }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 44).disabled(cloud.busy)
+                        Button { field = nil; cloud.usingLocal = true } label: {
+                            Text(tr("先逛逛，使用本机账本", "Explore with a local ledger", "Teroka dengan lejar setempat")).font(.subheadline)
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }.disabled(cloud.busy)
                         Text(tr("本机模式不会上传账本；登录并同步后才能跨设备恢复。", "Local mode stays on this device. Sign in and sync to restore on another device.", "Mod setempat kekal pada peranti ini. Log masuk dan segerakkan untuk pulih pada peranti lain."))
                             .font(.caption).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
                     }

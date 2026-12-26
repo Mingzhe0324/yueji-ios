@@ -867,6 +867,13 @@
       "evidence": []
     },
     {
+      "id": "ExpenseDetailViews.swift:PaymentFriends",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseDetailViews.swift:ExpenseDetailView",
       "android": [],
       "behavior": "unreviewed",
@@ -1170,6 +1177,13 @@
     },
     {
       "id": "FriendsViews.swift:FriendBalanceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:FriendLineRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3851,6 +3865,13 @@
     },
     {
       "id": "VisualDetails.swift:ChipRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:FieldChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

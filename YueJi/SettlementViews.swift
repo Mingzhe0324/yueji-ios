@@ -725,6 +725,7 @@ struct FriendDetailView: View {
     @State private var route: FriendRoute?
     @State private var reminder: FriendReminder?
     @State private var showingQR = false
+    @State private var splitting = false
     @State private var followUp: Date?
     @State private var followUpFailed = false
     @State private var celebrate = 0
@@ -739,9 +740,12 @@ struct FriendDetailView: View {
         for friend in model.friends where friend.id == key { return friend.owed == 0 && friend.payable == 0 }
         return false
     }
+    private var friendName: String {
+        for friend in model.friends where friend.id == key { return friend.name }
+        return key
+    }
     private var settledMessage: String {
-        var name: String = key
-        for friend in model.friends where friend.id == key { name = friend.name }
+        let name: String = friendName
         return tr("和 \(name) 已经结清", LocalizedPhrase("All settled with \(name)"), "Selesai dengan \(name)")
     }
     /// Celebrates once when the balance reaches zero: right away if it happens here, or on coming back from settling.
@@ -836,6 +840,12 @@ struct FriendDetailView: View {
                                 showingQR = true
                             }
                         }
+                        // Where the row has room for it: the next thing to share with them.
+                        if net <= 0 {
+                            QuickActionButton(title: tr("分账", "Split", "Bahagi"), symbol: "person.2", tint: IslandPalette.sky, identifier: "friend.split") {
+                                splitting = true
+                            }
+                        }
                         QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {
                             route = .statement
                         }
@@ -923,6 +933,7 @@ struct FriendDetailView: View {
             }
             .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
             .sheet(isPresented: $showingQR) { PaymentQRView(amount: netOwed) }
+            .sheet(isPresented: $splitting) { ExpenseEditor(original: nil, startWithSplit: true, splitWith: friendName) }
             .task(id: key) {
                 guard !model.isPreview else { return }
                 followUp = await FriendFollowUp.pending(key)
@@ -1007,7 +1018,7 @@ struct SplitHistoryView: View {
                     RowChevron()
                     Spacer(minLength: 0)
                 }
-                .rowInk().contentShape(Rectangle())
+                .rowInk().fingerRoom(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 0))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(item.friend + tr("：", ": ", ": ") + tr("余额与结算", "Balance & settling", "Baki & penyelesaian"))

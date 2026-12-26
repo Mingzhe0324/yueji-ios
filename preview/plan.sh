@@ -1,14 +1,14 @@
-# Where each question appears beside what raised it; the entry page's small title; the date row; the small actions once more.
-signed
+# The corrected star path test first, then every form test and the walkthrough of 2.5.0.
 look light
 clock 13
-rm -f motion.log
-motion testQuestions
-stamp "questions asked"
+forms TransactionFormTests/testAMissingDayIsFilledInOnTheStarPath
+stamp "star day filled over"
 bash preview/publish.sh
-motion testSettledRows
-stamp "title and date read"
+rm -rf Forms.xcresult
+again
+forms
+stamp "every form over"
 bash preview/publish.sh
-motion testSmallActions
-stamp "small actions again"
+walk
+stamp "walk finished"
 bash preview/publish.sh

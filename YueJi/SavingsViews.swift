@@ -239,24 +239,19 @@ private struct GoalIdea: Identifiable {
 private struct GoalIdeaChips: View {
     let pick: (GoalIdea) -> Void
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(GoalIdea.all) { idea in
-                    Button { pick(idea) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
-                            Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 7)
-                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(GoalIdea.all) { idea in
+                Button { pick(idea) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
+                        Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(TilePressStyle())
-                    .accessibilityIdentifier("goal.idea")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityIdentifier("goal.idea")
             }
         }
-        .scrollClipDisabled()
     }
 }
 

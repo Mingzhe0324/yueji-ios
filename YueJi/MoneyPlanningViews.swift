@@ -230,7 +230,7 @@ struct NetWorthItemEditor: View {
                 }
                 if original != nil {
                     Section {
-                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                        Button(tr("删除这一项", "Delete this item", "Padam item ini"), role: .destructive) { confirmingDelete = true }
                             .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
                                 Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
                             }
@@ -1308,7 +1308,7 @@ struct TaxReliefClaimEditor: View {
                 }
                 if original != nil {
                     Section {
-                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                        Button(tr("删除这一项", "Delete this item", "Padam item ini"), role: .destructive) { confirmingDelete = true }
                             .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
                                 Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
                             }
@@ -1602,7 +1602,7 @@ struct WarrantyEditor: View {
                 }
                 if original != nil {
                     Section {
-                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                        Button(tr("删除这份保修", "Delete this warranty", "Padam waranti ini"), role: .destructive) { confirmingDelete = true }
                             .confirmationDialog(tr("删除这份保修？", "Delete this warranty?", "Padam waranti ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
                                 Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
                             }
