@@ -12,8 +12,6 @@ import SwiftUI
     nonisolated static let stirring: Double = 2.4
     /// Away for longer than this, the app is met by a sky that comes in again.
     nonisolated static let away: Double = 600
-    /// A moment that looks well when nothing may move.
-    nonisolated static let still: Double = 20
     private static let greetedKey = "sky.greeted.v1"
 
     /// What crosses the page, and from where.
@@ -57,10 +55,11 @@ import SwiftUI
         known = (choice: choice, day: day, scene: scene)
         return scene
     }
-    func moment(at date: Date, still: Bool, dark: Bool, size: CGSize) -> SkyMoment {
-        var moment = SkyMoment(time: still ? Self.still : date.timeIntervalSinceReferenceDate, dark: dark,
+    /// `resting` is the moment to show where nothing may move.
+    func moment(at date: Date, resting: Double?, dark: Bool, size: CGSize) -> SkyMoment {
+        var moment = SkyMoment(time: resting ?? date.timeIntervalSinceReferenceDate, dark: dark,
                                width: Double(size.width), height: Double(size.height), top: Self.clock)
-        guard !still else { return moment }
+        guard resting == nil else { return moment }
         moment.come = arrival.map { Self.part(date.timeIntervalSince($0), of: Self.arriving) } ?? 0
         moment.stir = stirred.map { Self.stir(date.timeIntervalSince($0)) } ?? 0
         return moment
@@ -78,7 +77,7 @@ import SwiftUI
 
     /// The moon was touched: the sky sways, and a flourish of the day's things crosses the page from there.
     @discardableResult func play(from place: CGRect?) -> Bool {
-        guard show == nil, ElegantMotion.enabled, !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
+        guard show == nil, ElegantMotion.enabled, UserDefaults.standard.isOn("playfulAnimations"), !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         let act: Show.Act
         if let festival = Festival.now { act = .festival(festival) }
         else if let scene = SkyScene.now { act = .scene(scene) }
@@ -105,12 +104,20 @@ import SwiftUI
     }
 }
 
+extension UserDefaults {
+    /// A switch that is on until somebody turns it off. Unlike reading it as a `Bool`, this understands the "NO" of a
+    /// launch argument too.
+    func isOn(_ key: String) -> Bool { object(forKey: key) == nil || bool(forKey: key) }
+}
+
 extension SkyStage.Show {
     /// `passed` is the seconds since it began.
     func paint(_ passed: Double, dark: Bool, size: CGSize, in context: GraphicsContext) {
         switch act {
         case .scene(let scene):
             SkyShow.paint(scene, passed, from: from, dark: dark, size: size, in: context)
+        case .festival(let festival) where FestivalSky.drawn(festival):
+            FestivalSky.show(festival, passed, from: from, dark: dark, size: size, in: context)
         case .festival(let festival):
             var c = context
             c.opacity = SkyInk.smooth(passed * 3) * SkyInk.smooth((SkyShow.seconds - passed) * 1.4)
@@ -122,7 +129,7 @@ extension SkyStage.Show {
 }
 
 extension SkyScene {
-    static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    static var enabled: Bool { UserDefaults.standard.isOn(settingKey) }
     /// The one in the sky at this moment, if any; a festival has its own.
     @MainActor static var now: SkyScene? {
         guard enabled, Festival.now == nil else { return nil }
@@ -193,20 +200,27 @@ struct SkySceneLayer: View {
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
     /// Nothing has happened for a while.
     @State private var calm = false
+    private var festival: Festival? { festivals ? Festival.showing(on: Date(), preview: festivalPreview) : nil }
     private var shows: Bool {
-        guard skies, contrast != .increased, !reduceTransparency else { return false }
-        return !festivals || Festival.showing(on: Date(), preview: festivalPreview) == nil
+        guard contrast != .increased, !reduceTransparency else { return false }
+        // A festival has the sky to itself, drawn here or as particles.
+        if let festival { return FestivalSky.drawn(festival) }
+        return skies
     }
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || UserDefaults.standard.bool(forKey: "previewStill") }
 
     var body: some View {
         if shows {
             let dark: Bool = scheme == .dark
+            let festival: Festival? = self.festival
             GeometryReader { space in
-                TimelineView(.animation(minimumInterval: calm ? 1.0 / 15.0 : 1.0 / 30.0, paused: still || !active || phase != .active)) { clock in
+                TimelineView(.animation(minimumInterval: calm && festival == nil ? 1.0 / 15.0 : 1.0 / 30.0, paused: still || !active || phase != .active)) { clock in
                     let scene: SkyScene = SkyStage.shared.scene(on: clock.date, choice: choice)
-                    let moment: SkyMoment = SkyStage.shared.moment(at: clock.date, still: still, dark: dark, size: space.size)
-                    Canvas(rendersAsynchronously: true) { context, _ in SkyPainter.paint(scene, moment, in: context) }
+                    let resting: Double? = still ? (festival == nil ? scene.still : FestivalSky.still) : nil
+                    let moment: SkyMoment = SkyStage.shared.moment(at: clock.date, resting: resting, dark: dark, size: space.size)
+                    Canvas(rendersAsynchronously: true) { context, _ in
+                        if let festival { FestivalSky.paint(festival, moment, in: context) } else { SkyPainter.paint(scene, moment, in: context) }
+                    }
                 }
             }
             .ignoresSafeArea()
@@ -235,10 +249,13 @@ struct SkyShowLayer: View {
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let held: Double = UserDefaults.standard.double(forKey: "previewShow")
-        if held > 0, let scene = SkyScene.now {
+        if held > 0 {
             let dark: Bool = scheme == .dark
-            Canvas { context, size in SkyShow.paint(scene, held, from: CGPoint(x: 326, y: 262), dark: dark, size: size, in: context) }
-                .ignoresSafeArea().allowsHitTesting(false)
+            Canvas { context, size in
+                if let festival = Festival.now { FestivalSky.show(festival, held, from: CGPoint(x: 326, y: 262), dark: dark, size: size, in: context) }
+                else if let scene = SkyScene.now { SkyShow.paint(scene, held, from: CGPoint(x: 326, y: 262), dark: dark, size: size, in: context) }
+            }
+            .ignoresSafeArea().allowsHitTesting(false)
         } else if let show = stage.show {
             let dark: Bool = scheme == .dark
             TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { clock in
@@ -405,7 +422,11 @@ private struct SkyCard: View {
                 LivingSky(colors: colors, strength: dark ? 0.62 : 0.42, stars: dark, moving: !still && phase == .active)
                 TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still || phase != .active)) { clock in
                     canvas(clock.date, dark: dark, size: size) { moment, context in
-                        if case .scene(let scene) = look { SkyPainter.paint(scene, moment, in: context) }
+                        switch look {
+                        case .scene(let scene): SkyPainter.paint(scene, moment, in: context)
+                        case .festival(let festival): FestivalSky.paint(festival, moment, in: context)
+                        case .plain: break
+                        }
                     }
                 }
                 words
@@ -415,12 +436,16 @@ private struct SkyCard: View {
                     .frame(width: 100, height: 100)
                     .position(moon)
                     .accessibilityHidden(true)
-                if case .festival(let festival) = look, !still { FestivalParticles(effect: festival.effect) }
+                if case .festival(let festival) = look, !still, !FestivalSky.drawn(festival) { FestivalParticles(effect: festival.effect) }
                 if let began, !still {
                     TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { clock in
                         let passed: Double = clock.date.timeIntervalSince(began)
                         Canvas(rendersAsynchronously: true) { context, size in
-                            if case .scene(let scene) = look { SkyShow.paint(scene, passed, from: moon, dark: dark, size: size, in: context) }
+                            switch look {
+                            case .scene(let scene): SkyShow.paint(scene, passed, from: moon, dark: dark, size: size, in: context)
+                            case .festival(let festival): FestivalSky.show(festival, passed, from: moon, dark: dark, size: size, in: context)
+                            case .plain: break
+                            }
                         }
                     }
                     .id(began)
@@ -456,7 +481,7 @@ private struct SkyCard: View {
         if began == nil { began = Date() }
     }
     private func canvas(_ date: Date, dark: Bool, size: CGSize, draw: @escaping (SkyMoment, GraphicsContext) -> Void) -> some View {
-        var moment = SkyMoment(time: still ? SkyStage.still : date.timeIntervalSinceReferenceDate, dark: dark, width: Double(size.width), height: Double(size.height), top: 2)
+        var moment = SkyMoment(time: still ? resting : date.timeIntervalSinceReferenceDate, dark: dark, width: Double(size.width), height: Double(size.height), top: 2)
         if !still {
             moment.come = SkyStage.part(date.timeIntervalSince(arrival), of: SkyStage.arriving)
             moment.stir = began.map { SkyStage.stir(date.timeIntervalSince($0)) } ?? 0
@@ -465,6 +490,10 @@ private struct SkyCard: View {
         return Canvas(rendersAsynchronously: true) { context, _ in draw(now, context) }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+    private var resting: Double {
+        if case .scene(let scene) = look { return scene.still }
+        return FestivalSky.still
     }
     private var colors: [Color] {
         if case .festival(let festival) = look { return festival.palette }
