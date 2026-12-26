@@ -8,6 +8,8 @@ import UIKit
 enum IncomeStyle {
     // Fixed light green (#4CD964), shared by incoming amounts in both appearances.
     static let tint = Color(red: 76.0 / 255, green: 217.0 / 255, blue: 100.0 / 255)
+    /// Words on a capsule filled with it: white ones could hardly be read.
+    static let onTint = Color(red: 0.02, green: 0.23, blue: 0.09)
 }
 
 struct IncomeBudgetPrompt: Identifiable, Equatable {
@@ -75,7 +77,7 @@ struct IncomeBudgetPromptCard: View {
                 Button { if interaction.canActivate { interaction.dismiss?() } } label: {
                     Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+                }.buttonStyle(TilePressStyle()).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
             }
             actions.padding(.leading, typeSize.isAccessibilitySize || asksAmount ? 0 : 54).padding(.trailing, 8)
         }
@@ -107,11 +109,11 @@ struct IncomeBudgetPromptCard: View {
         Button { if interaction.canActivate && !working { perform() } } label: {
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .foregroundStyle(prominent ? IncomeStyle.onTint : Color.primary)
                 .background(Capsule().fill(prominent ? IncomeStyle.tint : IncomeStyle.tint.opacity(0.2)))
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(working)
+        .buttonStyle(TilePressStyle()).disabled(working)
         .accessibilityAction { if !interaction.exiting && !working { perform() } }
     }
 }
@@ -232,6 +234,12 @@ struct IncomeAllocationSheet: View {
                     if adjusting && current > 0 {
                         Section {
                             Button(tr("从这个月的预算移除", "Remove from this month's budget", "Buang daripada bajet bulan ini"), role: .destructive) { confirmingRemoval = true }
+                                .confirmationDialog(tr("从预算移除？", "Remove from the budget?", "Buang daripada bajet?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {
+                                    Button(tr("移除 ", "Remove ", "Buang ") + money(current), role: .destructive) { commit(total: 0) }
+                                } message: {
+                                    Text(budgetAdjustmentSummary([BudgetAdjustment(month: month, before: current, after: 0)]) + "\n"
+                                         + tr("收入记录保留，之后可再加入。", "The income stays recorded and can be added again later.", "Pendapatan kekal direkod dan boleh ditambah semula kemudian."))
+                                }
                         }
                     }
                 } else {
@@ -263,12 +271,6 @@ struct IncomeAllocationSheet: View {
             .onChange(of: month) { _, _ in
                 seen = current
                 if !adjusting, let entered, entered > maximum { amount = maximum > 0 ? Currency.input(maximum, "MYR") : "" }
-            }
-            .confirmationDialog(tr("从预算移除？", "Remove from the budget?", "Buang daripada bajet?"), isPresented: $confirmingRemoval, titleVisibility: .visible) {
-                Button(tr("移除 ", "Remove ", "Buang ") + money(current), role: .destructive) { commit(total: 0) }
-            } message: {
-                Text(budgetAdjustmentSummary([BudgetAdjustment(month: month, before: current, after: 0)]) + "\n"
-                     + tr("收入记录保留，之后可再加入。", "The income stays recorded and can be added again later.", "Pendapatan kekal direkod dan boleh ditambah semula kemudian."))
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -331,14 +333,21 @@ struct IncomeBudgetSection: View {
             Section {
                 ForEach(allocations) { allocation in
                     let month: String = budgetMonthLabel(allocation.month)
-                    RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
-                        Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
-                    } details: {
-                        if allocation.automatic == true {
-                            Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(.secondary)
+                    Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
+                        HStack(spacing: 8) {
+                            RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
+                                Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
+                            } details: {
+                                if allocation.automatic == true {
+                                    Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(Color.secondary)
+                                }
+                            }
+                            RowChevron()
                         }
+                        .rowInk().contentShape(Rectangle())
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityHint(tr("修改金额", "Change amount", "Ubah amaun"))
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button { removing = allocation } label: { Label(tr("移除", "Remove", "Buang"), systemImage: "minus.circle") }.tint(IslandPalette.coral)
                         Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
@@ -351,6 +360,7 @@ struct IncomeBudgetSection: View {
                         }
                         Button(tr("从预算移除", "Remove from budget", "Buang daripada bajet"), systemImage: "minus.circle", role: .destructive) { removing = allocation }
                     }
+                    .modifier(AllocationRemoval(allocation: allocation, asked: $removing))
                 }
                 LabeledContent(left > 0 ? tr("尚未加入预算", "Not yet in a budget", "Belum dalam bajet") : tr("已全部加入预算", "All added to budgets", "Semua dalam bajet"), value: money(left))
                 if left > 0 {
@@ -369,22 +379,28 @@ struct IncomeBudgetSection: View {
     }
 }
 
-/// Presents the amount sheet and the removal confirmation for an `IncomeBudgetSection`, from
-/// the stable screen rather than a row that may scroll away.
+/// Presents the amount sheet for an `IncomeBudgetSection`, from the stable screen rather than a row that may scroll away.
 struct IncomeBudgetPresentation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @Binding var request: IncomeAllocationRequest?
-    @Binding var removing: BudgetAllocation?
+    func body(content: Content) -> some View {
+        content.sheet(item: $request) { IncomeAllocationSheet(request: $0).environmentObject(model) }
+    }
+}
+
+/// Asks, on the month's own row, before an income leaves that month's budget.
+private struct AllocationRemoval: ViewModifier {
+    @EnvironmentObject private var model: LedgerModel
+    let allocation: BudgetAllocation
+    @Binding var asked: BudgetAllocation?
     @State private var failure: String?
     func body(content: Content) -> some View {
         content
-            .sheet(item: $request) { IncomeAllocationSheet(request: $0).environmentObject(model) }
             .confirmationDialog(tr("从预算移除？", "Remove from the budget?", "Buang daripada bajet?"),
-                                isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }),
-                                titleVisibility: .visible, presenting: removing) { allocation in
+                                isPresented: $asked.asks(about: allocation.id), titleVisibility: .visible) {
                 Button(tr("移除 ", "Remove ", "Buang ") + money(allocation.cents), role: .destructive) { remove(allocation) }
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-            } message: { allocation in
+            } message: {
                 Text(budgetAdjustmentSummary([BudgetAdjustment(month: allocation.month, before: allocation.cents, after: 0)]) + "\n"
                      + tr("收入记录保留，之后可再加入。", "The income stays recorded and can be added again later.", "Pendapatan kekal direkod dan boleh ditambah semula kemudian."))
             }
@@ -494,7 +510,7 @@ struct IncomeEditor: View {
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
                     BankAccountPicker(selection: $bankAccountID, side: .into)
-                    DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
+                    DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
                     if kind == .interest {
@@ -526,6 +542,12 @@ struct IncomeEditor: View {
                     Button { save() } label: { EditorSaveLabel(saving: saving) }.yuejiPrimaryButton()
                         .disabled(saving || amount.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                         .accessibilityIdentifier("income.save")
+                        .confirmationDialog(tr("同时调整预算？", "Update budgets too?", "Kemas kini bajet juga?"), isPresented: $confirmingBudgetChange, titleVisibility: .visible) {
+                            Button(tr("保存并调整预算", "Save and update budgets", "Simpan dan kemas kini bajet")) {
+                                do { commit(try draft()) } catch { self.error = error.localizedDescription }
+                            }
+                            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+                        } message: { Text(budgetAdjustmentSummary(adjustments)) }
                 }
             }
             .disabled(saving)
@@ -547,12 +569,6 @@ struct IncomeEditor: View {
             .onChange(of: currency) { _, code in
                 if code != "MYR" && rate.isEmpty { rate = model.ledger.rates[code]?.text ?? "" }
             }
-            .confirmationDialog(tr("同时调整预算？", "Update budgets too?", "Kemas kini bajet juga?"), isPresented: $confirmingBudgetChange, titleVisibility: .visible) {
-                Button(tr("保存并调整预算", "Save and update budgets", "Simpan dan kemas kini bajet")) {
-                    do { commit(try draft()) } catch { self.error = error.localizedDescription }
-                }
-                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-            } message: { Text(budgetAdjustmentSummary(adjustments)) }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
             } message: { Text(error ?? "") }
@@ -604,8 +620,7 @@ struct IncomeDetailView: View {
     @EnvironmentObject var model: LedgerModel
     let id: String
     @State private var editing: IncomeEntry?
-    @State private var deleting = false
-    @State private var failure: String?
+    @State private var deleting: IncomeEntry?
     @State private var allocationRequest: IncomeAllocationRequest?
     @State private var removingAllocation: BudgetAllocation?
     private var entry: IncomeEntry? { model.ledger.incomes.first { $0.id == id } }
@@ -634,25 +649,14 @@ struct IncomeDetailView: View {
         }
         .yuejiListSurface()
         .footBar {
-            if let entry { RecordActionBar(edit: { editing = entry }, delete: { deleting = true }) }
+            if let entry {
+                RecordActionBar(edit: { editing = entry }, delete: { deleting = entry },
+                                question: IncomeDeletionConfirmation(entry: entry, asked: $deleting, onDeleted: { dismiss() }))
+            }
         }
         .navigationTitle(tr("收入", "Income", "Pendapatan")).navigationBarTitleDisplayMode(.inline)
-        .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
+        .modifier(IncomeBudgetPresentation(request: $allocationRequest))
         .sheet(item: $editing) { IncomeEditor(original: $0).environmentObject(model) }
-        .confirmationDialog(tr("删除这笔收入？", "Delete this income?", "Padam pendapatan ini?"), isPresented: $deleting, titleVisibility: .visible) {
-            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
-            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { Text(entry.map { incomeDeletionMessage(model.ledger, source: $0.sourceKey) } ?? "") }
-        .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
-            Button("OK", role: .cancel) {}
-        } message: { Text(failure ?? "") }
-    }
-    private func delete() {
-        guard let entry else { return }
-        Task {
-            do { try await model.deleteIncome(entry); dismiss() }
-            catch { failure = error.localizedDescription }
-        }
     }
 }
 
@@ -692,23 +696,25 @@ struct IncomeRow: View {
     }
 }
 
+/// Asks before an income is deleted, on its row in the ledger or at the Delete button of its page.
 struct IncomeDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var entry: IncomeEntry?
+    let entry: IncomeEntry
+    @Binding var asked: IncomeEntry?
+    var onDeleted: () -> Void = {}
     @State private var failure: String?
     func body(content: Content) -> some View {
         content.confirmationDialog(tr("删除这笔收入？", "Delete this income?", "Padam pendapatan ini?"),
-                                   isPresented: Binding(get: { entry != nil }, set: { if !$0 { entry = nil } }),
-                                   titleVisibility: .visible, presenting: entry) { selected in
+                                   isPresented: $asked.asks(about: entry.id), titleVisibility: .visible) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 Task {
-                    do { try await model.deleteIncome(selected) }
+                    do { try await model.deleteIncome(entry); onDeleted() }
                     catch { failure = error.localizedDescription }
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { selected in
-            Text(selected.source + " · " + money(selected.cents) + "\n" + incomeDeletionMessage(model.ledger, source: selected.sourceKey))
+        } message: {
+            Text(entry.source + " · " + money(entry.cents) + "\n" + incomeDeletionMessage(model.ledger, source: entry.sourceKey))
         }
         .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { failure != nil }, set: { if !$0 { failure = nil } })) {
             Button("OK", role: .cancel) {}

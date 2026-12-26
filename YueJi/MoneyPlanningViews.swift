@@ -231,6 +231,9 @@ struct NetWorthItemEditor: View {
                 if original != nil {
                     Section {
                         Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
                     }
                 }
             }
@@ -247,9 +250,6 @@ struct NetWorthItemEditor: View {
                 initialized = true
                 name = original.name; group = original.group; note = original.note
                 amount = Currency.input(original.cents, "MYR")
-            }
-            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }
@@ -484,7 +484,7 @@ struct TaxReliefView: View {
                                 Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
                                     .font(.footnote).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+                                RowPillButton(title: tr("停止", "Stop", "Henti")) { scan.cancel() }
                             }
                         }
                     } else if waiting == 0 {
@@ -510,6 +510,7 @@ struct TaxReliefView: View {
                         IslandRowLabel(title: tr("全部添加", "Add all", "Tambah semua"), symbol: "checkmark", color: IslandPalette.mint,
                                        value: money(suggestions.reduce(0) { $0 + $1.cents })).rowInk()
                     }
+                    .modifier(TaxReliefAddAllQuestion(category: nil, asked: $addingAll, add: { addAll(nil) }))
                     ForEach(groups) { group in
                         DisclosureGroup(isExpanded: expansion(group)) {
                             ForEach(group.suggestions) { suggestion in
@@ -520,7 +521,8 @@ struct TaxReliefView: View {
                                 }
                             }
                         } label: {
-                            TaxReliefSuggestionGroupRow(group: group, room: model.ledger.taxReliefRoom(group.category, year: year)) {
+                            TaxReliefSuggestionGroupRow(group: group, room: model.ledger.taxReliefRoom(group.category, year: year),
+                                                        question: TaxReliefAddAllQuestion(category: group.category, asked: $addingAll, add: { addAll(group.category) })) {
                                 addingAll = request(for: group.category, group.suggestions)
                             }
                         }
@@ -530,7 +532,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
+                    Text(tr("根据商户、物品和你以前的申报找出来。报税前请核对收据。", "Found from the shop, the items and your earlier claims. Check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Semak resit sebelum memfailkan."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in
@@ -572,13 +574,6 @@ struct TaxReliefView: View {
             }
         }
         .sheet(item: $adding) { draft in TaxReliefClaimEditor(original: nil, draft: draft).ledgerFeedback(modal: true) }
-        .confirmationDialog(tr("添加这些扣税项目？", "Add these relief items?", "Tambah item pelepasan ini?"),
-                            isPresented: Binding(get: { addingAll != nil }, set: { if !$0 { addingAll = nil } }),
-                            titleVisibility: .visible, presenting: addingAll) { request in
-            Button(tr("添加 \(request.count) 项", LocalizedPhrase("Add \(request.count) items"), "Tambah \(request.count) item")) { addAll(request.category) }
-        } message: { request in
-            Text(request.message)
-        }
         .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         .onChange(of: year) { _, _ in lastAdded = []; toggledGroups = [] }
         .onChange(of: filingReminders) { _, on in
@@ -920,9 +915,27 @@ private struct TaxReliefAddAllRequest: Identifiable {
     }
 }
 
+/// Asked at the button that adds: everything at once, or all of one relief.
+private struct TaxReliefAddAllQuestion: ViewModifier {
+    let category: String?
+    @Binding var asked: TaxReliefAddAllRequest?
+    let add: () -> Void
+    private var request: TaxReliefAddAllRequest? { asked?.category == category ? asked : nil }
+    func body(content: Content) -> some View {
+        content.confirmationDialog(tr("添加这些扣税项目？", "Add these relief items?", "Tambah item pelepasan ini?"),
+                                   isPresented: Binding(get: { request != nil }, set: { if !$0, request != nil { asked = nil } }),
+                                   titleVisibility: .visible, presenting: request) { request in
+            Button(tr("添加 \(request.count) 项", LocalizedPhrase("Add \(request.count) items"), "Tambah \(request.count) item"), action: add)
+        } message: { request in
+            Text(request.message)
+        }
+    }
+}
+
 private struct TaxReliefSuggestionGroupRow: View {
     let group: TaxReliefSuggestionGroup
     let room: Int?
+    let question: TaxReliefAddAllQuestion
     let addAll: () -> Void
     var body: some View {
         let category = TaxRelief.category(group.category)
@@ -932,9 +945,10 @@ private struct TaxReliefSuggestionGroupRow: View {
             } details: {
                 Text(detail).font(.footnote).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary)
             }
-            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent) }
+            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent).fingerRoom(10, 11) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
+                .modifier(question)
         }
     }
     private var detail: String {
@@ -973,21 +987,18 @@ private struct TaxReliefSuggestionRow: View {
     let add: () -> Void
     let dismiss: () -> Void
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suggestion.expense.displayName).lineLimit(1)
+        SuggestionRow(yes: tr("添加", "Add", "Tambah"), yesLabel: tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"),
+                      no: tr("不适用", "Not eligible", "Tidak layak"), accept: add, dismiss: dismiss) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(suggestion.expense.displayName).font(.body.weight(.medium)).lineLimit(2)
                 if !suggestion.items.isEmpty {
-                    Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
+                    Text(suggestion.items.joined(separator: ", ")).font(.footnote).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
-                Text(dateLabel(suggestion.expense.date) + " · " + reason)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(money(suggestion.cents) + " · " + recordDay(suggestion.expense.date)).foregroundStyle(.secondary).monospacedDigit().font(.footnote)
+                Text(reason).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
-            Spacer()
-            Text(money(suggestion.cents)).monospacedDigit()
-            Button(action: add) { Image(systemName: "plus.circle").font(.title3).foregroundStyle(IslandTheme.accent) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"))
         }
+        .padding(.vertical, 2)
         .swipeActions {
             Button(tr("不适用", "Not eligible", "Tidak layak"), action: dismiss).tint(.gray)
         }
@@ -1296,7 +1307,12 @@ struct TaxReliefClaimEditor: View {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
                 }
                 if original != nil {
-                    Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
+                    Section {
+                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
+                    }
                 }
             }
             .yuejiListSurface().numberPadBar().yuejiSheetSurface()
@@ -1314,9 +1330,6 @@ struct TaxReliefClaimEditor: View {
                 expenseID = draft.expenseID; note = draft.note
                 if let original { receipt = TaxReceiptStore.image(for: original.id) }
                 eInvoice = draft.eInvoice
-            }
-            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -1415,7 +1428,7 @@ struct WarrantiesView: View {
             if !suggestions.isEmpty {
                 Section {
                     ForEach(suggestions.prefix(10)) { suggestion in
-                        Button { suggesting = suggestion } label: { WarrantySuggestionRow(suggestion: suggestion).rowInk() }
+                        WarrantySuggestionRow(suggestion: suggestion) { suggesting = suggestion } dismiss: { hide(suggestion) }
                             .swipeActions {
                                 Button(tr("不需要", "Not needed", "Tidak perlu")) { hide(suggestion) }.tint(.gray)
                             }
@@ -1423,7 +1436,7 @@ struct WarrantiesView: View {
                 } header: {
                     Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
                 } footer: {
-                    Text(tr("点一下按这笔账目添加保修；左滑可隐藏。", "Tap to add a warranty from the purchase, or swipe left to hide it.", "Ketik untuk tambah waranti daripada pembelian, atau leret ke kiri untuk sembunyi."))
+                    Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian."))
                 }
             }
             if !active.isEmpty {
@@ -1454,13 +1467,22 @@ struct WarrantiesView: View {
 
 private struct WarrantySuggestionRow: View {
     let suggestion: WarrantySuggestion
+    let add: () -> Void
+    let dismiss: () -> Void
     var body: some View {
-        RecordRow(symbol: "shield.lefthalf.filled", color: IslandPalette.lavender, title: suggestion.item) {
-            Image(systemName: "plus").foregroundStyle(IslandTheme.accent)
-        } details: {
-            Text([suggestion.expense.displayName, dateLabel(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        SuggestionRow(yes: tr("添加", "Add", "Tambah"), yesLabel: tr("添加保修：", "Add a warranty: ", "Tambah waranti: ") + suggestion.item,
+                      no: tr("不需要", "Not needed", "Tidak perlu"), accept: add, dismiss: dismiss) {
+            HStack(spacing: 12) {
+                IslandIconTile(symbol: "shield.lefthalf.filled", color: IslandPalette.lavender, size: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(suggestion.item).font(.body.weight(.semibold)).lineLimit(2)
+                    Text([suggestion.expense.displayName, recordDay(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            }
         }
+        .padding(.vertical, 5)
     }
 }
 
@@ -1579,7 +1601,12 @@ struct WarrantyEditor: View {
                     TextField(tr("备注，例如保修卡位置", "Note, for example where the card is kept", "Nota, contohnya tempat kad disimpan"), text: $note, axis: .vertical)
                 }
                 if original != nil {
-                    Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
+                    Section {
+                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这份保修？", "Delete this warranty?", "Padam waranti ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
+                    }
                 }
             }
             .yuejiListSurface().yuejiSheetSurface()
@@ -1603,9 +1630,6 @@ struct WarrantyEditor: View {
                 expiresAt = original.expiresAt; months = 0
                 expenseID = original.expenseID; serial = original.serialNumber; note = original.note
                 reminds = original.remindDaysBefore != nil; leadDays = original.remindDaysBefore ?? 30
-            }
-            .confirmationDialog(tr("删除这份保修？", "Delete this warranty?", "Padam waranti ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }

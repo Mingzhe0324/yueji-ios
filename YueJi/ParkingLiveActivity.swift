@@ -25,10 +25,13 @@ enum ParkingLiveActivity {
         return .init(startedAt: session.startedAt, paidUntil: paidUntil, endedAt: session.endedAt, paidText: session.paidCents.map(money))
     }
 
-    static func content(for session: ParkingSession) -> ActivityContent<ParkingActivityAttributes.ContentState> {
+    static func content(for session: ParkingSession, now: Date = Date()) -> ActivityContent<ParkingActivityAttributes.ContentState> {
         let value = state(for: session)
-        // After the paid time the system redraws the activity as stale, which the widget shows as expired.
-        return ActivityContent(state: value, staleDate: session.endedAt == nil ? value.paidUntil : nil)
+        // After the paid time the system redraws the activity as stale, which the widget shows as expired. A date that
+        // has passed already would be stale from the start, and iOS shows nothing of such a timer: the widget sees for
+        // itself that the time is over.
+        let ahead: Date? = value.paidUntil.flatMap { $0 > now ? $0 : nil }
+        return ActivityContent(state: value, staleDate: session.endedAt == nil ? ahead : nil)
     }
 
     /// Re-reads the signed-in person's parking sessions, for example when the app returns to the foreground.

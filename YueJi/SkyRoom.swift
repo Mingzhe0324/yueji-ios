@@ -189,8 +189,9 @@ struct SkyHead: Equatable {
         return .head(width: width, top: top, title: name, line: SkyHead.size(of: line, .footnote, .regular), moon: moon)
     }
     /// The first of some ways to say the line that leaves the sky its room, or else the last one.
-    @MainActor static func fitting(_ lines: [String], width: CGFloat = UIScreen.main.bounds.width) -> String {
-        lines.first { !SkyRoom.narrow(width: Double(width), line: Double(size(of: $0, .footnote, .regular).width)) } ?? lines.last ?? ""
+    @MainActor static func fitting(_ lines: [String], width: CGFloat? = nil) -> String {
+        let across: Double = Double(width ?? UIScreen.main.bounds.width)
+        return lines.first { !SkyRoom.narrow(width: across, line: Double(size(of: $0, .footnote, .regular).width)) } ?? lines.last ?? ""
     }
     /// How far some words reach from the page's left edge, and how high they are, at the text size in use.
     @MainActor private static func size(of words: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> CGSize {

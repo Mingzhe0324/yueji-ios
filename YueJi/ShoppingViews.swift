@@ -32,6 +32,7 @@ enum PriceAlertMarket {
 
 struct PriceAlertRow: View {
     let alert: PriceAlert
+    static var seen: String { tr("知道了", "Seen", "Dilihat") }
     private var symbol: String {
         switch alert.kind {
         case .dearer: return "arrow.up.right"
@@ -63,13 +64,16 @@ struct PriceAlertRow: View {
         RecordRow(symbol: symbol, color: color, title: alert.item.name) {
             Text(PriceTracker.percentText(alert.change)).foregroundStyle(color)
         } details: {
-            Text(detail).font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(detail).font(.footnote).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                RowPill(title: Self.seen).rowActionSpot()
+            }
         }
         .accessibilityElement(children: .combine)
     }
 }
 
-/// Every price alert, with a swipe to mark one seen or put the item on the shopping list.
+/// Every price alert, with a pill to mark one seen; a swipe does the same, or puts the item on the shopping list.
 struct PriceAlertsView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -89,8 +93,9 @@ struct PriceAlertsView: View {
                 Section {
                     ForEach(alerts) { alert in
                         NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
+                            .rowAction { RowPillButton(title: PriceAlertRow.seen) { markSeen(alert.id) } }
                             .swipeActions {
-                                Button { markSeen(alert.id) } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
+                                Button { markSeen(alert.id) } label: { Label(PriceAlertRow.seen, systemImage: "checkmark") }
                                     .tint(.gray)
                             }
                             .swipeActions(edge: .leading) {
@@ -99,7 +104,7 @@ struct PriceAlertsView: View {
                             }
                     }
                 } footer: {
-                    Text(tr("只看最近两个月买过的东西。向左滑标记已看，向右滑加入购物清单。", "Only items bought in the last two months. Swipe left to mark seen, right to add to the shopping list.", "Hanya item yang dibeli dalam dua bulan lepas. Leret ke kiri untuk tanda dilihat, ke kanan untuk tambah ke senarai beli-belah."))
+                    Text(tr("只看最近两个月买过的东西。", "Only items bought in the last two months.", "Hanya item yang dibeli dalam dua bulan lepas."))
                 }
                 Section {
                     ActionRow(title: tr("全部已看", "Mark all seen", "Tanda semua dilihat"), symbol: "checkmark", color: IslandPalette.mint) {
@@ -334,7 +339,7 @@ struct ShoppingLineRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ElegantPressStyle())
         .accessibilityAddTraits(item.done ? .isSelected : [])
     }
 }
@@ -825,8 +830,7 @@ struct BarcodeLookupView: View {
                             .keyboardType(.numberPad)
                             .focused($typing)
                             .accessibilityIdentifier("prices.barcode.number")
-                        Button(tr("查找", "Look up", "Cari")) { look(typed) }
-                            .buttonStyle(.borderless)
+                        RowPillButton(title: tr("查找", "Look up", "Cari")) { look(typed) }
                             .disabled(typed.filter(\.isNumber).count < 8)
                     }
                 } footer: {
@@ -877,8 +881,7 @@ struct BarcodeLookupView: View {
                 HStack(spacing: 12) {
                     TextField(tr("商品名称，例如 Milo 1kg", "Product name, e.g. Milo 1kg", "Nama produk, cth. Milo 1kg"), text: $naming)
                         .accessibilityIdentifier("prices.barcode.name")
-                    Button(tr("保存", "Save", "Simpan")) { nameIt(code) }
-                        .buttonStyle(.borderless)
+                    RowPillButton(title: tr("保存", "Save", "Simpan")) { nameIt(code) }
                         .disabled(naming.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 Text(code).font(.caption.monospacedDigit()).foregroundStyle(.secondary)
