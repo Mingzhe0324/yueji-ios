@@ -577,35 +577,55 @@ private struct ParkingGlance: View {
 private struct ParkingTimerDial: View {
     let session: ParkingSession
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let elapsed = max(0, (session.endedAt ?? context.date).timeIntervalSince(session.startedAt))
             let duration = session.paidUntil.map { $0.timeIntervalSince(session.startedAt) } ?? 0
             let fraction = duration > 0 ? min(1, elapsed / duration) : 0
-            ZStack {
-                Circle().stroke(parkingAccent.opacity(0.14), lineWidth: 12)
-                if duration > 0 {
-                    Circle().trim(from: 0, to: fraction)
-                        .stroke(parkingAccent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: fraction)
-                }
-                VStack(spacing: 6) {
-                    Image(systemName: session.endedAt == nil ? "parkingsign" : "checkmark")
-                        .font(.title3.weight(.semibold)).foregroundStyle(parkingAccent)
-                    let minutes = session.durationMinutes(now: context.date)
-                    Text(parkingDuration(minutes)).font(.title.bold().monospacedDigit())
-                        .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
-                    Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if session.endedAt == nil, let end = session.paidUntil {
-                        let remaining = max(0, Int(ceil(end.timeIntervalSince(context.date) / 60)))
-                        Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(remaining > 0 ? parkingAccent : IslandPalette.pumpkin)
+            // Very large words stand under the ring: inside, they would run over it.
+            let under: Bool = typeSize.isAccessibilitySize
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(parkingAccent.opacity(0.14), lineWidth: 12)
+                    if duration > 0 {
+                        Circle().trim(from: 0, to: fraction)
+                            .stroke(parkingAccent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: fraction)
+                    }
+                    if under {
+                        sign.font(.system(size: 64, weight: .semibold))
+                    } else {
+                        VStack(spacing: 6) {
+                            sign.font(.title3.weight(.semibold))
+                            words(context.date).lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        // What the ring leaves free at the height of the time.
+                        .frame(width: 156)
                     }
                 }
-            }.frame(width: 200, height: 200).padding(.vertical, 12).frame(maxWidth: .infinity)
+                .frame(width: 200, height: 200)
+                if under { VStack(spacing: 6) { words(context.date) } }
+            }
+            .padding(.vertical, 12).frame(maxWidth: .infinity)
+        }
+    }
+    private var sign: some View {
+        Image(systemName: session.endedAt == nil ? "parkingsign" : "checkmark").foregroundStyle(parkingAccent)
+    }
+    /// How long the car has been there, and how long it may stay.
+    @ViewBuilder private func words(_ now: Date) -> some View {
+        let minutes = session.durationMinutes(now: now)
+        Text(parkingDuration(minutes)).font(.title.bold().monospacedDigit())
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
+        Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
+            .font(.caption).foregroundStyle(.secondary)
+        if session.endedAt == nil, let end = session.paidUntil {
+            let remaining = max(0, Int(ceil(end.timeIntervalSince(now) / 60)))
+            Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(remaining > 0 ? parkingAccent : IslandPalette.pumpkin)
         }
     }
 }

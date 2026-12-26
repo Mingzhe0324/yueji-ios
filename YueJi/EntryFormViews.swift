@@ -415,6 +415,7 @@ struct ChoiceTile: View {
                         .animation(reduceMotion ? nil : YueJiMotion.press, value: chosen)
                         .accessibilityHidden(true)
                 }
+                .modifier(TileZoomSource())
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
                 .foregroundStyle(chosen ? Color.primary : Color.secondary)
                 .multilineTextAlignment(.center)

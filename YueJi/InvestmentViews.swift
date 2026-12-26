@@ -1479,8 +1479,7 @@ private struct ResearchHistoryView: View {
     @State private var error = ""
     var body: some View {
         List {
-            Text(tr("仅保存你主动保存的研究原文，供当前账号回看。此设备最多保留 20 条、30 天；不自动重新分析，不代表最新建议。", "Only research text you choose to save, for this account to reread. Up to 20 entries for 30 days on this device; no automatic reanalysis or current advice.", "Hanya teks yang anda pilih untuk simpan, bagi akaun ini. Sehingga 20 rekod selama 30 hari pada peranti ini; bukan analisis semula automatik atau nasihat terkini."))
-                .font(.caption).foregroundStyle(.secondary)
+            Section {
             if entries.isEmpty {
                 IslandEmptyState(title: tr("暂无研究记录", "No saved research", "Tiada penyelidikan disimpan")).listRowBackground(Color.clear)
             }
@@ -1497,6 +1496,9 @@ private struct ResearchHistoryView: View {
                     var next = entries; next.remove(atOffsets: offsets)
                     try ResearchHistory.write(next, scope: scope); entries = next
                 } catch { self.error = error.localizedDescription }
+            }
+            } footer: {
+                Text(tr("仅保存你主动保存的研究原文，供当前账号回看。此设备最多保留 20 条、30 天；不自动重新分析，不代表最新建议。", "Only research text you choose to save, for this account to reread. Up to 20 entries for 30 days on this device; no automatic reanalysis or current advice.", "Hanya teks yang anda pilih untuk simpan, bagi akaun ini. Sehingga 20 rekod selama 30 hari pada peranti ini; bukan analisis semula automatik atau nasihat terkini."))
             }
         }.yuejiListSurface().navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
             .id(account.researchHistoryScope ?? "signed-out")

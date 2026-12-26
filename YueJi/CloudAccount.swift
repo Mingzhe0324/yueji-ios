@@ -976,6 +976,7 @@ private struct AccountSettingsSummary: View {
     let attention: Bool
     @AppStorage private var nickname: String
     @AppStorage private var avatar: Data
+    @Environment(\.dynamicTypeSize) private var typeSize
     init(accountID: String, email: String, signedIn: Bool, status: String, attention: Bool) {
         self.email = email; self.signedIn = signedIn; self.status = status; self.attention = attention
         _nickname = AppStorage(wrappedValue: "", "accountProfile.name." + accountID)
@@ -989,9 +990,10 @@ private struct AccountSettingsSummary: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(!signedIn ? tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi") : nickname.isEmpty ? email : nickname)
                     .font(.body.weight(.semibold)).foregroundStyle(Color.primary)
-                    .lineLimit(1).truncationMode(.middle)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
                 Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
             }
+            .multilineTextAlignment(.leading)
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
