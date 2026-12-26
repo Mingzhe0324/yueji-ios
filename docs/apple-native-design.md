@@ -578,10 +578,12 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 
 ## The sky on ordinary days (2.3.0)
 
-After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the free
-sky beside the titles of the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
+**Calm by default since 2.5.1.** After Christmas the owner missed the decorations, so 2.3.0 gave each day of the week a scene of its
+own. On the first Sunday the kites were too much: "I want clean neat design and elegant style not this kind". So an ordinary day has
+soft clouds and four small gold stars (`SkyScene.calm`), nothing comes out by itself except at a festival, and the kites are gone. The livelier
+skies below are a choice in Settings: one for every day, or "Changes every day" (`SkyScene.weekly`). `SkyScenes.swift` draws, `SkyViews.swift` keeps the time.
 
-| Day | Its scene | In dark mode |
+| Day of the chosen week | Its scene | In dark mode |
 | --- | --- | --- |
 | Monday | paper planes | they draw a trail of light |
 | Tuesday | dandelion seeds | silver threads |
@@ -589,7 +591,7 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
 | Thursday | butterflies | fireflies |
 | Friday | cherry blossom | deeper pink |
 | Saturday | hot-air balloons | lit from inside |
-| Sunday | kites | glowing paper |
+| Sunday | clouds and stars | the stars of the night |
 | 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
 
 - **Never on a word (the owner's rule, 26 December 2026).** Nothing that decorates, on an ordinary day or at a festival, may

@@ -106,8 +106,8 @@ import SwiftUI
         }
         return true
     }
-    /// Once a day the sky says hello by itself.
-    var owesGreeting: Bool { UserDefaults.standard.integer(forKey: Self.greetedKey) != DayNumber.of(Date()) }
+    /// At a festival the sky says hello by itself, once a day. On an ordinary day nothing comes out unasked.
+    var owesGreeting: Bool { Festival.now != nil && UserDefaults.standard.integer(forKey: Self.greetedKey) != DayNumber.of(Date()) }
     func greet() {
         UserDefaults.standard.set(DayNumber.of(Date()), forKey: Self.greetedKey)
         play()
@@ -140,7 +140,7 @@ extension SkyScene {
     /// When it comes by itself.
     var when: String {
         switch self {
-        case .kites: return tr("每逢周日", "Sundays", "Setiap Ahad")
+        case .calm: return tr("平时的样子", "The usual one", "Yang biasa")
         case .planes: return tr("每逢周一", "Mondays", "Setiap Isnin")
         case .seeds: return tr("每逢周二", "Tuesdays", "Setiap Selasa")
         case .bubbles: return tr("每逢周三", "Wednesdays", "Setiap Rabu")
@@ -304,11 +304,12 @@ struct SkyPageView: View {
     @Namespace private var glide
     @Environment(\.yuejiReduceMotion) private var reduceMotion
 
+    private static var weekTitle: String { tr("每天不同", "Changes every day", "Berubah setiap hari") }
     /// What Settings says beside the row that leads here.
     static func summary(skies: Bool, choice: String, festivals: Bool, preview: String) -> String {
         if festivals, let festival = Festival(rawValue: preview) { return festival.title }
         guard skies else { return tr("关闭", "Off", "Mati") }
-        return SkyScene(rawValue: choice)?.title ?? tr("每天不同", "Changes every day", "Berubah setiap hari")
+        return choice == SkyScene.weekly ? weekTitle : (SkyScene(rawValue: choice) ?? .calm).title
     }
     private var look: SkyLook {
         if let tried { return tried }
@@ -334,13 +335,14 @@ struct SkyPageView: View {
                     .accessibilityIdentifier("sky.on")
                 if skies {
                     LazyVGrid(columns: columns, spacing: 16) {
+                        tile(.calm)
                         tile(nil)
-                        ForEach(SkyScene.allCases) { tile($0) }
+                        ForEach(SkyScene.allCases.filter { $0 != .calm }) { tile($0) }
                     }
                     .padding(.vertical, 8)
                 }
             } footer: {
-                Text(tr("一周七天各有一片天空，月圆之夜升起天灯。选中一个，就每天都是它。", "Each day of the week has a sky of its own, and lanterns rise at the full moon. Choose one to keep it every day.", "Setiap hari dalam seminggu ada langitnya sendiri, dan tanglung naik ketika bulan penuh. Pilih satu untuk mengekalkannya setiap hari."))
+                Text(tr("平时只有柔和的云和几颗小星星。喜欢热闹一点，就选一个，每天都是它。", "Ordinarily there are just soft clouds and a few small stars. Choose another to have it every day.", "Biasanya hanya ada awan lembut dan beberapa bintang kecil. Pilih yang lain untuk melihatnya setiap hari."))
             }
             Section {
                 Toggle(tr("节日主题", "Festival themes", "Tema perayaan"), isOn: $festivals)
@@ -365,14 +367,16 @@ struct SkyPageView: View {
         .animation(reduceMotion ? nil : YueJiMotion.standard, value: festivals)
     }
 
-    /// One sky to keep; nil is a new one every day. A festival that was being tried makes way for it.
+    /// One sky for every day; nil is a different one each day of the week. A festival that was being tried makes way for it.
     private func tile(_ scene: SkyScene?) -> some View {
-        pictureTile(title: scene?.title ?? tr("每天不同", "Changes every day", "Berubah setiap hari"), note: scene?.when, on: choice == (scene?.rawValue ?? ""), ring: "sky",
+        let mine: String = scene?.rawValue ?? SkyScene.weekly
+        let chosen: String = choice == SkyScene.weekly ? choice : (SkyScene(rawValue: choice) ?? .calm).rawValue
+        return pictureTile(title: scene?.title ?? Self.weekTitle, note: scene?.when, on: chosen == mine, ring: "sky",
                identifier: "sky.choice." + (scene?.rawValue ?? "daily")) {
-            choice = scene?.rawValue ?? ""
+            choice = mine
             festivalPreview = ""
         } then: {
-            tried = .scene(SkyScene.showing(on: Date(), choice: scene?.rawValue ?? ""))
+            tried = .scene(SkyScene.showing(on: Date(), choice: mine))
         } picture: { SkyPicture(scene: scene) }
     }
     /// The festivals in the order they come, from the one that is on or the next one, each with its date.
@@ -632,15 +636,20 @@ struct SkyPicture: View {
         case .balloons:
             SkyArt.balloon(put(6, 2, 0.8), 0, spin: 0.02, burn: 0.7, dark: dark)
             SkyArt.balloon(put(-40, -8, 0.36), 1, spin: 0.1, burn: 0.7, dark: dark)
-        case .kites:
-            SkyArt.kite(put(0, 1, 0.7, 0.12), 0, time: 1, seed: 0, dark: dark)
+        case .calm:
+            let gold: Color = dark ? StarGold.middle : StarGold.deep
+            for one in [(4.0, -6.0, 44.0), (-34.0, -20.0, 20.0), (38.0, 10.0, 17.0)] {
+                let half: Double = one.2 / 2
+                let box = CGRect(x: one.0 - half, y: one.1 - half, width: one.2, height: one.2)
+                c.fill(OpeningSparkle().path(in: box), with: .color(gold))
+            }
         case .lanterns:
             SkyArt.lantern(put(6, 2, 1.7), flame: 1, dark: dark)
             SkyArt.lantern(put(-36, -14, 0.9), flame: 1, dark: dark)
             SkyArt.lantern(put(42, -20, 0.7), flame: 1, dark: dark)
         case nil:
             SkyArt.balloon(put(-44, -14, 0.4), 0, spin: 0.02, burn: 0.7, dark: dark)
-            SkyArt.kite(put(44, -16, 0.36, 0.15), 1, time: 1, seed: 0, dark: dark, small: true)
+            SkyArt.lantern(put(44, -18, 0.75), flame: 1, dark: dark)
             SkyArt.blossom(put(42, 28, 0.55, 0.4), dark: dark)
             SkyArt.bubble(put(-40, 30, 9), radius: 9, turn: 1, dark: dark)
         }
