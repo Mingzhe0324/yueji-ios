@@ -181,10 +181,7 @@ struct StarPathView: View {
     /// About as wide and as high as a day's words get.
     @ScaledMetric(relativeTo: .footnote) private var wordsWidth: CGFloat = 84
     @ScaledMetric(relativeTo: .footnote) private var wordsHeight: CGFloat = 36
-    @State private var month: Date = {
-        let parts: [Int] = (UserDefaults.standard.string(forKey: "previewPathMonth") ?? "").split(separator: "-").compactMap { Int($0) }
-        return parts.count == 2 ? DayNumber.noon(DayNumber.of(year: parts[0], month: parts[1], day: 1)) : Date()
-    }()
+    @State private var month = Date()
     @State private var now = Date()
     /// What the page shows. A day just filled in joins the others a moment later, so that it is seen to.
     @State private var shown: WrittenDays?
