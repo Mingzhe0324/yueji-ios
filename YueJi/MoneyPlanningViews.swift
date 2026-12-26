@@ -231,6 +231,9 @@ struct NetWorthItemEditor: View {
                 if original != nil {
                     Section {
                         Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
                     }
                 }
             }
@@ -247,9 +250,6 @@ struct NetWorthItemEditor: View {
                 initialized = true
                 name = original.name; group = original.group; note = original.note
                 amount = Currency.input(original.cents, "MYR")
-            }
-            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }
@@ -510,6 +510,7 @@ struct TaxReliefView: View {
                         IslandRowLabel(title: tr("全部添加", "Add all", "Tambah semua"), symbol: "checkmark", color: IslandPalette.mint,
                                        value: money(suggestions.reduce(0) { $0 + $1.cents })).rowInk()
                     }
+                    .modifier(TaxReliefAddAllQuestion(category: nil, asked: $addingAll, add: { addAll(nil) }))
                     ForEach(groups) { group in
                         DisclosureGroup(isExpanded: expansion(group)) {
                             ForEach(group.suggestions) { suggestion in
@@ -520,7 +521,8 @@ struct TaxReliefView: View {
                                 }
                             }
                         } label: {
-                            TaxReliefSuggestionGroupRow(group: group, room: model.ledger.taxReliefRoom(group.category, year: year)) {
+                            TaxReliefSuggestionGroupRow(group: group, room: model.ledger.taxReliefRoom(group.category, year: year),
+                                                        question: TaxReliefAddAllQuestion(category: group.category, asked: $addingAll, add: { addAll(group.category) })) {
                                 addingAll = request(for: group.category, group.suggestions)
                             }
                         }
@@ -572,13 +574,6 @@ struct TaxReliefView: View {
             }
         }
         .sheet(item: $adding) { draft in TaxReliefClaimEditor(original: nil, draft: draft).ledgerFeedback(modal: true) }
-        .confirmationDialog(tr("添加这些扣税项目？", "Add these relief items?", "Tambah item pelepasan ini?"),
-                            isPresented: Binding(get: { addingAll != nil }, set: { if !$0 { addingAll = nil } }),
-                            titleVisibility: .visible, presenting: addingAll) { request in
-            Button(tr("添加 \(request.count) 项", LocalizedPhrase("Add \(request.count) items"), "Tambah \(request.count) item")) { addAll(request.category) }
-        } message: { request in
-            Text(request.message)
-        }
         .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         .onChange(of: year) { _, _ in lastAdded = []; toggledGroups = [] }
         .onChange(of: filingReminders) { _, on in
@@ -920,9 +915,27 @@ private struct TaxReliefAddAllRequest: Identifiable {
     }
 }
 
+/// Asked at the button that adds: everything at once, or all of one relief.
+private struct TaxReliefAddAllQuestion: ViewModifier {
+    let category: String?
+    @Binding var asked: TaxReliefAddAllRequest?
+    let add: () -> Void
+    private var request: TaxReliefAddAllRequest? { asked?.category == category ? asked : nil }
+    func body(content: Content) -> some View {
+        content.confirmationDialog(tr("添加这些扣税项目？", "Add these relief items?", "Tambah item pelepasan ini?"),
+                                   isPresented: Binding(get: { request != nil }, set: { if !$0, request != nil { asked = nil } }),
+                                   titleVisibility: .visible, presenting: request) { request in
+            Button(tr("添加 \(request.count) 项", LocalizedPhrase("Add \(request.count) items"), "Tambah \(request.count) item"), action: add)
+        } message: { request in
+            Text(request.message)
+        }
+    }
+}
+
 private struct TaxReliefSuggestionGroupRow: View {
     let group: TaxReliefSuggestionGroup
     let room: Int?
+    let question: TaxReliefAddAllQuestion
     let addAll: () -> Void
     var body: some View {
         let category = TaxRelief.category(group.category)
@@ -935,6 +948,7 @@ private struct TaxReliefSuggestionGroupRow: View {
             Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent).fingerRoom(10, 11) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
+                .modifier(question)
         }
     }
     private var detail: String {
@@ -1293,7 +1307,12 @@ struct TaxReliefClaimEditor: View {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
                 }
                 if original != nil {
-                    Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
+                    Section {
+                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
+                    }
                 }
             }
             .yuejiListSurface().numberPadBar().yuejiSheetSurface()
@@ -1311,9 +1330,6 @@ struct TaxReliefClaimEditor: View {
                 expenseID = draft.expenseID; note = draft.note
                 if let original { receipt = TaxReceiptStore.image(for: original.id) }
                 eInvoice = draft.eInvoice
-            }
-            .confirmationDialog(tr("删除这一项？", "Delete this item?", "Padam item ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .onChange(of: photoItem) { _, item in
                 guard let item else { return }
@@ -1585,7 +1601,12 @@ struct WarrantyEditor: View {
                     TextField(tr("备注，例如保修卡位置", "Note, for example where the card is kept", "Nota, contohnya tempat kad disimpan"), text: $note, axis: .vertical)
                 }
                 if original != nil {
-                    Section { Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true } }
+                    Section {
+                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除这份保修？", "Delete this warranty?", "Padam waranti ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                            }
+                    }
                 }
             }
             .yuejiListSurface().yuejiSheetSurface()
@@ -1609,9 +1630,6 @@ struct WarrantyEditor: View {
                 expiresAt = original.expiresAt; months = 0
                 expenseID = original.expenseID; serial = original.serialNumber; note = original.note
                 reminds = original.remindDaysBefore != nil; leadDays = original.remindDaysBefore ?? 30
-            }
-            .confirmationDialog(tr("删除这份保修？", "Delete this warranty?", "Padam waranti ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }

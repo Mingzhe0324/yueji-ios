@@ -1,22 +1,24 @@
-# The small buttons in rows, pressed one after another; the parking timer at the end of its paid time; how the pages look.
-signed
+# The ledger's place per month; friends on a payment and a trip; chips under a field; every bank's tile; then all the unit tests.
 look light
 clock 13
 rm -f motion.log
-motion testSmallActions
-stamp "small buttons pressed"
+motion testKeptPlace
+stamp "place looked at"
 bash preview/publish.sh
-motion testParkingOver
-stamp "paid time ended"
-bash preview/publish.sh
-units MoneyPlanningTests
+again
 look light
 clock 13
-for p in x_ignored x_hiddensubs x_chargewatch x_pricealerts warranties tax priceitem x_shops incomepage categories friend settleentry x_barcode; do still sm_$p 8 -previewScreen $p; done
-for p in x_chargewatch x_pricealerts warranties tax x_shops; do still zh_$p 8 -previewScreen $p -appLanguage zh; done
-for p in x_chargewatch x_pricealerts warranties x_ignored; do still ms_$p 8 -previewScreen $p -appLanguage ms; done
+for p in marks marks2 detail detailpaid detailback detailpart friend ben trip account x_correct transfer goalnew billnew splitnew loan settleentry fuel splits welcome; do still nw_$p 7 -previewScreen $p -previewPages YES; done
+still nw_accounts 7 -previewTab 5 -previewPages YES
+for p in detail detailpart detailpaid account goalnew; do still nz_$p 7 -previewScreen $p -appLanguage zh -previewPages YES; done
+for p in detail detailpart detailpaid account goalnew; do still nm_$p 7 -previewScreen $p -appLanguage ms -previewPages YES; done
 look dark
 clock 21
-for p in x_chargewatch x_pricealerts warranties; do still dk_$p 8 -previewScreen $p; done
-stamp "small pages over"
+for p in marks marks2 detailpart account addaccount; do still nd_$p 7 -previewScreen $p -previewPages YES; done
+stamp "new pages over"
+bash preview/publish.sh
+look light
+clock 13
+units
+stamp "all unit tests over"
 bash preview/publish.sh

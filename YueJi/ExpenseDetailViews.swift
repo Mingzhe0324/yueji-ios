@@ -85,6 +85,43 @@ private struct PaymentActions: View {
     }
 }
 
+/// Everyone with a part in the payment and how it stands with them. Each leads to their page, where it is settled.
+private struct PaymentFriends: View {
+    let detail: ExpenseDetailSnapshot
+    @Environment(\.locale) private var uiLocale
+    var body: some View {
+        let _ = uiLocale.identifier
+        if let payer = detail.entry.paidByFriend {
+            let owing: Int = detail.payableToPayer
+            link(payer, FriendLineRow(name: payer, status: FriendWords.owes(-owing), cents: owing == 0 ? detail.entry.owingToPayer : owing,
+                                      color: owing == 0 ? Color.secondary : IslandPalette.pumpkin, settled: owing == 0))
+        } else {
+            ForEach(detail.entry.shares) { share in
+                link(share.name, row(share, balance: detail.shareBalances[share.id] ?? 0))
+            }
+        }
+    }
+    private func link(_ name: String, _ row: FriendLineRow) -> some View {
+        NavigationLink { FriendDetailView(key: friendKey(name)) } label: { row }
+    }
+    /// What is still open on their part, or the part itself once nothing is.
+    private func row(_ share: Share, balance: Int) -> FriendLineRow {
+        let part: Int = share.cents - share.refunded
+        let back: Int = part - balance
+        if balance == 0 {
+            return FriendLineRow(name: share.name, status: part > 0 ? FriendWords.owes(0) : tr("已退款", "Refunded", "Dipulangkan"),
+                                 cents: part > 0 ? part : share.cents, color: .secondary, settled: true)
+        }
+        if balance < 0 {
+            return FriendLineRow(name: share.name, status: tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan"), cents: -balance, color: IslandPalette.pumpkin)
+        }
+        let status: String = back > 0
+            ? tr("已还 \(money(back))，共 \(money(part))", LocalizedPhrase("Repaid \(money(back)) of \(money(part))"), "Dibayar \(money(back)) daripada \(money(part))")
+            : FriendWords.owes(balance)
+        return FriendLineRow(name: share.name, status: status, cents: balance, color: IslandPalette.mint)
+    }
+}
+
 struct ExpenseDetailView: View {
     @Environment(\.locale) private var uiLocale
     let id: String
@@ -99,6 +136,7 @@ struct ExpenseDetailView: View {
     @State private var returnedAfterDeletion = false
     @State private var deleting: Expense?
     @State private var compactTitle = false
+    @State private var headlineHeight: CGFloat = 0
     /// Splitting or repeating the payment.
     @State private var form: EntryForm?
     @State private var page: PaymentPage?
@@ -124,7 +162,7 @@ struct ExpenseDetailView: View {
                 if let detail {
                     let entry = detail.entry
                     Section {
-                        ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
+                        ExpenseDetailHero(entry: entry, compact: $compactTitle, height: $headlineHeight).pageRow(top: 0, bottom: 0)
                         PaymentActions(entry: entry, settled: detail.settlements.contains(where: { $0.active }), split: {
                             guard !editorPresented else { return }
                             form = .split(entry)
@@ -200,12 +238,6 @@ struct ExpenseDetailView: View {
                         }
                         if entry.paidByFriend != nil {
                             LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: entry.cents, direction: .outgoing) }
-                            LabeledContent(tr("我尚欠付款朋友", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
-                            if let payer = entry.paidByFriend {
-                                NavigationLink { FriendDetailView(key: friendKey(payer)) } label: {
-                                    IslandRowLabel(title: tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)"), symbol: "person.fill", color: IslandPalette.mint)
-                                }
-                            }
                         }
                         if entry.refunded > 0 {
                             LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(entry.refunded))
@@ -246,19 +278,8 @@ struct ExpenseDetailView: View {
                             LabeledContent(tr("待到账", "Outstanding", "Belum diterima"), value: money(claim.outstanding))
                         }
                     }
-                    if !entry.shares.isEmpty && entry.paidByFriend == nil {
-                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) {
-                            ForEach(entry.shares) { share in
-                                VStack(alignment: .leading, spacing: 8) {
-                                    LabeledContent(share.name, value: money(share.cents)).font(.headline)
-                                    LabeledContent(tr("已还", "Repaid", "Telah dibayar"), value: money(share.repaid))
-                                    if entry.paidByFriend == nil {
-                                        let balance = detail.shareBalances[share.id] ?? 0
-                                        LabeledContent(balance < 0 ? tr("需退给朋友", "Return to friend", "Pulangkan kepada rakan") : tr("待还", "Outstanding", "Belum dibayar"), value: money(abs(balance)))
-                                    }
-                                }.font(.subheadline).padding(.vertical, 6)
-                            }
-                        }
+                    if entry.paidByFriend != nil || !entry.shares.isEmpty {
+                        Section(tr("分账与往来", "Shared expenses", "Belanja dikongsi")) { PaymentFriends(detail: detail) }
                     }
                     if !detail.settlements.isEmpty {
                     Section(tr("关联结算", "Linked settlements", "Penyelesaian dipautkan")) {
@@ -278,6 +299,7 @@ struct ExpenseDetailView: View {
                         .listRowBackground(Color.clear)
                 }
             }
+            .modifier(HeadlineGone(height: headlineHeight, gone: $compactTitle))
             .yuejiListSurface().navigationTitle(tr("账目详情", "Entry details", "Butiran rekod"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -316,6 +338,7 @@ struct ExpenseDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
                             .accessibilityIdentifier("transaction.delete")
+                            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -352,7 +375,6 @@ struct ExpenseDetailView: View {
                 ExpensePlaceMapSheet(initial: destination.place, merchantHint: destination.merchant, transactionDate: destination.transactionDate,
                     receiptAddress: destination.receiptAddress, receiptPhone: destination.receiptPhone, onSave: nil)
             }
-            .modifier(ExpenseDeletionConfirmation(expense: $deleting))
             .onAppear { if let liveDetail, lastVisibleDetail?.entry.id != liveDetail.entry.id { lastVisibleDetail = liveDetail } }
             .onChange(of: model.ledgerRevision) { _, _ in
                 if let current = model.expenseDetail(id: id) { lastVisibleDetail = current }
@@ -377,6 +399,7 @@ private struct ExpenseDetailHero: View {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     @Binding var compact: Bool
+    @Binding var height: CGFloat
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 44
     private var symbol: String {
         if entry.fuel { return "fuelpump.fill" }
@@ -419,17 +442,37 @@ private struct ExpenseDetailHero: View {
                 return content.scaleEffect(1 - progress * 0.08, anchor: .top)
                     .opacity(Double(1 - progress * 0.65))
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 100 { height = $0 } }
+            // Before iOS 18 a list can't be asked how far it has scrolled; there the row itself answers.
             .onGeometryChange(for: Bool.self) { geometry in
                 geometry.frame(in: .scrollView(axis: .vertical)).maxY < 52
-            } action: { compact = $0 }
+            } action: { gone in
+                if #unavailable(iOS 18.0) { compact = gone }
+            }
             .accessibilityIdentifier("transaction.detail.header")
     }
 }
 
+/// Tells when the summary has left the page, so that the small title takes its place. iOS puts a row that has scrolled away to
+/// other use and then reports a wrong place for it, which made the title jump back, so the list's own position is asked.
+private struct HeadlineGone: ViewModifier {
+    let height: CGFloat
+    @Binding var gone: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { [height] geometry in
+                height > 0 && geometry.contentOffset.y + geometry.contentInsets.top > height - 40
+            } action: { _, now in gone = now }
+        } else { content }
+    }
+}
+
 /// Edit and Delete at the foot of a record's page, within reach of the thumb: the same pair a payment has.
-struct RecordActionBar: View {
+struct RecordActionBar<Question: ViewModifier>: View {
     let edit: () -> Void
     let delete: () -> Void
+    /// Asked at the Delete button itself.
+    let question: Question
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
@@ -440,6 +483,7 @@ struct RecordActionBar: View {
             Button(role: .destructive, action: delete) {
                 Label(tr("删除", "Delete", "Padam"), systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
             }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).accessibilityIdentifier("record.delete")
+                .modifier(question)
         }
         .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
         .modifier(YueJiActionBarSurface())
@@ -479,19 +523,20 @@ private struct ExpenseDetailTitle: View {
     }
 }
 
-/// A captured presenting value survives the dialog resetting its binding.
+/// Asks before an entry is deleted, on the row or the button that raises the question. Which one is asked about is kept by the
+/// page, so a row that is drawn anew meanwhile still shows its question.
 struct ExpenseDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var expense: Expense?
+    let entry: Expense
+    @Binding var asked: Expense?
     var onDeleted: () -> Void = {}
     @State private var failure: String?
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
             tr("删除这笔账目？", "Delete this entry?", "Padam rekod ini?"),
-            isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
-            titleVisibility: .visible, presenting: expense
-        ) { entry in
+            isPresented: $asked.asks(about: entry.id), titleVisibility: .visible
+        ) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 guard !model.isPreview else { return }
                 Task {
@@ -500,7 +545,7 @@ struct ExpenseDeletionConfirmation: ViewModifier {
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { entry in
+        } message: {
             Text(entry.displayName + " · " + money(entry.cents) + "\n" + tr(
                 "关联的分账、还款和退款也会删除，统计会同步更新。",
                 "Linked splits, repayments and refunds will also be deleted. Totals will update.",

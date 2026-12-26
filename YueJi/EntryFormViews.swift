@@ -511,25 +511,20 @@ struct SplitFriendChips: View {
     let names: [String]
     let pick: (String) -> Void
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(names, id: \.self) { name in
-                    Button { pick(name) } label: {
-                        HStack(spacing: 6) {
-                            IslandAvatar(name: name, size: 24).accessibilityHidden(true)
-                            Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(names, id: \.self) { name in
+                Button { FeedbackHaptics.selection(); pick(name) } label: {
+                    HStack(spacing: 6) {
+                        IslandAvatar(name: name, size: 24).accessibilityHidden(true)
+                        Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
-                    .accessibilityIdentifier("transaction.split.friend")
+                    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
+                .accessibilityIdentifier("transaction.split.friend")
             }
         }
-        .scrollClipDisabled()
     }
 }
 
@@ -611,26 +606,21 @@ struct IncomeSourceChips: View {
     let entries: [IncomeEntry]
     let pick: (IncomeEntry) -> Void
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(entries) { entry in
-                    Button { pick(entry) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
-                                .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
-                            Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(entries) { entry in
+                Button { FeedbackHaptics.selection(); pick(entry) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
+                            .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
+                        Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
-                    .accessibilityIdentifier("income.source.suggestion")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
+                .accessibilityIdentifier("income.source.suggestion")
             }
         }
-        .scrollClipDisabled()
     }
 }
 
@@ -799,25 +789,20 @@ struct MerchantSuggestionChips: View {
     let pick: (KnownMerchant) -> Void
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(shops) { shop in
-                    Button { pick(shop) } label: {
-                        HStack(spacing: 6) {
-                            Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
-                                .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
-                            Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .background(Color(.tertiarySystemFill), in: Capsule())
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(shops) { shop in
+                Button { pick(shop) } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
+                            .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
+                        Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
-                    .accessibilityIdentifier("transaction.merchant.suggestion")
+                    .padding(.horizontal, 12).padding(.vertical, 8)
+                    .modifier(FieldChipShape())
                 }
+                .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
+                .accessibilityIdentifier("transaction.merchant.suggestion")
             }
         }
-        .scrollClipDisabled()
     }
 }

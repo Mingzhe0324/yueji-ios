@@ -1199,7 +1199,7 @@ final class MotionWalk: XCTestCase {
         app.launchArguments = common + ["-previewTab", "0"]
         app.terminate(); app.launch(); sleep(15)
         for line in list.dropFirst() {
-            guard Date().timeIntervalSince(began) < 2100 else { said.append("stopped before " + line); break }
+            guard Date().timeIntervalSince(began) < 2600 else { said.append("stopped before " + line); break }
             let halves: [String] = line.components(separatedBy: "|")
             guard halves.count == 2 else { continue }
             let name: String = halves[0]
@@ -1280,26 +1280,26 @@ final class MotionWalk: XCTestCase {
             print("MOTIONSMALL|\(name)|\(words)|\(Int(frame.width))x\(Int(frame.height))|buttons \(before) to \(buttons(words).count)|rows \(cells) to \(rows())|title \(app.navigationBars.firstMatch.identifier)")
             return true
         }
-        page("x_ignored"); press("Restore", "ignored")
-        page("x_hiddensubs"); press("Restore", "hiddensubs")
-        page("x_chargewatch"); press("It's fine", "charge_fine")
+        page("x_ignored", ["-previewPages", "YES"]); press("Restore", "ignored")
+        page("x_hiddensubs", ["-previewPages", "YES"]); press("Restore", "hiddensubs")
+        page("x_chargewatch", ["-previewPages", "YES"]); press("It's fine", "charge_fine")
         page("x_pricealerts"); press("Seen", "alert_seen")
         page("warranties"); press("Not needed", "warranty_cross"); press("Add a warranty: ", "warranty_add")
         page("tax")
         let group = app.cells.containing(.button, identifier: "Add all to this relief").firstMatch
         find(app.buttons["Add all to this relief"].firstMatch)
         print("MOTIONSMALL|tax groups|\(buttons("Add all to this relief").count)")
-        if group.exists { group.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap(); sleep(2); shot("small_tax_open") }
+        if group.exists { shot("small_tax_open") }
         press("Not eligible", "tax_cross", scroll: true)
         press("Add to tax relief", "tax_add", scroll: true)
         page("tax"); press("Add all to this relief", "tax_all", scroll: true)
         page("priceitem"); press("Add to the shopping list", "item_list", scroll: true)
-        page("x_shops"); shot("small_shops")
+        page("x_shops", ["-previewPages", "YES"]); shot("small_shops")
         let first = app.cells.element(boundBy: 0)
         if first.exists {
             print("MOTIONSMALL|shop|\(first.staticTexts.firstMatch.label)|\(rows()) rows")
             first.tap(); sleep(2); shot("small_shop_open")
-            press("Transport", "shop_category")
+            press("Food", "shop_category")
             app.cells.element(boundBy: 0).tap(); sleep(2)
             press("Forget this shop", "shop_forget", scroll: true)
         }
@@ -1310,6 +1310,133 @@ final class MotionWalk: XCTestCase {
         page("x_barcode"); press("Look up", "lookup_empty")
         page("pricescan"); press("By hand", "scan_by_hand"); press("Remove item", "scan_cross", scroll: true)
         page("categories"); shot("small_categories")
+    }
+    /// Every kind of question the app asks before something is deleted or undone, and where it stands beside what raised it.
+    func testQuestions() {
+        continueAfterFailure = true
+        var asked = false
+        func page(_ screen: String, _ extra: [String] = []) {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-feedbackSounds", "NO", "-screenshotSample", "YES"] + (screen.isEmpty ? [] : ["-previewScreen", screen]) + extra
+            app.terminate(); app.launch(); sleep(3)
+            if !asked {
+                asked = true
+                let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+                if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            }
+        }
+        func text(_ r: CGRect) -> String { "\(Int(r.minX)),\(Int(r.minY)),\(Int(r.width)),\(Int(r.height))" }
+        func report(_ name: String, _ frame: CGRect) {
+            sleep(2); shot("ask_" + name)
+            let sheet = app.sheets.firstMatch, popover = app.popovers.firstMatch, alert = app.alerts.firstMatch
+            let kind: String = sheet.exists ? "sheet" : (popover.exists ? "popover" : (alert.exists ? "alert" : "none"))
+            let place: CGRect = sheet.exists ? sheet.frame : (popover.exists ? popover.frame : (alert.exists ? alert.frame : .zero))
+            print("MOTIONASK|\(name)|raised by \(text(frame))|\(kind) \(text(place))")
+        }
+        func miss(_ name: String) { print("MOTIONASK|\(name)|not there"); shot("ask_" + name + "_miss") }
+        func ask(_ name: String, _ button: XCUIElement) {
+            find(button)
+            guard button.waitForExistence(timeout: 5), button.isHittable else { miss(name); return }
+            let frame = button.frame; button.tap(); report(name, frame)
+        }
+        func begins(_ words: String) -> XCUIElement { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
+        func row(_ words: String) -> XCUIElement { app.cells.containing(NSPredicate(format: "label CONTAINS %@", words)).firstMatch }
+        /// Swipe or hold on a row, then its Delete.
+        func rowAsk(_ name: String, _ cell: XCUIElement, hold: Bool) {
+            find(cell)
+            guard cell.waitForExistence(timeout: 5) else { miss(name); return }
+            let frame = cell.frame
+            if hold { cell.press(forDuration: 1.3) } else { cell.swipeLeft() }
+            sleep(1)
+            let delete = app.buttons["Delete"].firstMatch
+            guard delete.waitForExistence(timeout: 4) else { miss(name); return }
+            delete.tap(); report(name, frame)
+        }
+        page("detail"); ask("entry", app.buttons["transaction.delete"])
+        page("", ["-previewTab", "1"]); rowAsk("ledger_swipe", row("Sushi King"), hold: false)
+        page("", ["-previewTab", "1"]); rowAsk("ledger_hold", row("Sushi King"), hold: true)
+        page("detail"); app.buttons["transaction.edit"].tap(); sleep(2); ask("editor", app.buttons["Delete this entry"])
+        page("incomepage"); ask("income", app.buttons["record.delete"])
+        page("tax"); ask("tax_group", app.buttons["Add all to this relief"].firstMatch)
+        page("tax"); ask("tax_all", app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Add all' AND NOT label CONTAINS 'relief'")).firstMatch)
+        page("account"); ask("account", app.buttons["bankAccount.delete"])
+        page("savings"); app.cells.element(boundBy: 1).tap(); sleep(2)
+        let more = app.navigationBars.buttons
+        if more.count > 1 { let menu = more.element(boundBy: more.count - 1); let frame = menu.frame; menu.tap(); sleep(1)
+            if app.buttons["Delete goal"].firstMatch.waitForExistence(timeout: 3) { app.buttons["Delete goal"].firstMatch.tap(); report("goal", frame) } else { miss("goal") } }
+        page("bills"); rowAsk("bill_hold", app.cells.element(boundBy: 2), hold: true)
+        page("bills"); app.cells.element(boundBy: 2).tap(); sleep(2); ask("bill_cancel", app.buttons["bill.cancel"])
+        page("parking", ["-previewScope", "preview"]); ask("parking", app.buttons["parking.end"])
+        page("inbox")
+        let dots = app.navigationBars.buttons["More"].firstMatch
+        if dots.waitForExistence(timeout: 4) { let frame = dots.frame; dots.tap(); sleep(1)
+            let clear = app.buttons["Clear processed notices"].firstMatch
+            if clear.waitForExistence(timeout: 3) { clear.tap(); report("notices", frame) } else { miss("notices") } } else { miss("notices") }
+        page("recorded"); ask("notice", app.navigationBars.buttons["Delete"].firstMatch)
+        page("duplicatesfull"); ask("duplicate", app.buttons["duplicate.delete"].firstMatch)
+        page("warranties"); row("Dyson").tap(); sleep(2); ask("warranty", app.buttons["Delete"].firstMatch)
+        page("tripedit"); ask("trip", app.buttons["Delete Travel Book"])
+        page("cloud", ["-previewCloud", "in"]); ask("signout", app.buttons["Sign out"].firstMatch)
+        page("x_refunds"); ask("refund", app.buttons["Undo"].firstMatch)
+        page("splits"); app.buttons["Settled"].firstMatch.tap(); sleep(1); ask("repayment", app.buttons["Undo"].firstMatch)
+        page("transferedit"); ask("transfer", app.buttons["Delete transfer"])
+        page("x_networthedit"); ask("networth", app.buttons["Delete"].firstMatch)
+    }
+    /// The small title of an entry's page while the page is scrolled up and down, and the date row of money that came in.
+    func testSettledRows() {
+        continueAfterFailure = true
+        func page(_ screen: String) {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-feedbackSounds", "NO", "-screenshotSample", "YES", "-previewScreen", screen]
+            app.terminate(); app.launch(); sleep(3)
+        }
+        func drag(_ by: CGFloat) {
+            let from = app.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: by > 0 ? 0.7 : 0.35))
+            from.press(forDuration: 0.05, thenDragTo: from.withOffset(CGVector(dx: 0, dy: -by)), withVelocity: 300, thenHoldForDuration: 0.3); sleep(1)
+        }
+        page("detail"); shot("title_0")
+        for step in 1...7 {
+            drag(step < 5 ? 190 : -190)
+            let small = app.descendants(matching: .any).matching(identifier: "transaction.detail.compactTitle").firstMatch
+            let full = app.navigationBars.staticTexts["Entry details"].firstMatch
+            print("MOTIONTITLE|step \(step)|small \(small.exists)|full \(full.exists)"); shot("title_\(step)")
+        }
+        page("incoming")
+        for step in 0...5 {
+            let label = app.staticTexts["Received"].firstMatch, next = app.staticTexts["Goes into"].firstMatch
+            print("MOTIONDATE|step \(step)|received \(label.exists ? Int(label.frame.midY) : -1)|goes into \(next.exists ? Int(next.frame.midY) : -1)"); shot("date_\(step)")
+            drag(step < 3 ? 260 : -200)
+        }
+    }
+    /// The ledger in use: after another month the month's own head is still there, and coming back finds the page as it was left.
+    func testKeptPlace() {
+        continueAfterFailure = true
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-feedbackSounds", "NO", "-previewSeed", "YES", "-previewRun", "12"]
+        app.terminate(); app.launch()
+        let tab = app.tabBars.buttons["Ledger"].firstMatch
+        _ = tab.waitForExistence(timeout: 25); sleep(5)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 2) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        tab.tap(); sleep(3)
+        func note(_ step: String) {
+            let back = app.buttons["Previous month"].firstMatch
+            let head = back.exists ? Int(back.frame.midY) : -1
+            let total = app.staticTexts["My spending"].firstMatch
+            let days = app.staticTexts.allElementsBoundByIndex.filter { $0.frame.minY > 90 && $0.frame.minY < 700 && $0.frame.minX < 60 }.prefix(4).map { $0.label + "@" + String(Int($0.frame.minY)) }
+            print("MOTIONPLACE|\(step)|arrows \(head) usable \(back.exists && back.isHittable)|total \(total.exists ? Int(total.frame.midY) : -1)|\(days.joined(separator: " ; "))")
+            shot("place_" + step)
+        }
+        func go(_ name: String, _ step: String) {
+            let button = app.buttons[name].firstMatch
+            if button.exists && button.isHittable { button.tap() } else { print("MOTIONPLACE|\(step)|\(name) can't be reached"); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(1); if button.exists && button.isHittable { button.tap() } }
+            sleep(2); note(step)
+        }
+        note("0_start")
+        go("Previous month", "1_back"); go("Previous month", "2_back"); go("Next month", "3_forth")
+        app.swipeUp(); app.swipeUp(); sleep(1); note("4_down")
+        app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(1); note("5_top")
+        go("Previous month", "6_back"); go("Next month", "7_forth"); go("Next month", "8_now")
     }
     func testParkingOver() {
         continueAfterFailure = true

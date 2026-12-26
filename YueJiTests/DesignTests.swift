@@ -644,10 +644,13 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(BankCardLook.plain.contains(unknown.look))
         XCTAssertNil(unknown.logo)
         XCTAssertEqual(unknown, BankIdentity.named("Koperasi Kampung"))
-        // Every logo named is in the app.
-        for name in BankCardLook.banks.keys {
-            if let logo = BankIdentity.named(name).logo { XCTAssertNotNil(UIImage(named: logo), logo) }
+        // A bank with colours of its own has its mark too, a full square picture like every other.
+        for name in BankCardLook.banks.keys.sorted() {
+            guard let logo = BankIdentity.named(name).logo, let picture = UIImage(named: logo) else { XCTFail(name); continue }
+            XCTAssertEqual(picture.size.width, picture.size.height, name)
         }
+        XCTAssertEqual(BankIdentity.named("TNG Card").logo, "BankTNGCard")
+        XCTAssertNotNil(UIImage(named: "BankTNGCard"))
     }
 
     // MARK: The cache

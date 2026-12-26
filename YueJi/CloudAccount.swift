@@ -634,15 +634,16 @@ struct CloudWelcomeView: View {
                             Text(cloud.message).font(.footnote).textSelection(.enabled)
                             Button(tr("检查云端连接", "Check cloud connection", "Semak sambungan awan")) {
                                 field = nil; Task { await cloud.checkConnection() }
-                            }.font(.footnote.weight(.semibold)).disabled(cloud.busy || !cloud.configured)
+                            }.font(.footnote.weight(.semibold)).buttonStyle(RowWordStyle()).disabled(cloud.busy || !cloud.configured)
                         }.padding(18).frame(maxWidth: .infinity, alignment: .leading)
                             .background(.white.opacity(0.08), in: RoundedRectangle(cornerRadius: 20))
                     }
                     if !cloud.configured { Text(CloudFailure.configuration.localizedDescription).font(.footnote) }
                     if cloud.link == nil {
-                        Button(tr("先逛逛，使用本机账本", "Explore with a local ledger", "Teroka dengan lejar setempat")) {
-                            field = nil; cloud.usingLocal = true
-                        }.font(.subheadline).frame(maxWidth: .infinity, minHeight: 44).disabled(cloud.busy)
+                        Button { field = nil; cloud.usingLocal = true } label: {
+                            Text(tr("先逛逛，使用本机账本", "Explore with a local ledger", "Teroka dengan lejar setempat")).font(.subheadline)
+                                .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                        }.disabled(cloud.busy)
                         Text(tr("本机模式不会上传账本；登录并同步后才能跨设备恢复。", "Local mode stays on this device. Sign in and sync to restore on another device.", "Mod setempat kekal pada peranti ini. Log masuk dan segerakkan untuk pulih pada peranti lain."))
                             .font(.caption).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
                     }
@@ -1273,19 +1274,6 @@ struct CloudAccountView: View {
         .yuejiListSurface()
         .navigationTitle(tr("账号与同步", "Account & sync", "Akaun & penyegerakan"))
         .navigationDestination(isPresented: $changingPassword) { AccountSecurityView() }
-        .confirmationDialog(tr("确认使用这份账本？", "Use this ledger?", "Gunakan lejar ini?"), isPresented: $confirming, titleVisibility: .visible) {
-            Button(choice == .remote ? useCloud : keepLocal, role: .destructive) {
-                guard let choice, let confirmation else { return }
-                Task { await cloud.sync(resolution: CloudResolution(choice: choice, conflict: confirmation)) }
-            }
-        } message: {
-            Text(tr("这是整份账本的选择，不会自动合并金额。更改后的另一份记录可能被替换。", "This selects a whole ledger; amounts are not automatically merged. Changes in the other copy may be replaced.", "Ini memilih seluruh lejar; amaun tidak digabungkan secara automatik. Perubahan dalam salinan lain mungkin diganti."))
-        }
-        .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
-            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
-        } message: {
-            Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
-        }
     }
     // MARK: Signed in
     @ViewBuilder private var account: some View {
@@ -1306,6 +1294,11 @@ struct CloudAccountView: View {
         }
         Section {
             Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { signingOut = true }.disabled(cloud.busy)
+                .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
+                    Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
+                } message: {
+                    Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
+                }
         }
     }
     /// Two ledgers that differ, each with what is in it. Nothing is replaced before the question that follows.
@@ -1314,10 +1307,12 @@ struct CloudAccountView: View {
             Button { choose(.local, conflict) } label: {
                 IslandRowLabel(title: keepLocal, symbol: "iphone", color: IslandPalette.sky, note: entries(conflict.localCount))
             }
+            .modifier(keeping(.local, keepLocal))
             if let count = conflict.remoteCount {
                 Button { choose(.remote, conflict) } label: {
                     IslandRowLabel(title: useCloud, symbol: "icloud.fill", color: IslandPalette.lagoon, note: entries(count) + saved(conflict.remoteDate))
                 }
+                .modifier(keeping(.remote, useCloud))
             }
         } header: {
             Text(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan"))
@@ -1345,6 +1340,13 @@ struct CloudAccountView: View {
     private func choose(_ choice: CloudChoice, _ conflict: CloudConflict) {
         self.choice = choice; confirmation = conflict; confirming = true
     }
+    /// The question that follows, at the ledger that was chosen.
+    private func keeping(_ side: CloudChoice, _ words: String) -> KeepLedgerQuestion {
+        KeepLedgerQuestion(words: words, asking: Binding(get: { confirming && choice == side }, set: { if !$0, choice == side { confirming = false } })) {
+            guard let confirmation else { return }
+            Task { await cloud.sync(resolution: CloudResolution(choice: side, conflict: confirmation)) }
+        }
+    }
     // MARK: Signed out
     @ViewBuilder private var signIn: some View {
         Section {
@@ -1362,6 +1364,20 @@ struct CloudAccountView: View {
             NavigationLink { CloudRegistrationView() } label: {
                 IslandRowLabel(title: tr("创建账户", "Create account", "Cipta akaun"), symbol: "person.badge.plus", color: IslandPalette.sky)
             }.disabled(cloud.busy || cloud.codeSent || cloud.resettingPassword)
+        }
+    }
+}
+
+/// Asks before one ledger takes the place of the other.
+private struct KeepLedgerQuestion: ViewModifier {
+    let words: String
+    @Binding var asking: Bool
+    let keep: () -> Void
+    func body(content: Content) -> some View {
+        content.confirmationDialog(tr("确认使用这份账本？", "Use this ledger?", "Gunakan lejar ini?"), isPresented: $asking, titleVisibility: .visible) {
+            Button(words, role: .destructive, action: keep)
+        } message: {
+            Text(tr("这是整份账本的选择，不会自动合并金额。更改后的另一份记录可能被替换。", "This selects a whole ledger; amounts are not automatically merged. Changes in the other copy may be replaced.", "Ini memilih seluruh lejar; amaun tidak digabungkan secara automatik. Perubahan dalam salinan lain mungkin diganti."))
         }
     }
 }

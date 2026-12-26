@@ -539,6 +539,7 @@ struct FuelSubsidyView: View {
     @State private var month = Date()
     @State private var subsidisedPrice = FuelSubsidy.subsidisedPrice
     @State private var marketPrice = FuelSubsidy.marketPrice
+    @State private var checking = true
     var body: some View {
         let _ = uiLocale.identifier
         let summary = FuelSubsidy.month(model.ledger, month: month, quota: quota, subsidisedPrice: subsidisedPrice, marketPrice: .some(marketPrice))
@@ -558,8 +559,11 @@ struct FuelSubsidyView: View {
             }.listSectionSpacing(8)
             Section(tr("价格", "Prices", "Harga")) {
                 LabeledContent(tr("BUDI95 补贴价", "BUDI95 price", "Harga BUDI95"), value: String(format: "RM %.2f / L", subsidisedPrice))
-                LabeledContent(tr("RON95 市场价", "RON95 market price", "Harga pasaran RON95"),
-                               value: marketPrice.map { String(format: "RM %.2f / L", $0) } ?? tr("暂时无法获取", "Unavailable", "Tidak tersedia"))
+                LabeledContent(tr("RON95 市场价", "RON95 market price", "Harga pasaran RON95")) {
+                    if let marketPrice { Text(String(format: "RM %.2f / L", marketPrice)) }
+                    else if checking { ProgressView().controlSize(.small) }
+                    else { RowPillButton(title: tr("重试", "Try again", "Cuba lagi")) { Task { await refreshPrices() } } }
+                }
                 if let saved = summary.saved {
                     LabeledContent(tr("补贴为你省下", "Saved by the subsidy", "Jimat dengan subsidi"), value: money(saved))
                 }
@@ -614,6 +618,8 @@ struct FuelSubsidyView: View {
         return IslandPalette.mint
     }
     private func refreshPrices() async {
+        checking = true
+        defer { checking = false }
         if let quote = try? await FuelPriceService.fetch("ron95_budi95") { subsidisedPrice = NSDecimalNumber(decimal: quote.price).doubleValue }
         if let quote = try? await FuelPriceService.fetch("ron95") { marketPrice = NSDecimalNumber(decimal: quote.price).doubleValue }
     }

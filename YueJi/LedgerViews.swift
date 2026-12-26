@@ -273,7 +273,8 @@ struct ExpenseContextActions: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     let open: (EntryForm) -> Void
-    let delete: () -> Void
+    /// The entry the page asks about before it is deleted; the question hangs on this row.
+    @Binding var deleting: Expense?
     private var settled: Bool { model.readIndex.detail(id: entry.id)?.settlements.contains { $0.active } ?? false }
     func body(content: Content) -> some View {
         let _ = uiLocale.identifier
@@ -286,7 +287,7 @@ struct ExpenseContextActions: ViewModifier {
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = entry }
             } preview: {
                 ExpenseRow(entry: entry)
                     // Context previews are hosted separately from the navigation row.
@@ -297,6 +298,7 @@ struct ExpenseContextActions: ViewModifier {
                     .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityElement(children: .combine)
             }
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
     }
 }
 
@@ -789,7 +791,7 @@ struct ExpensesView: View {
                                         .modifier(RestoredRecordHighlight(recordID: notice.id, notice: true))
                                         .yuejiZoomSource(id: item.id, namespace: expenseTransition)
                                 }
-                                .modifier(AutomaticRecordDeleteActions { deletingNotice = notice })
+                                .modifier(AutomaticRecordDeleteActions(notice: notice, asked: $deletingNotice))
                             case .income(let entry):
                                 NavigationLink { IncomeDetailView(id: entry.id).yuejiZoom(id: "income:" + entry.id, namespace: expenseTransition) } label: {
                                     IncomeRow(entry: entry, timeOnly: true)
@@ -800,6 +802,7 @@ struct ExpensesView: View {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(IslandPalette.coral)
                                 }
+                                .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deletingIncome))
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
                                 ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
@@ -826,7 +829,7 @@ struct ExpensesView: View {
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
                                     open: { form in if sheet == nil { sheet = .entry(form) } },
-                                    delete: { deleting = entry }))
+                                    deleting: $deleting))
                             }
                             }
                             .id(item.id)
@@ -851,7 +854,7 @@ struct ExpensesView: View {
                             }
                             .modifier(ExpenseContextActions(entry: entry,
                                 open: { form in if sheet == nil { sheet = .entry(form) } },
-                                delete: { deleting = entry }))
+                                deleting: $deleting))
                         }
                     } header: {
                         LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
@@ -983,9 +986,6 @@ struct ExpensesView: View {
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }
-                .modifier(ExpenseDeletionConfirmation(expense: $deleting))
-                .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
-                .modifier(IncomeDeletionConfirmation(entry: $deletingIncome))
                 .onChange(of: monthRequest.wrappedValue, initial: true) { _, request in
                     guard let request else { return }
                     path = NavigationPath()

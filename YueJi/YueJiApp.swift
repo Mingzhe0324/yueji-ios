@@ -570,6 +570,12 @@ enum PreviewExtras {
             _ = try? ledger.addRefund(expenseID: "tour-e8", cents: 1_200, date: day(2), custom: nil, receivedByMe: nil, bankAccountID: "tour-maybank")
         }
         ledger.dismissedSubscriptions = Set(ledger.subscriptionCandidates(includeHidden: true).prefix(2).map(\.id))
+        // Something set aside, remembered or worth a look on each of the small pages.
+        if let waiting = BookkeepingReviewItem.items(in: ledger, includingDismissed: true).first { try? ledger.setReviewDismissed(id: waiting.id, dismissed: true) }
+        ledger.merchantCategories[merchantIdentity("Sushi King")] = "餐饮"
+        ledger.merchantCategories[merchantIdentity("Jaya Grocer")] = "购物"
+        ledger.expenses += [Expense(id: "pages-x1", merchant: "Shell Damansara", cents: 8_000, date: day(1), category: "交通"),
+                            Expense(id: "pages-x2", merchant: "Shell Damansara", cents: 8_000, date: day(1).addingTimeInterval(420), category: "交通")]
         ledger.filteredNotifications += [
             FilteredNotification(body: "Get 20% off at Tealive with your card this weekend.", title: "Weekend treat", provider: "Maybank", date: day(1)),
             FilteredNotification(body: "Your login code is on its way. Never share it with anyone.", title: "Secure2u", provider: "Maybank", date: day(4)),
@@ -661,6 +667,11 @@ enum PreviewExtras {
             TNGNotice(bankAccountID: "tour-tng", id: "more-n1", body: "Payment of RM 18.00 to Lunch Cafe", title: "Payment", date: day(1), usesReceivedDate: false, kind: "payment", status: "pending", cents: 1_800, party: "Lunch Cafe"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n3", body: "Payment of RM 28.00 to TGV Cinemas", title: "Payment", date: day(14), usesReceivedDate: false, kind: "payment", status: "recorded", cents: 2_800, party: "TGV Cinemas", expenseID: "more-10"),
             TNGNotice(bankAccountID: "tour-maybank", id: "more-n2", body: "RM 82.00 received from Chong Wei.", title: "Money in", date: day(2), usesReceivedDate: false, kind: "incoming", status: "pending", cents: 8_200, party: "Chong Wei")]
+        if PreviewDriver.screen == "detailpart" {
+            ledger.expenses.append(Expense(id: "more-f6", merchant: "TGV Cinemas", cents: 9_600, date: day(3), category: "娱乐", shares: [
+                Share(id: "more-f6a", name: "Amy", cents: 2_400, repayments: [Repayment(id: "more-f6r", cents: 1_000, date: day(1))]), Share(id: "more-f6b", name: "Ben", cents: 2_400),
+                Share(id: "more-f6c", name: "Muhammad Hafizuddin bin Abdul Rahman", cents: 2_400, repayments: [Repayment(id: "more-f6s", cents: 2_400, date: day(1))])]))
+        }
         if PreviewDriver.screen == "duplicatesfull" {
             ledger.expenses.append(Expense(id: "more-d1", merchant: "99 Speedmart", cents: 2_360, date: day(1), category: "购物"))
             ledger.expenses.append(Expense(id: "more-d2", merchant: "Grab", cents: 1_420, date: day(21), category: "交通"))
@@ -1094,6 +1105,7 @@ struct PreviewRestScreens2: View {
         switch screen {
         case "x_filtereditem": NavigationStack { FilteredNotificationDetail(item: model.ledger.filteredNotifications[0]) }
         case "x_ignored": NavigationStack { IgnoredBookkeepingView() }
+        case "x_refunds": NavigationStack { RefundsView(expenseID: "more-f5") }
         case "x_tripmap": NavigationStack { TravelSpendingMap(entries: rest.placed(model.ledger.expenses)) }
         case "x_correct": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BalanceCorrectionView(account: model.ledger.bankAccounts[0]) }
         case "x_gplace": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { GooglePlaceImportSheet { _ in } }
@@ -1175,6 +1187,12 @@ struct PreviewScreens: View {
         case "repay":
             if let entry = model.expense(id: "tour-e8"), let share = entry.shares.first { RepaymentView(target: RepayTarget(expense: entry, share: share)) }
         case "detail2": NavigationStack { ExpenseDetailView(id: "tour-e6", embeddedInNavigation: true) }
+        // Paid by a friend; a share paid too much after a refund; one partly paid; every bank's mark.
+        case "detailpaid": NavigationStack { ExpenseDetailView(id: "more-f3", embeddedInNavigation: true) }
+        case "detailback": NavigationStack { ExpenseDetailView(id: "more-f5", embeddedInNavigation: true) }
+        case "detailpart": NavigationStack { ExpenseDetailView(id: "more-f6", embeddedInNavigation: true) }
+        case "marks": BankMarkWall()
+        case "marks2": BankMarkWall(cards: true)
         case "loan": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NavigationStack { LendingEntryView(entryType: .constant("loan")) } }
         case "scan": NavigationStack { ReceiptScanView() }
         case "networth": NavigationStack { NetWorthView() }
@@ -2368,6 +2386,35 @@ enum PreviewStars {
     static func run(_ days: Int) -> WrittenDays {
         let today: Int = DayNumber.of(Date())
         return WrittenDays(entries: Set((0..<max(0, days)).map { today - $0 }))
+    }
+}
+/// Every bank's mark in the sizes the app uses, and on its own card.
+private struct BankMarkWall: View {
+    var cards = false
+    private var banks: [String] { BankCardLook.banks.keys.sorted() + ["TNG Card", "Bank Muamalat"] }
+    var body: some View {
+        Group {
+            if cards {
+                LazyVGrid(columns: [GridItem(.flexible(), spacing: 8), GridItem(.flexible(), spacing: 8)], spacing: 8) {
+                    ForEach(banks, id: \.self) { bank in
+                        let it: BankIdentity = BankIdentity.of(name: bank)
+                        HStack(spacing: 10) { BankMark(identity: it, size: 34, onCard: true); Text(bank).font(.footnote.weight(.semibold)).lineLimit(1); Spacer(minLength: 0) }
+                            .foregroundStyle(it.look.ink.color).padding(.horizontal, 10).padding(.vertical, 5).background { BankCardSurface(look: it.look) }
+                    }
+                }
+            } else {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 14) {
+                    ForEach(banks, id: \.self) { bank in
+                        VStack(spacing: 6) {
+                            BankMark(identity: BankIdentity.of(name: bank), size: 46)
+                                .overlay(RoundedRectangle(cornerRadius: 46 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                            BankMark(identity: BankIdentity.of(name: bank), size: 26)
+                        }
+                    }
+                }
+            }
+        }
+        .padding(.horizontal, 14).frame(maxWidth: .infinity, maxHeight: .infinity).yuejiPageSurface()
     }
 }
 /// Every mood, as large as beside the total.

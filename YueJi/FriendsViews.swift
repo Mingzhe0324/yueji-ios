@@ -271,6 +271,38 @@ struct FriendBalanceRow: View {
     }
 }
 
+/// A friend within something else, such as one payment or one trip: who, how it stands between you, and how much.
+struct FriendLineRow: View {
+    let name: String
+    let status: String
+    let cents: Int
+    let color: Color
+    var settled = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private var large: Bool { typeSize.isAccessibilitySize }
+    private var columns: AnyLayout {
+        large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            IslandAvatar(name: name, settled: settled).accessibilityHidden(true)
+            columns {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
+                    Text(status).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                AnimatedMoney(cents: cents).font(.body.weight(.semibold)).foregroundStyle(color)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// The one thing a row is for, said on a small pill at its end.
 struct RowPill: View {
     let title: String
@@ -294,8 +326,11 @@ struct RowPillButton: View {
     var role: ButtonRole? = nil
     let action: () -> Void
     var body: some View {
-        // What it takes away leaves the list softly, the same everywhere.
-        Button(role: role) { withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() } } label: {
+        Button(role: role) {
+            FeedbackHaptics.selection()
+            // What it takes away leaves the list softly, the same everywhere.
+            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
+        } label: {
             RowPill(title: title, tint: role == .destructive ? IslandPalette.coral : IslandTheme.accent).target
         }
         .buttonStyle(TilePressStyle())
@@ -310,8 +345,11 @@ struct RowCross: View {
             FeedbackHaptics.selection()
             withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
         } label: {
+            // In line with the arrows of other rows. The gap to the pill belongs to both by halves, so a tap that just
+            // misses the pill never puts the suggestion away.
             Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
-                .frame(width: 24, height: 22).fingerRoom(10, 11)
+                .frame(width: 24, height: 22, alignment: .trailing)
+                .fingerRoom(EdgeInsets(top: 11, leading: 5, bottom: 11, trailing: 15))
         }
         .buttonStyle(TilePressStyle())
         .accessibilityLabel(label)

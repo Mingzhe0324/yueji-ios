@@ -39,4 +39,25 @@ Wise had no logo, so its card looked unlike the other banks'. With these every w
 - BankShopeePay: https://shopeepay.com.my/wallet_icon.jpg; original (87, 79)
 - BankRakyat: the site icon inside https://www.bankrakyat.com.my/; original (128, 128)
 
-BSN's site icon is only 16 pixels wide and stays a symbol.
+BSN's site icon is only 16 pixels wide; its logo came on 2026-12-26 (below).
+
+## One tile for every mark, 2026-12-26
+
+Wide wordmarks came out tiny in a small square, and icons that bring their own background looked like a box in a box. Each
+asset is now a finished 240 x 240 tile: the emblem on white, or, where the bank only uses it that way, on the bank's own
+colour. Emblems are cut from the bank's logo, never redrawn or recoloured, and set to the same visual weight. The app only
+rounds the corners (`BankMark`). Sources that replaced or added to the ones above:
+- BankTNG: https://www.tngdigital.com.my/assets/images/tngd-logo_new.png; original (2000, 2000)
+- BankTNGCard: https://www.touchngo.com.my/images/webclip.gif; original (256, 256)
+- BankGX: https://www.gxbank.my/images/webclip.png; original (256, 256)
+- BankGrab: https://assets.grab.com/wp-content/uploads/sites/8/2021/04/15153013/Grab_Logo_2021.jpg
+- BankAffin: https://www.affingroup.com/img/abb-logo-highres.png, the flower
+- BankBoost: https://cdn.boostbank.com/img/fav/android-chrome-512-512.png; original (512, 512)
+- BankRyt: https://www.rytbank.my/images/common/ryt_bank_footer.png, the word "Ryt"
+- BankBankIslam: https://www.bankislam.com/wp-content/uploads/2019/08/Bank-Islam-LOGO_small.png
+- BankAlRajhi: the emblem of the logo on https://www.alrajhibank.com.my/ (vector)
+- BankBSN: https://www.bsn.com.my/asset/images/logo.jpg, the tree
+- BankOfChina: https://www.bankofchina.com.my/etc/designs/boc_southeastasia_web/images/logo.png, the emblem
+- BankICBC: https://v.icbc.com.cn/userfiles/resources/icbc/haiwai/malaysia/photo/logo_icbc_malaysia.png, the emblem
+- BankPublic, BankUOB and BankOCBC: the emblem of the logos listed above
+- BankMaybank, BankCIMB and BankHongLeong: the emblem of the company logo already in the app for their shares

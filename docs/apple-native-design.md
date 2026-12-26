@@ -56,8 +56,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
-  page: Settle, Remind, My QR, Statement, and only those that apply. An account's page: Transfer, Interest, Statement,
-  Correct balance. At accessibility sizes each takes a line of its own.
+  page: Settle, Remind, My QR, Split, Statement, and only those that apply. An account's page: Transfer, Interest,
+  Statement, Set balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
   Overview: Budget › Edit (with a budget), Recent entries › View all (opens Ledger on the
@@ -129,7 +129,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   much), then an `AccountCard` for each in its bank's own colours (`BankCardLook`); words on
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
-  left, as on a bank statement. Correct balance changes the opening balance only.
+  left, as on a bank statement. Set balance changes the opening balance only.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
   What the money was for is one tap on a tile (`PurposeTiles`), the usual answers first and the rest
@@ -365,7 +365,12 @@ hard to read.
 - **Words that do something** in a heading or on a line of their own ("Select all", "Go to month") are `RowWordStyle`: the
   colour of commands, no shape.
 - **Nothing is smaller than a finger.** What looks small reaches further than it looks (`fingerRoom`): 44 pt at least, without
-  moving anything around it. `.borderless` is only for a whole row that is a button.
+  moving anything around it. `.borderless` is only for a whole row that is a button. Two small things side by side share the
+  gap between them by halves. A row reacts across its whole width (`contentShape`), not only on its words.
+- **Everything answers a press:** chips, tiles and pills with `TilePressStyle`, rows, cards and photos with
+  `ElegantPressStyle`. `.plain` is left on the entry form and nowhere else. Pills and crosses also give the light touch of a
+  choice (`FeedbackHaptics.selection()`), in the button itself, so no action has to think of it.
+- **An explanation is two lines, three at most.** What is sent to whom, and what is not, always stays in it.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
