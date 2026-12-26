@@ -1060,7 +1060,7 @@ private struct LedgerFeedbackHost: ViewModifier {
                                   } catch { model.error = error.localizedDescription }
                               }
                           }.disabled(model.deletionInFlight)
-                            .buttonStyle(.bordered).accessibilityIdentifier("automation.undoEntry")
+                            .yuejiSecondaryButton().accessibilityIdentifier("automation.undoEntry")
                       }
                     }
                 }.id(notice.id).transition(bannerTransition)
@@ -1251,6 +1251,14 @@ struct NotificationDestinationView: View {
                         else { SavingsGoalsView() }
                     }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == HomeShortcut.destination, let shortcut = HomeShortcut(id: target.recordID) {
+                // One of the user's own shortcuts, from the app's icon. The bills bring their own bar.
+                if shortcut == .tool(.recurring) { RecurringView() } else {
+                    NavigationStack {
+                        shortcut.page
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                    }
                 }
             } else if target.kind == "shopping" {
                 // The weekly cheaper-nearby note opens the shopping list.

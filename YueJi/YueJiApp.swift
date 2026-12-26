@@ -589,6 +589,16 @@ enum PreviewExtras {
         }
     }
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        if let bare = UserDefaults.standard.string(forKey: "previewBare") {
+            ledger = Ledger()
+            if bare == "first" {
+                ledger.bankAccounts = [BankAccount(id: "tour-maybank", name: "Maybank Savings", openingCents: 325_040, openingDate: day(3), institution: "Maybank")]
+                var meal = Expense(id: "tour-e1", merchant: "Restoran Ali Maju", cents: 1_250, date: day(0), category: "餐饮")
+                meal.bankAccountID = "tour-maybank"
+                ledger.expenses = [meal]
+            }
+            return
+        }
         pages(&ledger, day)
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
@@ -1277,6 +1287,7 @@ struct PreviewScreens: View {
         case "x_parkcards": PreviewParkingCards()
         case "x_activity": PreviewActivity()
         case "x_airesult": NavigationStack { PreviewResearchResult() }
+        case "x_aicompare": NavigationStack { PreviewResearchComparison() }
         case "x_earlier", "x_topups", "x_catpage", "x_ownership", "x_friendsum", "x_fuelcalc", "x_shops", "x_friendstatement", "x_storyentries", "x_applepay", "x_tng", "x_language", "x_market", "x_planpick", "x_reliefcat", "x_reliefpick": PreviewRestScreens0(screen: PreviewDriver.screen)
         case "x_chargewatch", "x_vehiclelist", "x_pricehidden", "x_pricechecks", "x_pricecheck", "x_hiddensubs", "x_claimmatch", "x_claimpick", "x_txshot", "x_credituse", "x_settlelink", "x_noticefriends", "x_pricealerts", "x_openprices", "x_barcode", "x_starday": PreviewRestScreens1(screen: PreviewDriver.screen)
         case "x_filtereditem", "x_ignored", "x_tripmap", "x_correct", "x_gplace", "x_place", "x_items", "x_restore", "x_category", "x_filter", "x_batch", "x_payqr", "x_paydetails", "x_allocateincome", "x_stockimport", "x_langpack": PreviewRestScreens2(screen: PreviewDriver.screen)

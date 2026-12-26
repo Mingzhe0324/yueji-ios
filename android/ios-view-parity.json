@@ -2346,6 +2346,13 @@
       "evidence": []
     },
     {
+      "id": "MoonCelebration.swift:WindowClouds",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoonCelebration.swift:MoonDusk",
       "android": [],
       "behavior": "unreviewed",
@@ -2682,13 +2689,6 @@
       "evidence": []
     },
     {
-      "id": "PriceTrackerViews.swift:PriceCountPill",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "PriceTrackerViews.swift:PriceFilterBar",
       "android": [],
       "behavior": "unreviewed",
@@ -2767,6 +2767,13 @@
     },
     {
       "id": "ReceiptScanViews.swift:ReceiptScanView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReceiptScanViews.swift:ZoomPhotoHint",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -1,0 +1,116 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "NSCameraUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Takes photos of receipts and reads the amounts on this iPhone, for a record or a bill shared with friends."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mengambil gambar resit dan membaca amaun pada iPhone ini, untuk rekod atau bil yang dikongsi dengan rakan."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "拍摄收据并在本机识别金额，用于确认记账和朋友分账。"
+          }
+        }
+      }
+    },
+    "NSLocationAlwaysAndWhenInUseUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With automatic parking on, your location and motion show when you park and drive off, also in the background. YueJi saves the spot and the time. You can turn this off at any time."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengan parkir automatik dihidupkan, lokasi dan gerakan menunjukkan bila anda parkir dan bertolak, juga di latar belakang. YueJi menyimpan tempat dan tempohnya. Anda boleh mematikannya pada bila-bila masa."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用自动停车后，在后台结合位置与运动状态识别停车及驶离，记录停车点和时长；可随时关闭。"
+          }
+        }
+      }
+    },
+    "NSLocationWhenInUseUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Adds the place to a new record, or saves where you parked so you can find your car. You can change or delete a place, and YueJi also works without it."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menambah tempat pada rekod baharu, atau menyimpan tempat parkir supaya kereta mudah dicari. Anda boleh mengubah atau memadam tempat, dan YueJi juga berfungsi tanpanya."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "为新账目添加消费地点，或在开始停车时保存位置方便找车。你可以修改或删除地点；不允许定位也能继续使用。"
+          }
+        }
+      }
+    },
+    "NSMotionUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "With automatic parking on, motion tells driving from walking, so your parking is timed for you."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dengan parkir automatik dihidupkan, gerakan membezakan memandu daripada berjalan supaya tempoh parkir dikira untuk anda."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "启用自动停车后，使用运动状态区分开车与步行，辅助记录停车时长。"
+          }
+        }
+      }
+    },
+    "NSPhotoLibraryAddUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves your year's picture to Photos."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Menyimpan gambar tahun anda ke Foto."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "把你的年度图片存到相册。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

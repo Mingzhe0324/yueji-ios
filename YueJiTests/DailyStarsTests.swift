@@ -923,10 +923,15 @@ final class SkyTests: XCTestCase {
 
     /// The stars that rain down at a celebration have gone out where its words begin, and sparks fly where none stand.
     @MainActor func testACelebrationStaysClearOfItsWords() {
-        // On a card the words begin 104 points under the moon's middle, and a star is up to 12 points in radius.
-        XCTAssertLessThanOrEqual(StarFountain.cardFloor, 104 - 12)
-        XCTAssertEqual(StarFountain.light(StarFountain.cardFloor, floor: StarFountain.cardFloor), 0)
-        XCTAssertEqual(StarFountain.light(20, floor: StarFountain.cardFloor), 1)
+        // In the open night they go out above the words. On a card the window's edge ends their way, and the whole moon
+        // stands in it, also while it hops: its box, a twelfth of it up, and the six points it stands lower.
+        let night = StarFountain.Way.open(floor: 88)
+        XCTAssertEqual(night.light(88), 0)
+        XCTAssertEqual(night.light(20), 1)
+        XCTAssertEqual(StarFountain.Way.window.light(88), 1)
+        let tall: CGFloat = MoonFriend.height(MoonCard<EmptyView>.moon)
+        XCTAssertGreaterThan((MoonCard<EmptyView>.window - tall) / 2 + 6 - tall / 12, 0)
+        XCTAssertGreaterThan((MoonCard<EmptyView>.window - tall) / 2 - 6, 0)
         for count in [9, 11] {
             for index in 0..<count {
                 XCTAssertLessThan(abs(sin(SparkWay.sides.angle(index, of: count))), 0.36, "Between the letters and the words")

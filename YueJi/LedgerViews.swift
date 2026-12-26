@@ -56,6 +56,16 @@ func dateLabel(text: String, now: Date = Date()) -> String {
     guard let number = DayNumber.number(text) else { return text }
     return dateLabel(DayNumber.noon(number), now: now)
 }
+/// A moment as a server writes it ("2026-12-26T06:00:00.000Z"), said the same way.
+func momentLabel(text: String, now: Date = Date()) -> String {
+    let parser = ISO8601DateFormatter()
+    let shapes: [ISO8601DateFormatter.Options] = [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]]
+    for shape in shapes {
+        parser.formatOptions = shape
+        if let date = parser.date(from: text) { return dateLabel(date, time: true, now: now) }
+    }
+    return text
+}
 
 /// The shape every record in a list shares: an icon tile, the name with its amount, then quieter lines. Rows line up,
 /// so a month reads as one column of names and one of amounts.
