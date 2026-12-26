@@ -363,6 +363,8 @@ private struct RenewalQuestionRow: View {
     @EnvironmentObject private var model: LedgerModel
     let rule: RecurringExpense
     let payment: Expense
+    /// On the bill's own page nothing stands above it to be in line with.
+    var alone = false
     private var differs: Bool { rule.paymentMinor(payment).map { $0 != rule.minor } ?? true }
     var body: some View {
         let _ = uiLocale.identifier
@@ -391,7 +393,7 @@ private struct RenewalQuestionRow: View {
             }
             .font(.subheadline.weight(.semibold))
         }
-        .padding(.leading, typeSize.isAccessibilitySize ? 0 : 52).padding(.vertical, 6)
+        .padding(.leading, typeSize.isAccessibilitySize || alone ? 0 : 52).padding(.vertical, 6)
     }
 }
 
@@ -882,25 +884,9 @@ struct RecurringDetailView: View {
     }
     /// A recorded payment that may be this one's, for the user to confirm.
     private func possibleSection(_ rule: RecurringExpense, _ payment: Expense) -> some View {
-        let expected = Currency.shown(rule.minor, rule.currency)
-        let differs = rule.paymentMinor(payment).map { $0 != rule.minor } ?? true
-        return Section {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(payment.displayName + " · " + Currency.shown(payment.chargedMinor, payment.chargedCurrency))
-                    .font(.headline).monospacedDigit()
-                Text(dateLabel(payment.date) + " · " + sourceLabel(payment.source)).font(.subheadline).foregroundStyle(.secondary)
-                if differs {
-                    Text(tr("与预计金额 \(expected) 不同；确认后按新金额提醒。", LocalizedPhrase("Differs from the expected \(expected); confirming uses the new amount from now on."), "Berbeza daripada \(expected) yang dijangka; pengesahan menggunakan amaun baharu selepas ini."))
-                        .font(.footnote).foregroundStyle(.secondary)
-                }
-            }
-            Button(tr("是这次的付款", "This is the payment", "Ini bayarannya")) {
-                model.change { [ruleID = rule.id, expenseID = payment.id] in try $0.useRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
-            }
-            Button(tr("不是", "Not this one", "Bukan yang ini")) {
-                model.change { [ruleID = rule.id, expenseID = payment.id] in $0.ignoreRenewalPayment(ruleID: ruleID, expenseID: expenseID) }
-            }
-        } header: { Text(tr("找到可能的付款", "Possible payment found", "Kemungkinan bayaran ditemui")) }
+        Section {
+            RenewalQuestionRow(rule: rule, payment: payment, alone: true)
+        } header: { Text(tr("这是它的付款吗？", "Is this the payment?", "Adakah ini bayarannya?")) }
     }
     /// The expected payment hasn't been recorded: maybe later, maybe missed, maybe cancelled.
     private func awaitedSection(_ rule: RecurringExpense, _ awaited: (date: Date, missed: Bool)) -> some View {
@@ -910,10 +896,16 @@ struct RecurringDetailView: View {
                  ? tr("没有记录到预计 \(day) 的付款。可能是记录渠道没收到，也可能已经取消。", LocalizedPhrase("No payment was recorded for the expected \(day). The recording channel may have missed it, or it may have been cancelled."), "Tiada bayaran direkod untuk \(day) yang dijangka. Saluran rakaman mungkin terlepas, atau ia mungkin telah dibatalkan.")
                  : tr("预计 \(day) 付款，还没有记录，可能稍后才到。", LocalizedPhrase("A payment was expected on \(day) and hasn't been recorded yet; it may still come."), "Bayaran dijangka pada \(day) dan belum direkod; ia mungkin masih tiba."))
                 .font(.subheadline)
-            Button(tr("仍在使用", "Still active", "Masih aktif")) { model.change { [id = rule.id] in $0.confirmStillActive(ruleID: id) } }
-            Button(tr("记为一笔支出", "Record it as an expense", "Rekod sebagai belanja")) { model.change { [id = rule.id] in try $0.recordAwaitedPayment(ruleID: id) } }
+            Button { model.change { [id = rule.id] in $0.confirmStillActive(ruleID: id) } } label: {
+                IslandRowLabel(title: tr("仍在使用", "Still active", "Masih aktif"), symbol: "checkmark", color: IslandPalette.mint)
+            }
+            Button { model.change { [id = rule.id] in try $0.recordAwaitedPayment(ruleID: id) } } label: {
+                IslandRowLabel(title: tr("记为一笔支出", "Record it as an expense", "Rekod sebagai belanja"), symbol: "plus", color: IslandPalette.sky)
+            }
             if awaited.missed {
-                Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) { confirmingCancel = true }
+                Button { confirmingCancel = true } label: {
+                    IslandRowLabel(title: tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), symbol: "xmark", color: IslandPalette.coral)
+                }
             }
         } header: {
             Text(awaited.missed ? tr("未检测到最近付款", "No recent payment detected", "Tiada bayaran terkini dikesan") : tr("等待付款", "Waiting for payment", "Menunggu bayaran"))

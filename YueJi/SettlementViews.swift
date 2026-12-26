@@ -46,13 +46,13 @@ struct ReceiptAllocationView: View {
                         Section(receiptPurposeLabel(part.purpose)) {
                             LabeledContent(part.person.isEmpty ? receiptPurposeLabel(part.purpose) : part.person, value: money(part.cents))
                             if let expenseID = part.expenseID, let entry = model.expense(id: expenseID) {
-                                NavigationLink(entry.displayName) { ExpenseDetailView(id: expenseID, embeddedInNavigation: true) }
+                                NavigationLink { ExpenseDetailView(id: expenseID, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
                             }
                             if part.purpose == "credit" {
                                 LabeledContent(tr("可退或抵扣余额", "Available credit", "Baki tersedia"), value: money(notice.creditRemaining(part)))
                                 if notice.creditRemaining(part) > 0 {
-                                    NavigationLink(tr("使用 / 退回余额", "Apply / return credit", "Guna / pulangkan baki")) {
-                                        ReceiptCreditUseView(receiptID: notice.id, partID: part.id)
+                                    NavigationLink { ReceiptCreditUseView(receiptID: notice.id, partID: part.id) } label: {
+                                        IslandRowLabel(title: tr("使用 / 退回余额", "Apply / return credit", "Guna / pulangkan baki"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon)
                                     }
                                 }
                             }
@@ -227,11 +227,11 @@ struct ReceiptCreditList: View {
         List {
             ForEach(model.ledger.tngNotices.filter { notice in (notice.receiptParts ?? []).contains { $0.purpose == "credit" && notice.creditRemaining($0) > 0 } }) { notice in
                 NavigationLink { ReceiptAllocationView(noticeID: notice.id) } label: {
-                    VStack(alignment: .leading) {
-                        ForEach((notice.receiptParts ?? []).filter { $0.purpose == "credit" && notice.creditRemaining($0) > 0 }) { part in
-                            LabeledContent(part.person, value: money(notice.creditRemaining(part)))
-                        }
-                        Text(dateLabel(notice.date)).font(.caption).foregroundStyle(.secondary)
+                    let parts: [ReceiptPart] = (notice.receiptParts ?? []).filter { $0.purpose == "credit" && notice.creditRemaining($0) > 0 }
+                    RecordRow(symbol: "arrow.uturn.backward", color: IslandPalette.lagoon, title: parts.map(\.person).joined(separator: ", ")) {
+                        Text(money(parts.reduce(0) { $0 + notice.creditRemaining($1) }))
+                    } details: {
+                        Text(recordDay(notice.date)).font(.footnote).foregroundStyle(.secondary)
                     }
                 }
             }
@@ -682,6 +682,21 @@ struct SettlementPaymentRow: View {
     }
 }
 
+/// One settlement among others: what it was, its amount, when, and whether it still counts.
+struct SettlementRecordRow: View {
+    let record: FriendSettlement
+    /// Where the page isn't about this friend already.
+    var named = false
+    var body: some View {
+        RecordRow(symbol: record.active ? "checkmark" : "arrow.uturn.backward", color: record.active ? IslandPalette.mint : IslandPalette.pebble,
+                  title: record.paymentTitle + (named ? " · " + record.name : "")) {
+            TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection)
+        } details: {
+            Text(recordDay(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))).font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
 private func settledDebtLabel(_ cents: Int) -> String {
     if cents > 0 { return tr("已结清对方欠我的款项", "Settled debt owed to me", "Hutang kepada saya diselesaikan") }
     if cents < 0 { return tr("已结清我欠对方的款项", "Settled debt I owed", "Hutang saya diselesaikan") }
@@ -882,13 +897,7 @@ struct FriendDetailView: View {
                 if !records.isEmpty {
                     Section(tr("结算记录", "Settlements", "Penyelesaian")) {
                         ForEach(records) { record in
-                            NavigationLink { SettlementDetailView(id: record.id) } label: {
-                                RecordRow(symbol: record.active ? "checkmark" : "arrow.uturn.backward", color: record.active ? IslandPalette.mint : IslandPalette.pebble, title: record.paymentTitle) {
-                                    TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection)
-                                } details: {
-                                    Text(recordDay(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))).font(.footnote).foregroundStyle(.secondary)
-                                }
-                            }
+                            NavigationLink { SettlementDetailView(id: record.id) } label: { SettlementRecordRow(record: record) }
                         }
                     }
                 }
@@ -1725,7 +1734,9 @@ struct SettlementDetailView: View {
                 DisclosureGroup(tr("付款原文", "Payment notification", "Notifikasi bayaran")) { Text(notice.body).textSelection(.enabled) }
             }
         } else {
-            NavigationLink(tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual")) { SettlementPaymentLinkView(settlementID: id) }
+            NavigationLink { SettlementPaymentLinkView(settlementID: id) } label: {
+                IslandRowLabel(title: tr("手动关联付款", "Link payment manually", "Pautkan bayaran secara manual"), symbol: "link", color: IslandPalette.sky)
+            }
         }
     }
     @ViewBuilder private func covered(_ line: SettlementLine) -> some View {
@@ -1985,26 +1996,32 @@ struct SettlementNoticeSection: View {
     var body: some View {
         let _ = uiLocale.identifier
         if let id = notice.settlementID {
-            Section { NavigationLink(tr("查看结算与原账目", "View settlement and expenses", "Lihat penyelesaian dan belanja")) { SettlementDetailView(id: id) } }
+            Section {
+                NavigationLink { SettlementDetailView(id: id) } label: {
+                    IslandRowLabel(title: tr("查看结算与原账目", "View settlement and expenses", "Lihat penyelesaian dan belanja"), symbol: "checkmark", color: IslandPalette.mint)
+                }
+            }
         } else if ["pending", "transfer", "recorded"].contains(notice.status), notice.resolution == nil {
             Section {
                 if ["incoming", "payment", "transfer"].contains(notice.kind) {
-                    NavigationLink(tr("还款 / 净结算", "Repayment / net settlement", "Bayaran balik / penyelesaian bersih")) {
-                        NoticeSettlementFriendView(noticeID: notice.id)
+                    NavigationLink { NoticeSettlementFriendView(noticeID: notice.id) } label: {
+                        IslandRowLabel(title: tr("还款 / 净结算", "Repayment / net settlement", "Bayaran balik / penyelesaian bersih"), symbol: "checkmark", color: IslandPalette.mint)
                     }
                 }
                 if ["payment", "transfer"].contains(notice.kind) {
-                    NavigationLink(tr("退钱给对方", "Return money to a friend", "Pulangkan wang kepada rakan")) {
-                        RefundFriendPaymentView(initialNoticeID: notice.id)
+                    NavigationLink { RefundFriendPaymentView(initialNoticeID: notice.id) } label: {
+                        IslandRowLabel(title: tr("退钱给对方", "Return money to a friend", "Pulangkan wang kepada rakan"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon)
                     }
                 }
-                NavigationLink(tr("关联已有结算", "Link an existing settlement", "Pautkan penyelesaian sedia ada")) {
+                NavigationLink {
                     List {
                         ForEach(model.ledger.settlements.filter { $0.active && $0.paymentNoticeID == nil && $0.transfer != 0 && abs($0.transfer) == notice.cents && ($0.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)) }) { record in
-                            NavigationLink(record.name + " · " + dateLabel(record.date)) { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) }
+                            NavigationLink { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) } label: { SettlementRecordRow(record: record, named: true) }
                         }
                         Text(tr("先在朋友页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on the friend's page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman rakan dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(.secondary)
                     }.yuejiListSurface().navigationTitle(tr("选择结算", "Choose settlement", "Pilih penyelesaian"))
+                } label: {
+                    IslandRowLabel(title: tr("关联已有结算", "Link an existing settlement", "Pautkan penyelesaian sedia ada"), symbol: "link", color: IslandPalette.sky)
                 }
             }
         }

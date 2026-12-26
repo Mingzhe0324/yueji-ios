@@ -492,7 +492,7 @@ struct DashboardView: View {
     }
     /// How many expenses make up the total, and what it leaves out, in one line.
     private var heroFootnote: String {
-        let count: String = tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja")
+        let count: String = tr("\(summary.counted) 笔消费", LocalizedPhrase("\(summary.counted) expenses"), "\(summary.counted) belanja")
         let without: String = summary.reimbursementClaimed > 0
             ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")
             : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
@@ -708,13 +708,11 @@ struct DashboardView: View {
                 }
             }
             NavigationLink { FriendSummaryView() } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(tr("对方待还", "Friends owe", "Hutang rakan"), systemImage: "person.2.fill")
-                        Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(amountText(owed)).monospacedDigit().fontWeight(.semibold)
+                LabeledContent {
+                    Text(amountText(owed)).monospacedDigit()
+                } label: {
+                    Text(tr("对方待还", "Friends owe", "Hutang rakan"))
+                    Text(tr("全部月份", "All months", "Semua bulan"))
                 }.foregroundStyle(.primary)
             }
         } header: {
@@ -905,11 +903,12 @@ struct CategoryPaymentsView: View {
                     NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             ExpenseRow(entry: entry)
-                            // Only where it isn't simply the amount above.
-                            if entry.personalAmount(category: category) != entry.purchaseDisplayCents {
+                            // Only where the row itself doesn't say it already.
+                            let mine: Int = entry.personalAmount(category: category)
+                            if mine != entry.purchaseDisplayCents && (entry.shares.isEmpty || mine != entry.personal) {
                                 LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
-                                    TransactionAmount(cents: entry.personalAmount(category: category), direction: .outgoing)
-                                }.font(.footnote)
+                                    TransactionAmount(cents: mine, direction: .outgoing)
+                                }.font(.footnote).padding(.leading, typeSize.isAccessibilitySize ? 0 : 56)
                             }
                         }
                     }.foregroundStyle(.primary)
@@ -1075,7 +1074,7 @@ struct OverviewToolsView: View {
         case .carCosts: return AnyView(CarCostsView())
         case .fuel: return AnyView(FuelSubsidyView())
         case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
-        case .yearReview: return AnyView(YearReviewView(month: YearStory.reviewDate(month)))
+        case .yearReview: return AnyView(YearReviewView(month: MoonStory.reviewDate(month)))
         case .chargeWatch: return AnyView(ChargeWatchView())
         case .duplicates: return AnyView(DuplicateReviewView())
         case .savings: return AnyView(SavingsGoalsView())

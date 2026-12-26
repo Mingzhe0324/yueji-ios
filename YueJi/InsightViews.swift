@@ -86,7 +86,8 @@ struct YearReviewView: View {
     @State private var snapshot: YearSnapshot?
     @State private var loaded: YearQuery?
     @State private var zone = SwipeZone()
-    @State private var story: YearStory?
+    @State private var story: StoryOpening?
+    @Namespace private var growth
 
     /// Where the months chart is on screen, so a sideways drag there picks a bar instead of
     /// changing the year. A class, so following it while scrolling never redraws the page.
@@ -134,12 +135,11 @@ struct YearReviewView: View {
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 12, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
-                        Button { story = YearStory(ledger: model.ledger, snapshot: snapshot) } label: {
-                            Label(storyTitle, systemImage: "play.fill").frame(maxWidth: .infinity)
+                        StoryPlayButton(title: storyTitle, growth: growth) {
+                            story = StoryOpening(story: MoonStory(ledger: model.ledger, snapshot: snapshot), from: StoryOpening.button)
                         }
-                        .yuejiActionButton()
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
@@ -176,7 +176,7 @@ struct YearReviewView: View {
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)
-        .fullScreenCover(item: $story) { story in YearStoryView(story: story, hidden: hidden) }
+        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: query) {
             guard loaded != query else { return }
             do {

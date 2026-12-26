@@ -898,7 +898,7 @@ struct ParkingView: View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
             else { signedOut }
-        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir")).navigationBarTitleDisplayMode(.inline)
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {

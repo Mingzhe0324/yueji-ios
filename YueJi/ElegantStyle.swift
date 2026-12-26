@@ -183,6 +183,7 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
+            .labelStyle(TightLabelStyle(spacing: 8))
             .font(.body.weight(.semibold)).multilineTextAlignment(.center)
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
@@ -1252,9 +1253,21 @@ enum Festival: String, CaseIterable, Identifiable {
         if let chosen = Festival(rawValue: preview) { return chosen }
         return current(on: date)
     }
+    /// Whether Settings let the app dress for festivals.
+    static var themed: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
+    /// its own, so another festival in January comes first.
+    static func of(month: Int, year: Int) -> Festival? {
+        let here: [Festival] = allCases.filter { festival in
+            guard let day = festival.day(in: year) else { return false }
+            return gregorian.component(.month, from: day) == month
+        }
+        let order: [Festival] = [.chineseNewYear, .hariRaya, .deepavali, .christmas, .merdeka, .midAutumn]
+        return order.first { here.contains($0) } ?? here.last
+    }
     /// The one the app is dressed for at this moment, if any.
     static var now: Festival? {
-        guard UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true else { return nil }
+        guard themed else { return nil }
         return showing(on: Date(), preview: UserDefaults.standard.string(forKey: previewKey) ?? "")
     }
     var title: String {
@@ -1569,6 +1582,15 @@ struct FestivalParticles: View {
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
+    /// One moment of it on a page that has a clock of its own.
+    static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize) {
+        var context = base
+        let colors: [Color] = effect.palette(dark: dark)
+        let words: [GraphicsContext.ResolvedText] = colors.flatMap { color in
+            effect.glyphList.map { base.resolve(Text($0).font(.system(size: 20)).foregroundStyle(color)) }
+        }
+        for index in 0..<effect.count { draw(index, time: time, size: size, effect: effect, colors: colors, words: words, in: &context) }
+    }
     /// The glyphs to draw in each colour, each drawn at 20 points and scaled.
     private static func symbols(_ glyphs: [String], colors: [Color]) -> some View {
         let count: Int = glyphs.count * colors.count
@@ -1614,7 +1636,8 @@ struct FestivalParticles: View {
         let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
         layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
     }
-    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], in context: inout GraphicsContext) {
+    /// `words` are the glyphs in every colour, where the page doesn't keep them as symbols.
+    private static func draw(_ index: Int, time: Double, size: CGSize, effect: FestivalEffect, colors: [Color], words: [GraphicsContext.ResolvedText]? = nil, in context: inout GraphicsContext) {
         let width: Double = Double(size.width)
         let height: Double = Double(size.height)
         guard width > 0, height > 0, !colors.isEmpty else { return }
@@ -1644,10 +1667,14 @@ struct FestivalParticles: View {
         switch effect.look {
         case .glyphs(let glyphs):
             let glyph: Int = Int(unit(index, 10) * Double(glyphs.count)) % max(1, glyphs.count)
-            guard let symbol = layer.resolveSymbol(id: glyph + colorIndex * glyphs.count) else { return }
+            let place: Int = glyph + colorIndex * glyphs.count
             layer.rotate(by: .radians(sin(time * 0.6 + phase) * 0.5))
             layer.scaleBy(x: side / 20, y: side / 20)
-            layer.draw(symbol, at: .zero)
+            if let words {
+                if words.indices.contains(place) { layer.draw(words[place], at: .zero) }
+            } else if let symbol = layer.resolveSymbol(id: place) {
+                layer.draw(symbol, at: .zero)
+            }
         case .confetti:
             layer.rotate(by: .radians(time * (0.8 + unit(index, 11) * 1.6) + phase))
             let rect = CGRect(x: -side / 2, y: -side / 4, width: side, height: side / 2)

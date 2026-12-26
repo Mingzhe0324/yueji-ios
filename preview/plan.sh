@@ -1,10 +1,16 @@
-# The redesign, final code: the walkthrough of every screen, for its pictures beside the ones of 2.1.0.
-walk
-stamp "walk over"
+look light
+clock 13
+N="-festivalThemes NO -yearStory.offered.v1 2026+"
+P="-previewScope preview"
+still warm 16 -previewTab 0 $N -previewCloud in
+look dark
+for s in in failed conflict out; do still dark_cloud_$s 9 -previewScreen cloud -previewCloud $s $N; done
+for s in review billpage recent statement credits stockpage export; do still dark_$s 9 -previewScreen $s -previewPages YES $P $N; done
+stamp "dark over"
 bash preview/publish.sh
-motion testCardStar
-stamp "star over"
-bash preview/publish.sh
-motion testJarWidget
-stamp "jar over"
+size accessibility-extra-large
+look light
+for s in in conflict out; do still x_cloud_$s 9 -previewScreen cloud -previewCloud $s $N; done
+for s in review billpage recent statement credits stockpage export compare; do still x_$s 9 -previewScreen $s -previewPages YES $P $N; done
+stamp "large over"
 bash preview/publish.sh
