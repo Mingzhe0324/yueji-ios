@@ -1,21 +1,12 @@
-# The pages that were blank when empty, once more; then the tests of the sky, the festivals and the planning tools.
+# The parking timer when the paid time runs out, and a long name on the Lock Screen.
+signed
 look light
 clock 13
-N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+ -moon.greeted.v1 YES -openingAnimationEnabled NO"
-B="-previewScope preview -previewBare YES $N"
-F="-previewScope preview -previewBare first $N"
-still warm 20 -previewTab 0 $N
-for s in credits recent statement settle refunds x_earlier x_friendsum autostatus path x_planpick x_tripmap networth tax challenges debts settings; do still b_$s 6 -previewScreen $s $B; done
-still b_tab0 6 -previewTab 0 $B
-still b_path_first 6 -previewScreen path $F
-still b_health_first 6 -previewScreen health $F
-still b_import 7 -previewScreen x_stockimport $N
-still b_import_b 7 -previewScreen x_stockimport -previewScroll 400 $N
-stamp "blank pages over"
+SINCE=$(date '+%Y-%m-%d %H:%M:%S')
+motion testParkingOver
+xcrun simctl spawn "$ID" log show --start "$SINCE" --style compact --predicate '(process == "liveactivitiesd" OR process == "chronod" OR process CONTAINS "YueJi") AND (eventMessage CONTAINS[c] "yueji" OR eventMessage CONTAINS[c] "ParkingActivity" OR eventMessage CONTAINS[c] "stale")' 2>/dev/null | grep -i -E "stale|error|fail|dismiss|end|invalid|request|render" | cut -c1-300 | tail -160 > "$OUT/activity.txt"
+stamp "time is up over"
 bash preview/publish.sh
-units SkyTests MoneyPlanningTests DailyStarsTests
-stamp "their tests over"
-bash preview/publish.sh
-units
-stamp "every test over"
+motion testParkingStates
+stamp "timer states over"
 bash preview/publish.sh

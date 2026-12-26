@@ -514,6 +514,8 @@ enum FestivalArt {
         path.closeSubpath()
         return path
     }
+    /// The whole flag without its pole, as it waves at this moment.
+    static func cloth(_ time: Double) -> Path { strip(0, 1, 1, time) }
     private static let flagMoon: Path = SkyInk.circle(0, 0, 9).subtracting(SkyInk.circle(3.4, 0, 7.6))
     private static let flagStar: Path = {
         var path = Path()

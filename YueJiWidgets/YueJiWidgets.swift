@@ -19,28 +19,37 @@ struct YueJiWidgets: WidgetBundle {
 private let parkingGreen = Color(uiColor: .systemGreen)
 
 struct ParkingLiveActivityWidget: Widget {
+    /// Keeps the opened island's words clear of its round corners.
+    private static let corner: CGFloat = 8
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: ParkingActivityAttributes.self) { context in
             ParkingLockScreenView(attributes: context.attributes, state: context.state, isStale: context.isStale)
                 .activitySystemActionForegroundColor(parkingGreen)
         } dynamicIsland: { context in
             DynamicIsland {
+                // The tile and the clock stand beside the camera. The place has the whole width below it: beside the
+                // camera there is room for one word of it.
                 DynamicIslandExpandedRegion(.leading) {
-                    HStack(spacing: 10) {
-                        ParkingTile(ended: context.state.endedAt != nil, size: 38)
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            if !context.attributes.detail.isEmpty {
-                                Text(context.attributes.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                            }
-                        }
-                    }
+                    ParkingTile(ended: context.state.endedAt != nil, size: 40).padding(.leading, Self.corner)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    ParkingReading(attributes: context.attributes, state: context.state, isStale: context.isStale)
+                    VStack(alignment: .trailing, spacing: 0) {
+                        ParkingFigure(state: context.state, isStale: context.isStale)
+                        ParkingMeaning(attributes: context.attributes, state: context.state, isStale: context.isStale)
+                    }
+                    .padding(.trailing, Self.corner)
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ParkingDetails(attributes: context.attributes, state: context.state, isStale: context.isStale).padding(.top, 4)
+                    VStack(alignment: .leading, spacing: 7) {
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(context.attributes.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            if !context.attributes.detail.isEmpty {
+                                Text(context.attributes.detail).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                            }
+                        }
+                        ParkingDetails(attributes: context.attributes, state: context.state, isStale: context.isStale, font: .caption, gap: 5)
+                    }
+                    .padding(.horizontal, Self.corner).padding(.bottom, 6)
                 }
             } compactLeading: {
                 Image(systemName: "parkingsign.circle.fill").foregroundStyle(parkingGreen)
@@ -96,22 +105,26 @@ private struct ParkingClock: View {
     }
 }
 
-/// The clock with what it means under it.
-private struct ParkingReading: View {
-    let attributes: ParkingActivityAttributes
+/// The clock at the size of a record's amount. A running clock takes all the width it is offered, so it has a limit.
+private struct ParkingFigure: View {
     let state: ParkingActivityAttributes.ContentState
     let isStale: Bool
     var body: some View {
-        VStack(alignment: .trailing, spacing: 0) {
-            ParkingClock(state: state, isStale: isStale)
-                .font(.title2.weight(.bold).monospacedDigit())
-                .multilineTextAlignment(.trailing)
-                .lineLimit(1)
-                .minimumScaleFactor(0.7)
-            Text(meaning).font(.caption).foregroundStyle(.secondary)
-        }
-        .frame(maxWidth: 92, alignment: .trailing)
+        ParkingClock(state: state, isStale: isStale)
+            .font(.title2.weight(.bold).monospacedDigit())
+            .multilineTextAlignment(.trailing)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .frame(maxWidth: 92, alignment: .trailing)
     }
+}
+
+/// What the clock counts.
+private struct ParkingMeaning: View {
+    let attributes: ParkingActivityAttributes
+    let state: ParkingActivityAttributes.ContentState
+    let isStale: Bool
+    var body: some View { Text(meaning).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
     private var meaning: String {
         if state.endedAt != nil { return attributes.labels.ended }
         guard let range = state.paidRange else { return attributes.labels.parked }
@@ -124,8 +137,10 @@ private struct ParkingDetails: View {
     let attributes: ParkingActivityAttributes
     let state: ParkingActivityAttributes.ContentState
     let isStale: Bool
+    var font: Font = .footnote
+    var gap: CGFloat = 8
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: gap) {
             if let range = state.paidRange, state.endedAt == nil {
                 ProgressView(timerInterval: range, countsDown: false) {
                     EmptyView()
@@ -139,7 +154,7 @@ private struct ParkingDetails: View {
                 Spacer(minLength: 0)
                 if let paid = state.paidText { Text(paid).fontWeight(.semibold).monospacedDigit() }
             }
-            .font(.footnote)
+            .font(font)
             .foregroundStyle(.secondary)
         }
     }
@@ -151,8 +166,8 @@ private struct ParkingDetails: View {
     private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
 }
 
-/// The Lock Screen's card, laid out like a record in the app: a tile, the place with the plate and the bay, the figure
-/// with its meaning at the right.
+/// The Lock Screen's card, laid out like a record in the app: a tile, the place with its figure, and under them the plate
+/// and the bay, which reach as far as the figure's meaning.
 private struct ParkingLockScreenView: View {
     let attributes: ParkingActivityAttributes
     let state: ParkingActivityAttributes.ContentState
@@ -161,14 +176,19 @@ private struct ParkingLockScreenView: View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(alignment: .center, spacing: 12) {
                 ParkingTile(ended: state.endedAt != nil, size: 46)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(attributes.title).font(.headline).lineLimit(1)
-                    if !attributes.detail.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        // A long name goes on in a second line.
+                        Text(attributes.title).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                        Spacer(minLength: 0)
+                        ParkingFigure(state: state, isStale: isStale)
+                    }
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text(attributes.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        Spacer(minLength: 0)
+                        ParkingMeaning(attributes: attributes, state: state, isStale: isStale).fixedSize()
                     }
                 }
-                Spacer(minLength: 8)
-                ParkingReading(attributes: attributes, state: state, isStale: isStale)
             }
             ParkingDetails(attributes: attributes, state: state, isStale: isStale)
         }

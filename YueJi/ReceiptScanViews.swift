@@ -1600,7 +1600,7 @@ struct ZoomPhoto: UIViewRepresentable {
     }
 }
 
-struct ReceiptComparisonView: View {
+private struct ReceiptComparisonView: View {
     @Environment(\.locale) private var uiLocale
     let image: UIImage
     let item: ScannedReceipt.Item

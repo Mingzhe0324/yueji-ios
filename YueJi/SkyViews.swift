@@ -226,7 +226,7 @@ struct SkySceneLayer: View {
         _place = ObservedObject(wrappedValue: anchor.place)
     }
     private var festival: Festival? { festivals ? Festival.showing(on: Date(), preview: festivalPreview) : nil }
-    private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || UserDefaults.standard.bool(forKey: "previewStill") }
+    private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
     /// Earlier systems can't say how far a page is scrolled, and a sky that stays while the words move would lie under them.
     private var follows: Bool {
         if #available(iOS 18.0, *) { return true }
@@ -277,8 +277,6 @@ struct SkySceneLayer: View {
                 if stars { SkyPainter.stars(moment, in: context) }
                 if let festival { FestivalSky.paint(festival, moment, in: context) } else if skies { SkyPainter.paint(scene, moment, in: context) }
                 show?.paint(passed, moment, in: context)
-                let held: Double = UserDefaults.standard.double(forKey: "previewShow")
-                if held > 0 { SkyStage.Show(act: festival.map { .festival($0) } ?? .scene(scene), began: clock.date).paint(held, moment, in: context) }
             }
         }
     }
@@ -459,7 +457,7 @@ private struct SkyCard: View {
     /// How much room its words take.
     @State private var said: CGSize = .zero
     private static let height: CGFloat = 232
-    private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || UserDefaults.standard.bool(forKey: "previewStill") }
+    private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled }
 
     var body: some View {
         let dark: Bool = scheme == .dark
