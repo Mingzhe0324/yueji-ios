@@ -101,7 +101,8 @@ enum HomeShortcut: Hashable, Identifiable {
     @MainActor @ViewBuilder var page: some View {
         switch self {
         case .automation: AutomationSetupView()
-        case .tool(let route): route.page(month: Date(), hidden: false)
+        // Amounts hidden on the Overview stay hidden here.
+        case .tool(let route): route.page(month: Date(), hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"))
         case .income, .transfer: EmptyView()
         }
     }
