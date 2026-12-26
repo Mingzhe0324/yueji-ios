@@ -893,7 +893,7 @@ struct ExpensesView: View {
                     }
                 }
                 .listSectionSpacing(12)
-                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .yuejiDashboardSurface(SkyHead(title: tr("账本", "Ledger", "Lejar"))).navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
                 .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.

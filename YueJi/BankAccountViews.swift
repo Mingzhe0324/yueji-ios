@@ -299,7 +299,7 @@ struct BankAccountsPage: View {
 private struct AccountsSurface: ViewModifier {
     let root: Bool
     func body(content: Content) -> some View {
-        if root { content.yuejiDashboardSurface() } else { content.yuejiListSurface() }
+        if root { content.yuejiDashboardSurface(SkyHead(title: tr("账户", "Accounts", "Akaun"))) } else { content.yuejiListSurface() }
     }
 }
 

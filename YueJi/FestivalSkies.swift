@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A festival's own sky, drawn like the ones of ordinary days (`SkyScenes`): something large beside the title, small things
-/// drifting behind the cards, and a flourish when the moon is touched. A festival that has none yet keeps its particles.
+/// A festival's sky, in the same free room beside the words as the skies of ordinary days (`SkyRoom`). New Year's is drawn
+/// like those: fireworks open and gold foil falls. A festival without drawings of its own yet hangs its three pictures
+/// there, with its snow, petals or lights around them.
 enum FestivalSky {
     static func drawn(_ festival: Festival) -> Bool {
         switch festival {
@@ -12,23 +13,21 @@ enum FestivalSky {
     /// The moment of it that looks well when nothing may move: two fireworks are open.
     static let still: Double = 19.5
 
-    /// Behind a page.
     static func paint(_ festival: Festival, _ m: SkyMoment, in c: GraphicsContext) {
-        guard m.width > 0, m.height > 0 else { return }
+        guard m.room.dressed, m.come > 0 else { return }
         SkyPainter.clouds(m, in: c)
         switch festival {
         case .newYear: newYear(m, in: c)
-        default: break
+        default: pictures(festival, m, in: c)
         }
     }
-    /// The flourish in front of a page. `p` is the seconds since it began, `origin` where the moon is.
-    static func show(_ festival: Festival, _ p: Double, from origin: CGPoint, dark: Bool, size: CGSize, in context: GraphicsContext) {
-        guard size.width > 0, size.height > 0, p > 0, p < SkyShow.seconds else { return }
-        var c = context
-        c.opacity *= SkyInk.smooth((SkyShow.seconds - p) * 2)
+    /// The flourish, out from behind the moon. `p` is the seconds since it began.
+    static func show(_ festival: Festival, _ p: Double, _ m: SkyMoment, in c: GraphicsContext) {
+        guard m.room.dressed, p > 0, p < SkyShow.seconds else { return }
+        let g = SkyShow.Flight(p: p, m: m)
         switch festival {
-        case .newYear: newYearShow(p, origin, dark: dark, size: size, in: c)
-        default: break
+        case .newYear: newYearShow(g, in: c)
+        default: picturesShow(festival, g, in: c)
         }
     }
 
@@ -38,18 +37,19 @@ enum FestivalSky {
     private static let foils: [Int] = [0, 0, 4, 1, 0, 2, 0, 3]
     private struct Burst { let x: Double, y: Double, radius: Double, wait: Double, lean: Double }
     private static let bursts: [Burst] = [
-        Burst(x: 0.735, y: 91, radius: 74, wait: 0, lean: -18), Burst(x: 0.93, y: 63, radius: 42, wait: 2, lean: 14), Burst(x: 0.565, y: 69, radius: 48, wait: 4.1, lean: -18),
+        Burst(x: 0.76, y: 96, radius: 50, wait: 0, lean: -8), Burst(x: 0.925, y: 82, radius: 32, wait: 2, lean: 6), Burst(x: 0.585, y: 84, radius: 34, wait: 4.1, lean: -8),
     ]
     private static func newYear(_ m: SkyMoment, in c: GraphicsContext) {
-        for index in 0..<20 {
+        for index in 0..<10 {
             let i = Double(index)
-            let life: Double = SkyInk.part(m.time * 0.03 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
-            let x: Double = SkyInk.chance(index, 1.7) * m.width + (18 + 14 * m.stir) * sin(m.time * 0.7 + i * 2), y: Double = SkyInk.mix(-0.03, 1.03, life) * m.height
-            let light: Double = 0.9 * SkyInk.smooth(life * 9) * SkyInk.smooth((1 - life) * 8) * SkyInk.smooth(m.come * 1.6 - 0.3) * m.quiet(x, y)
+            let life: Double = SkyInk.part(m.time * 0.06 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
+            let size: Double = SkyInk.mix(0.5, 0.9, SkyInk.chance(index, 2.3)) * m.small
+            let x: Double = SkyInk.mix(0.5, 1, SkyInk.chance(index, 1.7)) * m.width + (12 + 10 * m.stir) * sin(m.time * 0.7 + i * 2)
+            let y: Double = SkyInk.mix(m.room.ceiling, m.room.floor, life)
+            let light: Double = 0.9 * SkyInk.smooth(m.come * 1.6 - 0.3) * m.room.clear(x, y, 9 * size, soft: 18)
             guard light > 0.01 else { continue }
             let turn: Double = m.time * (0.3 + 0.3 * SkyInk.chance(index, 5.1)) + i
-            SkyArt.foil(SkyInk.place(c, x, y, scale: SkyInk.mix(0.55, 1.05, SkyInk.chance(index, 2.3)) * m.k, turn: turn, opacity: light),
-                        foils[index % foils.count], flip: sin(m.time * (1.4 + SkyInk.chance(index, 4.3)) + i), curled: index % 5 == 2)
+            SkyArt.foil(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: light), foils[index % foils.count], flip: sin(m.time * (1.4 + SkyInk.chance(index, 4.3)) + i), curled: index % 5 == 2)
         }
         // One after another, so that the sky is never empty: the one before still falls while the next one climbs.
         let every: Double = 6.3
@@ -64,78 +64,91 @@ enum FestivalSky {
                 guard age < SkyArt.fireLife + 0.9 else { continue }
                 // A steady number for this one, small enough to count with.
                 let id: Int = Int(number.truncatingRemainder(dividingBy: 1000)) * 3 + index
-                let x: Double = m.across(one.x + 0.03 * (SkyInk.chance(id, 1.3) - 0.5)), y: Double = m.under(one.y) + 12 * (SkyInk.chance(id, 2.9) - 0.5)
-                let radius: Double = one.radius * (0.94 + 0.12 * SkyInk.chance(id, 4.7)) * m.k
-                SkyArt.rocket(sky, from: SkyInk.point(x + one.lean, y + 150), to: SkyInk.point(x, y), age / 0.95, size: 0.6 + radius / 165, dark: m.dark)
-                SkyArt.firework(sky, x, y, radius, age: age - 0.9, tone: SkyArt.fire(id * 2 + index, dark: m.dark), seed: Double(id) * 0.7, dark: m.dark)
+                let y: Double = m.under(one.y) + 8 * m.k * (SkyInk.chance(id, 2.9) - 0.5)
+                let wished: Double = one.radius * (0.94 + 0.12 * SkyInk.chance(id, 4.7)) * m.k
+                // Its sparks sink a little as they go out.
+                let side: Double = m.room.side(from: y - wished * 1.12, to: y + wished * 1.6)
+                let radius: Double = min(wished, (m.width - side) / 1.86)
+                let x: Double = min(max(m.across(one.x + 0.03 * (SkyInk.chance(id, 1.3) - 0.5)), side + radius * 1.16), m.width - radius * 0.7)
+                let low: Double = min(y + 120 * m.k, m.room.floor - 6)
+                let from: Double = max(x + one.lean, m.room.side(from: y, to: low) + 14)
+                SkyArt.rocket(sky, from: SkyInk.point(from, low), to: SkyInk.point(x, y), age / 0.95, size: (0.6 + one.radius / 165) * m.small, dark: m.dark)
+                SkyArt.firework(sky, x, y, radius, age: age - 0.9, tone: SkyArt.fire(id * 2 + index, dark: m.dark), seed: Double(id) * 0.7, dark: m.dark, halo: 1.12)
             }
         }
     }
     private struct Launch { let x: Double, y: Double, wait: Double, radius: Double, look: Int }
+    /// Measured from the moon.
     private static let launches: [Launch] = [
-        Launch(x: 0.2, y: 0.2, wait: 0, radius: 120, look: 0), Launch(x: 0.8, y: 0.5, wait: 0.2, radius: 104, look: 1), Launch(x: 0.24, y: 0.6, wait: 0.42, radius: 138, look: 2),
-        Launch(x: 0.62, y: 0.15, wait: 0.62, radius: 115, look: 3), Launch(x: 0.7, y: 0.78, wait: 0.82, radius: 126, look: 0),
+        Launch(x: -84, y: -118, wait: 0.05, radius: 30, look: 0), Launch(x: 44, y: -96, wait: 0.35, radius: 46, look: 1), Launch(x: -30, y: -108, wait: 0.62, radius: 40, look: 2),
+        Launch(x: 60, y: -118, wait: 0.95, radius: 28, look: 3), Launch(x: -66, y: -116, wait: 1.1, radius: 30, look: 0),
     ]
-    /// Foil flies up from the moon and rains down, and five rockets open over the page.
-    private static func newYearShow(_ p: Double, _ origin: CGPoint, dark: Bool, size: CGSize, in c: GraphicsContext) {
-        let wide = Double(size.width), high = Double(size.height)
-        let k: Double = min(1.15, max(0.6, wide / 402))
-        for index in 0..<54 {
+    /// Foil flies up from the moon and rains down, and five rockets open around it.
+    private static func newYearShow(_ g: SkyShow.Flight, in c: GraphicsContext) {
+        for index in 0..<30 {
             let i = Double(index)
-            let s: Double = (p - 0.35 * SkyInk.chance(index, 7.7)) / 2.4
+            let s: Double = g.life(index, wait: 0.35, long: 2.3)
             guard s > 0, s < 1 else { continue }
-            let angle: Double = SkyInk.mix(-3.5, 0.35, SkyInk.chance(index, 1)), away: Double = SkyInk.mix(170, 560, SkyInk.chance(index, 2.3)) * StoryEase.out(min(1, s * 1.5)) * k
-            let x: Double = Double(origin.x) + cos(angle) * away + 14 * sin(p * 3 + i)
-            let y: Double = Double(origin.y) + sin(angle) * 0.72 * away + 620 * s * s * k
-            let turn: Double = p * SkyInk.mix(2, 6, SkyInk.chance(index, 5.1)) + i
-            SkyArt.foil(SkyInk.place(c, x, y, scale: SkyInk.mix(0.8, 1.7, SkyInk.chance(index, 4.1)) * k, turn: turn, opacity: SkyInk.smooth(s * 12) * SkyInk.smooth((1 - s) * 5)),
-                        foils[index % foils.count], flip: sin(p * SkyInk.mix(6, 11, SkyInk.chance(index, 4.3)) + i), curled: index % 5 == 2)
+            let angle: Double = SkyInk.mix(-3.1, 0, SkyInk.chance(index, 1)), away: Double = SkyInk.mix(60, 190, SkyInk.chance(index, 2.3)) * StoryEase.out(min(1, s * 1.5))
+            let x: Double = g.x + cos(angle) * away + 6 * sin(g.p * 3 + i), y: Double = g.y - 10 + sin(angle) * 0.9 * away + 150 * s * s
+            let size: Double = SkyInk.mix(0.5, 0.95, SkyInk.chance(index, 4.1))
+            let light: Double = g.seen(x, y, 9 * size, s)
+            guard light > 0.01 else { continue }
+            let turn: Double = g.p * SkyInk.mix(2, 6, SkyInk.chance(index, 5.1)) + i
+            SkyArt.foil(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: light), foils[index % foils.count], flip: sin(g.p * SkyInk.mix(6, 11, SkyInk.chance(index, 4.3)) + i), curled: index % 5 == 2)
         }
+        var sky = c
+        sky.opacity *= g.end
         for (index, one) in launches.enumerated() {
-            let aim = SkyInk.point(one.x * wide, one.y * high)
-            SkyArt.rocket(c, from: origin, to: aim, (p - one.wait) / 0.42, size: 1.5 * k, dark: dark)
-            SkyArt.firework(c, Double(aim.x), Double(aim.y), one.radius * k, age: (p - one.wait - 0.4) * 1.75, tone: SkyArt.fire(one.look, dark: dark), seed: Double(index) * 0.9, dark: dark)
+            let y: Double = max(g.y + one.y, g.room.ceiling + one.radius)
+            let side: Double = g.room.side(from: y - one.radius * 1.12, to: y + one.radius * 1.6)
+            let radius: Double = min(one.radius, (g.room.width - side) / 1.96)
+            let x: Double = max(min(g.x + one.x, g.room.width - radius * 0.8), side + radius * 1.16)
+            SkyArt.rocket(sky, from: SkyInk.point(g.x, g.y), to: SkyInk.point(x, y), (g.p - one.wait) / 0.34, size: 0.8, dark: g.dark)
+            SkyArt.firework(sky, x, y, radius, age: (g.p - one.wait - 0.32) * 1.75, tone: SkyArt.fire(one.look, dark: g.dark), seed: Double(index) * 0.9, dark: g.dark, halo: 1.12)
         }
     }
 
-    // MARK: On its card
+    // MARK: Festivals with pictures
 
-    /// A small picture for the Overview's festival card, measured as 92 by 58; without a time it stands still.
-    static func picture(_ festival: Festival, _ time: Double?, dark: Bool, size: CGSize, in context: GraphicsContext) {
-        let c: GraphicsContext = SkyInk.place(context, 0, 0, scale: Double(size.width) / 92)
-        switch festival {
-        case .newYear:
-            let row: [(Double, Double, Double, Double)] = [(50, 30, 30, 0), (80, 17, 17, 1.5), (15, 24, 19, 3)]
-            let resting: [Double] = [1.7, 1.3, 2.1]
-            for (index, one) in row.enumerated() {
-                let clock: Double = (time ?? resting[index] - one.3) + one.3
-                let turn: Double = (clock / 4.4).rounded(.down)
-                let age: Double = clock - turn * 4.4
-                let look: Int = Int(turn.truncatingRemainder(dividingBy: 1000)) * 2 + index * 2
-                SkyArt.rocket(c, from: SkyInk.point(one.0 - 4, 64), to: SkyInk.point(one.0, one.1), age / 0.65, size: 0.55, dark: dark)
-                SkyArt.firework(c, one.0, one.1, one.2, age: age - 0.6, tone: SkyArt.fire(look, dark: dark), seed: Double(look), dark: dark)
-            }
-        default: break
+    private struct Hung { let x: Double, y: Double, size: Double }
+    private static let places: [Hung] = [Hung(x: 0.735, y: 95, size: 50), Hung(x: 0.915, y: 80, size: 27), Hung(x: 0.56, y: 84, size: 25)]
+    /// Its three pictures hang in the sky like balloons, the main one in the middle.
+    private static func pictures(_ festival: Festival, _ m: SkyMoment, in c: GraphicsContext) {
+        let light: Double = SkyInk.smooth(m.come * 1.6 - 0.2)
+        FestivalParticles.paint(festival.effect, time: m.time, dark: m.dark, in: c, size: CGSize(width: m.width, height: m.room.floor)) { x, y, side in
+            light * m.room.clear(x, y, side * 0.7, soft: 18)
+        }
+        for (index, picture) in festival.scene.prefix(places.count).enumerated() {
+            let one: Hung = places[index]
+            let i = Double(index)
+            let come: Double = SkyPainter.arrived(m, index, 0.12, 0.8)
+            guard come > 0 else { continue }
+            let half: Double = one.size * 0.62
+            let place: CGPoint = m.stand(one.x, one.y, wide: half + 7, high: half + 5, dx: 6 * sin(m.time * 0.32 + i * 2.1), dy: 4 * sin(m.time * 0.5 + i * 1.4))
+            let comes: SkyMoment.Arrival = m.enter(place, come, wide: half * m.k, high: half * m.k)
+            let turn: Double = 0.08 * sin(m.time * 0.7 + i * 1.6) + 0.16 * m.stir * sin(m.time * 6 + i)
+            draw(picture, in: SkyInk.place(c, comes.x, comes.y, scale: one.size / 40 * m.k * comes.size, turn: turn, opacity: comes.light))
         }
     }
-}
-
-/// The picture on the Overview's festival card, for a festival with a sky of its own.
-struct FestivalPicture: View {
-    let festival: Festival
-    let moving: Bool
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.scenePhase) private var phase
-    @Environment(\.ambientActive) private var active
-    var body: some View {
-        let dark: Bool = scheme == .dark
-        TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: !moving || !active || phase != .active)) { clock in
-            let time: Double? = moving ? clock.date.timeIntervalSinceReferenceDate : nil
-            Canvas { context, size in FestivalSky.picture(festival, time, dark: dark, size: size, in: context) }
+    /// They fly up out of the moon.
+    private static func picturesShow(_ festival: Festival, _ g: SkyShow.Flight, in c: GraphicsContext) {
+        let pictures: [String] = festival.scene
+        guard !pictures.isEmpty else { return }
+        for index in 0..<15 {
+            let i = Double(index)
+            let s: Double = g.life(index, wait: 0.55, long: 2.1)
+            guard s > 0, s < 1 else { continue }
+            let angle: Double = SkyInk.mix(-3.0, -0.3, (i + 0.5) / 15) + 0.5 * (1 - s) * (index % 2 == 0 ? -1 : 1)
+            let away: Double = SkyInk.mix(70, 180, SkyInk.chance(index, 2.3)) * StoryEase.out(s)
+            let size: Double = SkyInk.mix(8, SkyInk.mix(14, 26, SkyInk.chance(index, 4.1)), SkyInk.smooth(s * 3))
+            let x: Double = g.x + cos(angle) * away * 0.92, y: Double = g.y + sin(angle) * away * 0.86 + 26 * s * s
+            let light: Double = g.seen(x, y, size * 0.64, s)
+            guard light > 0.01 else { continue }
+            draw(pictures[index % pictures.count], in: SkyInk.place(c, x, y, scale: size / 40, turn: 0.3 * sin(g.p * 3 + i), opacity: light))
         }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
     }
+    private static func draw(_ picture: String, in c: GraphicsContext) { c.draw(Text(picture).font(.system(size: 40)), at: .zero) }
 }
 
 // MARK: - Fireworks and foil
@@ -149,11 +162,12 @@ extension SkyArt {
         let tones: [StoryTone] = dark ? fireNight : fireDay
         return tones[abs(look) % tones.count]
     }
-    /// Three rings of sparks open, slow down and sink; the outer ones end in the app's gold stars.
-    static func firework(_ c: GraphicsContext, _ x: Double, _ y: Double, _ radius: Double, age: Double, tone: StoryTone, seed: Double, dark: Bool) {
+    /// Three rings of sparks open, slow down and sink; the outer ones end in the app's gold stars. `halo` is how far its light
+    /// reaches, in its own radius: beside a page's words no farther than the sparks.
+    static func firework(_ c: GraphicsContext, _ x: Double, _ y: Double, _ radius: Double, age: Double, tone: StoryTone, seed: Double, dark: Bool, halo: Double = 1.5) {
         guard age > 0, age < fireLife, radius > 1 else { return }
         let left: Double = SkyInk.smooth((fireLife - age) / 1.9)
-        StoryBrush.glow(c, x, y, radius * 1.5, tone, (dark ? 0.3 : 0.14) * left * SkyInk.smooth(age * 5))
+        StoryBrush.glow(c, x, y, radius * halo, tone, (dark ? 0.3 : 0.14) * left * SkyInk.smooth(age * 5))
         if age < 0.34 { StoryBrush.glow(c, x, y, radius * 0.95, dark ? StoryTone(255, 246, 220) : StoryTone(255, 232, 176), 0.95 * (1 - age / 0.34)) }
         let inks: [StoryTone] = [tone, dark ? StoryTone(255, 236, 186) : StoryTone(250, 178, 44), tone.mixed(.white, dark ? 0.4 : 0.25)]
         let rings: [Double] = [1, 0.56, 0.8]
