@@ -161,7 +161,7 @@ struct PriceTrackerView: View {
             if hiddenCount > 0 && !searching {
                 Section {
                     NavigationLink { PriceHiddenView() } label: {
-                        Label(tr("已隐藏（\(hiddenCount)）", LocalizedPhrase("Hidden (\(hiddenCount))"), "Disembunyikan (\(hiddenCount))"), systemImage: "eye.slash")
+                        IslandRowLabel(title: tr("已隐藏", "Hidden", "Disembunyikan"), symbol: "eye.slash.fill", color: .gray, value: String(hiddenCount))
                     }
                     .accessibilityIdentifier("prices.hidden")
                 } footer: {

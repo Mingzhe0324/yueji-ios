@@ -283,6 +283,35 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Every page on the entry form's standard (2.2.0)
+
+The owner asked for the whole app to follow the page where an expense is written down. That page is the measure and stays
+as it is. Where an older paragraph above says something else, this section holds.
+
+- **One page.** Every pushed page and every sheet is as plain as the form: grey page, white cards with the one corner
+  (`YueJiShape.card`, 26 pt), a small centred title, 10 pt above the first card and 20 pt between cards
+  (`yuejiListSurface()`, `yuejiPageSurface()`, `yuejiSheetSurface()`). The coloured light and the large title belong to
+  the five tabs and the star path.
+- **One place for the figure.** A page's main amount stands on the page itself in large type (`HeroAmount`, `PageHeadline`),
+  with one line under it. No card around it, no heading over it.
+- **What can be done is a tile.** Under the figure stands one white card of tinted tiles with a word each, exactly like the
+  form's categories (`QuickActionBar`, `QuickActionButton`): Overview (scan, income, transfer, savings), Accounts
+  (Transfer, Add account, Investments, Parking), a friend, an account, a goal, a trip, a parked car. A tile is 46 pt where
+  something is chosen or done, 44 pt for a record or a row with a second line, 34 pt for a row that only leads on
+  (`IslandRowLabel`). A filled tile means "chosen", nothing else.
+- **The + writes an entry** at the top right of all five tabs, and adds an item on a page that is a list.
+- **The month is a capsule** (`MonthPicker`), like the kind of entry on the form: swipe or arrows for the next one, a tap for
+  the whole year with every month's total. `YearPicker` is the same for years.
+- **Which part of a list** is chosen with chips (`ChipPicker`, `ChipShape`: 0.16 of the accent and a 1.5 pt outline when
+  chosen), or the finished part is folded into one last row with its count. A segmented control is only left for a
+  property inside a form.
+- **Values stand at the row's end**, in grey, and in orange when they need something done. A count of 0 is not written.
+- **No heading and no sentence where the row is clear by itself.** Headings that stay are `DashboardSectionHeader`; a
+  longer explanation is a footer or a fold.
+- **Words** are one or two to a tile and never broken inside a word (`TileCaption`).
+- **iOS questions** (location, motion, notifications) come only from the switch that needs them. Even
+  `stopActivityUpdates()` makes iOS ask about Motion & Fitness, so `AutomaticParking` calls it only where updates run.
+
 ## Motion
 
 The system owns all motion: navigation push/pop, sheets, menus, context-menu previews,
@@ -414,6 +443,16 @@ fireworks. Tap for the next, hold to pause, pull down to close; it grows out of 
   bubble. A card stands on the Overview below the budget until it is closed; a dark card never rests behind the tab bar, whose
   labels stay dark in light mode. At any other time the story starts from Year in review.
 - With Reduce Motion or Animations off every scene is a finished picture.
+
+**A story for every month (2.3.0).** The same stage tells one month: `MoonStory` holds a year or a month (`span`), and
+`StoryStage` chooses what the star draws first (`WrittenYear`, or `DayRing`: a ring of the month's days around the moon,
+gold where something was written down) and what the town is made of (twelve towers, or one for each day).
+- It starts from Monthly review, right under the month's figure, and from under the month's moon at the end of the star path:
+  "Play your November", or "Play your December so far".
+- A month known for a festival has its snow or its lanterns in the sky for the whole story (`Festival.of(month:year:)`), if
+  festival themes are on.
+- In the first week of a month the moon offers the one before it, once (`monthStory.offered.v1` holds the month), if it has ten
+  payments or more. From 15 December to the end of January the year is on offer and the month waits in its review.
 
 ## The moon beside an amount, and the jar of stars (2.1.0)
 

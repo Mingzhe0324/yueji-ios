@@ -147,9 +147,11 @@ final class UserWalkthroughTests: XCTestCase {
     private func walkSettings() {
         walkTab("Overview")
         walkOpen("Settings", app.buttons["overview.settings"].firstMatch) {
-            // Only an account that is signed in has a password to change.
-            let security = self.app.buttons["settings.accountSecurity"].firstMatch
-            if security.exists { self.walkOpen("Settings › Account security", security) }
+            self.walkOpen("Settings › Account & sync", self.app.buttons["settings.account"].firstMatch) {
+                // Only an account that is signed in has a password to change.
+                let password = self.app.buttons["settings.accountSecurity"].firstMatch
+                if password.exists { self.walkOpen("Account & sync › Password", password) }
+            }
             let pages: [String] = ["AI features", "Appearance & language", "Reminders & notifications", "Automatic recording",
                                    "Spending categories", "Foreign currency", "Backups & export", "About YueJi"]
             for page in pages {
@@ -1075,7 +1077,14 @@ final class MotionWalk: XCTestCase {
     func testJarWidget() {
         continueAfterFailure = true
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        func labels(_ query: XCUIElementQuery) -> String { query.allElementsBoundByIndex.prefix(30).map(\.label).joined(separator: " / ") }
+        /// Everything the screen says, read at one moment: an element that has gone since is not asked again.
+        func labels(_ query: XCUIElementQuery) -> String {
+            guard let top = try? home.snapshot() else { return "nothing" }
+            var words: [String] = []
+            func walk(_ part: XCUIElementSnapshot) { if !part.label.isEmpty { words.append(part.label) }; for child in part.children { walk(child) } }
+            walk(top)
+            return words.prefix(60).joined(separator: " / ")
+        }
         func thing(_ words: String) -> XCUIElement { home.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", words)).firstMatch }
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
                                "-expense-draft-v1.new", "none", "-openingAnimationEnabled", "NO", "-previewSeed", "YES", "-previewRun", "12", "-previewJars", "YES"]

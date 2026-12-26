@@ -189,6 +189,8 @@ struct StarPathView: View {
     @State private var writing: DayToWrite?
     @State private var opened: Int?
     @State private var showingMoments = false
+    @State private var story: StoryOpening?
+    @Namespace private var growth
     /// The gold thread, 0–1, and the last day whose star is lit; both run ahead of the moon as the page opens.
     @State private var drawn: Double = 0
     @State private var lit: Int = 0
@@ -233,7 +235,8 @@ struct StarPathView: View {
                     VStack(spacing: 0) {
                         header.padding(.horizontal, 16).padding(.bottom, 14)
                         trail(plan, width: page.size.width)
-                        monthMoon.padding(.top, 34).padding(.bottom, 46)
+                        monthMoon.padding(.top, 34).padding(.bottom, spending.isEmpty ? 46 : 20)
+                        if !spending.isEmpty { playMonth.padding(.bottom, 46) }
                     }
                     .id("top")
                 }
@@ -263,6 +266,7 @@ struct StarPathView: View {
             // A moon on its shelf leads to that month's path.
             StarMomentsView(days: model.writtenDays, today: today) { month = DayNumber.noon($0.first) }
         }
+        .modifier(StoryDoor(opening: $story, growth: growth))
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
         .onChange(of: writing?.number) { _, open in if open == nil { join(model.writtenDays) } }
@@ -324,6 +328,15 @@ struct StarPathView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+    /// The moon tells the month of which these are the days.
+    private var playMonth: some View {
+        StoryPlayButton(title: StoryOpening.play(month), growth: growth) {
+            story = StoryOpening(story: MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month)), from: StoryOpening.button)
+        }
+        .frame(maxWidth: 340)
+        .padding(.horizontal, 32)
+        .accessibilityIdentifier("stars.story")
     }
 
     // MARK: The path

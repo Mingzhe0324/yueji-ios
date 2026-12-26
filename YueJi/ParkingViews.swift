@@ -316,7 +316,8 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         stopTracking()
         location.stopMonitoringSignificantLocationChanges()
         for region in location.monitoredRegions where region.identifier == Self.carRegion { location.stopMonitoring(for: region) }
-        activity.stopActivityUpdates()
+        // Even stopping these updates makes iOS ask about Motion & Fitness, so it is only done where they were started.
+        if running { activity.stopActivityUpdates() }
         location.allowsBackgroundLocationUpdates = false
         sessionsWatch = nil
         running = false; motion = .unknown; detector = ParkingDetection(); sessionID = nil
@@ -897,7 +898,7 @@ struct ParkingView: View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
             else { signedOut }
-        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir")).navigationBarTitleDisplayMode(.inline)
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {

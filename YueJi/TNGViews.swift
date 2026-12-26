@@ -38,14 +38,16 @@ struct FilteredNotificationsView: View {
                 NavigationLink {
                     FilteredNotificationDetail(item: item)
                 } label: {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(item.title.isEmpty ? sourceLabel(item.provider) : item.title).lineLimit(1)
-                        Text(item.body).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    RecordRow(symbol: ledgerSourceSymbol(item.provider), color: IslandPalette.pebble, title: item.title.isEmpty ? sourceLabel(item.provider) : item.title) {
+                        EmptyView()
+                    } details: {
+                        Text(recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+                        Text(item.body).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
                     }
                 }
             }
             if model.ledger.filteredNotifications.isEmpty {
-                Text(tr("暂无已过滤通知", "No filtered notifications", "Tiada notifikasi ditapis"))
+                IslandEmptyState(title: tr("暂无已过滤通知", "No filtered notifications", "Tiada notifikasi ditapis")).listRowBackground(Color.clear)
             }
         }.yuejiListSurface().navigationTitle(tr("已过滤", "Filtered", "Ditapis"))
             .navigationBarTitleDisplayMode(.inline)
@@ -297,7 +299,7 @@ struct NoticeSourceSection: View {
     var body: some View {
         let _ = uiLocale.identifier
         Section {
-            NavigationLink(tr("通知详情", "Notification details", "Butiran notifikasi")) {
+            NavigationLink {
                 Form {
                     LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(notice.provider))
                     Text(dateLabel(notice.date, time: true))
@@ -316,6 +318,8 @@ struct NoticeSourceSection: View {
                     }
                 }.yuejiListSurface().navigationTitle(tr("通知详情", "Notification details", "Butiran notifikasi"))
                     .navigationBarTitleDisplayMode(.inline)
+            } label: {
+                IslandRowLabel(title: tr("通知详情", "Notification details", "Butiran notifikasi"), symbol: "bell.fill", color: IslandPalette.pebble)
             }
         }
     }
@@ -346,15 +350,15 @@ struct TNGNoticeView: View {
                 if notice.status == "creditReturn",
                    let receipt = model.ledger.tngNotices.first(where: { ($0.creditUses ?? []).contains { $0.returnNoticeID == notice.id } }) {
                     Section {
-                        NavigationLink(tr("关联收款与退回记录", "Linked receipt and return", "Penerimaan dan pemulangan berkaitan")) {
-                            ReceiptAllocationView(noticeID: receipt.id)
+                        NavigationLink { ReceiptAllocationView(noticeID: receipt.id) } label: {
+                            IslandRowLabel(title: tr("关联收款与退回记录", "Linked receipt and return", "Penerimaan dan pemulangan berkaitan"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon)
                         }
                     }
                 }
                 if ["pending", "transfer"].contains(notice.status), notice.expenseID == nil {
                     Section {
                         NavigationLink { FinancialNoticeReviewView(id: id) } label: {
-                            Label(tr("确认用途", "Confirm purpose", "Sahkan tujuan"), systemImage: "questionmark.circle").fontWeight(.semibold)
+                            IslandRowLabel(title: tr("确认用途", "Confirm purpose", "Sahkan tujuan"), symbol: "questionmark", color: IslandPalette.pumpkin)
                         }
                     }
                 }
@@ -497,7 +501,9 @@ struct TNGSetupView: View {
                 Text(tr("能读懂常见的中文、英文和马来文通知。银行换了写法时，可能要你核对。不会读取账户记录。", "Reads the usual Chinese, English and Malay wording. When a bank changes its wording, you may have to check. Your account history isn't read.", "Membaca ayat biasa dalam bahasa Cina, Inggeris dan Melayu. Apabila bank menukar ayatnya, anda mungkin perlu menyemak. Sejarah akaun tidak dibaca."))
                     .font(.footnote).foregroundStyle(.secondary)
             }
-            NavigationLink(tr("TNG 详细指南", "Detailed TNG guide", "Panduan TNG terperinci")) { ShortcutSetupGuide(provider: .tng) }
+            NavigationLink { ShortcutSetupGuide(provider: .tng) } label: {
+                IslandRowLabel(title: tr("TNG 详细指南", "Detailed TNG guide", "Panduan TNG terperinci"), symbol: "book.fill", color: IslandPalette.sky)
+            }
         }.yuejiListSurface().navigationTitle(tr("银行通知设置", "Bank notification setup", "Persediaan notifikasi bank"))
             .alert(tr("银行 AI", "Bank AI", "AI bank"), isPresented: Binding(get: { bankAIMessage != nil }, set: { if !$0 { bankAIMessage = nil } })) {
                 Button("OK") { bankAIMessage = nil }
@@ -599,11 +605,13 @@ struct TNGIncomingView: View {
                         NavigationLink {
                             ReceiptAllocationView(noticeID: n.id)
                         } label: {
-                            Label(n.receiptParts == nil ? tr("分配多个用途 / 保留多收款", "Split purposes / retain excess", "Agih tujuan / simpan lebihan") : tr("查看收款分配与余额", "Receipt allocations and credit", "Agihan penerimaan dan baki"), systemImage: "arrow.triangle.branch")
+                            IslandRowLabel(title: n.receiptParts == nil ? tr("分配多个用途 / 保留多收款", "Split purposes / retain excess", "Agih tujuan / simpan lebihan") : tr("查看收款分配与余额", "Receipt allocations and credit", "Agihan penerimaan dan baki"),
+                                           symbol: "arrow.triangle.branch", color: IslandPalette.lavender)
                         }
                         if n.status == "pending" {
                             NavigationLink { FinancialNoticeReviewView(id: id) } label: {
-                                Label(n.possibleDuplicate ? tr("核对重复收款", "Review duplicate receipt", "Semak penerimaan pendua") : tr("账户转账 / 充值 / 退款关联", "Link account transfer / top-up / refund", "Pautkan pindahan akaun / tambah nilai / bayaran balik"), systemImage: "link")
+                                IslandRowLabel(title: n.possibleDuplicate ? tr("核对重复收款", "Review duplicate receipt", "Semak penerimaan pendua") : tr("账户转账 / 充值 / 退款关联", "Link account transfer / top-up / refund", "Pautkan pindahan akaun / tambah nilai / bayaran balik"),
+                                               symbol: n.possibleDuplicate ? "doc.on.doc.fill" : "link", color: IslandPalette.sky)
                             }
                         }
                     } header: {
@@ -614,7 +622,11 @@ struct TNGIncomingView: View {
                     Section(tr("报销账目", "Reimbursed entries", "Rekod tuntutan")) {
                         ForEach(model.ledger.expenses.filter { $0.reimbursement?.receipts.contains { $0.noticeID == n.id } == true }) { entry in
                             NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
-                                LabeledContent(entry.displayName, value: money(entry.reimbursement?.receipts.filter { $0.noticeID == n.id }.reduce(0) { $0 + $1.cents } ?? 0))
+                                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                                    TransactionAmount(cents: entry.reimbursement?.receipts.filter { $0.noticeID == n.id }.reduce(0) { $0 + $1.cents } ?? 0, direction: .incoming)
+                                } details: {
+                                    Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                                }
                             }
                         }
                         if let rounding = n.reimbursementRoundingCents {
@@ -1188,8 +1200,7 @@ struct NoticeResolutionSection: View {
             Text(tngStatus(notice))
             if let relatedID = notice.relatedRecordID {
                 if let entry = model.expense(id: relatedID) {
-                    Text(entry.displayName + " · " + money(entry.cents))
-                    NavigationLink(tr("查看关联消费", "View linked expense", "Lihat belanja dipautkan")) { ExpenseDetailView(id: relatedID, embeddedInNavigation: true) }
+                    NavigationLink { ExpenseDetailView(id: relatedID, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
                 } else if let other = model.ledger.tngNotices.first(where: { $0.id == relatedID }) {
                     Text(sourceLabel(other.provider) + " · " + money(other.cents ?? 0))
                 } else { Text(tr("关联记录已删除或清理。", "The linked record has been deleted or cleared.", "Rekod dipautkan telah dipadam atau dikosongkan.")) }
@@ -1375,10 +1386,12 @@ struct FinancialNoticeReviewView: View {
                         Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
                     }
                     if purpose == "settlement" {
-                        NavigationLink(tr("选择对象", "Choose a friend", "Pilih rakan")) { NoticeSettlementFriendView(noticeID: id) }
+                        NavigationLink { NoticeSettlementFriendView(noticeID: id) } label: {
+                            IslandRowLabel(title: tr("选择对象", "Choose a friend", "Pilih rakan"), symbol: "person.2.fill", color: IslandPalette.mint)
+                        }
                     } else if purpose == "friendRefund" {
-                        NavigationLink(tr("选择退款账单", "Choose refunded expenses", "Pilih belanja dipulangkan")) {
-                            RefundFriendPaymentView(initialNoticeID: id)
+                        NavigationLink { RefundFriendPaymentView(initialNoticeID: id) } label: {
+                            IslandRowLabel(title: tr("选择退款账单", "Choose refunded expenses", "Pilih belanja dipulangkan"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon)
                         }
                     }
                 } header: {

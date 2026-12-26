@@ -383,6 +383,8 @@ actor LedgerProjectionWorker {
 struct OverviewSnapshot {
     var entries: [Expense] = []
     var personal = 0
+    /// How many of them `personal` is made of: what was claimed back or paid for others alone isn't mine.
+    var counted = 0
     var reimbursementClaimed = 0
     var reimbursementOutstanding = 0
     var paid = 0
@@ -402,6 +404,7 @@ struct OverviewSnapshot {
             guard entry.date >= interval.start && entry.date < interval.end else { continue }
             entries.append(entry)
             personal += entry.personalSpending
+            if entry.personalSpending > 0 { counted += 1 }
             reimbursementClaimed += entry.reimbursement?.cents ?? 0
             reimbursementOutstanding += entry.reimbursement?.outstanding ?? 0
             paid += entry.paidFromMyAccount
