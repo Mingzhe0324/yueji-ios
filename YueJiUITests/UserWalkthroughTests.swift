@@ -1639,6 +1639,12 @@ final class MotionWalk: XCTestCase {
     }
     func testIdle() { idle([], name: "alive") }
     func testIdleStill() { idle(["-previewStill", "YES"], name: "still") }
+    /// The same page with each everyday sky, and without one: what the sky itself costs.
+    func testIdleNoSky() { idle(["-skyScenes", "NO"], name: "nosky") }
+    func testIdleKites() { idle(["-skyScene", "kites"], name: "kites") }
+    func testIdleBalloons() { idle(["-skyScene", "balloons"], name: "balloons") }
+    func testIdleSeeds() { idle(["-skyScene", "seeds"], name: "seeds") }
+    func testIdleNewYear() { idle(["-festivalThemes", "YES", "-festivalPreview", "newYear"], name: "newyear") }
     func testSaveSpeed() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",
