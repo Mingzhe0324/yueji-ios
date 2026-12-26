@@ -292,3 +292,20 @@ Next: 2.0.0 (145): the year's story (offered from 15 December to the end of Janu
   Lanes: `plan_230a.sh` to `plan_230f.sh` and `plan_230w.sh` with `driver220.swift` (new screens: billpage claimpage claimlist incomepage taxsum pricescan priceitem budgetsaved export months invest stock… parkdetail guidewall).
   Unit tests: 0 failures (cbde0e8).
 - Next: **2.3.0**, a story for each month (`laptop/story`, only syntax checked so far).
+- 25 December, about 16:30 UTC: **2.2.0 (147) passed**, run 51799523203, 60 minutes. IPA artifact 17856941048, kept until 1 January. The owner has the link.
+- 26 December, the owner's wishes for 2.3.0, in their words: "make the design more user convienient and styles elegant"; "when festival end, there are no more decoration pop up ady, plsss enhance user experience , most important design and
+  animation"; "make sure all these celebration dont affect those font and content"; "Make sure that every corner has elegant , clean and beautiful design and style".
+- **2.3.0 (148)** holds six things.
+  1. **A sky for every day** (`SkyViews.swift`, `FestivalSkies.swift`, `SkyRoom.swift`): something quiet flies by on ordinary days too (kites, paper planes, seeds, bubbles, butterflies, blossoms, balloons, lanterns), a festival has its own.
+     It lives only in the free space beside the title and above the first card: `SkyRoom` measures what words, figures and buttons take and the sky keeps out of it. Switch: Settings, Appearance & language.
+  2. **A story for each month** beside the year's, and Home shortcuts the owner of the phone chooses (`HomeShortcuts.swift`).
+  3. **The reward for saving leaves the words alone:** no gold runs through the total any more. The light runs along the coloured bar (`RibbonLight`), and the star flies around the words (`StarWay`): down the lane between the month's switcher and
+     the count to a total, along the screen's edge to a bank card, behind the balances from card to card. `DesignTests` hold it to that for 375, 402 and 440 points.
+  4. **The pages nobody opens often**, all looked at in pictures: imports, editors, pickers, tax relief, claims, statements, price lists, parking on the Lock Screen, the recovery page, AI research (one company and two), and both PDFs, which are drawn
+     by `ReportPaper.swift` now. What the phone itself asks (camera, place, motion, photos) and what Shortcuts say speak all three languages (`InfoPlist.xcstrings`; `check_project.py` watches it).
+  5. **Celebrations in their own window** (`MoonCelebration.swift`): the moon of "15 days in a row" used to lie on the buttons behind its card and its stars flew over the words there. The card now has a window of sky at its top, at the hour it is;
+     moon, stars and clouds stay inside it, the words stand below on plain card. Notices ("Saved", money in) are solid (`NotificationBannerSurface`): through glass the page's title and a balloon shone between their words.
+  6. **Fewer taps:** holding the app's icon offers a new entry and the first three of one's own Overview shortcuts (`IconShortcut.items(stored:)`; the page opens through `HomeShortcut.destination`). Amounts that may be negative keep the number pad and get a ± key
+     (`signedAmount`). Two companies can be compared check by check (`ResearchComparisonCards`). Lists to choose from have one round tick (`ChoiceTick`), and a server's time reads like the app's own dates (`momentLabel(text:)`).
+     What the icon opens keeps amounts hidden when the Overview's eye hides them.
+  Lanes: `plan_244a.sh` to `plan_244d.sh`, `plan_246c.sh`, `plan_247.sh` (the first day, with nothing written down: `-previewBare YES|first`), `plan_249d.sh` (parking timer and widgets, signed), driver `driver242.swift`, pages `pages242.py`; `testIconHold` holds the icon on the Home Screen. 807 unit tests on the state before the last pages: 0 failures.
