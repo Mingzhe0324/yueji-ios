@@ -49,7 +49,7 @@ struct ReimbursementMatchFields: View {
     }
 }
 
-private struct ReimbursementMatchPicker: View {
+struct ReimbursementMatchPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let cents: Int
@@ -309,7 +309,7 @@ struct ReimbursementsView: View {
     }
 }
 
-private struct ReimbursementEntryPicker: View {
+struct ReimbursementEntryPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
     @State private var source = "all"
@@ -489,7 +489,7 @@ struct ReimbursementDetailView: View {
     }
 }
 
-private struct ReimbursementEditor: View {
+struct ReimbursementEditor: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale

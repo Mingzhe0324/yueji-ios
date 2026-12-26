@@ -248,7 +248,7 @@ struct AppLanguageSettings: View {
 }
 
 @available(iOS 18.0, *)
-private struct LanguagePackPreparation: View {
+struct LanguagePackPreparation: View {
     let option: AppLanguage.Option
     @Environment(\.dismiss) private var dismiss
     @AppStorage("appLanguage") private var language = "system"

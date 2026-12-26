@@ -1253,6 +1253,30 @@ final class MotionWalk: XCTestCase {
             shot(name + "_locked")
         }
     }
+    /// The moment the paid time runs out, and a timer that starts when it already has: with the date it goes stale at, as the
+    /// app gives it, and without one.
+    func testParkingOver() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let lock = NSSelectorFromString("pressLockButton")
+        for way in ["soon", "over", "overplain"] {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-screenshotSample", "YES", "-previewScreen", "x_activity", "-previewParking", way]
+            app.terminate(); app.launch(); sleep(way == "soon" ? 28 : 9)
+            let name: String = "parkz_" + way
+            shot(name + "_app")
+            XCUIDevice.shared.press(.home); sleep(4); shot(name + "_island")
+            if way == "soon" { sleep(38); shot(name + "_after") }
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.6); sleep(2); shot(name + "_opened")
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
+            guard XCUIDevice.shared.responds(to: lock) else { continue }
+            _ = XCUIDevice.shared.perform(lock); sleep(2)
+            _ = XCUIDevice.shared.perform(lock); sleep(4)
+            let question = home.buttons["Always Allow"].firstMatch
+            shot(name + "_locked")
+            if question.exists { question.tap(); sleep(2) }
+        }
+    }
     func testJarWidget() {
         continueAfterFailure = true
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")

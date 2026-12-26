@@ -152,7 +152,7 @@ private struct ReceiptPartFields: View {
     }
 }
 
-private struct ReceiptCreditUseView: View {
+struct ReceiptCreditUseView: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let receiptID: String

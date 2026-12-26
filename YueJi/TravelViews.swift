@@ -868,7 +868,7 @@ private struct MapSpotEntries: View {
     }
 }
 
-private struct TravelSpendingMap: View {
+struct TravelSpendingMap: View {
     let entries: [Expense]
     @EnvironmentObject private var model: LedgerModel
     @ViewBuilder private func page(_ spot: MapSpot) -> some View {

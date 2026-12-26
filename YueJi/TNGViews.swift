@@ -54,7 +54,7 @@ struct FilteredNotificationsView: View {
     }
 }
 
-private struct FilteredNotificationDetail: View {
+struct FilteredNotificationDetail: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let item: FilteredNotification
@@ -250,7 +250,7 @@ struct BookkeepingReviewDestination: View {
     }
 }
 
-private struct IgnoredBookkeepingView: View {
+struct IgnoredBookkeepingView: View {
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
         let items = BookkeepingReviewItem.items(in: model.ledger, includingDismissed: true).filter { $0.isDismissed(in: model.ledger) }

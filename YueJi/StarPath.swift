@@ -759,7 +759,7 @@ private struct StarDayCard: View {
 }
 
 /// A day's entries, opened from its star.
-private struct StarDayEntries: View {
+struct StarDayEntries: View {
     let day: Int
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
