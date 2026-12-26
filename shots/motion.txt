@@ -1,0 +1,14 @@
+MOTION|appDays1|1798296360.540
+MOTION|appDays2|1798296594.968
+MOTIONCARD|asked|BreezeCue|1798296348.294
+MOTIONCARD|left out|BreezeCue|1798296349.034
+MOTIONCARD|touch|breeze|1798296348.310
+MOTIONPLACE|0_start|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 626.00@302 ; Yesterday · 25 Dec, −RM 23.60@475
+MOTIONPLACE|1_back|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|2_back|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|3_forth|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|4_down|arrows 254 usable true|total 290|Ledger@119 ; My spending@281 ; RM 0.00@301
+MOTIONPLACE|5_top|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|6_back|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|7_forth|arrows 254 usable true|total 291|Ledger@119 ; My spending@282 ; RM 0.00@302
+MOTIONPLACE|8_now|arrows -1 usable false|total -6|Yesterday · 25 Dec, −RM 23.60@178 ; Thursday, 24 Dec, −RM 14.20@312 ; Tuesday, 22 Dec, −RM 55.00@446 ; Monday, 21 Dec, −RM 78.40@580

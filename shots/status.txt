@@ -1,0 +1,68 @@
+Xcode 26.6 Build version 17F113 
+66s simulator 8AE78EEB-4FA1-45F8-B224-9DD122CDDA18
+610s build exit 0
+BUILD OK
+610s booted
+source: 4102669 Friends on a payment, chips and the banks' tiles
+published: Sat Dec 26 14:43:29 UTC 2026
+643s clock 13 Etc/GMT+1
+1042s motion exit 0
+appDays1: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.03s after the window starts; video 398.4s, 40 frames
+appDays2: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.63s after the window starts; video 398.4s, 40 frames
+1096s motion sheets
+1096s place looked at
+source: 4102669 Friends on a payment, chips and the banks' tiles
+published: Sat Dec 26 14:51:36 UTC 2026
+1192s phone started again
+1199s clock 13 Etc/GMT+1
+1231s nw_marks
+1252s nw_marks2
+1264s nw_detail
+1274s nw_detailpaid
+1284s nw_detailback
+1293s nw_detailpart
+1302s nw_friend
+1312s nw_ben
+1325s nw_trip
+1335s nw_account
+1347s nw_x_correct
+1358s nw_transfer
+1368s nw_goalnew
+1378s nw_billnew
+1392s nw_splitnew
+1402s nw_loan
+1413s nw_settleentry
+1423s nw_fuel
+1433s nw_splits
+1447s nw_welcome
+1469s nw_accounts
+1486s nz_detail
+1495s nz_detailpart
+1504s nz_detailpaid
+1514s nz_account
+1524s nz_goalnew
+1533s nm_detail
+1541s nm_detailpart
+1550s nm_detailpaid
+1559s nm_account
+1568s nm_goalnew
+1568s clock 21 Etc/GMT-7
+1578s nd_marks
+1588s nd_marks2
+1598s nd_detailpart
+1608s nd_account
+1619s nd_addaccount
+1619s new pages over
+source: 4102669 Friends on a payment, chips and the banks' tiles
+published: Sat Dec 26 15:00:18 UTC 2026
+1624s clock 13 Etc/GMT+2
+1873s units exit 0
+1920s phone started again
+1954s all unit tests over
+source: 4102669 Friends on a payment, chips and the banks' tiles
+published: Sat Dec 26 15:05:53 UTC 2026
+1956s done
+source: 4102669 Friends on a payment, chips and the banks' tiles
+published: Sat Dec 26 15:05:57 UTC 2026
