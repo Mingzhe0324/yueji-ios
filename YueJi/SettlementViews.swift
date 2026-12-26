@@ -83,7 +83,7 @@ struct ReceiptAllocationView: View {
                     Section {
                         LabeledContent(tr("已分配", "Allocated", "Diagihkan"), value: money(total))
                         LabeledContent(tr("尚未分配", "Unallocated", "Belum diagih"), value: money((notice.cents ?? 0) - total))
-                        DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
+                        DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date())
                         if notice.possibleDuplicate {
                             Toggle(tr("已核对，确实是另一笔收款", "Checked: this is a separate receipt", "Disemak: penerimaan berasingan"), isOn: $distinct)
                         }
@@ -93,6 +93,14 @@ struct ReceiptAllocationView: View {
                             .buttonStyle(LedgerPrimaryActionStyle())
                             .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
                             .pageRow(top: 3, bottom: 3)
+                            .confirmationDialog(tr("按以上用途分配这笔收款？", "Allocate this receipt as shown?", "Agih penerimaan seperti ditunjukkan?"), isPresented: $confirming, titleVisibility: .visible) {
+                                Button(tr("确认分配", "Confirm allocations", "Sahkan agihan")) {
+                                    let drafts = drafts, date = date, distinct = distinct
+                                    model.perform(key: workKey, action: { ledger in
+                                        try ledger.allocateReceipt(id: noticeID, parts: drafts.map { try $0.part() }, date: date, distinct: distinct)
+                                    })
+                                }
+                            }
                     } footer: {
                         Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
                     }
@@ -100,14 +108,6 @@ struct ReceiptAllocationView: View {
             }
         }.yuejiListSurface().numberPadBar()
             .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("按以上用途分配这笔收款？", "Allocate this receipt as shown?", "Agih penerimaan seperti ditunjukkan?"), isPresented: $confirming, titleVisibility: .visible) {
-                Button(tr("确认分配", "Confirm allocations", "Sahkan agihan")) {
-                    let drafts = drafts, date = date, distinct = distinct
-                    model.perform(key: workKey, action: { ledger in
-                        try ledger.allocateReceipt(id: noticeID, parts: drafts.map { try $0.part() }, date: date, distinct: distinct)
-                    })
-                }
-            }
             .onAppear { if !initialized, let notice { initialized = true; date = notice.date; drafts[0].amount = String(format: "%.2f", Double(notice.cents ?? 0) / 100) } }
     }
 }
@@ -467,7 +467,7 @@ struct ManualReceiptEntryView: View {
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
                     BankAccountPicker(selection: $accountID, side: .into)
-                    DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
+                    DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date())
                 } footer: {
                     Text(hint)
                 }
@@ -725,6 +725,7 @@ struct FriendDetailView: View {
     @State private var route: FriendRoute?
     @State private var reminder: FriendReminder?
     @State private var showingQR = false
+    @State private var splitting = false
     @State private var followUp: Date?
     @State private var followUpFailed = false
     @State private var celebrate = 0
@@ -739,9 +740,12 @@ struct FriendDetailView: View {
         for friend in model.friends where friend.id == key { return friend.owed == 0 && friend.payable == 0 }
         return false
     }
+    private var friendName: String {
+        for friend in model.friends where friend.id == key { return friend.name }
+        return key
+    }
     private var settledMessage: String {
-        var name: String = key
-        for friend in model.friends where friend.id == key { name = friend.name }
+        let name: String = friendName
         return tr("和 \(name) 已经结清", LocalizedPhrase("All settled with \(name)"), "Selesai dengan \(name)")
     }
     /// Celebrates once when the balance reaches zero: right away if it happens here, or on coming back from settling.
@@ -836,6 +840,12 @@ struct FriendDetailView: View {
                                 showingQR = true
                             }
                         }
+                        // Where the row has room for it: the next thing to share with them.
+                        if net <= 0 {
+                            QuickActionButton(title: tr("分账", "Split", "Bahagi"), symbol: "person.2", tint: IslandPalette.sky, identifier: "friend.split") {
+                                splitting = true
+                            }
+                        }
                         QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {
                             route = .statement
                         }
@@ -864,10 +874,10 @@ struct FriendDetailView: View {
                             HStack(spacing: 8) {
                                 IslandRowLabel(title: tr("提醒我跟进", "Follow-up reminder", "Peringatan susulan"), symbol: "bell.badge.fill", color: IslandPalette.pumpkin,
                                                note: dateLabel(followUp, time: true))
-                                Button(tr("取消", "Cancel", "Batal")) {
+                                RowPillButton(title: tr("取消", "Cancel", "Batal")) {
                                     FriendFollowUp.cancel(key)
                                     self.followUp = nil
-                                }.buttonStyle(.borderless)
+                                }
                             }
                         } else {
                             Button { scheduleFollowUp(name: friend.name, amount: net) } label: {
@@ -923,6 +933,7 @@ struct FriendDetailView: View {
             }
             .sheet(item: $reminder) { item in ActivityShareSheet(items: [item.text]).presentationDetents([.medium, .large]) }
             .sheet(isPresented: $showingQR) { PaymentQRView(amount: netOwed) }
+            .sheet(isPresented: $splitting) { ExpenseEditor(original: nil, startWithSplit: true, splitWith: friendName) }
             .task(id: key) {
                 guard !model.isPreview else { return }
                 followUp = await FriendFollowUp.pending(key)
@@ -987,8 +998,16 @@ struct SplitHistoryView: View {
     @Namespace private var expenseTransition
     @State private var settled = false
     @State private var target: RepayTarget?
-    @State private var undo: (String, String, String, Bool)?
+    @State private var undo: Moved?
     @State private var openedFriend: String?
+    /// Money that went back or forth for a friend's part of an entry.
+    private struct Moved: Identifiable {
+        let expenseID: String
+        let shareID: String
+        let paymentID: String
+        let isReturn: Bool
+        var id: String { paymentID + (isReturn ? "|return" : "") }
+    }
     /// The friend, leading to their page, and beside the name what is still to be done about this entry.
     private func friendRow(_ item: FriendDebtItem, share: Share?) -> some View {
         HStack(spacing: 12) {
@@ -999,28 +1018,47 @@ struct SplitHistoryView: View {
                     RowChevron()
                     Spacer(minLength: 0)
                 }
-                .rowInk().contentShape(Rectangle())
+                .rowInk().fingerRoom(EdgeInsets(top: 8, leading: 12, bottom: 8, trailing: 0))
             }
             .buttonStyle(.borderless)
             .accessibilityLabel(item.friend + tr("：", ": ", ": ") + tr("余额与结算", "Balance & settling", "Baki & penyelesaian"))
             if let share, item.balance != 0 {
-                Button { target = RepayTarget(expense: item.expense, share: share) } label: {
-                    RowPill(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")).target
+                RowPillButton(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")) {
+                    target = RepayTarget(expense: item.expense, share: share)
                 }
-                .buttonStyle(TilePressStyle())
                 .accessibilityLabel(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回朋友", "Return to friend", "Pulangkan kepada rakan"))
             }
         }
     }
     /// Money that has already gone back or forth for it.
-    private func moved(_ title: String, _ amount: TransactionAmount, undo action: @escaping () -> Void) -> some View {
+    private func moved(_ title: String, _ amount: TransactionAmount, _ payment: Moved) -> some View {
         HStack(spacing: 8) {
             Text(title).foregroundStyle(.secondary)
             amount
             Spacer(minLength: 8)
-            Button(tr("撤销", "Undo", "Batal"), action: action).buttonStyle(.borderless)
+            RowPillButton(title: tr("撤销", "Undo", "Batal")) { undo = payment }
+                .confirmationDialog(payment.isReturn ? tr("撤销退回？", "Undo this return?", "Batalkan pemulangan ini?") : tr("撤销还款？", "Undo this repayment?", "Batalkan bayaran balik ini?"),
+                                    isPresented: $undo.asks(about: payment.id), titleVisibility: .visible) {
+                    Button(tr("撤销", "Undo", "Batal"), role: .destructive) { takeBack(payment) }
+                } message: {
+                    if model.ledger.noticeOfRepayment(payment.paymentID) != nil {
+                        Text(tr("这笔还款来自一笔收款。撤销后，整笔收款会回到待确认，由它记下的其他还款也会一并撤销。", "This repayment came from money you received. Undoing it sends that receipt back for review, along with any other repayments it recorded.", "Bayaran balik ini datang daripada wang yang diterima. Pembatalan menghantar penerimaan itu kembali untuk semakan, bersama bayaran balik lain yang direkodkannya."))
+                    }
+                }
         }
         .font(.subheadline)
+    }
+    private func takeBack(_ payment: Moved) {
+        let expenseID = payment.expenseID, shareID = payment.shareID, paymentID = payment.paymentID, isReturn = payment.isReturn
+        model.change { ledger in
+            if isReturn {
+                if let e = ledger.expenses.firstIndex(where: { $0.id == expenseID }), let s = ledger.expenses[e].shares.firstIndex(where: { $0.id == shareID }) {
+                    ledger.expenses[e].shares[s].returns?.removeAll { $0.id == paymentID }
+                }
+            } else {
+                try ledger.undoRepayment(expenseID: expenseID, shareID: shareID, repaymentID: paymentID)
+            }
+        }
     }
     var body: some View {
         let _ = uiLocale.identifier
@@ -1046,10 +1084,12 @@ struct SplitHistoryView: View {
                     friendRow(item, share: share)
                     if let share {
                         ForEach(share.repayments) { payment in
-                            moved(dateLabel(payment.date), TransactionAmount(cents: payment.cents, direction: .incoming)) { undo = (item.expense.id, share.id, payment.id, false) }
+                            moved(dateLabel(payment.date), TransactionAmount(cents: payment.cents, direction: .incoming),
+                                  Moved(expenseID: item.expense.id, shareID: share.id, paymentID: payment.id, isReturn: false))
                         }
                         ForEach(share.returns ?? []) { payment in
-                            moved(tr("已退回", "Returned", "Dipulangkan"), TransactionAmount(cents: payment.cents, direction: .outgoing)) { undo = (item.expense.id, share.id, payment.id, true) }
+                            moved(tr("已退回", "Returned", "Dipulangkan"), TransactionAmount(cents: payment.cents, direction: .outgoing),
+                                  Moved(expenseID: item.expense.id, shareID: share.id, paymentID: payment.id, isReturn: true))
                         }
                     }
                 }
@@ -1064,30 +1104,9 @@ struct SplitHistoryView: View {
                     }.ledgerFeedback(modal: true)
                 } else { RepaymentView(target: target).ledgerFeedback(modal: true) }
             }
-            .confirmationDialog(tr("撤销还款？", "Undo repayment?", "Batalkan bayaran balik?"), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
-                Button(tr("撤销", "Undo", "Batal"), role: .destructive) {
-                    if let (expenseID, shareID, repaymentID, isReturn) = undo {
-                        model.change { ledger in
-                            if isReturn {
-                                if let e = ledger.expenses.firstIndex(where: { $0.id == expenseID }), let s = ledger.expenses[e].shares.firstIndex(where: { $0.id == shareID }) {
-                                    ledger.expenses[e].shares[s].returns?.removeAll { $0.id == repaymentID }
-                                }
-                            } else {
-                                try ledger.undoRepayment(expenseID: expenseID, shareID: shareID, repaymentID: repaymentID)
-                            }
-                        }
-                    }
-                    undo = nil
-                }
-            } message: {
-                if let id = undo?.2, model.ledger.noticeOfRepayment(id) != nil {
-                    Text(tr("这笔还款来自一笔收款。撤销后，整笔收款会回到待确认，由它记下的其他还款也会一并撤销。", "This repayment came from money you received. Undoing it sends that receipt back for review, along with any other repayments it recorded.", "Bayaran balik ini datang daripada wang yang diterima. Pembatalan menghantar penerimaan itu kembali untuk semakan, bersama bayaran balik lain yang direkodkannya."))
-                }
-            }
     }
 }
 
-/// Settling with a friend: the amount first, everything open already ticked, then one look before it is confirmed.
 /// Settling with a friend on one page: how much, through which account and what it covers. One button confirms it.
 struct SettlementSelectionView: View {
     @Environment(\.locale) private var uiLocale
@@ -1311,7 +1330,7 @@ struct SettlementSelectionView: View {
                     Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi"))
                     Spacer(minLength: 12)
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
-                        .buttonStyle(.borderless).font(.subheadline)
+                        .buttonStyle(RowWordStyle()).font(.subheadline)
                 }.textCase(nil)
             }
         } footer: {
@@ -1815,7 +1834,14 @@ struct SettlementDetailView: View {
                          : tr("结算不是消费或收入。原始消费保留。", "A settlement is neither spending nor income. Original expenses stay.", "Penyelesaian bukan belanja atau pendapatan. Belanja asal kekal."))
                 }
                 if record.active {
-                    Section { Button(tr("撤销此结算", "Undo this settlement", "Batalkan penyelesaian ini"), role: .destructive) { undo = true } }
+                    Section {
+                        Button(tr("撤销此结算", "Undo this settlement", "Batalkan penyelesaian ini"), role: .destructive) { undo = true }
+                            .confirmationDialog(tr("撤销此结算？", "Undo this settlement?", "Batalkan penyelesaian ini?"), isPresented: $undo, titleVisibility: .visible) {
+                                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                            } message: {
+                                Text(tr("欠款会恢复，原消费不变。银行付款会回到待确认，不会重复记账。", "The debts come back; spending stays as it is. The bank payment returns to review and is never recorded twice.", "Hutang dipulihkan; belanja kekal. Bayaran bank kembali untuk semakan dan tidak direkod dua kali."))
+                            }
+                    }
                 }
                 if let payment = record.convertedPayment {
                     Section {
@@ -1829,9 +1855,6 @@ struct SettlementDetailView: View {
                 }
             } else { IslandEmptyState(title: tr("记录不存在", "Record not found", "Rekod tidak ditemui"), mood: .sad).listRowBackground(Color.clear) }
         }.yuejiListSurface().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
-                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
-            }
     }
 }
 

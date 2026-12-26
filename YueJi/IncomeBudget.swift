@@ -207,7 +207,7 @@ extension Ledger {
         for id in accountIDs {
             guard copy.openingMoveIsClean(accountID: id, to: date, ignoringTransferID: ignoringTransferID),
                   let index = copy.bankAccounts.firstIndex(where: { $0.id == id }) else {
-                throw LedgerError.invalid(tr("这个账户在转账与期初时间之间还有其他记录，请到账户里修改期初时间。", "This account has other records between the transfer and its opening date. Change the opening date in Accounts instead.", "Akaun ini ada rekod lain antara pindahan dan tarikh awalnya. Tukar tarikh awal dalam Akaun."))
+                throw LedgerError.invalid(tr("这个账户在转账与期初时间之间还有其他记录，请到账户里修改期初时间。", "This account has other records between the transfer and its start date. Change the start date in Accounts instead.", "Akaun ini ada rekod lain antara pindahan dan tarikh mulanya. Tukar tarikh mula dalam Akaun."))
             }
             copy.bankAccounts[index].openingDate = date
         }

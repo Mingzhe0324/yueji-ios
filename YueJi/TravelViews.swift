@@ -369,19 +369,10 @@ struct TravelBookDetail: View {
         if !debts.isEmpty {
             Section(tr("还没结清", "Still to settle", "Belum diselesaikan")) {
                 ForEach(debts) { debt in
+                    let entries: String = debt.count == 1 ? tr("1 笔", "1 entry", "1 rekod") : tr("\(debt.count) 笔", LocalizedPhrase("\(debt.count) entries"), "\(debt.count) rekod")
                     NavigationLink { FriendDetailView(key: friendKey(debt.friend)) } label: {
-                        HStack(spacing: 12) {
-                            IslandAvatar(name: debt.friend, size: 44).accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 4) {
-                                Text(debt.friend).font(.body.weight(.semibold))
-                                Text(FriendWords.owes(debt.cents) + " · " + (debt.count == 1 ? tr("1 笔", "1 entry", "1 rekod") : tr("\(debt.count) 笔", LocalizedPhrase("\(debt.count) entries"), "\(debt.count) rekod")))
-                                    .font(.footnote).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength: 8)
-                            Text(money(abs(debt.cents))).font(.body.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(debt.cents > 0 ? IslandPalette.mint : IslandPalette.pumpkin)
-                        }
-                        .padding(.vertical, 5)
+                        FriendLineRow(name: debt.friend, status: FriendWords.owes(debt.cents) + " · " + entries, cents: abs(debt.cents),
+                                      color: debt.cents > 0 ? IslandPalette.mint : IslandPalette.pumpkin)
                     }
                 }
             }
@@ -600,7 +591,7 @@ struct TravelBookEditor: View {
                         TextField(tr("加一个名字", "Add a name", "Tambah nama"), text: $newName).submitLabel(.done).onSubmit(addName)
                             .accessibilityIdentifier("trip.person")
                         if !newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button(tr("加入", "Add", "Tambah"), action: addName).buttonStyle(.borderless)
+                            RowPillButton(title: tr("加入", "Add", "Tambah"), action: addName)
                         }
                     }
                 } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
@@ -609,6 +600,13 @@ struct TravelBookEditor: View {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }
                             .frame(maxWidth: .infinity)
+                            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
+                                                isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
+                                    onDelete?()
+                                    dismiss()
+                                }
+                            } message: { Text(original.map { deletionMessage($0) } ?? "") }
                     } footer: {
                         Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
                     }
@@ -617,13 +615,6 @@ struct TravelBookEditor: View {
             .yuejiListSurface().numberPadBar()
             .navigationTitle(original == nil ? tr("新增旅行", "New trip", "Perjalanan baharu") : tr("旅行资料", "Trip details", "Butiran perjalanan"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
-                                isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
-                    onDelete?()
-                    dismiss()
-                }
-            } message: { Text(original.map { deletionMessage($0) } ?? "") }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if hasChanges { confirming = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -689,28 +680,22 @@ private struct TripPeopleChips: View {
     let toggle: (String) -> Void
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(people, id: \.self) { person in
-                    let on: Bool = coming.contains(friendKey(person))
-                    Button { toggle(person) } label: {
-                        HStack(spacing: 6) {
-                            IslandAvatar(name: person, settled: on, size: 28).accessibilityHidden(true)
-                            Text(person).font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
-                        }
-                        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                        .background(on ? IslandTheme.accent.opacity(0.16) : Color(.tertiarySystemFill), in: Capsule())
-                        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(on ? 1 : 0))
-                        .contentShape(Capsule())
+        FieldChips {
+            ForEach(people, id: \.self) { person in
+                let on: Bool = coming.contains(friendKey(person))
+                Button { toggle(person) } label: {
+                    HStack(spacing: 6) {
+                        IslandAvatar(name: person, settled: on, size: 28).accessibilityHidden(true)
+                        Text(person).font(.subheadline.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
                     }
-                    .buttonStyle(TilePressStyle())
-                    .accessibilityAddTraits(on ? .isSelected : [])
-                    .accessibilityIdentifier("trip.person.chip")
+                    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+                    .modifier(FieldChipShape(chosen: on))
                 }
+                .accessibilityAddTraits(on ? .isSelected : [])
+                .accessibilityIdentifier("trip.person.chip")
             }
-            .animation(reduceMotion ? nil : YueJiMotion.pop, value: coming)
         }
-        .scrollClipDisabled()
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: coming)
         .yuejiHaptic(.selection, trigger: coming)
     }
 }
@@ -759,7 +744,7 @@ struct TravelEntrySelection: View {
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
                         selected = full ? selected.subtracting(ids) : selected.union(ids)
                     }
-                    .buttonStyle(.borderless).font(.subheadline)
+                    .buttonStyle(RowWordStyle()).font(.subheadline)
                 }
                 .textCase(nil)
             }

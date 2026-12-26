@@ -321,6 +321,7 @@ struct ExpenseItemsFields: View {
                     FeedbackHaptics.selection()
                 } label: {
                     Text(tr("删除物品", "Remove item", "Buang item"))
+                        .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
                 }.buttonStyle(.borderless)
                     .accessibilityIdentifier("transaction.item.remove")
                     .accessibilityValue("\(ordinal)")

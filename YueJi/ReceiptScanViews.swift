@@ -1163,7 +1163,7 @@ struct ReceiptScanView: View {
             Divider()
             Button(tr("删除商品", "Remove item", "Buang item"), systemImage: "trash", role: .destructive) { items.removeAll { $0.id == id } }
         } label: {
-            Image(systemName: "ellipsis").foregroundStyle(Color.secondary).frame(width: 34, height: 34).contentShape(Rectangle())
+            Image(systemName: "ellipsis").foregroundStyle(Color.secondary).frame(width: 34, height: 34).fingerRoom(5, 5)
         }
         .accessibilityLabel(tr("商品选项", "Item options", "Pilihan item"))
     }
@@ -1212,7 +1212,7 @@ struct ReceiptScanView: View {
                         items[index - 1].name = [items[index - 1].name, continuation].filter { !$0.isEmpty }.joined(separator: " ")
                         items.remove(at: index)
                     }
-                }.font(.caption).buttonStyle(.borderless)
+                }.font(.caption).buttonStyle(RowWordStyle())
             }
             if byItem { ItemFaces(people: named, chosen: item.people) }
         }

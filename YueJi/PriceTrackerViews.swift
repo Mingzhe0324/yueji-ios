@@ -65,10 +65,9 @@ struct PriceTrackerView: View {
                     Section {
                         ForEach(alerts.prefix(3)) { alert in
                             NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
+                                .rowAction { RowPillButton(title: PriceAlertRow.seen) { markSeen(alert) } }
                                 .swipeActions {
-                                    Button {
-                                        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
-                                    } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
+                                    Button { markSeen(alert) } label: { Label(PriceAlertRow.seen, systemImage: "checkmark") }
                                         .tint(.gray)
                                 }
                         }
@@ -192,6 +191,9 @@ struct PriceTrackerView: View {
             }
         }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
+    }
+    private func markSeen(_ alert: PriceAlert) {
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
     }
     /// Takes an item out of the tracker; its payments stay.
     private func hideItem(_ name: String) {
@@ -409,7 +411,7 @@ struct PriceCheckDetailView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .accessibilityLabel(tr("收据照片，点一下放大", "Receipt photo. Tap to enlarge.", "Foto resit. Ketik untuk besarkan."))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(ElegantPressStyle())
                     }
                 }
                 Section(tr("商品", "Items", "Item")) {
@@ -425,6 +427,11 @@ struct PriceCheckDetailView: View {
                     Button(role: .destructive) { confirmingDelete = true } label: {
                         Text(tr("删除这张收据", "Delete this receipt", "Padam resit ini"))
                     }
+                        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+                            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                        } message: {
+                            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
+                        }
                 }
             } else {
                 IslandEmptyState(title: tr("这张收据已删除", "This receipt was deleted", "Resit ini telah dipadam"), mood: .sad)
@@ -437,11 +444,6 @@ struct PriceCheckDetailView: View {
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
         .sheet(isPresented: $showingPhoto) {
             if let photo { ReceiptPhotoViewer(image: photo) }
-        }
-        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
-        } message: {
-            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
         }
     }
     private static func match(_ line: PriceCheck.Item, in items: [TrackedItem]) -> TrackedItem? {

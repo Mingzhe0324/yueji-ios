@@ -252,9 +252,13 @@ extension Ledger {
             customCategories[i] = value
         } else { customCategories.append(value) }
     }
+    /// What an entry, a schedule or a remembered shop still bears can't be deleted.
+    func isCategoryUsed(_ name: String) -> Bool {
+        expenses.contains(where: { $0.hasCategory(name) }) || recurring.contains(where: { $0.category == name }) || merchantCategories.values.contains(name)
+    }
     mutating func deleteCategory(_ id: String) throws {
         guard let value = customCategories.first(where: { $0.id == id }) else { return }
-        guard !expenses.contains(where: { $0.hasCategory(value.name) }), !recurring.contains(where: { $0.category == value.name }), !merchantCategories.values.contains(value.name) else {
+        guard !isCategoryUsed(value.name) else {
             throw reviewError("此分类仍被账目、固定消费或商户规则使用，请先修改这些记录的分类。", "This category is used by entries, schedules or merchant rules. Reassign them before deleting it.", "Kategori digunakan oleh rekod, jadual atau peraturan peniaga. Tukar kategori dahulu.")
         }
         customCategories.removeAll { $0.id == id }
