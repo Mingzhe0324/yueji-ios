@@ -178,7 +178,8 @@ private struct ParkingLockScreenView: View {
                 ParkingTile(ended: state.endedAt != nil, size: 46)
                 VStack(alignment: .leading, spacing: 0) {
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
-                        Text(attributes.title).font(.headline).lineLimit(1)
+                        // A long name goes on in a second line.
+                        Text(attributes.title).font(.headline).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                         Spacer(minLength: 0)
                         ParkingFigure(state: state, isStale: isStale)
                     }
