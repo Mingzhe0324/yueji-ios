@@ -543,7 +543,7 @@ enum GoogleMapsLocationImport {
     }
 }
 
-private struct GooglePlaceImportSheet: View {
+struct GooglePlaceImportSheet: View {
     private enum Field: Hashable { case input, name }
     let onSelect: (ExpensePlace) -> Void
     @Environment(\.dismiss) private var dismiss

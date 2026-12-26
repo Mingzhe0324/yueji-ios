@@ -1365,7 +1365,7 @@ private enum VehicleChoices {
     }
 }
 
-private struct VehicleChoiceList: View {
+struct VehicleChoiceList: View {
     let title: String
     let choices: [String]
     @Binding var selection: String
@@ -1406,7 +1406,7 @@ struct ParkingVehicleEditorRoute: Identifiable {
     var adding = true
 }
 
-private struct ParkingVehicleEditor: View {
+struct ParkingVehicleEditor: View {
     @ObservedObject var store: ParkingStore
     let plate: String
     @State var vehicle: ParkingVehicle

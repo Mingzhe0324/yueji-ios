@@ -8,7 +8,7 @@ import Vision
 // MARK: - Shared pieces
 
 /// Picks one ledger entry, newest first, for linking a claim or warranty to the purchase.
-private struct PlanningExpensePicker: View {
+struct PlanningExpensePicker: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -177,7 +177,7 @@ private struct NetWorthItemRow: View {
     }
 }
 
-private struct NetWorthItemEditor: View {
+struct NetWorthItemEditor: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.yuejiReduceMotion) private var reduceMotion
@@ -999,7 +999,7 @@ private struct TaxReliefSuggestionRow: View {
     }
 }
 
-private struct TaxReliefCategoryView: View {
+struct TaxReliefCategoryView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let categoryID: String
@@ -1104,7 +1104,7 @@ private struct TaxReliefCategoryView: View {
 }
 
 /// Every relief of the year in its group, sub-limits indented under their main relief, with the limit on the right.
-private struct TaxReliefCategoryPicker: View {
+struct TaxReliefCategoryPicker: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: LedgerModel
@@ -1187,7 +1187,7 @@ struct TaxReliefClaimDraft: Identifiable {
     }
 }
 
-private struct TaxReliefClaimEditor: View {
+struct TaxReliefClaimEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -1496,7 +1496,7 @@ private struct WarrantyRow: View {
     }
 }
 
-private struct WarrantyEditor: View {
+struct WarrantyEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss

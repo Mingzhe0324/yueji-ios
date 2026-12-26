@@ -35,7 +35,26 @@ import ImageIO
     private var initializationFailed = false
     private var initializing = false
     private let googleBrowser = GoogleAccountBrowser()
-    var configured: Bool { CloudConfiguration.bundled != nil }
+    private let played: String = UserDefaults.standard.string(forKey: "previewCloud") ?? ""
+    init() { if !played.isEmpty { pretend() } }
+    private func pretend() {
+        loaded = true
+        if played == "off" || played == "out" { return }
+        email = "lina.tan@example.com"
+        if played == "code" { codeSent = true; message = "A code is on its way to your email."; return }
+        let user: UUID = UUID(uuidString: "11111111-1111-4111-8111-111111111111") ?? UUID()
+        UserDefaults.standard.set(UserDefaults.standard.string(forKey: "previewName") ?? "Lina", forKey: "accountProfile.name." + user.uuidString)
+        signedIn = true; usingLocal = true
+        link = CloudLink(userID: user, server: "https://example.com", revision: 4, fingerprint: played == "waiting" ? nil : "same", lastSync: Date().addingTimeInterval(-2_820))
+        dirty = played == "waiting" || played == "conflict"
+        busy = played == "busy"
+        if played == "failed" { lastSyncFailed = true; message = "The Internet connection appears to be offline." }
+        if played == "conflict" {
+            conflict = CloudConflict(localFingerprint: "a", remoteFingerprint: "b", remoteRevision: 5, localCount: 214, remoteCount: 198, remoteDate: "2026-12-23T09:14:07.551+00:00")
+            message = CloudFailure.conflict.localizedDescription
+        }
+    }
+    var configured: Bool { (!played.isEmpty && played != "off") || CloudConfiguration.bundled != nil }
     var canEnter: Bool {
         guard loaded, !initializationFailed, !changingAccount else { return false }
         if signedIn, link != nil { return true }
@@ -309,7 +328,7 @@ import ImageIO
         catch { initializationFailed = true }
     }
     func sync(resolution: CloudResolution? = nil) async {
-        guard signedIn else { return }
+        guard signedIn, played.isEmpty else { return }
         if busy { resyncRequested = true; return }
         busy = true; defer { finishWork() }
         do { try await synchronize(connectedService(), refresh: true, resolution: resolution) }
@@ -340,6 +359,7 @@ import ImageIO
         }
     }
     func ledgerDidChange() {
+        if !played.isEmpty { return }
         if !loaded {
             resyncRequested = true
             guard !initializing else { return }
@@ -676,7 +696,7 @@ struct CloudWelcomeView: View {
     }
 }
 
-private struct CloudRegistrationView: View {
+struct CloudRegistrationView: View {
     @ObservedObject private var cloud = CloudAccount.shared
     @Environment(\.dismiss) private var dismiss
     var body: some View {

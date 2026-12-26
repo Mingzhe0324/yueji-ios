@@ -476,7 +476,7 @@ private struct PriceCheckLineRow: View {
 }
 
 /// A receipt photo filling the screen, to read the small print.
-private struct ReceiptPhotoViewer: View {
+struct ReceiptPhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     var body: some View {
