@@ -261,7 +261,9 @@ struct RefundsView: View {
                         }
                     }
                 }
-            } else { Text(tr("记录已删除", "Entry was deleted", "Rekod telah dipadam")) }
+            } else {
+                IslandEmptyState(title: tr("记录已删除", "Entry was deleted", "Rekod telah dipadam"), mood: .sad).listRowBackground(Color.clear)
+            }
         }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
@@ -317,19 +319,25 @@ struct FriendSummaryView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            DisclosureGroup {
-            Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
-            } label: {
-                IslandRowLabel(title: tr("如何汇总", "How balances work", "Cara baki dikira"), symbol: "info.circle.fill", color: IslandPalette.sky)
-            }
-            Section {
-                ForEach(model.friends.filter { $0.owed != 0 || $0.payable != 0 }) { friend in link(friend) }
-                let done: [FriendBalance] = model.friends.filter { $0.owed == 0 && $0.payable == 0 }
-                if !done.isEmpty {
-                    DisclosureGroup(isExpanded: $showingSettled) {
-                        ForEach(done) { friend in link(friend) }
-                    } label: {
-                        IslandRowLabel(title: tr("已结清", "Settled", "Selesai"), symbol: "checkmark", color: IslandPalette.mint, value: String(done.count))
+            if model.friends.isEmpty {
+                IslandEmptyState(title: tr("还没有朋友", "No friends yet", "Belum ada rakan"),
+                                 message: tr("分账或代付后，每位朋友的余额会出现在这里。", "Split a payment or lend money, and each friend's balance appears here.", "Bahagi bayaran atau pinjamkan wang, dan baki setiap rakan muncul di sini."))
+                    .listRowBackground(Color.clear)
+            } else {
+                DisclosureGroup {
+                Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
+                } label: {
+                    IslandRowLabel(title: tr("如何汇总", "How balances work", "Cara baki dikira"), symbol: "info.circle.fill", color: IslandPalette.sky)
+                }
+                Section {
+                    ForEach(model.friends.filter { $0.owed != 0 || $0.payable != 0 }) { friend in link(friend) }
+                    let done: [FriendBalance] = model.friends.filter { $0.owed == 0 && $0.payable == 0 }
+                    if !done.isEmpty {
+                        DisclosureGroup(isExpanded: $showingSettled) {
+                            ForEach(done) { friend in link(friend) }
+                        } label: {
+                            IslandRowLabel(title: tr("已结清", "Settled", "Selesai"), symbol: "checkmark", color: IslandPalette.mint, value: String(done.count))
+                        }
                     }
                 }
             }
@@ -516,6 +524,7 @@ struct AutomationStatusView: View {
     @State private var recoveryError: String?
     @State private var unreadableInputs = 0
     @State private var retrying = false
+    @State private var openingSetup = false
     private func outcome(_ key: String, source: String) -> String {
         switch key {
         case "pending": return tr("等你确认", "Needs your review", "Perlu semakan anda")
@@ -571,34 +580,36 @@ struct AutomationStatusView: View {
                     }
                 }
             }
-            Section {
-                if model.ledger.automationEvents.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
-                        Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
-                            .font(.subheadline).foregroundStyle(.secondary)
-                    }.padding(.vertical, 4)
+            if model.ledger.automationEvents.isEmpty {
+                IslandEmptyState(title: tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran"),
+                                 message: tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima.")) {
+                    Button(tr("查看设置步骤", "Setup instructions", "Langkah persediaan")) { openingSetup = true }.yuejiActionButton()
                 }
-                ForEach(model.ledger.automationEvents) { event in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(sourceLabel(event.source) + " · " + outcome(event.outcome, source: event.source)).font(.body.weight(.medium))
-                        Text(dateLabel(event.date, time: true)).font(.footnote).foregroundStyle(.secondary)
-                        if !event.detail.isEmpty {
-                            Text(localizedError(event.detail)).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
-                        }
-                    }.padding(.vertical, 4)
+                .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(model.ledger.automationEvents) { event in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text(sourceLabel(event.source) + " · " + outcome(event.outcome, source: event.source)).font(.body.weight(.medium))
+                            Text(dateLabel(event.date, time: true)).font(.footnote).foregroundStyle(.secondary)
+                            if !event.detail.isEmpty {
+                                Text(localizedError(event.detail)).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                            }
+                        }.padding(.vertical, 4)
+                    }
+                } header: {
+                    Text(tr("最近记录", "Recent activity", "Aktiviti terkini"))
+                } footer: {
+                    Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada."))
                 }
-            } header: {
-                Text(tr("最近记录", "Recent activity", "Aktiviti terkini"))
-            } footer: {
-                Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada."))
-            }
-            Section {
-                NavigationLink { AutomationSetupView() } label: {
-                    IslandRowLabel(title: tr("查看设置步骤", "Setup instructions", "Langkah persediaan"), symbol: "list.number", color: IslandPalette.sky)
+                Section {
+                    NavigationLink { AutomationSetupView() } label: {
+                        IslandRowLabel(title: tr("查看设置步骤", "Setup instructions", "Langkah persediaan"), symbol: "list.number", color: IslandPalette.sky)
+                    }
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini")).navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $openingSetup) { AutomationSetupView() }
             .task { loadRecoveryInputs() }
             .refreshable { recoveryError = nil; await model.refresh(postRecurring: false); loadRecoveryInputs() }
     }

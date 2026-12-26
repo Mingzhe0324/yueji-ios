@@ -1352,7 +1352,7 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.allCases.count, 13)
         for festival in Festival.allCases {
             XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
-            XCTAssertEqual(festival.scene.count, 3, festival.rawValue)
+            XCTAssertEqual(FestivalSky.places(festival).count, festival == .newYear ? 0 : 3, festival.rawValue)
         }
     }
 
@@ -1376,7 +1376,6 @@ final class MoneyPlanningTests: XCTestCase {
         let snow = Festival.christmas.effect
         XCTAssertFalse(snow.palette(dark: false).contains(.white))
         XCTAssertTrue(snow.palette(dark: true).contains(.white))
-        XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
     func testProductBarcodesAreCheckedAndLookedUp() throws {

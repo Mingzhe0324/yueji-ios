@@ -27,20 +27,20 @@ struct PlanningExpensePicker: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        List(entries) { entry in
-            Button {
-                onPick(entry); dismiss()
-            } label: {
-                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
-                    Text(money(entry.cents))
-                } details: {
-                    Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
-                }.rowInk()
-            }
-        }
-        .overlay {
+        List {
             if entries.isEmpty {
-                IslandEmptyState(title: tr("没有账目", "No entries", "Tiada rekod"))
+                IslandEmptyState(title: tr("没有账目", "No entries", "Tiada rekod")).listRowBackground(Color.clear)
+            }
+            ForEach(entries) { entry in
+                Button {
+                    onPick(entry); dismiss()
+                } label: {
+                    RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                        Text(money(entry.cents))
+                    } details: {
+                        Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                    }.rowInk()
+                }
             }
         }
         .searchable(text: $search)
@@ -105,13 +105,11 @@ struct NetWorthView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
-            Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
-                if snapshot.accounts.isEmpty {
-                    Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                ForEach(snapshot.accounts) { account in
-                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
+            if !snapshot.accounts.isEmpty {
+                Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
+                    ForEach(snapshot.accounts) { account in
+                        PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
+                    }
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 {
@@ -130,6 +128,7 @@ struct NetWorthView: View {
                 }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
+                    if snapshot.accounts.isEmpty { Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik.")) }
                     if snapshot.setAside > 0 && !hideAmounts {
                         Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi."))
                     }

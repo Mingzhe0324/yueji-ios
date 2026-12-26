@@ -916,11 +916,11 @@ struct StockImportForm: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
-                Text(tr("导入 UTF-8 CSV，20–1000 个交易日，日期从旧到新。每行股票代码必须与当前股票一致。", "Import UTF-8 CSV with 20–1000 daily bars, oldest first. Every row must match this stock symbol.", "Import CSV UTF-8 dengan 20–1000 bar harian, paling lama dahulu. Setiap baris mesti sepadan dengan kod saham ini."))
+                Text(tr("导入 UTF-8 CSV，20–1000 个交易日，日期从旧到新。每行股票代码必须与当前股票一致。", "Import UTF-8 CSV with 20–1000 daily bars, oldest first. Every row must match this stock symbol.", "Import CSV UTF-8 dengan 20–1000 bar harian, paling lama dahulu. Setiap baris mesti sepadan dengan kod saham ini.")).fixedSize(horizontal: false, vertical: true)
                 Text("symbol,currency,date,open,high,low,close,volume\n\(symbol),\(symbol.hasPrefix("MYX:") ? "MYR" : "USD"),2025-01-02,10,11,9,10.5,1000")
                     // Each on its own line, never broken inside a word.
                     .font(.caption2.monospaced()).lineLimit(typeSize.isAccessibilitySize ? nil : 2).minimumScaleFactor(0.7).textSelection(.enabled)
-                Text(tr("第二行只演示格式，数字是虚构的。", "The second line only shows the format. Its numbers are made up.", "Baris kedua hanya menunjukkan format. Angkanya rekaan."))
+                Text(tr("第二行只演示格式，数字是虚构的。", "The second line only shows the format. Its numbers are made up.", "Baris kedua hanya menunjukkan format. Angkanya rekaan.")).fixedSize(horizontal: false, vertical: true)
             }
         }
     }
