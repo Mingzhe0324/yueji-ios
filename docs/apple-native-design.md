@@ -526,6 +526,13 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
   moved clear of the words beside them and shrink where the head is low; small drifting ones fade before they reach one;
   nothing is drawn below the head or over the clock and the buttons, and with very large lettering there is no scene at all.
   `testNothingInTheSkyTouchesAWord` paints every sky and every flourish on eight kinds of heads and looks at each point.
+- **Each thing has a place of its own** (`SkyMoment.row`): the main one, a small one beside the title and a small one at the
+  right, never over each other. Where a long greeting leaves too little room the smallest stays away.
+- **Celebrations keep to the rule as well.** The gold star of a saved entry lands behind the last digit of the total or of a
+  card's balance and its sparks fly away from it (`MoonStage.beside`); a day's star throws its sparks along the week, between
+  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars that rain down behind the
+  moon on a card have gone out where its words begin (`StarFountain.light`); no far star stands behind the words of a
+  milestone.
 - **It belongs to the head of the page** and scrolls away with it (`SkyAnchor`), so words never pass over it. Before iOS 18 a page
   can't say how far it is scrolled; there the five tabs keep their light only.
 - **Three things that move.** It drifts all the time, slowly; it comes out from behind the moon over two seconds when the app

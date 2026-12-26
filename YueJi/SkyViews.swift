@@ -169,6 +169,16 @@ extension MoonFact {
 }
 
 extension Festival {
+    /// All of them, the one that is on or the next one first.
+    static func byDate(from date: Date) -> [Festival] {
+        let days: [(festival: Festival, away: Int)] = allCases.map { (festival: $0, away: $0.daysAway(from: date) ?? 999) }
+        return days.sorted { $0.away < $1.away }.map { $0.festival }
+    }
+    /// The day it falls on next, with its weekday: "Fri, 1 Jan".
+    func dateLabel(from date: Date) -> String? {
+        guard let days = daysAway(from: date), let there = Calendar.app.date(byAdding: .day, value: days, to: date) else { return nil }
+        return there.appFormatted(Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated))
+    }
     @MainActor private static var coming: (day: Int, festival: Festival?)?
     /// The nearest festival still to come within three weeks. Worked out once a day.
     @MainActor static func next(after date: Date) -> Festival? {
@@ -338,13 +348,12 @@ struct SkyPageView: View {
                 Toggle(tr("节日主题", "Festival themes", "Tema perayaan"), isOn: $festivals)
                     .accessibilityIdentifier("settings.festivalThemes")
                 if festivals {
-                    Picker(tr("试试某个节日", "Try a festival", "Cuba satu perayaan"), selection: $festivalPreview) {
-                        Text(tr("按日期", "By the date", "Ikut tarikh")).tag("")
-                        ForEach(Festival.allCases) { festival in
-                            Text(festival.emoji + " " + festival.title).tag(festival.rawValue)
-                        }
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(tr("试试某个节日", "Try a festival", "Cuba satu perayaan")).padding(.horizontal, 16)
+                        festivalRow
                     }
-                    .accessibilityIdentifier("settings.festivalPreview")
+                    .padding(.vertical, 12)
+                    .listRowInsets(EdgeInsets())
                 }
             } footer: {
                 Text(tr("农历新年、开斋节、屠妖节等节日来临时，天空和问候会换上节日的样子。选中一个节日，就一直是它，直到改回“按日期”。", "For Chinese New Year, Raya, Deepavali and other festivals, the sky and the greeting dress up. A festival you try stays until you set it back to By the date.", "Untuk Tahun Baru Cina, Raya, Deepavali dan perayaan lain, langit dan ucapan berhias. Perayaan yang anda cuba kekal sehingga anda menetapkannya semula kepada Ikut tarikh."))
@@ -353,26 +362,58 @@ struct SkyPageView: View {
         .yuejiListSurface()
         .navigationTitle(tr("天空与节日", "Sky & festivals", "Langit & perayaan"))
         .onChange(of: skies) { _, on in tried = on ? nil : .plain }
-        .onChange(of: festivalPreview) { _, name in
-            tried = Festival(rawValue: name).map { SkyLook.festival($0) }
-            plays += 1
-        }
         .onChange(of: festivals) { _, _ in tried = nil }
         .animation(reduceMotion ? nil : YueJiMotion.standard, value: skies)
         .animation(reduceMotion ? nil : YueJiMotion.standard, value: festivals)
     }
 
-    /// One sky to keep; nil is a new one every day.
+    /// One sky to keep; nil is a new one every day. A festival that was being tried makes way for it.
     private func tile(_ scene: SkyScene?) -> some View {
-        let on: Bool = choice == (scene?.rawValue ?? "")
-        let title: String = scene?.title ?? tr("每天不同", "Changes every day", "Berubah setiap hari")
-        return Button {
-            withAnimation(reduceMotion ? nil : YueJiMotion.press) { choice = scene?.rawValue ?? "" }
+        pictureTile(title: scene?.title ?? tr("每天不同", "Changes every day", "Berubah setiap hari"), note: scene?.when, on: choice == (scene?.rawValue ?? ""), ring: "sky",
+               identifier: "sky.choice." + (scene?.rawValue ?? "daily")) {
+            choice = scene?.rawValue ?? ""
+            festivalPreview = ""
+        } then: {
             tried = .scene(SkyScene.showing(on: Date(), choice: scene?.rawValue ?? ""))
+        } picture: { SkyPicture(scene: scene) }
+    }
+    /// The festivals in the order they come, from the one that is on or the next one, each with its date.
+    private var festivalRow: some View {
+        ScrollViewReader { reader in
+            ScrollView(.horizontal) {
+                HStack(alignment: .top, spacing: 8) {
+                    tile(festival: nil)
+                    ForEach(Festival.byDate(from: Date())) { tile(festival: $0) }
+                }
+                .padding(.horizontal, 12)
+            }
+            .scrollIndicators(.hidden)
+            .onAppear { if !festivalPreview.isEmpty { reader.scrollTo(festivalPreview, anchor: .center) } }
+        }
+        .accessibilityIdentifier("settings.festivalPreview")
+    }
+    /// One festival to try; nil follows the date.
+    private func tile(festival: Festival?) -> some View {
+        pictureTile(title: festival?.title ?? tr("按日期", "By the date", "Ikut tarikh"), note: festival?.dateLabel(from: Date()), on: festivalPreview == (festival?.rawValue ?? ""), ring: "festival",
+               identifier: "sky.festival." + (festival?.rawValue ?? "date")) {
+            festivalPreview = festival?.rawValue ?? ""
+        } then: {
+            tried = festival.map { SkyLook.festival($0) }
+        } picture: { FestivalPicture(festival: festival) }
+        .frame(width: typeSize.isAccessibilitySize ? 168 : 108)
+        .id(festival?.rawValue ?? "")
+    }
+    /// A picture with its name to choose, among others whose ring glides from one to the next.
+    private func pictureTile<Picture: View>(title: String, note: String?, on: Bool, ring: String, identifier: String, choose: @escaping () -> Void, then: @escaping () -> Void,
+                                            @ViewBuilder picture: () -> Picture) -> some View {
+        let face: Picture = picture()
+        return Button {
+            withAnimation(reduceMotion ? nil : YueJiMotion.press) { choose() }
+            then()
             plays += 1
         } label: {
             VStack(spacing: 6) {
-                SkyPicture(scene: scene)
+                face
                     .frame(height: 76)
                     .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                     .padding(4)
@@ -380,7 +421,7 @@ struct SkyPageView: View {
                         if on {
                             RoundedRectangle(cornerRadius: 20, style: .continuous)
                                 .strokeBorder(IslandTheme.accent, lineWidth: 2.5)
-                                .matchedGeometryEffect(id: "ring", in: glide)
+                                .matchedGeometryEffect(id: ring, in: glide)
                         }
                     }
                 VStack(spacing: 1) {
@@ -389,7 +430,7 @@ struct SkyPageView: View {
                         .foregroundStyle(on ? Color.primary : Color.secondary)
                         .multilineTextAlignment(.center)
                         .lineLimit(2).minimumScaleFactor(0.8)
-                    if let scene { Text(scene.when).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+                    if let note { Text(note).font(.caption2).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
                 }
             }
             .frame(maxWidth: .infinity)
@@ -397,9 +438,9 @@ struct SkyPageView: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(title + (scene.map { ", " + $0.when } ?? ""))
+        .accessibilityLabel(title + (note.map { ", " + $0 } ?? ""))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
-        .accessibilityIdentifier("sky.choice." + (scene?.rawValue ?? "daily"))
+        .accessibilityIdentifier(identifier)
     }
 }
 
@@ -520,6 +561,25 @@ private struct SkyCard: View {
         }
         .contentTransition(.opacity)
         .animation(reduceMotion ? nil : YueJiMotion.standard, value: look)
+    }
+}
+
+/// A small still picture of a festival's sky; nil is the calendar that decides.
+struct FestivalPicture: View {
+    let festival: Festival?
+    @Environment(\.colorScheme) private var scheme
+    var body: some View {
+        let dark: Bool = scheme == .dark
+        let light: [Color] = festival?.light(dark: dark) ?? [IslandTheme.accent.opacity(dark ? 0.5 : 0.3), IslandTheme.accent.opacity(dark ? 0.2 : 0.12)]
+        ZStack {
+            LinearGradient(colors: [light[0], light[min(1, light.count - 1)]], startPoint: .topLeading, endPoint: .bottomTrailing)
+            if let festival {
+                Canvas { context, size in FestivalSky.picture(festival, dark: dark, size: size, in: context) }
+            } else {
+                Image(systemName: "calendar").font(.system(size: 30, weight: .medium)).foregroundStyle(IslandTheme.accent)
+            }
+        }
+        .accessibilityHidden(true)
     }
 }
 

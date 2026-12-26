@@ -111,13 +111,52 @@ struct SkyMoment {
     func across(_ part: Double) -> Double { room.width * part }
     /// So many points under the clock on the Overview; where there is less room, everything is nearer together.
     func under(_ points: Double) -> Double { room.ceiling + (points - 46) * k }
-    /// A large thing's place, moved clear of the words. `wide` and `high` are how far it reaches, with its swaying; `dx` and
-    /// `dy` are where it sways at this moment.
-    func stand(_ part: Double, _ points: Double, wide: Double, high: Double, dx: Double = 0, dy: Double = 0) -> CGPoint {
-        let y: Double = under(points)
-        let x: Double = max(across(part), room.side(from: y - high * k, to: y + high * k) + wide * k)
-        return CGPoint(x: x + dx * k, y: y + dy * k)
+    /// Where one of a scene's large things would like to be, and how far it reaches from there with its swaying.
+    struct Spot {
+        let x: Double, y: Double, wide: Double, high: Double
+        /// For something so wide and high at size 1, and how far it sways at that size.
+        static func sized(_ x: Double, _ y: Double, _ size: Double, wide: Double, high: Double, sway: Double, lift: Double) -> Spot {
+            Spot(x: x, y: y, wide: wide * size + sway, high: high * size + lift)
+        }
     }
+    /// Places for a scene's large things: clear of the words, of the page's edge and of each other. Where there isn't room for
+    /// all of them the smallest stays away (nil).
+    func row(_ spots: [Spot]) -> [CGPoint?] {
+        var places = [CGPoint?](repeating: nil, count: spots.count)
+        var here: [Int] = spots.indices.sorted { spots[$0].x < spots[$1].x }
+        while !here.isEmpty {
+            let from: [Double] = here.map { beside(spots[$0]) }
+            var xs: [Double] = here.map { across(spots[$0].x) }
+            // From the words to the right …
+            for n in here.indices {
+                xs[n] = max(xs[n], from[n])
+                for m in 0..<n { if let gap = apart(spots[here[m]], spots[here[n]]) { xs[n] = max(xs[n], xs[m] + gap) } }
+            }
+            // … and back from the page's edge.
+            for n in here.indices.reversed() {
+                xs[n] = min(xs[n], room.width - spots[here[n]].wide * k)
+                for m in (n + 1)..<here.count { if let gap = apart(spots[here[n]], spots[here[m]]) { xs[n] = min(xs[n], xs[m] - gap) } }
+            }
+            if here.count == 1 || here.indices.allSatisfy({ xs[$0] > from[$0] - 0.5 }) {
+                for n in here.indices { places[here[n]] = CGPoint(x: max(xs[n], from[n]), y: under(spots[here[n]].y)) }
+                return places
+            }
+            guard let least = here.min(by: { spots[$0].wide < spots[$1].wide }) else { break }
+            here.removeAll { $0 == least }
+        }
+        return places
+    }
+    /// How far to the left it may be for the words' sake.
+    private func beside(_ one: Spot) -> Double {
+        let y: Double = under(one.y), high: Double = one.high * k
+        return room.side(from: y - high, to: y + high) + one.wide * k
+    }
+    /// How far apart the middles of two things have to be, or nil where one hangs above the other.
+    private func apart(_ one: Spot, _ other: Spot) -> Double? {
+        abs(one.y - other.y) < (one.high + other.high) * 0.8 ? (one.wide + other.wide) * 0.9 * k : nil
+    }
+    /// A place, moved by how it sways at this moment.
+    func swayed(_ place: CGPoint, _ dx: Double, _ dy: Double) -> CGPoint { CGPoint(x: Double(place.x) + dx * k, y: Double(place.y) + dy * k) }
     struct Arrival { let x: Double, y: Double, size: Double, light: Double }
     /// A large thing on the way to its place, out from behind the moon or in from the page's right edge. There it is clear of
     /// the words anyway; on the way it is seen only where it is.
