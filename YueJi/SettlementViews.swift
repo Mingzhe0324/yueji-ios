@@ -864,10 +864,10 @@ struct FriendDetailView: View {
                             HStack(spacing: 8) {
                                 IslandRowLabel(title: tr("提醒我跟进", "Follow-up reminder", "Peringatan susulan"), symbol: "bell.badge.fill", color: IslandPalette.pumpkin,
                                                note: dateLabel(followUp, time: true))
-                                Button(tr("取消", "Cancel", "Batal")) {
+                                RowPillButton(title: tr("取消", "Cancel", "Batal")) {
                                     FriendFollowUp.cancel(key)
                                     self.followUp = nil
-                                }.buttonStyle(.borderless)
+                                }
                             }
                         } else {
                             Button { scheduleFollowUp(name: friend.name, amount: net) } label: {
@@ -1004,10 +1004,9 @@ struct SplitHistoryView: View {
             .buttonStyle(.borderless)
             .accessibilityLabel(item.friend + tr("：", ": ", ": ") + tr("余额与结算", "Balance & settling", "Baki & penyelesaian"))
             if let share, item.balance != 0 {
-                Button { target = RepayTarget(expense: item.expense, share: share) } label: {
-                    RowPill(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")).target
+                RowPillButton(title: item.balance > 0 ? tr("还款", "Repay", "Bayar") : tr("退回", "Return", "Pulangkan")) {
+                    target = RepayTarget(expense: item.expense, share: share)
                 }
-                .buttonStyle(TilePressStyle())
                 .accessibilityLabel(item.balance > 0 ? tr("单笔还款", "Repay this item", "Bayar rekod ini") : tr("退回朋友", "Return to friend", "Pulangkan kepada rakan"))
             }
         }
@@ -1018,7 +1017,7 @@ struct SplitHistoryView: View {
             Text(title).foregroundStyle(.secondary)
             amount
             Spacer(minLength: 8)
-            Button(tr("撤销", "Undo", "Batal"), action: action).buttonStyle(.borderless)
+            RowPillButton(title: tr("撤销", "Undo", "Batal"), action: action)
         }
         .font(.subheadline)
     }
@@ -1311,7 +1310,7 @@ struct SettlementSelectionView: View {
                     Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi"))
                     Spacer(minLength: 12)
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
-                        .buttonStyle(.borderless).font(.subheadline)
+                        .buttonStyle(RowWordStyle()).font(.subheadline)
                 }.textCase(nil)
             }
         } footer: {

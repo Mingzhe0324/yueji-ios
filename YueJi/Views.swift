@@ -944,14 +944,14 @@ private struct NotificationBannerCard: View {
         HStack(spacing: 4) {
             if let action, actionTitle == nil {
                 Button { if interaction.canActivate { action() } } label: { label.contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
+                    .buttonStyle(ElegantPressStyle()).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
                     .accessibilityAction { if !interaction.exiting { action() } }
             } else { label.accessibilityElement(children: .ignore).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message)) }
             if !typeSize.isAccessibilitySize { explicitAction }
             Button { if interaction.canActivate { interaction.dismiss?() } } label: {
                 Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+            }.buttonStyle(TilePressStyle()).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
                 .accessibilityAction { interaction.dismiss?() }
         }
         if typeSize.isAccessibilitySize { explicitAction.padding(.leading, 40) }
@@ -966,8 +966,8 @@ private struct NotificationBannerCard: View {
         if let actionTitle, let action {
             Button { if interaction.canActivate { action() } } label: {
                 Text(actionTitle).font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
+                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).faintWhenDisabled()
+            }.buttonStyle(TilePressStyle()).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
                 .accessibilityAction { if actionEnabled && !interaction.exiting { action() } }
         }
     }

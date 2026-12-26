@@ -129,7 +129,7 @@ struct AppIconSection: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TilePressStyle())
         .accessibilityLabel(choice.title)
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("settings.appIcon.\(choice.rawValue)")

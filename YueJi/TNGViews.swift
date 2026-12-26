@@ -262,15 +262,17 @@ struct IgnoredBookkeepingView: View {
             ForEach(items) { item in
                 HStack {
                     NavigationLink { BookkeepingReviewDestination(item: item) } label: { BookkeepingReviewRow(item: item) }
-                    Button(tr("恢复", "Restore", "Pulihkan")) {
+                    RowPillButton(title: tr("恢复", "Restore", "Pulihkan")) {
                         model.perform(key: "review-restore-" + item.id, postRecurring: false, action: { ledger in
                             try ledger.setReviewDismissed(id: item.id, dismissed: false)
                         })
-                    }.buttonStyle(.borderless)
+                    }
                     .disabled(model.isWorking("review-restore-" + item.id))
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
+        }
+        .animation(ElegantMotion.allowed(YueJiMotion.rows), value: items.count)
+        .yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -1083,9 +1085,9 @@ struct NoticePurposeGrid: View {
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 32).fingerRoom(0, 7)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TilePressStyle())
                 .accessibilityIdentifier("notice.purpose.others")
             }
         }

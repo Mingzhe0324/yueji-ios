@@ -395,7 +395,7 @@ struct StockChartView: View {
         Link(destination: address) {
             IslandRowLabel(title: name, symbol: symbol, color: color).frame(minHeight: 50).contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ElegantPressStyle())
     }
     var body: some View {
         ScrollView {
@@ -1308,7 +1308,7 @@ struct StockChatView: View {
                         .background(IslandTheme.accent.opacity(running || sendable ? 0.16 : 0.06), in: Circle())
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain).disabled(!running && !sendable)
+                .buttonStyle(TilePressStyle()).disabled(!running && !sendable)
                 .accessibilityLabel(running ? tr("取消", "Cancel", "Batal") : tr("发送", "Send", "Hantar"))
             }
             if draft.utf16.count > 1800 {
@@ -1328,11 +1328,11 @@ struct StockChatView: View {
                 if messages.isEmpty {
                     VStack(alignment: .leading, spacing: 0) {
                         ForEach(suggestions, id: \.self) { suggestion in
-                            Button { draft = suggestion } label: {
+                            Button { FeedbackHaptics.selection(); draft = suggestion } label: {
                                 Text(suggestion).font(.subheadline.weight(.medium)).multilineTextAlignment(.leading)
-                                    .modifier(ChipShape(chosen: false))
+                                    .modifier(ChipShape(chosen: false)).faintWhenDisabled()
                             }
-                            .buttonStyle(.plain).disabled(running)
+                            .buttonStyle(TilePressStyle()).disabled(running)
                         }
                     }
                 }
@@ -1437,7 +1437,7 @@ struct StockResearchView: View {
                     Label(imported == nil ? tr("帮我研究", "Research for me", "Bantu saya mengkaji") : tr("分析导入资料", "Analyze imported materials", "Analisis bahan diimport"), systemImage: "sparkle.magnifyingglass")
                 }.buttonStyle(LedgerPrimaryActionStyle())
                 if imported != nil {
-                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(.borderless)
+                    Button(tr("返回自动研究", "Return to automatic research", "Kembali ke kajian automatik")) { forget() }.buttonStyle(RowWordStyle())
                 }
             }
         }
@@ -1471,7 +1471,7 @@ struct StockResearchView: View {
                             Button(tr("导入行情与财报文本", "Import prices and financial text", "Import harga dan teks kewangan")) { showingImport = true }
                             if imported != nil { Button(tr("清除导入", "Clear import", "Kosongkan import")) { forget() } }
                         }
-                        .buttonStyle(.borderless).disabled(running).padding(.top, 10)
+                        .buttonStyle(RowWordStyle()).disabled(running).padding(.top, 10)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                 }

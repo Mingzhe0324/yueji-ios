@@ -2948,7 +2948,13 @@ private struct PreviewActivity: View {
             let left: TimeInterval = way.hasPrefix("over") ? -760 : way == "soon" ? 62 : way == "long" ? 9_540 : 2_940
             let until: Date? = way == "free" ? nil : now.addingTimeInterval(left)
             let state = ParkingActivityAttributes.ContentState(startedAt: now.addingTimeInterval(-4_320), paidUntil: until, endedAt: way == "ended" ? now : nil, paidText: way == "free" ? nil : "RM 6.00")
-            do { _ = try Activity.request(attributes: place, content: ActivityContent(state: state, staleDate: way == "overplain" ? nil : until), pushType: nil); words = "started" }
+            // "ending" and "late" go the app's own way: a paid time that ends while the timer runs, and one that ended before it starts.
+            var session = ParkingSession()
+            session.startedAt = now.addingTimeInterval(-4_320); session.name = "Suria KLCC"; session.plate = "WXY 1234"; session.floor = "P2"; session.zone = "Zone C"; session.bay = "214"
+            session.paidUntil = now.addingTimeInterval(way == "late" ? -760 : 140); session.paidCents = 600
+            let own: Bool = way == "ending" || way == "late"
+            let shown: ActivityContent<ParkingActivityAttributes.ContentState> = own ? ParkingLiveActivity.content(for: session) : ActivityContent(state: state, staleDate: way == "overplain" ? nil : until)
+            do { _ = try Activity.request(attributes: own ? ParkingLiveActivity.attributes(for: session) : place, content: shown, pushType: nil); words = "started" }
             catch { words = String(describing: error) }
         }
     }

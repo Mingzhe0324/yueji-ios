@@ -354,6 +354,19 @@ as it is. Where an older paragraph above says something else, this section holds
   the card's edge and its stars flew over the page's words. Notices are solid (`NotificationBannerSurface`): on glass the
   title and the sky behind them shone through.
 
+**The third pass (2.5.0)** is about the finger: every page is measured on a simulator for what is too small to hit, cut off or
+hard to read.
+- **A small action at a row's end is a pill** (`RowPillButton`): Settle, Split, Repay, Undo, Restore, Look up, Stop. They look,
+  press and reach alike; red where something is taken back, grey while it can't be used.
+- **What the app suggests is one row everywhere** (`SuggestionRow`): what it is, a pill that takes it, a cross that puts it away
+  (`RowCross`): a bill to split, a payment for tax relief, a warranty.
+- **Nothing is only behind a swipe.** What a swipe does can also be done with something that can be seen: "It's fine" and "Seen" in
+  the row (`rowAction`), a page or a sheet the row opens. The swipe stays for those who know it.
+- **Words that do something** in a heading or on a line of their own ("Select all", "Go to month") are `RowWordStyle`: the
+  colour of commands, no shape.
+- **Nothing is smaller than a finger.** What looks small reaches further than it looks (`fingerRoom`): 44 pt at least, without
+  moving anything around it. `.borderless` is only for a whole row that is a button.
+
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
 - Three ways lead there: hold a tile › Change shortcuts, Settings › Overview shortcuts, or hold a tool in Tools ›

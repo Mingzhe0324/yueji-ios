@@ -1,12 +1,22 @@
-# The parking timer when the paid time runs out, and a long name on the Lock Screen.
+# The small buttons in rows, pressed one after another; the parking timer at the end of its paid time; how the pages look.
 signed
 look light
 clock 13
-SINCE=$(date '+%Y-%m-%d %H:%M:%S')
-motion testParkingOver
-xcrun simctl spawn "$ID" log show --start "$SINCE" --style compact --predicate '(process == "liveactivitiesd" OR process == "chronod" OR process CONTAINS "YueJi") AND (eventMessage CONTAINS[c] "yueji" OR eventMessage CONTAINS[c] "ParkingActivity" OR eventMessage CONTAINS[c] "stale")' 2>/dev/null | grep -i -E "stale|error|fail|dismiss|end|invalid|request|render" | cut -c1-300 | tail -160 > "$OUT/activity.txt"
-stamp "time is up over"
+rm -f motion.log
+motion testSmallActions
+stamp "small buttons pressed"
 bash preview/publish.sh
-motion testParkingStates
-stamp "timer states over"
+motion testParkingOver
+stamp "paid time ended"
+bash preview/publish.sh
+units MoneyPlanningTests
+look light
+clock 13
+for p in x_ignored x_hiddensubs x_chargewatch x_pricealerts warranties tax priceitem x_shops incomepage categories friend settleentry x_barcode; do still sm_$p 8 -previewScreen $p; done
+for p in x_chargewatch x_pricealerts warranties tax x_shops; do still zh_$p 8 -previewScreen $p -appLanguage zh; done
+for p in x_chargewatch x_pricealerts warranties x_ignored; do still ms_$p 8 -previewScreen $p -appLanguage ms; done
+look dark
+clock 21
+for p in x_chargewatch x_pricealerts warranties; do still dk_$p 8 -previewScreen $p; done
+stamp "small pages over"
 bash preview/publish.sh

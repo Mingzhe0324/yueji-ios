@@ -484,7 +484,7 @@ struct TaxReliefView: View {
                                 Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
                                     .font(.footnote).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
+                                RowPillButton(title: tr("停止", "Stop", "Henti")) { scan.cancel() }
                             }
                         }
                     } else if waiting == 0 {
@@ -530,7 +530,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
+                    Text(tr("根据商户、物品和你以前的申报找出来。报税前请核对收据。", "Found from the shop, the items and your earlier claims. Check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Semak resit sebelum memfailkan."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in
@@ -932,7 +932,7 @@ private struct TaxReliefSuggestionGroupRow: View {
             } details: {
                 Text(detail).font(.footnote).foregroundStyle(room == 0 ? IslandPalette.mint : Color.secondary)
             }
-            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent) }
+            Button(action: addAll) { Image(systemName: "plus.circle.fill").font(.title3).foregroundStyle(IslandTheme.accent).fingerRoom(10, 11) }
                 .buttonStyle(.borderless)
                 .accessibilityLabel(tr("全部添加到这一项", "Add all to this relief", "Tambah semua ke pelepasan ini"))
         }
@@ -973,21 +973,18 @@ private struct TaxReliefSuggestionRow: View {
     let add: () -> Void
     let dismiss: () -> Void
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(suggestion.expense.displayName).lineLimit(1)
+        SuggestionRow(yes: tr("添加", "Add", "Tambah"), yesLabel: tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"),
+                      no: tr("不适用", "Not eligible", "Tidak layak"), accept: add, dismiss: dismiss) {
+            VStack(alignment: .leading, spacing: 3) {
+                Text(suggestion.expense.displayName).font(.body.weight(.medium)).lineLimit(2)
                 if !suggestion.items.isEmpty {
-                    Text(suggestion.items.joined(separator: ", ")).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.accent).lineLimit(2)
+                    Text(suggestion.items.joined(separator: ", ")).font(.footnote).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
-                Text(dateLabel(suggestion.expense.date) + " · " + reason)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                Text(money(suggestion.cents) + " · " + recordDay(suggestion.expense.date)).foregroundStyle(.secondary).monospacedDigit().font(.footnote)
+                Text(reason).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
             }
-            Spacer()
-            Text(money(suggestion.cents)).monospacedDigit()
-            Button(action: add) { Image(systemName: "plus.circle").font(.title3).foregroundStyle(IslandTheme.accent) }
-                .buttonStyle(.borderless)
-                .accessibilityLabel(tr("添加到扣税", "Add to tax relief", "Tambah ke pelepasan cukai"))
         }
+        .padding(.vertical, 2)
         .swipeActions {
             Button(tr("不适用", "Not eligible", "Tidak layak"), action: dismiss).tint(.gray)
         }
@@ -1415,7 +1412,7 @@ struct WarrantiesView: View {
             if !suggestions.isEmpty {
                 Section {
                     ForEach(suggestions.prefix(10)) { suggestion in
-                        Button { suggesting = suggestion } label: { WarrantySuggestionRow(suggestion: suggestion).rowInk() }
+                        WarrantySuggestionRow(suggestion: suggestion) { suggesting = suggestion } dismiss: { hide(suggestion) }
                             .swipeActions {
                                 Button(tr("不需要", "Not needed", "Tidak perlu")) { hide(suggestion) }.tint(.gray)
                             }
@@ -1423,7 +1420,7 @@ struct WarrantiesView: View {
                 } header: {
                     Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
                 } footer: {
-                    Text(tr("点一下按这笔账目添加保修；左滑可隐藏。", "Tap to add a warranty from the purchase, or swipe left to hide it.", "Ketik untuk tambah waranti daripada pembelian, atau leret ke kiri untuk sembunyi."))
+                    Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian."))
                 }
             }
             if !active.isEmpty {
@@ -1454,13 +1451,22 @@ struct WarrantiesView: View {
 
 private struct WarrantySuggestionRow: View {
     let suggestion: WarrantySuggestion
+    let add: () -> Void
+    let dismiss: () -> Void
     var body: some View {
-        RecordRow(symbol: "shield.lefthalf.filled", color: IslandPalette.lavender, title: suggestion.item) {
-            Image(systemName: "plus").foregroundStyle(IslandTheme.accent)
-        } details: {
-            Text([suggestion.expense.displayName, dateLabel(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
-                .font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+        SuggestionRow(yes: tr("添加", "Add", "Tambah"), yesLabel: tr("添加保修：", "Add a warranty: ", "Tambah waranti: ") + suggestion.item,
+                      no: tr("不需要", "Not needed", "Tidak perlu"), accept: add, dismiss: dismiss) {
+            HStack(spacing: 12) {
+                IslandIconTile(symbol: "shield.lefthalf.filled", color: IslandPalette.lavender, size: 44).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(suggestion.item).font(.body.weight(.semibold)).lineLimit(2)
+                    Text([suggestion.expense.displayName, recordDay(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
+                        .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            }
         }
+        .padding(.vertical, 5)
     }
 }
 

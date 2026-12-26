@@ -132,7 +132,7 @@ struct RefundsView: View {
                     Text(tr("全额", "All of it", "Semuanya") + " · " + money(left)).font(.subheadline.weight(.medium)).monospacedDigit()
                         .modifier(ChipShape(chosen: whole))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TilePressStyle())
                 .accessibilityIdentifier("refund.all")
             }
             .amountMoon(AmountCompany(saving: saving))
@@ -192,8 +192,7 @@ struct RefundsView: View {
                     Text(tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik")).font(.footnote)
                 }
             }
-            Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
-                .font(.footnote.weight(.semibold)).buttonStyle(.borderless)
+            RowPillButton(title: tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
         }
     }
     private func save(_ e: Expense) {
@@ -705,18 +704,51 @@ struct FriendSpendingView: View {
 struct MerchantRulesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
+    private struct Rule: Identifiable {
+        let id: String
+        let name: String
+        let category: String
+    }
+    /// The ledger keeps a shop in small letters; here it is written as it was on the last payment.
+    private var rules: [Rule] {
+        var names: [String: String] = [:]
+        for shop in MerchantSuggestions.known(model.ledger) where names[shop.id] == nil { names[shop.id] = shop.name }
+        let found: [Rule] = model.ledger.merchantCategories.map { (entry: (key: String, value: String)) -> Rule in
+            Rule(id: entry.key, name: names[entry.key] ?? entry.key, category: entry.value)
+        }
+        return found.sorted { (a: Rule, b: Rule) -> Bool in a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+    }
+    private func forget(_ id: String) {
+        model.change { [id] in $0.merchantCategories.removeValue(forKey: id) }
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let rules: [Rule] = self.rules
         List {
-            if model.ledger.merchantCategories.isEmpty {
+            if rules.isEmpty {
                 IslandEmptyState(title: tr("还没有记住的商户", "No remembered shops yet", "Belum ada kedai diingati"),
                                  message: tr("保存账目后，这家店下次会自动用同一个分类。", "Save an entry, and its shop gets the same category next time.", "Simpan rekod, dan kedai itu mendapat kategori yang sama lain kali."),
                                  mood: .sleepy)
                     .listRowBackground(Color.clear)
             }
-            ForEach(model.ledger.merchantCategories.keys.sorted(), id: \.self) { merchant in
-                let category: String = model.ledger.merchantCategories[merchant] ?? "其他"
-                IslandRowLabel(title: merchant, symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), value: categoryLabel(category)).swipeActions { Button(role: .destructive) { model.change { [merchant] in $0.merchantCategories.removeValue(forKey: merchant) } } label: { Label(tr("不再记住", "Forget category", "Lupakan kategori"), systemImage: "trash") } }
+            if !rules.isEmpty {
+                Section {
+                    ForEach(rules) { rule in
+                        NavigationLink {
+                            CategoryListPage(title: rule.name, selection: rule.category, forget: { forget(rule.id) }) { picked in
+                                model.change { [id = rule.id, picked] in $0.merchantCategories[id] = picked }
+                            }
+                        } label: {
+                            IslandRowLabel(title: rule.name, symbol: model.ledger.categorySymbol(rule.category), color: model.ledger.categoryTint(rule.category),
+                                           value: categoryLabel(rule.category))
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { forget(rule.id) } label: { Label(tr("不再记住", "Forget", "Lupakan"), systemImage: "trash") }
+                        }
+                    }
+                } footer: {
+                    Text(tr("下次在这家店付款，会自动用这个分类。点一下可以更改。", "The next payment there gets this category by itself. Tap a shop to change it.", "Bayaran seterusnya di situ mendapat kategori ini secara automatik. Ketik kedai untuk mengubahnya."))
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
     }
@@ -1145,6 +1177,21 @@ struct CategoryEditor: View {
                 } header: {
                     Text(tr("图标", "Icon", "Ikon"))
                 }
+                if model.ledger.customCategories.contains(where: { $0.id == initial.id }) {
+                    let used: Bool = model.ledger.isCategoryUsed(initial.name)
+                    Section {
+                        Button(tr("删除分类", "Delete category", "Padam kategori"), role: .destructive) {
+                            model.change { [id = initial.id] in try $0.deleteCategory(id) }
+                            dismiss()
+                        }
+                        .disabled(used)
+                        .accessibilityIdentifier("category.delete")
+                    } footer: {
+                        if used {
+                            Text(tr("还有账目、固定消费或记住的商户在用它，所以不能删除。", "Entries, schedules or remembered shops still use it, so it can't be deleted.", "Rekod, jadual atau kedai yang diingati masih menggunakannya, jadi ia tidak boleh dipadam."))
+                        }
+                    }
+                }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
                 .toolbar {
@@ -1502,7 +1549,7 @@ struct LedgerCategoryBatch: View {
                         Spacer(minLength: 12)
                         if !all.isEmpty {
                             Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
-                                .buttonStyle(.borderless).font(.subheadline)
+                                .buttonStyle(RowWordStyle()).font(.subheadline)
                         }
                     }.textCase(nil)
                 } footer: {

@@ -176,6 +176,40 @@ private struct TilePressBody: View {
     }
 }
 
+extension View {
+    /// A finger needs more room than small words or a symbol take: the reach goes past them on every side, while the
+    /// layout stays as if it did not.
+    func fingerRoom(_ across: CGFloat = 12, _ along: CGFloat = 13) -> some View {
+        padding(.horizontal, across).padding(.vertical, along)
+            .contentShape([.interaction, .accessibility], Rectangle())
+            .padding(.horizontal, -across).padding(.vertical, -along)
+    }
+}
+
+/// Words that do something, in a heading or on a line of their own, such as "Select all": in the colour of the app's
+/// commands, red where something is taken away, and easier to hit than they look.
+struct RowWordStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { RowWordBody(configuration: configuration) }
+}
+
+private struct RowWordBody: View {
+    let configuration: ButtonStyleConfiguration
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private var ink: AnyShapeStyle {
+        if !enabled { return AnyShapeStyle(Color.secondary) }
+        return configuration.role == .destructive ? AnyShapeStyle(IslandPalette.coral) : AnyShapeStyle(.tint)
+    }
+    var body: some View {
+        configuration.label
+            .foregroundStyle(ink)
+            .fingerRoom()
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.96 : 1)
+            .opacity(configuration.isPressed ? 0.6 : 1)
+            .animation(reduceMotion ? nil : YueJiMotion.pop, value: configuration.isPressed)
+    }
+}
+
 /// A single clear action for review workflows. Its footprint stays fixed while
 /// loading, with no looping decoration or layout animation on an entire Form.
 struct LedgerPrimaryActionStyle: ButtonStyle {

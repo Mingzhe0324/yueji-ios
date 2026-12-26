@@ -796,7 +796,7 @@ private struct CloudPasswordForm: View {
             }
         }
         // In a list a tap on the row would press every plain button in it.
-        .buttonStyle(.borderless)
+        .buttonStyle(RowWordStyle())
         .disabled(cloud.busy || !cloud.configured)
         .onAppear { address = cloud.email }
         .onChange(of: creating) { _, _ in clearSecrets(); recovering = false; cloud.changeEmail() }

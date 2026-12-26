@@ -627,7 +627,7 @@ private struct LedgerOtherMonthHeader: View {
             Spacer(minLength: 8)
             Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
                 .font(.footnote.weight(.semibold))
-                .buttonStyle(.borderless)
+                .buttonStyle(RowWordStyle())
                 .accessibilityLabel(tr("前往 ", "Go to ", "Pergi ke ") + name)
         }
     }

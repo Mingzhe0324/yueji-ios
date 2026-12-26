@@ -8,6 +8,8 @@ import UIKit
 enum IncomeStyle {
     // Fixed light green (#4CD964), shared by incoming amounts in both appearances.
     static let tint = Color(red: 76.0 / 255, green: 217.0 / 255, blue: 100.0 / 255)
+    /// Words on a capsule filled with it: white ones could hardly be read.
+    static let onTint = Color(red: 0.02, green: 0.23, blue: 0.09)
 }
 
 struct IncomeBudgetPrompt: Identifiable, Equatable {
@@ -75,7 +77,7 @@ struct IncomeBudgetPromptCard: View {
                 Button { if interaction.canActivate { interaction.dismiss?() } } label: {
                     Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                         .frame(width: 44, height: 44).contentShape(Rectangle())
-                }.buttonStyle(.plain).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+                }.buttonStyle(TilePressStyle()).padding(.leading, -10).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
             }
             actions.padding(.leading, typeSize.isAccessibilitySize || asksAmount ? 0 : 54).padding(.trailing, 8)
         }
@@ -107,11 +109,11 @@ struct IncomeBudgetPromptCard: View {
         Button { if interaction.canActivate && !working { perform() } } label: {
             Text(title).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.75)
                 .padding(.horizontal, 12).frame(minHeight: 34)
-                .foregroundStyle(prominent ? Color.white : Color.primary)
+                .foregroundStyle(prominent ? IncomeStyle.onTint : Color.primary)
                 .background(Capsule().fill(prominent ? IncomeStyle.tint : IncomeStyle.tint.opacity(0.2)))
                 .frame(minHeight: 44).contentShape(Rectangle())
         }
-        .buttonStyle(.plain).disabled(working)
+        .buttonStyle(TilePressStyle()).disabled(working)
         .accessibilityAction { if !interaction.exiting && !working { perform() } }
     }
 }
@@ -331,14 +333,21 @@ struct IncomeBudgetSection: View {
             Section {
                 ForEach(allocations) { allocation in
                     let month: String = budgetMonthLabel(allocation.month)
-                    RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
-                        Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
-                    } details: {
-                        if allocation.automatic == true {
-                            Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(.secondary)
+                    Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
+                        HStack(spacing: 8) {
+                            RecordRow(symbol: "gauge.with.dots.needle.33percent", color: IncomeStyle.tint, title: tr(month + " 预算", month + " budget", "Bajet " + month)) {
+                                Text("+" + money(allocation.cents)).foregroundStyle(IncomeStyle.tint)
+                            } details: {
+                                if allocation.automatic == true {
+                                    Text(tr("自动加入", "Added automatically", "Ditambah secara automatik")).font(.footnote).foregroundStyle(Color.secondary)
+                                }
+                            }
+                            RowChevron()
                         }
+                        .rowInk().contentShape(Rectangle())
                     }
                     .accessibilityElement(children: .combine)
+                    .accessibilityHint(tr("修改金额", "Change amount", "Ubah amaun"))
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button { removing = allocation } label: { Label(tr("移除", "Remove", "Buang"), systemImage: "minus.circle") }.tint(IslandPalette.coral)
                         Button { request = IncomeAllocationRequest(source: source, month: allocation.month) } label: {
