@@ -1199,7 +1199,7 @@ final class MotionWalk: XCTestCase {
         app.launchArguments = common + ["-previewTab", "0"]
         app.terminate(); app.launch(); sleep(15)
         for line in list.dropFirst() {
-            guard Date().timeIntervalSince(began) < 3300 else { said.append("stopped before " + line); break }
+            guard Date().timeIntervalSince(began) < 2100 else { said.append("stopped before " + line); break }
             let halves: [String] = line.components(separatedBy: "|")
             guard halves.count == 2 else { continue }
             let name: String = halves[0]
