@@ -836,7 +836,7 @@ private struct TravelSpendingMap: View {
                     }
                 }
             }
-        }.navigationTitle(tr("消费地图", "Spending map", "Peta belanja"))
+        }.navigationTitle(tr("消费地图", "Spending map", "Peta belanja")).navigationBarTitleDisplayMode(.inline)
             .overlay {
                 if located.isEmpty {
                     IslandEmptyState(title: tr("暂无地点", "No locations", "Tiada lokasi"),

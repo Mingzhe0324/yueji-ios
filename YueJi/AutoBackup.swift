@@ -831,7 +831,9 @@ struct BackupWelcomeView: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink(tr("登录账号，恢复云端账本", "Sign in to recover your cloud ledger", "Log masuk untuk pulihkan lejar awan")) { CloudAccountView() }
+                    NavigationLink { CloudAccountView() } label: {
+                        IslandRowLabel(title: tr("登录账号，恢复云端账本", "Sign in to recover your cloud ledger", "Log masuk untuk pulihkan lejar awan"), symbol: "icloud.and.arrow.down.fill", color: IslandPalette.sky)
+                    }
                 }
                 BackupRecoverySection()
                 AutoBackupSection()

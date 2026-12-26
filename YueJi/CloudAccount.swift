@@ -35,7 +35,26 @@ import ImageIO
     private var initializationFailed = false
     private var initializing = false
     private let googleBrowser = GoogleAccountBrowser()
-    var configured: Bool { CloudConfiguration.bundled != nil }
+    private let played: String = UserDefaults.standard.string(forKey: "previewCloud") ?? ""
+    init() { if !played.isEmpty { pretend() } }
+    private func pretend() {
+        loaded = true
+        if played == "off" || played == "out" { return }
+        email = "lina.tan@example.com"
+        if played == "code" { codeSent = true; message = "A code is on its way to your email."; return }
+        let user: UUID = UUID(uuidString: "11111111-1111-4111-8111-111111111111") ?? UUID()
+        UserDefaults.standard.set("Lina", forKey: "accountProfile.name." + user.uuidString)
+        signedIn = true; usingLocal = true
+        link = CloudLink(userID: user, server: "https://example.com", revision: 4, fingerprint: played == "waiting" ? nil : "same", lastSync: Date().addingTimeInterval(-2_820))
+        dirty = played == "waiting" || played == "conflict"
+        busy = played == "busy"
+        if played == "failed" { lastSyncFailed = true; message = "The Internet connection appears to be offline." }
+        if played == "conflict" {
+            conflict = CloudConflict(localFingerprint: "a", remoteFingerprint: "b", remoteRevision: 5, localCount: 214, remoteCount: 198, remoteDate: "2026-12-23T09:14:07.551+00:00")
+            message = CloudFailure.conflict.localizedDescription
+        }
+    }
+    var configured: Bool { (!played.isEmpty && played != "off") || CloudConfiguration.bundled != nil }
     var canEnter: Bool {
         guard loaded, !initializationFailed, !changingAccount else { return false }
         if signedIn, link != nil { return true }
@@ -309,7 +328,7 @@ import ImageIO
         catch { initializationFailed = true }
     }
     func sync(resolution: CloudResolution? = nil) async {
-        guard signedIn else { return }
+        guard signedIn, played.isEmpty else { return }
         if busy { resyncRequested = true; return }
         busy = true; defer { finishWork() }
         do { try await synchronize(connectedService(), refresh: true, resolution: resolution) }
@@ -340,6 +359,7 @@ import ImageIO
         }
     }
     func ledgerDidChange() {
+        if !played.isEmpty { return }
         if !loaded {
             resyncRequested = true
             guard !initializing else { return }
@@ -674,14 +694,14 @@ struct CloudWelcomeView: View {
     }
 }
 
-private struct CloudRegistrationView: View {
+struct CloudRegistrationView: View {
     @ObservedObject private var cloud = CloudAccount.shared
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         Form {
             CloudPasswordForm(creating: true)
-            if !cloud.message.isEmpty { Text(cloud.message).font(.footnote) }
         }
+        .yuejiListSurface()
         .navigationTitle(tr("创建账户", "Create account", "Cipta akaun"))
         .onChange(of: cloud.signedIn) { _, value in if value { dismiss() } }
     }
@@ -773,6 +793,8 @@ private struct CloudPasswordForm: View {
                 }
             }
         }
+        // In a list a tap on the row would press every plain button in it.
+        .buttonStyle(.borderless)
         .disabled(cloud.busy || !cloud.configured)
         .onAppear { address = cloud.email }
         .onChange(of: creating) { _, _ in clearSecrets(); recovering = false; cloud.changeEmail() }
@@ -1030,94 +1052,156 @@ private struct ProfileMonogram: View {
     }
 }
 
+/// Who it is, and the four things to do with an account, laid out like a friend's page. All one row: a list would give
+/// each of several rows the same id.
 private struct AccountProfileHeader: View {
     let email: String
+    let changePassword: () -> Void
+    @ObservedObject private var cloud = CloudAccount.shared
     @AppStorage private var nickname: String
     @AppStorage private var avatar: Data
     @State private var photo: PhotosPickerItem?
     @State private var photoError = false
     @State private var loadingPhoto = false
-    @State private var editing = false
+    @State private var picking = false
+    @State private var changingPhoto = false
+    @State private var naming = false
     @State private var draft = ""
-    init(accountID: String, email: String) {
-        self.email = email
+    init(accountID: String, email: String, changePassword: @escaping () -> Void) {
+        self.email = email; self.changePassword = changePassword
         _nickname = AppStorage(wrappedValue: "", "accountProfile.name." + accountID)
         _avatar = AppStorage(wrappedValue: Data(), "accountProfile.avatar." + accountID)
     }
+    /// The first photo is chosen at once; one that is there can also be taken away.
+    private func choosePhoto() {
+        if avatar.isEmpty { picking = true } else { changingPhoto = true }
+    }
+    private func sync() {
+        Task {
+            await cloud.sync()
+            Feedback.play(cloud.lastSyncFailed || cloud.conflict != nil ? .refused : .ready)
+        }
+    }
     var body: some View {
-        VStack(spacing: 10) {
-            PhotosPicker(selection: $photo, matching: .images) {
+        VStack(spacing: 18) { who; actions }
+            .frame(maxWidth: .infinity)
+            .photosPicker(isPresented: $picking, selection: $photo, matching: .images)
+            .task(id: photo) { await loadPhoto() }
+            .alert(tr("无法读取照片", "Unable to read photo", "Tidak dapat membaca foto"), isPresented: $photoError) {
+                Button(tr("好", "OK", "OK"), role: .cancel) { photo = nil }
+            } message: {
+                Text(tr("请重试或选择另一张照片。原头像已保留。", "Try again or choose another photo. Your previous photo is unchanged.", "Cuba lagi atau pilih foto lain. Foto lama dikekalkan."))
+            }
+            .pageRow(top: 8, bottom: 4)
+    }
+    private var who: some View {
+        VStack(spacing: 4) {
+            Button(action: choosePhoto) {
                 ProfileAvatar(name: nickname, data: avatar).frame(width: 80, height: 80)
-                    .overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "camera.fill").font(.caption).padding(6).background(.background, in: Circle())
-                    }
-            }.buttonStyle(.plain).disabled(loadingPhoto)
-                .accessibilityLabel(tr("选择个人头像", "Choose profile photo", "Pilih foto profil"))
-                .accessibilityIdentifier("account.avatar.choose")
-            if loadingPhoto { ProgressView() }
-            if !avatar.isEmpty {
+                    .opacity(loadingPhoto ? 0.35 : 1)
+                    .overlay { if loadingPhoto { WaxingMoonIndicator(size: 32) } }
+            }
+            .buttonStyle(ElegantPressStyle()).disabled(loadingPhoto)
+            .accessibilityLabel(tr("选择个人头像", "Choose profile photo", "Pilih foto profil"))
+            .accessibilityIdentifier("account.avatar.choose")
+            .confirmationDialog(tr("个人头像", "Profile photo", "Foto profil"), isPresented: $changingPhoto) {
+                Button(tr("选择另一张", "Choose another photo", "Pilih foto lain")) { picking = true }
                 Button(tr("移除头像", "Remove photo", "Buang foto"), role: .destructive) { photo = nil; avatar = Data() }
-                    .font(.caption).disabled(loadingPhoto)
+            } message: {
+                Text(tr("头像仅保存在本机，按账号分别保存。", "Photos stay on this device, separately for each account.", "Foto disimpan pada peranti ini, berasingan bagi setiap akaun."))
             }
-            Text(tr("头像仅保存在本机，按账号分别保存。", "Photos stay on this device, separately for each account.", "Foto disimpan pada peranti ini, berasingan bagi setiap akaun."))
-                .font(.caption).foregroundStyle(.secondary)
             Text(nickname.isEmpty ? tr("月记用户", "YueJi member", "Pengguna YueJi") : nickname)
-                .font(.title2.weight(.semibold)).multilineTextAlignment(.center)
+                .font(.title2.bold()).padding(.top, 4)
             Text(email).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
-            Button(tr("编辑昵称", "Edit name", "Edit nama")) {
-                draft = nickname; editing = true
-            }.font(.subheadline).frame(minHeight: 44)
-        }.frame(maxWidth: .infinity).padding(.vertical, 12)
-        .task(id: photo) {
-            guard let photo else { return }
-            loadingPhoto = true
-            defer { loadingPhoto = false }
-            do {
-                guard let bytes = try await photo.loadTransferable(type: Data.self), bytes.count <= 30_000_000 else { throw CocoaError(.fileReadTooLarge) }
-                try Task.checkCancellation()
-                guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
-                      let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
-                        kCGImageSourceCreateThumbnailFromImageAlways: true,
-                        kCGImageSourceCreateThumbnailWithTransform: true,
-                        kCGImageSourceThumbnailMaxPixelSize: 256
-                      ] as CFDictionary),
-                      let jpeg = UIImage(cgImage: thumb).jpegData(compressionQuality: 0.85), jpeg.count <= 200_000 else { throw CocoaError(.fileReadCorruptFile) }
-                try Task.checkCancellation()
-                avatar = jpeg
-            } catch { if !Task.isCancelled { photoError = true } }
         }
-        .alert(tr("无法读取照片", "Unable to read photo", "Tidak dapat membaca foto"), isPresented: $photoError) {
-            Button(tr("好", "OK", "OK"), role: .cancel) { photo = nil }
+        .multilineTextAlignment(.center)
+    }
+    private var actions: some View {
+        QuickActionBar {
+            QuickActionButton(title: tr("同步", "Sync", "Segerak"), symbol: "arrow.triangle.2.circlepath", tint: IslandPalette.sky, action: sync)
+                .disabled(cloud.busy)
+            QuickActionButton(title: tr("昵称", "Name", "Nama"), symbol: "pencil", tint: IslandPalette.pumpkin) {
+                draft = nickname; naming = true
+            }
+            QuickActionButton(title: tr("头像", "Photo", "Foto"), symbol: "camera.fill", tint: IslandPalette.mint, action: choosePhoto)
+                .disabled(loadingPhoto)
+            QuickActionButton(title: tr("密码", "Password", "Kata laluan"), symbol: "lock.fill", tint: IslandPalette.lavender,
+                              identifier: "settings.accountSecurity", action: changePassword)
+        }
+        .alert(tr("昵称", "Display name", "Nama paparan"), isPresented: $naming) {
+            TextField(tr("昵称", "Display name", "Nama paparan"), text: $draft).textContentType(.nickname)
+            Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+            Button(tr("保存", "Save", "Simpan")) {
+                nickname = String(draft.trimmingCharacters(in: .whitespacesAndNewlines).prefix(40))
+            }
         } message: {
-            Text(tr("请重试或选择另一张照片。原头像已保留。", "Try again or choose another photo. Your previous photo is unchanged.", "Cuba lagi atau pilih foto lain. Foto lama dikekalkan."))
+            Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah."))
         }
-        .sheet(isPresented: $editing) {
-            NavigationStack {
-                Form {
-                    Section {
-                        TextField(tr("昵称", "Display name", "Nama paparan"), text: $draft)
-                            .textContentType(.nickname)
-                            .onChange(of: draft) { _, value in
-                                if value.count > 40 { draft = String(value.prefix(40)) }
-                            }
-                    } footer: {
-                        Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah."))
-                    }
-                }
-                .navigationTitle(tr("个人资料", "Profile", "Profil"))
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { editing = false }
-                    }
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button(tr("保存", "Save", "Simpan"), systemImage: "checkmark") {
-                            nickname = draft.trimmingCharacters(in: .whitespacesAndNewlines)
-                            editing = false
-                        }
-                    }
+    }
+    private func loadPhoto() async {
+        guard let photo else { return }
+        loadingPhoto = true
+        defer { loadingPhoto = false }
+        do {
+            guard let bytes = try await photo.loadTransferable(type: Data.self), bytes.count <= 30_000_000 else { throw CocoaError(.fileReadTooLarge) }
+            try Task.checkCancellation()
+            guard let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+                  let thumb = CGImageSourceCreateThumbnailAtIndex(source, 0, [
+                    kCGImageSourceCreateThumbnailFromImageAlways: true,
+                    kCGImageSourceCreateThumbnailWithTransform: true,
+                    kCGImageSourceThumbnailMaxPixelSize: 256
+                  ] as CFDictionary),
+                  let jpeg = UIImage(cgImage: thumb).jpegData(compressionQuality: 0.85), jpeg.count <= 200_000 else { throw CocoaError(.fileReadCorruptFile) }
+            try Task.checkCancellation()
+            avatar = jpeg
+        } catch { if !Task.isCancelled { photoError = true } }
+    }
+}
+
+/// Whether the ledger is safe in the cloud, and since when. The moon waxes while it is on its way.
+private struct CloudStatusRow: View {
+    /// Only asking whether the cloud can be reached.
+    let checking: Bool
+    @ObservedObject private var cloud = CloudAccount.shared
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private var worried: Bool { cloud.lastSyncFailed || cloud.conflict != nil }
+    private var waiting: Bool { cloud.dirty || cloud.link?.fingerprint == nil }
+    private var symbol: String {
+        if worried { return "exclamationmark.icloud.fill" }
+        return waiting ? "icloud.and.arrow.up.fill" : "checkmark.icloud.fill"
+    }
+    private var tint: Color {
+        if worried { return IslandPalette.pumpkin }
+        return waiting ? IslandPalette.sky : IslandPalette.mint
+    }
+    private var title: String {
+        guard cloud.busy else { return cloud.status }
+        return checking ? tr("正在连接…", "Connecting…", "Menyambung…") : tr("正在同步…", "Syncing…", "Menyegerakkan…")
+    }
+    private func since(_ date: Date) -> String {
+        var moment: String = recordDay(date)
+        if let clock = recordTime(date) { moment += tr(" ", ", ", ", ") + clock }
+        return tr("上次同步：\(moment)", LocalizedPhrase("Last sync: \(moment)"), "Segerak terakhir: \(moment)")
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            ZStack {
+                if cloud.busy { WaxingMoonIndicator(size: 34).transition(.opacity) }
+                else { IslandIconTile(symbol: symbol, color: tint, size: 44).transition(.scale(scale: 0.7).combined(with: .opacity)) }
+            }
+            .frame(width: 44, height: 44)
+            .animation(reduceMotion ? nil : YueJiMotion.content, value: cloud.busy)
+            .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).foregroundStyle(Color.primary)
+                if let date = cloud.link?.lastSync {
+                    Text(since(date)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
                 }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
+        .padding(.vertical, 1)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -1126,19 +1210,19 @@ struct AccountSecurityView: View {
     var body: some View {
         Form {
             if cloud.signedIn {
-                Section(tr("设置 / 修改密码", "Set / change password", "Tetapkan / tukar kata laluan")) {
+                Section {
                     CloudPasswordForm(creating: false, changingPassword: true)
                         .id(cloud.link?.userID.uuidString ?? cloud.email)
                 }
             } else {
                 Section {
                     NavigationLink { CloudAccountView() } label: {
-                        Label(tr("先登录账号", "Sign in first", "Log masuk dahulu"), systemImage: "person.crop.circle")
+                        IslandRowLabel(title: tr("先登录账号", "Sign in first", "Log masuk dahulu"), symbol: "person.crop.circle", color: IslandPalette.sky)
                     }
                 }
             }
         }.yuejiListSurface()
-            .navigationTitle(tr("账号安全", "Account security", "Keselamatan akaun"))
+            .navigationTitle(tr("密码", "Password", "Kata laluan"))
             .navigationBarTitleDisplayMode(.inline)
     }
 }
@@ -1147,71 +1231,44 @@ struct CloudAccountView: View {
     var isEntry = false
     @ObservedObject private var cloud = CloudAccount.shared
     @Environment(\.locale) private var uiLocale
-    @State private var address = ""
-    @State private var code = ""
     @State private var choice: CloudChoice?
     @State private var confirmation: CloudConflict?
     @State private var confirming = false
     @State private var signingOut = false
+    @State private var changingPassword = false
+    @State private var checking = false
+    private var accountID: String { cloud.link?.userID.uuidString ?? cloud.email }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
-            Section {
-                Text(tr("登录同一账号，重新安装后自动找回账本并继续记账。登录后会将本机账本关联到此账号。", "Sign in to the same account after reinstalling to recover your ledger and continue. Signing in links this device's ledger to that account.", "Log masuk ke akaun sama selepas pasang semula untuk mendapatkan lejar dan meneruskan. Log masuk memautkan lejar peranti kepada akaun itu."))
-            }
             if !cloud.configured {
                 Section {
-                    Text(CloudFailure.configuration.localizedDescription)
+                    IslandEmptyState(title: cloud.status, message: CloudFailure.configuration.localizedDescription, mood: .worried)
+                        .listRowBackground(Color.clear)
                 }
-            } else if !cloud.signedIn {
-                Section {
-                    CloudPasswordForm(creating: false)
-                    NavigationLink { CloudRegistrationView() } label: {
-                        Label(tr("创建账户", "Create account", "Cipta akaun"), systemImage: "person.badge.plus")
-                    }.disabled(cloud.busy || cloud.codeSent || cloud.resettingPassword)
-                }
+            } else if cloud.signedIn {
+                account
             } else {
-                Section(tr("账号", "Account", "Akaun")) {
-                    AccountProfileHeader(accountID: cloud.link?.userID.uuidString ?? cloud.email, email: cloud.email)
-                        .id(cloud.link?.userID.uuidString ?? cloud.email)
-                    Label(cloud.status, systemImage: cloud.dirty ? "icloud.and.arrow.up" : "icloud")
-                    if let date = cloud.link?.lastSync {
-                        LabeledContent(tr("上次同步", "Last sync", "Segerak terakhir"), value: dateLabel(date, time: true))
-                    }
-                    Button(tr("立即同步", "Sync now", "Segerakkan sekarang")) { Task { await cloud.sync() } }.disabled(cloud.busy)
-                    Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { signingOut = true }.disabled(cloud.busy)
-                }
-                if let conflict = cloud.conflict {
-                    Section(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan")) {
-                        LabeledContent(tr("本机账目", "Local entries", "Rekod setempat"), value: String(conflict.localCount))
-                        LabeledContent(tr("云端账目", "Cloud entries", "Rekod awan"), value: conflict.remoteCount.map(String.init) ?? "—")
-                        if let date = conflict.remoteDate { Text(date).font(.caption) }
-                        if conflict.remoteCount != nil {
-                            Button(tr("使用云端账本", "Use cloud ledger", "Gunakan lejar awan")) { choose(.remote, conflict) }
-                        }
-                        Button(tr("保留本机并更新云端", "Keep local and update cloud", "Kekalkan setempat dan kemas kini awan")) { choose(.local, conflict) }
-                        Text(tr("这是整份账本的选择，不会自动合并金额。更改后的另一份记录可能被替换。", "This selects a whole ledger; amounts are not automatically merged. Changes in the other copy may be replaced.", "Ini memilih seluruh lejar; amaun tidak digabungkan secara automatik. Perubahan dalam salinan lain mungkin diganti.")).font(.footnote)
-                    }.disabled(cloud.busy)
-                }
+                signIn
             }
-            Section {
-                if cloud.busy { ProgressView(tr("正在连接…", "Connecting…", "Menyambung…")) }
-                if !cloud.message.isEmpty { Text(cloud.message).font(.footnote) }
-                Button(tr("检查云端连接", "Check cloud connection", "Semak sambungan awan")) { Task { await cloud.checkConnection() } }.disabled(cloud.busy || !cloud.configured)
-                Text(tr("离线时可继续使用已同步到本机的账本。卸载前请确认没有等待同步的更改。", "You can use a previously synced local ledger offline. Before uninstalling, check that no changes are waiting to sync.", "Lejar setempat yang telah disegerakkan boleh digunakan di luar talian. Sebelum menyahpasang, pastikan tiada perubahan menunggu penyegerakan.")).font(.footnote)
-                if isEntry, cloud.link == nil {
-                    Button(tr("暂时使用本机账本", "Use local ledger for now", "Gunakan lejar setempat dahulu")) { cloud.usingLocal = true }.disabled(cloud.busy)
+            if isEntry, cloud.link == nil {
+                Section {
+                    Button { cloud.usingLocal = true } label: {
+                        IslandRowLabel(title: tr("暂时使用本机账本", "Use local ledger for now", "Gunakan lejar setempat dahulu"), symbol: "iphone", color: IslandPalette.pebble)
+                    }.disabled(cloud.busy)
                 }
             }
         }
         .yuejiListSurface()
         .navigationTitle(tr("账号与同步", "Account & sync", "Akaun & penyegerakan"))
-        .onAppear { address = cloud.email }
+        .navigationDestination(isPresented: $changingPassword) { AccountSecurityView() }
         .confirmationDialog(tr("确认使用这份账本？", "Use this ledger?", "Gunakan lejar ini?"), isPresented: $confirming, titleVisibility: .visible) {
-            Button(tr("确认", "Confirm", "Sahkan"), role: .destructive) {
+            Button(choice == .remote ? useCloud : keepLocal, role: .destructive) {
                 guard let choice, let confirmation else { return }
                 Task { await cloud.sync(resolution: CloudResolution(choice: choice, conflict: confirmation)) }
             }
+        } message: {
+            Text(tr("这是整份账本的选择，不会自动合并金额。更改后的另一份记录可能被替换。", "This selects a whole ledger; amounts are not automatically merged. Changes in the other copy may be replaced.", "Ini memilih seluruh lejar; amaun tidak digabungkan secara automatik. Perubahan dalam salinan lain mungkin diganti."))
         }
         .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
             Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
@@ -1219,7 +1276,81 @@ struct CloudAccountView: View {
             Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
         }
     }
+    // MARK: Signed in
+    @ViewBuilder private var account: some View {
+        Section {
+            AccountProfileHeader(accountID: accountID, email: cloud.email) { changingPassword = true }
+                .id(accountID)
+        }
+        if let conflict = cloud.conflict { ledgers(conflict) }
+        Section {
+            CloudStatusRow(checking: checking)
+            if cloud.lastSyncFailed {
+                Button(action: checkConnection) {
+                    IslandRowLabel(title: tr("检查云端连接", "Check cloud connection", "Semak sambungan awan"), symbol: "network", color: IslandPalette.pebble)
+                }.disabled(cloud.busy)
+            }
+        } footer: {
+            Text(cloud.message.isEmpty ? offline : cloud.message)
+        }
+        Section {
+            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { signingOut = true }.disabled(cloud.busy)
+        }
+    }
+    /// Two ledgers that differ, each with what is in it. Nothing is replaced before the question that follows.
+    private func ledgers(_ conflict: CloudConflict) -> some View {
+        Section {
+            Button { choose(.local, conflict) } label: {
+                IslandRowLabel(title: keepLocal, symbol: "iphone", color: IslandPalette.sky, note: entries(conflict.localCount))
+            }
+            if let count = conflict.remoteCount {
+                Button { choose(.remote, conflict) } label: {
+                    IslandRowLabel(title: useCloud, symbol: "icloud.fill", color: IslandPalette.lagoon, note: entries(count) + saved(conflict.remoteDate))
+                }
+            }
+        } header: {
+            Text(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan"))
+        }.disabled(cloud.busy)
+    }
+    private var useCloud: String { tr("使用云端账本", "Use cloud ledger", "Gunakan lejar awan") }
+    private var keepLocal: String { tr("保留本机并更新云端", "Keep local and update cloud", "Kekalkan setempat dan kemas kini awan") }
+    private var offline: String {
+        tr("离线时可继续使用已同步到本机的账本。卸载前请确认没有等待同步的更改。", "You can use a previously synced local ledger offline. Before uninstalling, check that no changes are waiting to sync.", "Lejar setempat yang telah disegerakkan boleh digunakan di luar talian. Sebelum menyahpasang, pastikan tiada perubahan menunggu penyegerakan.")
+    }
+    private func entries(_ number: Int) -> String {
+        tr("\(number) 笔记录", LocalizedPhrase("\(number) entries"), "\(number) rekod")
+    }
+    /// The server's time has more decimals than the system reads.
+    private func saved(_ stamp: String?) -> String {
+        guard let stamp else { return "" }
+        let whole: String = stamp.replacingOccurrences(of: "\\.[0-9]+", with: "", options: .regularExpression)
+        guard let date = ISO8601DateFormatter().date(from: whole) else { return "" }
+        return " · " + recordDay(date)
+    }
+    private func checkConnection() {
+        checking = true
+        Task { await cloud.checkConnection(); checking = false }
+    }
     private func choose(_ choice: CloudChoice, _ conflict: CloudConflict) {
         self.choice = choice; confirmation = conflict; confirming = true
+    }
+    // MARK: Signed out
+    @ViewBuilder private var signIn: some View {
+        Section {
+            IslandEmptyState(title: tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi"),
+                             message: tr("重新安装或换手机后，登录同一账号就能找回账本。", "Your ledger comes back after reinstalling or on a new iPhone.", "Lejar anda kembali selepas pasang semula atau pada iPhone baharu."),
+                             mood: .happy)
+                .listRowBackground(Color.clear)
+        }
+        Section {
+            CloudPasswordForm(creating: false)
+        } footer: {
+            Text(tr("登录后会将本机账本关联到此账号。", "Signing in links this device's ledger to that account.", "Log masuk memautkan lejar peranti kepada akaun itu."))
+        }
+        Section {
+            NavigationLink { CloudRegistrationView() } label: {
+                IslandRowLabel(title: tr("创建账户", "Create account", "Cipta akaun"), symbol: "person.badge.plus", color: IslandPalette.sky)
+            }.disabled(cloud.busy || cloud.codeSent || cloud.resettingPassword)
+        }
     }
 }
