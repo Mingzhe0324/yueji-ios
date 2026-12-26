@@ -91,7 +91,9 @@ final class TransactionFormTests: XCTestCase {
         let day = app.buttons["stars.day.10"].firstMatch
         XCTAssertTrue(day.waitForExistence(timeout: 10))
         reveal(day, in: app)
-        XCTAssertEqual(day.value as? String, "Missing")
+        // Nobody missed a day before their first entry: there it is just empty, later on it says "Missing".
+        let empty: String = day.value as? String ?? ""
+        XCTAssertTrue(["", "Missing"].contains(empty), "The day has a star already: \(empty)")
         day.tap()
         let nothing = app.buttons["stars.card.nothing"].firstMatch
         XCTAssertTrue(nothing.waitForExistence(timeout: 5))
@@ -104,8 +106,8 @@ final class TransactionFormTests: XCTestCase {
         let undo = app.buttons["stars.card.undo"].firstMatch
         XCTAssertTrue(undo.waitForExistence(timeout: 5))
         undo.tap()
-        let missing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Missing"), object: day)
-        XCTAssertEqual(XCTWaiter.wait(for: [missing], timeout: 10), .completed, "It can't be taken back: \(day.debugDescription)")
+        let back = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", empty), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [back], timeout: 10), .completed, "It can't be taken back: \(day.debugDescription)")
     }
 
     func testBankInterestFirstPresentationAfterColdLaunch() {
