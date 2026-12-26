@@ -465,6 +465,7 @@ struct CategoryRibbon: View {
                 }
             }
             .frame(width: proxy.size.width, alignment: .leading)
+            .overlay { RibbonLight() }
             .clipShape(Capsule())
             .mask(alignment: .leading) { Capsule().frame(width: proxy.size.width * drawn) }
         }

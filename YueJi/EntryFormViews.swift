@@ -208,6 +208,19 @@ extension View {
             }
         }
     }
+    /// The same bar for a balance, which may be below zero: the number pad has no minus of its own.
+    func numberPadBar(signed text: Binding<String>) -> some View {
+        toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Button { text.wrappedValue = text.wrappedValue.hasPrefix("-") ? String(text.wrappedValue.dropFirst()) : "-" + text.wrappedValue } label: {
+                    Image(systemName: "plus.forwardslash.minus")
+                }
+                .accessibilityLabel(tr("正数或负数", "Above or below zero", "Atas atau bawah sifar"))
+                Spacer()
+                Button(tr("完成", "Done", "Selesai")) { KeyboardFocus.leave() }
+            }
+        }
+    }
     /// A new entry starts with its amount: the number pad comes up by itself, once the sheet has settled and the
     /// answer to `wanted` is still yes. VoiceOver reads the page first.
     func startsTyping(_ focus: FocusState<Bool>.Binding, form: String = "", when wanted: @escaping () -> Bool) -> some View {
@@ -675,7 +688,7 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
+                NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
             }
         }
         .yuejiListSurface()

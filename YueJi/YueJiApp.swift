@@ -452,6 +452,8 @@ struct RestoredLedgerFeedback {
         finishDeletion(deletion)
     }
 }
+import ActivityKit
+import PDFKit
 
 #if DEBUG
 // Design preview helper (design-preview branch only): opens a tab or a single screen, scrolls it, runs an action.
@@ -1271,6 +1273,10 @@ struct PreviewScreens: View {
         case "priceitem": if let item = PriceItemsCache.all(model).first { NavigationStack { PriceItemView(item: item) } }
         case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
         case "export": NavigationStack { CSVExportView() }
+        case "x_report1", "x_report2", "x_tax1", "x_tax2", "x_tax3", "x_tax4": PreviewPaper(screen: PreviewDriver.screen)
+        case "x_parkcards": PreviewParkingCards()
+        case "x_activity": PreviewActivity()
+        case "x_airesult": NavigationStack { PreviewResearchResult() }
         case "x_earlier", "x_topups", "x_catpage", "x_ownership", "x_friendsum", "x_fuelcalc", "x_shops", "x_friendstatement", "x_storyentries", "x_applepay", "x_tng", "x_language", "x_market", "x_planpick", "x_reliefcat", "x_reliefpick": PreviewRestScreens0(screen: PreviewDriver.screen)
         case "x_chargewatch", "x_vehiclelist", "x_pricehidden", "x_pricechecks", "x_pricecheck", "x_hiddensubs", "x_claimmatch", "x_claimpick", "x_txshot", "x_credituse", "x_settlelink", "x_noticefriends", "x_pricealerts", "x_openprices", "x_barcode", "x_starday": PreviewRestScreens1(screen: PreviewDriver.screen)
         case "x_filtereditem", "x_ignored", "x_tripmap", "x_correct", "x_gplace", "x_place", "x_items", "x_restore", "x_category", "x_filter", "x_batch", "x_payqr", "x_paydetails", "x_allocateincome", "x_stockimport", "x_langpack": PreviewRestScreens2(screen: PreviewDriver.screen)
@@ -2690,5 +2696,241 @@ private struct ParkingStage: View {
             else if detail, let session = store.sessions.first { NavigationStack { ParkingDetail(store: store, session: session) } }
             else { NavigationStack { ParkingView() } }
         }.task { if !ready { seed(); ready = true } }
+    }
+}
+
+/// One page of a PDF the app makes.
+struct PreviewPaper: View {
+    let screen: String
+    @EnvironmentObject private var model: LedgerModel
+    @Environment(\.locale) private var locale
+    @State private var picture: UIImage?
+    @State private var words = "…"
+    private func claims(_ ledger: Ledger) -> Ledger {
+        var ledger = ledger
+        let year: Int = Calendar.app.component(.year, from: Date())
+        let rows: [(String, Int, String, Int, Int)] = [
+            ("lifestyle", 129_900, "Kindle Paperwhite", 3, 4), ("lifestyle", 8_990, "MPH Bookstores · Mid Valley", 4, 12), ("lifestyle", 6_490, "Popular", 5, 2), ("lifestyle", 99_00, "Unifi, May", 5, 28),
+            ("lifestyle", 99_00, "Unifi, June", 6, 28), ("lifestyle", 99_00, "Unifi, July", 7, 28), ("sports", 45_900, "Decathlon · running shoes and a yoga mat", 2, 17), ("sports", 18_000, "Gym membership", 8, 1),
+            ("medical", 23_500, "Klinik Mediviron · full check-up", 9, 14), ("medical.dental", 38_000, "Braces, second visit", 10, 3), ("medical.dental", 38_000, "Braces, third visit", 11, 7),
+            ("educationSelf", 420_000, "Universiti Malaya · semester fees", 9, 22), ("sspn", 200_000, "SSPN Prime", 12, 1), ("epf", 120_000, "EPF voluntary top-up", 12, 5)]
+        for (index, row) in rows.enumerated() where TaxRelief.category(row.0) != nil {
+            let date: Date = Calendar.app.date(from: DateComponents(year: year, month: row.3, day: row.4, hour: 12)) ?? Date()
+            ledger.taxReliefClaims.append(TaxReliefClaim(id: "paper-\(index)", year: year, category: row.0, cents: row.1, date: date, title: row.2))
+        }
+        return ledger
+    }
+    private func file() throws -> URL? {
+        if screen.hasPrefix("x_report") {
+            let review: MonthlyReview = model.ledger.monthlyReview(Date())
+            let extras: MonthlyReportExtras = model.ledger.monthlyReportExtras(Date())
+            let text = "You spent a little less than usual this month. Food took the largest share, and the Airbnb in Penang was the largest single purchase. You stayed under your budget and had several days without spending."
+            return MonthlyReportPDF.make(review: review, extras: extras, ledger: model.ledger, summary: text, locale: locale)
+        }
+        let ledger: Ledger = claims(model.ledger)
+        try TaxReceiptStore.save(PreviewRest().paper, for: "paper-0")
+        let year: Int = Calendar.app.component(.year, from: Date())
+        let estimate: TaxEstimate = ledger.taxEstimate(year: year, inputs: TaxEstimateInputs(income: 7_200_000, pcb: 180_000, epf: 792_000))
+        return try TaxReliefPDF.make(ledger: ledger, year: year, estimate: estimate, locale: locale)
+    }
+    var body: some View {
+        ZStack {
+            Color(white: 0.72).ignoresSafeArea()
+            if let picture { Image(uiImage: picture).resizable().interpolation(.high).scaledToFit() } else { Text(words) }
+        }
+        .task {
+            do {
+                guard let url = try file(), let document = PDFDocument(url: url) else { words = "no file"; return }
+                let number: Int = (Int(String(screen.suffix(1))) ?? 1) - 1
+                words = "\(document.pageCount) pages"
+                if let page = document.page(at: number) { picture = page.thumbnail(of: CGSize(width: 1190, height: 1684), for: .mediaBox) }
+            } catch { words = error.localizedDescription }
+        }
+    }
+}
+
+/// The parking timer's cards as the Lock Screen and the island show them, copied from the widget.
+private let parkingGreen = Color(uiColor: .systemGreen)
+/// The app's own tile: a car while it's parked, a tick once it has left.
+private struct ParkingTile: View {
+    let ended: Bool
+    let size: CGFloat
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.3, style: .continuous)
+        Image(systemName: ended ? "checkmark" : "car.fill")
+            .font(.system(size: size * 0.42, weight: .semibold))
+            .foregroundStyle(parkingGreen)
+            .frame(width: size, height: size)
+            .background { shape.fill(LinearGradient(colors: [parkingGreen.opacity(0.3), parkingGreen.opacity(0.19)], startPoint: .top, endPoint: .bottom)) }
+            .overlay { shape.strokeBorder(parkingGreen.opacity(0.16), lineWidth: 0.5) }
+            .accessibilityHidden(true)
+    }
+}
+
+/// Time left of a paid period, how long it has been over, or the time parked. Text timers tick on their own without app
+/// updates.
+private struct ParkingClock: View {
+    let state: ParkingActivityAttributes.ContentState
+    let isStale: Bool
+    /// The colour of time that is paid for; on a card the figure stays in the card's own ink, as figures do in the app.
+    var running: Color = .primary
+    var body: some View {
+        if let endedAt = state.endedAt {
+            Text(totalText(endedAt.timeIntervalSince(state.startedAt)))
+        } else if let range = state.paidRange, !isStale, range.upperBound > Date() {
+            Text(timerInterval: range, countsDown: true).foregroundStyle(running)
+        } else if let range = state.paidRange {
+            Text("+\(Text(timerInterval: range.upperBound...Date.distantFuture, countsDown: false))").foregroundStyle(.orange)
+        } else {
+            Text(timerInterval: state.startedAt...Date.distantFuture, countsDown: false)
+        }
+    }
+    private func totalText(_ seconds: TimeInterval) -> String {
+        let minutes = max(0, Int(seconds / 60))
+        return "\(minutes / 60):" + String(format: "%02d", minutes % 60)
+    }
+}
+
+/// The clock with what it means under it.
+private struct ParkingReading: View {
+    let attributes: ParkingActivityAttributes
+    let state: ParkingActivityAttributes.ContentState
+    let isStale: Bool
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 0) {
+            ParkingClock(state: state, isStale: isStale)
+                .font(.title2.weight(.bold).monospacedDigit())
+                .multilineTextAlignment(.trailing)
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            Text(meaning).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: 92, alignment: .trailing)
+    }
+    private var meaning: String {
+        if state.endedAt != nil { return attributes.labels.ended }
+        guard let range = state.paidRange else { return attributes.labels.parked }
+        return !isStale && range.upperBound > Date() ? attributes.labels.remaining : attributes.labels.expired
+    }
+}
+
+/// The paid period as a bar, until when it is paid or since when it stands there, and what was paid.
+private struct ParkingDetails: View {
+    let attributes: ParkingActivityAttributes
+    let state: ParkingActivityAttributes.ContentState
+    let isStale: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let range = state.paidRange, state.endedAt == nil {
+                ProgressView(timerInterval: range, countsDown: false) {
+                    EmptyView()
+                } currentValueLabel: {
+                    EmptyView()
+                }
+                .tint(isStale || range.upperBound <= Date() ? .orange : parkingGreen)
+            }
+            HStack(spacing: 8) {
+                Text(caption).lineLimit(1)
+                Spacer(minLength: 0)
+                if let paid = state.paidText { Text(paid).fontWeight(.semibold).monospacedDigit() }
+            }
+            .font(.footnote)
+            .foregroundStyle(.secondary)
+        }
+    }
+    private var caption: String {
+        if let endedAt = state.endedAt { return attributes.labels.parked + " " + time(state.startedAt) + " – " + time(endedAt) }
+        if let range = state.paidRange { return attributes.labels.paidUntil + " " + time(range.upperBound) }
+        return attributes.labels.parked + " " + time(state.startedAt)
+    }
+    private func time(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
+}
+
+/// The Lock Screen's card, laid out like a record in the app: a tile, the place with the plate and the bay, the figure
+/// with its meaning at the right.
+private struct ParkingLockScreenView: View {
+    let attributes: ParkingActivityAttributes
+    let state: ParkingActivityAttributes.ContentState
+    let isStale: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 12) {
+                ParkingTile(ended: state.endedAt != nil, size: 46)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(attributes.title).font(.headline).lineLimit(1)
+                    if !attributes.detail.isEmpty {
+                        Text(attributes.detail).font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                    }
+                }
+                Spacer(minLength: 8)
+                ParkingReading(attributes: attributes, state: state, isStale: isStale)
+            }
+            ParkingDetails(attributes: attributes, state: state, isStale: isStale)
+        }
+        .padding(16)
+    }
+}
+
+private struct PreviewParkingCards: View {
+    private var place: ParkingActivityAttributes {
+        ParkingActivityAttributes(sessionID: "p", title: "Suria KLCC", detail: "WXY 1234 · P2 · Zone C · 214",
+                                  labels: .init(parked: tr("已停", "Parked", "Diparkir"), remaining: tr("剩余", "Left", "Baki"), expired: tr("已到期", "Expired", "Tamat"),
+                                                ended: tr("已结束", "Ended", "Tamat"), paidUntil: tr("已付费至", "Paid until", "Dibayar sehingga")))
+    }
+    private func state(_ kind: Int) -> ParkingActivityAttributes.ContentState {
+        let now = Date()
+        switch kind {
+        case 0: return .init(startedAt: now.addingTimeInterval(-4_320), paidUntil: now.addingTimeInterval(2_940), endedAt: nil, paidText: "RM 6.00")
+        case 1: return .init(startedAt: now.addingTimeInterval(-7_500), paidUntil: now.addingTimeInterval(-300), endedAt: nil, paidText: "RM 6.00")
+        case 2: return .init(startedAt: now.addingTimeInterval(-4_320), paidUntil: nil, endedAt: nil, paidText: nil)
+        default: return .init(startedAt: now.addingTimeInterval(-9_120), paidUntil: now.addingTimeInterval(-600), endedAt: now, paidText: "RM 8.50")
+        }
+    }
+    private func island(_ kind: Int) -> some View {
+        let now = state(kind)
+        return VStack(spacing: 8) {
+            HStack(alignment: .center) {
+                HStack(spacing: 10) {
+                    ParkingTile(ended: now.endedAt != nil, size: 38)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(place.title).font(.subheadline.weight(.semibold)).lineLimit(1)
+                        Text(place.detail).font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                    }
+                }
+                Spacer()
+                ParkingReading(attributes: place, state: now, isStale: kind == 1)
+            }
+            ParkingDetails(attributes: place, state: now, isStale: kind == 1)
+        }
+        .padding(20).background(Color.black, in: RoundedRectangle(cornerRadius: 40, style: .continuous)).environment(\.colorScheme, .dark)
+    }
+    var body: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 0.32, green: 0.45, blue: 0.75), Color(red: 0.93, green: 0.62, blue: 0.55)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
+            VStack(spacing: 10) {
+                ForEach(0..<4, id: \.self) { kind in
+                    ParkingLockScreenView(attributes: place, state: state(kind), isStale: kind == 1)
+                        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                }
+                island(0)
+            }
+            .padding(10)
+        }
+    }
+}
+
+/// Starts the real thing, for a look at the Lock Screen itself.
+private struct PreviewActivity: View {
+    @State private var words = "starting"
+    var body: some View {
+        Text(words).task {
+            for old in Activity<ParkingActivityAttributes>.activities { await old.end(nil, dismissalPolicy: .immediate) }
+            let now = Date()
+            let place = ParkingActivityAttributes(sessionID: "p", title: "Suria KLCC", detail: "WXY 1234 · P2 · Zone C · 214",
+                                                  labels: .init(parked: "Parked", remaining: "Left", expired: "Expired", ended: "Ended", paidUntil: "Paid until"))
+            let state = ParkingActivityAttributes.ContentState(startedAt: now.addingTimeInterval(-4_320), paidUntil: now.addingTimeInterval(2_940), endedAt: nil, paidText: "RM 6.00")
+            do { _ = try Activity.request(attributes: place, content: ActivityContent(state: state, staleDate: now.addingTimeInterval(2_940)), pushType: nil); words = "started" }
+            catch { words = String(describing: error) }
+        }
     }
 }

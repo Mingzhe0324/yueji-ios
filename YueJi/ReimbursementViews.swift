@@ -62,33 +62,69 @@ struct ReimbursementMatchPicker: View {
                 || (entry.reimbursement?.recipient.localizedCaseInsensitiveContains(search) ?? false)
         }
     }
-    private func entrySubtitle(_ entry: Expense) -> String {
-        let recipient = entry.reimbursement?.recipient ?? ""
-        let outstanding = money(entry.reimbursement?.outstanding ?? 0)
-        return [recipient, outstanding, dateLabel(entry.date)].joined(separator: " · ")
+    private var fits: Bool {
+        let extra: Int = model.ledger.reimbursementRounding(cents: cents, selected: selected)
+        return (try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: extra)) != nil
+    }
+    /// What the ticked claims come to beside the money that arrived.
+    private var tally: String {
+        guard !selected.isEmpty else { return tr("勾选这笔钱报销的账目", "Tick what this money pays back", "Tandakan apa yang dibayar balik oleh wang ini") }
+        guard fits else { return tr("请调整所选账目，使本次到账金额可以分配。", "Adjust your selection to cover this receipt.", "Laraskan pilihan untuk meliputi penerimaan ini.") }
+        let picked: Int = entries.filter { selected.contains($0.id) }.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }
+        let chosen: String = money(picked)
+        let first: String = tr("已选 \(chosen)", LocalizedPhrase("\(chosen) ticked"), "\(chosen) ditandakan")
+        if cents > picked {
+            let extra: String = money(cents - picked)
+            return first + " · " + tr("多出 \(extra)", LocalizedPhrase("\(extra) extra"), "\(extra) lebih")
+        }
+        if picked > cents {
+            let open: String = money(picked - cents)
+            return first + " · " + tr("还差 \(open)", LocalizedPhrase("\(open) still to come"), "\(open) belum diterima")
+        }
+        return first
+    }
+    private func row(_ entry: Expense) -> some View {
+        let on: Bool = selected.contains(entry.id)
+        let company: String = entry.reimbursement?.recipient ?? ""
+        let facts: String = [company, recordDay(entry.date)].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Button { if on { selected.remove(entry.id) } else { selected.insert(entry.id) } } label: {
+            HStack(spacing: 12) {
+                ChoiceTick(on: on)
+                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                    Text(money(entry.reimbursement?.outstanding ?? 0))
+                } details: {
+                    Text(facts).font(.footnote).foregroundStyle(.secondary)
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
     var body: some View {
         List {
             Section {
-                LabeledContent(tr("本次到账", "Received now", "Diterima sekarang"), value: money(cents))
-            } footer: {
-                Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
-            }
-            ForEach(filteredEntries) { entry in
-                Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } })) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(entry.displayName)
-                        Text(entrySubtitle(entry))
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+                PageHeadline(title: tr("本次到账", "Received now", "Diterima sekarang"), cents: cents) {
+                    Text(tally).font(.subheadline).foregroundStyle(selected.isEmpty || fits ? Color.secondary : IslandPalette.pumpkin)
                 }
+                .pageRow(top: 12, bottom: 12)
             }
             if entries.isEmpty {
-                IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"))
-                    .listRowBackground(Color.clear)
+                Section {
+                    IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"))
+                        .listRowBackground(Color.clear)
+                }
+            } else {
+                Section {
+                    ForEach(filteredEntries) { entry in row(entry) }
+                } footer: {
+                    Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
+                }
             }
-            NavigationLink { ReimbursementEntryPicker() } label: {
-                IslandRowLabel(title: tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"), symbol: "plus", color: IslandPalette.sky)
+            Section {
+                NavigationLink { ReimbursementEntryPicker() } label: {
+                    IslandRowLabel(title: tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"), symbol: "plus", color: IslandPalette.sky)
+                }
             }
         }.yuejiListSurface().searchable(text: $search)
             .onChange(of: model.ledgerRevision) { _, _ in selected.formIntersection(Set(entries.map(\.id))) }
@@ -96,7 +132,7 @@ struct ReimbursementMatchPicker: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) {
                 Button(tr("完成", "Done", "Selesai"), systemImage: "checkmark") { dismiss() }
-                    .disabled((try? model.ledger.previewReimbursement(cents: cents, date: Date(), selected: selected, roundingCents: model.ledger.reimbursementRounding(cents: cents, selected: selected))) == nil)
+                    .disabled(!fits)
             } }
     }
 }
@@ -477,15 +513,38 @@ struct ReimbursementEditor: View {
         let _ = locale.identifier
         NavigationStack {
             Form {
-                Section {
-                    Text(expense.displayName).font(.headline)
-                    LabeledContent(tr("我的净份额", "My net share", "Bahagian bersih saya"), value: money(expense.personal))
+                if !receiptMode {
+                    Section {
+                        Text(expense.displayName).font(.headline)
+                        LabeledContent(tr("我的净份额", "My net share", "Bahagian bersih saya"), value: money(expense.personal))
+                    }
                 }
                 if receiptMode {
+                    let waiting: Int = expense.reimbursement?.outstanding ?? 0
+                    let whole: Bool = (try? toCents(amount)) == waiting
                     Section {
-                        TextField(tr("到账金额 · MYR", "Received amount · MYR", "Amaun diterima · MYR"), text: $amount)
-                            .keyboardType(.decimalPad).focused($focused, equals: .reimbursementAmount)
-                            .accessibilityIdentifier("reimbursement.received.amount")
+                        VStack(alignment: .leading, spacing: 0) {
+                            Text(tr("到账金额", "Received amount", "Amaun diterima") + " · " + expense.displayName)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                            EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
+                                TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                                    .focused($focused, equals: .reimbursementAmount)
+                                    .accessibilityLabel(tr("到账金额 · MYR", "Received amount · MYR", "Amaun diterima · MYR"))
+                                    .accessibilityIdentifier("reimbursement.received.amount")
+                            }
+                            Button {
+                                FeedbackHaptics.selection()
+                                amount = Currency.input(waiting, "MYR")
+                            } label: {
+                                Text(tr("全额", "All of it", "Semuanya") + " · " + money(waiting)).font(.subheadline.weight(.medium)).monospacedDigit()
+                                    .modifier(ChipShape(chosen: whole))
+                            }
+                            .buttonStyle(.plain)
+                        }
+                        .amountMoon(AmountCompany(saving: saving))
+                        .pageRow(top: 12, bottom: 12)
+                    }.listSectionSpacing(8)
+                    Section {
                         if rounding > 0 {
                             LabeledContent(tr("多出的金额 · 额外收入", "Extra · counts as income", "Lebihan · dikira pendapatan"), value: money(rounding))
                                 .foregroundStyle(IslandPalette.mint)
@@ -494,9 +553,6 @@ struct ReimbursementEditor: View {
                         DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                         BankAccountPicker(selection: $accountID, side: .into)
                             .accessibilityIdentifier("reimbursement.received.account")
-                        Button(tr("填入待到账金额", "Fill outstanding amount", "Isi baki belum diterima")) {
-                            amount = Currency.input(expense.reimbursement?.outstanding ?? 0, "MYR")
-                        }
                     } footer: {
                         if accountID == nil {
                             Text(tr("选择收到这笔钱的账户后才能保存。", "Choose the account that received the money to save.", "Pilih akaun yang menerima wang ini untuk menyimpan."))
@@ -505,15 +561,15 @@ struct ReimbursementEditor: View {
                 } else {
                     ReimbursementDraftFields(enabled: $enabled, recipient: $recipient, amount: $amount,
                         canRemove: expense.reimbursement?.receipts.isEmpty ?? true, friendPaid: expense.paidByFriend != nil, sharedFocus: $focused)
-                    if enabled {
+                    if enabled, (try? toCents(amount)) != expense.personal {
                         Section {
-                            Button(tr("填入我的净份额", "Fill my net share", "Isi bahagian bersih saya")) {
+                            ActionRow(title: tr("填入我的净份额", "Fill my net share", "Isi bahagian bersih saya"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) {
                                 amount = Currency.input(expense.personal, "MYR")
                             }
                         }
                     }
                 }
-            }.yuejiListSurface().disabled(saving)
+            }.entryFormSpacing().yuejiListSurface().disabled(saving)
                 .navigationTitle(receiptMode ? tr("记录到账", "Record receipt", "Rekod penerimaan") : tr("编辑报销", "Edit reimbursement", "Edit tuntutan"))
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

@@ -955,11 +955,13 @@ struct NextPaymentSheet: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
-                           in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
-                    .font(.footnote)
+                Section {
+                    DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
+                               in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                } footer: {
+                    Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
+                }
             }
             .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
             .toolbar {

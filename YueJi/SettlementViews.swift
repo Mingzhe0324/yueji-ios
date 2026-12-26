@@ -1846,40 +1846,56 @@ struct SettlementPaymentLinkView: View {
             && (record.transfer > 0 ? $0.kind == "incoming" : ["payment", "transfer"].contains($0.kind))
         }.sorted { $0.date > $1.date }
     }
+    private func row(_ notice: TNGNotice) -> some View {
+        let on: Bool = selectedID == notice.id
+        let incoming: Bool = notice.accountDirection == .incoming
+        let party: String = (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let source: String = sourceLabel(notice.provider)
+        var parts: [String] = party.isEmpty ? [] : [source]
+        parts.append(recordDay(notice.date))
+        if let time = recordTime(notice.date) { parts.append(time) }
+        let facts: String = parts.joined(separator: " · ")
+        return Button { selectedID = notice.id; distinct = false } label: {
+            HStack(spacing: 12) {
+                ChoiceTick(on: on)
+                RecordRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right", color: incoming ? IncomeStyle.tint : IslandPalette.coral, title: party.isEmpty ? source : party) {
+                    TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+                } details: {
+                    Text(facts).font(.footnote).foregroundStyle(.secondary)
+                    if let reference = notice.bankReference { Text(reference).font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
-            Section {
-                Text(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
-                ForEach(candidates) { notice in
-                    Button { selectedID = notice.id; distinct = false } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(notice.provider)
-                                    TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-                                }
-                                Text(dateLabel(notice.date) + " · " + (notice.party ?? "")).font(.caption)
-                                if let reference = notice.bankReference { Text(reference).font(.caption) }
-                            }
-                            Spacer()
-                            if selectedID == notice.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandTheme.accent) }
-                        }.rowInk()
-                    }
-                }
-                if candidates.isEmpty {
-                    IslandEmptyState(title: tr("没有可关联的付款", "No eligible payment yet", "Belum ada bayaran layak"),
-                                     message: tr("可稍后从银行通知详情关联。", "Link it later from the bank notification details.", "Pautkan kemudian daripada butiran notifikasi bank."))
-                        .listRowBackground(Color.clear)
+            if candidates.isEmpty {
+                IslandEmptyState(title: tr("没有可关联的付款", "No eligible payment yet", "Belum ada bayaran layak"),
+                                 message: tr("可稍后从银行通知详情关联。", "Link it later from the bank notification details.", "Pautkan kemudian daripada butiran notifikasi bank."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(candidates) { notice in row(notice) }
+                } footer: {
+                    Text(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
                 }
             }
             if let notice = candidates.first(where: { $0.id == selectedID }) {
-                Section(tr("核对付款", "Review payment", "Semak bayaran")) {
+                Section {
                     Text(notice.body).textSelection(.enabled)
+                    if notice.possibleDuplicate { Toggle(tr("已核对，确认为独立付款", "Checked: this is a distinct payment", "Disemak: ini bayaran berasingan"), isOn: $distinct) }
+                } header: {
+                    Text(tr("核对付款", "Review payment", "Semak bayaran"))
+                } footer: {
                     if notice.expenseID != nil {
                         Text(tr("这笔付款之前自动记成了消费。确认后会改成结算，那笔消费会移除。", "This payment was recorded as spending. Confirming turns it into a settlement and removes that spending.", "Bayaran ini direkod sebagai belanja. Pengesahan menukarnya kepada penyelesaian dan membuang belanja itu."))
                     }
-                    if notice.possibleDuplicate { Toggle(tr("已核对，确认为独立付款", "Checked: this is a distinct payment", "Disemak: ini bayaran berasingan"), isOn: $distinct) }
+                }
+                Section {
                     Button(tr("确认关联", "Confirm link", "Sahkan pautan")) {
                         guard !saving else { return }
                         let recordID = settlementID, noticeID = notice.id, checked = distinct
@@ -1893,7 +1909,7 @@ struct SettlementPaymentLinkView: View {
                         }
                     }
                         .buttonStyle(LedgerPrimaryActionStyle()).disabled(saving || (notice.possibleDuplicate && !distinct))
-                    if saving { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) }
+                        .pageRow(top: 3, bottom: 3)
                 }
             }
         }.yuejiListSurface().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)

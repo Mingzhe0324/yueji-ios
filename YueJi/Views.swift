@@ -354,11 +354,24 @@ extension View {
     /// The buttons at the foot of a page. What scrolls beneath them dissolves, as it does under the tab bar, instead of being
     /// read between and behind them.
     @ViewBuilder func footBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        let foot = bar().background { FootVeil() }
         if #available(iOS 26.0, *) {
-            safeAreaBar(edge: .bottom, spacing: 0, content: bar)
+            safeAreaBar(edge: .bottom, spacing: 0) { foot }
         } else {
-            safeAreaInset(edge: .bottom, spacing: 0, content: bar)
+            safeAreaInset(edge: .bottom, spacing: 0) { foot }
         }
+    }
+}
+
+/// The page's own colour rising behind the buttons at its foot, so no pale half-words stand between them.
+private struct FootVeil: View {
+    var body: some View {
+        LinearGradient(stops: [Gradient.Stop(color: IslandTheme.paper.opacity(0), location: 0),
+                               Gradient.Stop(color: IslandTheme.paper.opacity(0.94), location: 0.28),
+                               Gradient.Stop(color: IslandTheme.paper, location: 0.42)], startPoint: .top, endPoint: .bottom)
+            .padding(.top, -34)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
