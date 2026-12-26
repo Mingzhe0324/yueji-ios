@@ -131,6 +131,7 @@ struct MonthMoonColumn: View {
         .onChange(of: active) { _, now in if !now { heart.hush() } }
         .onDisappear { heart.hush() }
         .task(id: Waking(active: active, ready: !facts.isEmpty)) { await greet() }
+        .task(id: active) { await showSky() }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(pace.ongoing ? Self.dayOfMonth(pace) + ". " + Self.daysLeft(pace) : back)
         .accessibilityAddTraits(.isButton)
@@ -166,10 +167,23 @@ struct MonthMoonColumn: View {
         heart.hop(0.8)
         heart.say(tr("我醒啦！点我一下。", "I'm awake! Tap me.", "Saya sudah bangun! Ketik saya."), for: 4.8)
     }
+    /// The first time each day, what the sky has today crosses the page once, when nothing else is going on.
+    private func showSky() async {
+        guard active, SkyStage.shared.owesGreeting else { return }
+        do { try await Task.sleep(for: .seconds(1.9)) } catch { return }
+        while !(mayGreet() && !stage.moonFlying && !stage.holding && DailyStars.shared.card == nil && (stage.moonFrame?.minY ?? 0) > 60) {
+            do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
+        }
+        guard SkyStage.shared.owesGreeting else { return }
+        SkyStage.shared.greet(from: stage.moonFrame)
+        if !reduceMotion { heart.hop(0.5) }
+    }
     private func tell() {
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
         guard heart.offer == nil else { heart.accept(); return }
         PreviewMarks.mark("appTap"); Feedback.play(.moon)
+        // The sky answers too: it sways, and a little of it comes down over the page.
+        SkyStage.shared.play(from: stage.moonFrame)
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
         heart.feel(fact.mood == .happy ? .proud : fact.mood, for: 2.8)

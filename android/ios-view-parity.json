@@ -1477,6 +1477,20 @@
       "evidence": []
     },
     {
+      "id": "HomeShortcuts.swift:HomeShortcutsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "HomeShortcuts.swift:PutOnOverview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "IncomeBudgetViews.swift:IncomeBudgetPromptCard",
       "android": [],
       "behavior": "unreviewed",
@@ -3314,6 +3328,41 @@
     },
     {
       "id": "ShoppingViews.swift:BarcodeLookupView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:SkySceneLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:SkyShowLayer",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:SkyPageView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:SkyCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:SkyPicture",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -131,7 +131,7 @@ struct QuickActionLabel: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             HStack(spacing: 14) {
-                IslandIconTile(symbol: symbol, color: ink, size: 46)
+                IslandIconTile(symbol: symbol, color: ink, size: 46).modifier(TileZoomSource())
                 Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
                     .multilineTextAlignment(.leading)
             }
@@ -367,6 +367,8 @@ struct IslandRowLabel: View {
             // With a second line it is as tall as a record, and so is its tile.
             IslandIconTile(symbol: symbol, color: color, size: note == nil ? 34 : 44).accessibilityHidden(true)
             words
+                // Inside a button a second line would stand in the middle.
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
