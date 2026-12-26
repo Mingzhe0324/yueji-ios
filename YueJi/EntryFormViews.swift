@@ -190,12 +190,26 @@ struct EntryKindSheet: View {
 
 // MARK: - Typing
 
-extension View {
-    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
-    /// amount as soon as nothing is missing. Leave `cents` nil until then.
-    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View {
-        toolbar {
+/// The text of an amount that may be below zero, for as long as it is being typed.
+private struct SignedAmountKey: FocusedValueKey { typealias Value = Binding<String> }
+extension FocusedValues {
+    var signedAmount: Binding<String>? {
+        get { self[SignedAmountKey.self] }
+        set { self[SignedAmountKey.self] = newValue }
+    }
+}
+private struct NumberPadBar: ViewModifier {
+    let cents: Int?
+    let action: () -> Void
+    @FocusedValue(\.signedAmount) private var signed
+    static func turned(_ text: String) -> String { text.hasPrefix("-") ? String(text.dropFirst()) : "-" + text }
+    func body(content: Content) -> some View {
+        content.toolbar {
             ToolbarItemGroup(placement: .keyboard) {
+                if let signed {
+                    Button { signed.wrappedValue = Self.turned(signed.wrappedValue) } label: { Image(systemName: "plus.forwardslash.minus") }
+                        .accessibilityLabel(tr("正数或负数", "Above or below zero", "Atas atau bawah sifar"))
+                }
                 if let cents, cents > 0 {
                     Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) {
                         KeyboardFocus.leave()
@@ -208,6 +222,13 @@ extension View {
             }
         }
     }
+}
+extension View {
+    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
+    /// amount as soon as nothing is missing. Leave `cents` nil until then.
+    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View { modifier(NumberPadBar(cents: cents, action: action)) }
+    /// An amount that may be below zero. The number pad has no minus of its own, so its bar gets a ± key while this is typed.
+    func signedAmount(_ text: Binding<String>) -> some View { keyboardType(.decimalPad).focusedValue(\.signedAmount, text) }
     /// A new entry starts with its amount: the number pad comes up by itself, once the sheet has settled and the
     /// answer to `wanted` is still yes. VoiceOver reads the page first.
     func startsTyping(_ focus: FocusState<Bool>.Binding, form: String = "", when wanted: @escaping () -> Bool) -> some View {
@@ -415,6 +436,7 @@ struct ChoiceTile: View {
                         .animation(reduceMotion ? nil : YueJiMotion.press, value: chosen)
                         .accessibilityHidden(true)
                 }
+                .modifier(TileZoomSource())
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
                 .foregroundStyle(chosen ? Color.primary : Color.secondary)
                 .multilineTextAlignment(.center)
@@ -674,7 +696,7 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
+                NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
             }
         }
         .yuejiListSurface()

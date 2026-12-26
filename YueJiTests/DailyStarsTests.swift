@@ -1,4 +1,5 @@
 import XCTest
+import Accelerate
 import SwiftUI
 import UserNotifications
 @testable import YueJi
@@ -657,5 +658,378 @@ final class DailyStarsTests: XCTestCase {
         heart.say("Again", for: 9)
         heart.hush()
         XCTAssertNil(heart.words)
+    }
+}
+
+/// What is in the sky on an ordinary day.
+final class SkyTests: XCTestCase {
+    private var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = Festival.zone
+        return calendar
+    }
+    private func day(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day, hour: 12))! }
+
+    /// Every day of the week has a sky of its own, the full moon has the lanterns, and one kept in Settings stays.
+    func testEveryDayHasItsSky() {
+        let days: [Date] = (27...31).map { day(2026, 12, $0) } + (1...2).map { day(2027, 1, $0) }
+        let week: [SkyScene] = days.map { SkyScene.of($0, calendar: calendar) }
+        XCTAssertEqual(week, [.kites, .planes, .seeds, .bubbles, .butterflies, .blossoms, .balloons])
+        for (index, scene) in week.enumerated() { XCTAssertEqual(scene.weekday, index + 1, scene.rawValue) }
+        XCTAssertEqual(SkyScene.of(day(2026, 12, 23), calendar: calendar), .lanterns, "The fifteenth of the lunar month")
+        XCTAssertEqual(SkyScene.of(day(2027, 1, 22), calendar: calendar), .lanterns)
+        XCTAssertNil(SkyScene.lanterns.weekday)
+        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "lanterns"), .lanterns)
+        XCTAssertEqual(SkyScene.showing(on: day(2026, 12, 28), choice: "rain"), SkyScene.of(day(2026, 12, 28)), "An unknown one follows the week")
+    }
+
+    /// Each has a name, a day and something for the moon to say in every language, short enough for its bubble.
+    func testEverySkyHasWords() {
+        let store = UserDefaults.standard
+        let before = store.object(forKey: "appLanguage")
+        defer { store.set(before, forKey: "appLanguage") }
+        for language in ["zh", "en", "ms"] {
+            store.set(language, forKey: "appLanguage")
+            XCTAssertEqual(Set(SkyScene.allCases.map(\.title)).count, SkyScene.allCases.count, language)
+            XCTAssertEqual(Set(SkyScene.allCases.map(\.when)).count, SkyScene.allCases.count, language)
+            for scene in SkyScene.allCases {
+                for dark in [false, true] {
+                    let words: String = scene.words(dark: dark)
+                    XCTAssertFalse(words.isEmpty, scene.rawValue)
+                    XCTAssertLessThan(words.count, 48, words)
+                }
+            }
+            XCTAssertNotEqual(SkyScene.butterflies.words(dark: true), SkyScene.butterflies.words(dark: false), "By night they are fireflies")
+        }
+    }
+
+    func testTheSkySwaysAndComesToRest() {
+        XCTAssertEqual(SkyStage.stir(-1), 0)
+        XCTAssertEqual(SkyStage.stir(SkyStage.stirring), 0)
+        let after: [Double] = stride(from: 0.2, to: SkyStage.stirring, by: 0.1).map { SkyStage.stir($0) }
+        XCTAssertGreaterThan(after.first ?? 0, 0.7)
+        XCTAssertEqual(after, after.sorted(by: >), "Strong at the touch, then fading")
+        XCTAssertEqual(SkyStage.part(1, of: 2), 0.5)
+        XCTAssertEqual(SkyStage.part(9, of: 2), 1)
+        XCTAssertEqual(SkyStage.part(-1, of: 2), 0)
+    }
+
+    /// A festival has the sky first; Settings can turn either off, and says what is on.
+    @MainActor func testAFestivalHasTheSkyFirst() {
+        let store = UserDefaults.standard
+        let keys: [String] = [SkyScene.settingKey, SkyScene.choiceKey, Festival.settingKey, Festival.previewKey, "appLanguage"]
+        let before: [Any?] = keys.map { store.object(forKey: $0) }
+        defer { for (key, value) in zip(keys, before) { store.set(value, forKey: key) } }
+        store.set("en", forKey: "appLanguage")
+        store.set(true, forKey: SkyScene.settingKey)
+        store.set("planes", forKey: SkyScene.choiceKey)
+        store.set(true, forKey: Festival.settingKey)
+        store.set("christmas", forKey: Festival.previewKey)
+        XCTAssertNil(SkyScene.now)
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "planes", festivals: true, preview: "christmas"), "Christmas")
+        store.set(false, forKey: Festival.settingKey)
+        XCTAssertEqual(SkyScene.now, .planes)
+        XCTAssertEqual(MoonFact.sky(on: day(2026, 7, 1), dark: false).map(\.words), [SkyScene.planes.words(dark: false)])
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "planes", festivals: false, preview: "christmas"), "Paper planes")
+        XCTAssertEqual(SkyPageView.summary(skies: true, choice: "", festivals: false, preview: ""), "Changes every day")
+        store.set(false, forKey: SkyScene.settingKey)
+        XCTAssertNil(SkyScene.now)
+        XCTAssertEqual(SkyPageView.summary(skies: false, choice: "planes", festivals: true, preview: ""), "Off")
+    }
+
+    /// Within three weeks of it, the moon looks forward to a festival.
+    @MainActor func testTheMoonLooksForwardToAFestival() {
+        XCTAssertEqual(Festival.next(after: day(2026, 12, 10)), .christmas)
+        XCTAssertEqual(Festival.next(after: day(2026, 12, 27)), .newYear)
+        XCTAssertNil(Festival.next(after: day(2026, 7, 1)))
+    }
+
+    /// The Overview's head on a phone 402 points wide.
+    private static let overview: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 164, height: 41), line: CGSize(width: 206, height: 16), moon: CGRect(x: 266, y: 200, width: 120, height: 120))
+    /// Heads of every kind: with a long name in the greeting, on a small phone, on a large one, of the other tabs, and the card on
+    /// the sky's own page. `said` is how much of the left the words take, without the air around them.
+    private static let heads: [(name: String, room: SkyRoom, said: [CGRect])] = {
+        func head(_ name: String, _ width: Double, _ top: Double, title: Double, line: Double = 0, moon: Double? = nil) -> (name: String, room: SkyRoom, said: [CGRect]) {
+            let place: CGRect? = moon.map { CGRect(x: width - 136, y: $0, width: 120, height: 120) }
+            let room: SkyRoom = .head(width: width, top: top, title: CGSize(width: title, height: 41), line: line > 0 ? CGSize(width: line, height: 16) : .zero, moon: place)
+            // The title begins under the bar; between the bar's buttons there may be stars.
+            var said: [CGRect] = [CGRect(x: 0, y: top + 46, width: title, height: line > 0 ? 60 : 52)]
+            if line > 0 { said.append(CGRect(x: 0, y: top + 97, width: line, height: 40)) }
+            if let place { said.append(CGRect(x: 0, y: place.minY, width: place.minX - 12, height: 200)) }
+            return (name: name, room: room, said: said)
+        }
+        let card: SkyRoom = .card(CGSize(width: 370, height: 232), words: CGSize(width: 170, height: 50))
+        return [head("Overview", 402, 62, title: 164, line: 206, moon: 200), head("Overview, long name", 402, 62, title: 164, line: 268, moon: 200),
+                head("Overview, longer name", 402, 62, title: 164, line: 330, moon: 200), head("Overview, small phone", 375, 20, title: 176, line: 222, moon: 158),
+                head("Overview, large phone", 440, 62, title: 164, line: 206, moon: 200), head("Accounts", 402, 62, title: 166),
+                head("Tools, small phone", 375, 20, title: 98), (name: "Card", room: card, said: [CGRect(x: 0, y: 0, width: 188, height: 68)])]
+    }()
+    private static let festivals: [Festival] = [.newYear, .christmas, .chineseNewYear, .hariRaya, .midAutumn]
+
+    /// Every sky, its flourish and its small picture are there in the light and in the dark. Before a sky comes in and
+    /// after a flourish there is nothing left.
+    @MainActor func testEverySkyIsDrawn() throws {
+        let page = CGSize(width: 402, height: 330), small = CGSize(width: 110, height: 76)
+        for scene in SkyScene.allCases {
+            for dark in [false, true] {
+                let name: String = scene.rawValue + (dark ? ", dark" : ", light")
+                let here = SkyMoment(time: scene.still, dark: dark, room: Self.overview)
+                var early: SkyMoment = here
+                early.come = 0
+                let shown: Double = try covered(page) { SkyPainter.paint(scene, here, in: $0) }
+                let ahead: Double = try covered(page) { SkyPainter.paint(scene, early, in: $0) }
+                let flourish: Double = try covered(page) { SkyShow.paint(scene, 1.2, here, in: $0) }
+                let over: Double = try covered(page) { SkyShow.paint(scene, SkyShow.seconds, here, in: $0) }
+                let picture: Double = try covered(small) { SkyPicture.paint(scene, dark: dark, size: small, in: $0) }
+                XCTAssertGreaterThan(shown, 0.012, name)
+                XCTAssertEqual(ahead, 0, name)
+                // Petals and seeds are small.
+                XCTAssertGreaterThan(flourish, 0.005, name)
+                XCTAssertEqual(over, 0, name)
+                XCTAssertGreaterThan(picture, 0.05, name)
+            }
+        }
+    }
+    /// New Year has fireworks, the others their pictures, and nothing is left once a flourish is over.
+    @MainActor func testEveryFestivalHasItsSky() throws {
+        XCTAssertTrue(FestivalSky.drawn(.newYear))
+        XCTAssertEqual(Festival.current(on: day(2027, 1, 3)), .newYear, "Through the weekend after it")
+        XCTAssertNil(Festival.current(on: day(2027, 1, 4)))
+        let page = CGSize(width: 402, height: 330)
+        for festival in Festival.allCases {
+            for dark in [false, true] {
+                let name: String = festival.rawValue + (dark ? ", dark" : ", light")
+                let here = SkyMoment(time: FestivalSky.still, dark: dark, room: Self.overview)
+                var early: SkyMoment = here
+                early.come = 0
+                let shown: Double = try covered(page) { FestivalSky.paint(festival, here, in: $0) }
+                let ahead: Double = try covered(page) { FestivalSky.paint(festival, early, in: $0) }
+                let flourish: Double = try covered(page) { FestivalSky.show(festival, 1.2, here, in: $0) }
+                let over: Double = try covered(page) { FestivalSky.show(festival, SkyShow.seconds, here, in: $0) }
+                XCTAssertGreaterThan(shown, 0.012, name)
+                XCTAssertEqual(ahead, 0, name)
+                XCTAssertGreaterThan(flourish, 0.012, name)
+                XCTAssertEqual(over, 0, name)
+            }
+        }
+    }
+
+    // MARK: Nothing on the words
+
+    /// The rule for everything that decorates: whatever is in the sky, whenever, by day or by night, coming in, resting, stirred
+    /// or in full flourish, nothing of it is drawn on a word or a figure, over the clock and the buttons, or below the head.
+    @MainActor func testNothingInTheSkyTouchesAWord() throws {
+        for head in Self.heads {
+            // The dark look differs in its colours and its stars only, so two heads are enough for it.
+            for dark in ["Overview", "Card"].contains(head.name) ? [false, true] : [false] {
+                for scene in SkyScene.allCases {
+                    try expectClear(head, dark: dark, scene.rawValue, paint: { SkyPainter.paint(scene, $0, in: $1) }, show: { SkyShow.paint(scene, $0, $1, in: $2) })
+                }
+                for festival in Self.festivals {
+                    try expectClear(head, dark: dark, festival.rawValue, paint: { FestivalSky.paint(festival, $0, in: $1) }, show: { FestivalSky.show(festival, $0, $1, in: $2) })
+                }
+            }
+        }
+    }
+    /// Stars may stand between the buttons, but not on them, and not on a word either.
+    @MainActor func testStarsStandBesideTheWords() throws {
+        for head in Self.heads {
+            let page = CGSize(width: head.room.width, height: head.room.floor + 40)
+            var some: Double = 0
+            for step in 0..<40 {
+                // Closely enough to catch a falling one.
+                let moment = SkyMoment(time: 1300 + Double(step) * 0.35, dark: true, room: head.room)
+                let ink: Ink = try drawn(page) { SkyPainter.stars(moment, in: $0) }
+                for box in head.said + head.room.bar.map({ $0.insetBy(dx: 2, dy: 2) }) { XCTAssertLessThan(ink.most(in: box).light, 12, head.name + ", \(moment.time)") }
+                some = max(some, ink.share)
+            }
+            XCTAssertGreaterThan(some, 0, head.name)
+        }
+    }
+    @MainActor private func expectClear(_ head: (name: String, room: SkyRoom, said: [CGRect]), dark: Bool, _ name: String,
+                                        paint: @escaping (SkyMoment, GraphicsContext) -> Void, show: @escaping (Double, SkyMoment, GraphicsContext) -> Void) throws {
+        let room: SkyRoom = head.room
+        let page = CGSize(width: room.width, height: room.floor + 40)
+        var zones: [CGRect] = head.said
+        zones.append(CGRect(x: 0, y: 0, width: room.width, height: room.ceiling - 2))
+        zones.append(CGRect(x: 0, y: room.floor + 2, width: room.width, height: 38))
+        var worst: (light: Int, x: Int, y: Int) = (light: 0, x: 0, y: 0), when = ""
+        func look(_ words: String, _ ink: Ink) {
+            for zone in zones {
+                let most = ink.most(in: zone)
+                if most.light > worst.light { worst = most; when = words }
+            }
+        }
+        // Every moment on the head most people have, some of them on the others.
+        for step in 0..<7 where head.name == "Overview" || step % 2 == 0 {
+            var moment = SkyMoment(time: 812_345_678 + Double(step) * 3.7, dark: dark, room: room)
+            moment.come = [1, 1, 1, 1, 0.25, 0.5, 0.75][step]
+            moment.stir = step == 1 ? 1 : 0
+            let now: SkyMoment = moment
+            look("at \(step), come \(now.come)", try drawn(page) { paint(now, $0) })
+            let passed: Double = 0.2 + Double(step) * 0.38
+            look("flourish \(passed)", try drawn(page) { show(passed, now, $0) })
+        }
+        XCTAssertLessThan(worst.light, 14, "\(name)\(dark ? ", dark" : ""), \(head.name): \(worst) \(when)")
+    }
+    /// What a drawing leaves on a page: how strong each point is, 0–255.
+    private struct Ink {
+        let width: Int, height: Int, light: [Float]
+        /// How much of the page has something on it.
+        var share: Double {
+            var limit: Float = 8.5, one: Float = 1, sides = [Float](repeating: 0, count: light.count), sum: Float = 0
+            // 1 from the limit on, −1 below it.
+            vDSP_vthrsc(light, 1, &limit, &one, &sides, 1, vDSP_Length(light.count))
+            vDSP_sve(sides, 1, &sum, vDSP_Length(sides.count))
+            return (Double(sum) / Double(max(1, light.count)) + 1) / 2
+        }
+        func most(in box: CGRect) -> (light: Int, x: Int, y: Int) {
+            var most: (light: Int, x: Int, y: Int) = (light: 0, x: 0, y: 0)
+            let left: Int = max(0, Int(box.minX.rounded(.up))), right: Int = min(width, Int(box.maxX)), top: Int = max(0, Int(box.minY.rounded(.up))), bottom: Int = min(height, Int(box.maxY))
+            guard left < right, top < bottom else { return most }
+            light.withUnsafeBufferPointer { points in
+                guard let start = points.baseAddress else { return }
+                for y in top..<bottom {
+                    var value: Float = 0, place: vDSP_Length = 0
+                    vDSP_maxvi(start + y * width + left, 1, &value, &place, vDSP_Length(right - left))
+                    if Int(value) > most.light { most = (light: Int(value), x: left + Int(place), y: y) }
+                }
+            }
+            return most
+        }
+    }
+
+    /// The large things stand clear of the words, of each other and of the page's edge. The smallest gives way where it gets
+    /// narrow, never the main one.
+    @MainActor func testLargeThingsHaveTheirOwnPlaces() {
+        let spots: [SkyMoment.Spot] = [SkyMoment.Spot(x: 0.935, y: 72, wide: 24.3, high: 21.9), SkyMoment.Spot(x: 0.545, y: 71, wide: 26.1, high: 23.7), SkyMoment.Spot(x: 0.73, y: 99, wide: 50.5, high: 48.1)]
+        for head in Self.heads {
+            let moment = SkyMoment(time: 0, dark: false, room: head.room)
+            let places: [CGPoint?] = moment.row(spots)
+            XCTAssertNotNil(places[2], head.name)
+            for n in places.indices {
+                guard let one = places[n] else { continue }
+                let x = Double(one.x), y = Double(one.y), wide: Double = spots[n].wide * moment.k, high: Double = spots[n].high * moment.k
+                XCTAssertGreaterThan(x - wide, head.room.side(from: y - high, to: y + high) - 1, head.name)
+                XCTAssertLessThan(x + wide, head.room.width + 1, head.name)
+                for other in (n + 1)..<places.count {
+                    guard let two = places[other] else { continue }
+                    XCTAssertGreaterThan(abs(Double(two.x) - x), 0.85 * (wide + spots[other].wide * moment.k), head.name)
+                }
+            }
+        }
+        XCTAssertEqual(SkyMoment(time: 0, dark: false, room: Self.overview).row(spots).compactMap { $0 }.count, 3)
+    }
+
+    /// The stars that rain down at a celebration have gone out where its words begin, and sparks fly where none stand.
+    @MainActor func testACelebrationStaysClearOfItsWords() {
+        // In the open night they go out above the words. On a card the window's edge ends their way, and the whole moon
+        // stands in it, also while it hops: its box, a twelfth of it up, and the six points it stands lower.
+        let night = StarFountain.Way.open(floor: 88)
+        XCTAssertEqual(night.light(88), 0)
+        XCTAssertEqual(night.light(20), 1)
+        XCTAssertEqual(StarFountain.Way.window.light(88), 1)
+        let tall: CGFloat = MoonFriend.height(MoonCard<EmptyView>.moon)
+        XCTAssertGreaterThan((MoonCard<EmptyView>.window - tall) / 2 + 6 - tall / 12, 0)
+        XCTAssertGreaterThan((MoonCard<EmptyView>.window - tall) / 2 - 6, 0)
+        for count in [9, 11] {
+            for index in 0..<count {
+                XCTAssertLessThan(abs(sin(SparkWay.sides.angle(index, of: count))), 0.36, "Between the letters and the words")
+                XCTAssertLessThan(cos(SparkWay.left.angle(index, of: count)), 0)
+                XCTAssertGreaterThan(cos(SparkWay.right.angle(index, of: count)), 0)
+                XCTAssertLessThan(sin(SparkWay.up.angle(index, of: count)), 0.17)
+            }
+        }
+    }
+
+    /// Where the words stand decides where the sky is: beside them and around the moon, and nowhere with very large lettering.
+    @MainActor func testTheRoomBesideTheWords() {
+        let room: SkyRoom = Self.overview
+        XCTAssertEqual(room.ceiling, 108); XCTAssertEqual(room.floor, 318); XCTAssertEqual(room.moon, CGPoint(x: 326, y: 260))
+        XCTAssertEqual(room.scale, 1, accuracy: 0.001); XCTAssertTrue(room.dressed)
+        XCTAssertEqual(room.clear(100, 140, 10), 0, "On the title"); XCTAssertEqual(room.clear(120, 230, 10), 0, "On the total")
+        let short: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 164, height: 41), line: CGSize(width: 110, height: 16), moon: CGRect(x: 266, y: 200, width: 120, height: 120))
+        XCTAssertEqual(short.clear(140, 164, 3), 0, "On the title's foot, which a line pushes lower")
+        XCTAssertEqual(room.clear(320, 160, 20), 1); XCTAssertEqual(room.clear(320, 100, 5), 0, "Under the buttons"); XCTAssertEqual(room.clear(320, 330, 5), 0, "On the days left")
+        XCTAssertEqual(room.side(from: 110, to: 150), 172); XCTAssertEqual(room.side(from: 165, to: 190), 214); XCTAssertEqual(room.side(from: 190, to: 230), 254)
+        let low: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 166, height: 41))
+        XCTAssertEqual(low.floor, 168); XCTAssertNil(low.moon); XCTAssertTrue(low.dressed); XCTAssertLessThan(low.scale, 0.6, "Everything is smaller above a search field")
+        let huge: SkyRoom = .head(width: 402, top: 62, title: CGSize(width: 330, height: 74), line: CGSize(width: 380, height: 40), moon: CGRect(x: 16, y: 320, width: 120, height: 120))
+        XCTAssertFalse(huge.dressed, "The words need it for themselves"); XCTAssertNil(huge.moon)
+    }
+    /// The sky moves with its page and is gone once the head is. The bar grows shorter as its title leaves.
+    @MainActor func testTheSkyMovesWithThePage() {
+        let anchor = SkyAnchor()
+        let moon = CGRect(x: 266, y: 200, width: 120, height: 120)
+        anchor.scrolled(to: -166, inset: 166)
+        XCTAssertEqual(anchor.scroll.up, 0)
+        anchor.moonStands(moon)
+        XCTAssertEqual(anchor.place.moon, moon)
+        anchor.scrolled(to: -136, inset: 136)
+        XCTAssertEqual(anchor.scroll.up, 30)
+        anchor.moonStands(moon.offsetBy(dx: 0, dy: -30))
+        XCTAssertEqual(anchor.place.moon, moon, "Only its place on the resting page counts")
+        XCTAssertFalse(anchor.place.gone)
+        anchor.scrolled(to: 400, inset: 106)
+        XCTAssertEqual(anchor.scroll.up, SkyAnchor.reach); XCTAssertTrue(anchor.place.gone)
+        anchor.scrolled(to: -206, inset: 166)
+        XCTAssertEqual(anchor.scroll.up, -40, "Pulled down, it comes along"); XCTAssertFalse(anchor.place.gone)
+    }
+    /// A festival's colours behind the page leave grey words as readable as the light of an ordinary day does.
+    @MainActor func testAFestivalsLightLeavesWordsReadable() {
+        for dark in [false, true] {
+            func tone(_ red: Double, _ green: Double, _ blue: Double) -> [Double] { [red / 255, green / 255, blue / 255] }
+            let paper: [Double] = dark ? tone(0, 0, 0) : tone(242, 242, 247)
+            let grey: [Double] = dark ? tone(235, 235, 245) : tone(60, 60, 67)
+            func mixed(_ a: [Double], _ b: [Double], _ part: Double) -> [Double] { zip(a, b).map { $0 + ($1 - $0) * part } }
+            func brightness(_ color: [Double]) -> Double {
+                let parts: [Double] = color.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+                return 0.2126 * parts[0] + 0.7152 * parts[1] + 0.0722 * parts[2]
+            }
+            /// How well grey words stand out from the page lit in a colour.
+            func contrast(_ light: [Double], _ strength: Double) -> Double {
+                let page: [Double] = mixed(paper, light, strength)
+                let one: Double = brightness(page), two: Double = brightness(mixed(page, grey, 0.6))
+                return (max(one, two) + 0.05) / (min(one, two) + 0.05)
+            }
+            var ordinary: Double = 21
+            for hour in stride(from: 0.0, to: 24, by: 0.5) {
+                for layer in 0..<3 {
+                    let tone = DaylightPalette.rgb(hour: hour, tab: 0, layer: layer)
+                    ordinary = min(ordinary, contrast([tone.0, tone.1, tone.2], dark ? 0.5 : 0.3))
+                }
+            }
+            for festival in Festival.allCases {
+                for color in festival.light(dark: dark) {
+                    var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+                    XCTAssertTrue(UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha))
+                    let there: Double = contrast([Double(red), Double(green), Double(blue)], Festival.strength(dark: dark))
+                    XCTAssertGreaterThan(there, ordinary - 0.01, festival.rawValue + (dark ? ", dark" : ", light"))
+                }
+            }
+        }
+    }
+
+    /// How much of a page has something on it, 0–1.
+    @MainActor private func covered(_ size: CGSize, _ draw: @escaping (GraphicsContext) -> Void) throws -> Double { try drawn(size, draw).share }
+    @MainActor private func drawn(_ size: CGSize, _ draw: @escaping (GraphicsContext) -> Void) throws -> Ink {
+        let renderer = ImageRenderer(content: Canvas { context, _ in draw(context) }.frame(width: size.width, height: size.height))
+        let picture: CGImage = try XCTUnwrap(renderer.cgImage)
+        let width: Int = picture.width, height: Int = picture.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let copied: Bool = bytes.withUnsafeMutableBytes { space in
+            guard let copy = CGContext(data: space.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+            copy.draw(picture, in: CGRect(x: 0, y: 0, width: width, height: height))
+            return true
+        }
+        XCTAssertTrue(copied)
+        // Only how strong each point is, taken out in one go: a loop over them takes long in a test build.
+        var light = [Float](repeating: 0, count: width * height)
+        bytes.withUnsafeBufferPointer { points in
+            guard let start = points.baseAddress else { return }
+            vDSP_vfltu8(start + 3, 4, &light, 1, vDSP_Length(width * height))
+        }
+        return Ink(width: width, height: height, light: light)
     }
 }

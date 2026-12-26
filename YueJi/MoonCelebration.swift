@@ -19,7 +19,7 @@ struct MoonWordsLayer: View {
             let side: Alignment = right ? .topTrailing : .topLeading
             ZStack(alignment: side) {
                 Color.clear.allowsHitTesting(false)
-                SparkBurst(beat: heart.sparks, reach: 76, count: 11)
+                SparkBurst(beat: heart.sparks, reach: 66, count: 11, way: .up)
                     .position(x: moon.midX, y: moon.midY)
                     .allowsHitTesting(false)
                 ZStack(alignment: side) {
@@ -152,10 +152,15 @@ struct DayCardLayer: View {
     }
 }
 
-/// A card at the foot of the page with the moon on its upper edge, and stars that fly up from behind it: the day's star, a
-/// goal and a finished week are all told this way.
+/// A card at the foot of the page with a window onto the sky above its words. The moon stands in that window and its stars
+/// fly in it, and nothing leaves it: no moon and no star ever lies on a word, neither the page's nor the card's own. The
+/// day's star, a goal and a finished week are all told this way.
 struct MoonCard<Words: View>: View {
-    static var moon: CGFloat { 194 }
+    static var moon: CGFloat { 152 }
+    /// How high the window is, how far it keeps from the card's edge, and how round the card is.
+    static var window: CGFloat { 192 }
+    static var rim: CGFloat { 10 }
+    static var corner: CGFloat { 44 }
     let mood: MoonMood
     var look: CGPoint = .zero
     let hops: Int
@@ -163,25 +168,57 @@ struct MoonCard<Words: View>: View {
     let beat: Int
     let stars: Int
     @ViewBuilder let words: () -> Words
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
-        VStack(spacing: 0) { words() }
-            .padding(.top, 100).padding(.horizontal, 20).padding(.bottom, 28)
-            .frame(maxWidth: 440)
-            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 44, style: .continuous))
-            .overlay(alignment: .top) {
-                MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
-                    .background { MoonGlow(size: Self.moon * 1.2) }
-                    .background { StarFountain(beat: beat, count: stars) }
-                    .offset(y: -Self.moon * 0.52)
-            }
-            .padding(.horizontal, 12).padding(.bottom, 14)
-            .contentShape(Rectangle())
+        VStack(spacing: 0) {
+            sky
+            VStack(spacing: 0) { words() }
+                .padding(.top, 20).padding(.horizontal, 12).padding(.bottom, 18)
+        }
+        .padding(Self.rim)
+        .frame(maxWidth: 440)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: Self.corner, style: .continuous))
+        .padding(.horizontal, 12).padding(.bottom, 14)
+        .contentShape(Rectangle())
+    }
+    /// The same sky as behind the moon on the Home Screen, at this hour.
+    private var sky: some View {
+        let hour: Int = Calendar.app.component(.hour, from: Date())
+        let dark: Bool = scheme == .dark
+        return MoonFriend(mood: mood, size: Self.moon, hops: hops, high: 1.1, look: look)
+            .offset(y: 6)
+            .frame(maxWidth: .infinity).frame(height: Self.window)
+            .background { MoonGlow(size: Self.window) }
+            .background { StarFountain(beat: beat, count: stars, way: .window) }
+            .background { WindowClouds(light: MoonSky.light(hour: hour, dark: dark)) }
+            .background { MoonSky(hour: hour, dark: dark) }
+            .clipShape(RoundedRectangle(cornerRadius: Self.corner - Self.rim, style: .continuous))
     }
     /// It comes up from below and goes down again.
     static func coming(still: Bool) -> AnyTransition {
         guard !still else { return .opacity }
         return .asymmetric(insertion: AnyTransition.offset(y: 480).animation(.spring(duration: 0.55, bounce: 0.22)),
                            removal: AnyTransition.offset(y: 480).animation(.easeIn(duration: 0.3)))
+    }
+}
+
+/// Two clouds under the moon of a card's window and two small ones further off, so the sky beside it isn't empty.
+private struct WindowClouds: View {
+    let light: MoonSky.Light
+    /// Where each stands (a part of the width, points above the lower edge), how wide it is and how clear.
+    private static let row: [(x: Double, up: Double, wide: Double, clear: Double)] = [
+        (0.09, 26, 152, 1), (0.94, 34, 130, 0.9), (0.2, 134, 58, 0.5), (0.83, 148, 46, 0.45),
+    ]
+    var body: some View {
+        let strong: Double = light == .dusk ? 0.55 : 1
+        Canvas { context, size in
+            for one in Self.row {
+                let place = SkyInk.place(context, Double(size.width) * one.x, Double(size.height) - one.up, scale: one.wide)
+                SkyArt.cloud(place, strength: one.clear * strong, dark: light == .night)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }
 
@@ -330,15 +367,31 @@ private struct DayCard: View {
 /// Small gold stars thrown up behind the moon that come down again and go out: a few for an ordinary day, more for the
 /// longest run there has been.
 struct StarFountain: View {
+    /// Where they fly. In a card's `window` they keep low and wide, and its edge ends their way. In the `open` night they
+    /// go high, and `floor` is how far under the middle one may come: the words begin a little lower.
+    enum Way: Equatable {
+        case window, open(floor: Double)
+        /// How far to the sides they are thrown, how fast at least and how much faster at most, and how hard they fall.
+        var spread: Double { self == .window ? 2.6 : 1.9 }
+        var slow: Double { self == .window ? 170 : 330 }
+        var more: Double { self == .window ? 150 : 250 }
+        var fall: Double { self == .window ? 230 : 430 }
+        /// How clearly a star is seen so far under the middle, 1 to 0.
+        func light(_ under: Double) -> Double {
+            guard case .open(let floor) = self else { return 1 }
+            return min(1, max(0, (floor - under) / 46))
+        }
+    }
     /// Goes up each time.
     let beat: Int
     var count = 16
+    let way: Way
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var time: Double = 0
     private static let length: Double = 1.7
     var body: some View {
-        FountainDrawing(time: time, count: count)
-            .frame(width: 400, height: 560)
+        FountainDrawing(time: time, count: count, way: way)
+            .frame(width: way == .window ? nil : 400, height: way == .window ? nil : 560)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onChange(of: beat) { _, _ in
@@ -353,6 +406,7 @@ struct StarFountain: View {
 private struct FountainDrawing: View, Animatable {
     var time: Double
     let count: Int
+    let way: StarFountain.Way
     var animatableData: Double {
         get { time }
         set { time = newValue }
@@ -369,11 +423,12 @@ private struct FountainDrawing: View, Animatable {
                 let born: Double = 0.12 * Self.chance(index, 3.1)
                 let age: Double = time - born
                 guard age > 0 else { continue }
-                let aim: Double = (Self.chance(index, 1) - 0.5) * 1.9
-                let speed: Double = 330 + 250 * Self.chance(index, 2.3)
+                let aim: Double = (Self.chance(index, 1) - 0.5) * way.spread
+                let speed: Double = way.slow + way.more * Self.chance(index, 2.3)
                 let x: Double = Double(size.width) / 2 + sin(aim) * speed * age * 0.82
-                let y: Double = Double(size.height) / 2 - cos(aim) * speed * age + 430 * age * age
-                let out: Double = min(1, max(0, (1.56 - time) / 0.5))
+                let y: Double = Double(size.height) / 2 - cos(aim) * speed * age + way.fall * age * age
+                let out: Double = min(1, max(0, (1.56 - time) / 0.5)) * way.light(y - Double(size.height) / 2)
+                guard out > 0.01 else { continue }
                 let small: Bool = index % 3 == 2
                 let place = CGPoint(x: x, y: y)
                 if small {
@@ -539,7 +594,7 @@ struct MilestoneView: View {
                         MilestoneSky.draw(figure, time: time, middle: middle, scale: scale, words: text, in: context, size: area)
                     }
                 }
-                StarFountain(beat: beat, count: 30).position(moonPlace(middle, scale: scale))
+                StarFountain(beat: beat, count: 30, way: .open(floor: Double(text - moonPlace(middle, scale: scale).y) - 14)).position(moonPlace(middle, scale: scale))
                 MoonFriend(mood: mood, size: (figure.stays ? 196 : 262) * scale, hops: hops, high: 1.1, star: awake)
                     .background { MoonGlow(size: (figure.stays ? 230 : 310) * scale).opacity(awake ? 0.8 : 0.35) }
                     .scaleEffect(moonHere ? 1 : 0.8)
@@ -664,7 +719,7 @@ enum MilestoneSky {
     /// When a star is in its place.
     static func arrival(_ index: Int, of figure: StarFigure) -> Double { 0.25 + apart(figure) * Double(index) + flight }
 
-    /// `words` is where the words begin; only faint stars are behind them.
+    /// `words` is where the words begin; no star stands behind them.
     static func draw(_ figure: StarFigure, time: Double, middle: CGPoint, scale: CGFloat, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         dust(time: time, words: words, in: context, size: size)
         let lift: CGFloat = figure.stays ? -128 * scale : 0
@@ -694,14 +749,14 @@ enum MilestoneSky {
         }
         light(time: time, middle: CGPoint(x: middle.x, y: middle.y + lift), scale: scale, in: context, size: size)
     }
-    /// Far stars that were always there.
+    /// Far stars that were always there, down to where the words begin.
     static func dust(time: Double, words: CGFloat, in context: GraphicsContext, size: CGSize) {
         for index in 0..<54 {
             let x: Double = (Double(index) * 137.5).truncatingRemainder(dividingBy: Double(max(1, size.width)))
             let y: Double = (Double(index) * 89.3).truncatingRemainder(dividingBy: Double(max(1, size.height)))
-            let behind: Bool = y > Double(words)
-            let radius: Double = behind ? 0.6 : 0.6 + Double(index % 5) * 0.3
-            let light: Double = (0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))) * (behind ? 0.5 : 1)
+            guard y < Double(words) - 8 else { continue }
+            let radius: Double = 0.6 + Double(index % 5) * 0.3
+            let light: Double = 0.25 + 0.3 * abs(sin(time * 0.9 + Double(index)))
             context.fill(Path(ellipseIn: CGRect(x: x - radius, y: y - radius, width: radius * 2, height: radius * 2)), with: .color(Color.white.opacity(light)))
         }
     }

@@ -225,16 +225,39 @@ struct MoonGlow: View {
 
 // MARK: - Sparks
 
+/// Where a burst of sparks flies: to where no word stands.
+enum SparkWay {
+    case around, up, left, right
+    /// Along a row, to both sides of it.
+    case sides
+    /// Up and down, along the edge of a card.
+    case edge
+
+    /// The way one of so many takes, clockwise from the right.
+    func angle(_ index: Int, of count: Int) -> Double {
+        let part: Double = Double(index) / Double(max(1, count - 1)) - 0.5
+        switch self {
+        case .around: return Double(index) / Double(max(1, count)) * 2 * Double.pi + 0.3
+        case .up: return -0.5 * Double.pi + 1.1 * Double.pi * part
+        case .left: return Double.pi + 0.86 * Double.pi * part
+        case .right: return 0.86 * Double.pi * part
+        case .sides: return (index / 2 % 2 == 0 ? 0 : Double.pi) + 0.7 * part
+        case .edge: return (index % 2 == 0 ? -0.5 : 0.5) * Double.pi + 0.4 * part
+        }
+    }
+}
+
 /// Small stars and dots leaving a point, once for each beat: where a star lands or is earned.
 struct SparkBurst: View {
     /// Goes up each time.
     let beat: Int
     var reach: CGFloat = 34
     var count = 9
+    var way: SparkWay = .around
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var spread: Double = 1
     var body: some View {
-        SparkRing(spread: spread, count: count, reach: reach)
+        SparkRing(spread: spread, count: count, reach: reach, way: way)
             .frame(width: reach * 2 + 18, height: reach * 2 + 18)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -252,6 +275,7 @@ private struct SparkRing: View, Animatable {
     var spread: Double
     let count: Int
     let reach: CGFloat
+    let way: SparkWay
     var animatableData: Double {
         get { spread }
         set { spread = newValue }
@@ -262,7 +286,7 @@ private struct SparkRing: View, Animatable {
             let out: Double = 1 - pow(1 - spread, 2.4)
             for index in 0..<count {
                 let large: Bool = index % 2 == 0
-                let angle: Double = Double(index) / Double(count) * 2 * Double.pi + 0.3
+                let angle: Double = way.angle(index, of: count)
                 let far: CGFloat = reach * CGFloat(out) * (large ? 1 : 0.68)
                 let place = CGPoint(x: size.width / 2 + CGFloat(cos(angle)) * far, y: size.height / 2 + CGFloat(sin(angle)) * far)
                 let left: Double = 1 - spread

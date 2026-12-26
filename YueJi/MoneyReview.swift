@@ -523,6 +523,8 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
+    @State private var story: StoryOpening?
+    @Namespace private var growth
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
@@ -535,12 +537,26 @@ struct MonthlyReviewView: View {
                         Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         HeroAmount(cents: review.spent, size: totalSize)
                             .minimumScaleFactor(0.5).lineLimit(1)
-                        let line = comparison(review)
-                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        // On one line where they fit, or each on its own: never broken in the middle of an amount.
+                        let facts: [String] = comparison(review)
+                        if !facts.isEmpty {
+                            ViewThatFits(in: .horizontal) {
+                                Text(facts.joined(separator: " · ")).lineLimit(1).fixedSize()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(facts, id: \.self) { fact in Text(fact).fixedSize(horizontal: false, vertical: true) }
+                                }
+                            }
+                            .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .pageRow(top: 8, bottom: 12)
+                    StoryPlayButton(title: StoryOpening.play(review.month), growth: growth) {
+                        story = StoryOpening(story: MoonStory(ledger: model.ledger, review: review), from: StoryOpening.button)
+                    }
+                    .pageRow(top: 0, bottom: 10)
+                    .accessibilityIdentifier("month.story")
                 }
             }.listSectionSpacing(8)
             if review.entries == 0 {
@@ -561,11 +577,7 @@ struct MonthlyReviewView: View {
                     }
                 }
                 Section {
-                    if review.budget > 0 {
-                        LabeledContent(tr("预算", "Budget", "Bajet"), value: "\(money(review.budgetSpent)) / \(money(review.budget))")
-                        Text(budgetResult(review))
-                            .foregroundStyle(review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin)
-                    }
+                    if review.budget > 0 { budget(review) }
                     if review.income > 0 {
                         LabeledContent(tr("收入", "Income", "Pendapatan"), value: money(review.income))
                         LabeledContent(tr("收入减消费", "Income minus spending", "Pendapatan tolak belanja"), value: signed(review.income - review.spent))
@@ -585,27 +597,19 @@ struct MonthlyReviewView: View {
                     }
                 }
                 if !review.merchants.isEmpty {
-                    Section(tr("花得最多的商家", "Top shops", "Kedai utama")) {
-                        ForEach(review.merchants) { part in
-                            HStack {
-                                Text(part.name).lineLimit(1)
-                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
-                                Spacer(minLength: 12)
-                                Text(money(part.cents)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
-                            }
+                    Section(ShopRow.heading) {
+                        ForEach(Array(review.merchants.enumerated()), id: \.element.id) { index, part in
+                            ShopRow(place: index + 1, name: part.name, payments: part.count, amount: money(part.cents))
                         }
                     }
                 }
                 Section(tr("最大的几笔", "Largest purchases", "Pembelian terbesar")) {
                     ForEach(review.largest) { entry in
                         NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(entry.displayName).lineLimit(1)
-                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(.secondary)
-                                }
-                                Spacer(minLength: 12)
-                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                            RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                                TransactionAmount(cents: entry.personalSpending, direction: .outgoing)
+                            } details: {
+                                Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
                             }
                         }
                     }
@@ -613,8 +617,8 @@ struct MonthlyReviewView: View {
                 if review.findings > 0 {
                     Section {
                         NavigationLink { ChargeWatchView() } label: {
-                            Label(tr("有 \(review.findings) 笔扣款值得检查", LocalizedPhrase("\(review.findings) charges worth checking"), "\(review.findings) caj perlu disemak"),
-                                  systemImage: "exclamationmark.shield.fill")
+                            IslandRowLabel(title: tr("值得检查的扣款", "Charges worth checking", "Caj perlu disemak"), symbol: "exclamationmark.shield.fill",
+                                           color: IslandPalette.pumpkin, value: String(review.findings), alert: true)
                         }
                     }
                 }
@@ -632,6 +636,7 @@ struct MonthlyReviewView: View {
             }
         }
         .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
+        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: review.facts) { await write(review) }
     }
     private func share(_ review: MonthlyReview) {
@@ -642,7 +647,7 @@ struct MonthlyReviewView: View {
         }
         report = MonthlyReportFile(url: url)
     }
-    private func comparison(_ review: MonthlyReview) -> String {
+    private func comparison(_ review: MonthlyReview) -> [String] {
         var parts: [String] = []
         if review.previous > 0 {
             let ratio: Double = Double(review.spent - review.previous) / Double(review.previous)
@@ -653,7 +658,7 @@ struct MonthlyReviewView: View {
                          : tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya"))
         }
         if review.usual > 0 { parts.append(tr("平常约 ", "Usually about ", "Biasanya kira-kira ") + money(review.usual)) }
-        return parts.joined(separator: " · ")
+        return parts
     }
     private func change(_ part: MonthlyReview.Part) -> String {
         if part.previous == 0 { return tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }
@@ -662,6 +667,19 @@ struct MonthlyReviewView: View {
     private func signed(_ cents: Int) -> String {
         let sign: String = cents >= 0 ? "+" : "−"
         return sign + money(abs(cents))
+    }
+    /// How much of the budget it took, as a bar, and what that came to.
+    private func budget(_ review: MonthlyReview) -> some View {
+        let tint: Color = review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin
+        return VStack(alignment: .leading, spacing: 9) {
+            LabeledContent(tr("预算", "Budget", "Bajet")) {
+                Text("\(money(review.budgetSpent)) / \(money(review.budget))").monospacedDigit()
+            }
+            ThinMeter(value: Double(review.budgetSpent) / Double(max(1, review.budget)), tint: tint)
+            Text(budgetResult(review)).font(.footnote.weight(.medium)).foregroundStyle(tint)
+        }
+        .padding(.vertical, 5)
+        .accessibilityElement(children: .combine)
     }
     private func budgetResult(_ review: MonthlyReview) -> String {
         if review.budgetSpent <= review.budget {

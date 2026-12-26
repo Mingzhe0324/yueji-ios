@@ -676,37 +676,37 @@ final class YearReviewTests: XCTestCase {
             Expense(merchant: "Grab", cents: 1500, date: day(2026, 2, 2), category: "交通"),
         ])
         let now = day(2026, 2, 10)
-        let story = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now)
+        let story = MoonStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now)
         XCTAssertTrue(story.ongoing, "February: the year so far")
         XCTAssertEqual(story.total, 103_500)
         XCTAssertEqual(story.favourite?.visits, 3, "Lotus's, however it's written, is the place paid most often")
         XCTAssertEqual(story.favourite?.cents, 12_000)
         XCTAssertEqual(story.biggest?.name, "IKEA")
         XCTAssertEqual(story.biggest?.cents, 90_000)
-        XCTAssertEqual(story.busiestMonth, 2)
+        XCTAssertEqual(story.busiest, 2)
         XCTAssertEqual(story.topCategory?.category, "购物")
         XCTAssertEqual(story.topShare, 102_000.0 / 103_500.0, accuracy: 0.0001)
         // From 3 January to 10 February: 39 days, 5 with spending; 12 to 31 January is the longest quiet run.
         XCTAssertEqual(story.noSpendDays, 34)
         XCTAssertEqual(story.longestNoSpend, 20)
-        XCTAssertEqual(story.cards, [.opening, .total, .month, .category, .place, .biggest, .calm, .closing], "Five days written down are no sky of stars yet")
-        XCTAssertEqual(story.months.prefix(3), [12_000, 91_500, 0])
-        XCTAssertEqual(story.lastMonth, 2)
+        XCTAssertEqual(story.cards, [.opening, .total, .busiest, .category, .place, .biggest, .calm, .closing], "Five days written down are no sky of stars yet")
+        XCTAssertEqual(story.spent.prefix(3), [12_000, 91_500, 0])
+        XCTAssertEqual(story.last, 2)
         XCTAssertEqual(story.categories.map(\.category), ["购物", "交通"])
 
-        let finished = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 5)), now: day(2027, 1, 5))
+        let finished = MoonStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 5)), now: day(2027, 1, 5))
         XCTAssertFalse(finished.ongoing)
-        XCTAssertEqual(finished.lastMonth, 12)
+        XCTAssertEqual(finished.last, 12)
         let single = Ledger(expenses: [Expense(merchant: "Grab", cents: 1500, date: day(2026, 3, 2), category: "交通")])
-        let quiet = YearStory(ledger: single, snapshot: YearSnapshot(ledger: single, year: 2026, now: day(2026, 3, 2)), now: day(2026, 3, 2))
+        let quiet = MoonStory(ledger: single, snapshot: YearSnapshot(ledger: single, year: 2026, now: day(2026, 3, 2)), now: day(2026, 3, 2))
         XCTAssertFalse(quiet.cards.contains(.place), "One visit isn't a favourite")
-        XCTAssertFalse(quiet.cards.contains(.month), "The biggest of one month says nothing")
+        XCTAssertFalse(quiet.cards.contains(.busiest), "The biggest of one month says nothing")
 
-        XCTAssertEqual(YearStory.featuredYear(day(2026, 12, 20), calendar: calendar), 2026)
-        XCTAssertEqual(YearStory.featuredYear(day(2027, 1, 5), calendar: calendar), 2026)
-        XCTAssertNil(YearStory.featuredYear(day(2026, 12, 10), calendar: calendar))
-        XCTAssertEqual(calendar.component(.year, from: YearStory.reviewDate(day(2027, 1, 5), calendar: calendar)), 2026, "January opens on last year")
-        XCTAssertEqual(calendar.component(.year, from: YearStory.reviewDate(day(2026, 6, 5), calendar: calendar)), 2026)
+        XCTAssertEqual(MoonStory.featuredYear(day(2026, 12, 20), calendar: calendar), 2026)
+        XCTAssertEqual(MoonStory.featuredYear(day(2027, 1, 5), calendar: calendar), 2026)
+        XCTAssertNil(MoonStory.featuredYear(day(2026, 12, 10), calendar: calendar))
+        XCTAssertEqual(calendar.component(.year, from: MoonStory.reviewDate(day(2027, 1, 5), calendar: calendar)), 2026, "January opens on last year")
+        XCTAssertEqual(calendar.component(.year, from: MoonStory.reviewDate(day(2026, 6, 5), calendar: calendar)), 2026)
     }
 
     func testYearCountsSpendingExactlyAsTheOverviewDoes() throws {
@@ -720,11 +720,14 @@ final class YearReviewTests: XCTestCase {
                             ExpenseItem(name: "Paper", cents: 1600, category: "购物")]),
             Expense(merchant: "Grab", cents: 1500, date: day(2026, 10, 2), category: "交通"),
             Expense(merchant: "Last year", cents: 9900, date: day(2025, 12, 31)),
+            // Paid for Ali alone: nothing of it is mine.
+            Expense(merchant: "Cinema", cents: 2000, date: day(2026, 4, 1), category: "娱乐", shares: [Share(name: "Ali", cents: 2000)]),
         ])
         let year = YearSnapshot(ledger: ledger, year: 2026, now: day(2026, 10, 24))
         for month in 1...12 {
             XCTAssertEqual(year.months[month - 1], OverviewSnapshot(ledger: ledger, month: day(2026, month, 1)).personal, "Month \(month)")
         }
+        XCTAssertEqual((1...12).reduce(0) { $0 + OverviewSnapshot(ledger: ledger, month: day(2026, $1, 1)).counted }, year.entries, "The same number of payments")
         XCTAssertEqual(year.total, 4000 + 6000 + 3200 + 1500)
         XCTAssertEqual(year.entries, 4)
         let fifth = calendar.startOfDay(for: day(2026, 1, 5))
@@ -1321,7 +1324,7 @@ final class YearStoryTests: XCTestCase {
         return Ledger(expenses: list)
     }
     private func stage(_ ledger: Ledger, now: Date, hidden: Bool = false) -> StoryStage {
-        StoryStage(story: YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now, stars: true), ledger: ledger, hidden: hidden)
+        StoryStage(story: MoonStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: now), now: now, stars: true), ledger: ledger, hidden: hidden)
     }
     private let pages: [StoryFrame] = [StoryFrame(width: 320, height: 568), StoryFrame(width: 375, height: 667), StoryFrame(width: 402, height: 874), StoryFrame(width: 440, height: 956), StoryFrame(width: 1_024, height: 1_366)]
 
@@ -1332,7 +1335,7 @@ final class YearStoryTests: XCTestCase {
         ledger.expenses.append(Expense(id: "before", merchant: "Shop", cents: 500, date: day(2025, 12, 31), category: "餐饮"))
         ledger.setQuiet(DayNumber.of(year: 2026, month: 1, day: 1), true)
         let snapshot = YearSnapshot(ledger: ledger, year: 2026, now: now)
-        let story = YearStory(ledger: ledger, snapshot: snapshot, now: now, stars: true)
+        let story = MoonStory(ledger: ledger, snapshot: snapshot, now: now, stars: true)
         XCTAssertEqual(story.written.count, 365)
         XCTAssertEqual(story.today, 68, "10 March is the 69th day")
         XCTAssertEqual(story.daysWritten, 11, "Ten in March and a day without spending; neither the day ahead nor last year's")
@@ -1340,10 +1343,10 @@ final class YearStoryTests: XCTestCase {
         XCTAssertTrue(story.written[0])
         XCTAssertFalse(story.written[120], "A day ahead isn't written down yet")
         XCTAssertTrue(story.cards.contains(.stars))
-        XCTAssertFalse(YearStory(ledger: ledger, snapshot: snapshot, now: now, stars: false).cards.contains(.stars), "Without daily stars there is no sky of them")
-        let whole = YearStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 3)), now: day(2027, 1, 3), stars: true)
+        XCTAssertFalse(MoonStory(ledger: ledger, snapshot: snapshot, now: now, stars: false).cards.contains(.stars), "Without daily stars there is no sky of them")
+        let whole = MoonStory(ledger: ledger, snapshot: YearSnapshot(ledger: ledger, year: 2026, now: day(2027, 1, 3)), now: day(2027, 1, 3), stars: true)
         XCTAssertEqual(whole.today, 364)
-        XCTAssertEqual(YearStory.days(of: 2028, in: WrittenDays()).count, 366)
+        XCTAssertEqual(MoonStory.days(of: 2028, in: WrittenDays()).count, 366)
         XCTAssertEqual(StoryGalaxy.lit(story.written, 0), 0)
         XCTAssertEqual(StoryGalaxy.lit(story.written, StoryGalaxy.begins + StoryGalaxy.seconds), 11)
     }
@@ -1364,11 +1367,11 @@ final class YearStoryTests: XCTestCase {
             XCTAssertEqual(last.x, word.strokes.last?.points.last?.x ?? 999, accuracy: 0.001)
             XCTAssertEqual(last.y, word.strokes.last?.points.last?.y ?? 999, accuracy: 0.001)
         }
-        XCTAssertEqual(WrittenYear.written(0), 0)
-        XCTAssertEqual(WrittenYear.written(WrittenYear.ends), 1, accuracy: 0.0001)
+        XCTAssertEqual(StoryPen.written(0), 0)
+        XCTAssertEqual(StoryPen.written(StoryPen.ends), 1, accuracy: 0.0001)
         var last: Double = 0
         for step in 0...60 {
-            let part: Double = WrittenYear.written(Double(step) * 0.06)
+            let part: Double = StoryPen.written(Double(step) * 0.06)
             XCTAssertGreaterThanOrEqual(part, last)
             last = part
         }
@@ -1379,7 +1382,7 @@ final class YearStoryTests: XCTestCase {
         var months: [Int] = Array(repeating: 0, count: 12)
         months[9] = 4_000; months[10] = 9_000; months[11] = 2_000
         let autumn = StoryTown(months: months, through: 12, names: names, letters: letters)
-        XCTAssertEqual(autumn.towers.map(\.month), [10, 11, 12])
+        XCTAssertEqual(autumn.towers.map(\.number), [10, 11, 12])
         XCTAssertEqual(autumn.towers.map(\.name), ["M10", "M11", "M12"], "There is room for whole names")
         XCTAssertEqual(autumn.chosen, 1)
         XCTAssertEqual(autumn.counted(0), 0)
@@ -1404,11 +1407,183 @@ final class YearStoryTests: XCTestCase {
         }
     }
 
+    // MARK: A month
+
+    private func month(_ ledger: Ledger, _ month: Int, now: Date, stars: Bool = true) -> MoonStory {
+        MoonStory(ledger: ledger, review: ledger.monthlyReview(day(2026, month, 10), now: now, calendar: calendar), now: now, calendar: calendar, stars: stars)
+    }
+    private func stage(_ ledger: Ledger, month number: Int, now: Date, hidden: Bool = false) -> StoryStage {
+        StoryStage(story: month(ledger, number, now: now), ledger: ledger, hidden: hidden, festive: true)
+    }
+
+    func testAMonthIsToldFromTheFiguresOfItsReview() {
+        var ledger = Ledger(expenses: [
+            Expense(id: "old", merchant: "Shop", cents: 30_000, date: day(2026, 10, 2), category: "购物"),
+            Expense(id: "a", merchant: "Tealive", cents: 900, date: day(2026, 11, 1), category: "餐饮"),
+            Expense(id: "b", merchant: "tealive", cents: 900, date: day(2026, 11, 2), category: "餐饮"),
+            Expense(id: "c", merchant: "Tealive", cents: 900, date: day(2026, 11, 3), category: "餐饮"),
+            Expense(id: "d", merchant: "IKEA", cents: 45_000, date: day(2026, 11, 14), category: "购物"),
+            Expense(id: "e", merchant: "Grab", cents: 2_000, date: day(2026, 11, 14), category: "交通"),
+            Expense(id: "f", merchant: "Unifi", cents: 12_900, date: day(2026, 11, 20), category: "账单"),
+            Expense(id: "next", merchant: "Tealive", cents: 900, date: day(2026, 12, 1), category: "餐饮")
+        ])
+        ledger.setQuiet(DayNumber.of(year: 2026, month: 11, day: 5), true)
+        let story: MoonStory = month(ledger, 11, now: day(2026, 12, 3))
+        XCTAssertEqual(story.span, .month(year: 2026, month: 11))
+        XCTAssertFalse(story.ongoing)
+        XCTAssertEqual(story.total, 62_600, "October and December stay out")
+        XCTAssertEqual(story.entries, 6)
+        XCTAssertEqual(story.average, 2_087, "A day of the thirty")
+        XCTAssertEqual(story.change ?? 0, 32_600.0 / 30_000.0, accuracy: 0.0001)
+        XCTAssertEqual(story.spent.count, 30)
+        XCTAssertEqual(story.spent[13], 47_000)
+        XCTAssertEqual(story.last, 30)
+        XCTAssertEqual(story.busiest, 14)
+        XCTAssertEqual(story.favourite, MoonStory.Place(name: "Tealive", visits: 3, cents: 2_700))
+        XCTAssertEqual(story.biggest?.name, "IKEA")
+        XCTAssertEqual(story.topCategory?.category, "购物")
+        XCTAssertEqual(story.noSpendDays, 25)
+        XCTAssertEqual(story.longestNoSpend, 10)
+        XCTAssertEqual(story.written.count, 30)
+        XCTAssertEqual(story.daysWritten, 6, "Five days with a payment and one without spending")
+        XCTAssertFalse(story.full)
+        XCTAssertEqual(story.cards, [.opening, .total, .category, .place, .biggest, .calm, .closing], "The biggest day was one large buy, and that is told")
+        XCTAssertEqual(month(ledger, 11, now: day(2026, 12, 3), stars: false).daysWritten, 5, "Without stars it shows the days with a payment")
+        // While it goes on it is compared with nothing, and the days ahead are open.
+        let sofar: MoonStory = month(ledger, 11, now: day(2026, 11, 20))
+        XCTAssertTrue(sofar.ongoing)
+        XCTAssertNil(sofar.change)
+        XCTAssertEqual(sofar.last, 20)
+        XCTAssertEqual(sofar.today, 19)
+        XCTAssertEqual(sofar.average, 3_130)
+        XCTAssertNil(month(ledger, 10, now: day(2026, 12, 3)).change, "Nothing is known of September")
+        // Without the large buy the biggest day has something to say.
+        ledger.expenses.removeAll { $0.id == "d" }
+        ledger.expenses.append(Expense(id: "g", merchant: "Klinik", cents: 12_000, date: day(2026, 11, 20), category: "其他"))
+        XCTAssertTrue(month(ledger, 11, now: day(2026, 12, 3)).cards.contains(.busiest))
+    }
+
+    func testAMonthWithoutAGapIsAFullMoon() {
+        var ledger = Ledger(expenses: (1...29).map { Expense(id: "d" + String($0), merchant: "Shop", cents: 500, date: day(2026, 11, $0), category: "餐饮") })
+        let almost: MoonStory = month(ledger, 11, now: day(2026, 12, 3))
+        XCTAssertEqual(almost.daysWritten, 29)
+        XCTAssertFalse(almost.full)
+        ledger.setQuiet(DayNumber.of(year: 2026, month: 11, day: 30), true)
+        XCTAssertTrue(month(ledger, 11, now: day(2026, 12, 3)).full)
+        XCTAssertFalse(month(ledger, 11, now: day(2026, 12, 3), stars: false).full, "Without stars nothing is counted")
+        XCTAssertFalse(month(ledger, 11, now: day(2026, 11, 29)).full, "Its last day is still to come")
+        let full: StoryStage = stage(ledger, month: 11, now: day(2026, 12, 3))
+        XCTAssertEqual(full.texts[.closing]?.headline, tr("满月！", "A full moon!", "Bulan penuh!"))
+        XCTAssertNotEqual(stage(Ledger(expenses: Array(ledger.expenses.prefix(9))), month: 11, now: day(2026, 12, 3)).texts[.closing]?.headline, full.texts[.closing]?.headline)
+    }
+
+    func testTheStarGoesAroundTheDays() {
+        for count in 28...31 {
+            let all: [Bool] = Array(repeating: true, count: count)
+            let full = DayRing(days: all, today: count - 1, full: true)
+            for part in [0.0, 1.0] {
+                XCTAssertEqual(full.pen(part).x, 0, accuracy: 0.001, "From the 1st, at the top, back to it")
+                XCTAssertEqual(full.pen(part).y, -DayRing.radius, accuracy: 0.001)
+            }
+            let partly = DayRing(days: all, today: 9, full: false)
+            XCTAssertEqual(partly.pen(1).x, partly.place(9).x, accuracy: 0.001, "It stops at today")
+            XCTAssertEqual(partly.pen(1).y, partly.place(9).y, accuracy: 0.001)
+            for step in 0...40 {
+                let at: CGPoint = full.pen(Double(step) / 40)
+                XCTAssertEqual((at.x * at.x + at.y * at.y).squareRoot(), DayRing.radius, accuracy: 0.001)
+            }
+            XCTAssertTrue(DayRing.named(1, of: count) && DayRing.named(25, of: count))
+            XCTAssertFalse(DayRing.named(2, of: count) || DayRing.named(count, of: count), "The last day would stand beside the 1st")
+        }
+        // The first day of a month has a star that goes nowhere, not an endless one.
+        let first = DayRing(days: [true] + Array(repeating: false, count: 30), today: 0, full: false)
+        XCTAssertTrue(first.pen(1).x.isFinite && first.pen(1).y.isFinite)
+    }
+
+    func testTheDaysOfAMonthRiseAsASkyline() {
+        let days: [Int] = (1...31).map { $0 % 7 == 0 ? 0 : ($0 == 17 ? 32_000 : 900 + $0 * 431 % 6_000) }
+        let town = StoryTown(days: days, through: 31)
+        XCTAssertEqual(town.towers.count, 31)
+        XCTAssertEqual(town.chosen, 16)
+        XCTAssertEqual(town.towers.filter { !$0.name.isEmpty }.map(\.name), ["1", "5", "10", "15", "20", "25", "30"])
+        XCTAssertEqual(town.counted(town.done), days.reduce(0, +))
+        XCTAssertLessThan(town.done, 3.8)
+        XCTAssertEqual(StoryTown(days: days, through: 9).towers.map(\.name), (1...9).map(String.init), "There is room for every number")
+        XCTAssertEqual(StoryTown(days: days, through: 0).towers.count, 1)
+        for frame in pages {
+            for index in town.towers.indices {
+                let site: StoryTown.Site = town.site(index, frame)
+                XCTAssertGreaterThan(site.x - site.width / 2, 0)
+                XCTAssertLessThan(site.x + site.width / 2, frame.width)
+            }
+            // The moon glides over the skyline: always above it, and never up and down with every single day.
+            var last: CGPoint = town.over(0, frame)
+            for step in 1...Int(town.done * 60) {
+                let time: Double = Double(step) / 60
+                let at: CGPoint = town.over(time, frame)
+                XCTAssertLessThan(abs(at.y - last.y), 24 * frame.height / 874, "At \(time) on \(frame.width)")
+                for index in town.towers.indices where abs(town.site(index, frame).x - Double(at.x)) < town.site(index, frame).width / 2 {
+                    XCTAssertLessThan(Double(at.y), frame.ground - town.site(index, frame).height - 30 * frame.k)
+                }
+                last = at
+            }
+        }
+    }
+
+    /// Each month is dressed for the festival it is known for, and some for none.
+    func testAMonthKnowsItsFestival() {
+        XCTAssertEqual(Festival.of(month: 12, year: 2026), .christmas)
+        XCTAssertEqual(Festival.of(month: 2, year: 2026), .chineseNewYear)
+        XCTAssertEqual(Festival.of(month: 3, year: 2026), .hariRaya)
+        XCTAssertEqual(Festival.of(month: 11, year: 2026), .deepavali)
+        XCTAssertNil(Festival.of(month: 7, year: 2026))
+        let ledger: Ledger = ledger(through: day(2026, 12, 24))
+        XCTAssertEqual(stage(ledger, month: 12, now: day(2026, 12, 25)).festival, .christmas)
+        XCTAssertNil(StoryStage(story: month(ledger, 12, now: day(2026, 12, 25)), ledger: ledger, hidden: false, festive: false).festival, "Settings can turn it off")
+        XCTAssertNil(stage(ledger, now: day(2026, 12, 25)).festival, "A year has them all")
+    }
+
+    func testTheMoonOffersAMonthInTheFirstWeekOfTheNext() {
+        let enough: Ledger = ledger(through: day(2026, 12, 14))
+        XCTAssertEqual(StorySeason.offeringMonth(enough, now: day(2026, 6, 1), offered: "", calendar: calendar).map { monthKey($0) }, "2026-05")
+        XCTAssertNil(StorySeason.offeringMonth(enough, now: day(2026, 6, 8), offered: "", calendar: calendar), "Only in the first week")
+        XCTAssertNil(StorySeason.offeringMonth(enough, now: day(2026, 6, 2), offered: "2026-05", calendar: calendar), "Once")
+        XCTAssertNotNil(StorySeason.offeringMonth(enough, now: day(2026, 7, 2), offered: "2026-05", calendar: calendar))
+        XCTAssertNil(StorySeason.offeringMonth(enough, now: day(2027, 1, 2), offered: "", calendar: calendar), "In January the whole year is told")
+        XCTAssertNil(StorySeason.offeringMonth(Ledger(expenses: Array(enough.expenses.prefix(9))), now: day(2026, 2, 2), offered: "", calendar: calendar))
+    }
+
+    /// The fireworks at the end open between the title and the words, and in a month's story beside the numbers of its days.
+    func testFireworksStayClearOfTheWords() {
+        for frame in pages {
+            let ends: [(words: Double, ring: Double?)] = [(words: frame.height * 0.555, ring: nil), (words: frame.height * 0.645, ring: frame.height * 0.37)]
+            for end in ends {
+                var seen = 0
+                for number in 0..<24 {
+                    guard let one = StoryFireworks.place(number, frame: frame, words: end.words, ring: end.ring) else { continue }
+                    seen += 1
+                    let name: String = "\(number) on \(frame.width)"
+                    XCTAssertGreaterThanOrEqual(one.y - one.radius * StoryFireworks.wide, frame.head - 0.5, name)
+                    XCTAssertLessThanOrEqual(one.y + one.radius * StoryFireworks.deep, end.words + 0.5, name)
+                    if let ring = end.ring {
+                        let dx: Double = one.x - frame.middle, dy: Double = one.y - ring
+                        XCTAssertGreaterThanOrEqual((dx * dx + dy * dy).squareRoot() - one.radius * StoryFireworks.wide, 184 * frame.k - 0.5, name)
+                    }
+                }
+                if end.ring == nil || frame.height > 800 { XCTAssertGreaterThan(seen, 11, "There is room on \(frame.width)") }
+            }
+        }
+    }
+
     /// The moon never jumps, neither within a scene nor on its way to the next, and it stays on the page.
     func testTheMoonTravelsWithoutAJump() {
-        let stages: [StoryStage] = [stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)), stage(ledger(from: 11, through: day(2026, 12, 24)), now: day(2027, 1, 4))]
+        let year: [MoonStory.Card] = [.opening, .total, .busiest, .category, .place, .biggest, .calm, .stars, .closing]
+        let stages: [StoryStage] = [stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)), stage(ledger(from: 11, through: day(2026, 12, 24)), now: day(2027, 1, 4)),
+                                    stage(ledger(through: day(2026, 12, 24)), month: 12, now: day(2026, 12, 25)), stage(ledger(through: day(2026, 12, 24)), month: 11, now: day(2026, 12, 25))]
         for stage in stages {
-            XCTAssertEqual(stage.cards, [.opening, .total, .month, .category, .place, .biggest, .calm, .stars, .closing])
+            // A month has no sky of days, and a biggest day that was one large buy is told with that buy.
+            let oneBuy: Bool = (stage.story.biggest?.cents ?? 0) * 5 >= stage.story.busiestCents * 4
+            XCTAssertEqual(stage.cards, stage.story.month == nil ? year : year.filter { $0 != .stars && !($0 == .busiest && oneBuy) })
             for frame in pages {
                 var before: StoryLeaving?
                 for card in stage.cards {
@@ -1432,7 +1607,11 @@ final class YearStoryTests: XCTestCase {
     }
 
     func testEachSceneIsToldInOrder() {
-        let stage: StoryStage = stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25))
+        told(stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25)))
+        told(stage(ledger(through: day(2026, 12, 24)), month: 12, now: day(2026, 12, 25)))
+        told(stage(ledger(through: day(2026, 12, 24)), month: 11, now: day(2026, 12, 25)))
+    }
+    private func told(_ stage: StoryStage) {
         for card in stage.cards {
             let beats: [StoryBeat] = stage.beats(card, still: false)
             XCTAssertEqual(beats.map(\.at), beats.map(\.at).sorted())
@@ -1455,15 +1634,22 @@ final class YearStoryTests: XCTestCase {
         XCTAssertEqual(stage.headline(.total, 0), money(0))
         XCTAssertEqual(stage.headline(.calm, 60), stage.texts[.calm]?.headline)
         XCTAssertEqual(stage.headline(.stars, 60), stage.texts[.stars]?.headline)
+        // Taps in the hand come one by one, not as a buzz.
+        let taps: [Double] = stage.beats(.total, still: false).filter { if case .touch(.tick(_)) = $0.cue { return true } else { return false } }.map(\.at)
+        XCTAssertFalse(taps.isEmpty)
+        for (one, next) in zip(taps, taps.dropFirst()) { XCTAssertGreaterThan(next - one, 0.07) }
+        XCTAssertLessThanOrEqual(taps.count, 17)
     }
 
     func testHiddenAmountsStayHiddenInTheStory() {
-        let stage: StoryStage = stage(ledger(through: day(2026, 12, 24)), now: day(2026, 12, 25), hidden: true)
-        for card in stage.cards {
-            let words: String = stage.texts[card]?.spoken ?? ""
-            XCTAssertNil(words.range(of: "RM [0-9]", options: .regularExpression), words)
+        let ledger: Ledger = ledger(through: day(2026, 12, 24)), now: Date = day(2026, 12, 25)
+        for stage in [stage(ledger, now: now, hidden: true), stage(ledger, month: 11, now: now, hidden: true)] {
+            for card in stage.cards {
+                let words: String = stage.texts[card]?.spoken ?? ""
+                XCTAssertNil(words.range(of: "RM [0-9]", options: .regularExpression), words)
+            }
+            XCTAssertEqual(stage.headline(.total, 1), DashboardView.maskedAmount, "Nor do they count up")
         }
-        XCTAssertEqual(stage.headline(.total, 1), DashboardView.maskedAmount, "Nor do they count up")
     }
 
     func testAStoryCanBeHeld() {
@@ -1485,7 +1671,7 @@ final class YearStoryTests: XCTestCase {
         XCTAssertEqual(StoryStage.way(from: .category, to: .place, forward: true), StoryWay(y: -1))
         XCTAssertEqual(StoryStage.way(from: .place, to: .biggest, forward: true), StoryWay(x: -1))
         XCTAssertEqual(StoryStage.way(from: .biggest, to: .place, forward: false), StoryWay(x: 1))
-        XCTAssertNil(StoryStage.way(from: .total, to: .month, forward: true), "The same town")
+        XCTAssertNil(StoryStage.way(from: .total, to: .busiest, forward: true), "The same town")
     }
 
     func testTheStoryIsOfferedAroundNewYear() {

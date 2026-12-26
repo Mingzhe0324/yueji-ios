@@ -74,6 +74,15 @@ final class DesignTests: XCTestCase {
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: -40, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
         XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
+        // The star lands beside a figure, its 28 points clear of the digits, and on the screen.
+        for figure in [CGRect(x: 16, y: 280, width: 190, height: 40), CGRect(x: 250, y: 500, width: 120, height: 24),
+                       CGRect(x: 60, y: 300, width: screen.width - 70, height: 40), CGRect(x: 16, y: 300, width: screen.width - 32, height: 40)] {
+            let there: CGRect = MoonStage.beside(figure, screen: screen)
+            XCTAssertFalse(CGRect(x: there.midX - 14, y: there.midY - 14, width: 28, height: 28).intersects(figure))
+            // Only over a figure that fills the whole line.
+            XCTAssertEqual(there.midY, figure.minX < 32 && figure.width > screen.width - 44 ? figure.minY - 16 : figure.midY)
+            XCTAssertTrue(there.minX >= 0 && there.maxX <= screen.width)
+        }
     }
     /// A phone that is busy saving draws nothing for a while; the star's flight waits for it instead of being over unseen.
     @MainActor func testTheStarFliesOnlyWhileItIsDrawn() {
@@ -112,7 +121,8 @@ final class DesignTests: XCTestCase {
         XCTAssertNil(stage.starGoal, "It came to nothing")
         stage.expectMove(from: "a", to: "b")
         stage.carryMove(from: "a", to: "b")
-        XCTAssertEqual(stage.starGoal, one.frame)
+        // Beside the balance, never on it.
+        XCTAssertEqual(stage.starGoal, CGRect(x: 378, y: 323, width: 20, height: 20))
         var seen: [Set<String>] = [stage.waiting]
         let latest: Date = Date().addingTimeInterval(10)
         while !stage.waiting.isEmpty && Date() < latest {
@@ -125,15 +135,57 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(stage.touches, ["a": 1, "b": 1])
         XCTAssertNil(stage.starGoal)
     }
-    /// Between two cards the star swings out over the names, and stays on the screen.
-    func testTheStarSwingsOutBetweenCards() {
-        let screen = CGSize(width: 375, height: 667)
-        let start = CGPoint(x: 310, y: 300), end = CGPoint(x: 310, y: 360)
-        let bend: CGPoint = MoonPath.bend(from: start, to: end, swings: true, screen: screen)
-        let middle: CGPoint = MoonPath.point(from: start, to: end, bend: bend, at: 0.5)
-        XCTAssertLessThan(middle.x, start.x - 60)
-        XCTAssertGreaterThan(middle.x, 40)
-        XCTAssertLessThan(MoonPath.bend(from: start, to: end, swings: false, screen: screen).y, start.y)
+    /// On its way to the total the star touches none of the words: not the month's switcher, not the line above the total with
+    /// the Ledger's count at its end, not the total itself. Measured on both pages.
+    func testTheStarGoesAroundTheWords() {
+        for width: CGFloat in [375, 402, 440] {
+            let screen = CGSize(width: width, height: 874)
+            for total: CGFloat in [165, 195, 230] {
+                let figure = CGRect(x: 16, y: 285, width: total, height: 39)
+                let words: [CGRect] = [CGRect(x: 16, y: 214, width: 218, height: 40), CGRect(x: 16, y: 261, width: 164, height: 20),
+                                       CGRect(x: width - 86, y: 262, width: 70, height: 18), figure]
+                let there: CGRect = MoonStage.beside(figure, screen: screen)
+                let end = CGPoint(x: there.midX, y: there.midY)
+                // From the form's moon, or from the edge when no moon let it go.
+                for from: CGPoint? in [CGPoint(x: width - 80, y: 197), nil] {
+                    let way = StarWay.to(end, from: from, screen: screen)
+                    if let from { XCTAssertEqual(way.point(at: 0), from) }
+                    XCTAssertEqual(way.point(at: 1), end)
+                    for step in 0...60 {
+                        let along = Double(step) / 60
+                        let star: CGRect = square(way.point(at: along), side: 40 - 12 * CGFloat(along))
+                        XCTAssertFalse(words.contains { star.intersects($0) }, "\(width) \(total) \(along)")
+                    }
+                }
+            }
+        }
+    }
+    /// Between two bank cards it goes along their edge, behind the balances and on the screen.
+    func testTheStarStaysBehindTheBalances() {
+        for width: CGFloat in [375, 402, 440] {
+            let screen = CGSize(width: width, height: 874)
+            let one = CGRect(x: width - 152, y: 452, width: 120, height: 24), two = CGRect(x: width - 172, y: 522, width: 140, height: 24)
+            let first: CGRect = MoonStage.beside(one, screen: screen), second: CGRect = MoonStage.beside(two, screen: screen)
+            let start = CGPoint(x: first.midX, y: first.midY), end = CGPoint(x: second.midX, y: second.midY)
+            for way in [StarWay.hop(from: start, to: end, screen: screen), StarWay.hop(from: end, to: start, screen: screen)] {
+                for step in 0...40 {
+                    let place: CGPoint = way.point(at: Double(step) / 40)
+                    XCTAssertFalse(square(place, side: 28).intersects(one) || square(place, side: 28).intersects(two))
+                    XCTAssertLessThanOrEqual(place.x, width)
+                }
+            }
+            // It reaches the first card from above, past the shortcuts.
+            let arrives = StarWay.to(start, from: CGPoint(x: width - 72, y: 170), screen: screen)
+            let tile = CGRect(x: width - 86, y: 335, width: 50, height: 60)
+            for step in 0...40 {
+                let along = Double(step) / 40
+                let star: CGRect = square(arrives.point(at: along), side: 40 - 12 * CGFloat(along))
+                XCTAssertFalse(star.intersects(tile) || star.intersects(one), "\(width) \(along)")
+            }
+        }
+    }
+    private func square(_ middle: CGPoint, side: CGFloat) -> CGRect {
+        CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
     }
     /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
     /// the second one's place, and then no star flew from Save.
@@ -212,7 +264,7 @@ final class DesignTests: XCTestCase {
 
     @MainActor func testEveryTouchCanBePlayed() throws {
         let feels: [Feel] = [.press, .tick(0), .tick(1), .saved(0), .saved(0.5), .saved(1), .received, .reached, .removed, .returned,
-                             .ready, .opening, .landed, .moon, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
+                             .ready, .opening, .landed, .moon, .breeze, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
         for feel in feels {
             let beats: [TouchBeat] = feel.beats
             XCTAssertFalse(beats.isEmpty, "\(feel)")
@@ -1187,7 +1239,7 @@ final class DesignTests: XCTestCase {
         let key = "pendingNotificationDestination"
         let before = UserDefaults.standard.object(forKey: key)
         defer { UserDefaults.standard.set(before, forKey: key) }
-        let items: [UIApplicationShortcutItem] = IconShortcut.items
+        let items: [UIApplicationShortcutItem] = IconShortcut.items(stored: "")
         XCTAssertEqual(items.count, 4, "iOS shows four")
         XCTAssertEqual(Set(items.map(\.localizedTitle)).count, 4)
         var kinds: [String] = []
@@ -1196,7 +1248,15 @@ final class DesignTests: XCTestCase {
             XCTAssertTrue(IconShortcut.open(item))
             kinds.append(UserDefaults.standard.dictionary(forKey: key)?["kind"] as? String ?? "none")
         }
-        XCTAssertEqual(kinds, ["add", "income", "transfer", "scan"])
+        XCTAssertEqual(kinds, ["add", "scan", "income", "transfer"], "The usual ones, in the Overview's order")
+        // With shortcuts of one's own the first three stand there, and each leads to its page.
+        let own: [UIApplicationShortcutItem] = IconShortcut.items(stored: "parking,income,recurring,savings")
+        XCTAssertEqual(own.map(\.type), ["yueji.add", "yueji.parking", "yueji.income", "yueji.recurring"])
+        XCTAssertEqual(IconShortcut.destination("yueji.parking"), ["recordID": "parking", "kind": HomeShortcut.destination, "action": "view"])
+        XCTAssertNil(IconShortcut.destination("yueji.nowhere"))
+        for shortcut in HomeShortcut.groups.flatMap({ $0.shortcuts }) {
+            XCTAssertNotNil(IconShortcut.destination("yueji." + shortcut.id), shortcut.id)
+        }
         UserDefaults.standard.removeObject(forKey: key)
         XCTAssertFalse(IconShortcut.open(UIApplicationShortcutItem(type: "com.example.other", localizedTitle: "Other")))
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
@@ -1223,5 +1283,56 @@ final class DesignTests: XCTestCase {
     @MainActor func testBankTilesAreBanksTheListKnows() {
         let listed = Set(MalaysianBanks.conventional + MalaysianBanks.digital + MalaysianBanks.walletsAndPayments)
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
+    }
+}
+
+/// The four shortcuts that end the Overview's header.
+final class HomeShortcutTests: XCTestCase {
+    func testTheUsualFourUntilOneIsChanged() {
+        XCTAssertEqual(HomeShortcut.chosen(""), HomeShortcut.usual)
+        XCTAssertEqual(HomeShortcut.shown("", accounts: 2), [.tool(.receipt), .income, .transfer, .tool(.savings)])
+        XCTAssertEqual(HomeShortcut.shown("", accounts: 1), [.tool(.receipt), .income, .automation, .tool(.savings)], "Moving money needs two accounts")
+        XCTAssertEqual(HomeShortcut.shown("automation,income,transfer,savings", accounts: 0), [.automation, .income, .transfer, .tool(.savings)], "Never twice")
+    }
+    /// Whatever is kept, there are always four different ones.
+    func testThereAreAlwaysFour() {
+        for stored in ["", "parking", "parking,parking,parking", "nothing,,parking", "income,transfer,receipt,savings,fuel,travel", ",,,"] {
+            let four: [HomeShortcut] = HomeShortcut.chosen(stored)
+            XCTAssertEqual(four.count, HomeShortcut.places, stored)
+            XCTAssertEqual(Set(four).count, HomeShortcut.places, stored)
+        }
+        XCTAssertEqual(HomeShortcut.chosen("nothing,,parking").first, .tool(.parking))
+        XCTAssertEqual(HomeShortcut.chosen("fuel,travel,parking,income,transfer").map(\.id), ["fuel", "travel", "parking", "income"])
+    }
+    func testAShortcutTakesAPlaceOrChangesPlaces() {
+        var stored: String = HomeShortcut.putting(.tool(.parking), at: 0, in: "")
+        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.parking), .income, .transfer, .tool(.savings)])
+        stored = HomeShortcut.putting(.tool(.savings), at: 0, in: stored)
+        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.savings), .income, .transfer, .tool(.parking)], "The two change places")
+        XCTAssertEqual(HomeShortcut.putting(.income, at: 1, in: stored), stored, "It stands there already")
+        XCTAssertEqual(HomeShortcut.putting(.income, at: 7, in: stored), stored)
+        stored = HomeShortcut.putting(.tool(.receipt), at: 3, in: stored)
+        stored = HomeShortcut.putting(.tool(.savings), at: 3, in: stored)
+        XCTAssertEqual(stored, "", "The usual four again are kept as nothing")
+    }
+    /// Everything on offer can be kept and found again, is offered once, and has a name short enough for a tile.
+    func testEverythingOnOffer() {
+        let all: [HomeShortcut] = HomeShortcut.groups.flatMap(\.shortcuts)
+        XCTAssertEqual(Set(all).count, all.count)
+        XCTAssertTrue(Set(HomeShortcut.usual).isSubset(of: Set(all)))
+        for route in ToolRoute.groups.flatMap(\.routes) { XCTAssertTrue(all.contains(.tool(route)), route.rawValue) }
+        for shortcut in all { XCTAssertEqual(HomeShortcut(id: shortcut.id), shortcut) }
+        XCTAssertNil(HomeShortcut(id: "nothing"))
+        let store = UserDefaults.standard
+        let before = store.object(forKey: "appLanguage")
+        defer { store.set(before, forKey: "appLanguage") }
+        for language in ["zh", "en", "ms"] {
+            store.set(language, forKey: "appLanguage")
+            XCTAssertEqual(Set(all.map(\.name)).count, all.count, language)
+            for shortcut in all {
+                XCTAssertFalse(shortcut.name.isEmpty)
+                XCTAssertLessThanOrEqual(shortcut.name.count, 15, shortcut.name)
+            }
+        }
     }
 }

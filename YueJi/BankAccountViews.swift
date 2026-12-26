@@ -299,7 +299,7 @@ struct BankAccountsPage: View {
 private struct AccountsSurface: ViewModifier {
     let root: Bool
     func body(content: Content) -> some View {
-        if root { content.yuejiDashboardSurface() } else { content.yuejiListSurface() }
+        if root { content.yuejiDashboardSurface(SkyHead(title: tr("账户", "Accounts", "Akaun"))) } else { content.yuejiListSurface() }
     }
 }
 
@@ -509,12 +509,18 @@ private struct BalanceCorrectionView: View {
         NavigationStack {
             Form {
                 Section {
-                    LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(balance))
-                    LabeledContent(tr("现在的余额 MYR", "Balance now MYR", "Baki sekarang MYR")) {
-                        TextField("0.00", text: $text).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
-                            .focused($focused).submitLabel(.done)
-                            .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(tr("现在的余额", "Balance now", "Baki sekarang")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        EntryAmountRow(amount: text, currency: "MYR") {
+                            TextField("0.00", text: $text).signedAmount($text).focused($focused)
+                                .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
+                        }
                     }
+                    .amountMoon(AmountCompany(saving: saving))
+                    .pageRow(top: 12, bottom: 12)
+                }.listSectionSpacing(8)
+                Section {
+                    LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(balance))
                     if let target, target != balance {
                         LabeledContent(tr("相差", "Difference", "Perbezaan")) {
                             Text((target > balance ? "+" : "\u{2212}") + money(abs(target - balance))).monospacedDigit()
@@ -526,7 +532,7 @@ private struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().disabled(saving)
+            .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -571,8 +577,10 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
+                let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
-                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
+                                 message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
+                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -598,12 +606,6 @@ private struct BankTransfersView: View {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
                 .disabled(model.ledger.bankAccounts.count < 2)
-        }
-        .safeAreaInset(edge: .bottom) {
-            if model.ledger.bankAccounts.count < 2 {
-                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
-                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
-            }
         }
         .sheet(isPresented: $adding) { BankTransferEditor(initialAccountID: accountID) }
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
@@ -1302,7 +1304,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         EntryAmountRow(amount: amount, currency: "MYR") {
-                            TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
+                            TextField("0.00", text: $amount).signedAmount($amount)
                                 .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
                                 .accessibilityIdentifier("bankAccount.openingBalance")
                         }

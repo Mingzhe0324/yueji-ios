@@ -721,7 +721,6 @@ private struct TripPeopleChips: View {
 struct TravelEntrySelection: View {
     let tripID: String
     @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @State private var selected = Set<String>()
@@ -738,10 +737,7 @@ struct TravelEntrySelection: View {
         let on: Bool = selected.contains(entry.id)
         return Button { toggle(entry.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                ChoiceTick(on: on)
                 ExpenseRow(entry: entry)
             }
             .contentShape(Rectangle())
@@ -822,21 +818,93 @@ struct TravelEntrySelection: View {
 
 // MARK: - Where the money went on the map
 
+/// A place on the map with everything that was paid there.
+private struct MapSpot: Identifiable {
+    let id: String
+    let name: String
+    let coordinate: CLLocationCoordinate2D
+    let entries: [Expense]
+    var total: Int { entries.reduce(0) { $0 + $1.personalSpending } }
+    /// The payment that stands for the place: the largest.
+    var main: Expense? { entries.max { $0.personalSpending < $1.personalSpending } }
+
+    /// One tag a place: tags exactly on top of each other could be neither read nor tapped.
+    static func all(_ entries: [Expense]) -> [MapSpot] {
+        var order: [String] = []
+        var here: [String: [Expense]] = [:]
+        for entry in entries {
+            guard let latitude = entry.place?.latitude, let longitude = entry.place?.longitude else { continue }
+            let key: String = String(format: "%.4f %.4f", latitude, longitude)
+            if here[key] == nil { order.append(key) }
+            here[key, default: []].append(entry)
+        }
+        var spots: [MapSpot] = []
+        for key in order {
+            guard let found = here[key], let first = found.first, let latitude = first.place?.latitude, let longitude = first.place?.longitude else { continue }
+            let place: String = first.place?.name ?? ""
+            let name: String = found.count == 1 || place.isEmpty ? first.displayName : place
+            spots.append(MapSpot(id: key, name: name, coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude), entries: found))
+        }
+        return spots
+    }
+}
+
+/// What was paid at one place of the map, when it was more than once.
+private struct MapSpotEntries: View {
+    @EnvironmentObject private var model: LedgerModel
+    let name: String
+    let ids: [String]
+    var body: some View {
+        let entries: [Expense] = ids.compactMap { model.expense(id: $0) }
+        List {
+            if entries.isEmpty {
+                IslandEmptyState(title: tr("记录不存在", "Record not found", "Rekod tidak ditemui"), mood: .sad).listRowBackground(Color.clear)
+            }
+            ForEach(entries) { entry in
+                NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
+            }
+        }
+        .yuejiListSurface().navigationTitle(name)
+    }
+}
+
 private struct TravelSpendingMap: View {
     let entries: [Expense]
-    private var located: [Expense] { entries.filter { $0.place?.latitude != nil && $0.place?.longitude != nil } }
+    @EnvironmentObject private var model: LedgerModel
+    @ViewBuilder private func page(_ spot: MapSpot) -> some View {
+        if let only = spot.entries.first, spot.entries.count == 1 {
+            ExpenseDetailView(id: only.id, embeddedInNavigation: true)
+        } else {
+            MapSpotEntries(name: spot.name, ids: spot.entries.map(\.id))
+        }
+    }
+    /// The category's sign and what was spent, on a card of its own so the streets never run through the figure.
+    private func tag(_ spot: MapSpot) -> some View {
+        let category: String = spot.main?.category ?? ""
+        let color: Color = model.ledger.categoryTint(category)
+        return HStack(spacing: 6) {
+            Image(systemName: model.ledger.categorySymbol(category)).font(.caption.weight(.semibold)).foregroundStyle(color)
+                .frame(width: 26, height: 26).background(color.opacity(0.16), in: Circle())
+            Text(money(spot.total)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Color.primary)
+            if spot.entries.count > 1 {
+                Text(verbatim: "×\(spot.entries.count)").font(.caption.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary)
+            }
+        }
+        .padding(.leading, 4).padding(.trailing, 10).padding(.vertical, 4)
+        .background(IslandTheme.card, in: Capsule())
+        .overlay { Capsule().strokeBorder(Color.primary.opacity(0.08), lineWidth: 0.5) }
+        .shadow(color: Color.black.opacity(0.16), radius: 6, y: 2)
+        .padding(5).contentShape(Rectangle())
+    }
     var body: some View {
+        let located: [MapSpot] = MapSpot.all(entries)
         Map {
-            ForEach(located) { entry in
-                if let place = entry.place, let latitude = place.latitude, let longitude = place.longitude {
-                    Annotation(entry.displayName, coordinate: CLLocationCoordinate2D(latitude: latitude, longitude: longitude)) {
-                        NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
-                            Text(money(entry.personalSpending)).font(.caption.bold()).padding(8).background(.regularMaterial, in: Capsule())
-                        }
-                    }
+            ForEach(located) { spot in
+                Annotation(spot.name, coordinate: spot.coordinate) {
+                    NavigationLink { page(spot) } label: { tag(spot) }
                 }
             }
-        }.navigationTitle(tr("消费地图", "Spending map", "Peta belanja"))
+        }.navigationTitle(tr("消费地图", "Spending map", "Peta belanja")).navigationBarTitleDisplayMode(.inline)
             .overlay {
                 if located.isEmpty {
                     IslandEmptyState(title: tr("暂无地点", "No locations", "Tiada lokasi"),

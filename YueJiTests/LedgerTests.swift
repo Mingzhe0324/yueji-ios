@@ -4736,7 +4736,8 @@ final class LedgerTests: XCTestCase {
             let asset = try XCTUnwrap(NSDataAsset(name: name), name)
             let player = try AVAudioPlayer(data: asset.data)
             XCTAssertGreaterThan(player.duration, 0.15)
-            XCTAssertLessThan(player.duration, name == "LaunchChime" ? 1.7 : 1.2)
+            // The opening and the wind through the sky go with a longer motion; everything else is over at once.
+            XCTAssertLessThan(player.duration, ["LaunchChime": 1.7, "BreezeCue": 2.4][name] ?? 1.2, name)
             XCTAssertEqual(player.numberOfChannels, 1)
         }
     }

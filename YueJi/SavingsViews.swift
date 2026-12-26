@@ -340,10 +340,10 @@ struct SavingsGoalEditor: View {
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityIdentifier("goal.monthly")
             }
             if hasDeadline && needed > 0 && contribution != needed {
-                Button(tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan")) { monthly = Currency.input(needed, "MYR") }
+                ActionRow(title: tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan"), symbol: "calendar", color: IslandPalette.sky) { monthly = Currency.input(needed, "MYR") }
             }
             if let projected, hasDeadline && projected > deadline {
-                Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
+                ActionRow(title: tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini"), symbol: "calendar.badge.clock", color: IslandPalette.lavender) { deadline = projected }
             }
         } header: { Text(tr("计划", "Plan", "Pelan")) } footer: { Text(planLine) }
     }
@@ -357,7 +357,7 @@ struct SavingsGoalEditor: View {
                     HStack { Image(systemName: "sparkles"); Text(SavingsAIStatus.available ? tr("AI 整理成草稿", "Create AI draft", "Cipta draf AI") : tr("本地规则整理", "Create local draft", "Cipta draf tempatan")); if requesting { Spacer(); ProgressView() } }
                 }.disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 if SavingsAIStatus.available {
-                    Button(tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)")) { applyLocalDraft() }
+                    ActionRow(title: tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.leaf) { applyLocalDraft() }
                         .disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 }
                 if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
@@ -532,7 +532,9 @@ struct SavingsGoalDetail: View {
                         }
                     }
                     if let monthly = goal.monthlyContribution { LabeledContent(tr("计划每月存入", "Planned monthly", "Simpanan bulanan"), value: money(monthly)) }
-                    Button(tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan")) { editing = true }
+                    Button { editing = true } label: {
+                        IslandRowLabel(title: tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan"), symbol: "slider.horizontal.3", color: IslandPalette.lavender)
+                    }
                 }
                 Section(tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
                     if goal.entries.isEmpty { Text(tr("记录第一笔存入吧。", "Record your first contribution.", "Rekod simpanan pertama anda.")) }

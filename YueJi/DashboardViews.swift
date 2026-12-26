@@ -5,10 +5,11 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case receipt, automation, savings, travel, protection, insights, comparison(Date), year(Date), stars }
+enum OverviewRoute: Hashable { case automation, savings, travel, protection, insights, comparison(Date), year(Date), stars, tool(ToolRoute) }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.ambientActive) private var isActive
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -24,10 +25,11 @@ struct DashboardView: View {
     @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
-    private var festive: Bool { festivals && Festival.showing(on: today, preview: festivalPreview) != nil }
-    /// On iOS 26 and later the greeting sits under the title. A festival's card, and earlier systems, keep a row for it.
+    private var festival: Festival? { festivals ? Festival.showing(on: today, preview: festivalPreview) : nil }
+    /// On iOS 26 and later the greeting sits under the title; earlier systems keep a row for it. A festival's greeting takes
+    /// the same place, so nothing on the page moves for it.
     private var greetsInRow: Bool {
-        if #available(iOS 26.0, *) { return festive }
+        if #available(iOS 26.0, *) { return false }
         return true
     }
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
@@ -42,6 +44,10 @@ struct DashboardView: View {
     @State private var budgeting = false
     /// Income or a transfer, from the quick actions.
     @State private var quickForm: QuickForm?
+    /// The four tiles that end the header, and the place of the one being changed.
+    @AppStorage(HomeShortcut.key) private var shortcuts = ""
+    @State private var changing: ShortcutPlace?
+    @State private var showingRecurring = false
     @State private var focusedSave: UUID?
     /// The year's story while it plays, from mid-December to the end of January.
     @State private var story: StoryOpening?
@@ -154,7 +160,6 @@ struct DashboardView: View {
     private func amountText(_ cents: Int) -> String { hideAmounts ? Self.maskedAmount : money(cents) }
     @ViewBuilder private func screen(for route: OverviewRoute) -> some View {
         switch route {
-        case .receipt: ReceiptScanView()
         case .automation: AutomationSetupView()
         case .savings: SavingsGoalsView()
         case .travel: TravelBooksView()
@@ -163,6 +168,7 @@ struct DashboardView: View {
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
         case .stars: StarPathView()
+        case .tool(let route): route.page(month: month, hidden: hideAmounts).yuejiZoom(id: "home." + route.rawValue, namespace: navigationMotion)
         }
     }
     /// Worked out once per ledger change, not on every redraw of the Overview.
@@ -195,7 +201,7 @@ struct DashboardView: View {
                         IslandRowLabel(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
                 }
-            }.yuejiDashboardSurface()
+            }.yuejiDashboardSurface(SkyHead(title: tr("概览", "Overview", "Ringkasan"), greets: true))
             .modifier(MoonPullReader())
             .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
             .navigationDestination(for: LedgerExpenseDestination.self) { destination in
@@ -220,7 +226,7 @@ struct DashboardView: View {
                 }
             }
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
-            .modifier(OverviewSubtitle(festive: festive, settingsOpen: showingSettings))
+            .modifier(OverviewSubtitle(festival: festival, settingsOpen: showingSettings))
             .toolbar { bar }
             .toolbar(.hidden, for: .bottomBar)
             .sheet(isPresented: $adding) {
@@ -240,6 +246,7 @@ struct DashboardView: View {
                 }
             }
             .sheet(item: $quickForm) { form in form.editor }
+            .modifier(ShortcutSheets(changing: $changing, recurring: $showingRecurring))
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
@@ -324,7 +331,7 @@ struct DashboardView: View {
             Group {
                 if greetsInRow {
                     OverviewGreeting()
-                        .listRowInsets(EdgeInsets(top: festive ? 0 : 12, leading: 0, bottom: 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 8, trailing: 0))
                 }
                 overviewHero
                     .listRowInsets(EdgeInsets(top: greetsInRow ? 2 : 10, leading: 0, bottom: 6, trailing: 0))
@@ -375,28 +382,32 @@ struct DashboardView: View {
         }
     }
     private var viewAllTitle: String { tr("查看全部", "View all", "Lihat semua") }
-    /// What is done most besides an expense, as tiles like the entry form's. They end the page's header.
+    /// What is done most besides an expense, as tiles like the entry form's. They end the page's header. Held, a tile can be
+    /// changed for another.
     private var quickActions: some View {
-        QuickActionBar {
-            QuickActionButton(title: tr("扫描收据", "Scan receipt", "Imbas resit"), symbol: "doc.viewfinder", tint: IslandPalette.lagoon) {
-                path.append(OverviewRoute.receipt)
-            }.modifier(Arrives(order: 4, pops: true))
-            QuickActionButton(title: tr("记收入", "Income", "Pendapatan"), symbol: "arrow.down.left", tint: IncomeStyle.tint,
-                              identifier: "overview.recordIncome") { quickForm = .income }
-                .modifier(Arrives(order: 5, pops: true))
-            // Moving money needs two accounts; until then the place goes to setting up automatic recording.
-            if model.ledger.bankAccounts.count > 1 {
-                QuickActionButton(title: tr("转账", "Transfer", "Pindah wang"), symbol: "arrow.left.arrow.right", tint: IslandPalette.sky,
-                                  identifier: "overview.transfer") { quickForm = .transfer }
-                    .modifier(Arrives(order: 6, pops: true))
-            } else {
-                QuickActionButton(title: tr("自动记账", "Automation", "Automasi"), symbol: "bolt.fill", tint: IslandPalette.sky) {
-                    path.append(OverviewRoute.automation)
-                }.modifier(Arrives(order: 6, pops: true))
+        let four: [HomeShortcut] = HomeShortcut.shown(shortcuts, accounts: model.ledger.bankAccounts.count)
+        return QuickActionBar {
+            ForEach(Array(four.enumerated()), id: \.element) { place, shortcut in
+                QuickActionButton(title: shortcut.name, symbol: shortcut.symbol, tint: shortcut.tint, identifier: shortcut.identifier) { open(shortcut) }
+                    .environment(\.tileZoom, TileZoom(id: "home." + shortcut.id, namespace: navigationMotion))
+                    .contextMenu {
+                        Button { changing = ShortcutPlace(id: place) } label: {
+                            Label(tr("更换快捷方式", "Change shortcuts", "Tukar pintasan"), systemImage: "square.grid.2x2")
+                        }
+                    }
+                    .modifier(Arrives(order: 4 + place, pops: true))
+                    .transition(reduceMotion ? .opacity : .scale(scale: 0.5).combined(with: .opacity))
             }
-            QuickActionButton(title: tr("储蓄目标", "Savings", "Simpanan"), symbol: "target", tint: IslandPalette.berry) {
-                path.append(OverviewRoute.savings)
-            }.modifier(Arrives(order: 7, pops: true))
+        }
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: four)
+    }
+    private func open(_ shortcut: HomeShortcut) {
+        switch shortcut {
+        case .income: quickForm = .income
+        case .transfer: quickForm = .transfer
+        case .automation: path.append(OverviewRoute.automation)
+        case .tool(.recurring): showingRecurring = true
+        case .tool(let route): path.append(OverviewRoute.tool(route))
         }
     }
     private func editBudget() {
@@ -481,8 +492,9 @@ struct DashboardView: View {
         let share: TodayBudget? = DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
             TodayBudget(BudgetSnapshot(ledger: ledger, now: today), now: today)
         }
-        return MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
-                            run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
+        return MoonFact.sky(on: today, dark: scheme == .dark)
+            + MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
+                           run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
     }
     /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
     private var heroLayout: AnyLayout {
@@ -492,7 +504,7 @@ struct DashboardView: View {
     }
     /// How many expenses make up the total, and what it leaves out, in one line.
     private var heroFootnote: String {
-        let count: String = tr("\(entries.count) 笔消费", LocalizedPhrase("\(entries.count) expenses"), "\(entries.count) belanja")
+        let count: String = tr("\(summary.counted) 笔消费", LocalizedPhrase("\(summary.counted) expenses"), "\(summary.counted) belanja")
         let without: String = summary.reimbursementClaimed > 0
             ? tr("已扣除退款、朋友份额与报销", "after refunds, friends’ shares and claims", "selepas pulangan, bahagian rakan dan tuntutan")
             : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
@@ -518,7 +530,7 @@ struct DashboardView: View {
         LandingFigure(value: personal) { shown in
             HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
         }
-            .modifier(StarLanding(tab: 0))
+            .modifier(StageMark(spot: .total(0)))
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
@@ -573,7 +585,10 @@ struct DashboardView: View {
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: monthBudget)
             } else {
                 Button(action: editBudget) {
-                    Label(tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), systemImage: "gauge.with.dots.needle.33percent")
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), symbol: "gauge.with.dots.needle.33percent", color: IslandPalette.leaf)
+                        RowChevron()
+                    }.rowInk()
                 }
             }
             if outsideBudget > 0 {
@@ -708,13 +723,11 @@ struct DashboardView: View {
                 }
             }
             NavigationLink { FriendSummaryView() } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Label(tr("对方待还", "Friends owe", "Hutang rakan"), systemImage: "person.2.fill")
-                        Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(amountText(owed)).monospacedDigit().fontWeight(.semibold)
+                LabeledContent {
+                    Text(amountText(owed)).monospacedDigit()
+                } label: {
+                    Text(tr("对方待还", "Friends owe", "Hutang rakan"))
+                    Text(tr("全部月份", "All months", "Semua bulan"))
                 }.foregroundStyle(.primary)
             }
         } header: {
@@ -790,7 +803,7 @@ private struct SpendingCategoryBreakdown: View {
             let rows: [CategorySlice] = ranked
             let largest: Int = rows.first?.cents ?? 1
             if rows.isEmpty {
-                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf")
+                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(rows) { slice in
@@ -905,11 +918,12 @@ struct CategoryPaymentsView: View {
                     NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: {
                         VStack(alignment: .leading, spacing: 8) {
                             ExpenseRow(entry: entry)
-                            // Only where it isn't simply the amount above.
-                            if entry.personalAmount(category: category) != entry.purchaseDisplayCents {
+                            // Only where the row itself doesn't say it already.
+                            let mine: Int = entry.personalAmount(category: category)
+                            if mine != entry.purchaseDisplayCents && (entry.shares.isEmpty || mine != entry.personal) {
                                 LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
-                                    TransactionAmount(cents: entry.personalAmount(category: category), direction: .outgoing)
-                                }.font(.footnote)
+                                    TransactionAmount(cents: mine, direction: .outgoing)
+                                }.font(.footnote).padding(.leading, typeSize.isAccessibilitySize ? 0 : 56)
                             }
                         }
                     }.foregroundStyle(.primary)
@@ -964,7 +978,7 @@ struct CategoryPaymentsView: View {
                 Circle().fill(slice.color).frame(width: 12, height: 12)
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(slice.name).font(.body.weight(.semibold)).lineLimit(2)
+                    Text(slice.name).font(.body.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
                     Text(payments + " · " + share(slice.cents))
                         .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
                 }
@@ -1032,9 +1046,9 @@ struct OverviewToolsView: View {
             }
         }
         // The same softly lit page as the other tabs, with the festival's colours and motion.
-        .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
+        .yuejiDashboardSurface(SkyHead(title: tr("工具", "Tools", "Alat"))).navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
-            destination(opening.route).yuejiZoom(id: opening.id, namespace: tiles)
+            opening.route.page(month: month, hidden: hideAmounts).yuejiZoom(id: opening.id, namespace: tiles)
         }
         .sheet(isPresented: $showingRecurring) {
             RecurringView().ledgerFeedback(modal: true).presentationDragIndicator(.visible)
@@ -1052,6 +1066,7 @@ struct OverviewToolsView: View {
             ToolTile(route: route, badge: badge, namespace: tiles, order: Self.order[route] ?? 0)
         }
         .buttonStyle(TilePressStyle())
+        .contextMenu { PutOnOverview(shortcut: .tool(route), accounts: model.ledger.bankAccounts.count) }
         .accessibilityIdentifier(route.identifier)
     }
     /// Each tool's place on the page.
@@ -1062,34 +1077,6 @@ struct OverviewToolsView: View {
     }()
     private func open(_ opening: ToolOpening) {
         if opening.route == .recurring { showingRecurring = true } else { selected = opening }
-    }
-    private func destination(_ route: ToolRoute) -> AnyView {
-        switch route {
-        case .receipt: return AnyView(ReceiptScanView())
-        case .screenshot: return AnyView(TransactionScreenshotBatchView())
-        case .reimbursements: return AnyView(ReimbursementsView())
-        case .recurring: return AnyView(EmptyView())
-        case .upcoming: return AnyView(UpcomingView(initialMonth: month))
-        case .prices: return AnyView(PriceTrackerView())
-        case .parking: return AnyView(ParkingView())
-        case .carCosts: return AnyView(CarCostsView())
-        case .fuel: return AnyView(FuelSubsidyView())
-        case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
-        case .yearReview: return AnyView(YearReviewView(month: YearStory.reviewDate(month)))
-        case .chargeWatch: return AnyView(ChargeWatchView())
-        case .duplicates: return AnyView(DuplicateReviewView())
-        case .savings: return AnyView(SavingsGoalsView())
-        case .challenges: return AnyView(ChallengesView())
-        case .debts: return AnyView(DebtPlannerView())
-        case .budgetSavings: return AnyView(BudgetSavingsView(initialMonth: month, hidden: hideAmounts))
-        case .health: return AnyView(MoneyHealthView())
-        case .netWorth: return AnyView(NetWorthView())
-        case .forecast: return AnyView(CashForecastView())
-        case .market: return AnyView(InvestmentWatchView())
-        case .taxRelief: return AnyView(TaxReliefView())
-        case .warranties: return AnyView(WarrantiesView())
-        case .travel: return AnyView(TravelBooksView())
-        }
     }
 }
 
