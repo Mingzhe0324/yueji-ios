@@ -180,6 +180,8 @@ private struct NetWorthItemRow: View {
 
 struct NetWorthItemEditor: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let original: NetWorthItem?
@@ -190,28 +192,42 @@ struct NetWorthItemEditor: View {
     @State private var initialized = false
     @State private var confirmingDelete = false
     @State private var error: String?
+    @FocusState private var typing: Bool
+    private var saving: Bool { model.isWorking("networth-editor") }
+    /// What it is, one tap away like an expense's category.
+    private func tiles(_ groups: [NetWorthGroup], _ color: Color) -> some View {
+        let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4, alignment: .top), count: typeSize.isAccessibilitySize ? 2 : 4)
+        return LazyVGrid(columns: columns, spacing: 12) {
+            ForEach(groups) { one in
+                let chosen: Bool = one == group
+                Button { group = one } label: { ChoiceTile(title: one.short, symbol: one.symbol, color: color, chosen: chosen) }
+                    .accessibilityLabel(one.label).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle()).padding(.vertical, 4)
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: group)
+        .yuejiHaptic(.selection, trigger: group)
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let title: String = group.isLiability ? tr("尚欠金额", "Amount owed", "Amaun terhutang") : tr("目前价值", "Current value", "Nilai semasa")
         NavigationStack {
             Form {
                 Section {
-                    TextField(tr("名称，例如 ASB 或 PTPTN", "Name, for example ASB or PTPTN", "Nama, contohnya ASB atau PTPTN"), text: $name)
-                    Picker(tr("类型", "Type", "Jenis"), selection: $group) {
-                        Section(tr("资产", "Assets", "Aset")) {
-                            ForEach(NetWorthGroup.allCases.filter { !$0.isLiability }) { Label($0.label, systemImage: $0.symbol).tag($0) }
-                        }
-                        Section(tr("负债", "Debts", "Hutang")) {
-                            ForEach(NetWorthGroup.allCases.filter(\.isLiability)) { Label($0.label, systemImage: $0.symbol).tag($0) }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        EntryAmountRow(amount: amount, currency: "MYR", tint: group.isLiability ? IslandPalette.coral : .primary) {
+                            TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing).accessibilityLabel(title)
                         }
                     }
-                    HStack {
-                        Text(group.isLiability ? tr("尚欠金额", "Amount owed", "Amaun terhutang") : tr("目前价值", "Current value", "Nilai semasa"))
-                        Spacer()
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                    }
-                }
-                Section(tr("备注", "Note", "Nota")) {
-                    TextField(tr("可选", "Optional", "Pilihan"), text: $note, axis: .vertical)
+                    .amountMoon(AmountCompany(picked: group.rawValue, saving: saving))
+                    .pageRow(top: 12, bottom: 12)
+                }.listSectionSpacing(8)
+                Section(tr("资产", "Assets", "Aset")) { tiles(NetWorthGroup.allCases.filter { !$0.isLiability }, IslandPalette.mint) }
+                Section(tr("负债", "Debts", "Hutang")) { tiles(NetWorthGroup.allCases.filter(\.isLiability), IslandPalette.coral) }
+                Section {
+                    TextField(tr("名称（可选），例如 ASB", "Name (optional), e.g. ASB", "Nama (pilihan), cth. ASB"), text: $name)
+                    TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical)
                 }
                 if original != nil {
                     Section {
@@ -219,7 +235,8 @@ struct NetWorthItemEditor: View {
                     }
                 }
             }
-            .yuejiListSurface().numberPadBar().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar().entryFormSpacing().yuejiSheetSurface()
+            .startsTyping($typing) { original == nil && amount.isEmpty }
             .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -242,7 +259,9 @@ struct NetWorthItemEditor: View {
         do {
             let cents = amount.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : try toCents(amount)
             var item = original ?? NetWorthItem(name: "", group: group, cents: 0)
-            item.name = name.trimmingCharacters(in: .whitespacesAndNewlines); item.group = group; item.cents = cents
+            // Without a name of its own it goes by what it is.
+            let called: String = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            item.name = called.isEmpty ? group.short : called; item.group = group; item.cents = cents
             item.note = note.trimmingCharacters(in: .whitespacesAndNewlines); item.updatedAt = Date()
             try item.validate()
             let saved = item

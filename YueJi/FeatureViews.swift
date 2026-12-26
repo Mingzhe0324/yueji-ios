@@ -338,6 +338,7 @@ struct FriendSummaryView: View {
 }
 struct FuelCalculatorView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var model: LedgerModel
     @State private var names = Array(repeating: "", count: 20)
@@ -377,10 +378,16 @@ struct FuelCalculatorView: View {
     }
     /// One number of the trip: what it is on the left, its unit on the right.
     private func number(_ title: String, _ unit: String, _ text: Binding<String>, hint: String = "0") -> some View {
-        LabeledContent(title) {
+        let large: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
+            // The whole name, also on a small phone.
+            Text(title).foregroundStyle(large ? Color.secondary : Color.primary).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                .accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                TextField(hint, text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityLabel(title)
-                Text(unit).foregroundStyle(.secondary)
+                TextField(hint, text: text).keyboardType(.decimalPad).multilineTextAlignment(large ? .leading : .trailing).frame(minWidth: 48)
+                    .accessibilityLabel(title)
+                Text(unit).foregroundStyle(.secondary).fixedSize()
             }
         }
     }
@@ -1092,6 +1099,7 @@ struct CategoriesView: View {
 }
 struct CategoryEditor: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let initial: CustomCategory
@@ -1105,14 +1113,27 @@ struct CategoryEditor: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name)
-                Picker(tr("图标", "Icon", "Ikon"), selection: $icon) {
-                    ForEach(CustomCategory.icons, id: \.self) { symbol in Image(systemName: symbol).tag(symbol) }
+                Section {
+                    VStack(spacing: 14) {
+                        IslandIconTile(symbol: icon, color: categoryColor(color), size: 64)
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .animation(reduceMotion ? nil : YueJiMotion.pop, value: icon + color)
+                            .accessibilityHidden(true)
+                        TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name)
+                            .font(.title3.weight(.semibold)).multilineTextAlignment(.center).submitLabel(.done)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-                Picker(tr("颜色", "Color", "Warna"), selection: $color) {
-                    ForEach(CustomCategory.colors, id: \.self) { value in Label(categoryColorLabel(value), systemImage: "circle.fill").foregroundStyle(categoryColor(value)).tag(value) }
+                Section {
+                    colours
+                } header: {
+                    Text(tr("颜色", "Color", "Warna"))
                 }
-                Label(name.isEmpty ? tr("分类预览", "Preview", "Pratonton") : name, systemImage: icon).foregroundStyle(categoryColor(color)).font(.title2).padding()
+                Section {
+                    signs
+                } header: {
+                    Text(tr("图标", "Icon", "Ikon"))
+                }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
                 .toolbar {
@@ -1127,10 +1148,63 @@ struct CategoryEditor: View {
                             do { try await model.mutate { try $0.saveCategory(saved) }; model.showSaved(); dismiss() }
                             catch { self.error = error.localizedDescription }
                         }
-                    } label: { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving) }
+                    } label: { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                 }
                 .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
+    }
+    private var colours: some View {
+        HStack(spacing: 0) {
+            ForEach(CustomCategory.colors, id: \.self) { value in
+                let chosen: Bool = value == color
+                Button { color = value } label: {
+                    Circle().fill(categoryColor(value).gradient).frame(width: 30, height: 30)
+                        .padding(5)
+                        .overlay { Circle().strokeBorder(categoryColor(value), lineWidth: 2.5).opacity(chosen ? 1 : 0) }
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(categoryColorLabel(value)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: color)
+        .yuejiHaptic(.selection, trigger: color)
+        .padding(.vertical, 4)
+    }
+    private var signs: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 14) {
+            ForEach(CustomCategory.icons, id: \.self) { symbol in
+                let chosen: Bool = symbol == icon
+                Button { icon = symbol } label: {
+                    IslandIconTile(symbol: symbol, color: categoryColor(color), size: 46)
+                        .overlay {
+                            IslandIconTile(symbol: symbol, color: categoryColor(color), size: 46, filled: true)
+                                .scaleEffect(chosen ? 1 : 0.5).opacity(chosen ? 1 : 0)
+                        }
+                        .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .accessibilityLabel(categoryIconLabel(symbol)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: icon)
+        .yuejiHaptic(.selection, trigger: icon)
+        .padding(.vertical, 8)
+    }
+}
+/// What a category's sign shows, for VoiceOver.
+private func categoryIconLabel(_ symbol: String) -> String {
+    switch symbol {
+    case "book.fill": return tr("书本", "Book", "Buku")
+    case "airplane": return tr("飞机", "Aeroplane", "Kapal terbang")
+    case "cross.case.fill": return tr("药箱", "Medicine", "Ubat")
+    case "pawprint.fill": return tr("爪印", "Paw print", "Tapak haiwan")
+    case "house.fill": return tr("房子", "House", "Rumah")
+    case "gift.fill": return tr("礼物", "Gift", "Hadiah")
+    case "sportscourt.fill": return tr("运动场", "Sports", "Sukan")
+    case "car.fill": return tr("汽车", "Car", "Kereta")
+    case "heart.fill": return tr("爱心", "Heart", "Hati")
+    default: return tr("标签", "Tag", "Tag")
     }
 }
 /// A category in two months next to each other.
@@ -1262,18 +1336,31 @@ struct LedgerFilterEditor: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Picker(tr("分类", "Category", "Kategori"), selection: $value.category) {
-                    Text(tr("全部", "All", "Semua")).tag("")
-                    ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                Section {
+                    Picker(tr("分类", "Category", "Kategori"), selection: $value.category) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                    }
+                    Picker(tr("来源", "Source", "Sumber"), selection: $value.source) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
+                    }
                 }
-                Picker(tr("来源", "Source", "Sumber"), selection: $value.source) {
-                    Text(tr("全部", "All", "Semua")).tag("")
-                    ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
+                Section {
+                    NamedField(name: tr("最低金额", "Minimum", "Minimum"), unit: "RM") {
+                        TextField("0.00", text: $value.minimum).keyboardType(.decimalPad).monospacedDigit()
+                    }
+                    NamedField(name: tr("最高金额", "Maximum", "Maksimum"), unit: "RM") {
+                        TextField(tr("不限", "Any", "Mana-mana"), text: $value.maximum).keyboardType(.decimalPad).monospacedDigit()
+                    }
+                } footer: {
+                    Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik."))
                 }
-                TextField(tr("最低金额 · MYR（选填）", "Minimum · MYR (optional)", "Minimum · MYR (pilihan)"), text: $value.minimum).keyboardType(.decimalPad)
-                TextField(tr("最高金额 · MYR（选填）", "Maximum · MYR (optional)", "Maksimum · MYR (pilihan)"), text: $value.maximum).keyboardType(.decimalPad)
-                Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik.")).font(.footnote)
-                Button(tr("清除筛选", "Clear filters", "Kosongkan penapis")) { value = LedgerFilter(); apply(value); dismiss() }
+                if value.active {
+                    Section {
+                        ActionRow(title: tr("清除筛选", "Clear filters", "Kosongkan penapis"), symbol: "arrow.counterclockwise", color: IslandPalette.pebble) { value = LedgerFilter(); apply(value); dismiss() }
+                    }
+                }
             }.yuejiListSurface().numberPadBar().navigationTitle(tr("筛选账目", "Filter entries", "Tapis rekod")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
@@ -1366,30 +1453,53 @@ struct LedgerCategoryBatch: View {
     @State private var category = ""
     @State private var remember = true
     @State private var initialized = false
+    @State private var uses: [String: Int] = [:]
+    @State private var choosingCategory = false
     private var eligible: [Expense] { entries.filter { model.ledger.canQuickCategorise($0) } }
+    private func row(_ entry: Expense) -> some View {
+        let on: Bool = selected.contains(entry.id)
+        return Button { if on { selected.remove(entry.id) } else { selected.insert(entry.id) } } label: {
+            HStack(spacing: 12) {
+                ChoiceTick(on: on)
+                ExpenseRow(entry: entry)
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .faintWhenDisabled()
+        .disabled(!model.ledger.canQuickCategorise(entry))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Picker(tr("改为分类", "New category", "Kategori baharu"), selection: $category) {
-                        Text(tr("请选择", "Please select", "Sila pilih")).tag("")
-                        ForEach(model.ledger.categoryNames, id: \.self) { Text(categoryLabel($0)).tag($0) }
-                    }
+                    CategoryTileGrid(names: CategoryTiles.shown(model.ledger.categoryNames, uses: uses, selected: category), selection: category,
+                                     pick: { category = $0 }, showAll: { choosingCategory = true })
+                        .padding(.vertical, 8)
                     Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $remember)
+                } header: {
+                    Text(tr("改为分类", "New category", "Kategori baharu"))
+                }
+                Section {
+                    ForEach(entries) { entry in row(entry) }
+                } header: {
+                    let all: Set<String> = Set(eligible.map(\.id))
+                    let full: Bool = !all.isEmpty && all.isSubset(of: selected)
+                    HStack {
+                        Text(tr("\(entries.count) 笔账目", LocalizedPhrase("\(entries.count) entries"), "\(entries.count) rekod"))
+                        Spacer(minLength: 12)
+                        if !all.isEmpty {
+                            Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
+                                .buttonStyle(.borderless).font(.subheadline)
+                        }
+                    }.textCase(nil)
                 } footer: {
                     Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian."))
                 }
-                Section {
-                    Button(selected.count == eligible.count ? tr("取消全选", "Deselect all", "Nyahpilih semua") : tr("选择可修改账目", "Select eligible entries", "Pilih rekod yang boleh diubah")) {
-                        selected = selected.count == eligible.count ? [] : Set(eligible.map(\.id))
-                    }
-                    ForEach(entries) { entry in
-                        Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } })) {
-                            ExpenseRow(entry: entry)
-                        }.disabled(!model.ledger.canQuickCategorise(entry))
-                    }
-                }
-            }.yuejiListSurface().navigationTitle(tr("修改分类", "Change category", "Ubah kategori"))
+            }
+            .navigationDestination(isPresented: $choosingCategory) { CategoryListPage(selection: category) { category = $0 } }
+            .yuejiListSurface().navigationTitle(tr("修改分类", "Change category", "Ubah kategori"))
                 .disabled(model.isWorking("batch-category"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(model.isWorking("batch-category")) }
@@ -1400,7 +1510,12 @@ struct LedgerCategoryBatch: View {
                         }.disabled(selected.isEmpty || category.isEmpty || model.isWorking("batch-category"))
                     }
                 }
-                .onAppear { if !initialized { initialized = true; if eligible.count == 1 { selected = Set(eligible.map(\.id)) } } }
+                .onAppear {
+                    guard !initialized else { return }
+                    initialized = true
+                    uses = CategoryTiles.uses(model.ledger.expenses)
+                    if eligible.count == 1 { selected = Set(eligible.map(\.id)) }
+                }
                 .interactiveDismissDisabled(model.isWorking("batch-category"))
         }.yuejiSheetSurface()
     }

@@ -41,6 +41,8 @@ struct AIClassificationRow: View {
     @Binding var category: String
     var manuallySelected: Bool = false
     var classifyInitial = false
+    /// Room above its words, once it has some.
+    var gap: CGFloat = 0
     @AppStorage("aiAutomaticCategories") private var enabled = false
     @AppStorage(YueJiAI.Feature.category.key) private var aiProvider = YueJiAI.provider(for: .category)
     @State private var baseline: String?
@@ -60,6 +62,7 @@ struct AIClassificationRow: View {
                     Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
                         .font(.caption).foregroundStyle(.secondary)
                 }
+                .padding(.top, gap)
             }
         }
         .accessibilityElement(children: .combine)

@@ -564,40 +564,38 @@ struct GooglePlaceImportSheet: View {
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                         .focused($focused, equals: .input)
                         .accessibilityIdentifier("place.googleImport.input")
-                    Button(action: read) {
-                        HStack {
-                            Text(tr("读取地点", "Read place", "Baca tempat"))
-                            Spacer()
-                            if loading { ProgressView() }
-                        }
-                    }.disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("place.googleImport.read")
                 } footer: {
                     Text(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini."))
                 }
                 if let preview {
+                    found(preview).transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
                     Section {
-                        TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
-                            .focused($focused, equals: .name)
-                            .accessibilityIdentifier("place.googleImport.name")
-                        if let latitude = preview.latitude, let longitude = preview.longitude {
-                            Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button {
+                        Button(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) {
                             var place = preview; place.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !place.name.isEmpty, place.valid else { return }
                             onSelect(place); dismiss()
-                        } label: { Text(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) }
-                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
-                            .accessibilityIdentifier("place.googleImport.use")
+                        }
+                        .buttonStyle(LedgerPrimaryActionStyle())
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
+                        .accessibilityIdentifier("place.googleImport.use")
+                        .pageRow(top: 3, bottom: 3)
                     }
-                    .transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
+                } else {
+                    Section {
+                        Button(action: read) {
+                            HStack(spacing: 8) {
+                                if loading { ProgressView().controlSize(.small) }
+                                Text(tr("读取地点", "Read place", "Baca tempat"))
+                            }
+                        }
+                        .buttonStyle(LedgerPrimaryActionStyle())
+                        .disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("place.googleImport.read")
+                        .pageRow(top: 3, bottom: 3)
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(IslandPalette.pumpkin) }
+                    }
                 }
-                if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
             }
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: preview != nil)
             .yuejiListSurface().yuejiSheetSurface()
@@ -606,6 +604,29 @@ struct GooglePlaceImportSheet: View {
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(tr("完成", "Done", "Selesai")) { focused = nil } } }
             .onChange(of: input) { _, _ in cancel(); preview = nil; error = nil }
             .onDisappear { cancel() }
+        }
+    }
+    /// The place the link leads to: on the map, so a wrong one shows at once, with its name to change.
+    private func found(_ place: ExpensePlace) -> some View {
+        Section {
+            if let latitude = place.latitude, let longitude = place.longitude {
+                let spot = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+                Map(initialPosition: .region(MKCoordinateRegion(center: spot, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))), interactionModes: []) {
+                    Marker("", coordinate: spot).tint(IslandPalette.coral)
+                }
+                .id("\(latitude),\(longitude)")
+                .frame(height: 170).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+            }
+            TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
+                .focused($focused, equals: .name)
+                .accessibilityIdentifier("place.googleImport.name")
+        } footer: {
+            if let latitude = place.latitude, let longitude = place.longitude {
+                Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
+            } else {
+                Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
+            }
         }
     }
     private func cancel() { generation = UUID(); task?.cancel(); task = nil; loading = false }

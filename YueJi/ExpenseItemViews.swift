@@ -292,13 +292,22 @@ struct ExpenseItemsFields: View {
                 }.padding(.vertical, 6).id(draft.id)
                 // Native navigation controls must each own a Form row.
                 // Two links inside one VStack can both activate on one tap.
-                AIClassificationRow(text: draft.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: aiDisabled || manualCategories.contains(draft.id))
-                Picker(tr("分类", "Category", "Kategori"), selection: Binding(get: { item.wrappedValue.category }, set: {
-                    manualCategories.insert(draft.id); item.wrappedValue.category = $0
-                })) {
-                    ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
-                }.pickerStyle(.navigationLink)
-                    .accessibilityIdentifier("transaction.item.category")
+                NavigationLink {
+                    CategoryListPage(selection: draft.category) { name in
+                        manualCategories.insert(draft.id); item.wrappedValue.category = name
+                    }
+                } label: {
+                    VStack(alignment: .leading, spacing: 0) {
+                        LabeledContent(tr("分类", "Category", "Kategori")) {
+                            HStack(spacing: 6) {
+                                Image(systemName: model.ledger.categorySymbol(draft.category)).imageScale(.small).foregroundStyle(model.ledger.categoryTint(draft.category))
+                                Text(categoryLabel(draft.category))
+                            }
+                        }
+                        AIClassificationRow(text: draft.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: aiDisabled || manualCategories.contains(draft.id), gap: 6)
+                    }
+                }
+                .accessibilityIdentifier("transaction.item.category")
                 NavigationLink {
                     ItemOwnershipPicker(ownership: item.ownership, friendNames: friendNames + items.flatMap { $0.ownership?.friends ?? [] }, payer: payer, lineCents: try? draft.savedItem().cents)
                 } label: {

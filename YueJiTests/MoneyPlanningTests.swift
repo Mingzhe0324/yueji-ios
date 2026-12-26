@@ -4,6 +4,26 @@ import PDFKit
 @testable import YueJi
 
 final class MoneyPlanningTests: XCTestCase {
+    /// Names as tills print them, and days as price lists write them, are said the way the rest of the app says them.
+    func testPriceListsReadLikeTheApp() {
+        XCTAssertEqual(OpenPriceRow.eased("DAIA SOFTENER MORNING MIST 1.6L"), "Daia Softener Morning Mist 1.6L")
+        XCTAssertEqual(OpenPriceRow.eased("PREMIUM CILI KERING (668) KG"), "Premium Cili Kering (668) KG")
+        XCTAssertEqual(OpenPriceRow.eased("Daging Lembu Mince"), "Daging Lembu Mince")
+        XCTAssertEqual(OpenPriceRow.eased("鸡蛋 30 粒"), "鸡蛋 30 粒")
+        let now: Date = DayNumber.noon(DayNumber.number("2026-12-26") ?? 0)
+        XCTAssertEqual(recordDay(text: "2026-12-26", now: now), recordDay(now, now: now))
+        XCTAssertEqual(dateLabel(text: "2026-12-01", now: now), dateLabel(DayNumber.noon(DayNumber.number("2026-12-01") ?? 0), now: now))
+        XCTAssertFalse(dateLabel(text: "2026-12-01", now: now).contains("2026-"))
+        XCTAssertEqual(recordDay(text: "soon", now: now), "soon")
+        XCTAssertEqual(dateLabel(text: "", now: now), "")
+    }
+    /// Every kind of asset and debt has a short name for its tile.
+    func testAssetTilesHaveShortNames() {
+        for group in NetWorthGroup.allCases {
+            XCTAssertFalse(group.short.isEmpty)
+            XCTAssertLessThanOrEqual(group.short.count, 12, group.short)
+        }
+    }
     private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }

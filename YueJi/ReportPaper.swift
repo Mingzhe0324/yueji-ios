@@ -71,6 +71,34 @@ final class ReportBook {
 
 // MARK: - Parts
 
+/// A category's sign on a flat tint. On paper a gradient loses its transparency and swallows the sign.
+struct ReportTile: View {
+    let symbol: String
+    let color: Color
+    var size: CGFloat = 24
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: size * 0.46, weight: .semibold)).foregroundStyle(color)
+            .frame(width: size, height: size)
+            .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: size * 0.3, style: .continuous))
+    }
+}
+/// One line, in full size wherever it fits. Widths on paper are rounded to whole points, and a line that may shrink does so
+/// for the sake of a hair; this one shrinks only when it is really too long for its place.
+struct ReportLine: View {
+    let text: String
+    var smallest: CGFloat = 0.6
+    init(_ text: String, smallest: CGFloat = 0.6) {
+        self.text = text
+        self.smallest = smallest
+    }
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            Text(text).lineLimit(1).fixedSize()
+            Text(text).lineLimit(1).minimumScaleFactor(smallest)
+        }
+    }
+}
+
 /// The moon, what this is, and the month or year it is about.
 struct ReportHeader: View {
     nonisolated static let height: CGFloat = 46
@@ -83,7 +111,7 @@ struct ReportHeader: View {
             if let moon { Image(uiImage: moon).resizable().scaledToFit().frame(width: 46, height: 46) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(tr("月记", "YueJi", "YueJi") + " · " + kind).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportPaper.accent)
-                Text(title).font(.system(size: 21, weight: .bold)).foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.7)
+                ReportLine(title).font(.system(size: 21, weight: .bold)).foregroundStyle(ReportPaper.ink)
             }
             Spacer(minLength: 12)
             Text(tr("生成于 ", "Made on ", "Dibuat pada ") + made.appFormatted(date: .abbreviated, time: .omitted))
@@ -119,7 +147,7 @@ struct ReportHero: View {
         VStack(alignment: .leading, spacing: 1) {
             Text(title).font(.system(size: 11.5, weight: .medium)).foregroundStyle(ReportPaper.muted)
             Text(HeroAmount.styled(money(cents), size: 36, ink: ReportPaper.muted)).foregroundStyle(ReportPaper.ink)
-            Text(note).font(.system(size: 10.5)).foregroundStyle(ReportPaper.muted).lineLimit(1).minimumScaleFactor(0.7)
+            ReportLine(note).font(.system(size: 10.5)).foregroundStyle(ReportPaper.muted)
         }
         .frame(maxWidth: .infinity, minHeight: Self.height, maxHeight: Self.height, alignment: .topLeading)
     }
@@ -168,7 +196,7 @@ struct ReportListRow: View {
     var tint: Color = ReportPaper.ink
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title).font(.system(size: 10.5, weight: strong ? .semibold : .regular)).foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.75)
+            ReportLine(title).font(.system(size: 10.5, weight: strong ? .semibold : .regular)).foregroundStyle(ReportPaper.ink)
             Spacer(minLength: 6)
             Text(value).font(.system(size: 10.5, weight: .semibold)).foregroundStyle(tint).monospacedDigit()
         }
@@ -330,10 +358,10 @@ private struct TaxReportCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                IslandIconTile(symbol: relief.symbol, color: relief.color, size: 28)
+                ReportTile(symbol: relief.symbol, color: relief.color, size: 28)
                 VStack(alignment: .leading, spacing: 5) {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Text(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.7)
+                        ReportLine(name).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(ReportPaper.ink)
                         Spacer(minLength: 8)
                         Text(money(relief.claimable)).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(ReportPaper.ink).monospacedDigit()
                         if let limit = relief.limit { Text("/ " + money(limit)).font(.system(size: 9.5)).foregroundStyle(ReportPaper.muted).monospacedDigit() }
@@ -352,8 +380,8 @@ private struct TaxReportCard: View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(row.day).font(.system(size: 9)).foregroundStyle(ReportPaper.muted).monospacedDigit().lineLimit(1).frame(width: 58, alignment: .leading)
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.title).font(.system(size: 10)).foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.6)
-                if !row.details.isEmpty { Text(row.details).font(.system(size: 8.5)).foregroundStyle(ReportPaper.muted).lineLimit(1).minimumScaleFactor(0.7) }
+                ReportLine(row.title).font(.system(size: 10)).foregroundStyle(ReportPaper.ink)
+                if !row.details.isEmpty { ReportLine(row.details).font(.system(size: 8.5)).foregroundStyle(ReportPaper.muted) }
             }
             Spacer(minLength: 8)
             Text(money(row.cents)).font(.system(size: 10)).foregroundStyle(ReportPaper.ink).monospacedDigit()
@@ -388,9 +416,9 @@ private struct TaxReceiptPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
-                IslandIconTile(symbol: TaxRelief.category(claim.category)?.symbol ?? "doc.text", color: taxReliefThemeColor(TaxRelief.theme(of: TaxRelief.category(claim.category)?.parent ?? claim.category)), size: 34)
+                ReportTile(symbol: TaxRelief.category(claim.category)?.symbol ?? "doc.text", color: taxReliefThemeColor(TaxRelief.theme(of: TaxRelief.category(claim.category)?.parent ?? claim.category)), size: 34)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(claim.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.6)
+                    ReportLine(claim.title).font(.system(size: 13, weight: .semibold)).foregroundStyle(ReportPaper.ink)
                     Text(TaxRelief.name(claim.category) + " · " + claim.date.appFormatted(date: .abbreviated, time: .omitted))
                         .font(.system(size: 9.5)).foregroundStyle(ReportPaper.muted).lineLimit(1).minimumScaleFactor(0.7)
                 }

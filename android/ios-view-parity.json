@@ -545,6 +545,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:ChoiceTick",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:RowChevron",
       "android": [],
       "behavior": "unreviewed",
@@ -2451,6 +2458,13 @@
       "evidence": []
     },
     {
+      "id": "MoonMotion.swift:RibbonLight",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoonMotion.swift:TiltLight",
       "android": [],
       "behavior": "unreviewed",
@@ -2917,6 +2931,20 @@
       "evidence": []
     },
     {
+      "id": "ReportPaper.swift:ReportTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportLine",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ReportPaper.swift:ReportHeader",
       "android": [],
       "behavior": "unreviewed",
@@ -3279,6 +3307,13 @@
     },
     {
       "id": "ShoppingViews.swift:MarketAreaPicker",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ShoppingViews.swift:ShopPriceRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3676,6 +3711,13 @@
       "evidence": []
     },
     {
+      "id": "TravelViews.swift:MapSpotEntries",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TravelViews.swift:TravelSpendingMap",
       "android": [],
       "behavior": "unreviewed",
@@ -3709,6 +3751,13 @@
     },
     {
       "id": "Views.swift:UpdatingMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FootVeil",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

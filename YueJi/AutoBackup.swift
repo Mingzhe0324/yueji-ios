@@ -688,7 +688,7 @@ struct LedgerRecoveryView: View {
                     }
                     .accessibilityIdentifier("recovery.retry")
                 } footer: {
-                    Text(failure).font(.caption.monospaced()).textSelection(.enabled)
+                    Text(failure).textSelection(.enabled)
                 }
                 if checking {
                     Section {

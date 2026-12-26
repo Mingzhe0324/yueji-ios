@@ -508,10 +508,7 @@ struct ReceiptPhotoViewer: View {
     let image: UIImage
     var body: some View {
         NavigationStack {
-            ScrollView {
-                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity)
-                    .accessibilityLabel(tr("收据照片", "Receipt photo", "Foto resit"))
-            }
+            ZoomPhoto(image: image).ignoresSafeArea(edges: .bottom)
             .navigationTitle(tr("收据照片", "Receipt photo", "Foto resit")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
         }

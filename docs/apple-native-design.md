@@ -332,6 +332,18 @@ as it is. Where an older paragraph above says something else, this section holds
 - **The greeting** is a `.largeSubtitle` toolbar item in the app's own lettering, since iOS sets a `navigationSubtitle` in another
   font and cuts it off. It leaves with the large title; the small one stands alone, as on the other tabs.
 - **The date under a chart** stands inside its ends (`DayAxisMarks`), so the last one is never cut off.
+- **Every list of records is `RecordRow`**, also prices from shops and open data (`ShopPriceRow`, `MarketItemRow`), people an item
+  belongs to and the checks of a company. Days are said as everywhere else (`recordDay(text:)`, `dateLabel(text:)`), never as
+  "2026-12-01"; names tills print in capitals are eased (`OpenPriceRow.eased`).
+- **What is picked from a few things is a tile or a circle, not a menu**: an asset's or a debt's kind, a category's sign and
+  colour, a car's paint. Several picks in a list end in `ChoiceTick`.
+- **A photo of a receipt** opens in `ZoomPhoto`: pinch, or tap twice. **A place from Google Maps** is shown on the map before it is
+  used.
+- **On paper** (`ReportPaper`) a category's sign stands on a flat tint (`ReportTile`: a gradient loses its transparency in a PDF),
+  and a line shrinks only when it is too long for its place (`ReportLine`).
+- **Decorations and celebrations never touch words, figures or buttons.** The sky measures the words and stays away (`SkyRoom`),
+  the star flies around them (`StarWay`, tested against the measured pages), light runs through bars and cards, never through
+  figures, and no text changes its colour for a celebration.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
@@ -369,11 +381,14 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   goal is read afresh for every frame. If the Overview isn't there within half a second, the moon just gives way.
 - **Save.** When an entry of the month in view is saved and the tab's total can be seen, the total keeps its old figure
   (`LandingFigure`), a gold star with a comet's tail flies from the form's moon to it, and the figure rolls as the star
-  lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
+  lands beside it (1 s after Save) with a few sparks, and light runs once along the coloured bar below. The star keeps
+  clear of every word, figure and button (`StarWay`: up from the moon, down the outer side, in from there), its glow ends
+  where the digits begin, and the figure keeps its own colour throughout. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
 - **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
-  first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
+  first card, whose balance falls, and goes on along the cards' edge, behind the balances, to the second, whose balance
+  rises. Each card gives a
   little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves
   (`MoonStage.expectMove`), so no new balance is seen ahead of the star. If a card is out of sight nothing waits.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.

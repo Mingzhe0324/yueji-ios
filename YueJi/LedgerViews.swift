@@ -457,7 +457,7 @@ private struct LedgerMonthSummary: View {
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StarLanding(tab: 1))
+                    .modifier(StageMark(spot: .total(1)))
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)

@@ -92,9 +92,9 @@ private struct ReportFigure: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 4) {
                 Image(systemName: symbol).font(.system(size: 9, weight: .semibold)).foregroundStyle(color)
-                Text(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(ReportPaper.muted).lineLimit(1).minimumScaleFactor(0.7)
+                ReportLine(title).font(.system(size: 9.5, weight: .medium)).foregroundStyle(ReportPaper.muted)
             }
-            Text(value).font(.system(size: 16, weight: .bold)).monospacedDigit().foregroundStyle(ReportPaper.ink).lineLimit(1).minimumScaleFactor(0.6)
+            ReportLine(value).font(.system(size: 16, weight: .bold)).monospacedDigit().foregroundStyle(ReportPaper.ink)
             Text(note).font(.system(size: 8.5)).foregroundStyle(ReportPaper.muted).lineLimit(2)
         }
         .padding(12)
@@ -118,6 +118,11 @@ private struct MonthlyReportFirstPage: View {
         guard review.previous > 0 else { return tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
         let change: Int = Int((Double(review.spent - review.previous) / Double(review.previous) * 100).rounded())
         let less: Int = -change
+        // After a month with hardly anything in it a percentage says nothing.
+        if change > 300 {
+            let before: String = money(review.previous)
+            return tr("上月 \(before)", LocalizedPhrase("\(before) the month before"), "\(before) bulan sebelumnya")
+        }
         if change >= 0 { return tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya") }
         return tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya")
     }
@@ -228,7 +233,7 @@ private struct MonthlyReportCategories: View {
         let color: Color = ledger.categoryTint(part.id)
         let share: Double = review.spent > 0 ? Double(part.cents) / Double(review.spent) : 0
         return HStack(spacing: 10) {
-            IslandIconTile(symbol: ledger.categorySymbol(part.id), color: color, size: 24)
+            ReportTile(symbol: ledger.categorySymbol(part.id), color: color)
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(part.name).font(.system(size: 10.5, weight: .medium)).foregroundStyle(ReportPaper.ink).lineLimit(1)
@@ -282,7 +287,7 @@ private struct MonthlyReportSecondPage: View {
             ReportListRow(title: tr("这个月存入", "Saved this month", "Disimpan bulan ini"), value: money(extras.saved), strong: true)
             ForEach(extras.goals) { goal in
                 HStack(spacing: 10) {
-                    IslandIconTile(symbol: "star.fill", color: IslandPalette.pumpkin, size: 24)
+                    ReportTile(symbol: "star.fill", color: IslandPalette.pumpkin)
                     VStack(alignment: .leading, spacing: 4) {
                         ReportListRow(title: goal.name, value: money(goal.balance) + " / " + money(goal.target))
                         ReportBar(share: goal.progress, color: IslandPalette.mint)
