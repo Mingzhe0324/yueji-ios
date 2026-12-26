@@ -184,7 +184,7 @@ struct FriendsView: View {
                         }
                     }
                 }
-            }.yuejiDashboardSurface()
+            }.yuejiDashboardSurface(SkyHead(title: tr("分账", "Friends", "Rakan")))
                 .navigationDestination(item: $opened) { id in
                     FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
                 }
@@ -474,13 +474,13 @@ struct PaymentDetailsView: View {
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     }
                     PhotosPicker(selection: $photo, matching: .images) {
-                        Label(qr == nil ? tr("选择二维码图片", "Choose QR image", "Pilih imej QR") : tr("更换图片", "Replace image", "Tukar imej"), systemImage: "photo")
+                        IslandRowLabel(title: qr == nil ? tr("选择二维码图片", "Choose QR image", "Pilih imej QR") : tr("更换图片", "Replace image", "Tukar imej"), symbol: "photo.fill", color: IslandPalette.sky)
                     }
                     if qr != nil {
                         Button(role: .destructive) {
                             PaymentDetails.saveQR(nil)
                             qr = nil
-                        } label: { Label(tr("移除二维码", "Remove QR", "Buang QR"), systemImage: "trash") }
+                        } label: { Text(tr("移除二维码", "Remove QR", "Buang QR")) }
                     }
                 } header: {
                     Text(tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow"))

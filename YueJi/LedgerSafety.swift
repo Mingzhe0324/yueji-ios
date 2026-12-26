@@ -193,10 +193,12 @@ struct LedgerProtectionView: View {
             }.listSectionSpacing(12)
             AutoBackupSection()
             Section {
-                NavigationLink(tr("登录账号，同步账本", "Sign in and sync your ledger", "Log masuk dan segerakkan lejar")) { CloudAccountView() }
+                NavigationLink { CloudAccountView() } label: {
+                    IslandRowLabel(title: tr("登录账号，同步账本", "Sign in and sync your ledger", "Log masuk dan segerakkan lejar"), symbol: "icloud.fill", color: IslandPalette.sky)
+                }
             }
             Section {
-                Button(tr("30 天后再提醒我", "Remind me in 30 days", "Ingatkan saya dalam 30 hari")) {
+                ActionRow(title: tr("30 天后再提醒我", "Remind me in 30 days", "Ingatkan saya dalam 30 hari"), symbol: "bell.fill", color: IslandPalette.pumpkin) {
                     snoozedUntil = Date().addingTimeInterval(LedgerProtection.snooze).timeIntervalSince1970
                     dismiss()
                 }

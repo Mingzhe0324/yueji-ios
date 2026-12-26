@@ -842,6 +842,21 @@ enum NetWorthGroup: String, Codable, CaseIterable, Identifiable {
         case .otherDebt: return tr("其他负债", "Other debt", "Hutang lain")
         }
     }
+    /// The same in a word or two, for its tile.
+    var short: String {
+        switch self {
+        case .cash: return tr("现金存款", "Cash", "Tunai")
+        case .investment: return tr("投资", "Investments", "Pelaburan")
+        case .retirement: return tr("退休金", "Retirement", "Persaraan")
+        case .property: return tr("房产", "Property", "Hartanah")
+        case .vehicle: return tr("车辆", "Vehicle", "Kenderaan")
+        case .otherAsset: return tr("其他", "Other", "Lain-lain")
+        case .loan: return tr("房车贷", "Loan", "Pinjaman")
+        case .creditCard: return tr("信用卡", "Credit card", "Kad kredit")
+        case .studyLoan: return tr("学贷", "Study loan", "PTPTN")
+        case .otherDebt: return tr("其他", "Other", "Lain-lain")
+        }
+    }
     var symbol: String {
         switch self {
         case .cash: return "banknote.fill"

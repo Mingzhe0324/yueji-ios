@@ -140,7 +140,7 @@ struct ExpenseDetailView: View {
                     if let key = entry.renewalOf, let schedule = model.ledger.recurring.first(where: { $0.owns(key) }) {
                         Section {
                             NavigationLink { RecurringDetailView(ruleID: schedule.id) } label: {
-                                Label(tr("\(schedule.name) 的续费", LocalizedPhrase("Renewal of \(schedule.name)"), "Pembaharuan \(schedule.name)"), systemImage: "arrow.triangle.2.circlepath")
+                                IslandRowLabel(title: tr("\(schedule.name) 的续费", LocalizedPhrase("Renewal of \(schedule.name)"), "Pembaharuan \(schedule.name)"), symbol: "arrow.triangle.2.circlepath", color: IslandPalette.lagoon)
                             }
                         }
                     } else if let candidate = model.ledger.subscriptionCandidate(forExpense: entry.id) {
@@ -202,14 +202,20 @@ struct ExpenseDetailView: View {
                             LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: entry.cents, direction: .outgoing) }
                             LabeledContent(tr("我尚欠付款朋友", "I still owe the payer", "Saya masih berhutang kepada pembayar"), value: money(detail.payableToPayer))
                             if let payer = entry.paidByFriend {
-                                NavigationLink(tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)")) { FriendDetailView(key: friendKey(payer)) }
+                                NavigationLink { FriendDetailView(key: friendKey(payer)) } label: {
+                                    IslandRowLabel(title: tr("\(payer) 的余额", LocalizedPhrase("\(payer)'s balance"), "Baki \(payer)"), symbol: "person.fill", color: IslandPalette.mint)
+                                }
                             }
                         }
                         if entry.refunded > 0 {
                             LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(entry.refunded))
                         }
                         // Only once there is something to look up; the button above records the first one.
-                        if entry.refunded > 0 { NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: id) } }
+                        if entry.refunded > 0 {
+                            NavigationLink { RefundsView(expenseID: id) } label: {
+                                IslandRowLabel(title: tr("退款记录", "Refunds", "Bayaran balik"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon)
+                            }
+                        }
                         DisclosureGroup(tr("更多付款信息", "More payment information", "Maklumat bayaran lanjut")) {
                         LabeledContent(tr("来源", "Source", "Sumber"), value: sourceLabel(entry.source))
                         LabeledContent(tr("付款人", "Paid by", "Dibayar oleh"), value: entry.payerLabel)
@@ -234,7 +240,7 @@ struct ExpenseDetailView: View {
                     if let claim = entry.reimbursement {
                         Section(tr("报销", "Reimbursement", "Tuntutan bayaran balik")) {
                             NavigationLink { ReimbursementDetailView(expenseID: entry.id) } label: {
-                                Label(claim.status, systemImage: "doc.text")
+                                IslandRowLabel(title: claim.status, symbol: "doc.text.fill", color: IslandPalette.lavender)
                             }.accessibilityIdentifier("transaction.reimbursement.open")
                             LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
                             LabeledContent(tr("待到账", "Outstanding", "Belum diterima"), value: money(claim.outstanding))
@@ -287,7 +293,7 @@ struct ExpenseDetailView: View {
             // Retain tab navigation; reserve a separate row above it for transaction actions.
             .toolbar(.visible, for: .tabBar)
             .toolbar(.hidden, for: .bottomBar)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
+            .footBar {
                 if let entry = detail?.entry {
                     let layout = typeSize.isAccessibilitySize
                         ? AnyLayout(VStackLayout(spacing: 12))

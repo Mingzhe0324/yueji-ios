@@ -24,6 +24,8 @@ struct SettingsView: View {
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    @AppStorage(SkyScene.settingKey) private var skies = true
+    @AppStorage(SkyScene.choiceKey) private var skyChoice = ""
     @AppStorage("animationSounds") private var sounds = true
     @AppStorage("feedbackHaptics") private var haptics = true
     @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
@@ -49,7 +51,6 @@ struct SettingsView: View {
             List {
                 Section {
                     AccountSettingsCard()
-                    AccountSecurityRow()
                 }
                 Section {
                     NavigationLink { appearancePage } label: {
@@ -137,7 +138,10 @@ struct SettingsView: View {
                         Text(tr("浅色模式", "Light mode", "Mod cerah")).tag("light")
                         Text(tr("深色模式", "Dark mode", "Mod gelap")).tag("dark")
                     }
-
+                    NavigationLink { HomeShortcutsView() } label: {
+                        Text(tr("概览快捷方式", "Overview shortcuts", "Pintasan Ringkasan"))
+                    }
+                    .accessibilityIdentifier("settings.shortcuts")
             }
             AppIconSection()
             Section {
@@ -149,20 +153,11 @@ struct SettingsView: View {
             Section {
                 Toggle(tr("动画", "Animations", "Animasi"), isOn: $playful)
                 Toggle(tr("背景随时间变化", "Time-of-day backgrounds", "Latar mengikut waktu"), isOn: $daylight)
-                Toggle(tr("节日主题（农历新年、开斋节、屠妖节等）", "Festival themes (Chinese New Year, Raya, Deepavali…)", "Tema perayaan (Tahun Baru Cina, Raya, Deepavali…)"), isOn: $festivals)
-                    .accessibilityIdentifier("settings.festivalThemes")
-                Picker(tr("预览节日", "Preview a festival", "Pratonton perayaan"), selection: $festivalPreview) {
-                    Text(tr("不预览（按日期）", "None (follow the date)", "Tiada (ikut tarikh)")).tag("")
-                    ForEach(Festival.allCases) { festival in
-                        Text(festival.emoji + " " + festival.title).tag(festival.rawValue)
-                    }
+                NavigationLink { SkyPageView() } label: {
+                    LabeledContent(tr("天空与节日", "Sky & festivals", "Langit & perayaan"),
+                                   value: SkyPageView.summary(skies: skies, choice: skyChoice, festivals: festivals, preview: festivalPreview))
                 }
-                .disabled(!festivals)
-                .accessibilityIdentifier("settings.festivalPreview")
-                if !festivalPreview.isEmpty && festivals {
-                    Text(tr("正在预览：回到概览就能看到。看完记得改回“不预览”。", "Previewing now: go back to the Overview to see it. Set it back to None when you're done.", "Sedang pratonton: kembali ke Ringkasan untuk melihatnya. Tetapkan semula kepada Tiada apabila selesai."))
-                        .font(.caption).foregroundStyle(.secondary)
-                }
+                .accessibilityIdentifier("settings.sky")
             } header: {
                 Text(tr("动画", "Motion", "Gerakan"))
             } footer: {
@@ -198,7 +193,7 @@ struct SettingsView: View {
                         }.rowInk()
                     }
                     if FileManager.default.fileExists(atPath: LocalStore.shared.recoveryFile.path) {
-                        Button(tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir")) {
+                        ActionRow(title: tr("恢复上次导入前的数据", "Recover data before last restore", "Pulihkan data sebelum pemulihan terakhir"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin) {
                             previewBackup(LocalStore.shared.recoveryFile)
                         }
                     }
@@ -207,7 +202,7 @@ struct SettingsView: View {
                             Text(tr("恢复：", "Restore: ", "Pulihkan: ") + backupTitle(url))
                         } }
                     } label: {
-                        IslandRowLabel(title: tr("找回较早的账本", "Recover an earlier ledger", "Pulihkan lejar terdahulu"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin,
+                        IslandRowLabel(title: tr("找回较早的账本", "Recover an earlier ledger", "Dapatkan semula lejar lama"), symbol: "clock.arrow.circlepath", color: IslandPalette.pumpkin,
                                        value: backups.isEmpty ? nil : String(backups.count))
                     }
                 } footer: {
@@ -316,18 +311,6 @@ private struct RecoveryPlace<Recovery: View, Others: View>: View {
     }
 }
 
-/// The password, for an account that is signed in. Before that the card above it already asks to sign in.
-private struct AccountSecurityRow: View {
-    @ObservedObject private var cloud = CloudAccount.shared
-    var body: some View {
-        if cloud.signedIn {
-            NavigationLink { AccountSecurityView() } label: {
-                IslandRowLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
-            }.accessibilityIdentifier("settings.accountSecurity")
-        }
-    }
-}
-
 /// Four of the app's sounds and touches, to try where they are switched on.
 private struct FeedbackSamples: View {
     var body: some View {
@@ -348,7 +331,7 @@ struct WhatsNew: Identifiable {
     let detail: String
     var id: String { symbol }
     private static var iconDetail: String {
-        let detail: String = tr("在主屏幕按住月记的图标：记一笔、记收入、转账或扫描小票。宽的小组件上也有这四个按钮。", "Hold the YueJi icon on the Home Screen: add an entry, income or a transfer, or scan a receipt. The wide widget has the same four buttons.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, pendapatan atau pindahan, atau imbas resit. Widget lebar juga ada empat butang itu.")
+        let detail: String = tr("在主屏幕按住月记的图标：记一笔，或打开概览上的前三个快捷方式。宽的小组件上也有四个按钮。", "Hold the YueJi icon on the Home Screen: add an entry, or open the first three of your Overview shortcuts. The wide widget has four buttons too.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, atau buka tiga pintasan pertama di Ringkasan anda. Widget lebar juga ada empat butang.")
         if IconShortcut.listening { return detail }
         let first: String = tr("第一次用之前，先在多任务界面把月记划掉一次，再打开。", "Before the first time, swipe YueJi away in the app switcher once and open it again.", "Sebelum kali pertama, tutup YueJi sekali di penukar app, kemudian buka semula.")
         return detail + " " + first
@@ -356,7 +339,15 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "square.grid.2x2.fill", color: IslandPalette.sky, title: tr("每一页都更清楚", "Every page, clearer", "Setiap halaman lebih jelas"),
+        [WhatsNew(symbol: "balloon.2.fill", color: IslandPalette.lagoon, title: tr("每天都有自己的天空", "A sky for every day", "Langit untuk setiap hari"),
+                  detail: tr("星期天放风筝，星期六热气球升空，星期五花瓣飘落，月圆之夜有天灯，元旦有烟花，而且从不挡住文字和金额。点一下月亮，天空就会动起来。在设置的外观与语言里，可以留住最喜欢的一片。", "Kites on Sunday, hot-air balloons on Saturday, falling blossoms on Friday, lanterns at the full moon and fireworks at New Year, never in front of your words and figures. Tap your moon to stir the sky. In Settings, under Appearance & language, you can keep the one you like best.", "Wau pada hari Ahad, belon udara panas pada hari Sabtu, bunga gugur pada hari Jumaat, tanglung ketika bulan penuh dan bunga api pada Tahun Baru, tanpa menutup tulisan dan amaun anda. Ketik bulan untuk menggerakkan langit. Dalam Tetapan, di Paparan & bahasa, anda boleh mengekalkan yang paling anda suka.")),
+         WhatsNew(symbol: "pin.fill", color: IslandPalette.berry, title: tr("快捷方式由你选", "Shortcuts of your own", "Pintasan pilihan anda"),
+                  detail: tr("长按概览上的四个按钮，就能换成你常用的，例如停车、账单或油价补贴。在工具里长按任何一个，也能把它放到概览。前三个也在月记的图标上：在主屏幕按住它就能看到。", "Hold one of the four tiles on the Overview to change it for what you use most, such as parking, bills or fuel. In Tools, hold any tile to put it on the Overview. The first three are on the YueJi icon too: hold it on the Home Screen.", "Tekan lama salah satu daripada empat jubin di Ringkasan untuk menukarnya kepada yang paling kerap anda guna, seperti parkir, bil atau minyak. Dalam Alat, tekan lama mana-mana jubin untuk meletakkannya di Ringkasan. Tiga yang pertama juga ada pada ikon YueJi: tekan lama ikon itu di Skrin Utama.")),
+         WhatsNew(symbol: "doc.richtext.fill", color: IslandPalette.mint, title: tr("月报和扣税 PDF 更好看", "Reports worth sharing", "Laporan yang sedia dikongsi"),
+                  detail: tr("月度回顾和扣税整理的 PDF 换了新样子：先看到总额，每个分类有自己的图标和进度条，每张收据一页。", "The PDFs of Monthly review and Tax relief have a new look: the total first, every category with its own tile and bar, and a page for each receipt.", "PDF Ulasan bulanan dan Pelepasan cukai ada rupa baharu: jumlah dahulu, setiap kategori dengan ikon dan barnya sendiri, dan satu halaman untuk setiap resit.")),
+         WhatsNew(symbol: "play.circle.fill", color: IslandPalette.leaf, title: tr("每个月都有故事", "A story for every month", "Setiap bulan ada kisahnya"),
+                  detail: tr("在月度回顾或星星之路的尽头点“播放”，月亮就把这个月讲给你听：每天一座亮灯的塔、最常去的店、没花钱的日子，还有你点亮的星星。每月第一周，它会主动问你要不要看上个月的。", "Tap Play in Monthly review, or at the end of the star path, and your moon tells the month: a lit tower for every day, the shop you saw most, the calm days and the stars you earned. In the first week of a month it offers you the last one.", "Ketik Main dalam Ulasan bulanan, atau di hujung Laluan bintang, dan bulan menceritakan bulan itu: satu menara berlampu bagi setiap hari, kedai yang paling kerap, hari tanpa belanja dan bintang yang anda kumpul. Pada minggu pertama setiap bulan, ia menawarkan kisah bulan lepas.")),
+         WhatsNew(symbol: "square.grid.2x2.fill", color: IslandPalette.sky, title: tr("每一页都更清楚", "Every page, clearer", "Setiap halaman lebih jelas"),
                   detail: tr("一页能做的事排成一行图标，点一下就开始。点标题里的月份，就能跳到任何一个月。右上角的 + 在每个标签都是记一笔。", "What you can do on a page stands in one row of tiles, a tap each. Tap the month to go to any other month. And the + in the corner adds an entry on every tab.", "Apa yang boleh dibuat pada halaman tersusun dalam satu baris ikon, satu ketikan sahaja. Ketik bulan untuk pergi ke bulan lain. Dan + di penjuru menambah rekod pada setiap tab.")),
          WhatsNew(symbol: "bell.fill", color: IslandPalette.pumpkin, title: tr("月亮会提醒你", "Your moon reminds you", "Bulan mengingatkan anda"),
                   detail: tr("它只在当天还没有记录时才问你，也记得你已经连续几天。在通知上就能回答“没有花钱”，今天就有它的星星。在设置的提醒与通知里开启。", "It asks only on days with nothing written down, and it knows how many you have in a row. Say Nothing spent right on the notification and the day gets its star. Turn it on in Settings, under Reminders & notifications.", "Ia bertanya hanya pada hari yang belum ada catatan, dan tahu berapa hari anda berturut-turut. Jawab Tiada belanja terus pada notifikasi dan hari itu mendapat bintangnya. Hidupkan dalam Tetapan, di Peringatan & notifikasi.")),

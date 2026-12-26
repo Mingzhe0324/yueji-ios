@@ -564,40 +564,38 @@ private struct GooglePlaceImportSheet: View {
                         .autocorrectionDisabled().textInputAutocapitalization(.never)
                         .focused($focused, equals: .input)
                         .accessibilityIdentifier("place.googleImport.input")
-                    Button(action: read) {
-                        HStack {
-                            Text(tr("读取地点", "Read place", "Baca tempat"))
-                            Spacer()
-                            if loading { ProgressView() }
-                        }
-                    }.disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                        .accessibilityIdentifier("place.googleImport.read")
                 } footer: {
                     Text(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini."))
                 }
                 if let preview {
+                    found(preview).transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
                     Section {
-                        TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
-                            .focused($focused, equals: .name)
-                            .accessibilityIdentifier("place.googleImport.name")
-                        if let latitude = preview.latitude, let longitude = preview.longitude {
-                            Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
-                                .font(.caption).foregroundStyle(.secondary)
-                        } else {
-                            Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
-                        Button {
+                        Button(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) {
                             var place = preview; place.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !place.name.isEmpty, place.valid else { return }
                             onSelect(place); dismiss()
-                        } label: { Text(tr("使用这个地点", "Use this place", "Gunakan tempat ini")) }
-                            .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
-                            .accessibilityIdentifier("place.googleImport.use")
+                        }
+                        .buttonStyle(LedgerPrimaryActionStyle())
+                        .disabled(name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || name.count > 500)
+                        .accessibilityIdentifier("place.googleImport.use")
+                        .pageRow(top: 3, bottom: 3)
                     }
-                    .transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
+                } else {
+                    Section {
+                        Button(action: read) {
+                            HStack(spacing: 8) {
+                                if loading { ProgressView().controlSize(.small) }
+                                Text(tr("读取地点", "Read place", "Baca tempat"))
+                            }
+                        }
+                        .buttonStyle(LedgerPrimaryActionStyle())
+                        .disabled(loading || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        .accessibilityIdentifier("place.googleImport.read")
+                        .pageRow(top: 3, bottom: 3)
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(IslandPalette.pumpkin) }
+                    }
                 }
-                if let error { Text(error).font(.callout).foregroundStyle(.secondary) }
             }
             .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.content, value: preview != nil)
             .yuejiListSurface().yuejiSheetSurface()
@@ -606,6 +604,29 @@ private struct GooglePlaceImportSheet: View {
             .toolbar { ToolbarItemGroup(placement: .keyboard) { Spacer(); Button(tr("完成", "Done", "Selesai")) { focused = nil } } }
             .onChange(of: input) { _, _ in cancel(); preview = nil; error = nil }
             .onDisappear { cancel() }
+        }
+    }
+    /// The place the link leads to: on the map, so a wrong one shows at once, with its name to change.
+    private func found(_ place: ExpensePlace) -> some View {
+        Section {
+            if let latitude = place.latitude, let longitude = place.longitude {
+                let spot = CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
+                Map(initialPosition: .region(MKCoordinateRegion(center: spot, span: MKCoordinateSpan(latitudeDelta: 0.006, longitudeDelta: 0.006))), interactionModes: []) {
+                    Marker("", coordinate: spot).tint(IslandPalette.coral)
+                }
+                .id("\(latitude),\(longitude)")
+                .frame(height: 170).listRowInsets(EdgeInsets()).listRowSeparator(.hidden)
+                .accessibilityHidden(true)
+            }
+            TextField(tr("地点名称", "Place name", "Nama tempat"), text: $name)
+                .focused($focused, equals: .name)
+                .accessibilityIdentifier("place.googleImport.name")
+        } footer: {
+            if let latitude = place.latitude, let longitude = place.longitude {
+                Text("\(latitude.formatted(.number.precision(.fractionLength(6)))), \(longitude.formatted(.number.precision(.fractionLength(6))))")
+            } else {
+                Text(tr("此链接没有坐标，将保存 Google 地点链接。需要地图标记时，可粘贴 Google Maps 的经纬度。", "This link has no coordinates. The Google place link will be saved. Paste coordinates from Google Maps if you need a map pin.", "Pautan ini tiada koordinat. Pautan tempat Google akan disimpan. Tampal koordinat Google Maps jika anda perlukan pin peta."))
+            }
         }
     }
     private func cancel() { generation = UUID(); task?.cancel(); task = nil; loading = false }
@@ -760,9 +781,10 @@ struct ExpensePlaceMapSheet: View {
                     }
                     if let url = googleMapsURL {
                         Link(destination: url) {
-                            Label(tr("在 Google Maps 打开", "Open in Google Maps", "Buka dalam Google Maps"), systemImage: "arrow.up.right.square")
-                                .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10)
-                        }.accessibilityIdentifier("place.googleMaps")
+                            IslandRowLabel(title: tr("在 Google Maps 打开 ↗", "Open in Google Maps ↗", "Buka dalam Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
+                                .padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                                .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+                        }.buttonStyle(.plain).accessibilityIdentifier("place.googleMaps")
                     }
                     if editing || draft.applePlaceID == nil { searchPanel }
                     if editing {
@@ -788,7 +810,7 @@ struct ExpensePlaceMapSheet: View {
                             }
                         }.frame(maxWidth: .infinity, alignment: .leading).padding(18)
                     }
-                }.padding(16)
+                }.padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: merchantMatcher.loading)
                     .animation(reduceMotion || !ElegantMotion.enabled ? nil : .easeInOut(duration: 0.22), value: draft.applePlaceID)
             }
@@ -898,19 +920,18 @@ struct ExpensePlaceMapSheet: View {
                     select(ExpensePlace(name: tr("地图选点", "Selected on map", "Dipilih pada peta"),
                         latitude: center.latitude, longitude: center.longitude), animated: false)
                 } label: {
-                    Label(tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), systemImage: "mappin.and.ellipse")
-                        .font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(16)
-                }.disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
-                Divider()
+                    IslandRowLabel(title: tr("移动地图后，使用中心位置", "Use map center", "Gunakan pusat peta"), symbol: "mappin.and.ellipse", color: IslandPalette.coral)
+                        .faintWhenDisabled().padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(center == nil || movingMap).accessibilityIdentifier("place.useCenter")
+                Divider().padding(.leading, 62)
                 Button {
                     merchantMatcher.cancel(); cancelSearch(); searchFocused = false; mapLocator.start()
                 } label: {
                     HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("重新定位", "Locate again", "Cari lokasi semula"), symbol: "location.fill", color: IslandPalette.sky)
                         if mapLocator.busy { ProgressView().controlSize(.small) }
-                        else { Image(systemName: "location.fill") }
-                        Text(tr("重新定位", "Locate again", "Cari lokasi semula"))
-                    }.font(.subheadline.weight(.medium)).frame(maxWidth: .infinity).padding(14)
-                }.disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
+                    }.padding(.horizontal, 16).padding(.vertical, 9).contentShape(Rectangle())
+                }.buttonStyle(.plain).disabled(mapLocator.busy).accessibilityIdentifier("place.relocate")
                 if let message = mapLocator.message {
                     Text(message).font(.caption).foregroundStyle(.secondary).padding(.horizontal, 16).padding(.bottom, 12)
                 }
@@ -954,15 +975,15 @@ struct ExpensePlaceMapSheet: View {
             if let message { Text(message).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
             if let url = searchGoogleMapsURL {
                 Link(destination: url) {
-                    Label(tr("在 Google Maps 搜索", "Search Google Maps", "Cari di Google Maps"), systemImage: "arrow.up.right.square")
-                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                }.accessibilityIdentifier("place.searchGoogleMaps")
+                    IslandRowLabel(title: tr("在 Google Maps 搜索 ↗", "Search Google Maps ↗", "Cari di Google Maps ↗"), symbol: "map.fill", color: IslandPalette.lagoon)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("place.searchGoogleMaps")
             }
             if editing {
                 Button { importingGooglePlace = true } label: {
-                    Label(tr("导入 Google 地点", "Import Google place", "Import tempat Google"), systemImage: "link")
-                        .font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-                }.accessibilityIdentifier("place.googleImport")
+                    IslandRowLabel(title: tr("导入 Google 地点", "Import Google place", "Import tempat Google"), symbol: "link", color: IslandPalette.sky)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityIdentifier("place.googleImport")
             }
             ForEach(Array(results.enumerated()), id: \.offset) { pair in
                 let item: MKMapItem = pair.element

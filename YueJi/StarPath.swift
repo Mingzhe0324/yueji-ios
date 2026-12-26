@@ -189,6 +189,8 @@ struct StarPathView: View {
     @State private var writing: DayToWrite?
     @State private var opened: Int?
     @State private var showingMoments = false
+    @State private var story: StoryOpening?
+    @Namespace private var growth
     /// The gold thread, 0–1, and the last day whose star is lit; both run ahead of the moon as the page opens.
     @State private var drawn: Double = 0
     @State private var lit: Int = 0
@@ -233,7 +235,8 @@ struct StarPathView: View {
                     VStack(spacing: 0) {
                         header.padding(.horizontal, 16).padding(.bottom, 14)
                         trail(plan, width: page.size.width)
-                        monthMoon.padding(.top, 34).padding(.bottom, 46)
+                        monthMoon.padding(.top, 34).padding(.bottom, spending.isEmpty ? 46 : 20)
+                        if !spending.isEmpty { playMonth.padding(.bottom, 46) }
                     }
                     .id("top")
                 }
@@ -263,6 +266,7 @@ struct StarPathView: View {
             // A moon on its shelf leads to that month's path.
             StarMomentsView(days: model.writtenDays, today: today) { month = DayNumber.noon($0.first) }
         }
+        .modifier(StoryDoor(opening: $story, growth: growth))
         .onAppear { if shown == nil { shown = model.writtenDays } }
         .onChange(of: model.writtenDays) { _, fresh in join(fresh) }
         .onChange(of: writing?.number) { _, open in if open == nil { join(model.writtenDays) } }
@@ -324,6 +328,15 @@ struct StarPathView: View {
         }
         .frame(maxWidth: .infinity)
         .accessibilityElement(children: .combine)
+    }
+    /// The moon tells the month of which these are the days.
+    private var playMonth: some View {
+        StoryPlayButton(title: StoryOpening.play(month), growth: growth) {
+            story = StoryOpening(story: MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month)), from: StoryOpening.button)
+        }
+        .frame(maxWidth: 340)
+        .padding(.horizontal, 32)
+        .accessibilityIdentifier("stars.story")
     }
 
     // MARK: The path
@@ -595,7 +608,9 @@ private struct PathDay: View {
         }
     }
     private var face: some View {
-        ZStack {
+        // Its sparks fly to the side where its words don't stand.
+        let free: SparkWay = StarPathPlan.words(at: day.place, isToday: isToday, width: width).leading ? .right : .left
+        return ZStack {
             if state == .missing {
                 Circle().strokeBorder(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 2.5))
                 Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.36))
@@ -606,9 +621,9 @@ private struct PathDay: View {
                     Image("MoonFriend/small").resizable().interpolation(.high).frame(width: 37, height: 37)
                         .scaleEffect(lit ? 1 : 0.05).opacity(lit ? 1 : 0)
                         .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.46), value: lit)
-                        .overlay { SparkBurst(beat: beat, reach: 46) }
+                        .overlay { SparkBurst(beat: beat, reach: 46, way: free) }
                 } else {
-                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat)
+                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat, sparks: free)
                 }
             }
         }
@@ -747,7 +762,8 @@ private struct StarDayEntries: View {
                 }
             }
             if spent.isEmpty && earned.isEmpty && moved.isEmpty {
-                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"))
+                    .listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface()
@@ -871,7 +887,7 @@ struct StarMomentsView: View {
     }
 }
 
-/// The night behind that sheet: lightest where the moon stands; its far stars are faint once the words begin.
+/// The night behind that sheet: lightest where the moon stands, with far stars down to where the words begin.
 struct MomentsSky: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {

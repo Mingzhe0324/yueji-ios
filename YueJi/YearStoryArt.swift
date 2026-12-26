@@ -1,9 +1,10 @@
 import SwiftUI
 
-/// The pictures of the year's story, drawn from a time in seconds: the year written by the moon's own star, the months as a
-/// town at night, a planet for each thing it was spent on, the favourite shop, a comet that turns out to be a present,
-/// lanterns for the days without spending, a galaxy of the days written down, and fireworks. Nothing here keeps a state, so
-/// a story that is held stands still and any moment of it can be looked at.
+/// The pictures of the moon's stories, drawn from a time in seconds: the year written by the moon's own star or the days
+/// of a month it lights around the moon, the months or days as a town at night, a planet for each thing it was spent on,
+/// the favourite shop, a comet that turns out to be a present, lanterns for the days without spending, a galaxy of the
+/// days written down, and fireworks. Nothing here keeps a state, so a story that is held stands still and any moment of it
+/// can be looked at.
 
 // MARK: - Numbers that make movements
 
@@ -72,6 +73,10 @@ struct StoryTone: Equatable {
 struct StoryFrame: Equatable {
     let width: Double
     let height: Double
+    /// Where the page begins under the clock.
+    var top: Double = 62
+    /// Under the bars, the title and the cross.
+    var head: Double { top + 58 }
     var k: Double { min(width / 402, height / 720, 1.25) }
     /// Where the town, the shop and the hill stand.
     var ground: Double { height * 0.635 }
@@ -122,11 +127,11 @@ enum StoryBrush {
 // MARK: - The sky between the scenes
 
 enum StorySky {
-    static func tones(_ card: YearStory.Card) -> [StoryTone] {
+    static func tones(_ card: MoonStory.Card) -> [StoryTone] {
         switch card {
         case .opening: return [StoryTone(36, 67, 168), StoryTone(14, 30, 104), StoryTone(5, 11, 48)]
         case .total: return [StoryTone(24, 46, 128), StoryTone(38, 52, 140), StoryTone(92, 66, 142)]
-        case .month: return [StoryTone(24, 40, 118), StoryTone(58, 48, 140), StoryTone(148, 84, 128)]
+        case .busiest: return [StoryTone(24, 40, 118), StoryTone(58, 48, 140), StoryTone(148, 84, 128)]
         case .category: return [StoryTone(44, 26, 110), StoryTone(30, 20, 92), StoryTone(10, 8, 46)]
         case .place: return [StoryTone(14, 44, 96), StoryTone(20, 62, 112), StoryTone(48, 92, 120)]
         case .biggest: return [StoryTone(52, 18, 74), StoryTone(98, 30, 92), StoryTone(172, 62, 86)]
@@ -136,9 +141,9 @@ enum StorySky {
         }
     }
     /// How high up a scene is: the town, the shop, the hill and the lake are on the ground.
-    static func height(_ card: YearStory.Card) -> Double {
+    static func height(_ card: MoonStory.Card) -> Double {
         switch card {
-        case .total, .month, .place, .biggest, .calm: return 0
+        case .total, .busiest, .place, .biggest, .calm: return 0
         case .opening, .closing: return 2
         case .category: return 3
         case .stars: return 4
@@ -174,10 +179,62 @@ enum StorySky {
     }
 }
 
-// MARK: - 1. The year, written with a star
+// MARK: - 1. What the moon's star draws as the story begins
+
+/// Something the star draws, around its middle. All of them are drawn at the same pace.
+protocol StarTrail {
+    /// Where the star is once so much is drawn.
+    func pen(_ part: Double) -> CGPoint
+    /// `scale` is points for a unit.
+    func draw(_ time: Double, at middle: CGPoint, scale: Double, in base: GraphicsContext)
+}
+
+enum StoryPen {
+    static let begins: Double = 0.75
+    static let seconds: Double = 2.35
+    static var ends: Double { begins + seconds }
+    /// All of it flashes once.
+    static var flash: Double { ends + 0.25 }
+    /// How bright the flash is at a moment, 0–1.
+    static func flashing(_ time: Double) -> Double { max(0, 1 - abs(time - flash) / 0.3) }
+    /// How much is drawn at a moment.
+    static func written(_ time: Double) -> Double {
+        let p: Double = StoryEase.part(time, begins, seconds)
+        let q: Double = 2 - 2 * p
+        let smooth: Double = p < 0.5 ? 2 * p * p : 1 - q * q / 2
+        return (smooth + p) / 2
+    }
+    /// The moment at which so much is drawn.
+    static func moment(_ part: Double) -> Double {
+        var low: Double = begins, high: Double = ends
+        for _ in 0..<14 {
+            let middle: Double = (low + high) / 2
+            if written(middle) < part { low = middle } else { high = middle }
+        }
+        return (low + high) / 2
+    }
+    /// When each spark leaves the star.
+    private static let sparks: [Double] = (0..<90).map { moment(Double($0) / 90) }
+    /// Sparks fall from the star as it draws.
+    static func falling(_ time: Double, from trail: some StarTrail, in context: GraphicsContext) {
+        guard time < ends + 0.9 else { return }
+        for (index, born) in sparks.enumerated() {
+            let age: Double = time - born
+            guard age > 0, age < 0.9 else { continue }
+            let from: CGPoint = trail.pen(Double(index) / 90)
+            let angle: Double = StoryEase.chance(index, 7.1) * 2 * Double.pi
+            let speed: Double = 24 + 60 * StoryEase.chance(index, 2.9)
+            let x: Double = Double(from.x) + cos(angle) * speed * age
+            let y: Double = Double(from.y) + sin(angle) * speed * age * 0.7 + 120 * age * age
+            let left: Double = 1 - age / 0.9
+            if index % 3 == 0 { StoryBrush.star(context, x, y, 11 * left, turn: age * 300, opacity: left) }
+            else { StoryBrush.dot(context, x, y, 2.4 * left, .gold, left) }
+        }
+    }
+}
 
 /// The year's number as lines that a star can write, in units around its middle, 150 high.
-struct WrittenYear {
+struct WrittenYear: StarTrail {
     struct Stroke {
         let points: [CGPoint]
         /// Which part of the whole writing it is.
@@ -186,14 +243,6 @@ struct WrittenYear {
     }
     let strokes: [Stroke]
     let width: Double
-    /// When each spark leaves the star that writes.
-    private let sparks: [Double]
-
-    static let begins: Double = 0.75
-    static let seconds: Double = 2.35
-    static var ends: Double { begins + seconds }
-    /// All of it flashes once.
-    static var flash: Double { ends + 0.25 }
 
     init(_ year: Int) {
         let digits: [Character] = Array(String(year))
@@ -214,25 +263,7 @@ struct WrittenYear {
             at += line.length
         }
         strokes = made
-        sparks = (0..<90).map { Self.moment(Double($0) / 90) }
     }
-    /// How much of it is written at a moment.
-    static func written(_ time: Double) -> Double {
-        let p: Double = StoryEase.part(time, begins, seconds)
-        let q: Double = 2 - 2 * p
-        let smooth: Double = p < 0.5 ? 2 * p * p : 1 - q * q / 2
-        return (smooth + p) / 2
-    }
-    /// The moment at which so much is written.
-    private static func moment(_ part: Double) -> Double {
-        var low: Double = begins, high: Double = ends
-        for _ in 0..<14 {
-            let middle: Double = (low + high) / 2
-            if written(middle) < part { low = middle } else { high = middle }
-        }
-        return (low + high) / 2
-    }
-    /// Where the star is once so much is written.
     func pen(_ part: Double) -> CGPoint {
         guard let stroke = strokes.first(where: { part <= $0.to }) ?? strokes.last, stroke.points.count > 1 else { return .zero }
         let along: Double = StoryEase.part(part, stroke.from, max(0.000_1, stroke.to - stroke.from)) * Double(stroke.points.count - 1)
@@ -242,11 +273,10 @@ struct WrittenYear {
         return CGPoint(x: StoryEase.mix(Double(a.x), Double(b.x), rest), y: StoryEase.mix(Double(a.y), Double(b.y), rest))
     }
 
-    /// `scale` is points for a unit.
     func draw(_ time: Double, at middle: CGPoint, scale: Double, in base: GraphicsContext) {
-        let part: Double = Self.written(time)
+        let part: Double = StoryPen.written(time)
         guard part > 0 else { return }
-        let flash: Double = max(0, 1 - abs(time - Self.flash) / 0.3)
+        let flash: Double = StoryPen.flashing(time)
         var context = base
         context.translateBy(x: middle.x, y: middle.y)
         context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
@@ -262,7 +292,7 @@ struct WrittenYear {
         context.stroke(line, with: .color(StoryTone.gold.color(0.4)), style: StoryBrush.round(7))
         context.stroke(line, with: .color(StoryTone.pale.color()), style: StoryBrush.round(3.2))
         lights(time, part: part, flash: flash, in: context)
-        falling(time, part: part, in: context)
+        StoryPen.falling(time, from: self, in: context)
     }
     /// Small stars hang along the line, each lit as the writing star passes.
     private func lights(_ time: Double, part: Double, flash: Double, in context: GraphicsContext) {
@@ -273,25 +303,10 @@ struct WrittenYear {
                 let phase = Double(number)
                 number += 1
                 guard at <= part else { continue }
-                let grown: Double = StoryEase.back(min(1, (part - at) * Self.seconds / 0.22))
+                let grown: Double = StoryEase.back(min(1, (part - at) * StoryPen.seconds / 0.22))
                 let size: Double = (number % 3 == 1 ? 21 : 14) * grown * (1 + 0.16 * sin(time * 3 + phase * 1.7)) * (1 + 0.5 * flash)
                 StoryBrush.star(context, Double(stroke.points[index].x), Double(stroke.points[index].y), size, turn: 10 * sin(time * 1.4 + phase))
             }
-        }
-    }
-    /// Sparks fall from the star as it writes.
-    private func falling(_ time: Double, part: Double, in context: GraphicsContext) {
-        for (index, born) in sparks.enumerated() {
-            let age: Double = time - born
-            guard age > 0, age < 0.9 else { continue }
-            let from: CGPoint = pen(Double(index) / 90)
-            let angle: Double = StoryEase.chance(index, 7.1) * 2 * Double.pi
-            let speed: Double = 24 + 60 * StoryEase.chance(index, 2.9)
-            let x: Double = Double(from.x) + cos(angle) * speed * age
-            let y: Double = Double(from.y) + sin(angle) * speed * age * 0.7 + 120 * age * age
-            let left: Double = 1 - age / 0.9
-            if index % 3 == 0 { StoryBrush.star(context, x, y, 11 * left, turn: age * 300, opacity: left) }
-            else { StoryBrush.dot(context, x, y, 2.4 * left, .gold, left) }
         }
     }
 
@@ -349,11 +364,100 @@ struct WrittenYear {
     }
 }
 
-// MARK: - 2 and 3. The months as a town at night
+/// The days of a month around the moon, in points on a page 402 wide: the 1st at the top and on to the right. The moon's
+/// star goes around once and lights each day that is written down, and gold joins those that follow each other. When none is
+/// missing the ring closes, and light keeps running around it.
+struct DayRing: StarTrail {
+    let days: [Bool]
+    /// The place of the last day that has come.
+    let today: Int
+    let full: Bool
+    /// When the star passes each day.
+    private let passes: [Double]
+    static let radius: Double = 150
+
+    init(days: [Bool], today: Int, full: Bool) {
+        self.days = days
+        self.today = today
+        self.full = full
+        let way: Double = Self.way(count: days.count, today: today, full: full)
+        passes = days.indices.map { StoryPen.moment(min(1, Double($0) / way)) }
+    }
+    /// How many days the star passes: up to today's, or around the whole ring back to the 1st.
+    private static func way(count: Int, today: Int, full: Bool) -> Double { full ? Double(count) : max(0.5, Double(today)) }
+    private var way: Double { Self.way(count: days.count, today: today, full: full) }
+    private func angle(_ day: Double) -> Double { (day / Double(max(1, days.count)) * 2 - 0.5) * Double.pi }
+    func place(_ day: Double, _ away: Double = Self.radius) -> CGPoint { CGPoint(x: cos(angle(day)) * away, y: sin(angle(day)) * away) }
+    func pen(_ part: Double) -> CGPoint { place(part * way) }
+
+    func draw(_ time: Double, at middle: CGPoint, scale: Double, in base: GraphicsContext) {
+        let seen: Double = StoryEase.part(time, 0.1, 0.6)
+        guard seen > 0, !days.isEmpty else { return }
+        let flash: Double = StoryPen.flashing(time)
+        var context = base
+        context.translateBy(x: middle.x, y: middle.y)
+        context.scaleBy(x: CGFloat(scale), y: CGFloat(scale))
+        let around = Path(ellipseIn: CGRect(x: -Self.radius, y: -Self.radius, width: Self.radius * 2, height: Self.radius * 2))
+        context.stroke(around, with: .color(Color.white.opacity(0.13 * seen)), lineWidth: 1.2)
+        if flash > 0 { StoryBrush.glow(context, 0, 0, 270, .pale, 0.42 * flash) }
+        joined(time, flash: flash, in: context)
+        for day in days.indices { place(day, time: time, seen: seen, flash: flash, in: context) }
+        if full { running(time, in: context) }
+        StoryPen.falling(time, from: self, in: context)
+    }
+    /// Gold from each day written down to the next, as far as the star has come.
+    private func joined(_ time: Double, flash: Double, in context: GraphicsContext) {
+        let reached: Double = StoryPen.written(time) * way
+        var line = Path()
+        for day in days.indices where days[day] && Double(day) < reached {
+            let next: Int = day + 1
+            guard next < days.count ? days[next] : full else { continue }
+            line.move(to: place(Double(day)))
+            line.addArc(center: .zero, radius: CGFloat(Self.radius), startAngle: .radians(angle(Double(day))), endAngle: .radians(angle(min(Double(next), reached))), clockwise: false)
+        }
+        context.stroke(line, with: .color(StoryTone.deep.color(0.1 + 0.08 * flash)), style: StoryBrush.round(17))
+        context.stroke(line, with: .color(StoryTone.gold.color(0.36)), style: StoryBrush.round(6))
+        context.stroke(line, with: .color(StoryTone.pale.color(0.95)), style: StoryBrush.round(2.4))
+    }
+    private func place(_ day: Int, time: Double, seen: Double, flash: Double, in context: GraphicsContext) {
+        let at: CGPoint = place(Double(day))
+        let x = Double(at.x), y = Double(at.y)
+        if Self.named(day + 1, of: days.count) {
+            let word = Text(String(day + 1)).font(.system(size: 11.5, weight: .semibold, design: .rounded)).foregroundStyle(StoryTone(190, 200, 255).color(0.85 * seen))
+            context.draw(word, at: place(Double(day), Self.radius + 20))
+        }
+        let age: Double = time - passes[day]
+        guard days[day], age > 0 else {
+            // Still to come, not written down, or not reached yet.
+            if day > today { StoryBrush.dot(context, x, y, 1.6, StoryTone(200, 208, 255), 0.4 * seen) }
+            else { StoryBrush.dot(context, x, y, 2.6, StoryTone(200, 208, 255), 0.6 * seen) }
+            return
+        }
+        let fresh: Double = max(0, 1 - age / 0.5)
+        if fresh > 0 { StoryBrush.glow(context, x, y, 30, .pale, 0.85 * fresh) }
+        let size: Double = 20 * StoryEase.back(min(1, age / 0.32)) * (1 + 0.35 * fresh + 0.4 * flash) * (1 + 0.07 * sin(time * 2.4 + Double(day) * 1.7))
+        StoryBrush.star(context, x, y, size, turn: 9 * sin(time * 1.3 + Double(day)))
+    }
+    /// The days that carry their number: the 1st and every fifth.
+    static func named(_ day: Int, of count: Int) -> Bool { day == 1 || (day % 5 == 0 && day < count) }
+    /// Around a full month runs a light.
+    private func running(_ time: Double, in context: GraphicsContext) {
+        let since: Double = time - StoryPen.flash - 0.5
+        guard since > 0 else { return }
+        let head: Double = since * 0.2 * Double(days.count)
+        for step in 0..<16 {
+            let at: CGPoint = place(head - Double(step) * 0.22)
+            StoryBrush.glow(context, Double(at.x), Double(at.y), 15 - 0.6 * Double(step), .white, 0.5 * (1 - Double(step) / 16) * min(1, since / 0.6))
+        }
+    }
+}
+
+// MARK: - 2 and 3. The months, or the days, as a town at night
 
 struct StoryTown {
     struct Tower {
-        let month: Int
+        /// Which month of the year, or day of the month.
+        let number: Int
         let cents: Int
         /// How tall, compared with the tallest.
         let tall: Double
@@ -366,10 +470,13 @@ struct StoryTown {
         let height: Double
     }
     let towers: [Tower]
-    /// Which is the biggest month.
+    /// Which is the biggest.
     let chosen: Int?
     /// Between one tower and the next.
     let step: Double
+    /// How high the moon flies over each of them, compared with the tallest. Over the days of a month it follows the skyline
+    /// and not every single tower.
+    private let ridge: [Double]
     static let begins: Double = 0.55
     static let rise: Double = 0.62
 
@@ -380,13 +487,32 @@ struct StoryTown {
         let most: Int = max(1, months.max() ?? 1)
         let shown: ClosedRange<Int> = first...end
         let words: [String] = shown.count > 7 ? letters : names
-        let risen: [Tower] = shown.map { index in
-            Tower(month: index + 1, cents: months[index], tall: Double(max(0, months[index])) / Double(most), name: words.indices.contains(index) ? words[index] : "")
-        }
-        towers = risen
+        self.init(shown.map { index in
+            Tower(number: index + 1, cents: months[index], tall: Double(max(0, months[index])) / Double(most), name: words.indices.contains(index) ? words[index] : "")
+        })
+    }
+    /// The days of a month, up to the last one that has come.
+    init(days: [Int], through last: Int) {
+        let shown: [Int] = Array(days.prefix(max(1, last)))
+        let most: Int = max(1, shown.max() ?? 1)
+        self.init(shown.enumerated().map { index, cents in
+            let day: Int = index + 1
+            // Every fifth has its number where there is no room for all of them.
+            return Tower(number: day, cents: cents, tall: Double(max(0, cents)) / Double(most), name: shown.count <= 12 || DayRing.named(day, of: shown.count + 1) ? String(day) : "")
+        })
+    }
+    private init(_ towers: [Tower]) {
+        self.towers = towers
         // The first of two that are alike.
-        chosen = risen.indices.max { risen[$0].cents < risen[$1].cents || (risen[$0].cents == risen[$1].cents && $0 > $1) }
-        step = min(0.42, 2.52 / Double(shown.count))
+        chosen = towers.indices.max { towers[$0].cents < towers[$1].cents || (towers[$0].cents == towers[$1].cents && $0 > $1) }
+        step = min(0.42, 2.52 / Double(max(1, towers.count)))
+        let reach: Double = towers.count > 12 ? 7 : 1
+        ridge = towers.indices.map { here in
+            towers.indices.map { there in
+                let away: Double = Double(here - there) / reach
+                return towers[there].tall * max(0, 1 - away * away)
+            }.max() ?? 0
+        }
     }
     /// When the last tower stands.
     var done: Double { Self.begins + step * Double(towers.count - 1) + Self.rise }
@@ -407,20 +533,21 @@ struct StoryTown {
     /// The moon flies over the towers as they rise under it.
     func over(_ time: Double, _ frame: StoryFrame) -> CGPoint {
         let last: Int = towers.count - 1
+        let most: Double = frame.height * 0.3
         let along: Double = min(Double(last) + 0.001, max(-1.2, (time - Self.begins - 0.1) / step))
         let index: Int = Int(along.rounded(.down))
         let rest: Double = along - Double(index)
-        func top(_ number: Int) -> Site { site(min(last, max(0, number)), frame) }
-        let here: Site = top(index), next: Site = top(index + 1)
-        let fromX: Double = index < 0 ? here.x - 60 * frame.k : here.x
+        func near(_ number: Int) -> Int { min(last, max(0, number)) }
+        let here: Double = site(near(index), frame).x, next: Double = site(near(index + 1), frame).x
+        let fromX: Double = index < 0 ? here - 60 * frame.k : here
         let soft: Double = rest * rest * (3 - 2 * rest)
-        let height: Double = StoryEase.mix(here.height, next.height, soft)
-        let x: Double = StoryEase.mix(fromX, next.x, index < 0 ? StoryEase.out(rest) : rest)
+        let height: Double = most * StoryEase.mix(ridge[near(index)], ridge[near(index + 1)], soft)
+        let x: Double = StoryEase.mix(fromX, next, index < 0 ? StoryEase.out(rest) : rest)
         return CGPoint(x: x, y: frame.ground - height - (48 + 7 * sin(time * 5)) * frame.k)
     }
 
-    /// `focus` is how far the biggest month stands out from the others, 0–1.
-    func draw(_ time: Double, focus: Double, in context: GraphicsContext, frame: StoryFrame) {
+    /// `focus` is how far the biggest one stands out from the others, 0–1, and `snow` how much of it lies on the roofs.
+    func draw(_ time: Double, focus: Double, snow: Double = 0, in context: GraphicsContext, frame: StoryFrame) {
         let k: Double = frame.k, ground: Double = frame.ground
         // The glow of the town on the horizon, and houses far behind.
         StoryBrush.glow(context, frame.middle, ground, frame.width * 0.78, StoryTone(255, 176, 120), 0.34 * StoryEase.part(time, 0, 0.9))
@@ -429,23 +556,29 @@ struct StoryTown {
             let x: Double = Double(index) * frame.width / 25 - 8
             context.fill(StoryBrush.box(x, ground - tall, 20 + 9 * StoryEase.chance(index, 2.2), tall, top: 3, bottom: 0), with: .color(StoryTone(40, 44, 122).color(0.55)))
         }
-        for index in towers.indices { tower(index, time: time, focus: focus, in: context, frame: frame) }
+        for index in towers.indices where index != chosen { tower(index, time: time, focus: focus, snow: snow, in: context, frame: frame) }
+        // In front of its neighbours, for it grows wider than there is room.
+        if let chosen { tower(chosen, time: time, focus: focus, snow: snow, in: context, frame: frame) }
         Self.earth(StoryTone(22, 26, 84), StoryTone(6, 8, 38), edge: StoryTone(255, 206, 150), in: context, frame: frame, from: ground)
         for index in towers.indices {
             let seen: Double = StoryEase.part(time, Self.begins + step * Double(index), 0.3)
             guard seen > 0 else { continue }
             let mine: Bool = index == chosen && focus > 0.5
+            // The biggest day is named even where its number has no place, which its neighbours then leave to it.
+            if !mine, focus > 0.5, towers.count > 12, let chosen, abs(index - chosen) < 3 { continue }
+            let name: String = mine && towers[index].name.isEmpty ? String(towers[index].number) : towers[index].name
+            guard !name.isEmpty else { continue }
             let tone: StoryTone = mine ? .gold : StoryTone(190, 200, 255)
-            let word = Text(towers[index].name).font(.system(size: CGFloat(11.5 * k), weight: .semibold)).foregroundStyle(tone.color(seen * (mine ? 1 : 0.85 - 0.4 * focus)))
+            let word = Text(name).font(.system(size: CGFloat(11.5 * k), weight: .semibold)).foregroundStyle(tone.color(seen * (mine ? 1 : 0.85 - 0.4 * focus)))
             context.draw(word, at: CGPoint(x: site(index, frame).x, y: ground + 15 * k))
         }
     }
-    private func tower(_ index: Int, time: Double, focus: Double, in context: GraphicsContext, frame: StoryFrame) {
+    private func tower(_ index: Int, time: Double, focus: Double, snow: Double, in context: GraphicsContext, frame: StoryFrame) {
         let k: Double = frame.k, ground: Double = frame.ground
         let site: Site = self.site(index, frame)
         let begins: Double = Self.begins + step * Double(index)
         guard site.height > 0 else {
-            // A month without spending is a small light on the ground.
+            // One without spending is a small light on the ground.
             StoryBrush.dot(context, site.x, ground - 5 * k, 2.4 * k, .white, 0.3 * StoryEase.part(time, begins, 0.4) * (1 - 0.6 * focus))
             return
         }
@@ -454,7 +587,7 @@ struct StoryTown {
         let up: Double = part >= 1 ? 1 : 1 - exp(-6.2 * part) * cos(part * 9)
         let mine: Bool = index == chosen
         let dim: Double = mine ? 0 : focus, lit: Double = mine ? focus : 0
-        let width: Double = site.width * (1 + 0.55 * lit * min(1, 22 * k / site.width))
+        let width: Double = site.width * (1 + lit * min(1.3, 12.1 * k / site.width))
         let height: Double = site.height * up * (1 + 0.05 * lit)
         let x: Double = site.x - width / 2, y: Double = ground - height
         if lit > 0 { StoryBrush.glow(context, site.x, y + height * 0.4, 130 * k, .deep, 0.5 * lit) }
@@ -462,6 +595,10 @@ struct StoryTown {
         let below: StoryTone = Self.warmed(StoryTone(48, 60, 172), .deep, lit).mixed(StoryTone(40, 42, 116), dim * 0.8)
         context.fill(StoryBrush.box(x, y, width, height + 1, top: min(9 * k, width * 0.36), bottom: 0), with: StoryBrush.fade(above, below, from: y, to: ground))
         windows(index, at: site.x, width: width, height: height, time: time - begins, dim: dim, lit: lit, in: context, frame: frame)
+        guard snow > 0 else { return }
+        // It lies a little over the edges.
+        let deep: Double = min(6.5 * k, width * 0.42) * snow * StoryEase.part(time - begins, 0.5, 0.8)
+        context.fill(StoryBrush.box(x - 1.2 * k, y - deep * 0.55, width + 2.4 * k, deep, top: deep * 0.6, bottom: deep * 0.45), with: .color(StoryTone(236, 243, 255).color(0.96 - 0.35 * dim)))
     }
     /// From blue to gold by way of light: straight across, the two make grey.
     private static func warmed(_ cold: StoryTone, _ warm: StoryTone, _ part: Double) -> StoryTone {
@@ -470,10 +607,12 @@ struct StoryTown {
     }
     /// Its windows light up from below.
     private func windows(_ index: Int, at middle: Double, width: Double, height: Double, time: Double, dim: Double, lit: Double, in context: GraphicsContext, frame: StoryFrame) {
-        let k: Double = frame.k, size: Double = 5 * k
-        let rows: Int = Int((height - 13 * k) / (12 * k))
+        // A day's tower is so narrow that it has one small window above the other.
+        let k: Double = frame.k, narrow: Bool = width < 13 * k
+        let size: Double = narrow ? width * 0.38 : 5 * k, storey: Double = size * 2.4
+        let rows: Int = Int((height - 8 * k - size) / storey)
         guard rows > 0 else { return }
-        let columns: Int = max(2, Int(width / (11.5 * k)))
+        let columns: Int = narrow ? 1 : max(2, Int(width / (11.5 * k)))
         let apart: Double = width / (Double(columns) + 0.38)
         let reached: Double = StoryEase.part(time, 0.3, 0.9) * Double(rows + 2)
         let warm: StoryTone = StoryTone(255, 226, 140).mixed(StoryTone(255, 255, 246), lit)
@@ -485,7 +624,7 @@ struct StoryTown {
                 let on: Bool = lit > 0.5 || StoryEase.chance(number, 4.3) < 0.66
                 let flicker: Double = 0.82 + 0.18 * sin(time * (0.6 + StoryEase.chance(number, 1.9)) + Double(number))
                 let x: Double = middle + (Double(column) - Double(columns - 1) / 2) * apart - size / 2
-                let window: Path = StoryBrush.box(x, frame.ground - (13 + 12 * Double(row)) * k, size, size + 1.5 * k, 1.4 * k)
+                let window: Path = StoryBrush.box(x, frame.ground - 8 * k - size - storey * Double(row), size, size * 1.3, size * 0.28)
                 context.fill(window, with: .color(on ? warm.color(seen * flicker) : StoryTone(20, 28, 104).color(seen * 0.5)))
             }
         }
@@ -944,31 +1083,45 @@ private enum StarPicture {
 
 // MARK: - 9. The end
 
+/// Fireworks at the end. They open in the free sky only: under the title and the cross, above the words, and in a month's
+/// story in the corners that the numbers of its days leave free.
 enum StoryFireworks {
-    private static let tones: [StoryTone] = [.gold, StoryTone(255, 150, 130), StoryTone(140, 190, 255), StoryTone(190, 160, 255), StoryTone(130, 230, 190)]
     /// When a firework goes off: close together at first, then now and then.
     static func moment(_ number: Int) -> Double { 0.5 + 0.34 * Double(number) + 0.7 * Double(max(0, number - 6)) }
+    struct Place: Equatable { let x: Double, y: Double, radius: Double }
+    /// How far a firework's stars fly, and how far its sparks sink, in its own radius.
+    static let wide: Double = 1.17, deep: Double = 1.5
 
-    static func draw(_ time: Double, in context: GraphicsContext, frame: StoryFrame) {
+    /// Where one opens; nil where there is no room for it. `words` is where the words begin, `ring` the middle of the days.
+    static func place(_ number: Int, frame: StoryFrame, words: Double, ring: Double?) -> Place? {
         let k: Double = frame.k
+        guard let ring else {
+            var radius: Double = 100 * k
+            radius = min(radius, (words - frame.head) / (wide + deep))
+            guard radius > 14 * k else { return nil }
+            let side: Double = number % 2 == 0 ? 0.2 : 0.8
+            let x: Double = frame.width * (side + 0.13 * (StoryEase.chance(number, 3.1) * 2 - 1))
+            let y: Double = StoryEase.mix(frame.head + radius * wide, words - radius * deep, StoryEase.chance(number, 1.7))
+            return Place(x: x, y: y, radius: radius)
+        }
+        let left: Bool = number % 4 == 0 || number % 4 == 3, high: Bool = number % 2 == 0
+        for size in stride(from: 46.0, through: 18, by: -4) {
+            let radius: Double = size * k
+            let away: Double = 184 * k + radius * wide, across: Double = frame.middle - radius * 0.95
+            let down: Double = max(0, away * away - across * across).squareRoot()
+            let from: Double = high ? frame.head + radius * wide : ring + down
+            let to: Double = high ? ring - down : words - radius * deep
+            if from <= to { return Place(x: left ? radius * 0.95 : frame.width - radius * 0.95, y: (from + to) / 2, radius: radius) }
+        }
+        return nil
+    }
+    static func draw(_ time: Double, in context: GraphicsContext, frame: StoryFrame, words: Double, ring: Double?) {
         // Those of the last two seconds.
         let newest: Int = time < moment(6) ? 6 : 6 + Int((time - moment(6)) / 1.04)
         for number in max(0, newest - 6)...max(0, newest) {
             let age: Double = time - moment(number)
-            guard age > 0, age < 1.8 else { continue }
-            let side: Double = number % 2 == 0 ? 0.2 : 0.8
-            let x: Double = frame.width * (side + 0.13 * (StoryEase.chance(number, 3.1) * 2 - 1))
-            let y: Double = frame.height * (0.13 + 0.27 * StoryEase.chance(number, 1.7))
-            let tone: StoryTone = tones[number % tones.count]
-            let open: Double = 1 - exp(-3.6 * age), left: Double = min(1, (1.8 - age) / 1.1)
-            if age < 0.2 { StoryBrush.glow(context, x, y, 60 * k, tone, 0.8 * (1 - age / 0.2)) }
-            for ray in 0..<22 {
-                let angle: Double = Double(ray) / 22 * 2 * Double.pi + Double(number)
-                let away: Double = (ray % 2 == 0 ? 62 : 96) * k * open
-                let px: Double = x + cos(angle) * away, py: Double = y + sin(angle) * away + 34 * k * age * age
-                if ray % 2 == 0 { StoryBrush.dot(context, px, py, 2.1 * k, tone, left) }
-                else { StoryBrush.star(context, px, py, 12 * k * left, turn: age * 200, opacity: left) }
-            }
+            guard age > 0, age < 1.8, let one = place(number, frame: frame, words: words, ring: ring) else { continue }
+            SkyArt.firework(context, one.x, one.y, one.radius, age: age * 1.8, tone: SkyArt.fire(number, dark: true), seed: Double(number), dark: true, halo: 1.2)
         }
     }
 }

@@ -39,6 +39,20 @@ struct StatementImportView: View {
         let f = DateFormatter(); f.calendar = RHBStatement.calendar; f.timeZone = RHBStatement.calendar.timeZone
         f.dateFormat = "yyyy-MM-dd"; return f.string(from: date)
     }
+    private func lines(_ count: Int) -> String {
+        count == 1 ? tr("1 笔", "1 line", "1 baris") : tr("\(count) 笔", LocalizedPhrase("\(count) lines"), "\(count) baris")
+    }
+    /// Laid out like every other entry; what is unclear about it stands under its day.
+    private func waitingRow(_ notice: TNGNotice) -> some View {
+        let duplicate: Bool = notice.possibleDuplicate == true
+        return RecordRow(symbol: duplicate ? "doc.on.doc.fill" : "questionmark", color: IslandPalette.pumpkin, title: notice.party ?? sourceLabel(notice.provider)) {
+            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+        } details: {
+            Text((duplicate ? tr("疑似重复", "Possible duplicate", "Kemungkinan pendua") + " · " : "") + recordDay(notice.date))
+                .font(.footnote).foregroundStyle(.secondary)
+            if let reason = notice.reviewReason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
     var body: some View {
         Form {
             if let account {
@@ -92,7 +106,7 @@ struct StatementImportView: View {
                 if working {
                     Section {
                         if classificationTotal > 0 {
-                            ProgressView(value: Double(classified), total: Double(classificationTotal))
+                            ThinMeter(value: Double(classified) / Double(max(classificationTotal, 1)), tint: IslandPalette.leaf).padding(.top, 6).listRowSeparator(.hidden)
                             Text(tr("分类建议 \(classified)/\(classificationTotal)，随后保存核对结果", LocalizedPhrase("Categories \(classified)/\(classificationTotal), then saving reconciliation"), "Kategori \(classified)/\(classificationTotal), kemudian simpan semakan")).font(.caption)
                         } else { ReadingRow(label: tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…"), size: 56) }
                     }
@@ -117,7 +131,8 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(.secondary)
+                    } footer: {
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda."))
                     }.accessibilityIdentifier("statement.result")
                 }
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }
@@ -133,30 +148,18 @@ struct StatementImportView: View {
                 ForEach(batches) { batch in
                     Section {
                         let pendingCount = batch.notices.filter { $0.status == "pending" }.count
-                        HStack {
-                            Label(tr("已处理", "Processed", "Diproses"), systemImage: "checkmark.circle")
-                            Spacer()
-                            Text(String(batch.notices.count - pendingCount)).monospacedDigit()
-                            Text("·").foregroundStyle(.secondary)
-                            Text(tr("待确认", "Needs review", "Perlu semakan"))
-                            Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? IslandPalette.pumpkin : IncomeStyle.tint)
-                        }.font(.subheadline).accessibilityElement(children: .combine)
+                        LabeledContent(tr("已处理", "Processed", "Diproses"), value: String(batch.notices.count - pendingCount))
+                        if pendingCount > 0 {
+                            LabeledContent(tr("待确认", "Needs review", "Perlu semakan")) { Text(String(pendingCount)).monospacedDigit().foregroundStyle(IslandPalette.pumpkin) }
+                        }
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
                             NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(notice.party ?? sourceLabel(notice.provider))
-                                    if notice.possibleDuplicate == true {
-                                        Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc").labelStyle(.tight)
-                                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
-                                    }
-                                    if let reason = notice.reviewReason { Text(reason).font(.caption).foregroundStyle(.secondary) }
-                                    Text(day(notice.date) + " · " + money(notice.cents ?? 0)).font(.caption).foregroundStyle(.secondary)
-                                }
+                                waitingRow(notice)
                             }
                         }
                         Button(tr("撤销这次导入", "Undo this import", "Batal import ini"), role: .destructive) { undoBatch = batch.id }.disabled(working)
                     } header: {
-                        Text(tr("导入于 ", "Imported ", "Diimport ") + day(batch.date) + " · \(batch.notices.count)")
+                        Text(tr("导入于 ", "Imported ", "Diimport ") + dateLabel(batch.date) + " · " + lines(batch.notices.count))
                     } footer: {
                         Text(tr("待确认记录尚未影响余额。已编辑、确认或用于预算／转账的批次不能整体撤销。", "Pending entries do not affect the balance. A batch cannot be undone after its entries are edited, confirmed or used in budgets/transfers.", "Rekod menunggu semakan tidak menjejaskan baki. Kelompok yang diubah, disahkan atau digunakan dalam bajet/pindahan tidak boleh dibatalkan."))
                     }

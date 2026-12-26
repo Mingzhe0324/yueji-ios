@@ -23,6 +23,21 @@ func marketGroupTitle(_ group: String) -> String {
     }
 }
 
+/// What stands for a PriceCatcher item group in a list.
+func marketGroupLook(_ group: String) -> (symbol: String, color: Color) {
+    switch group {
+    case "BARANGAN SEGAR": return ("leaf.fill", IslandPalette.mint)
+    case "BARANGAN KERING": return ("bag.fill", IslandPalette.pumpkin)
+    case "BARANGAN BERBUNGKUS": return ("shippingbox.fill", IslandPalette.lagoon)
+    case "MINUMAN": return ("cup.and.saucer.fill", IslandPalette.sky)
+    case "SUSU DAN BARANGAN BAYI": return ("drop.fill", IslandPalette.lavender)
+    case "PRODUK KEBERSIHAN": return ("sparkles", IslandPalette.leaf)
+    case "MAKANAN SIAP MASAK": return ("fork.knife", IslandPalette.coral)
+    case "BARANGAN KEDAI SERBANEKA": return ("storefront.fill", IslandPalette.berry)
+    default: return ("cart.fill", IslandPalette.pebble)
+    }
+}
+
 /// Loads PriceCatcher data for the chosen area and keeps it for the screens below.
 @MainActor final class MarketPriceModel: ObservableObject {
     @Published var items: [MarketItem] = []
@@ -81,7 +96,7 @@ struct MarketComparison: View {
                     Text(Self.verdict(change: change, percent: percent))
                         .font(.subheadline.weight(.semibold))
                         .foregroundStyle(Self.tint(change))
-                    let day: String = quote.carriedFrom ?? snapshot.latestDate
+                    let day: String = dateLabel(text: quote.carriedFrom ?? snapshot.latestDate)
                     Text(tr("\(quote.shops) 家商店 · \(day)", LocalizedPhrase("\(quote.shops) shops · \(day)"), "\(quote.shops) kedai · \(day)"))
                         .font(.caption).foregroundStyle(.secondary)
                     if quote.carriedFrom != nil {
@@ -93,7 +108,7 @@ struct MarketComparison: View {
             } else if market.loading {
                 ReadingRow(label: tr("正在读取市场价格…", "Loading market prices…", "Memuatkan harga pasaran…"), size: 56)
             } else if market.failed {
-                Button(tr("无法读取市场价格，点这里重试", "Couldn't load market prices. Tap to retry.", "Tidak dapat memuatkan harga. Ketik untuk cuba lagi.")) {
+                ActionRow(title: tr("无法读取市场价格，点这里重试", "Couldn't load market prices. Tap to retry.", "Tidak dapat memuatkan harga. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                     Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
                 }
             } else {
@@ -133,7 +148,7 @@ struct MarketLinkPicker: View {
             List {
                 if market.items.isEmpty {
                     if market.failed {
-                        Button(tr("无法读取商品列表，点这里重试", "Couldn't load the item list. Tap to retry.", "Tidak dapat memuatkan senarai. Ketik untuk cuba lagi.")) {
+                        ActionRow(title: tr("无法读取商品列表，点这里重试", "Couldn't load the item list. Tap to retry.", "Tidak dapat memuatkan senarai. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                             Task { await market.load(state: nil, force: true) }
                         }
                     } else {
@@ -199,13 +214,14 @@ struct MarketPricesView: View {
                 if market.loading && market.snapshot == nil {
                     ReadingRow(label: tr("正在读取最新价格…", "Loading the latest prices…", "Memuatkan harga terkini…"), size: 56)
                 } else if market.failed {
-                    Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
+                    ActionRow(title: tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                         Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
                     }
                 } else if let snapshot = market.snapshot {
                     let checked: String = snapshot.fetchedAt.formatted(.relative(presentation: .named).locale(Locale(identifier: AppLanguage.localeID)))
+                    let day: String = dateLabel(text: snapshot.latestDate)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(tr("价格日期：\(snapshot.latestDate)", LocalizedPhrase("Prices as of \(snapshot.latestDate)"), "Harga pada \(snapshot.latestDate)"))
+                        Text(tr("价格日期：\(day)", LocalizedPhrase("Prices as of \(day)"), "Harga pada \(day)"))
                         Text(tr("最近检查新价格：\(checked)", LocalizedPhrase("Last checked for new prices \(checked)"), "Kali terakhir disemak untuk harga baharu \(checked)"))
                     }
                     .font(.footnote).foregroundStyle(.secondary)
@@ -262,21 +278,22 @@ private struct MarketItemRow: View {
         return .steady
     }
     var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.displayName).lineLimit(2)
-                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                if let quote { Text(money(quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit() }
-                if let day = quote?.carriedFrom {
-                    // Last month's price stands in, so there is no change to show.
-                    Text(tr("检查于 \(day)", LocalizedPhrase("Checked \(day)"), "Disemak \(day)")).font(.caption).foregroundStyle(.secondary)
-                } else if let quote, let previous, previous > 0 {
+        let look = marketGroupLook(item.group)
+        RecordRow(symbol: look.symbol, color: look.color, title: item.displayName) {
+            if let quote { Text(money(quote.cents)) }
+        } details: {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.footnote).foregroundStyle(.secondary)
+                Spacer(minLength: 0)
+                if quote?.carriedFrom == nil, let quote, let previous, previous > 0 {
                     let change: Double = MarketPrices.compare(paid: quote.cents, market: previous)
-                    Text(PriceTracker.percentText(change)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Self.trend(change).color)
+                    Text(PriceTracker.percentText(change)).font(.footnote.weight(.semibold)).monospacedDigit().foregroundStyle(Self.trend(change).color)
                 }
+            }
+            if let checked = quote?.carriedFrom {
+                // Last month's price stands in, so there is no change to show.
+                let day: String = dateLabel(text: checked)
+                Text(tr("检查于 \(day)", LocalizedPhrase("Checked \(day)"), "Disemak \(day)")).font(.footnote).foregroundStyle(.secondary)
             }
         }
         .accessibilityElement(children: .combine)
@@ -297,12 +314,19 @@ struct PriceHistoryChart: View {
         }
         return best
     }
+    /// The first day, the last, and the one halfway.
+    private var ticks: [Date] {
+        let days: [Date] = points.map { $0.date }
+        guard let first = days.min(), let last = days.max() else { return [] }
+        let long: TimeInterval = last.timeIntervalSince(first)
+        return long < 2 * 86_400 ? [first] : [first, first.addingTimeInterval(long / 2), last]
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
-                ChartReadout(title: point.shop + " · " + point.date.appFormatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
+                ChartReadout(title: point.shop + " · " + recordDay(point.date), value: money(point.unitCents))
             } else if let latest = points.max(by: { $0.date < $1.date }) {
-                ChartReadout(title: latest.shop + " · " + latest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(latest.unitCents))
+                ChartReadout(title: latest.shop + " · " + recordDay(latest.date), value: money(latest.unitCents))
             }
             Chart {
                 ForEach(points) { point in
@@ -320,6 +344,7 @@ struct PriceHistoryChart: View {
                         .foregroundStyle(IslandTheme.accent)
                 }
             }
+            .chartXAxis { DayAxisMarks.marks(ticks) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 180)
@@ -335,7 +360,7 @@ struct PricePurchaseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(point.shop).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(point.date.appFormatted(date: .abbreviated, time: .omitted))
+                    Text(recordDay(point.date))
                     if point.priceOnly {
                         Text(tr("只记价格", "Price only", "Harga sahaja"))
                             .padding(.horizontal, 6).padding(.vertical, 1)

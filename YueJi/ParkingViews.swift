@@ -577,35 +577,55 @@ private struct ParkingGlance: View {
 private struct ParkingTimerDial: View {
     let session: ParkingSession
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         TimelineView(.periodic(from: .now, by: 60)) { context in
             let elapsed = max(0, (session.endedAt ?? context.date).timeIntervalSince(session.startedAt))
             let duration = session.paidUntil.map { $0.timeIntervalSince(session.startedAt) } ?? 0
             let fraction = duration > 0 ? min(1, elapsed / duration) : 0
-            ZStack {
-                Circle().stroke(parkingAccent.opacity(0.14), lineWidth: 12)
-                if duration > 0 {
-                    Circle().trim(from: 0, to: fraction)
-                        .stroke(parkingAccent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
-                        .rotationEffect(.degrees(-90))
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: fraction)
-                }
-                VStack(spacing: 6) {
-                    Image(systemName: session.endedAt == nil ? "parkingsign" : "checkmark")
-                        .font(.title3.weight(.semibold)).foregroundStyle(parkingAccent)
-                    let minutes = session.durationMinutes(now: context.date)
-                    Text(parkingDuration(minutes)).font(.title.bold().monospacedDigit())
-                        .contentTransition(.numericText())
-                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
-                    Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
-                        .font(.caption).foregroundStyle(.secondary)
-                    if session.endedAt == nil, let end = session.paidUntil {
-                        let remaining = max(0, Int(ceil(end.timeIntervalSince(context.date) / 60)))
-                        Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
-                            .font(.subheadline.weight(.semibold)).foregroundStyle(remaining > 0 ? parkingAccent : IslandPalette.pumpkin)
+            // Very large words stand under the ring: inside, they would run over it.
+            let under: Bool = typeSize.isAccessibilitySize
+            VStack(spacing: 14) {
+                ZStack {
+                    Circle().stroke(parkingAccent.opacity(0.14), lineWidth: 12)
+                    if duration > 0 {
+                        Circle().trim(from: 0, to: fraction)
+                            .stroke(parkingAccent, style: StrokeStyle(lineWidth: 12, lineCap: .round))
+                            .rotationEffect(.degrees(-90))
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: fraction)
+                    }
+                    if under {
+                        sign.font(.system(size: 64, weight: .semibold))
+                    } else {
+                        VStack(spacing: 6) {
+                            sign.font(.title3.weight(.semibold))
+                            words(context.date).lineLimit(1).minimumScaleFactor(0.6)
+                        }
+                        // What the ring leaves free at the height of the time.
+                        .frame(width: 156)
                     }
                 }
-            }.frame(width: 200, height: 200).padding(.vertical, 12).frame(maxWidth: .infinity)
+                .frame(width: 200, height: 200)
+                if under { VStack(spacing: 6) { words(context.date) } }
+            }
+            .padding(.vertical, 12).frame(maxWidth: .infinity)
+        }
+    }
+    private var sign: some View {
+        Image(systemName: session.endedAt == nil ? "parkingsign" : "checkmark").foregroundStyle(parkingAccent)
+    }
+    /// How long the car has been there, and how long it may stay.
+    @ViewBuilder private func words(_ now: Date) -> some View {
+        let minutes = session.durationMinutes(now: now)
+        Text(parkingDuration(minutes)).font(.title.bold().monospacedDigit())
+            .contentTransition(.numericText())
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
+        Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
+            .font(.caption).foregroundStyle(.secondary)
+        if session.endedAt == nil, let end = session.paidUntil {
+            let remaining = max(0, Int(ceil(end.timeIntervalSince(now) / 60)))
+            Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
+                .font(.subheadline.weight(.semibold)).foregroundStyle(remaining > 0 ? parkingAccent : IslandPalette.pumpkin)
         }
     }
 }
@@ -898,7 +918,7 @@ struct ParkingView: View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
             else { signedOut }
-        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir")).navigationBarTitleDisplayMode(.inline)
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {
@@ -1154,7 +1174,7 @@ private struct ParkingHome: View {
         List {
             if !error.isEmpty { Section { Text(error).font(.footnote).foregroundStyle(IslandPalette.coral) } }
             if let session = active { standing(session) } else {
-                if !notice.isEmpty { Section { Label(notice, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.secondary) } }
+                if !notice.isEmpty { Section { Label(notice, systemImage: "checkmark.circle.fill").labelStyle(.tight).font(.footnote).foregroundStyle(.secondary) } }
                 arrival
                 startTiles
             }
@@ -1370,8 +1390,8 @@ private struct VehicleChoiceList: View {
                 }
             }
             if matches.isEmpty {
-                Text(tr("没有匹配车型，请尝试其他名称", "No match. Try another name.", "Tiada padanan. Cuba nama lain."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有匹配车型", "No match", "Tiada padanan"), message: tr("请尝试其他名称。", "Try another name.", "Cuba nama lain."))
+                    .listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface().navigationTitle(title)
@@ -1394,14 +1414,36 @@ private struct ParkingVehicleEditor: View {
     var onSaved: (String) -> Void = { _ in }
     @State private var newPlate = ""
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var error = ""
+    /// The paint itself instead of its name in a list.
+    private var paints: some View {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 40), spacing: 0)], spacing: 0) {
+            ForEach(VehicleChoices.colours, id: \.self) { colour in
+                let chosen: Bool = colour == vehicle.color
+                Button { vehicle.color = colour } label: {
+                    Circle().fill(ParkingVehicle(color: colour).tint).frame(width: 28, height: 28)
+                        .overlay { Circle().strokeBorder(Color.primary.opacity(0.18), lineWidth: 1) }
+                        .padding(5)
+                        .overlay { Circle().strokeBorder(IslandTheme.accent, lineWidth: 2.5).opacity(chosen ? 1 : 0) }
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(VehicleChoices.colourName(colour)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: vehicle.color)
+        .yuejiHaptic(.selection, trigger: vehicle.color)
+    }
     var body: some View {
         NavigationStack {
             Form {
-                Section(plate) {
+                Section {
                     if adding {
                         TextField(tr("车牌号码", "Plate number", "Nombor plat"), text: $newPlate)
                             .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                    } else {
+                        LabeledContent(tr("车牌", "Plate", "Plat"), value: plate)
                     }
                     NavigationLink {
                         VehicleChoiceList(title: tr("选择品牌", "Choose brand", "Pilih jenama"), choices: VehicleChoices.brands.map { $0.0 },
@@ -1435,15 +1477,21 @@ private struct ParkingVehicleEditor: View {
                         Text(tr("皮卡", "Pickup", "Pikap")).tag("pickup")
                         Text(tr("跑车 / 双门轿跑", "Sports / coupe", "Sport / coupe")).tag("coupe")
                     }
-                    Text(tr("常见车型会自动匹配；不同年份或版本有差异时，可在这里调整车身类型。", "Common models match automatically. Adjust the body style here for a different year or variant.", "Model biasa dipadankan automatik. Laraskan jenis badan untuk tahun atau varian berbeza."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Picker(tr("车身颜色", "Vehicle colour", "Warna kenderaan"), selection: $vehicle.color) {
-                        ForEach(VehicleChoices.colours, id: \.self) { colour in
-                            Text(VehicleChoices.colourName(colour)).tag(colour)
-                        }
+                } footer: {
+                    VStack(alignment: .leading, spacing: 6) {
+                        if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
+                        Text(tr("常见车型会自动匹配；不同年份或版本有差异时，可在这里调整车身类型。", "Common models match automatically. Adjust the body style here for a different year or variant.", "Model biasa dipadankan automatik. Laraskan jenis badan untuk tahun atau varian berbeza."))
                     }
                 }
-                if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
+                Section {
+                    paints
+                } header: {
+                    HStack {
+                        Text(tr("车身颜色", "Vehicle colour", "Warna kenderaan"))
+                        Spacer()
+                        Text(VehicleChoices.colourName(vehicle.color)).fontWeight(.regular).accessibilityHidden(true)
+                    }
+                }
             }
             .yuejiListSurface().navigationTitle(tr("我的车辆", "My vehicle", "Kenderaan saya"))
             .toolbar {
@@ -1607,7 +1655,7 @@ private struct ParkingDetail: View {
                     Label(tr("定位与运动识别 · 时间为估算", "Location and motion · estimated times", "Lokasi dan gerakan · anggaran masa"), systemImage: "location.circle").labelStyle(.tight)
                         .font(.footnote).foregroundStyle(.secondary)
                     if session.automaticDeparture == true {
-                        Button(tr("还没离开，继续计时", "Still parked — resume timer", "Masih parkir — sambung pemasa")) {
+                        ActionRow(title: tr("还没离开，继续计时", "Still parked — resume timer", "Masih parkir — sambung pemasa"), symbol: "timer", color: IslandPalette.lagoon) {
                             do {
                                 try store.undoAutomaticDeparture(id: session.id)
                                 if let updated = store.sessions.first(where: { $0.id == session.id }) { session = updated }
@@ -1653,14 +1701,15 @@ private struct ParkingDetail: View {
                     TextField(tr("楼层", "Floor", "Tingkat"), text: Binding(get: { session.floor ?? "" }, set: { session.floor = String($0.prefix(40)) }))
                     TextField(tr("区域", "Zone", "Zon"), text: Binding(get: { session.zone ?? "" }, set: { session.zone = String($0.prefix(60)) }))
                     TextField(tr("车位号 / 原车位备注", "Bay / previous spot notes", "Petak / nota tempat lama"), text: $session.bay)
-                    PhotosPicker(selection: $photo, matching: .images) { Label(tr("添加车位照片", "Add parking photo", "Tambah foto parkir"), systemImage: "photo") }.disabled(busy)
+                    PhotosPicker(selection: $photo, matching: .images) { IslandRowLabel(title: tr("添加车位照片", "Add parking photo", "Tambah foto parkir"), symbol: "photo.fill", color: IslandPalette.sky) }.disabled(busy)
                     if let data = session.photo, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 240)
-                        Button(tr("移除照片", "Remove photo", "Buang foto")) { session.photo = nil; save() }
+                        Button(tr("移除照片", "Remove photo", "Buang foto"), role: .destructive) { session.photo = nil; save() }
                     }
                     Text(tr("定位无法判断楼层；请补充车位号或照片。", "GPS cannot identify the floor. Add a bay number or photo.", "GPS tidak mengenal pasti tingkat. Tambah nombor petak atau foto."))
                         .font(.footnote).foregroundStyle(.secondary)
                     Button(tr("保存车位资料", "Save parking details", "Simpan butiran parkir"), action: save)
+                        .buttonStyle(LedgerPrimaryActionStyle())
                 } label: {
                     IslandRowLabel(title: tr("车位备注与照片", "Spot notes & photo", "Nota petak dan foto"), symbol: "square.and.pencil", color: IslandPalette.lavender)
                 }
@@ -1676,21 +1725,23 @@ private struct ParkingDetail: View {
                             try store.save(updated); session = updated
                         } catch { message = error.localizedDescription }
                     }
+                        .buttonStyle(LedgerPrimaryActionStyle())
                 }
             }
             Section {
                 if let id = session.expenseID {
                     Text(model.ledger.expenses.contains(where: { $0.id == id }) ? tr("已保存到账本", "Saved to ledger", "Disimpan dalam lejar") : tr("曾保存到账本，原记录已不在当前账本中。", "Previously saved; the entry is no longer in this ledger.", "Pernah disimpan; rekod tiada lagi dalam lejar ini."))
                     ForEach(linkedExpenses) { entry in
-                        Button(tr("查看 / 修改停车账目", "Review / edit parking expense", "Semak / ubah belanja parkir") + " · " + money(entry.cents)) {
-                            editingExpense = true; expenseDraft = entry
+                        Button { editingExpense = true; expenseDraft = entry } label: {
+                            IslandRowLabel(title: tr("查看 / 修改停车账目", "Review / edit parking expense", "Semak / ubah belanja parkir"), symbol: "square.and.pencil", color: IslandPalette.lavender, value: money(entry.cents))
                         }
                     }
                     if linkedExpenses.count == session.ledgerIDs.count {
-                        Button(tr("新增续费差额", "Record renewal difference", "Rekod perbezaan lanjutan"), action: prepareRenewal)
+                        ActionRow(title: tr("新增续费差额", "Record renewal difference", "Rekod perbezaan lanjutan"), symbol: "plus", color: IslandPalette.mint, action: prepareRenewal)
                     }
                 } else if session.paidCents != nil {
                     Button(tr("核对并记账", "Review and record expense", "Semak dan rekod belanja"), action: prepareExpense)
+                        .buttonStyle(LedgerPrimaryActionStyle())
                 }
                 Button(tr("删除停车记录", "Delete parking record", "Padam rekod parkir"), role: .destructive) { deleting = true }.disabled(busy)
                 if busy { ProgressView() }

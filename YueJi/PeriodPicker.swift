@@ -221,7 +221,9 @@ private struct MonthSheet: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background {
-                        shape.fill(tint > 0 ? IslandTheme.accent.opacity(tint) : Color(uiColor: .tertiarySystemFill))
+                        // White like the year above them; what a month cost lies over it as a wash.
+                        shape.fill(IslandTheme.card)
+                            .overlay { shape.fill(IslandTheme.accent.opacity(tint)) }
                             .overlay {
                                 // It blooms from the middle, as the tiles of the entry form do.
                                 shape.fill(IslandTheme.accent.gradient)
