@@ -1,0 +1,34 @@
+Xcode 26.6 Build version 17F113 
+6s simulator 8AE78EEB-4FA1-45F8-B224-9DD122CDDA18
+578s build exit 0
+BUILD OK
+578s booted
+source: 63717c6 The head of a page under the finger
+published: Sat Dec 26 16:56:50 UTC 2026
+616s clock 13 Etc/GMT+3
+821s motion exit 0
+appCards1: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+nothing moves; video 201.8s, 40 frames
+newSkyBack0: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.07s after the window starts; video 201.8s, 25 frames
+newSkyBack5: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 3.87s after the window starts; video 201.8s, 25 frames
+newSkyFlick0: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.53s after the window starts; video 201.8s, 25 frames
+newSkyFlick5: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 1.87s after the window starts; video 201.8s, 25 frames
+newSkyPull0: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.10s after the window starts; video 201.8s, 25 frames
+newSkyPull5: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 3.33s after the window starts; video 201.8s, 25 frames
+newSkyUp0: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 0.23s after the window starts; video 201.8s, 25 frames
+newSkyUp5: IOServiceMatchingfailed for: AppleM2ScalerParavirtDriver
+moves 4.53s after the window starts; video 201.8s, 25 frames
+927s motion sheets
+927s swiped by day
+source: 63717c6 The head of a page under the finger
+published: Sat Dec 26 17:02:38 UTC 2026
+930s done
+source: 63717c6 The head of a page under the finger
+published: Sat Dec 26 17:02:42 UTC 2026
