@@ -562,6 +562,11 @@ enum PreviewExtras {
     /// Notices set aside, a friend's credit and a statement with lines to check.
     static func pages(_ ledger: inout Ledger, _ day: (Int) -> Date) {
         guard UserDefaults.standard.bool(forKey: "previewPages") else { return }
+        if UserDefaults.standard.bool(forKey: "previewSettled") {
+            let all: Set<String> = Set(ledger.friendDebtItems.filter { friendKey($0.friend) == friendKey("Amy") }.map(\.id))
+            if let plan = try? ledger.settlementPlan(friend: "Amy", selected: all, payment: 3_200, date: day(1)) { _ = try? ledger.confirmManualSettlement(plan, id: "pages-settled", accountID: "tour-maybank") }
+            _ = try? ledger.addRefund(expenseID: "tour-e8", cents: 1_200, date: day(2), custom: nil, receivedByMe: nil, bankAccountID: "tour-maybank")
+        }
         ledger.filteredNotifications += [
             FilteredNotification(body: "Get 20% off at Tealive with your card this weekend.", title: "Weekend treat", provider: "Maybank", date: day(1)),
             FilteredNotification(body: "Your login code is on its way. Never share it with anyone.", title: "Secure2u", provider: "Maybank", date: day(4)),
@@ -1125,6 +1130,7 @@ struct PreviewScreens: View {
         case "export": NavigationStack { CSVExportView() }
         case "cloud": NavigationStack { CloudAccountView() }
         case "sky": NavigationStack { SkyPageView() }
+        case "shortcuts": NavigationStack { HomeShortcutsView(place: 1) }
         case "cloudpassword": NavigationStack { AccountSecurityView() }
         case "cloudregister": NavigationStack { CloudRegistrationView() }
         case "recent": NotificationDestinationView(target: NotificationDestination(recordID: "all", kind: "summary", action: "view"))

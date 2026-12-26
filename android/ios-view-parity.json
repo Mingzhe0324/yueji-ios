@@ -1155,6 +1155,13 @@
       "evidence": []
     },
     {
+      "id": "FestivalSkies.swift:FestivalPicture",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:FriendsView",
       "android": [],
       "behavior": "unreviewed",
@@ -1471,6 +1478,20 @@
     },
     {
       "id": "GuideViews.swift:ShortcutSetupGuide",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "HomeShortcuts.swift:HomeShortcutsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "HomeShortcuts.swift:PutOnOverview",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

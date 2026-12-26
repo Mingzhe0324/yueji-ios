@@ -131,7 +131,7 @@ struct QuickActionLabel: View {
     var body: some View {
         if typeSize.isAccessibilitySize {
             HStack(spacing: 14) {
-                IslandIconTile(symbol: symbol, color: ink, size: 46)
+                IslandIconTile(symbol: symbol, color: ink, size: 46).modifier(TileZoomSource())
                 Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
                     .multilineTextAlignment(.leading)
             }
@@ -367,6 +367,8 @@ struct IslandRowLabel: View {
             // With a second line it is as tall as a record, and so is its tile.
             IslandIconTile(symbol: symbol, color: color, size: note == nil ? 34 : 44).accessibilityHidden(true)
             words
+                // Inside a button a second line would stand in the middle.
+                .multilineTextAlignment(.leading)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
@@ -1254,7 +1256,7 @@ enum Festival: String, CaseIterable, Identifiable {
         return current(on: date)
     }
     /// Whether Settings let the app dress for festivals.
-    static var themed: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    static var themed: Bool { UserDefaults.standard.isOn(settingKey) }
     /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
     /// its own, so another festival in January comes first.
     static func of(month: Int, year: Int) -> Festival? {
@@ -1304,7 +1306,7 @@ enum Festival: String, CaseIterable, Identifiable {
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
-        case .newYear: return (before: 1, after: 0)
+        case .newYear: return (before: 1, after: 2)
         case .thaipusam: return (before: 2, after: 1)
         case .wesak: return (before: 2, after: 1)
         case .kaamatan: return (before: 1, after: 1)
@@ -1720,9 +1722,15 @@ struct FestivalBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
-                .frame(width: 92, height: 58)
-                .accessibilityHidden(true)
+            Group {
+                if FestivalSky.drawn(festival) {
+                    FestivalPicture(festival: festival, moving: animations && !reduceMotion)
+                } else {
+                    FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
+                }
+            }
+            .frame(width: 92, height: 58)
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

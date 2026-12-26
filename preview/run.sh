@@ -41,8 +41,12 @@ grep -q -E '^(gallery|motion|units|forms)' preview/plan.sh && ACTION=build-for-t
 # optimised: compiled like the app people install, for measuring speed.
 EXTRA=(); grep -q '^optimised' preview/plan.sh && EXTRA=(SWIFT_OPTIMIZATION_LEVEL=-O SWIFT_COMPILATION_MODE=wholemodule ENABLE_DEBUG_DYLIB=NO)
 optimised() { :; }
+# signed: signed for the simulator with the app's own shared folder, so that the widgets can read what the app writes.
+SIGN=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO)
+grep -q '^signed' preview/plan.sh && SIGN=(CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= PROVISIONING_PROFILE_SPECIFIER= "CODE_SIGN_ENTITLEMENTS=$PWD/Signing/YueJi.entitlements")
+signed() { :; }
 xcodebuild $ACTION -project YueJi.xcodeproj -scheme YueJi -configuration Debug -destination "platform=iOS Simulator,id=$ID" \
-  -derivedDataPath dd "${EXTRA[@]}" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
+  -derivedDataPath dd "${EXTRA[@]}" ONLY_ACTIVE_ARCH=YES COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf "${SIGN[@]}" > build.log 2>&1
 RESULT=$?
 stamp "build exit $RESULT"
 grep -E '(error:|warning: unre)' build.log | sed "s#$PWD/##" | sort -u | head -80 > "$OUT/errors.txt"
@@ -108,7 +112,10 @@ PY
 }
 # units: every unit test. forms: the entry form's UI tests.
 units() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -only-testing:YueJiTests > units.log 2>&1; stamp "units exit $?"
-  grep -E "error:|Executed [0-9]+ tests|Test Case .*failed|Test case .*failed|Restarting after" units.log | sed "s#$PWD/##" | sort -u | head -90 > "$OUT/units.txt"; fresh; }
+  grep -E "error:|Executed [0-9]+ tests|Test Case .*failed|Test case .*failed|Restarting after" units.log | sed "s#$PWD/##" | sort -u | head -90 > "$OUT/units.txt"; again; fresh; }
+# again: the phone started afresh, so that a question a test left on the screen (notifications) does not cover the pictures.
+again() { xcrun simctl shutdown "$ID" >/dev/null 2>&1; xcrun simctl boot "$ID" >/dev/null 2>&1; xcrun simctl bootstatus "$ID" -b >/dev/null 2>&1
+  xcrun simctl status_bar "$ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3; stamp "phone started again"; }
 forms() { xcodebuild test-without-building -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$ID" -derivedDataPath dd -resultBundlePath Forms.xcresult -only-testing:YueJiUITests/"${1:-TransactionFormTests}" > forms.log 2>&1; stamp "forms exit $?"
   grep -E "error:|Test Case .*(passed|failed)|Executed [0-9]+ tests" forms.log | sed "s#$PWD/##" | head -120 > "$OUT/forms.txt"; }
 # motion: taps through the app with animations on while recording, then one sheet of frames per tap.

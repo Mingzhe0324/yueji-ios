@@ -1080,7 +1080,6 @@ private enum StarPicture {
 // MARK: - 9. The end
 
 enum StoryFireworks {
-    private static let tones: [StoryTone] = [.gold, StoryTone(255, 150, 130), StoryTone(140, 190, 255), StoryTone(190, 160, 255), StoryTone(130, 230, 190)]
     /// When a firework goes off: close together at first, then now and then.
     static func moment(_ number: Int) -> Double { 0.5 + 0.34 * Double(number) + 0.7 * Double(max(0, number - 6)) }
 
@@ -1094,16 +1093,7 @@ enum StoryFireworks {
             let side: Double = number % 2 == 0 ? 0.2 : 0.8
             let x: Double = frame.width * (side + 0.13 * (StoryEase.chance(number, 3.1) * 2 - 1))
             let y: Double = frame.height * (0.13 + 0.27 * StoryEase.chance(number, 1.7))
-            let tone: StoryTone = tones[number % tones.count]
-            let open: Double = 1 - exp(-3.6 * age), left: Double = min(1, (1.8 - age) / 1.1)
-            if age < 0.2 { StoryBrush.glow(context, x, y, 60 * k, tone, 0.8 * (1 - age / 0.2)) }
-            for ray in 0..<22 {
-                let angle: Double = Double(ray) / 22 * 2 * Double.pi + Double(number)
-                let away: Double = (ray % 2 == 0 ? 62 : 96) * k * open
-                let px: Double = x + cos(angle) * away, py: Double = y + sin(angle) * away + 34 * k * age * age
-                if ray % 2 == 0 { StoryBrush.dot(context, px, py, 2.1 * k, tone, left) }
-                else { StoryBrush.star(context, px, py, 12 * k * left, turn: age * 200, opacity: left) }
-            }
+            SkyArt.firework(context, x, y, 100 * k, age: age * 1.8, tone: SkyArt.fire(number, dark: true), seed: Double(number), dark: true)
         }
     }
 }

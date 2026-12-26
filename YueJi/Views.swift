@@ -137,7 +137,7 @@ struct FestivalMotionLayer: View {
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
     var body: some View {
         if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
-           let festival = Festival.showing(on: Date(), preview: festivalPreview) {
+           let festival = Festival.showing(on: Date(), preview: festivalPreview), !FestivalSky.drawn(festival) {
             FestivalParticles(effect: festival.effect)
                 .ignoresSafeArea()
         }

@@ -1225,3 +1225,54 @@ final class DesignTests: XCTestCase {
         XCTAssertTrue(BankTileGrid.common.allSatisfy { listed.contains($0) }, "A tile chooses the same name as the list below it")
     }
 }
+
+/// The four shortcuts that end the Overview's header.
+final class HomeShortcutTests: XCTestCase {
+    func testTheUsualFourUntilOneIsChanged() {
+        XCTAssertEqual(HomeShortcut.chosen(""), HomeShortcut.usual)
+        XCTAssertEqual(HomeShortcut.shown("", accounts: 2), [.tool(.receipt), .income, .transfer, .tool(.savings)])
+        XCTAssertEqual(HomeShortcut.shown("", accounts: 1), [.tool(.receipt), .income, .automation, .tool(.savings)], "Moving money needs two accounts")
+        XCTAssertEqual(HomeShortcut.shown("automation,income,transfer,savings", accounts: 0), [.automation, .income, .transfer, .tool(.savings)], "Never twice")
+    }
+    /// Whatever is kept, there are always four different ones.
+    func testThereAreAlwaysFour() {
+        for stored in ["", "parking", "parking,parking,parking", "nothing,,parking", "income,transfer,receipt,savings,fuel,travel", ",,,"] {
+            let four: [HomeShortcut] = HomeShortcut.chosen(stored)
+            XCTAssertEqual(four.count, HomeShortcut.places, stored)
+            XCTAssertEqual(Set(four).count, HomeShortcut.places, stored)
+        }
+        XCTAssertEqual(HomeShortcut.chosen("nothing,,parking").first, .tool(.parking))
+        XCTAssertEqual(HomeShortcut.chosen("fuel,travel,parking,income,transfer").map(\.id), ["fuel", "travel", "parking", "income"])
+    }
+    func testAShortcutTakesAPlaceOrChangesPlaces() {
+        var stored: String = HomeShortcut.putting(.tool(.parking), at: 0, in: "")
+        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.parking), .income, .transfer, .tool(.savings)])
+        stored = HomeShortcut.putting(.tool(.savings), at: 0, in: stored)
+        XCTAssertEqual(HomeShortcut.chosen(stored), [.tool(.savings), .income, .transfer, .tool(.parking)], "The two change places")
+        XCTAssertEqual(HomeShortcut.putting(.income, at: 1, in: stored), stored, "It stands there already")
+        XCTAssertEqual(HomeShortcut.putting(.income, at: 7, in: stored), stored)
+        stored = HomeShortcut.putting(.tool(.receipt), at: 3, in: stored)
+        stored = HomeShortcut.putting(.tool(.savings), at: 3, in: stored)
+        XCTAssertEqual(stored, "", "The usual four again are kept as nothing")
+    }
+    /// Everything on offer can be kept and found again, is offered once, and has a name short enough for a tile.
+    func testEverythingOnOffer() {
+        let all: [HomeShortcut] = HomeShortcut.groups.flatMap(\.shortcuts)
+        XCTAssertEqual(Set(all).count, all.count)
+        XCTAssertTrue(Set(HomeShortcut.usual).isSubset(of: Set(all)))
+        for route in ToolRoute.groups.flatMap(\.routes) { XCTAssertTrue(all.contains(.tool(route)), route.rawValue) }
+        for shortcut in all { XCTAssertEqual(HomeShortcut(id: shortcut.id), shortcut) }
+        XCTAssertNil(HomeShortcut(id: "nothing"))
+        let store = UserDefaults.standard
+        let before = store.object(forKey: "appLanguage")
+        defer { store.set(before, forKey: "appLanguage") }
+        for language in ["zh", "en", "ms"] {
+            store.set(language, forKey: "appLanguage")
+            XCTAssertEqual(Set(all.map(\.name)).count, all.count, language)
+            for shortcut in all {
+                XCTAssertFalse(shortcut.name.isEmpty)
+                XCTAssertLessThanOrEqual(shortcut.name.count, 15, shortcut.name)
+            }
+        }
+    }
+}
