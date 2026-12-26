@@ -76,7 +76,7 @@ import SwiftUI
 
     /// The moon was touched: the sky sways, and a flourish of the day's things crosses the page from there.
     @discardableResult func play(from place: CGRect?) -> Bool {
-        guard show == nil, ElegantMotion.enabled, !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
+        guard show == nil, ElegantMotion.enabled, UserDefaults.standard.isOn("playfulAnimations"), !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         let act: Show.Act
         if let festival = Festival.now { act = .festival(festival) }
         else if let scene = SkyScene.now { act = .scene(scene) }
@@ -103,6 +103,12 @@ import SwiftUI
     }
 }
 
+extension UserDefaults {
+    /// A switch that is on until somebody turns it off. Unlike reading it as a `Bool`, this understands the "NO" of a
+    /// launch argument too.
+    func isOn(_ key: String) -> Bool { object(forKey: key) == nil || bool(forKey: key) }
+}
+
 extension SkyStage.Show {
     /// `passed` is the seconds since it began.
     func paint(_ passed: Double, dark: Bool, size: CGSize, in context: GraphicsContext) {
@@ -120,7 +126,7 @@ extension SkyStage.Show {
 }
 
 extension SkyScene {
-    static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    static var enabled: Bool { UserDefaults.standard.isOn(settingKey) }
     /// The one in the sky at this moment, if any; a festival has its own.
     @MainActor static var now: SkyScene? {
         guard enabled, Festival.now == nil else { return nil }
