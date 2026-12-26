@@ -734,7 +734,7 @@ enum SkyPainter {
     private static func arrived(_ m: SkyMoment, _ index: Int, _ wait: Double, _ long: Double) -> Double {
         StoryEase.out(min(1, max(0, (m.come - Double(index) * wait) / long)))
     }
-    private static func clouds(_ m: SkyMoment, in c: GraphicsContext) {
+    static func clouds(_ m: SkyMoment, in c: GraphicsContext) {
         let row: [(Double, Double, Double, Double, Double)] = [(0.2, 38, 150, 5.2, 0.7), (0.75, 126, 190, 3.4, 0.9), (0.45, 4, 110, 2.6, 0.55)]
         for (index, one) in row.enumerated() {
             let wide: Double = one.2 * m.k
@@ -934,7 +934,7 @@ enum SkyPainter {
 
     // MARK: Sunday
 
-    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 67.4, 0.31, 2, 0.95), (0.55, 77.8, 0.4, 1, 1), (0.73, 95.3, 0.78, 0, 1)]
+    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 67.4, 0.31, 2, 0.95), (0.525, 77.8, 0.4, 1, 1), (0.73, 95.3, 0.78, 0, 1)]
     private static func kites(_ m: SkyMoment, in c: GraphicsContext) {
         // The Overview's moon holds their strings; on the other tabs they fade out before the cards.
         let hand = CGPoint(x: m.across(0.812), y: m.under(200))

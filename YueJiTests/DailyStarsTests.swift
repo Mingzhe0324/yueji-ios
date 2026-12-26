@@ -767,6 +767,31 @@ final class SkyTests: XCTestCase {
             }
         }
     }
+    /// New Year has fireworks: behind the page, across it and on its card, and nothing is left once they are over.
+    @MainActor func testNewYearHasFireworks() throws {
+        XCTAssertTrue(FestivalSky.drawn(.newYear))
+        XCTAssertFalse(FestivalSky.drawn(.christmas), "It has its snow")
+        XCTAssertEqual(Festival.current(on: day(2027, 1, 3)), .newYear, "Through the weekend after it")
+        XCTAssertNil(Festival.current(on: day(2027, 1, 4)))
+        let page = CGSize(width: 201, height: 437), card = CGSize(width: 92, height: 58)
+        let from = CGPoint(x: 160, y: 120)
+        for dark in [false, true] {
+            let name: String = dark ? "dark" : "light"
+            let here = SkyMoment(time: FestivalSky.still, dark: dark, width: 201, height: 437)
+            var early: SkyMoment = here
+            early.come = 0
+            let shown: Double = try covered(page) { FestivalSky.paint(.newYear, here, in: $0) }
+            let ahead: Double = try covered(page) { FestivalSky.paint(.newYear, early, in: $0) }
+            let flourish: Double = try covered(page) { FestivalSky.show(.newYear, 1.2, from: from, dark: dark, size: page, in: $0) }
+            let over: Double = try covered(page) { FestivalSky.show(.newYear, SkyShow.seconds, from: from, dark: dark, size: page, in: $0) }
+            let picture: Double = try covered(card) { FestivalSky.picture(.newYear, nil, dark: dark, size: card, in: $0) }
+            XCTAssertGreaterThan(shown, 0.02, name)
+            XCTAssertLessThan(ahead, 0.002, name)
+            XCTAssertGreaterThan(flourish, 0.05, name)
+            XCTAssertLessThan(over, 0.002, name)
+            XCTAssertGreaterThan(picture, 0.05, name)
+        }
+    }
     /// How much of a page has something on it, 0–1.
     @MainActor private func covered(_ size: CGSize, _ draw: @escaping (GraphicsContext) -> Void) throws -> Double {
         let renderer = ImageRenderer(content: Canvas { context, _ in draw(context) }.frame(width: size.width, height: size.height))

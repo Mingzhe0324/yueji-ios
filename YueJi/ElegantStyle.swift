@@ -1306,7 +1306,7 @@ enum Festival: String, CaseIterable, Identifiable {
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
-        case .newYear: return (before: 1, after: 0)
+        case .newYear: return (before: 1, after: 2)
         case .thaipusam: return (before: 2, after: 1)
         case .wesak: return (before: 2, after: 1)
         case .kaamatan: return (before: 1, after: 1)
@@ -1722,9 +1722,15 @@ struct FestivalBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
-                .frame(width: 92, height: 58)
-                .accessibilityHidden(true)
+            Group {
+                if FestivalSky.drawn(festival) {
+                    FestivalPicture(festival: festival, moving: animations && !reduceMotion)
+                } else {
+                    FestivalScene(pictures: festival.scene, moving: animations && !reduceMotion)
+                }
+            }
+            .frame(width: 92, height: 58)
+            .accessibilityHidden(true)
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)

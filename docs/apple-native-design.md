@@ -527,6 +527,10 @@ behind the five tabs, and a festival takes its place when there is one (`SkyScen
   after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s a flourish of the day's things crosses
   the page in front of the cards, from the moon outwards. Once a day the flourish comes by itself, 1.9 s after the moon has
   landed. On a festival it is made of the festival's own things.
+- **A festival can have a sky of its own**, drawn the same way (`FestivalSkies.swift`), with a small picture for its card on the
+  Overview instead of emoji. New Year is the first: fireworks whose outer sparks end in the app's gold stars, and falling foil,
+  from 31 December to 3 January. The year's story ends with the same fireworks. `FestivalSky.drawn` says which festivals have
+  one; the others keep their particles (`FestivalParticles`).
 - **Its sound and touch** are one breath of wind with a few small bells (`BreezeCue`, −32 dB, the longest sound but the
   opening's) and one soft swell in the hand (`Feel.breeze`).
 - **Drawn, not pictures.** Everything is a `Canvas` with paths and gradients in the app's own colours (`SkyInk`), at 30 frames a
