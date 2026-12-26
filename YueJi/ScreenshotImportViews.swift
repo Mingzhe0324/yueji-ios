@@ -240,8 +240,9 @@ struct TransactionScreenshotView: View {
                     Button { aiRequest = UUID() } label: {
                         IslandRowLabel(title: tr("使用 Gemini AI 识别", "Recognize with Gemini AI", "Kenal pasti dengan AI Gemini"), symbol: "sparkles", color: IslandPalette.lavender).faintWhenDisabled()
                     }.disabled(busy)
-                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI.")).font(.caption).foregroundStyle(.secondary)
                     if !aiStatus.isEmpty { Text(aiStatus).font(.footnote).accessibilityIdentifier("screenshot.ai.status") }
+                } footer: {
+                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI."))
                 }
                 if busy {
                     Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(.secondary)

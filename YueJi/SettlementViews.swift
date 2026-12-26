@@ -76,7 +76,9 @@ struct ReceiptAllocationView: View {
                         ReceiptPartFields(draft: rowBinding(draft, in: $drafts), date: date)
                     }.onDelete { drafts.remove(atOffsets: $0) }
                     if drafts.count < 20 {
-                        Button(tr("添加用途", "Add purpose", "Tambah tujuan")) { drafts.append(ReceiptPartDraft()) }
+                        Section {
+                            ActionRow(title: tr("添加用途", "Add purpose", "Tambah tujuan"), symbol: "plus", color: IslandPalette.leaf) { drafts.append(ReceiptPartDraft()) }
+                        }
                     }
                     Section {
                         LabeledContent(tr("已分配", "Allocated", "Diagihkan"), value: money(total))
@@ -123,13 +125,12 @@ private struct ReceiptPartFields: View {
                 TextField("0.00", text: $draft.amount).keyboardType(.decimalPad).monospacedDigit()
             }
             if ["repayment", "credit"].contains(draft.purpose) {
+                if !model.friends.isEmpty {
+                    FriendFaces(title: tr("谁给的？", "Who is it from?", "Daripada siapa?"), faces: model.friends.map { FriendFaces.Face(id: $0.id, name: $0.name) },
+                                chosen: friendKey(draft.person)) { draft.person = $0.name; draft.expenseID = "" }
+                }
                 NamedField(name: tr("对象", "Person", "Individu")) {
                     TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
-                }
-                if !model.friends.isEmpty {
-                    Menu(tr("选择已有对象", "Choose a person", "Pilih individu")) {
-                        ForEach(model.friends) { person in Button(person.name) { draft.person = person.name; draft.expenseID = "" } }
-                    }
                 }
             }
             if draft.purpose == "repayment" {

@@ -318,6 +318,20 @@ as it is. Where an older paragraph above says something else, this section holds
 - **Refunds** start with the amount and the moon beside it, with a chip for "all of it"; the purchase and the refunds so far
   stand below. A form's button is always `LedgerPrimaryActionStyle`, never a row of text.
 - An explanation that stands above an empty list belongs into the section's footer: with it inside, the card is cut off flat.
+- **A row that does something at once looks like every other row**: a 34 pt tile and dark words (`ActionRow`), faint while it
+  can't be used (`.faintWhenDisabled()` for rows that share or pick a photo). Blue words are left for something small beside
+  something else ("See all", "Show more"). Deleting stays plain red words without an icon.
+- **A form's main button** (`LedgerPrimaryActionStyle`) has a section of its own at the end, as wide as the cards; a step inside
+  a card has the same button in it.
+- **Notes stand under a card**, as its footer, never as a small grey row in it. Only what concerns one field, such as a date that
+  couldn't be read, stands beside that field.
+- **Edit and Delete at the foot of a page** (`.footBar`): what scrolls beneath them dissolves (iOS 26 `safeAreaBar`), so no words
+  show through.
+- **Nothing there yet** is the moon with one line (`IslandEmptyState` on a clear row), in a picker and for a record that is gone
+  as well, never a grey sentence in a card.
+- **The greeting** is a `.largeSubtitle` toolbar item in the app's own lettering, since iOS sets a `navigationSubtitle` in another
+  font and cuts it off. It leaves with the large title; the small one stands alone, as on the other tabs.
+- **The date under a chart** stands inside its ends (`DayAxisMarks`), so the last one is never cut off.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
