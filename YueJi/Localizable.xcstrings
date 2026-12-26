@@ -480,6 +480,54 @@
           }
         }
       }
+    },
+    "月记资金账户": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "YueJi account"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akaun YueJi"
+          }
+        }
+      }
+    },
+    "扣款账户（对应本自动化所选的卡）": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paying account (the card this automation is for)"
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Akaun bayaran (kad untuk automasi ini)"
+          }
+        }
+      }
+    },
+    "支出已保存，但未分配资金账户。请在本自动化的「扣款账户」选择对应账户，之后的付款才会更新该账户的账面余额。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved, but no account was chosen. Pick one under Paying account in this automation, and the next payments will update its balance."
+          }
+        },
+        "ms": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disimpan, tetapi tiada akaun dipilih. Pilih satu di Akaun bayaran dalam automasi ini, dan bayaran seterusnya akan mengemas kini bakinya."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

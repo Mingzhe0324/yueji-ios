@@ -508,7 +508,14 @@ struct ReceiptPhotoViewer: View {
     let image: UIImage
     var body: some View {
         NavigationStack {
-            ZoomPhoto(image: image).ignoresSafeArea(edges: .bottom)
+            VStack(spacing: 12) {
+                ZoomPhoto(image: image)
+                    .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+                    .padding(.horizontal, 16)
+                ZoomPhotoHint()
+            }
+            .padding(.vertical, 10)
+            .yuejiPageSurface().yuejiSheetSurface()
             .navigationTitle(tr("收据照片", "Receipt photo", "Foto resit")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
         }

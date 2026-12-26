@@ -258,9 +258,11 @@ extension View {
 struct ChoiceTick: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let on: Bool
+    /// Green where the tick says "done" and not "chosen".
+    var tint: Color = IslandTheme.accent
     var body: some View {
         Image(systemName: on ? "checkmark.circle.fill" : "circle")
-            .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
+            .font(.title2).foregroundStyle(on ? tint : Color(uiColor: .tertiaryLabel))
             .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
             .accessibilityHidden(true)
     }

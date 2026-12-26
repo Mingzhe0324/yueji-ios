@@ -1011,10 +1011,13 @@ struct ReceiptScanView: View {
             Text(title)
             Spacer()
             Text(unitLabel).foregroundStyle(.secondary)
-            TextField("0.00", text: value).keyboardType(signed ? .numbersAndPunctuation : .decimalPad)
+            amountField(value, signed: signed)
                 .multilineTextAlignment(.trailing).frame(minWidth: 75, maxWidth: 130)
                 .accessibilityLabel(title)
         }
+    }
+    @ViewBuilder private func amountField(_ value: Binding<String>, signed: Bool) -> some View {
+        if signed { TextField("0.00", text: value).signedAmount(value) } else { TextField("0.00", text: value).keyboardType(.decimalPad) }
     }
     @ViewBuilder private var captureSection: some View {
         Section {
@@ -1526,6 +1529,15 @@ struct ReceiptScanView: View {
     }
 }
 
+/// Under a `ZoomPhoto`: how to look closer.
+struct ZoomPhotoHint: View {
+    var body: some View {
+        Text(tr("双指放大，点两下看小字。", "Pinch, or tap twice, to read the small print.", "Cubit, atau ketik dua kali, untuk membaca tulisan kecil."))
+            .font(.footnote).foregroundStyle(.secondary)
+            .multilineTextAlignment(.center).padding(.horizontal, 16)
+    }
+}
+
 /// A photo to look at closely: as wide as its place, larger with a pinch, and two taps to the small print and back.
 struct ZoomPhoto: UIViewRepresentable {
     let image: UIImage
@@ -1611,7 +1623,7 @@ struct ReceiptComparisonView: View {
                             .accessibilityHidden(true)
                         Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.footnote).foregroundStyle(.secondary)
                     } else if searching {
-                        ProgressView().frame(maxWidth: .infinity)
+                        WaxingMoonIndicator(size: 24).frame(maxWidth: .infinity)
                     } else {
                         Text(tr("未能可靠定位，请对照下方完整收据。", "Could not locate a unique match. Check the full receipt below.", "Tiada padanan unik. Semak resit penuh di bawah.")).font(.footnote).foregroundStyle(.secondary)
                     }
@@ -1622,8 +1634,7 @@ struct ReceiptComparisonView: View {
                 ZoomPhoto(image: image)
                     .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
                     .padding(.horizontal, 16)
-                Text(tr("双指放大，点两下看小字。", "Pinch, or tap twice, to read the small print.", "Cubit, atau ketik dua kali, untuk membaca tulisan kecil."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                ZoomPhotoHint()
             }
             .padding(.vertical, 10)
             .yuejiPageSurface().yuejiSheetSurface()

@@ -191,6 +191,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Typing: a new income, loan or transfer starts with the number pad up, like an expense (`startsTyping`); a friend's
   repayment doesn't, because a tap on the face brings the amount. Every page with a number pad has `numberPadBar`: Done
   puts the pad away, and in a form "Save RM 50.00" stands beside it as soon as nothing is missing.
+  An amount that may be below zero uses `signedAmount(_:)`: the same number pad, and a ± key in that bar while it is typed.
 - Cards of a form stand 20 pt apart (`entryFormSpacing`), so the shop's field shows above the number pad.
 - The category of a form without tiles is one row (`CategoryField`): its name beside its symbol in its own colour, and
   the others in a menu.
@@ -243,8 +244,10 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Dates under a chart are three (`DayAxisMarks`): four ran into each other in Chinese on a short stretch of days.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
 - Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
-- Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the
-  road of a tapped notification, so they wait until the app is ready, and never close a form that is open.
+- Holding the app's icon offers four starts (`IconShortcut`): a new entry and the first three shortcuts chosen for the
+  Overview, with the same names and signs. They take the road of a tapped notification, so they wait until the app is
+  ready, and never close a form that is open.
+- A photo to read closely stands on the page's own paper as a card (`ZoomPhoto` with `ZoomPhotoHint` under it).
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.
@@ -279,8 +282,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   sometimes left the picture out and cut the title off at the largest text sizes, so the layout is the app's own.
 - Liquid Glass on iOS 26+: system glass navigation and tab bars (MainView also applies
   the app's light/dark choice to the window so UIKit chrome follows it), `.glassProminent`
-  and `.glass` buttons, and glass in-app notification banners that show the app logo
-  with a status badge. Reduce Transparency, Increased Contrast and older systems fall
+  and `.glass` buttons. In-app notification banners show the app logo with a status
+  badge and are solid since 2.3.0, so nothing shines through their words. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
 ## Every page on the entry form's standard (2.2.0)
@@ -343,7 +346,10 @@ as it is. Where an older paragraph above says something else, this section holds
   and a line shrinks only when it is too long for its place (`ReportLine`).
 - **Decorations and celebrations never touch words, figures or buttons.** The sky measures the words and stays away (`SkyRoom`),
   the star flies around them (`StarWay`, tested against the measured pages), light runs through bars and cards, never through
-  figures, and no text changes its colour for a celebration.
+  figures, and no text changes its colour for a celebration. A card that celebrates (`MoonCard`) has a window onto the sky
+  above its words: the moon stands in it, the stars fly in it, and its edge ends their way. Until 2.3.0 the moon looked over
+  the card's edge and its stars flew over the page's words. Notices are solid (`NotificationBannerSurface`): on glass the
+  title and the sky behind them shone through.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
@@ -458,7 +464,8 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
   star, a day's words or a week's title, on any day, width or text size.
-- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card.
+- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card, words
+  on white under a window of the hour's sky (`MoonSky`, the sky of the moon's widget).
 - **Off** in Settings, under Appearance & language: no question, no stars, no card.
 - Gold (`StarGold`) means a day or an entry kept, and nothing else.
 
@@ -559,9 +566,8 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
   right, never over each other. Where a long greeting leaves too little room the smallest stays away.
 - **Celebrations keep to the rule as well.** The gold star of a saved entry lands behind the last digit of the total or of a
   card's balance and its sparks fly away from it (`MoonStage.beside`); a day's star throws its sparks along the week, between
-  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars that rain down behind the
-  moon on a card have gone out where its words begin (`StarFountain.light`); no far star stands behind the words of a
-  milestone.
+  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars of a card stay in its
+  window and those of a milestone go out above its words (`StarFountain.Way`), and no far star stands behind them.
 - **It belongs to the head of the page** and scrolls away with it (`SkyAnchor`), so words never pass over it. Before iOS 18 a page
   can't say how far it is scrolled; there the five tabs keep their light only.
 - **Three things that move.** It drifts all the time, slowly; it comes out from behind the moon over two seconds when the app

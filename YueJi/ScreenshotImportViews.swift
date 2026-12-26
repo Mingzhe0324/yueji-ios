@@ -81,6 +81,30 @@ struct TransactionScreenshotBatchView: View {
         PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) { Text(title) }
             .disabled(processing)
     }
+    /// How far the reading is: one row, not one for every number.
+    private var standing: some View {
+        let read: Int = rows.filter { !$0.loading && !$0.failed }.count
+        let looked: Int = rows.filter { !$0.loading }.count
+        let kept: Int = rows.filter(\.saved).count
+        let failures: Int = rows.filter(\.failed).count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tr("已识别", "Read", "Dibaca") + " \(read)/\(rows.count)")
+                Spacer()
+                Text(tr("已保存", "Saved", "Disimpan") + " \(kept)")
+            }.fontWeight(.semibold).monospacedDigit()
+            ThinMeter(value: Double(looked) / Double(max(rows.count, 1)), tint: IslandPalette.leaf)
+            if let activeScreenshot, let index = rows.firstIndex(where: { $0.id == activeScreenshot }) {
+                Text(tr("正在处理", "Processing", "Memproses") + " \(index + 1)/\(rows.count)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if failures > 0 {
+                Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
+                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
+            }
+        }
+        .padding(.vertical, 4)
+    }
     var body: some View {
         List {
             if rows.isEmpty {
@@ -91,21 +115,7 @@ struct TransactionScreenshotBatchView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    HStack {
-                        Text(tr("已识别", "Read", "Dibaca") + " \(rows.filter { !$0.loading && !$0.failed }.count)/\(rows.count)")
-                        Spacer()
-                        Text(tr("已保存", "Saved", "Disimpan") + " \(rows.filter(\.saved).count)")
-                    }.font(.subheadline.weight(.semibold))
-                    ProgressView(value: Double(rows.filter { !$0.loading }.count), total: Double(rows.count))
-                    if let activeScreenshot, let index = rows.firstIndex(where: { $0.id == activeScreenshot }) {
-                        Text(tr("正在处理", "Processing", "Memproses") + " \(index + 1)/\(rows.count)")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    let failures = rows.filter(\.failed).count
-                    if failures > 0 {
-                        Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
-                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
-                    }
+                    standing
                     picker(tr("重新选择", "Choose again", "Pilih semula"))
                 } footer: {
                     Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))

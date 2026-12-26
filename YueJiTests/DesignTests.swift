@@ -1239,7 +1239,7 @@ final class DesignTests: XCTestCase {
         let key = "pendingNotificationDestination"
         let before = UserDefaults.standard.object(forKey: key)
         defer { UserDefaults.standard.set(before, forKey: key) }
-        let items: [UIApplicationShortcutItem] = IconShortcut.items
+        let items: [UIApplicationShortcutItem] = IconShortcut.items(stored: "")
         XCTAssertEqual(items.count, 4, "iOS shows four")
         XCTAssertEqual(Set(items.map(\.localizedTitle)).count, 4)
         var kinds: [String] = []
@@ -1248,7 +1248,15 @@ final class DesignTests: XCTestCase {
             XCTAssertTrue(IconShortcut.open(item))
             kinds.append(UserDefaults.standard.dictionary(forKey: key)?["kind"] as? String ?? "none")
         }
-        XCTAssertEqual(kinds, ["add", "income", "transfer", "scan"])
+        XCTAssertEqual(kinds, ["add", "scan", "income", "transfer"], "The usual ones, in the Overview's order")
+        // With shortcuts of one's own the first three stand there, and each leads to its page.
+        let own: [UIApplicationShortcutItem] = IconShortcut.items(stored: "parking,income,recurring,savings")
+        XCTAssertEqual(own.map(\.type), ["yueji.add", "yueji.parking", "yueji.income", "yueji.recurring"])
+        XCTAssertEqual(IconShortcut.destination("yueji.parking"), ["recordID": "parking", "kind": HomeShortcut.destination, "action": "view"])
+        XCTAssertNil(IconShortcut.destination("yueji.nowhere"))
+        for shortcut in HomeShortcut.groups.flatMap({ $0.shortcuts }) {
+            XCTAssertNotNil(IconShortcut.destination("yueji." + shortcut.id), shortcut.id)
+        }
         UserDefaults.standard.removeObject(forKey: key)
         XCTAssertFalse(IconShortcut.open(UIApplicationShortcutItem(type: "com.example.other", localizedTitle: "Other")))
         XCTAssertNil(UserDefaults.standard.object(forKey: key))
