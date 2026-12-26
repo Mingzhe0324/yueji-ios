@@ -1,0 +1,15 @@
+Xcode 26.6 Build version 17F113 
+4s simulator 8AE78EEB-4FA1-45F8-B224-9DD122CDDA18
+600s build exit 0
+BUILD OK
+600s booted
+source: 59b9770 The other half in English
+published: Sat Dec 26 14:25:50 UTC 2026
+625s clock 13 Etc/GMT+1
+3199s forms exit 0
+3242s all of them measured
+source: 59b9770 The other half in English
+published: Sat Dec 26 15:09:53 UTC 2026
+3245s done
+source: 59b9770 The other half in English
+published: Sat Dec 26 15:09:56 UTC 2026
