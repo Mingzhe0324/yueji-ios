@@ -880,6 +880,22 @@ final class SkyTests: XCTestCase {
         }
     }
 
+    /// The stars that rain down at a celebration have gone out where its words begin, and sparks fly where none stand.
+    @MainActor func testACelebrationStaysClearOfItsWords() {
+        // On a card the words begin 104 points under the moon's middle, and a star is up to 12 points in radius.
+        XCTAssertLessThanOrEqual(StarFountain.cardFloor, 104 - 12)
+        XCTAssertEqual(StarFountain.light(StarFountain.cardFloor, floor: StarFountain.cardFloor), 0)
+        XCTAssertEqual(StarFountain.light(20, floor: StarFountain.cardFloor), 1)
+        for count in [9, 11] {
+            for index in 0..<count {
+                XCTAssertLessThan(abs(sin(SparkWay.sides.angle(index, of: count))), 0.36, "Between the letters and the words")
+                XCTAssertLessThan(cos(SparkWay.left.angle(index, of: count)), 0)
+                XCTAssertGreaterThan(cos(SparkWay.right.angle(index, of: count)), 0)
+                XCTAssertLessThan(sin(SparkWay.up.angle(index, of: count)), 0.17)
+            }
+        }
+    }
+
     /// Where the words stand decides where the sky is: beside them and around the moon, and nowhere with very large lettering.
     @MainActor func testTheRoomBesideTheWords() {
         let room: SkyRoom = Self.overview
@@ -914,8 +930,9 @@ final class SkyTests: XCTestCase {
     /// A festival's colours behind the page leave grey words as readable as the light of an ordinary day does.
     @MainActor func testAFestivalsLightLeavesWordsReadable() {
         for dark in [false, true] {
-            let paper: [Double] = dark ? [0, 0, 0] : [242 / 255, 242 / 255, 247 / 255]
-            let grey: [Double] = dark ? [235 / 255, 235 / 255, 245 / 255] : [60 / 255, 60 / 255, 67 / 255]
+            func tone(_ red: Double, _ green: Double, _ blue: Double) -> [Double] { [red / 255, green / 255, blue / 255] }
+            let paper: [Double] = dark ? tone(0, 0, 0) : tone(242, 242, 247)
+            let grey: [Double] = dark ? tone(235, 235, 245) : tone(60, 60, 67)
             func mixed(_ a: [Double], _ b: [Double], _ part: Double) -> [Double] { zip(a, b).map { $0 + ($1 - $0) * part } }
             func brightness(_ color: [Double]) -> Double {
                 let parts: [Double] = color.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }

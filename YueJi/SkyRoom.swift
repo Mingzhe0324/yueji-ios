@@ -139,10 +139,10 @@ struct SkyHead: Equatable {
 
     /// `line` is what that line says.
     @MainActor func room(width: Double, top: Double, line: String, moon: CGRect?) -> SkyRoom {
-        let title: CGSize = SkyHead.size(of: title, .largeTitle, .bold)
+        let name: CGSize = SkyHead.size(of: self.title, .largeTitle, .bold)
         // Before iOS 26 the greeting is a row of the page, not of its head.
-        guard #available(iOS 26.0, *), greets, !line.isEmpty else { return .head(width: width, top: top, title: title, moon: moon) }
-        return .head(width: width, top: top, title: title, line: SkyHead.size(of: line, .footnote, .regular), moon: moon)
+        guard #available(iOS 26.0, *), greets, !line.isEmpty else { return .head(width: width, top: top, title: name, moon: moon) }
+        return .head(width: width, top: top, title: name, line: SkyHead.size(of: line, .footnote, .regular), moon: moon)
     }
     /// How far some words reach from the page's left edge, and how high they are, at the text size in use.
     @MainActor private static func size(of words: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> CGSize {

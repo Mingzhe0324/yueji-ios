@@ -745,15 +745,16 @@ enum SkyPainter {
         let along: Double = (m.time - turn * every - 6 * SkyInk.chance(id, 2.3)) / 0.95
         guard along > 0, along < 1 else { return }
         let shine: Double = sin(along * Double.pi), way: Double = 150 * StoryEase.out(along), tail: Double = 74 * shine
-        let head = CGPoint(x: m.width * SkyInk.mix(0.86, 1.02, SkyInk.chance(id, 4.7)) - way * 0.92, y: m.room.ceiling + 8 + 26 * SkyInk.chance(id, 5.9) + way * 0.39)
-        let end = CGPoint(x: Double(head.x) + tail * 0.92, y: Double(head.y) - tail * 0.39)
-        let seen: Double = shine * min(m.room.clear(Double(head.x), Double(head.y), 3), Double(end.y) > m.room.ceiling ? 1 : 0)
+        let x: Double = m.width * SkyInk.mix(0.86, 1.02, SkyInk.chance(id, 4.7)) - way * 0.92
+        let y: Double = m.room.ceiling + 8 + 26 * SkyInk.chance(id, 5.9) + way * 0.39
+        let head = CGPoint(x: x, y: y), end = CGPoint(x: x + tail * 0.92, y: y - tail * 0.39)
+        let seen: Double = shine * (Double(end.y) > m.room.ceiling ? m.room.clear(x, y, 3) : 0)
         guard seen > 0.01 else { return }
         var line = Path()
         line.move(to: head)
         line.addLine(to: end)
         c.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * seen), light.opacity(0)]), startPoint: head, endPoint: end), style: SkyInk.line(1.7))
-        c.fill(SkyInk.circle(Double(head.x), Double(head.y), 1.6), with: .color(light.opacity(seen)))
+        c.fill(SkyInk.circle(x, y, 1.6), with: .color(light.opacity(seen)))
     }
 
     // MARK: Monday
@@ -775,7 +776,9 @@ enum SkyPainter {
             let cx: Double = min(max(m.across(f.x), side + reach), m.width - reach * 0.86)
             let wide: Double = max(6, reach - 34 * f.size * m.k)
             func ring(_ u: Double) -> SIMD3<Double> {
-                SIMD3(cx + wide * cos(u), cy + (f.deep * 0.5 * sin(u) - f.rise * sin(u * 2 + 0.6)) * m.k, sin(u))
+                let x: Double = cx + wide * cos(u)
+                let down: Double = f.deep * 0.5 * sin(u) - f.rise * sin(u * 2 + 0.6)
+                return SIMD3<Double>(x, cy + down * m.k, sin(u))
             }
             let u: Double = m.time * f.speed + f.from
             let here: SIMD3<Double> = ring(u), next: SIMD3<Double> = ring(u + way * 0.01)
