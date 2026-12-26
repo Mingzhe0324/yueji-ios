@@ -578,10 +578,11 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
   things fly up from behind the moon through the same free sky. Once a day this flourish comes by itself, 1.9 s after the moon
   has landed. On a festival it is made of the festival's own things.
 - **A festival has the sky first.** Its greeting takes the place of "Good evening" in the line under the title, so the page
-  stands as on any other day (the card it used to have pushed the figures down by 85 points). New Year is drawn like the days
-  of the week (`FestivalSkies.swift`): fireworks whose outer sparks end in the app's gold stars, and falling foil, from
-  31 December to 3 January. The others hang their three pictures in the free sky, with their snow, petals or lights around
-  them, until they are drawn too (`FestivalSky.drawn`).
+  stands as on any other day (the card it used to have pushed the figures down by 85 points). New Year has fireworks whose
+  outer sparks end in the app's gold stars, and falling foil, from 31 December to 3 January. Every other festival brings three
+  things of its own, see below.
+- **A long greeting takes a shorter date** (`SkyHead.fitting`): "Sat, 26 December", then "Sat, 26 Dec", then "Sat 26", and
+  last without the name. The month stands right below it anyway, and the sky keeps its full size beside it.
 - **Its colours behind the page** are paler than in a picture by day and fainter by night (`Festival.light`), so grey words
   stand out as well as on any other day; `testAFestivalsLightLeavesWordsReadable` holds them to it.
 - **The stories keep to it too.** Fireworks open between the title and the words, in a month's story in the corners its days
@@ -597,6 +598,35 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
   one for each day, or always the same (`skyScene`). Two switches turn the everyday sky (`skyScenes`) and the festivals
   (`festivalThemes`) off. The moon mentions the day's scene and the next festival among its facts.
 
+## The festivals, drawn (2.4.0)
+
+Until 2.3.0 a festival hung emoji in the sky. They were the phone's pictures, not the app's: other light, other outlines, other
+yellow. Now everything a festival brings is drawn in the same hand as the moon and the balloons (`FestivalArt.swift`), in soft
+gradients with a light from the upper left, no outlines, and the app's gold for whatever is gold.
+
+| Festival | The large one | Beside it | What drifts |
+| --- | --- | --- | --- |
+| Thaipusam | peacock feather | two garlands of marigolds | marigold petals |
+| Chinese New Year | red lantern | red packet, amber lantern | plum blossoms, gold foil |
+| Hari Raya | crescent with a star | ketupat, glass lantern | sparkles |
+| Hari Raya Haji | glass lantern | crescent, a second lantern | sparkles |
+| Wesak | pink lotus | a white and a gold lotus | lotus petals |
+| Kaamatan, Gawai | rice, gong | gong and rice | grains and leaves |
+| Merdeka, Malaysia Day | the flag, the hibiscus | hibiscus or flag, a wau | foil in the flag's colours |
+| Mid-Autumn | amber lantern | a red and a jade lantern | small lanterns that rise |
+| Deepavali | oil lamp | a small lamp, marigolds | sparkles that rise |
+| Christmas | fir tree | a red and a gold ball | snow |
+
+- **Three ways to be there** (`FestivalSky.Thing.way`): what hangs is let down on a thin thread and swings, with its loose parts
+  a moment behind it; what floats does so like a balloon; what stands has a little cloud under it.
+- **The flourish** is made of the same things: thirteen of them fly out from behind the moon, with petals, foil or grains around.
+- **On the star path** a festival still ahead waits in its circle, with its name beside it, and once the day has come it is a
+  small sticker at the star, on the side without words (`FestivalMark`). Switched off together with the festivals' looks.
+- **Its tile** on the page "Sky & festivals" shows the same three things (`FestivalSky.picture`).
+
+Nothing flies in front of the national flag: a flourish passes behind its cloth (`FestivalSky.cloth`), and on Malaysia Day the flag
+stands beside the title and is never the one that gives way in a narrow head.
+
 ## On paper and on the Lock Screen (2.3.0)
 
 - What the app makes as a PDF shares one kit, `ReportPaper.swift`: `ReportBook` writes the pages, `ReportHeader` puts the
@@ -605,8 +635,9 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
 - The monthly report is always two pages; its lists are capped so that they fit. The tax report grows with the year:
   `TaxReportLayout.pages` spreads the claims from fixed row heights, never leaves a card with only its name at the foot of
   a page, and repeats the name with "(continued)" on the next. Receipts follow, one page each, laid in as the JPEG they are.
-- The parking timer's card reads like a record in the app: `ParkingTile`, the place with the plate and the bay under it, and
-  at the right the clock in the card's own ink with its meaning under it. Only time that has run out is orange, and it
+- The parking timer's card reads like a record in the app: `ParkingTile`, the place with the clock at its end, and under them
+  the plate and the bay, which reach as far as the clock's meaning. In the opened island the tile and the clock stand beside
+  the camera and the place has the whole width below; its words keep 8 points clear of the round corners, which cut them before. Only time that has run out is orange, and it
   counts up ("+0:05"), so a glance says how long it has been over. In the island's small form the running clock is green.
 
 ## Sound and touch (1.98.0)

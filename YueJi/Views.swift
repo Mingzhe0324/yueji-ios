@@ -808,6 +808,7 @@ struct YueJiSolidButtonStyle: ButtonStyle {
 
 private struct YueJiSolidButtonBody: View {
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     let configuration: ButtonStyleConfiguration
     let color: Color?
     var body: some View {
@@ -828,8 +829,10 @@ private struct YueJiSolidButtonBody: View {
                     .overlay(Capsule().fill(base.opacity(enabled ? wash : 0.04)))
                     .overlay(Capsule().strokeBorder(ink.opacity(0.3), lineWidth: 1))
             }
-            .opacity(configuration.isPressed ? 0.6 : 1)
             .contentShape(Capsule())
+            .opacity(configuration.isPressed ? 0.88 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion && ElegantMotion.enabled ? 0.97 : 1)
+            .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.press, value: configuration.isPressed)
     }
 }
 
