@@ -674,28 +674,21 @@ struct LedgerRecoveryView: View {
         NavigationStack {
             List {
                 Section {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Image(systemName: "lock.doc")
-                            .font(.largeTitle)
-                            .foregroundStyle(IslandPalette.pumpkin)
-                            .accessibilityHidden(true)
-                        Text(tr("月记暂时打不开账本", "YueJi can't open your ledger", "YueJi tidak dapat membuka lejar anda"))
-                            .font(.title3.bold())
-                        Text(tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
-                                "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
-                                "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."))
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.vertical, 6)
-                    Text(failure)
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
+                    IslandEmptyState(title: tr("月记暂时打不开账本", "YueJi can't open your ledger", "YueJi tidak dapat membuka lejar anda"),
+                                     message: tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
+                                                 "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
+                                                 "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."),
+                                     mood: .sad)
+                        .listRowBackground(Color.clear)
+                }
+                .listSectionSpacing(4)
+                Section {
                     Button { retry() } label: {
                         IslandRowLabel(title: tr("再试一次", "Try again", "Cuba lagi"), symbol: "arrow.clockwise", color: IslandPalette.sky)
                     }
                     .accessibilityIdentifier("recovery.retry")
+                } footer: {
+                    Text(failure).font(.caption.monospaced()).textSelection(.enabled)
                 }
                 if checking {
                     Section {

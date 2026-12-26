@@ -292,28 +292,16 @@ private struct PriceDraftRow: View {
 struct PriceItemRow: View {
     let item: TrackedItem
     private var detail: String {
-        if item.seenOnce { return money(item.latest) + " · " + item.lastShop + " · " + dateLabel(item.lastDate) }
+        if item.seenOnce { return money(item.latest) + " · " + item.lastShop + " · " + recordDay(item.lastDate) }
         return money(item.first) + " → " + money(item.latest) + " · " + item.lastShop
     }
     var body: some View {
         let trend: PriceTrend = item.trend
-        HStack(spacing: 12) {
-            Image(systemName: trend.symbol)
-                .font(.footnote.weight(.bold))
-                .foregroundStyle(trend.color)
-                .frame(width: 28, height: 28)
-                .background(trend.color.opacity(0.12), in: Circle())
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name).lineLimit(1)
-                Text(detail).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-            }
-            Spacer(minLength: 8)
-            if trend == .once {
-                Text(tr("新", "New", "Baru")).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            } else {
-                Text(PriceTracker.percentText(item.change)).font(.subheadline.weight(.semibold).monospacedDigit()).foregroundStyle(trend.color)
-            }
+        let quiet: Bool = trend == .steady || trend == .once
+        RecordRow(symbol: trend.symbol, color: quiet ? IslandPalette.pebble : trend.color, title: item.name) {
+            Text(trend == .once ? tr("新", "New", "Baru") : PriceTracker.percentText(item.change)).foregroundStyle(trend.color)
+        } details: {
+            Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
         }
         .accessibilityElement(children: .combine)
     }

@@ -573,6 +573,18 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
   one for each day, or always the same (`skyScene`). Two switches turn the everyday sky (`skyScenes`) and the festivals
   (`festivalThemes`) off. The moon mentions the day's scene and the next festival among its facts.
 
+## On paper and on the Lock Screen (2.3.0)
+
+- What the app makes as a PDF shares one kit, `ReportPaper.swift`: `ReportBook` writes the pages, `ReportHeader` puts the
+  smiling moon beside the title, `ReportHero` is the page's figure (the small grey RM of `HeroAmount`), `ReportCard` has its
+  heading above it, and categories keep their tile and colour with a `ReportBar`. The accent is the app's blue.
+- The monthly report is always two pages; its lists are capped so that they fit. The tax report grows with the year:
+  `TaxReportLayout.pages` spreads the claims from fixed row heights, never leaves a card with only its name at the foot of
+  a page, and repeats the name with "(continued)" on the next. Receipts follow, one page each, laid in as the JPEG they are.
+- The parking timer's card reads like a record in the app: `ParkingTile`, the place with the plate and the bay under it, and
+  at the right the clock in the card's own ink with its meaning under it. Only time that has run out is orange, and it
+  counts up ("+0:05"), so a glance says how long it has been over. In the island's small form the running clock is green.
+
 ## Sound and touch (1.98.0)
 
 `Feedback.swift` holds everything the app says to the ear and to the hand; `scripts/generate_sounds.py` makes the sounds.

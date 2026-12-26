@@ -675,7 +675,7 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
+                NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
             }
         }
         .yuejiListSurface()

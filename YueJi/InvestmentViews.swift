@@ -1726,3 +1726,23 @@ private struct TradingStockChart: UIViewRepresentable {
         }
     }
 }
+
+struct PreviewResearchResult: View {
+    private static let text = """
+    {"symbol":"NASDAQ:NVDA","symbols":["NASDAQ:NVDA"],"generatedAt":"2026-12-26T06:00:00Z","html":"","text":"Full report. Revenue grew in every quarter that was read.",
+     "sources":[{"id":"S1","company":"NVIDIA","url":"https://www.sec.gov/","scope":"Form 10-Q","fetchedAt":"2026-12-26"}],
+     "assessments":[{"symbol":"NASDAQ:NVDA","summary":"Sales and profit keep growing fast, and the company holds more cash than debt. The price already expects much more of the same.",
+     "period":"Quarter to October 2026","action":"consider","conditions":"Read the next quarterly report and compare data centre sales with this one.","missing":"Orders by customer are not published.","overall":74,
+     "dimensions":[{"key":"growth","score":18,"reason":"Revenue rose against the year before in every quarter read.","evidence":[{"sourceId":"S1","quote":"Revenue increased from a year ago."}]},
+     {"key":"profitability","score":18,"reason":"More than half of each sale is left as operating profit.","evidence":[]},{"key":"balanceSheet","score":17,"reason":"More cash than debt.","evidence":[]},
+     {"key":"valuation","score":8,"reason":"The price is high against last year's profit.","evidence":[]},{"key":"risk","score":13,"reason":"A few customers make up a large part of sales.","evidence":[]}]}]}
+    """
+    var body: some View {
+        ScrollView {
+            if let report = try? JSONDecoder().decode(StockResearchReport.self, from: Data(Self.text.utf8)) {
+                ResearchReportCards(report: report).padding(.horizontal, 16).padding(.top, 10)
+            } else { Text("no report") }
+        }
+        .yuejiPageSurface().navigationTitle("AI company research").navigationBarTitleDisplayMode(.inline)
+    }
+}

@@ -31,13 +31,10 @@ struct PlanningExpensePicker: View {
             Button {
                 onPick(entry); dismiss()
             } label: {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(entry.displayName).foregroundStyle(.primary).lineLimit(1)
-                        Text(entry.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Text(money(entry.cents)).monospacedDigit().foregroundStyle(.primary)
+                RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
+                    Text(money(entry.cents))
+                } details: {
+                    Text(recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
                 }.rowInk()
             }
         }
@@ -388,7 +385,7 @@ private struct ForecastChart: View {
 // MARK: - Tax relief
 
 /// One colour per group, so the reliefs read as four clear groups on every screen.
-private func taxReliefThemeColor(_ theme: TaxRelief.Theme) -> Color {
+func taxReliefThemeColor(_ theme: TaxRelief.Theme) -> Color {
     switch theme {
     case .health: return IslandPalette.coral
     case .education: return IslandPalette.lavender
@@ -577,7 +574,7 @@ struct TaxReliefView: View {
         }
     }
     private func exportPDF(estimate: TaxEstimate?) {
-        do { exported = ExportedFile(url: try TaxReliefPDF.make(ledger: model.ledger, year: year, estimate: estimate)) }
+        do { exported = ExportedFile(url: try TaxReliefPDF.make(ledger: model.ledger, year: year, estimate: estimate, locale: uiLocale)) }
         catch { self.error = error.localizedDescription }
     }
     /// Small groups start open and large ones closed; a tap flips it.
@@ -844,64 +841,6 @@ enum TaxReceiptStore {
     static func remove(_ claimID: String) { try? FileManager.default.removeItem(at: url(for: claimID)) }
 }
 
-/// The year's reliefs as a PDF to keep or hand to an agent: the summary, every claim, the estimate, then one page per receipt.
-enum TaxReliefPDF {
-    static func make(ledger: Ledger, year: Int, estimate: TaxEstimate?) throws -> URL {
-        let page = CGRect(x: 0, y: 0, width: 595.2, height: 841.8)
-        let margin: CGFloat = 48
-        let width = page.width - margin * 2
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Tax-Relief-YA" + String(year) + ".pdf")
-        let summary = ledger.taxReliefSummary(year: year)
-        let claims = ledger.taxReliefClaims(year: year)
-        try UIGraphicsPDFRenderer(bounds: page).writePDF(to: url) { context in
-            var y = margin
-            func write(_ text: String, size: CGFloat = 11, weight: UIFont.Weight = .regular, color: UIColor = .black, indent: CGFloat = 0, after: CGFloat = 4) {
-                let string = NSAttributedString(string: text, attributes: [.font: UIFont.systemFont(ofSize: size, weight: weight), .foregroundColor: color])
-                let box = CGSize(width: width - indent, height: .greatestFiniteMagnitude)
-                let height = ceil(string.boundingRect(with: box, options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil).height)
-                if y + height > page.height - margin { context.beginPage(); y = margin }
-                string.draw(with: CGRect(x: margin + indent, y: y, width: width - indent, height: height), options: [.usesLineFragmentOrigin, .usesFontLeading], context: nil)
-                y += height + after
-            }
-            context.beginPage()
-            write(tr("月记 · YA \(year) 扣税整理", LocalizedPhrase("YueJi · Tax relief for YA \(year)"), "YueJi · Pelepasan cukai TT \(year)"), size: 20, weight: .bold, after: 6)
-            write(tr("生成于 ", "Made on ", "Dibuat pada ") + Date().appFormatted(date: .long, time: .shortened), size: 10, color: .darkGray, after: 14)
-            for line in summary where line.recorded > 0 {
-                write(line.category.name + "   " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""), size: 13, weight: .semibold, after: 3)
-                for claim in claims where claim.category == line.category.id || TaxRelief.category(claim.category)?.parent == line.category.id {
-                    let part = claim.category == line.category.id ? "" : TaxRelief.name(claim.category) + ": "
-                    let receipt: String = TaxReceiptStore.has(claim.id) ? tr(" · 有收据", " · receipt attached", " · resit dilampirkan") : ""
-                    let invoice: String = claim.eInvoice.flatMap(EInvoice.parse).map { " · e-Invoice " + $0.documentID } ?? ""
-                    let day: String = claim.date.appFormatted(date: .numeric, time: .omitted)
-                    write("\(day)   \(part)\(claim.title)   \(money(claim.cents))\(receipt)\(invoice)", size: 10, color: .darkGray, indent: 12, after: 2)
-                }
-                y += 8
-            }
-            write(tr("可申报合计", "Claimable total", "Jumlah boleh dituntut") + ": " + money(ledger.taxReliefTotal(year: year)), size: 14, weight: .bold, after: 12)
-            if let estimate, estimate.income > 0 {
-                write(tr("税务估算", "Tax estimate", "Anggaran cukai"), size: 13, weight: .semibold, after: 3)
-                for (label, cents) in [(tr("收入", "Income", "Pendapatan"), estimate.income), (tr("减免合计", "Total reliefs", "Jumlah pelepasan"), estimate.reliefs),
-                                       (tr("应课税收入", "Chargeable income", "Pendapatan bercukai"), estimate.chargeable), (tr("应缴税", "Tax payable", "Cukai perlu dibayar"), estimate.payable),
-                                       (tr("已扣 PCB", "PCB paid", "PCB dibayar"), estimate.pcb)] {
-                    write(label + ": " + money(cents), size: 10, indent: 12, after: 2)
-                }
-                write((estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik")) + ": " + money(abs(estimate.balance)),
-                      size: 11, weight: .semibold, indent: 12, after: 12)
-            }
-            write(tr("仅供整理参考，请以 LHDN 公布为准并保留收据七年。", "For your own records. Check LHDN's rules and keep receipts for seven years.", "Untuk rekod sendiri. Semak peraturan LHDN dan simpan resit selama tujuh tahun."), size: 9, color: .darkGray)
-            for claim in claims {
-                guard let image = TaxReceiptStore.image(for: claim.id) else { continue }
-                context.beginPage(); y = margin
-                write(claim.title + " · " + money(claim.cents) + " · " + claim.date.appFormatted(date: .abbreviated, time: .omitted), size: 12, weight: .semibold, after: 8)
-                let area = CGSize(width: width, height: page.height - margin - y)
-                let scale = min(area.width / max(image.size.width, 1), area.height / max(image.size.height, 1), 1)
-                image.draw(in: CGRect(x: margin, y: y, width: image.size.width * scale, height: image.size.height * scale))
-            }
-        }
-        return url
-    }
-}
-
 /// Reads one QR code with the camera and hands back its text.
 private struct QRCodeScanner: UIViewControllerRepresentable {
     let found: (String) -> Void
@@ -1056,8 +995,13 @@ struct TaxReliefCategoryView: View {
             List {
                 Section {
                     TaxReliefLineRow(line: line)
-                    if !category.detail.isEmpty { Text(category.detail).font(.caption).foregroundStyle(.secondary) }
                     limitButton(category.id, limit: line.limit)
+                } footer: {
+                    if !category.detail.isEmpty { Text(category.detail) }
+                }
+                if line.recorded == 0 {
+                    IslandEmptyState(title: tr("还没有记录", "Nothing recorded yet", "Belum ada rekod"), message: tr("点 + 添加第一项。", "Tap + to add the first item.", "Ketik + untuk menambah item pertama."))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach([category] + TaxRelief.children(of: category.id), id: \.id) { part in
                     claimSection(part, isMain: part.id == category.id, line: part.id == category.id ? nil : line.children.first(where: { $0.id == part.id }))
@@ -1098,30 +1042,33 @@ struct TaxReliefCategoryView: View {
     }
     @ViewBuilder private func claimSection(_ part: TaxRelief.Category, isMain: Bool, line: TaxReliefLine?) -> some View {
         let claims = model.ledger.taxReliefClaims(year: year, category: part.id)
-        Section {
-            if let line { limitButton(part.id, limit: line.limit) }
-            ForEach(claims) { claim in
-                Button { editing = claim } label: {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(claim.title).foregroundStyle(.primary).lineLimit(1)
-                            Text(claim.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        if claim.eInvoice != nil { Image(systemName: "qrcode").font(.caption).foregroundStyle(.secondary) }
-                        if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
-                        if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary) }
-                        Text(money(claim.cents)).monospacedDigit().foregroundStyle(.primary)
-                        RowChevron()
-                    }.rowInk()
+        if !claims.isEmpty || !isMain {
+            Section {
+                if let line { limitButton(part.id, limit: line.limit) }
+                ForEach(claims) { claim in
+                    Button { editing = claim } label: { claimRow(claim, symbol: part.symbol, color: taxReliefThemeColor(TaxRelief.theme(of: part.parent ?? part.id))) }
                 }
+            } header: {
+                Text(isMain ? tr("记录", "Records", "Rekod") : part.name)
             }
-            if claims.isEmpty && isMain {
-                Text(tr("还没有记录。", "Nothing recorded yet.", "Belum ada rekod.")).font(.caption).foregroundStyle(.secondary)
-            }
-        } header: {
-            Text(isMain ? tr("记录", "Records", "Rekod") : part.name)
         }
+    }
+    /// What was claimed, with small signs for its e-invoice, its receipt photo and the entry it came from.
+    private func claimRow(_ claim: TaxReliefClaim, symbol: String, color: Color) -> some View {
+        HStack(spacing: 8) {
+            RecordRow(symbol: symbol, color: color, title: claim.title) {
+                Text(money(claim.cents))
+            } details: {
+                HStack(spacing: 6) {
+                    Text(recordDay(claim.date))
+                    if claim.eInvoice != nil { Image(systemName: "qrcode").accessibilityLabel("e-Invoice") }
+                    if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").accessibilityLabel(tr("附收据", "Receipt attached", "Resit dilampirkan")) }
+                    if claim.expenseID != nil { Image(systemName: "link").accessibilityLabel(tr("来自账目", "From an entry", "Daripada rekod")) }
+                }
+                .font(.footnote).foregroundStyle(.secondary)
+            }
+            RowChevron()
+        }.rowInk()
     }
     private func saveLimit(reset: Bool) {
         guard let id = editingLimit else { return }
@@ -1173,15 +1120,16 @@ struct TaxReliefCategoryPicker: View {
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name).foregroundStyle(.primary)
+                    if let limit = model.ledger.taxReliefLimit(item.id, year: year) {
+                        Text(tr("上限", "Limit", "Had") + " " + money(limit)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                    }
                     if isPart, let parent = item.parent {
                         Text(tr("包含在「\(TaxRelief.name(parent))」上限内", LocalizedPhrase("Part of the \(TaxRelief.name(parent)) limit"), "Sebahagian had \(TaxRelief.name(parent))"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(.secondary)
                     }
                 }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Spacer(minLength: 8)
-                if let limit = model.ledger.taxReliefLimit(item.id, year: year) {
-                    Text(money(limit)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
-                }
                 Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(IslandTheme.accent)
                     .opacity(selection == item.id ? 1 : 0)
             }

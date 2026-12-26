@@ -2283,35 +2283,7 @@
       "evidence": []
     },
     {
-      "id": "MonthlyReport.swift:ReportHeading",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "MonthlyReport.swift:ReportFigure",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportBar",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportPageHeader",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportPageFooter",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2333,13 +2305,6 @@
     },
     {
       "id": "MonthlyReport.swift:MonthlyReportCategories",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportListRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2946,6 +2911,76 @@
     },
     {
       "id": "ReimbursementViews.swift:ReimbursementEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportFooter",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportHero",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportBar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportListRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportEstimate",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReceiptPage",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

@@ -372,7 +372,6 @@ struct ExpenseItemsFields: View {
 struct ItemOwnershipPicker: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Namespace private var selectionMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @Binding var ownership: ItemOwnership?
@@ -381,7 +380,16 @@ struct ItemOwnershipPicker: View {
     var lineCents: Int? = nil
     @State private var addingFriend = false
     @State private var newName = ""
-    private var selectionCount: Int { ownership.map { ($0.includesMe ? 1 : 0) + $0.friends.count } ?? 1 }
+    /// What each owner pays of the line: mine, then the friends' in their order. Nil until somebody is chosen.
+    private var parts: (mine: Int, friends: [Int])? {
+        guard let ownership, let lineCents, (try? ownership.validate()) != nil else { return nil }
+        let friends: [Int] = ownership.friendAmounts(cents: lineCents)
+        return (mine: lineCents - friends.reduce(0, +), friends: friends)
+    }
+    private func part(of name: String) -> Int? {
+        guard let parts, let index = ownership?.friends.firstIndex(where: { friendKey($0) == friendKey(name) }), index < parts.friends.count else { return nil }
+        return parts.friends[index]
+    }
     private var choices: [String] {
         let names = payer.map { [$0] } ?? (friendNames + model.friends.map(\.name) + (ownership?.friends ?? []))
         var seen = Set<String>()
@@ -392,12 +400,12 @@ struct ItemOwnershipPicker: View {
         let _ = uiLocale.identifier
         List {
             Section {
-                choice(tr("我", "Me", "Saya"), selected: ownership?.includesMe == true) {
+                choice(tr("我", "Me", "Saya"), selected: ownership?.includesMe == true, cents: ownership?.includesMe == true ? parts?.mine : nil) {
                     var next = ownership ?? ItemOwnership(includesMe: false, friends: [])
                     next.includesMe.toggle(); ownership = next
                 }
                 ForEach(choices, id: \.self) { name in
-                    choice(name, selected: ownership?.friends.contains(where: { friendKey($0) == friendKey(name) }) == true) {
+                    choice(name, selected: ownership?.friends.contains(where: { friendKey($0) == friendKey(name) }) == true, cents: part(of: name)) {
                         var next = ownership ?? ItemOwnership(includesMe: false, friends: [])
                         if next.friends.contains(where: { friendKey($0) == friendKey(name) }) {
                             next.friends.removeAll { friendKey($0) == friendKey(name) }
@@ -416,20 +424,9 @@ struct ItemOwnershipPicker: View {
                      : tr("朋友付款的账目可分给自己和付款人。", "Split this friend-paid purchase between you and the payer.", "Bahagikan belanja ini antara anda dan pembayar."))
             }
             Section {
-                choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil) { ownership = nil }
+                choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil, symbol: "arrow.triangle.branch") { ownership = nil }
             } footer: {
                 Text(tr("旧账目保留原分账。要按物品分账，请为每件物品选择归属。", "Existing entries keep their original split. Assign every item to switch to item-based splitting.", "Rekod lama mengekalkan pembahagian asal. Tetapkan pemilik setiap item untuk membahagi mengikut item."))
-            }
-            if let ownership, let lineCents, (try? ownership.validate()) != nil {
-                let amounts = ownership.friendAmounts(cents: lineCents)
-                Section(tr("物品小计分配 · 不含税费", "Item subtotal split · before charges", "Bahagian subtotal item · sebelum caj")) {
-                    if ownership.includesMe {
-                        LabeledContent(tr("我", "Me", "Saya")) { AnimatedMoney(cents: lineCents - amounts.reduce(0, +)) }
-                    }
-                    ForEach(ownership.friends.indices, id: \.self) { index in
-                        LabeledContent(ownership.friends[index]) { AnimatedMoney(cents: amounts[index]) }
-                    }
-                }
             }
         }.yuejiListSurface()
             .navigationTitle(tr("属于谁", "Belongs to", "Milik siapa")).navigationBarTitleDisplayMode(.inline)
@@ -443,26 +440,20 @@ struct ItemOwnershipPicker: View {
                 }.disabled(friendKey(newName).isEmpty || newName.count > 200 || choices.contains { friendKey($0) == friendKey(newName) })
             }
     }
-    private func choice(_ name: String, selected: Bool, action: @escaping () -> Void) -> some View {
+    /// Somebody, or the split of the whole entry (`symbol`), with a tick while chosen and what falls to them.
+    private func choice(_ name: String, selected: Bool, cents: Int? = nil, symbol: String? = nil, action: @escaping () -> Void) -> some View {
         Button {
             withAnimation(reduceMotion ? nil : YueJiMotion.rows, action)
             FeedbackHaptics.selection()
         } label: {
-            HStack {
-                Text(name).foregroundStyle(Color.primary)
-                Spacer()
-                Image(systemName: "checkmark").foregroundStyle(IslandTheme.accent).opacity(selected ? 1 : 0)
-            }.padding(.horizontal, 10).frame(minHeight: 44).contentShape(Rectangle())
-                .background {
-                    if selected {
-                        if selectionCount == 1 && !reduceMotion {
-                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
-                                .matchedGeometryEffect(id: "selected-owner", in: selectionMotion)
-                        } else {
-                            RoundedRectangle(cornerRadius: 12).fill(IslandTheme.accent.opacity(0.12))
-                        }
-                    }
-                }
+            HStack(spacing: 12) {
+                if let symbol { IslandIconTile(symbol: symbol, color: IslandPalette.leaf, size: 34) } else { IslandAvatar(name: name, size: 34) }
+                Text(name).foregroundStyle(Color.primary).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                Spacer(minLength: 8)
+                if let cents { AnimatedMoney(cents: cents).foregroundStyle(Color.secondary) }
+                Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(IslandTheme.accent)
+                    .scaleEffect(selected || reduceMotion ? 1 : 0.4).opacity(selected ? 1 : 0)
+            }.contentShape(Rectangle())
         }.buttonStyle(.borderless).accessibilityLabel(name)
             .accessibilityValue(selected ? tr("已选择", "Selected", "Dipilih") : tr("未选择", "Not selected", "Tidak dipilih"))
     }

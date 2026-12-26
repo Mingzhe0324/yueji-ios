@@ -317,8 +317,10 @@ struct FriendSummaryView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            DisclosureGroup(tr("如何汇总", "How balances work", "Cara baki dikira")) {
+            DisclosureGroup {
             Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
+            } label: {
+                IslandRowLabel(title: tr("如何汇总", "How balances work", "Cara baki dikira"), symbol: "info.circle.fill", color: IslandPalette.sky)
             }
             Section {
                 ForEach(model.friends.filter { $0.owed != 0 || $0.payable != 0 }) { friend in link(friend) }
@@ -718,7 +720,7 @@ struct FriendStatementView: View {
                 Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $all)
                 if !all { MonthPicker(month: $month, inCard: true) }
             }
-            Section { Text(statement).textSelection(.enabled) }
+            Section { Text(statement).textSelection(.enabled) } header: { Text(tr("要分享的内容", "What you share", "Yang anda kongsi")) }
             Section {
                 ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }
                     .buttonStyle(LedgerPrimaryActionStyle()).disabled(loadedQuery != requestedQuery || statement.isEmpty)
