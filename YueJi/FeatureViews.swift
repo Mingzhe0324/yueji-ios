@@ -20,8 +20,8 @@ struct DuplicateReviewView: View {
             }
             ForEach(pairs) { pair in
                 Section {
-                    DuplicateEntryRow(entry: pair.first, open: { opened = pair.first.id }) { deleting = pair.first }
-                    DuplicateEntryRow(entry: pair.second, open: { opened = pair.second.id }) { deleting = pair.second }
+                    DuplicateEntryRow(entry: pair.first, asked: $deleting) { opened = pair.first.id }
+                    DuplicateEntryRow(entry: pair.second, asked: $deleting) { opened = pair.second.id }
                     Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
@@ -36,17 +36,6 @@ struct DuplicateReviewView: View {
             }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $opened) { id in ExpenseDetailView(id: id, embeddedInNavigation: true) }
-            .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
-                    guard let entry = deleting else { return }
-                    deleting = nil
-                    // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
-                    Task {
-                        do { try await model.deleteExpense(entry) }
-                        catch { model.error = error.localizedDescription }
-                    }
-                }
-            }
     }
 }
 /// One of two entries that may be the same payment: where it came from and when tell them apart, and each has its own Delete.
@@ -54,8 +43,8 @@ private struct DuplicateEntryRow: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: Expense
+    @Binding var asked: Expense?
     let open: () -> Void
-    let delete: () -> Void
     private var pill: some View {
         Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.coral)
             .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
@@ -87,13 +76,15 @@ private struct DuplicateEntryRow: View {
         .buttonStyle(ElegantPressStyle())
         .accessibilityIdentifier("duplicate.open")
         .rowAction {
-            Button(action: delete) {
+            Button { asked = entry } label: {
                 pill.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
                     .padding(.horizontal, -12).padding(.vertical, -9)
             }
             .buttonStyle(TilePressStyle())
             .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
             .accessibilityIdentifier("duplicate.delete")
+            // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $asked))
         }
     }
 }
@@ -132,7 +123,7 @@ struct RefundsView: View {
                     Text(tr("全额", "All of it", "Semuanya") + " · " + money(left)).font(.subheadline.weight(.medium)).monospacedDigit()
                         .modifier(ChipShape(chosen: whole))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TilePressStyle())
                 .accessibilityIdentifier("refund.all")
             }
             .amountMoon(AmountCompany(saving: saving))
@@ -192,8 +183,14 @@ struct RefundsView: View {
                     Text(tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik")).font(.footnote)
                 }
             }
-            Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
-                .font(.footnote.weight(.semibold)).buttonStyle(.borderless)
+            RowPillButton(title: tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
+                .confirmationDialog(tr("撤销这笔退款？", "Undo this refund?", "Batalkan bayaran balik ini?"), isPresented: $undo.asks(about: r.id), titleVisibility: .visible) {
+                    Button(tr("撤销", "Undo", "Batal"), role: .destructive) {
+                        model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved(moment: .returned) })
+                    }
+                } message: {
+                    Text(tr("若已退钱给对方，请先核对返款记录。", "Check any money already returned to friends first.", "Semak wang yang sudah dipulangkan kepada rakan dahulu."))
+                }
         }
     }
     private func save(_ e: Expense) {
@@ -267,9 +264,6 @@ struct RefundsView: View {
         }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
-            .confirmationDialog(tr("撤销退款？若已退钱给对方，请先核对返款记录。", "Undo refund? Check any money already returned to friends first.", "Batalkan bayaran balik? Semak wang yang sudah dipulangkan kepada rakan dahulu."), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
-                Button(tr("撤销", "Undo", "Batal"), role: .destructive) { if let r = undo { model.perform(key: "refund-" + expenseID, action: { [expenseID, r] in try $0.removeRefund(expenseID: expenseID, refundID: r.id) }, completion: { _ in model.showSaved(moment: .returned) }) }; undo = nil }
-            }
     }
 }
 private struct RefundAllocationPreview: View {
@@ -705,18 +699,51 @@ struct FriendSpendingView: View {
 struct MerchantRulesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
+    private struct Rule: Identifiable {
+        let id: String
+        let name: String
+        let category: String
+    }
+    /// The ledger keeps a shop in small letters; here it is written as it was on the last payment.
+    private var rules: [Rule] {
+        var names: [String: String] = [:]
+        for shop in MerchantSuggestions.known(model.ledger) where names[shop.id] == nil { names[shop.id] = shop.name }
+        let found: [Rule] = model.ledger.merchantCategories.map { (entry: (key: String, value: String)) -> Rule in
+            Rule(id: entry.key, name: names[entry.key] ?? entry.key, category: entry.value)
+        }
+        return found.sorted { (a: Rule, b: Rule) -> Bool in a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending }
+    }
+    private func forget(_ id: String) {
+        model.change { [id] in $0.merchantCategories.removeValue(forKey: id) }
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let rules: [Rule] = self.rules
         List {
-            if model.ledger.merchantCategories.isEmpty {
+            if rules.isEmpty {
                 IslandEmptyState(title: tr("还没有记住的商户", "No remembered shops yet", "Belum ada kedai diingati"),
                                  message: tr("保存账目后，这家店下次会自动用同一个分类。", "Save an entry, and its shop gets the same category next time.", "Simpan rekod, dan kedai itu mendapat kategori yang sama lain kali."),
                                  mood: .sleepy)
                     .listRowBackground(Color.clear)
             }
-            ForEach(model.ledger.merchantCategories.keys.sorted(), id: \.self) { merchant in
-                let category: String = model.ledger.merchantCategories[merchant] ?? "其他"
-                IslandRowLabel(title: merchant, symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), value: categoryLabel(category)).swipeActions { Button(role: .destructive) { model.change { [merchant] in $0.merchantCategories.removeValue(forKey: merchant) } } label: { Label(tr("不再记住", "Forget category", "Lupakan kategori"), systemImage: "trash") } }
+            if !rules.isEmpty {
+                Section {
+                    ForEach(rules) { rule in
+                        NavigationLink {
+                            CategoryListPage(title: rule.name, selection: rule.category, forget: { forget(rule.id) }) { picked in
+                                model.change { [id = rule.id, picked] in $0.merchantCategories[id] = picked }
+                            }
+                        } label: {
+                            IslandRowLabel(title: rule.name, symbol: model.ledger.categorySymbol(rule.category), color: model.ledger.categoryTint(rule.category),
+                                           value: categoryLabel(rule.category))
+                        }
+                        .swipeActions {
+                            Button(role: .destructive) { forget(rule.id) } label: { Label(tr("不再记住", "Forget", "Lupakan"), systemImage: "trash") }
+                        }
+                    }
+                } footer: {
+                    Text(tr("下次在这家店付款，会自动用这个分类。点一下可以更改。", "The next payment there gets this category by itself. Tap a shop to change it.", "Bayaran seterusnya di situ mendapat kategori ini secara automatik. Ketik kedai untuk mengubahnya."))
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
     }
@@ -791,25 +818,25 @@ struct RestorePreviewView: View {
                     LabeledContent(tr("当前账目数量", "Current entries", "Rekod semasa"), value: String(model.ledger.expenses.count))
                     Text(tr("这会取代现在的账本。现在的数据会另外留着，直到下一次恢复。", "This replaces your ledger. What you have now is kept aside until the next restore.", "Ini menggantikan lejar anda. Data sekarang disimpan berasingan sehingga pemulihan seterusnya."))
                     Button(tr("恢复这份备份", "Restore this backup", "Pulihkan sandaran ini"), role: .destructive) { confirm = true }
+                        .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
+                            Button(tr("确认恢复", "Restore", "Pulihkan"), role: .destructive) {
+                                guard !restoring else { return }
+                                restoring = true
+                                let data = preview.data
+                                Task {
+                                    defer { restoring = false }
+                                    do {
+                                        try await LedgerRefreshWorker.shared.restore(data: data)
+                                        await model.refresh()
+                                        onRestored(); dismiss()
+                                    } catch { self.error = error.localizedDescription }
+                                }
+                            }
+                        }
                 }
             }.yuejiListSurface().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
                 .moonAtWork(restoring, tr("正在恢复", "Restoring", "Memulihkan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(restoring) } }
-                .confirmationDialog(tr("确认替换当前账本？", "Replace the current ledger?", "Ganti lejar semasa?"), isPresented: $confirm, titleVisibility: .visible) {
-                    Button(tr("确认恢复", "Restore", "Pulihkan"), role: .destructive) {
-                        guard !restoring else { return }
-                        restoring = true
-                        let data = preview.data
-                        Task {
-                            defer { restoring = false }
-                            do {
-                                try await LedgerRefreshWorker.shared.restore(data: data)
-                                await model.refresh()
-                                onRestored(); dismiss()
-                            } catch { self.error = error.localizedDescription }
-                        }
-                    }
-                }
                 .alert(tr("恢复失败", "Restore failed", "Pemulihan gagal"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
     }
@@ -1144,6 +1171,21 @@ struct CategoryEditor: View {
                     signs
                 } header: {
                     Text(tr("图标", "Icon", "Ikon"))
+                }
+                if model.ledger.customCategories.contains(where: { $0.id == initial.id }) {
+                    let used: Bool = model.ledger.isCategoryUsed(initial.name)
+                    Section {
+                        Button(tr("删除分类", "Delete category", "Padam kategori"), role: .destructive) {
+                            model.change { [id = initial.id] in try $0.deleteCategory(id) }
+                            dismiss()
+                        }
+                        .disabled(used)
+                        .accessibilityIdentifier("category.delete")
+                    } footer: {
+                        if used {
+                            Text(tr("还有账目、固定消费或记住的商户在用它，所以不能删除。", "Entries, schedules or remembered shops still use it, so it can't be deleted.", "Rekod, jadual atau kedai yang diingati masih menggunakannya, jadi ia tidak boleh dipadam."))
+                        }
+                    }
                 }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
@@ -1502,7 +1544,7 @@ struct LedgerCategoryBatch: View {
                         Spacer(minLength: 12)
                         if !all.isEmpty {
                             Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
-                                .buttonStyle(.borderless).font(.subheadline)
+                                .buttonStyle(RowWordStyle()).font(.subheadline)
                         }
                     }.textCase(nil)
                 } footer: {

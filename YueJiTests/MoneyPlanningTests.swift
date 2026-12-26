@@ -762,15 +762,18 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(attributes.title, "Mid Valley")
         XCTAssertEqual(attributes.detail, "WXY 1234 · 118")
         XCTAssertEqual(attributes.sessionID, session.id)
-        let content = ParkingLiveActivity.content(for: session)
+        let content = ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 11))
         XCTAssertEqual(content.state.paidRange, session.startedAt...day(2026, 6, 1, hour: 12))
         XCTAssertEqual(content.staleDate, session.paidUntil, "The activity turns stale when the paid time ends")
+        let late = ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 13))
+        XCTAssertNil(late.staleDate, "iOS shows nothing of a timer that is stale when it starts")
+        XCTAssertEqual(late.state, content.state)
         XCTAssertEqual(content.state.paidText, money(300))
 
         session.paidUntil = day(2026, 6, 1, hour: 9)
         XCTAssertNil(ParkingLiveActivity.state(for: session).paidUntil, "A paid time before the start is never drawn")
         session.endedAt = day(2026, 6, 1, hour: 11)
-        XCTAssertNil(ParkingLiveActivity.content(for: session).staleDate)
+        XCTAssertNil(ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 10)).staleDate)
     }
 
     // MARK: Friends

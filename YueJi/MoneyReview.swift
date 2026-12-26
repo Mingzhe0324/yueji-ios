@@ -460,8 +460,9 @@ struct ChargeWatchView: View {
                     Section {
                         ForEach(items) { finding in
                             NavigationLink { destination(finding) } label: { ChargeFindingRow(finding: finding) }
+                                .rowAction { RowPillButton(title: ChargeFindingRow.fine) { dismiss(finding) } }
                                 .swipeActions {
-                                    Button(tr("没问题", "It's fine", "Tiada masalah")) { dismiss(finding) }.tint(.gray)
+                                    Button(ChargeFindingRow.fine) { dismiss(finding) }.tint(.gray)
                                 }
                         }
                     } header: {
@@ -501,13 +502,18 @@ struct ChargeWatchView: View {
 
 private struct ChargeFindingRow: View {
     let finding: ChargeFinding
+    static var fine: String { tr("没问题", "It's fine", "Tiada masalah") }
     var body: some View {
         HStack(spacing: 12) {
             IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
+                    RowPill(title: Self.fine).rowActionSpot()
+                }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }

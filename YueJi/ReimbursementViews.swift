@@ -419,8 +419,7 @@ struct ReimbursementDetailView: View {
                                     Text(dateLabel(receipt.date, time: true)).font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undo = receipt }
-                                    .buttonStyle(.borderless)
+                                RowPillButton(title: tr("撤销", "Undo", "Batal"), role: .destructive) { undo = receipt }
                             }.padding(.vertical, 4)
                         }
                         if claim.receipts.isEmpty {
@@ -539,7 +538,7 @@ struct ReimbursementEditor: View {
                                 Text(tr("全额", "All of it", "Semuanya") + " · " + money(waiting)).font(.subheadline.weight(.medium)).monospacedDigit()
                                     .modifier(ChipShape(chosen: whole))
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(TilePressStyle())
                         }
                         .amountMoon(AmountCompany(saving: saving))
                         .pageRow(top: 12, bottom: 12)
@@ -550,7 +549,7 @@ struct ReimbursementEditor: View {
                                 .foregroundStyle(IslandPalette.mint)
                                 .accessibilityIdentifier("reimbursement.extraIncome")
                         }
-                        DatePicker(tr("到账日期", "Receipt date", "Tarikh diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
+                        DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date(), displayedComponents: [.date, .hourAndMinute])
                         BankAccountPicker(selection: $accountID, side: .into)
                             .accessibilityIdentifier("reimbursement.received.account")
                     } footer: {

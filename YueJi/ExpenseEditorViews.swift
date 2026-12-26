@@ -486,12 +486,12 @@ struct ExpenseEditor: View {
                             Label(tr("删除这笔账目", "Delete this entry", "Padam rekod ini"), systemImage: "trash")
                                 .frame(maxWidth: .infinity, alignment: .center)
                         }
+                        .modifier(ExpenseDeletionConfirmation(entry: original, asked: $deleting, onDeleted: { dismiss() }))
                     }
                 }
                 }
             }.yuejiListSurface().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
-                .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
                 .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryKindButton.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)

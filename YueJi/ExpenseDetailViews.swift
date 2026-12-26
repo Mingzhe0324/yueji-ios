@@ -99,6 +99,7 @@ struct ExpenseDetailView: View {
     @State private var returnedAfterDeletion = false
     @State private var deleting: Expense?
     @State private var compactTitle = false
+    @State private var headlineHeight: CGFloat = 0
     /// Splitting or repeating the payment.
     @State private var form: EntryForm?
     @State private var page: PaymentPage?
@@ -124,7 +125,7 @@ struct ExpenseDetailView: View {
                 if let detail {
                     let entry = detail.entry
                     Section {
-                        ExpenseDetailHero(entry: entry, compact: $compactTitle).pageRow(top: 0, bottom: 0)
+                        ExpenseDetailHero(entry: entry, compact: $compactTitle, height: $headlineHeight).pageRow(top: 0, bottom: 0)
                         PaymentActions(entry: entry, settled: detail.settlements.contains(where: { $0.active }), split: {
                             guard !editorPresented else { return }
                             form = .split(entry)
@@ -158,10 +159,10 @@ struct ExpenseDetailView: View {
                                 Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Buat asal")) {
+                                RowPillButton(title: tr("撤销", "Undo", "Buat asal")) {
                                     model.change { [id = hidden.id] in $0.dismissedSubscriptions.remove(id) }
                                     hiddenSuggestion = nil
-                                }.buttonStyle(.borderless).fontWeight(.semibold)
+                                }
                             }
                         }
                     }
@@ -278,6 +279,7 @@ struct ExpenseDetailView: View {
                         .listRowBackground(Color.clear)
                 }
             }
+            .modifier(HeadlineGone(height: headlineHeight, gone: $compactTitle))
             .yuejiListSurface().navigationTitle(tr("账目详情", "Entry details", "Butiran rekod"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -316,6 +318,7 @@ struct ExpenseDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
                             .accessibilityIdentifier("transaction.delete")
+                            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -352,7 +355,6 @@ struct ExpenseDetailView: View {
                 ExpensePlaceMapSheet(initial: destination.place, merchantHint: destination.merchant, transactionDate: destination.transactionDate,
                     receiptAddress: destination.receiptAddress, receiptPhone: destination.receiptPhone, onSave: nil)
             }
-            .modifier(ExpenseDeletionConfirmation(expense: $deleting))
             .onAppear { if let liveDetail, lastVisibleDetail?.entry.id != liveDetail.entry.id { lastVisibleDetail = liveDetail } }
             .onChange(of: model.ledgerRevision) { _, _ in
                 if let current = model.expenseDetail(id: id) { lastVisibleDetail = current }
@@ -377,6 +379,7 @@ private struct ExpenseDetailHero: View {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     @Binding var compact: Bool
+    @Binding var height: CGFloat
     @ScaledMetric(relativeTo: .largeTitle) private var amountSize: CGFloat = 44
     private var symbol: String {
         if entry.fuel { return "fuelpump.fill" }
@@ -419,17 +422,37 @@ private struct ExpenseDetailHero: View {
                 return content.scaleEffect(1 - progress * 0.08, anchor: .top)
                     .opacity(Double(1 - progress * 0.65))
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if $0 > 100 { height = $0 } }
+            // Before iOS 18 a list can't be asked how far it has scrolled; there the row itself answers.
             .onGeometryChange(for: Bool.self) { geometry in
                 geometry.frame(in: .scrollView(axis: .vertical)).maxY < 52
-            } action: { compact = $0 }
+            } action: { gone in
+                if #unavailable(iOS 18.0) { compact = gone }
+            }
             .accessibilityIdentifier("transaction.detail.header")
     }
 }
 
+/// Tells when the summary has left the page, so that the small title takes its place. iOS puts a row that has scrolled away to
+/// other use and then reports a wrong place for it, which made the title jump back, so the list's own position is asked.
+private struct HeadlineGone: ViewModifier {
+    let height: CGFloat
+    @Binding var gone: Bool
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *) {
+            content.onScrollGeometryChange(for: Bool.self) { [height] geometry in
+                height > 0 && geometry.contentOffset.y + geometry.contentInsets.top > height - 40
+            } action: { _, now in gone = now }
+        } else { content }
+    }
+}
+
 /// Edit and Delete at the foot of a record's page, within reach of the thumb: the same pair a payment has.
-struct RecordActionBar: View {
+struct RecordActionBar<Question: ViewModifier>: View {
     let edit: () -> Void
     let delete: () -> Void
+    /// Asked at the Delete button itself.
+    let question: Question
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
@@ -440,6 +463,7 @@ struct RecordActionBar: View {
             Button(role: .destructive, action: delete) {
                 Label(tr("删除", "Delete", "Padam"), systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
             }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).accessibilityIdentifier("record.delete")
+                .modifier(question)
         }
         .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
         .modifier(YueJiActionBarSurface())
@@ -479,19 +503,20 @@ private struct ExpenseDetailTitle: View {
     }
 }
 
-/// A captured presenting value survives the dialog resetting its binding.
+/// Asks before an entry is deleted, on the row or the button that raises the question. Which one is asked about is kept by the
+/// page, so a row that is drawn anew meanwhile still shows its question.
 struct ExpenseDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var expense: Expense?
+    let entry: Expense
+    @Binding var asked: Expense?
     var onDeleted: () -> Void = {}
     @State private var failure: String?
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
             tr("删除这笔账目？", "Delete this entry?", "Padam rekod ini?"),
-            isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
-            titleVisibility: .visible, presenting: expense
-        ) { entry in
+            isPresented: $asked.asks(about: entry.id), titleVisibility: .visible
+        ) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 guard !model.isPreview else { return }
                 Task {
@@ -500,7 +525,7 @@ struct ExpenseDeletionConfirmation: ViewModifier {
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { entry in
+        } message: {
             Text(entry.displayName + " · " + money(entry.cents) + "\n" + tr(
                 "关联的分账、还款和退款也会删除，统计会同步更新。",
                 "Linked splits, repayments and refunds will also be deleted. Totals will update.",

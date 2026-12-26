@@ -570,6 +570,12 @@ enum PreviewExtras {
             _ = try? ledger.addRefund(expenseID: "tour-e8", cents: 1_200, date: day(2), custom: nil, receivedByMe: nil, bankAccountID: "tour-maybank")
         }
         ledger.dismissedSubscriptions = Set(ledger.subscriptionCandidates(includeHidden: true).prefix(2).map(\.id))
+        // Something set aside, remembered or worth a look on each of the small pages.
+        if let waiting = BookkeepingReviewItem.items(in: ledger, includingDismissed: true).first { try? ledger.setReviewDismissed(id: waiting.id, dismissed: true) }
+        ledger.merchantCategories[merchantIdentity("Sushi King")] = "餐饮"
+        ledger.merchantCategories[merchantIdentity("Jaya Grocer")] = "购物"
+        ledger.expenses += [Expense(id: "pages-x1", merchant: "Shell Damansara", cents: 8_000, date: day(1), category: "交通"),
+                            Expense(id: "pages-x2", merchant: "Shell Damansara", cents: 8_000, date: day(1).addingTimeInterval(420), category: "交通")]
         ledger.filteredNotifications += [
             FilteredNotification(body: "Get 20% off at Tealive with your card this weekend.", title: "Weekend treat", provider: "Maybank", date: day(1)),
             FilteredNotification(body: "Your login code is on its way. Never share it with anyone.", title: "Secure2u", provider: "Maybank", date: day(4)),
@@ -1094,6 +1100,7 @@ struct PreviewRestScreens2: View {
         switch screen {
         case "x_filtereditem": NavigationStack { FilteredNotificationDetail(item: model.ledger.filteredNotifications[0]) }
         case "x_ignored": NavigationStack { IgnoredBookkeepingView() }
+        case "x_refunds": NavigationStack { RefundsView(expenseID: "more-f5") }
         case "x_tripmap": NavigationStack { TravelSpendingMap(entries: rest.placed(model.ledger.expenses)) }
         case "x_correct": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BalanceCorrectionView(account: model.ledger.bankAccounts[0]) }
         case "x_gplace": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { GooglePlaceImportSheet { _ in } }
