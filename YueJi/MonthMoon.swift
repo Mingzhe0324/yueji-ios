@@ -103,6 +103,7 @@ struct MonthMoonColumn: View {
                 .frame(width: Self.width, height: Self.width)
                 .background { MoonGlow(size: Self.width) }
                 .modifier(StageMark(spot: .moon))
+                .modifier(SkyMoonMark())
                 .modifier(MoonNearer())
                 .modifier(StoryGrowth(growth: growth))
                 // The opening's moon is still on its way here.
@@ -167,7 +168,7 @@ struct MonthMoonColumn: View {
         heart.hop(0.8)
         heart.say(tr("我醒啦！点我一下。", "I'm awake! Tap me.", "Saya sudah bangun! Ketik saya."), for: 4.8)
     }
-    /// The first time each day, what the sky has today crosses the page once, when nothing else is going on.
+    /// The first time each day, what the sky has today comes out from behind the moon once, when nothing else is going on.
     private func showSky() async {
         guard active, SkyStage.shared.owesGreeting else { return }
         do { try await Task.sleep(for: .seconds(1.9)) } catch { return }
@@ -175,15 +176,15 @@ struct MonthMoonColumn: View {
             do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
         }
         guard SkyStage.shared.owesGreeting else { return }
-        SkyStage.shared.greet(from: stage.moonFrame)
+        SkyStage.shared.greet()
         if !reduceMotion { heart.hop(0.5) }
     }
     private func tell() {
         UserDefaults.standard.set(true, forKey: Self.greetedKey)
         guard heart.offer == nil else { heart.accept(); return }
         Feedback.play(.moon)
-        // The sky answers too: it sways, and a little of it comes down over the page.
-        SkyStage.shared.play(from: stage.moonFrame)
+        // The sky answers too: it sways, and more of it comes out from behind the moon.
+        SkyStage.shared.play()
         let fact: MoonFact = facts.isEmpty ? MoonFact(words: Self.dayOfMonth(pace) + ".", mood: .happy) : facts[told % facts.count]
         told += 1
         heart.feel(fact.mood == .happy ? .proud : fact.mood, for: 2.8)
@@ -464,6 +465,7 @@ struct CategoryRibbon: View {
                 }
             }
             .frame(width: proxy.size.width, alignment: .leading)
+            .overlay { RibbonLight() }
             .clipShape(Capsule())
             .mask(alignment: .leading) { Capsule().frame(width: proxy.size.width * drawn) }
         }

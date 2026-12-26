@@ -106,7 +106,7 @@ struct StatementImportView: View {
                 if working {
                     Section {
                         if classificationTotal > 0 {
-                            ProgressView(value: Double(classified), total: Double(classificationTotal))
+                            ThinMeter(value: Double(classified) / Double(max(classificationTotal, 1)), tint: IslandPalette.leaf).padding(.top, 6).listRowSeparator(.hidden)
                             Text(tr("分类建议 \(classified)/\(classificationTotal)，随后保存核对结果", LocalizedPhrase("Categories \(classified)/\(classificationTotal), then saving reconciliation"), "Kategori \(classified)/\(classificationTotal), kemudian simpan semakan")).font(.caption)
                         } else { ReadingRow(label: tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…"), size: 56) }
                     }
@@ -131,7 +131,8 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(.secondary)
+                    } footer: {
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda."))
                     }.accessibilityIdentifier("statement.result")
                 }
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }

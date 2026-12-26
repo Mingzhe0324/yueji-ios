@@ -94,7 +94,7 @@ private struct StoryPlayer: View {
             .offset(y: pull * 0.55)
             .animation(finger == nil && !reduceMotion ? .spring(duration: 0.36, bounce: 0.12) : nil, value: pull)
             .ignoresSafeArea()
-            .onChange(of: page, initial: true) { _, page in frame = StoryFrame(width: page.width, height: page.height) }
+            .onChange(of: page, initial: true) { _, page in frame = StoryFrame(width: page.width, height: page.height, top: inset.top) }
         }
         .background(Color.black.ignoresSafeArea())
         .environment(\.colorScheme, .dark)
@@ -324,10 +324,15 @@ private struct StoryFilm: View {
             if hasFront {
                 Canvas { context, _ in stage.draw(moment, seat: seat, front: true, in: context, frame: frame) }
             }
-            // The snow or the lanterns of the month's festival, in front of all but the words.
+            // The snow or the lanterns of the month's festival, in front of the scene. They are gone before they reach a word.
             if let effect = stage.festival?.effect, !moment.still {
-                Canvas { context, size in FestivalParticles.paint(effect, time: moment.whole, in: context, size: size) }
-                    .opacity(0.75)
+                let from: Double = frame.head, to: Double = frame.height * stage.wordsTop(moment.card) - 6
+                Canvas { context, size in
+                    FestivalParticles.paint(effect, time: moment.whole, in: context, size: size) { _, y, side in
+                        SkyInk.smooth(min(y - side * 0.7 - from, to - y - side * 0.7) / 26)
+                    }
+                }
+                .opacity(0.75)
             }
             if let before = moment.before, let text = stage.texts[before.card], !moment.still, moment.time < Self.leaving {
                 StoryWords(text: text, headline: stage.headline(before.card, before.time), shown: shown(text, before.time),
@@ -679,7 +684,11 @@ struct StoryPlayButton: View {
             Label(title, systemImage: "play.fill").frame(maxWidth: .infinity)
         }
         .yuejiActionButton()
+        // The page grows out of a frame a little larger than the button: corners cut at the button itself would take the ends
+        // off its outline.
+        .padding(3)
         .yuejiZoomSource(id: StoryOpening.button, namespace: growth, cornerRadius: 26)
+        .padding(-3)
     }
 }
 

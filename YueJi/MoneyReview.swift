@@ -537,8 +537,17 @@ struct MonthlyReviewView: View {
                         Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         HeroAmount(cents: review.spent, size: totalSize)
                             .minimumScaleFactor(0.5).lineLimit(1)
-                        let line = comparison(review)
-                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        // On one line where they fit, or each on its own: never broken in the middle of an amount.
+                        let facts: [String] = comparison(review)
+                        if !facts.isEmpty {
+                            ViewThatFits(in: .horizontal) {
+                                Text(facts.joined(separator: " · ")).lineLimit(1).fixedSize()
+                                VStack(alignment: .leading, spacing: 2) {
+                                    ForEach(facts, id: \.self) { fact in Text(fact).fixedSize(horizontal: false, vertical: true) }
+                                }
+                            }
+                            .font(.footnote).foregroundStyle(.secondary)
+                        }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -588,14 +597,9 @@ struct MonthlyReviewView: View {
                     }
                 }
                 if !review.merchants.isEmpty {
-                    Section(tr("花得最多的商家", "Top shops", "Kedai utama")) {
-                        ForEach(review.merchants) { part in
-                            HStack {
-                                Text(part.name).lineLimit(1)
-                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
-                                Spacer(minLength: 12)
-                                Text(money(part.cents)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
-                            }
+                    Section(ShopRow.heading) {
+                        ForEach(Array(review.merchants.enumerated()), id: \.element.id) { index, part in
+                            ShopRow(place: index + 1, name: part.name, payments: part.count, amount: money(part.cents))
                         }
                     }
                 }
@@ -643,7 +647,7 @@ struct MonthlyReviewView: View {
         }
         report = MonthlyReportFile(url: url)
     }
-    private func comparison(_ review: MonthlyReview) -> String {
+    private func comparison(_ review: MonthlyReview) -> [String] {
         var parts: [String] = []
         if review.previous > 0 {
             let ratio: Double = Double(review.spent - review.previous) / Double(review.previous)
@@ -654,7 +658,7 @@ struct MonthlyReviewView: View {
                          : tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya"))
         }
         if review.usual > 0 { parts.append(tr("平常约 ", "Usually about ", "Biasanya kira-kira ") + money(review.usual)) }
-        return parts.joined(separator: " · ")
+        return parts
     }
     private func change(_ part: MonthlyReview.Part) -> String {
         if part.previous == 0 { return tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }

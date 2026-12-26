@@ -81,6 +81,30 @@ struct TransactionScreenshotBatchView: View {
         PhotosPicker(selection: $photos, maxSelectionCount: 10, selectionBehavior: .ordered, matching: .images) { Text(title) }
             .disabled(processing)
     }
+    /// How far the reading is: one row, not one for every number.
+    private var standing: some View {
+        let read: Int = rows.filter { !$0.loading && !$0.failed }.count
+        let looked: Int = rows.filter { !$0.loading }.count
+        let kept: Int = rows.filter(\.saved).count
+        let failures: Int = rows.filter(\.failed).count
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                Text(tr("已识别", "Read", "Dibaca") + " \(read)/\(rows.count)")
+                Spacer()
+                Text(tr("已保存", "Saved", "Disimpan") + " \(kept)")
+            }.fontWeight(.semibold).monospacedDigit()
+            ThinMeter(value: Double(looked) / Double(max(rows.count, 1)), tint: IslandPalette.leaf)
+            if let activeScreenshot, let index = rows.firstIndex(where: { $0.id == activeScreenshot }) {
+                Text(tr("正在处理", "Processing", "Memproses") + " \(index + 1)/\(rows.count)")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            if failures > 0 {
+                Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
+                    .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
+            }
+        }
+        .padding(.vertical, 4)
+    }
     var body: some View {
         List {
             if rows.isEmpty {
@@ -91,21 +115,7 @@ struct TransactionScreenshotBatchView: View {
                 .listRowBackground(Color.clear)
             } else {
                 Section {
-                    HStack {
-                        Text(tr("已识别", "Read", "Dibaca") + " \(rows.filter { !$0.loading && !$0.failed }.count)/\(rows.count)")
-                        Spacer()
-                        Text(tr("已保存", "Saved", "Disimpan") + " \(rows.filter(\.saved).count)")
-                    }.font(.subheadline.weight(.semibold))
-                    ProgressView(value: Double(rows.filter { !$0.loading }.count), total: Double(rows.count))
-                    if let activeScreenshot, let index = rows.firstIndex(where: { $0.id == activeScreenshot }) {
-                        Text(tr("正在处理", "Processing", "Memproses") + " \(index + 1)/\(rows.count)")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    let failures = rows.filter(\.failed).count
-                    if failures > 0 {
-                        Label(tr("需重试", "Retry needed", "Perlu cuba lagi") + " \(failures)", systemImage: "exclamationmark.circle").labelStyle(.tight)
-                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
-                    }
+                    standing
                     picker(tr("重新选择", "Choose again", "Pilih semula"))
                 } footer: {
                     Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))
@@ -205,7 +215,7 @@ struct TransactionScreenshotView: View {
         Form {
             Section {
                 PhotosPicker(selection: $photo, matching: .images) {
-                    Label(tr("选择交易截图", "Choose transaction screenshot", "Pilih tangkapan skrin transaksi"), systemImage: "photo")
+                    IslandRowLabel(title: tr("选择交易截图", "Choose transaction screenshot", "Pilih tangkapan skrin transaksi"), symbol: "photo.fill", color: IslandPalette.sky).faintWhenDisabled()
                 }.disabled(busy).accessibilityIdentifier("screenshot.choose")
                 if busy {
                     ReadingRow(label: tr("正在识别截图…", "Reading screenshot…", "Membaca tangkapan skrin…"))
@@ -238,10 +248,11 @@ struct TransactionScreenshotView: View {
                 }
                 Section {
                     Button { aiRequest = UUID() } label: {
-                        Label(tr("使用 Gemini AI 识别", "Recognize with Gemini AI", "Kenal pasti dengan AI Gemini"), systemImage: "sparkles")
+                        IslandRowLabel(title: tr("使用 Gemini AI 识别", "Recognize with Gemini AI", "Kenal pasti dengan AI Gemini"), symbol: "sparkles", color: IslandPalette.lavender).faintWhenDisabled()
                     }.disabled(busy)
-                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI.")).font(.caption).foregroundStyle(.secondary)
                     if !aiStatus.isEmpty { Text(aiStatus).font(.footnote).accessibilityIdentifier("screenshot.ai.status") }
+                } footer: {
+                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI."))
                 }
                 if busy {
                     Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(.secondary)
@@ -254,13 +265,13 @@ struct TransactionScreenshotView: View {
                             Label(tr("保存前请核对", "Review before saving", "Semak sebelum simpan"), systemImage: "checklist").labelStyle(.tight)
                                 .font(.subheadline.weight(.semibold))
                             if !dateConfirmed {
-                                Label(tr("日期待确认", "Confirm the date", "Sahkan tarikh"), systemImage: "calendar")
+                                Label(tr("日期待确认", "Confirm the date", "Sahkan tarikh"), systemImage: "calendar").labelStyle(.tight)
                             }
                             if accountID == nil {
-                                Label(tr("付款账户待选择", "Choose the payment account", "Pilih akaun bayaran"), systemImage: "creditcard")
+                                Label(tr("付款账户待选择", "Choose the payment account", "Pilih akaun bayaran"), systemImage: "creditcard").labelStyle(.tight)
                             }
                             if !completedPayment {
-                                Label(tr("付款状态待确认", "Confirm payment status", "Sahkan status bayaran"), systemImage: "doc.text.magnifyingglass")
+                                Label(tr("付款状态待确认", "Confirm payment status", "Sahkan status bayaran"), systemImage: "doc.text.magnifyingglass").labelStyle(.tight)
                             }
                         }.font(.caption).foregroundStyle(.secondary)
                         NamedField(name: tr("商户", "Merchant", "Peniaga")) { TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant) }
@@ -290,7 +301,8 @@ struct TransactionScreenshotView: View {
                                 entry.entryDescription = paymentDescription.isEmpty ? (parking ? tr("停车费", "Parking fee", "Bayaran parkir") : nil) : paymentDescription
                                 editor = entry
                             } catch { self.error = error.localizedDescription }
-                        }.disabled(busy || !dateConfirmed || !completedPayment || accountID == nil || merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amount.isEmpty)
+                        }
+                            .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || !dateConfirmed || !completedPayment || accountID == nil || merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || amount.isEmpty)
                     }.transition(.opacity)
                 }
             }

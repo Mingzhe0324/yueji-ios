@@ -426,10 +426,11 @@ struct MoneyHealthView: View {
                     MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                        Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
                         if health.score == nil {
-                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
+                            Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面还没有评分的，就有分数了。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones below that are not scored yet."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang belum dinilai di bawah."))
                                 .font(.footnote).foregroundStyle(.secondary)
+                        } else {
+                            Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
                         }
                     }
                 }

@@ -6,6 +6,8 @@ enum HomeShortcut: Hashable, Identifiable {
     case income, transfer, automation, tool(ToolRoute)
     static let key = "home.shortcuts.v1"
     static let places = 4
+    /// What a long press on the app's icon calls the page of one of them.
+    static let destination = "shortcut"
     var id: String {
         switch self {
         case .income: return "income"
@@ -95,6 +97,14 @@ enum HomeShortcut: Hashable, Identifiable {
     }
     /// On the Overview.
     var identifier: String { self == .income ? "overview.recordIncome" : "overview." + id }
+    /// Its page in a sheet of its own. Income and a transfer have a form instead (`IconShortcut`).
+    @MainActor @ViewBuilder var page: some View {
+        switch self {
+        case .automation: AutomationSetupView()
+        case .tool(let route): route.page(month: Date(), hidden: false)
+        case .income, .transfer: EmptyView()
+        }
+    }
 }
 
 /// Which place is being changed, for the sheet that opens over the Overview.
@@ -134,7 +144,7 @@ struct HomeShortcutsView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             } footer: {
-                Text(tr("点一个位置，再选要放在那里的。长按概览上的按钮，也会来到这里。", "Tap a place, then choose what stands there. Holding a tile on the Overview brings you here too.", "Ketik satu tempat, kemudian pilih isinya. Menekan lama jubin di Ringkasan juga membawa anda ke sini."))
+                Text(tr("点一个位置，再选要放在那里的。长按概览上的按钮，也会来到这里。在主屏幕按住月记的图标，前三个也在。", "Tap a place, then choose what stands there. Holding a tile on the Overview brings you here too. The first three are also there when you hold the app's icon.", "Ketik satu tempat, kemudian pilih isinya. Menekan lama jubin di Ringkasan juga membawa anda ke sini. Tiga yang pertama juga muncul apabila anda menekan lama ikon app."))
             }
             ForEach(HomeShortcut.groups) { group in
                 Section {
@@ -148,7 +158,7 @@ struct HomeShortcutsView: View {
             }
             if !stored.isEmpty {
                 Section {
-                    Button(tr("恢复默认", "Back to the usual four", "Kembali kepada empat asal")) {
+                    ActionRow(title: tr("恢复默认", "Back to the usual four", "Kembali kepada empat asal"), symbol: "arrow.counterclockwise", color: IslandPalette.pebble) {
                         FeedbackHaptics.selection()
                         withAnimation(reduceMotion ? nil : YueJiMotion.pop) { stored = ""; place = 0 }
                     }

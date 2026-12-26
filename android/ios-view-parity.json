@@ -545,6 +545,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:ChoiceTick",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:RowChevron",
       "android": [],
       "behavior": "unreviewed",
@@ -560,6 +567,13 @@
     },
     {
       "id": "ElegantStyle.swift:IslandIconTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:ActionRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -672,27 +686,6 @@
     },
     {
       "id": "ElegantStyle.swift:ChartReadout",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:FestivalParticles",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:FestivalBanner",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "ElegantStyle.swift:FestivalScene",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1149,13 +1142,6 @@
     },
     {
       "id": "FeatureViews.swift:LedgerStoryEntries",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "FestivalSkies.swift:FestivalPicture",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -1793,6 +1779,13 @@
       "evidence": []
     },
     {
+      "id": "LedgerViews.swift:ShopRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:ExpenseRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1864,20 +1857,6 @@
     },
     {
       "id": "LivingSky.swift:LivingSky",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "LivingSky.swift:FallingStar",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "LivingSky.swift:StarField",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2311,35 +2290,7 @@
       "evidence": []
     },
     {
-      "id": "MonthlyReport.swift:ReportHeading",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "MonthlyReport.swift:ReportFigure",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportBar",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportPageHeader",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportPageFooter",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2361,13 +2312,6 @@
     },
     {
       "id": "MonthlyReport.swift:MonthlyReportCategories",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "MonthlyReport.swift:ReportListRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2396,6 +2340,13 @@
     },
     {
       "id": "MoonCelebration.swift:MoonCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonCelebration.swift:WindowClouds",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2508,6 +2459,13 @@
     },
     {
       "id": "MoonMotion.swift:CardFigure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:RibbonLight",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2731,13 +2689,6 @@
       "evidence": []
     },
     {
-      "id": "PriceTrackerViews.swift:PriceCountPill",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "PriceTrackerViews.swift:PriceFilterBar",
       "android": [],
       "behavior": "unreviewed",
@@ -2822,6 +2773,13 @@
       "evidence": []
     },
     {
+      "id": "ReceiptScanViews.swift:ZoomPhotoHint",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ReceiptScanViews.swift:ReceiptComparisonView",
       "android": [],
       "behavior": "unreviewed",
@@ -2874,6 +2832,13 @@
     },
     {
       "id": "RecurringViews.swift:ReminderPermissionNotice",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "RecurringViews.swift:ReminderNote",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2967,6 +2932,90 @@
     },
     {
       "id": "ReimbursementViews.swift:ReimbursementEditor",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportTile",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportLine",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportHeader",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportFooter",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportHero",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportBar",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:ReportListRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportPage",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReportEstimate",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ReportPaper.swift:TaxReceiptPage",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3271,6 +3320,13 @@
       "evidence": []
     },
     {
+      "id": "ShoppingViews.swift:ShopPriceRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ShoppingViews.swift:ShopQuoteRow",
       "android": [],
       "behavior": "unreviewed",
@@ -3348,13 +3404,6 @@
       "evidence": []
     },
     {
-      "id": "SkyViews.swift:SkyShowLayer",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "SkyViews.swift:SkyPageView",
       "android": [],
       "behavior": "unreviewed",
@@ -3363,6 +3412,13 @@
     },
     {
       "id": "SkyViews.swift:SkyCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SkyViews.swift:FestivalPicture",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3662,6 +3718,13 @@
       "evidence": []
     },
     {
+      "id": "TravelViews.swift:MapSpotEntries",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "TravelViews.swift:TravelSpendingMap",
       "android": [],
       "behavior": "unreviewed",
@@ -3687,20 +3750,6 @@
       "evidence": []
     },
     {
-      "id": "Views.swift:FestivalMotionLayer",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
-      "id": "Views.swift:FestivePage",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "Views.swift:EditorSaveLabel",
       "android": [],
       "behavior": "unreviewed",
@@ -3709,6 +3758,13 @@
     },
     {
       "id": "Views.swift:UpdatingMoon",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FootVeil",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

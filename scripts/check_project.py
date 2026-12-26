@@ -62,6 +62,18 @@ for name in ('YueJiTests', 'YueJiUITests'):
     assert compiled_tests == {p.name for p in (root / name).glob('*.swift')}, f'Missing compiled test file: {name}'
 catalog = json.loads((root / 'YueJi/Localizable.xcstrings').read_text())
 assert all({'en', 'ms'} <= set(v['localizations']) for v in catalog['strings'].values())
+# What the phone itself asks and says: permission questions and Shortcuts texts speak all three languages.
+import re
+assert 'InfoPlist.xcstrings' in resources
+questions = json.loads((root / 'YueJi/InfoPlist.xcstrings').read_text(encoding='utf-8'))['strings']
+assert set(questions) == {key for key in info if key.endswith('UsageDescription')}, 'A permission question has no translation'
+assert all({'zh-Hans', 'en', 'ms'} <= set(v['localizations']) for v in questions.values())
+assert all(info[key] == v['localizations']['zh-Hans']['stringUnit']['value'] for key, v in questions.items())
+spoken = re.compile(r'(?:LocalizedStringResource\s*=|TypeDisplayRepresentation\s*=|IntentDescription\(|@Parameter\(title:|dialog:|shortTitle:)\s*"((?:[^"\\]|\\.)*)"')
+for folder in ('YueJi', 'YueJiWidgets'):
+    known = json.loads((root / folder / 'Localizable.xcstrings').read_text(encoding='utf-8'))['strings']
+    said = {text for file in (root / folder).glob('*.swift') for text in spoken.findall(file.read_text(encoding='utf-8'))}
+    assert said <= set(known), f'No translation in {folder}: {sorted(said - set(known))}'
 print(f'PASS: {len(compiled)} app Swift files in build, localized resources, references, Info.plist and shared scheme.')
 
 # Brand resources must reach the existing asset catalog build phase.

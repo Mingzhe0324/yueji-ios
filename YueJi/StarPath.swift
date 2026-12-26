@@ -608,7 +608,9 @@ private struct PathDay: View {
         }
     }
     private var face: some View {
-        ZStack {
+        // Its sparks fly to the side where its words don't stand.
+        let free: SparkWay = StarPathPlan.words(at: day.place, isToday: isToday, width: width).leading ? .right : .left
+        return ZStack {
             if state == .missing {
                 Circle().strokeBorder(Color.primary.opacity(0.2), style: StrokeStyle(lineWidth: 2.5))
                 Image(systemName: "plus").font(.title3.weight(.semibold)).foregroundStyle(Color.primary.opacity(0.36))
@@ -619,9 +621,9 @@ private struct PathDay: View {
                     Image("MoonFriend/small").resizable().interpolation(.high).frame(width: 37, height: 37)
                         .scaleEffect(lit ? 1 : 0.05).opacity(lit ? 1 : 0)
                         .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.46), value: lit)
-                        .overlay { SparkBurst(beat: beat, reach: 46) }
+                        .overlay { SparkBurst(beat: beat, reach: 46, way: free) }
                 } else {
-                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat)
+                    DayStarMark(state: lit || state == .open ? state : .ahead, width: isToday ? 48 : 38, beat: beat, sparks: free)
                 }
             }
         }
@@ -760,7 +762,8 @@ private struct StarDayEntries: View {
                 }
             }
             if spent.isEmpty && earned.isEmpty && moved.isEmpty {
-                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod"))
+                    .listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface()
@@ -884,7 +887,7 @@ struct StarMomentsView: View {
     }
 }
 
-/// The night behind that sheet: lightest where the moon stands; its far stars are faint once the words begin.
+/// The night behind that sheet: lightest where the moon stands, with far stars down to where the words begin.
 struct MomentsSky: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {

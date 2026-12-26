@@ -25,10 +25,11 @@ struct DashboardView: View {
     @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
-    private var festive: Bool { festivals && Festival.showing(on: today, preview: festivalPreview) != nil }
-    /// On iOS 26 and later the greeting sits under the title. A festival's card, and earlier systems, keep a row for it.
+    private var festival: Festival? { festivals ? Festival.showing(on: today, preview: festivalPreview) : nil }
+    /// On iOS 26 and later the greeting sits under the title; earlier systems keep a row for it. A festival's greeting takes
+    /// the same place, so nothing on the page moves for it.
     private var greetsInRow: Bool {
-        if #available(iOS 26.0, *) { return festive }
+        if #available(iOS 26.0, *) { return false }
         return true
     }
     /// The header amount, larger than a title like a banking app's balance; scales with Dynamic Type.
@@ -200,7 +201,7 @@ struct DashboardView: View {
                         IslandRowLabel(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
                 }
-            }.yuejiDashboardSurface()
+            }.yuejiDashboardSurface(SkyHead(title: tr("概览", "Overview", "Ringkasan"), greets: true))
             .modifier(MoonPullReader())
             .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
             .navigationDestination(for: LedgerExpenseDestination.self) { destination in
@@ -225,7 +226,7 @@ struct DashboardView: View {
                 }
             }
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
-            .modifier(OverviewSubtitle(festive: festive, settingsOpen: showingSettings))
+            .modifier(OverviewSubtitle(festival: festival, settingsOpen: showingSettings))
             .toolbar { bar }
             .toolbar(.hidden, for: .bottomBar)
             .sheet(isPresented: $adding) {
@@ -330,7 +331,7 @@ struct DashboardView: View {
             Group {
                 if greetsInRow {
                     OverviewGreeting()
-                        .listRowInsets(EdgeInsets(top: festive ? 0 : 12, leading: 0, bottom: 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: 8, trailing: 0))
                 }
                 overviewHero
                     .listRowInsets(EdgeInsets(top: greetsInRow ? 2 : 10, leading: 0, bottom: 6, trailing: 0))
@@ -529,7 +530,7 @@ struct DashboardView: View {
         LandingFigure(value: personal) { shown in
             HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
         }
-            .modifier(StarLanding(tab: 0))
+            .modifier(StageMark(spot: .total(0)))
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
@@ -584,7 +585,10 @@ struct DashboardView: View {
                 .animation(reduceMotion ? nil : YueJiMotion.content, value: monthBudget)
             } else {
                 Button(action: editBudget) {
-                    Label(tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), systemImage: "gauge.with.dots.needle.33percent")
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("设置每月预算", "Set a monthly budget", "Tetapkan bajet bulanan"), symbol: "gauge.with.dots.needle.33percent", color: IslandPalette.leaf)
+                        RowChevron()
+                    }.rowInk()
                 }
             }
             if outsideBudget > 0 {
@@ -799,7 +803,7 @@ private struct SpendingCategoryBreakdown: View {
             let rows: [CategorySlice] = ranked
             let largest: Int = rows.first?.cents ?? 1
             if rows.isEmpty {
-                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf")
+                Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(.secondary)
             }
             ForEach(rows) { slice in
@@ -1042,7 +1046,7 @@ struct OverviewToolsView: View {
             }
         }
         // The same softly lit page as the other tabs, with the festival's colours and motion.
-        .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
+        .yuejiDashboardSurface(SkyHead(title: tr("工具", "Tools", "Alat"))).navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
             opening.route.page(month: month, hidden: hideAmounts).yuejiZoom(id: opening.id, namespace: tiles)
         }

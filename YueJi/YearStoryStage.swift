@@ -560,7 +560,7 @@ struct StoryStage {
         case .closing:
             // A month ends as it began, with its days around the moon.
             if story.month != nil { trail.draw(20 + time, at: drawn(frame), scale: scale(frame), in: context) }
-            StoryFireworks.draw(time, in: context, frame: frame)
+            StoryFireworks.draw(time, in: context, frame: frame, words: frame.height * wordsTop(.closing), ring: story.month == nil ? nil : Double(drawn(frame).y))
         }
     }
     private var snow: Double { festival == .christmas ? 1 : 0 }

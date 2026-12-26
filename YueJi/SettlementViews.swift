@@ -76,7 +76,9 @@ struct ReceiptAllocationView: View {
                         ReceiptPartFields(draft: rowBinding(draft, in: $drafts), date: date)
                     }.onDelete { drafts.remove(atOffsets: $0) }
                     if drafts.count < 20 {
-                        Button(tr("添加用途", "Add purpose", "Tambah tujuan")) { drafts.append(ReceiptPartDraft()) }
+                        Section {
+                            ActionRow(title: tr("添加用途", "Add purpose", "Tambah tujuan"), symbol: "plus", color: IslandPalette.leaf) { drafts.append(ReceiptPartDraft()) }
+                        }
                     }
                     Section {
                         LabeledContent(tr("已分配", "Allocated", "Diagihkan"), value: money(total))
@@ -85,6 +87,12 @@ struct ReceiptAllocationView: View {
                         if notice.possibleDuplicate {
                             Toggle(tr("已核对，确实是另一笔收款", "Checked: this is a separate receipt", "Disemak: penerimaan berasingan"), isOn: $distinct)
                         }
+                    }
+                    Section {
+                        Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
+                            .buttonStyle(LedgerPrimaryActionStyle())
+                            .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
+                            .pageRow(top: 3, bottom: 3)
                     } footer: {
                         Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
                     }
@@ -92,13 +100,6 @@ struct ReceiptAllocationView: View {
             }
         }.yuejiListSurface().numberPadBar()
             .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                if let notice, notice.status == "pending" {
-                    Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
-                        .buttonStyle(LedgerPrimaryActionStyle()).padding()
-                        .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
-                }
-            }
             .confirmationDialog(tr("按以上用途分配这笔收款？", "Allocate this receipt as shown?", "Agih penerimaan seperti ditunjukkan?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(tr("确认分配", "Confirm allocations", "Sahkan agihan")) {
                     let drafts = drafts, date = date, distinct = distinct
@@ -124,13 +125,12 @@ private struct ReceiptPartFields: View {
                 TextField("0.00", text: $draft.amount).keyboardType(.decimalPad).monospacedDigit()
             }
             if ["repayment", "credit"].contains(draft.purpose) {
+                if !model.friends.isEmpty {
+                    FriendFaces(title: tr("谁给的？", "Who is it from?", "Daripada siapa?"), faces: model.friends.map { FriendFaces.Face(id: $0.id, name: $0.name) },
+                                chosen: friendKey(draft.person)) { draft.person = $0.name; draft.expenseID = "" }
+                }
                 NamedField(name: tr("对象", "Person", "Individu")) {
                     TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
-                }
-                if !model.friends.isEmpty {
-                    Menu(tr("选择已有对象", "Choose a person", "Pilih individu")) {
-                        ForEach(model.friends) { person in Button(person.name) { draft.person = person.name; draft.expenseID = "" } }
-                    }
                 }
             }
             if draft.purpose == "repayment" {
@@ -198,22 +198,22 @@ private struct ReceiptCreditUseView: View {
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: notice.date...max(notice.date, Date()))
                         .disabled(mode == "return" && !paymentID.isEmpty)
                 }
+                Section {
+                    Button(tr("确认处理", "Confirm", "Sahkan")) {
+                        let mode = mode, amount = amount, date = date, expenseID = expenseID, paymentID = paymentID, accountID = accountID
+                        model.perform(key: workKey, action: { ledger in
+                            if mode == "apply" {
+                                try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, expenseID: expenseID)
+                            } else if !paymentID.isEmpty {
+                                try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, returnNoticeID: paymentID)
+                            } else {
+                                try ledger.returnReceiptCreditManually(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, accountID: accountID ?? "")
+                            }
+                        }, completion: { _ in dismiss() })
+                    }.buttonStyle(LedgerPrimaryActionStyle()).disabled(model.isWorking(workKey)).pageRow(top: 3, bottom: 3)
+                }
             }
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("使用余额", "Use credit", "Guna baki"))
-            .safeAreaInset(edge: .bottom) {
-                Button(tr("确认处理", "Confirm", "Sahkan")) {
-                    let mode = mode, amount = amount, date = date, expenseID = expenseID, paymentID = paymentID, accountID = accountID
-                    model.perform(key: workKey, action: { ledger in
-                        if mode == "apply" {
-                            try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, expenseID: expenseID)
-                        } else if !paymentID.isEmpty {
-                            try ledger.useReceiptCredit(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, returnNoticeID: paymentID)
-                        } else {
-                            try ledger.returnReceiptCreditManually(receiptID: receiptID, partID: partID, cents: toCents(amount), date: date, accountID: accountID ?? "")
-                        }
-                    }, completion: { _ in dismiss() })
-                }.buttonStyle(LedgerPrimaryActionStyle()).padding().disabled(model.isWorking(workKey))
-            }
             .onChange(of: paymentID) { _, id in
                 if let payment = model.notice(id: id) { amount = String(format: "%.2f", Double(payment.cents ?? 0) / 100); date = payment.date }
             }
@@ -422,7 +422,7 @@ struct ManualReceiptEntryView: View {
         Section(tr("还的是", "This pays back", "Ini membayar balik")) {
             ForEach(payback) { line in PaybackRow(line: line) }
             if otherDebts {
-                Button(tr("换成别的账目", "Choose other entries", "Pilih rekod lain")) { goOn() }
+                ActionRow(title: tr("换成别的账目", "Choose other entries", "Pilih rekod lain"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.lavender) { goOn() }
                     .disabled(missing != nil || model.isWorking(workKey))
                     .accessibilityIdentifier("receipt.others")
             }
@@ -841,7 +841,7 @@ struct FriendDetailView: View {
                     Section {
                         LabeledContent(tr("对方欠我", "They owe me", "Mereka berhutang kepada saya")) { AnimatedMoney(cents: friend.owed) }
                         LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
-                        Button(tr("只记录对方还款", "Record only their repayment", "Rekod bayaran balik mereka sahaja")) { route = .repayment }
+                        ActionRow(title: tr("只记录对方还款", "Record only their repayment", "Rekod bayaran balik mereka sahaja"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { route = .repayment }
                     } footer: {
                         Text(tr("结算会先抵扣双方欠款，只转差额。", "Settle offsets the two first, so only the difference is paid.", "Selesaikan akan menolak kedua-duanya dahulu, jadi hanya beza dibayar."))
                     }
@@ -1278,10 +1278,7 @@ struct SettlementSelectionView: View {
         let chosen: Bool = selected.contains(item.id)
         return Button { toggle(item.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(chosen ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                ChoiceTick(on: chosen)
                 FriendDebtRow(item: item, left: left)
             }
             .contentShape(Rectangle())
@@ -1439,8 +1436,9 @@ struct RefundFriendPaymentView: View {
             }
             ForEach(items) { item in refundRow(item) }
             if friends.isEmpty {
-                Text(tr("暂无待退给朋友的款项。先关联商家退款与原账单，并保留朋友原来的还款记录。", "No money is due back to friends. Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Tiada wang perlu dipulangkan. Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("暂无待退给朋友的款项", "No money is due back to friends", "Tiada wang perlu dipulangkan"),
+                                 message: tr("先关联商家退款与原账单，并保留朋友原来的还款记录。", "Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
+                    .listRowBackground(Color.clear)
             }
         }
     }
@@ -1818,7 +1816,7 @@ struct SettlementDetailView: View {
                         }
                     }
                 }
-            } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
+            } else { IslandEmptyState(title: tr("记录不存在", "Record not found", "Rekod tidak ditemui"), mood: .sad).listRowBackground(Color.clear) }
         }.yuejiListSurface().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
             .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
                 Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
@@ -1845,36 +1843,56 @@ struct SettlementPaymentLinkView: View {
             && (record.transfer > 0 ? $0.kind == "incoming" : ["payment", "transfer"].contains($0.kind))
         }.sorted { $0.date > $1.date }
     }
+    private func row(_ notice: TNGNotice) -> some View {
+        let on: Bool = selectedID == notice.id
+        let incoming: Bool = notice.accountDirection == .incoming
+        let party: String = (notice.party ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let source: String = sourceLabel(notice.provider)
+        var parts: [String] = party.isEmpty ? [] : [source]
+        parts.append(recordDay(notice.date))
+        if let time = recordTime(notice.date) { parts.append(time) }
+        let facts: String = parts.joined(separator: " · ")
+        return Button { selectedID = notice.id; distinct = false } label: {
+            HStack(spacing: 12) {
+                ChoiceTick(on: on)
+                RecordRow(symbol: incoming ? "arrow.down.left" : "arrow.up.right", color: incoming ? IncomeStyle.tint : IslandPalette.coral, title: party.isEmpty ? source : party) {
+                    TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+                } details: {
+                    Text(facts).font(.footnote).foregroundStyle(.secondary)
+                    if let reference = notice.bankReference { Text(reference).font(.footnote).foregroundStyle(.secondary) }
+                }
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
-            Section {
-                Text(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
-                ForEach(candidates) { notice in
-                    Button { selectedID = notice.id; distinct = false } label: {
-                        HStack {
-                            VStack(alignment: .leading, spacing: 5) {
-                                HStack {
-                                    Text(notice.provider)
-                                    TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
-                                }
-                                Text(dateLabel(notice.date) + " · " + (notice.party ?? "")).font(.caption)
-                                if let reference = notice.bankReference { Text(reference).font(.caption) }
-                            }
-                            Spacer()
-                            if selectedID == notice.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandTheme.accent) }
-                        }.rowInk()
-                    }
+            if candidates.isEmpty {
+                IslandEmptyState(title: tr("没有可关联的付款", "No eligible payment yet", "Belum ada bayaran layak"),
+                                 message: tr("可稍后从银行通知详情关联。", "Link it later from the bank notification details.", "Pautkan kemudian daripada butiran notifikasi bank."))
+                    .listRowBackground(Color.clear)
+            } else {
+                Section {
+                    ForEach(candidates) { notice in row(notice) }
+                } footer: {
+                    Text(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
                 }
-                if candidates.isEmpty { Text(tr("没有可关联的付款。可稍后从银行通知详情关联。", "No eligible payment yet. Link it later from the bank notification details.", "Belum ada bayaran layak. Pautkan kemudian daripada butiran notifikasi bank.")) }
             }
             if let notice = candidates.first(where: { $0.id == selectedID }) {
-                Section(tr("核对付款", "Review payment", "Semak bayaran")) {
+                Section {
                     Text(notice.body).textSelection(.enabled)
+                    if notice.possibleDuplicate { Toggle(tr("已核对，确认为独立付款", "Checked: this is a distinct payment", "Disemak: ini bayaran berasingan"), isOn: $distinct) }
+                } header: {
+                    Text(tr("核对付款", "Review payment", "Semak bayaran"))
+                } footer: {
                     if notice.expenseID != nil {
                         Text(tr("这笔付款之前自动记成了消费。确认后会改成结算，那笔消费会移除。", "This payment was recorded as spending. Confirming turns it into a settlement and removes that spending.", "Bayaran ini direkod sebagai belanja. Pengesahan menukarnya kepada penyelesaian dan membuang belanja itu."))
                     }
-                    if notice.possibleDuplicate { Toggle(tr("已核对，确认为独立付款", "Checked: this is a distinct payment", "Disemak: ini bayaran berasingan"), isOn: $distinct) }
+                }
+                Section {
                     Button(tr("确认关联", "Confirm link", "Sahkan pautan")) {
                         guard !saving else { return }
                         let recordID = settlementID, noticeID = notice.id, checked = distinct
@@ -1886,8 +1904,9 @@ struct SettlementPaymentLinkView: View {
                                 model.showSaved(); dismiss()
                             } catch { self.error = error.localizedDescription }
                         }
-                    }.disabled(saving || (notice.possibleDuplicate && !distinct))
-                    if saving { ProgressView().accessibilityLabel(tr("正在保存", "Saving", "Menyimpan")) }
+                    }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(saving || (notice.possibleDuplicate && !distinct))
+                        .pageRow(top: 3, bottom: 3)
                 }
             }
         }.yuejiListSurface().disabled(saving).interactiveDismissDisabled(saving).navigationTitle(tr("关联结算付款", "Link settlement payment", "Pautkan bayaran penyelesaian")).navigationBarTitleDisplayMode(.inline)
@@ -1909,8 +1928,9 @@ struct NoticeSettlementFriendView: View {
                 NavigationLink { NoticeNetSettlementView(noticeID: noticeID, friend: friend.id) } label: { FriendBalanceRow(friend: friend) }
             }
             if friends.isEmpty {
-                Text(tr("没有可结算的欠款，请先记录原账目及分账。", "No debts to settle. Record the original entries and shares first.", "Tiada hutang untuk diselesaikan. Rekod transaksi asal dan bahagian dahulu."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有可结算的欠款", "No debts to settle", "Tiada hutang untuk diselesaikan"),
+                                 message: tr("请先记录原账目及分账。", "Record the original entries and shares first.", "Rekod transaksi asal dan bahagian dahulu."))
+                    .listRowBackground(Color.clear)
             }
         }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a friend", "Pilih rakan"))
     }

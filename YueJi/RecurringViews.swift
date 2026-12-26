@@ -49,15 +49,20 @@ struct RatesView: View {
                         } catch { if rateRequest == request { self.error = error.localizedDescription } }
                     }
                 } label: {
-                    HStack {
-                        Text(tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"))
-                        Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"), symbol: "arrow.down.circle", color: IslandPalette.lagoon)
                         if busy { ProgressView() }
                     }
-                }.disabled(busy)
+                    .contentShape(Rectangle())
+                }.rowInk().disabled(busy)
+            }
+            Section {
                 // Only once there is something to save.
                 if rate != (quote?.text ?? "") || model.ledger.rates[currency] == nil {
-                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy || rate.isEmpty)
+                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || rate.isEmpty)
+                        .pageRow(top: 3, bottom: 3)
+                        .accessibilityIdentifier("rates.save")
                 }
             } footer: {
                 Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
@@ -189,7 +194,7 @@ struct RecurringView: View {
                 if !rises.isEmpty { Section {
                     ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(IslandPalette.pumpkin)
+                            Label(alert.title, systemImage: "arrow.up.right").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
                             Text(alert.detail).font(.subheadline)
                             if let id = alert.ruleID, let rule = model.ledger.recurring.first(where: { $0.id == id }) {
                                 Button(tr("查看订阅", "Review subscription", "Semak langganan")) { editor = .edit(rule) }
@@ -459,8 +464,8 @@ struct HiddenSubscriptionsView: View {
         List {
             Section {
                 if model.ledger.dismissedSubscriptions.isEmpty {
-                    Text(tr("没有隐藏的建议。", "No hidden suggestions.", "Tiada cadangan tersembunyi."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    IslandEmptyState(title: tr("没有隐藏的建议", "No hidden suggestions", "Tiada cadangan tersembunyi"))
+                        .listRowBackground(Color.clear)
                 } else if hidden.isEmpty {
                     Text(tr("隐藏的付款已不再像订阅，或已经很久没有付款。", "The hidden payments no longer look like a subscription, or haven't recurred for a long time.", "Bayaran tersembunyi tidak lagi kelihatan seperti langganan, atau sudah lama tidak berulang."))
                         .font(.subheadline).foregroundStyle(.secondary)
@@ -483,7 +488,7 @@ struct HiddenSubscriptionsView: View {
             }
             if !model.ledger.dismissedSubscriptions.isEmpty {
                 Section {
-                    Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
+                    ActionRow(title: tr("全部恢复", "Restore all", "Pulihkan semua"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { $0.dismissedSubscriptions = [] } }
                 }
             }
         }
@@ -506,9 +511,20 @@ struct ReminderPermissionNotice: View {
                 }
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
-        } else if status == .notDetermined {
-            Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
-                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What stands under a reminder's choices: when it comes, and that the iPhone will ask first if it hasn't yet.
+struct ReminderNote: View {
+    let words: String
+    let status: UNAuthorizationStatus?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(words)
+            if status == .notDetermined {
+                Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
+            }
         }
     }
 }
@@ -683,7 +699,7 @@ struct RecurringEditor: View {
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
                 } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."))
+                    ReminderNote(words: tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."), status: reminderDays == nil ? nil : notificationStatus)
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
@@ -846,7 +862,7 @@ struct RecurringDetailView: View {
                 Section {
                     Text(tr("已在月记中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in YueJi: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam YueJi: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
                         .font(.subheadline)
-                    Button(tr("重新追踪", "Track it again", "Jejak semula")) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
+                    ActionRow(title: tr("重新追踪", "Track it again", "Jejak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
                 }
             }
             Section {
@@ -857,9 +873,10 @@ struct RecurringDetailView: View {
                 .disabled(!rule.isTracking)
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
             } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                Text(rule.isTracking
-                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
-                     : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."))
+                ReminderNote(words: rule.isTracking
+                             ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
+                             : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."),
+                             status: rule.isTracking && rule.reminderDays != nil ? notificationStatus : nil)
             }
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),
@@ -938,11 +955,13 @@ struct NextPaymentSheet: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
-                           in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
-                    .datePickerStyle(.graphical)
-                Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
-                    .font(.footnote)
+                Section {
+                    DatePicker(tr("下次付款日", "Next payment date", "Tarikh bayaran seterusnya"), selection: $date,
+                               in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
+                        .datePickerStyle(.graphical)
+                } footer: {
+                    Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
+                }
             }
             .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
             .toolbar {
@@ -974,26 +993,39 @@ struct UpcomingView: View {
         List {
             Section {
                 MonthPicker(month: $month, spending: false).pageRow()
-                PageHeadline(title: tr("尚未入账的预计金额", "Estimated unrecorded total", "Anggaran belum direkod"), cents: upcoming.compactMap(\.myr).reduce(0, +))
-                .accessibilityElement(children: .combine)
-                .pageRow(top: 8, bottom: 12)
-            }.listSectionSpacing(8)
-            Section {
-            if upcoming.contains(where: { $0.myr == nil }) { Text(tr("部分外币缺少汇率，未计入上方合计。", "Some foreign entries lack rates and are excluded from the total.", "Sesetengah rekod asing tiada kadar dan tidak termasuk jumlah.")).foregroundStyle(IslandPalette.pumpkin) }
-            if upcoming.isEmpty { Text(tr("所选月份没有未来待记项目。", "No upcoming entries in this month.", "Tiada rekod akan datang dalam bulan ini.")) }
-            ForEach(upcoming) { charge in
-                RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
-                    Text(Currency.shown(charge.minor, charge.currency))
-                } details: {
-                    // A forecast, never a confirmed charge.
-                    Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)
-                         + (charge.currency == "MYR" ? "" : charge.myr.map { " · ≈ " + money($0) } ?? ""))
-                        .font(.footnote).foregroundStyle(.secondary)
+                if !upcoming.isEmpty {
+                    PageHeadline(title: tr("尚未入账的预计金额", "Still to be paid", "Belum dibayar"), cents: upcoming.compactMap(\.myr).reduce(0, +)) {
+                        if upcoming.contains(where: { $0.myr == nil }) {
+                            Text(tr("部分外币缺少汇率，未计入合计。", "Some bills in other currencies have no rate and aren't counted.", "Sesetengah bil mata wang asing tiada kadar dan tidak dikira."))
+                                .font(.footnote).foregroundStyle(IslandPalette.pumpkin).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                    .pageRow(top: 8, bottom: 12)
                 }
-                .accessibilityElement(children: .combine)
-            }
-            } footer: {
-            Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记项目请在固定页检查。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Review overdue entries in Recurring.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Semak rekod tertunggak dalam Berulang."))
+            }.listSectionSpacing(8)
+            if upcoming.isEmpty {
+                if loadedQuery != nil {
+                    IslandEmptyState(title: tr("没有即将扣款的账单", "No bills to come", "Tiada bil akan datang"),
+                                     message: tr("从今天起要扣、还没入账也没暂停的项目会列在这里。", "Bills due from today that aren't recorded or paused are listed here.", "Bil mulai hari ini yang belum direkod dan tidak dijeda disenaraikan di sini."))
+                        .listRowBackground(Color.clear)
+                }
+            } else {
+                Section {
+                    ForEach(upcoming) { charge in
+                        RecordRow(symbol: "repeat", color: IslandPalette.pebble, title: charge.name) {
+                            Text(Currency.shown(charge.minor, charge.currency))
+                        } details: {
+                            // A forecast, never a confirmed charge.
+                            Text(tr("预计 ", "Expected ", "Dijangka ") + dateLabel(charge.date)
+                                 + (charge.currency == "MYR" ? "" : charge.myr.map { " · ≈ " + money($0) } ?? ""))
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }
+                        .accessibilityElement(children: .combine)
+                    }
+                } footer: {
+                    Text(tr("只列出今天起要扣、还没入账也没暂停的项目，不算进实际花费。逾期的请到「账单与订阅」查看。", "Bills due from today that aren't recorded or paused. They aren't counted as spent yet; overdue ones are in Bills & subscriptions.", "Bil mulai hari ini yang belum direkod dan tidak dijeda. Ia belum dikira sebagai belanja; yang tertunggak ada dalam Bil & langganan."))
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }
             .yuejiUpdating(loadedQuery != query)

@@ -47,6 +47,26 @@ func recordDay(_ date: Date, now: Date = Date()) -> String {
     return dateLabel(date, now: now)
 }
 
+/// A day as a price list writes it ("2026-12-01"), said the way the app says every other day: in a list, and in a sentence.
+func recordDay(text: String, now: Date = Date()) -> String {
+    guard let number = DayNumber.number(text) else { return text }
+    return recordDay(DayNumber.noon(number), now: now)
+}
+func dateLabel(text: String, now: Date = Date()) -> String {
+    guard let number = DayNumber.number(text) else { return text }
+    return dateLabel(DayNumber.noon(number), now: now)
+}
+/// A moment as a server writes it ("2026-12-26T06:00:00.000Z"), said the same way.
+func momentLabel(text: String, now: Date = Date()) -> String {
+    let parser = ISO8601DateFormatter()
+    let shapes: [ISO8601DateFormatter.Options] = [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]]
+    for shape in shapes {
+        parser.formatOptions = shape
+        if let date = parser.date(from: text) { return dateLabel(date, time: true, now: now) }
+    }
+    return text
+}
+
 /// The shape every record in a list shares: an icon tile, the name with its amount, then quieter lines. Rows line up,
 /// so a month reads as one column of names and one of amounts.
 struct RecordRow<Amount: View, Details: View>: View {
@@ -111,6 +131,36 @@ struct ShareRow<Amount: View>: View {
         }
         .accessibilityElement(children: .combine)
     }
+}
+
+/// One of the shops that took the most, in the month's review and in the year's: its place, its name, how many payments and
+/// what they came to.
+struct ShopRow: View {
+    let place: Int
+    let name: String
+    let payments: Int
+    /// Already written out, or dots while amounts are hidden.
+    let amount: String
+    private var count: String {
+        payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(payments) + tr(" 笔付款", " payments", " bayaran")
+    }
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(String(place)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
+                .frame(minWidth: 22)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.body.weight(.semibold)).lineLimit(1)
+                Text(count).font(.footnote).foregroundStyle(.secondary)
+            }
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Spacer(minLength: 8)
+            Text(amount).font(.body.weight(.semibold)).monospacedDigit().layoutPriority(1)
+        }
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .combine)
+    }
+    static var heading: String { tr("花得最多的商家", "Top shops", "Kedai utama") }
 }
 
 struct ExpenseRow: View {
@@ -417,7 +467,7 @@ private struct LedgerMonthSummary: View {
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StarLanding(tab: 1))
+                    .modifier(StageMark(spot: .total(1)))
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
@@ -893,7 +943,7 @@ struct ExpensesView: View {
                     }
                 }
                 .listSectionSpacing(12)
-                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .yuejiDashboardSurface(SkyHead(title: tr("账本", "Ledger", "Lejar"))).navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
                 .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.

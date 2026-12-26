@@ -118,7 +118,7 @@ struct RefundsView: View {
         Section {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tr("收到的退款", "Refund received", "Bayaran balik diterima") + " · " + e.merchant)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad)
                         .accessibilityLabel(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"))
@@ -317,8 +317,10 @@ struct FriendSummaryView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            DisclosureGroup(tr("如何汇总", "How balances work", "Cara baki dikira")) {
+            DisclosureGroup {
             Text(tr("同名就算同一个人；两个 Amy 请用不同的名字。还款先抵最早的欠款。", "The same name is the same person, so give two Amys different names. Payments clear the oldest debts first.", "Nama yang sama dikira orang yang sama, jadi beri nama berbeza kepada dua Amy. Bayaran menyelesaikan hutang terlama dahulu.")).font(.footnote)
+            } label: {
+                IslandRowLabel(title: tr("如何汇总", "How balances work", "Cara baki dikira"), symbol: "info.circle.fill", color: IslandPalette.sky)
             }
             Section {
                 ForEach(model.friends.filter { $0.owed != 0 || $0.payable != 0 }) { friend in link(friend) }
@@ -336,6 +338,7 @@ struct FriendSummaryView: View {
 }
 struct FuelCalculatorView: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject var model: LedgerModel
     @State private var names = Array(repeating: "", count: 20)
@@ -368,53 +371,99 @@ struct FuelCalculatorView: View {
         return lines.joined(separator: "\n")
     }
     private func optionalCost(_ text: String) -> Int? { text == "0" || text == "0.00" || text.isEmpty ? 0 : try? toCents(text) }
+    /// What everybody pays of an estimate: the friends in their order, then the driver.
+    private func shares(of total: Int) -> (friends: [Int], driver: Int) {
+        let values: [Int] = equalShares(total: total, count: friends, includeMe: includeMe)
+        return (friends: values, driver: total - values.reduce(0, +))
+    }
+    /// One number of the trip: what it is on the left, its unit on the right.
+    private func number(_ title: String, _ unit: String, _ text: Binding<String>, hint: String = "0") -> some View {
+        let large: Bool = typeSize.isAccessibilitySize
+        let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
+        return layout {
+            // The whole name, also on a small phone.
+            Text(title).foregroundStyle(large ? Color.secondary : Color.primary).fixedSize(horizontal: false, vertical: true).layoutPriority(1)
+                .accessibilityHidden(true)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField(hint, text: text).keyboardType(.decimalPad).multilineTextAlignment(large ? .leading : .trailing).frame(minWidth: 48)
+                    .accessibilityLabel(title)
+                Text(unit).foregroundStyle(.secondary).fixedSize()
+            }
+        }
+    }
+    private var tripSection: some View {
+        Section {
+            number(tr("里程（往返合计）", "Distance, both ways", "Jarak pergi balik"), "km", $distance)
+            number(tr("油耗", "Fuel use", "Penggunaan minyak"), "L / 100 km", $consumption)
+            Toggle(tr("自动获取官方油价", "Automatic official fuel price", "Harga minyak rasmi automatik"), isOn: $autoPrice)
+            if autoPrice {
+                Picker(tr("油品 / 地区", "Fuel / region", "Minyak / wilayah"), selection: $fuelType) {
+                    ForEach(FuelPriceService.types, id: \.self) { Text(FuelPriceService.label($0)).tag($0) }
+                }
+            }
+            number(tr("油价", "Fuel price", "Harga minyak"), "RM / L", $price, hint: fetchingFuel ? "…" : "0.00").disabled(autoPrice)
+        } footer: {
+            if autoPrice {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !fuelStatus.isEmpty { Text(fuelStatus) }
+                    Text(tr("BUDI95 请仅在自己符合资格且本次适用时选择。", "Choose BUDI95 only if eligible and applicable to this purchase.", "Pilih BUDI95 hanya jika layak dan terpakai untuk pembelian ini."))
+                }
+            }
+        }
+    }
+    private var extrasSection: some View {
+        Section {
+            number(tr("停车费", "Parking", "Parkir"), "RM", $parking, hint: tr("选填", "Optional", "Pilihan"))
+            number(tr("过路费", "Tolls", "Tol"), "RM", $toll, hint: tr("选填", "Optional", "Pilihan"))
+        } footer: {
+            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali."))
+        }
+    }
+    /// Who rides along, with what each of them pays.
+    private func friendsSection(_ values: [Int]?, driver: Int?) -> some View {
+        Section {
+            Stepper(tr("朋友人数：", "Friends: ", "Bilangan rakan: ") + String(friends), value: $friends, in: 0...20)
+            ForEach(0..<friends, id: \.self) { index in
+                HStack(spacing: 12) {
+                    TextField(tr("朋友姓名 ", "Friend name ", "Nama rakan ") + String(index + 1), text: $names[index])
+                    if let values, index < values.count { Text(money(values[index])).monospacedDigit().foregroundStyle(.secondary) }
+                }
+            }
+            Toggle(tr("司机也参与分摊", "Include driver in split", "Pemandu turut berkongsi"), isOn: $includeMe).disabled(friends == 0)
+            if let driver, friends > 0 { LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(driver)) }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let total: Int? = estimate
+        let split = total.map { shares(of: $0) }
         Form {
-            Section(tr("行程估算", "Trip estimate", "Anggaran perjalanan")) {
-                TextField(tr("总里程 km（往返请填合计）", "Total km (include return trip)", "Jumlah km (termasuk pergi balik)"), text: $distance).keyboardType(.decimalPad)
-                TextField(tr("油耗 L / 100 km", "Fuel use L / 100 km", "Penggunaan L / 100 km"), text: $consumption).keyboardType(.decimalPad)
-                Toggle(tr("自动获取官方油价", "Automatic official fuel price", "Harga minyak rasmi automatik"), isOn: $autoPrice)
-                if autoPrice {
-                    Picker(tr("油品 / 地区", "Fuel / region", "Minyak / wilayah"), selection: $fuelType) { ForEach(FuelPriceService.types, id: \.self) { Text(FuelPriceService.label($0)).tag($0) } }
-                    if fetchingFuel { ProgressView() }
-                    Text(fuelStatus).font(.caption).foregroundStyle(.secondary)
-                    Text(tr("BUDI95 请仅在自己符合资格且本次适用时选择。", "Choose BUDI95 only if eligible and applicable to this purchase.", "Pilih BUDI95 hanya jika layak dan terpakai untuk pembelian ini.")).font(.caption)
-                }
-                TextField(tr("油价 MYR / L", "Fuel price MYR / L", "Harga minyak MYR / L"), text: $price).keyboardType(.decimalPad).disabled(autoPrice)
-                LabeledContent(tr("停车费 · MYR", "Parking · MYR", "Parkir · MYR")) {
-                    TextField(tr("选填", "Optional", "Pilihan"), text: $parking).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                }
-                LabeledContent(tr("过路费 · MYR", "Tolls · MYR", "Tol · MYR")) {
-                    TextField(tr("选填", "Optional", "Pilihan"), text: $toll).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                }
-                Stepper(tr("朋友人数：", "Friends: ", "Bilangan rakan: ") + String(friends), value: $friends, in: 0...20)
-                ForEach(0..<friends, id: \.self) { index in
-                    TextField(tr("朋友姓名 ", "Friend name ", "Nama rakan ") + String(index + 1), text: $names[index])
-                }
-                Toggle(tr("司机也参与分摊", "Include driver in split", "Pemandu turut berkongsi"), isOn: $includeMe).disabled(friends == 0)
-            }
-            if let total = estimate {
-                let values = equalShares(total: total, count: friends, includeMe: includeMe)
-                Section(tr("估算结果", "Estimated cost", "Kos anggaran")) {
-                    LabeledContent(tr("合计", "Total", "Jumlah"), value: money(total))
-                    ForEach(values.indices, id: \.self) { index in
-                        let typed: String = names[index].trimmingCharacters(in: .whitespacesAndNewlines)
-                        let title: String = typed.isEmpty ? tr("朋友 ", "Friend ", "Rakan ") + String(index + 1) : typed
-                        LabeledContent(title, value: money(values[index]))
+            Section {
+                PageHeadline(title: tr("估算结果", "Estimated cost", "Kos anggaran"), cents: total ?? 0) {
+                    if total == nil {
+                        Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")).font(.footnote).foregroundStyle(.secondary)
                     }
-                    LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(total - values.reduce(0, +)))
-                    Button {
-                        let shares: [Share] = values.indices.map { Share(name: names[$0], cents: values[$0]) }
-                        draft = Expense(merchant: tr("行程费用", "Trip cost", "Kos perjalanan"), cents: total, category: "交通", fuel: true, shares: shares)
-                    } label: {
-                        Label(tr("保存到账本", "Save to ledger", "Simpan ke lejar"), systemImage: "plus.circle")
-                    }.disabled(total <= 0)
-                    ShareLink(item: shareText(total: total, values: values)) { Label(tr("分享估算", "Share estimate", "Kongsi anggaran"), systemImage: "square.and.arrow.up") }
                 }
-            } else { Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")) }
-            Section(tr("常用行程资料", "Trip defaults", "Tetapan perjalanan")) {
-                Button(tr("保存油耗、油价和同行朋友", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan rakan")) {
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
+            tripSection
+            extrasSection
+            friendsSection(split?.friends, driver: split?.driver)
+            Section {
+                Button(tr("保存到账本", "Save to ledger", "Simpan ke lejar")) {
+                    guard let total, let split else { return }
+                    let shares: [Share] = split.friends.indices.map { Share(name: names[$0], cents: split.friends[$0]) }
+                    draft = Expense(merchant: tr("行程费用", "Trip cost", "Kos perjalanan"), cents: total, category: "交通", fuel: true, shares: shares)
+                }
+                .buttonStyle(LedgerPrimaryActionStyle()).disabled((total ?? 0) <= 0).pageRow(top: 3, bottom: 3)
+            }
+            Section {
+                if let total, let split {
+                    ShareLink(item: shareText(total: total, values: split.friends)) {
+                        IslandRowLabel(title: tr("分享估算", "Share estimate", "Kongsi anggaran"), symbol: "square.and.arrow.up", color: IslandPalette.leaf)
+                    }
+                }
+                ActionRow(title: tr("保存油耗、油价和同行朋友", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan rakan"), symbol: "bookmark.fill", color: IslandPalette.sky) {
                     do {
                         let defaults = TripDefaults(consumption: consumption, price: price, companions: Array(names.prefix(friends)), includeDriver: includeMe)
                         try defaults.validate(); model.perform(key: "trip-defaults", action: { $0.tripDefaults = defaults }, completion: { _ in model.showSaved() })
@@ -424,9 +473,9 @@ struct FuelCalculatorView: View {
                 if model.ledger.tripDefaults != nil {
                     Button(tr("清除常用资料", "Clear defaults", "Kosongkan tetapan"), role: .destructive) { model.change { $0.tripDefaults = nil } }
                 }
-                Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan.")).font(.caption)
+            } footer: {
+                Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan."))
             }
-            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali.")).font(.footnote)
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -524,9 +573,11 @@ struct AutomationStatusView: View {
             }
             Section {
                 if model.ledger.automationEvents.isEmpty {
-                    Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
-                    Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
+                        Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
                 }
                 ForEach(model.ledger.automationEvents) { event in
                     VStack(alignment: .leading, spacing: 6) {
@@ -672,10 +723,16 @@ struct FriendStatementView: View {
         let _ = uiLocale.identifier
         let requestedQuery = query, selectedMonth = all ? nil : month
         List {
-            Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $all)
-            if !all { MonthPicker(month: $month, inCard: true) }
-            Text(statement).textSelection(.enabled)
-            ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }.disabled(loadedQuery != requestedQuery || statement.isEmpty)
+            Section {
+                Toggle(tr("全部月份", "All months", "Semua bulan"), isOn: $all)
+                if !all { MonthPicker(month: $month, inCard: true) }
+            }
+            Section { Text(statement).textSelection(.enabled) } header: { Text(tr("要分享的内容", "What you share", "Yang anda kongsi")) }
+            Section {
+                ShareLink(item: statement) { Label(tr("分享账单", "Share statement", "Kongsi penyata"), systemImage: "square.and.arrow.up") }
+                    .buttonStyle(LedgerPrimaryActionStyle()).disabled(loadedQuery != requestedQuery || statement.isEmpty)
+                    .pageRow(top: 3, bottom: 3)
+            }
         }.yuejiListSurface().navigationTitle(tr("分账账单", "Friend statement", "Penyata rakan")).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
             .task(id: requestedQuery) {
@@ -830,7 +887,7 @@ struct NotificationSettingsView: View {
             Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)
                 if !notificationHint.isEmpty { Text(notificationHint).font(.footnote).foregroundStyle(.secondary) }
-                Button(tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone")) {
+                ActionRow(title: tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone"), symbol: "gearshape.fill", color: IslandPalette.pebble) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } footer: {
@@ -1042,6 +1099,7 @@ struct CategoriesView: View {
 }
 struct CategoryEditor: View {
     @Environment(\.locale) private var uiLocale
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let initial: CustomCategory
@@ -1055,14 +1113,27 @@ struct CategoryEditor: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name)
-                Picker(tr("图标", "Icon", "Ikon"), selection: $icon) {
-                    ForEach(CustomCategory.icons, id: \.self) { symbol in Image(systemName: symbol).tag(symbol) }
+                Section {
+                    VStack(spacing: 14) {
+                        IslandIconTile(symbol: icon, color: categoryColor(color), size: 64)
+                            .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                            .animation(reduceMotion ? nil : YueJiMotion.pop, value: icon + color)
+                            .accessibilityHidden(true)
+                        TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name)
+                            .font(.title3.weight(.semibold)).multilineTextAlignment(.center).submitLabel(.done)
+                    }
+                    .frame(maxWidth: .infinity).padding(.vertical, 10)
                 }
-                Picker(tr("颜色", "Color", "Warna"), selection: $color) {
-                    ForEach(CustomCategory.colors, id: \.self) { value in Label(categoryColorLabel(value), systemImage: "circle.fill").foregroundStyle(categoryColor(value)).tag(value) }
+                Section {
+                    colours
+                } header: {
+                    Text(tr("颜色", "Color", "Warna"))
                 }
-                Label(name.isEmpty ? tr("分类预览", "Preview", "Pratonton") : name, systemImage: icon).foregroundStyle(categoryColor(color)).font(.title2).padding()
+                Section {
+                    signs
+                } header: {
+                    Text(tr("图标", "Icon", "Ikon"))
+                }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
                 .toolbar {
@@ -1077,10 +1148,63 @@ struct CategoryEditor: View {
                             do { try await model.mutate { try $0.saveCategory(saved) }; model.showSaved(); dismiss() }
                             catch { self.error = error.localizedDescription }
                         }
-                    } label: { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving) }
+                    } label: { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(saving || name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
                 }
                 .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
+    }
+    private var colours: some View {
+        HStack(spacing: 0) {
+            ForEach(CustomCategory.colors, id: \.self) { value in
+                let chosen: Bool = value == color
+                Button { color = value } label: {
+                    Circle().fill(categoryColor(value).gradient).frame(width: 30, height: 30)
+                        .padding(5)
+                        .overlay { Circle().strokeBorder(categoryColor(value), lineWidth: 2.5).opacity(chosen ? 1 : 0) }
+                        .frame(maxWidth: .infinity, minHeight: 44).contentShape(Rectangle())
+                }
+                .accessibilityLabel(categoryColorLabel(value)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: color)
+        .yuejiHaptic(.selection, trigger: color)
+        .padding(.vertical, 4)
+    }
+    private var signs: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 5), spacing: 14) {
+            ForEach(CustomCategory.icons, id: \.self) { symbol in
+                let chosen: Bool = symbol == icon
+                Button { icon = symbol } label: {
+                    IslandIconTile(symbol: symbol, color: categoryColor(color), size: 46)
+                        .overlay {
+                            IslandIconTile(symbol: symbol, color: categoryColor(color), size: 46, filled: true)
+                                .scaleEffect(chosen ? 1 : 0.5).opacity(chosen ? 1 : 0)
+                        }
+                        .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .accessibilityLabel(categoryIconLabel(symbol)).accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.press, value: icon)
+        .yuejiHaptic(.selection, trigger: icon)
+        .padding(.vertical, 8)
+    }
+}
+/// What a category's sign shows, for VoiceOver.
+private func categoryIconLabel(_ symbol: String) -> String {
+    switch symbol {
+    case "book.fill": return tr("书本", "Book", "Buku")
+    case "airplane": return tr("飞机", "Aeroplane", "Kapal terbang")
+    case "cross.case.fill": return tr("药箱", "Medicine", "Ubat")
+    case "pawprint.fill": return tr("爪印", "Paw print", "Tapak haiwan")
+    case "house.fill": return tr("房子", "House", "Rumah")
+    case "gift.fill": return tr("礼物", "Gift", "Hadiah")
+    case "sportscourt.fill": return tr("运动场", "Sports", "Sukan")
+    case "car.fill": return tr("汽车", "Car", "Kereta")
+    case "heart.fill": return tr("爱心", "Heart", "Hati")
+    default: return tr("标签", "Tag", "Tag")
     }
 }
 /// A category in two months next to each other.
@@ -1114,7 +1238,8 @@ struct SpendingComparisonView: View {
     @State private var priorSummary = OverviewSnapshot()
     @State private var loadedQuery: LedgerTimelineQuery?
     private var previous: Date { shiftedMonth(month, by: -1) }
-    private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
+    /// Short, so that the month before and the change stay on one line.
+    private var previousName: String { MonthNames.short(previous) }
     /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
     private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
         let largest: Double = Double(max(1, current, prior))
@@ -1124,7 +1249,7 @@ struct SpendingComparisonView: View {
             ThinMeter(value: Double(current) / largest, tint: tint)
             ThinMeter(value: Double(prior) / largest, tint: IslandPalette.pebble)
             ViewThatFits(in: .horizontal) {
-                HStack(spacing: 8) { before(prior); Spacer(minLength: 8); difference(current, prior, ink) }
+                HStack(spacing: 0) { before(prior); Spacer(minLength: 10); difference(current, prior, ink) }
                 VStack(alignment: .leading, spacing: 2) { before(prior); difference(current, prior, ink) }
             }
             .font(.footnote).monospacedDigit()
@@ -1211,18 +1336,31 @@ struct LedgerFilterEditor: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                Picker(tr("分类", "Category", "Kategori"), selection: $value.category) {
-                    Text(tr("全部", "All", "Semua")).tag("")
-                    ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                Section {
+                    Picker(tr("分类", "Category", "Kategori"), selection: $value.category) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.ledger.categoryNames, id: \.self) { model.ledger.categoryChoice($0).tag($0) }
+                    }
+                    Picker(tr("来源", "Source", "Sumber"), selection: $value.source) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
+                    }
                 }
-                Picker(tr("来源", "Source", "Sumber"), selection: $value.source) {
-                    Text(tr("全部", "All", "Semua")).tag("")
-                    ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
+                Section {
+                    NamedField(name: tr("最低金额", "Minimum", "Minimum"), unit: "RM") {
+                        TextField("0.00", text: $value.minimum).keyboardType(.decimalPad).monospacedDigit()
+                    }
+                    NamedField(name: tr("最高金额", "Maximum", "Maksimum"), unit: "RM") {
+                        TextField(tr("不限", "Any", "Mana-mana"), text: $value.maximum).keyboardType(.decimalPad).monospacedDigit()
+                    }
+                } footer: {
+                    Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik."))
                 }
-                TextField(tr("最低金额 · MYR（选填）", "Minimum · MYR (optional)", "Minimum · MYR (pilihan)"), text: $value.minimum).keyboardType(.decimalPad)
-                TextField(tr("最高金额 · MYR（选填）", "Maximum · MYR (optional)", "Maksimum · MYR (pilihan)"), text: $value.maximum).keyboardType(.decimalPad)
-                Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik.")).font(.footnote)
-                Button(tr("清除筛选", "Clear filters", "Kosongkan penapis")) { value = LedgerFilter(); apply(value); dismiss() }
+                if value.active {
+                    Section {
+                        ActionRow(title: tr("清除筛选", "Clear filters", "Kosongkan penapis"), symbol: "arrow.counterclockwise", color: IslandPalette.pebble) { value = LedgerFilter(); apply(value); dismiss() }
+                    }
+                }
             }.yuejiListSurface().numberPadBar().navigationTitle(tr("筛选账目", "Filter entries", "Tapis rekod")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
@@ -1315,29 +1453,53 @@ struct LedgerCategoryBatch: View {
     @State private var category = ""
     @State private var remember = true
     @State private var initialized = false
+    @State private var uses: [String: Int] = [:]
+    @State private var choosingCategory = false
     private var eligible: [Expense] { entries.filter { model.ledger.canQuickCategorise($0) } }
+    private func row(_ entry: Expense) -> some View {
+        let on: Bool = selected.contains(entry.id)
+        return Button { if on { selected.remove(entry.id) } else { selected.insert(entry.id) } } label: {
+            HStack(spacing: 12) {
+                ChoiceTick(on: on)
+                ExpenseRow(entry: entry)
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .faintWhenDisabled()
+        .disabled(!model.ledger.canQuickCategorise(entry))
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    Picker(tr("改为分类", "New category", "Kategori baharu"), selection: $category) {
-                        Text(tr("请选择", "Please select", "Sila pilih")).tag("")
-                        ForEach(model.ledger.categoryNames, id: \.self) { Text(categoryLabel($0)).tag($0) }
-                    }
+                    CategoryTileGrid(names: CategoryTiles.shown(model.ledger.categoryNames, uses: uses, selected: category), selection: category,
+                                     pick: { category = $0 }, showAll: { choosingCategory = true })
+                        .padding(.vertical, 8)
                     Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $remember)
-                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian.")).font(.caption).foregroundStyle(.secondary)
+                } header: {
+                    Text(tr("改为分类", "New category", "Kategori baharu"))
                 }
                 Section {
-                    Button(selected.count == eligible.count ? tr("取消全选", "Deselect all", "Nyahpilih semua") : tr("选择可修改账目", "Select eligible entries", "Pilih rekod yang boleh diubah")) {
-                        selected = selected.count == eligible.count ? [] : Set(eligible.map(\.id))
-                    }
-                    ForEach(entries) { entry in
-                        Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } })) {
-                            ExpenseRow(entry: entry)
-                        }.disabled(!model.ledger.canQuickCategorise(entry))
-                    }
+                    ForEach(entries) { entry in row(entry) }
+                } header: {
+                    let all: Set<String> = Set(eligible.map(\.id))
+                    let full: Bool = !all.isEmpty && all.isSubset(of: selected)
+                    HStack {
+                        Text(tr("\(entries.count) 笔账目", LocalizedPhrase("\(entries.count) entries"), "\(entries.count) rekod"))
+                        Spacer(minLength: 12)
+                        if !all.isEmpty {
+                            Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
+                                .buttonStyle(.borderless).font(.subheadline)
+                        }
+                    }.textCase(nil)
+                } footer: {
+                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian."))
                 }
-            }.yuejiListSurface().navigationTitle(tr("修改分类", "Change category", "Ubah kategori"))
+            }
+            .navigationDestination(isPresented: $choosingCategory) { CategoryListPage(selection: category) { category = $0 } }
+            .yuejiListSurface().navigationTitle(tr("修改分类", "Change category", "Ubah kategori"))
                 .disabled(model.isWorking("batch-category"))
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(model.isWorking("batch-category")) }
@@ -1348,7 +1510,12 @@ struct LedgerCategoryBatch: View {
                         }.disabled(selected.isEmpty || category.isEmpty || model.isWorking("batch-category"))
                     }
                 }
-                .onAppear { if !initialized { initialized = true; if eligible.count == 1 { selected = Set(eligible.map(\.id)) } } }
+                .onAppear {
+                    guard !initialized else { return }
+                    initialized = true
+                    uses = CategoryTiles.uses(model.ledger.expenses)
+                    if eligible.count == 1 { selected = Set(eligible.map(\.id)) }
+                }
                 .interactiveDismissDisabled(model.isWorking("batch-category"))
         }.yuejiSheetSurface()
     }
@@ -1421,7 +1588,7 @@ struct LedgerStoryEntries: View {
     let entries: [Expense]
     var body: some View {
         List {
-            if entries.isEmpty { Text(tr("暂无记录", "No entries", "Tiada rekod")) }
+            if entries.isEmpty { IslandEmptyState(title: tr("暂无记录", "No entries", "Tiada rekod")).listRowBackground(Color.clear) }
             ForEach(entries) { entry in
                 NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }
             }

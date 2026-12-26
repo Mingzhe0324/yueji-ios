@@ -54,7 +54,8 @@ extension EnvironmentValues {
 }
 
 /// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
-/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours.
+/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours, and what else is in the
+/// sky stays beside the words (`SkySceneLayer`).
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -108,47 +109,18 @@ struct AmbientGlowBackdrop: View {
         }
     }
     private func surface(date: Date) -> some View {
-        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.palette : nil
         let dark: Bool = scheme == .dark
-        // Stars belong to a night sky; a festival brings its own.
-        let stars: Bool = dark && festive == nil && daylight && DaylightPalette.isNight(hour: hour(date))
+        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.light(dark: dark) : nil
+        let strength: Double = festive == nil ? (dark ? 0.5 : 0.3) : Festival.strength(dark: dark)
         return IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: colors(at: date, festive: festive), strength: dark ? 0.5 : 0.3, stars: stars, moving: moving)
+                    LivingSky(colors: colors(at: date, festive: festive), strength: strength, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
-                    if stars && moving { FallingStar() }
                 }
             }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
-    }
-}
-
-/// During a festival (or one previewed in Settings), its gentle motion over a tab's page: snow falling at Christmas,
-/// lanterns rising at Mid-Autumn. It takes no touches and runs only on the tab in view; never with Reduce Motion,
-/// Low Power Mode, or Animations or Festival themes off.
-struct FestivalMotionLayer: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    @Environment(\.ambientActive) private var active
-    @AppStorage("playfulAnimations") private var animateChanges = true
-    @AppStorage(Festival.settingKey) private var festivals = true
-    @AppStorage(Festival.previewKey) private var festivalPreview = ""
-    var body: some View {
-        if festivals && animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled,
-           let festival = Festival.showing(on: Date(), preview: festivalPreview), !FestivalSky.drawn(festival) {
-            FestivalParticles(effect: festival.effect)
-                .ignoresSafeArea()
-        }
-    }
-}
-
-/// The page of the five tabs: its light, then what the day has in its sky (`SkySceneLayer`), or a festival's motion. All of
-/// it drifts behind the cards and the words, so nothing ever crosses a figure.
-private struct FestivePage: View {
-    var body: some View {
-        AmbientGlowBackdrop().overlay { SkySceneLayer() }.overlay { FestivalMotionLayer() }
     }
 }
 
@@ -251,13 +223,21 @@ struct YueJiBarAppearance: ViewModifier {
         }
     }
 }
-/// The subtitle under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit.
-/// Earlier systems show the title alone.
+/// The line under a large title, as in iOS 26/27 and Apple's iOS 27 UI kit. The system's own subtitle is lettered in two other
+/// ways, small under the large title and in Helvetica in the small bar, where it is also cut off. This one has the app's
+/// lettering, and the small bar shows the title alone, as on the other tabs. Earlier systems show the title alone.
 private struct YueJiNavigationSubtitle: ViewModifier {
     let text: String
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.navigationSubtitle(Text(text))
+            content.toolbar {
+                ToolbarItem(placement: .largeSubtitle) {
+                    Text(text).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                        // The bar offers less height than the words need; they would shrink.
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
         } else { content }
     }
 }
@@ -265,11 +245,18 @@ extension View {
     func yuejiSubtitle(_ text: String) -> some View { modifier(YueJiNavigationSubtitle(text: text)) }
 }
 private struct YueJiListSurface: ViewModifier {
-    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as plain as the entry
-    /// form: a small title, the first card close under it, and as much room between the cards.
-    var glow = false
+    /// The tabs' root pages get the kit's softly lit page, a large title and the day's sky beside it. Every other page is as
+    /// plain as the entry form: a small title, the first card close under it, and as much room between the cards.
+    var head: SkyHead?
+    @Environment(\.dynamicTypeSize) private var typeSize
+    @State private var anchor = SkyAnchor()
     @ViewBuilder func body(content: Content) -> some View {
-        if glow { surface(content) } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
+        if head != nil {
+            surface(content)
+                .modifier(SkyScrollReader(anchor: anchor))
+                .environment(\.skyAnchor, anchor)
+                .onChange(of: typeSize) { _, _ in anchor.forget() }
+        } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
     }
     private func surface(_ content: Content) -> some View {
         content.listStyle(.insetGrouped)
@@ -277,7 +264,9 @@ private struct YueJiListSurface: ViewModifier {
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .background { if glow { FestivePage() } else { IslandBackdrop() } }
+            .background {
+                if let head { AmbientGlowBackdrop().overlay { SkySceneLayer(head: head, anchor: anchor) } } else { IslandBackdrop() }
+            }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge())
@@ -297,14 +286,14 @@ private struct YueJiScrollEdge: ViewModifier {
 }
 extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
-    /// A tab's root list: the grouped list over the kit's softly lit page.
-    func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(glow: true)) }
+    /// A tab's root list: the grouped list over the kit's softly lit page, with the day's sky beside its title.
+    func yuejiDashboardSurface(_ head: SkyHead) -> some View { modifier(YueJiListSurface(head: head)) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
             .disclosureGroupStyle(QuietDisclosureStyle())
             .modifier(YueJiScrollEdge(softTop: softTop))
-            .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
+            .background { if glow { AmbientGlowBackdrop().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
             .modifier(YueJiScrollEdge(softTop: softTop))
@@ -358,6 +347,31 @@ private struct YueJiTabBarMotion: ViewModifier {
             // Keep tab navigation in its own safe area, away from transaction actions.
             content.tabBarMinimizeBehavior(.never)
         } else { content }
+    }
+}
+
+extension View {
+    /// The buttons at the foot of a page. What scrolls beneath them dissolves, as it does under the tab bar, instead of being
+    /// read between and behind them.
+    @ViewBuilder func footBar<Bar: View>(@ViewBuilder _ bar: () -> Bar) -> some View {
+        let foot = bar().background { FootVeil() }
+        if #available(iOS 26.0, *) {
+            safeAreaBar(edge: .bottom, spacing: 0) { foot }
+        } else {
+            safeAreaInset(edge: .bottom, spacing: 0) { foot }
+        }
+    }
+}
+
+/// The page's own colour rising behind the buttons at its foot, so no pale half-words stand between them.
+private struct FootVeil: View {
+    var body: some View {
+        LinearGradient(stops: [Gradient.Stop(color: IslandTheme.paper.opacity(0), location: 0),
+                               Gradient.Stop(color: IslandTheme.paper.opacity(0.94), location: 0.28),
+                               Gradient.Stop(color: IslandTheme.paper, location: 0.42)], startPoint: .top, endPoint: .bottom)
+            .padding(.top, -34)
+            .ignoresSafeArea(edges: .bottom)
+            .allowsHitTesting(false).accessibilityHidden(true)
     }
 }
 
@@ -573,7 +587,6 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
-            if model.didFinishLaunch { SkyShowLayer().zIndex(3.2) }
             if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
             MoonFlightLayer().zIndex(4)
             DayCardLayer().zIndex(5)
@@ -1046,7 +1059,7 @@ private struct LedgerFeedbackHost: ViewModifier {
                                   } catch { model.error = error.localizedDescription }
                               }
                           }.disabled(model.deletionInFlight)
-                            .buttonStyle(.bordered).accessibilityIdentifier("automation.undoEntry")
+                            .yuejiSecondaryButton().accessibilityIdentifier("automation.undoEntry")
                       }
                     }
                 }.id(notice.id).transition(bannerTransition)
@@ -1237,6 +1250,14 @@ struct NotificationDestinationView: View {
                         else { SavingsGoalsView() }
                     }
                     .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
+            } else if target.kind == HomeShortcut.destination, let shortcut = HomeShortcut(id: target.recordID) {
+                // One of the user's own shortcuts, from the app's icon. The bills bring their own bar.
+                if shortcut == .tool(.recurring) { RecurringView() } else {
+                    NavigationStack {
+                        shortcut.page
+                            .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                    }
                 }
             } else if target.kind == "shopping" {
                 // The weekly cheaper-nearby note opens the shopping list.

@@ -36,9 +36,10 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
     }
     static var automationSound: UNNotificationSound { systemSound(for: .neutral) }
     static func registerActions() {
-        let view = UNNotificationAction(identifier: "view", title: tr("查看账目", "View record", "Lihat rekod"), options: [.foreground])
-        let edit = UNNotificationAction(identifier: "edit", title: tr("编辑账目", "Edit entry", "Edit rekod"), options: [.foreground])
-        let review = UNNotificationAction(identifier: "review", title: tr("确认用途", "Review purpose", "Semak tujuan"), options: [.foreground])
+        // Each with its sign, like the evening reminder's two.
+        let view = UNNotificationAction(identifier: "view", title: tr("查看账目", "View record", "Lihat rekod"), options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "doc.text"))
+        let edit = UNNotificationAction(identifier: "edit", title: tr("编辑账目", "Edit entry", "Edit rekod"), options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "pencil"))
+        let review = UNNotificationAction(identifier: "review", title: tr("确认用途", "Review purpose", "Semak tujuan"), options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "tag"))
         let entries: Set<UNNotificationCategory> = [
             UNNotificationCategory(identifier: "yueji.expense", actions: [view, edit], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: "yueji.review", actions: [review], intentIdentifiers: [], options: [])

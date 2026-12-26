@@ -1553,6 +1553,28 @@ final class YearStoryTests: XCTestCase {
         XCTAssertNil(StorySeason.offeringMonth(Ledger(expenses: Array(enough.expenses.prefix(9))), now: day(2026, 2, 2), offered: "", calendar: calendar))
     }
 
+    /// The fireworks at the end open between the title and the words, and in a month's story beside the numbers of its days.
+    func testFireworksStayClearOfTheWords() {
+        for frame in pages {
+            let ends: [(words: Double, ring: Double?)] = [(words: frame.height * 0.555, ring: nil), (words: frame.height * 0.645, ring: frame.height * 0.37)]
+            for end in ends {
+                var seen = 0
+                for number in 0..<24 {
+                    guard let one = StoryFireworks.place(number, frame: frame, words: end.words, ring: end.ring) else { continue }
+                    seen += 1
+                    let name: String = "\(number) on \(frame.width)"
+                    XCTAssertGreaterThanOrEqual(one.y - one.radius * StoryFireworks.wide, frame.head - 0.5, name)
+                    XCTAssertLessThanOrEqual(one.y + one.radius * StoryFireworks.deep, end.words + 0.5, name)
+                    if let ring = end.ring {
+                        let dx: Double = one.x - frame.middle, dy: Double = one.y - ring
+                        XCTAssertGreaterThanOrEqual((dx * dx + dy * dy).squareRoot() - one.radius * StoryFireworks.wide, 184 * frame.k - 0.5, name)
+                    }
+                }
+                if end.ring == nil || frame.height > 800 { XCTAssertGreaterThan(seen, 11, "There is room on \(frame.width)") }
+            }
+        }
+    }
+
     /// The moon never jumps, neither within a scene nor on its way to the next, and it stays on the page.
     func testTheMoonTravelsWithoutAJump() {
         let year: [MoonStory.Card] = [.opening, .total, .busiest, .category, .place, .biggest, .calm, .stars, .closing]

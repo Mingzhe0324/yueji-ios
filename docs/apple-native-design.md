@@ -191,6 +191,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Typing: a new income, loan or transfer starts with the number pad up, like an expense (`startsTyping`); a friend's
   repayment doesn't, because a tap on the face brings the amount. Every page with a number pad has `numberPadBar`: Done
   puts the pad away, and in a form "Save RM 50.00" stands beside it as soon as nothing is missing.
+  An amount that may be below zero uses `signedAmount(_:)`: the same number pad, and a ± key in that bar while it is typed.
 - Cards of a form stand 20 pt apart (`entryFormSpacing`), so the shop's field shows above the number pad.
 - The category of a form without tiles is one row (`CategoryField`): its name beside its symbol in its own colour, and
   the others in a menu.
@@ -243,8 +244,10 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - Dates under a chart are three (`DayAxisMarks`): four ran into each other in Chinese on a short stretch of days.
 - A headline on the page and the first card stand close: its section has `.listSectionSpacing(8)`.
 - Amounts never break across lines: `unbrokenAmounts` keeps "RM" and its number together in a sentence that may wrap.
-- Holding the app's icon offers four starts (`IconShortcut`): new entry, income, transfer, scan a receipt. They take the
-  road of a tapped notification, so they wait until the app is ready, and never close a form that is open.
+- Holding the app's icon offers four starts (`IconShortcut`): a new entry and the first three shortcuts chosen for the
+  Overview, with the same names and signs. They take the road of a tapped notification, so they wait until the app is
+  ready, and never close a form that is open.
+- A photo to read closely stands on the page's own paper as a card (`ZoomPhoto` with `ZoomPhotoHint` under it).
 - Bills & subscriptions opens with what is still to pay this month; Reimbursements with what is
   still owed to you; Money health lists its parts weakest first, unscored ones last; Year in
   review draws only the months from the first with spending.
@@ -279,8 +282,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   sometimes left the picture out and cut the title off at the largest text sizes, so the layout is the app's own.
 - Liquid Glass on iOS 26+: system glass navigation and tab bars (MainView also applies
   the app's light/dark choice to the window so UIKit chrome follows it), `.glassProminent`
-  and `.glass` buttons, and glass in-app notification banners that show the app logo
-  with a status badge. Reduce Transparency, Increased Contrast and older systems fall
+  and `.glass` buttons. In-app notification banners show the app logo with a status
+  badge and are solid since 2.3.0, so nothing shines through their words. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
 ## Every page on the entry form's standard (2.2.0)
@@ -318,6 +321,35 @@ as it is. Where an older paragraph above says something else, this section holds
 - **Refunds** start with the amount and the moon beside it, with a chip for "all of it"; the purchase and the refunds so far
   stand below. A form's button is always `LedgerPrimaryActionStyle`, never a row of text.
 - An explanation that stands above an empty list belongs into the section's footer: with it inside, the card is cut off flat.
+- **A row that does something at once looks like every other row**: a 34 pt tile and dark words (`ActionRow`), faint while it
+  can't be used (`.faintWhenDisabled()` for rows that share or pick a photo). Blue words are left for something small beside
+  something else ("See all", "Show more"). Deleting stays plain red words without an icon.
+- **A form's main button** (`LedgerPrimaryActionStyle`) has a section of its own at the end, as wide as the cards; a step inside
+  a card has the same button in it.
+- **Notes stand under a card**, as its footer, never as a small grey row in it. Only what concerns one field, such as a date that
+  couldn't be read, stands beside that field.
+- **Edit and Delete at the foot of a page** (`.footBar`): what scrolls beneath them dissolves (iOS 26 `safeAreaBar`), so no words
+  show through.
+- **Nothing there yet** is the moon with one line (`IslandEmptyState` on a clear row), in a picker and for a record that is gone
+  as well, never a grey sentence in a card.
+- **The greeting** is a `.largeSubtitle` toolbar item in the app's own lettering, since iOS sets a `navigationSubtitle` in another
+  font and cuts it off. It leaves with the large title; the small one stands alone, as on the other tabs.
+- **The date under a chart** stands inside its ends (`DayAxisMarks`), so the last one is never cut off.
+- **Every list of records is `RecordRow`**, also prices from shops and open data (`ShopPriceRow`, `MarketItemRow`), people an item
+  belongs to and the checks of a company. Days are said as everywhere else (`recordDay(text:)`, `dateLabel(text:)`), never as
+  "2026-12-01"; names tills print in capitals are eased (`OpenPriceRow.eased`).
+- **What is picked from a few things is a tile or a circle, not a menu**: an asset's or a debt's kind, a category's sign and
+  colour, a car's paint. Several picks in a list end in `ChoiceTick`.
+- **A photo of a receipt** opens in `ZoomPhoto`: pinch, or tap twice. **A place from Google Maps** is shown on the map before it is
+  used.
+- **On paper** (`ReportPaper`) a category's sign stands on a flat tint (`ReportTile`: a gradient loses its transparency in a PDF),
+  and a line shrinks only when it is too long for its place (`ReportLine`).
+- **Decorations and celebrations never touch words, figures or buttons.** The sky measures the words and stays away (`SkyRoom`),
+  the star flies around them (`StarWay`, tested against the measured pages), light runs through bars and cards, never through
+  figures, and no text changes its colour for a celebration. A card that celebrates (`MoonCard`) has a window onto the sky
+  above its words: the moon stands in it, the stars fly in it, and its edge ends their way. Until 2.3.0 the moon looked over
+  the card's edge and its stars flew over the page's words. Notices are solid (`NotificationBannerSurface`): on glass the
+  title and the sky behind them shone through.
 
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
@@ -355,11 +387,14 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   goal is read afresh for every frame. If the Overview isn't there within half a second, the moon just gives way.
 - **Save.** When an entry of the month in view is saved and the tab's total can be seen, the total keeps its old figure
   (`LandingFigure`), a gold star with a comet's tail flies from the form's moon to it, and the figure rolls as the star
-  lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
+  lands beside it (1 s after Save) with a few sparks, and light runs once along the coloured bar below. The star keeps
+  clear of every word, figure and button (`StarWay`: up from the moon, down the outer side, in from there), its glow ends
+  where the digits begin, and the figure keeps its own colour throughout. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
 - **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
-  first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
+  first card, whose balance falls, and goes on along the cards' edge, behind the balances, to the second, whose balance
+  rises. Each card gives a
   little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves
   (`MoonStage.expectMove`), so no new balance is seen ahead of the star. If a card is out of sight nothing waits.
 - **The moon.** A tap makes it hop and say one true thing (`MoonFact`); pulling the page down brings it nearer.
@@ -429,7 +464,8 @@ filled in: nobody loses a run because of one busy day, and nothing is ever for s
   thread through days that follow one another, the moon hopping along the last few to today. At its end hangs the month's
   own moon, as full as the month is written down. The moon rests where nothing stands (`StarPathPlan.rest`): never on a
   star, a day's words or a week's title, on any day, width or text size.
-- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card.
+- **One way to celebrate** (`MoonCard`): the day, a savings goal and a week's challenges are all told by the same card, words
+  on white under a window of the hour's sky (`MoonSky`, the sky of the moon's widget).
 - **Off** in Settings, under Appearance & language: no question, no stars, no card.
 - Gold (`StarGold`) means a day or an entry kept, and nothing else.
 
@@ -506,8 +542,8 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 
 ## The sky on ordinary days (2.3.0)
 
-After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the sky
-behind the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
+After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the free
+sky beside the titles of the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
 
 | Day | Its scene | In dark mode |
 | --- | --- | --- |
@@ -520,27 +556,55 @@ behind the five tabs, and a festival takes its place when there is one (`SkyScen
 | Sunday | kites | glowing paper |
 | 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
 
-- **Behind, never in the way.** The scene lies on the page's light and under every card, strongest under the bar and gone
-  before the middle of the screen. Nothing of it can be tapped and VoiceOver doesn't read it. No words lie on it that aren't
-  readable without it.
-- **Three things that move.** It drifts all the time, slowly; it comes in over two seconds when the app opens (or comes back
-  after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s a flourish of the day's things crosses
-  the page in front of the cards, from the moon outwards. Once a day the flourish comes by itself, 1.9 s after the moon has
-  landed. On a festival it is made of the festival's own things.
-- **A festival can have a sky of its own**, drawn the same way (`FestivalSkies.swift`), with a small picture for its card on the
-  Overview instead of emoji. New Year is the first: fireworks whose outer sparks end in the app's gold stars, and falling foil,
-  from 31 December to 3 January. The year's story ends with the same fireworks. `FestivalSky.drawn` says which festivals have
-  one; the others keep their particles (`FestivalParticles`).
+- **Never on a word (the owner's rule, 26 December 2026).** Nothing that decorates, on an ordinary day or at a festival, may
+  touch a word, a figure or a button, change the lettering or its colours, or move anything on the page. `SkyRoom` works out
+  what is free: beside the title and the line under it, and on the Overview around the moon down to its label. Large things are
+  moved clear of the words beside them and shrink where the head is low; small drifting ones fade before they reach one;
+  nothing is drawn below the head or over the clock and the buttons, and with very large lettering there is no scene at all.
+  `testNothingInTheSkyTouchesAWord` paints every sky and every flourish on eight kinds of heads and looks at each point.
+- **Each thing has a place of its own** (`SkyMoment.row`): the main one, a small one beside the title and a small one at the
+  right, never over each other. Where a long greeting leaves too little room the smallest stays away.
+- **Celebrations keep to the rule as well.** The gold star of a saved entry lands behind the last digit of the total or of a
+  card's balance and its sparks fly away from it (`MoonStage.beside`); a day's star throws its sparks along the week, between
+  the letters and the words, and on the star path to the side without words (`SparkWay`); the stars of a card stay in its
+  window and those of a milestone go out above its words (`StarFountain.Way`), and no far star stands behind them.
+- **It belongs to the head of the page** and scrolls away with it (`SkyAnchor`), so words never pass over it. Before iOS 18 a page
+  can't say how far it is scrolled; there the five tabs keep their light only.
+- **Three things that move.** It drifts all the time, slowly; it comes out from behind the moon over two seconds when the app
+  opens (or comes back after ten minutes); and a touch of the moon stirs it: everything sways, and for 2.75 s more of the day's
+  things fly up from behind the moon through the same free sky. Once a day this flourish comes by itself, 1.9 s after the moon
+  has landed. On a festival it is made of the festival's own things.
+- **A festival has the sky first.** Its greeting takes the place of "Good evening" in the line under the title, so the page
+  stands as on any other day (the card it used to have pushed the figures down by 85 points). New Year is drawn like the days
+  of the week (`FestivalSkies.swift`): fireworks whose outer sparks end in the app's gold stars, and falling foil, from
+  31 December to 3 January. The others hang their three pictures in the free sky, with their snow, petals or lights around
+  them, until they are drawn too (`FestivalSky.drawn`).
+- **Its colours behind the page** are paler than in a picture by day and fainter by night (`Festival.light`), so grey words
+  stand out as well as on any other day; `testAFestivalsLightLeavesWordsReadable` holds them to it.
+- **The stories keep to it too.** Fireworks open between the title and the words, in a month's story in the corners its days
+  leave free (`StoryFireworks.place`), and a festival's snow is gone before it reaches a line.
 - **Its sound and touch** are one breath of wind with a few small bells (`BreezeCue`, −32 dB, the longest sound but the
   opening's) and one soft swell in the hand (`Feel.breeze`).
 - **Drawn, not pictures.** Everything is a `Canvas` with paths and gradients in the app's own colours (`SkyInk`), at 30 frames a
-  second, 15 once nothing has happened for a minute, 60 while a flourish crosses. The same time gives the same picture on all five tabs, so changing the tab doesn't
-  move the sky.
+  second, 15 once nothing has happened for a minute, 60 during a flourish. The same time gives the same sky on all five tabs, so
+  changing the tab doesn't start it anew.
 - **Still** with Reduce Motion, Animations off or Low Power Mode: one finished picture, no flourish. Gone with Increase Contrast
   and Reduce Transparency.
 - **Settings › Appearance & language › Sky & festivals** (`SkyPageView`) shows the sky as large as it is and lets one choose:
   one for each day, or always the same (`skyScene`). Two switches turn the everyday sky (`skyScenes`) and the festivals
   (`festivalThemes`) off. The moon mentions the day's scene and the next festival among its facts.
+
+## On paper and on the Lock Screen (2.3.0)
+
+- What the app makes as a PDF shares one kit, `ReportPaper.swift`: `ReportBook` writes the pages, `ReportHeader` puts the
+  smiling moon beside the title, `ReportHero` is the page's figure (the small grey RM of `HeroAmount`), `ReportCard` has its
+  heading above it, and categories keep their tile and colour with a `ReportBar`. The accent is the app's blue.
+- The monthly report is always two pages; its lists are capped so that they fit. The tax report grows with the year:
+  `TaxReportLayout.pages` spreads the claims from fixed row heights, never leaves a card with only its name at the foot of
+  a page, and repeats the name with "(continued)" on the next. Receipts follow, one page each, laid in as the JPEG they are.
+- The parking timer's card reads like a record in the app: `ParkingTile`, the place with the plate and the bay under it, and
+  at the right the clock in the card's own ink with its meaning under it. Only time that has run out is orange, and it
+  counts up ("+0:05"), so a glance says how long it has been over. In the island's small form the running clock is green.
 
 ## Sound and touch (1.98.0)
 
