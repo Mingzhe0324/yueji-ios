@@ -58,8 +58,9 @@ struct StarPathPlan: Equatable {
         return (true, place.x - away, max(40, place.x - away - 16))
     }
     /// Where the moon rests beside a day's star: across from it and a little higher when nothing stands there, otherwise
-    /// the nearest place that leaves the stars, the days' words and the weeks' titles uncovered.
-    func rest(beside today: Int, size: CGFloat, words: CGSize) -> CGPoint {
+    /// the nearest place that leaves the stars, the days' words and the weeks' titles uncovered. `named` are the days ahead
+    /// that have words too: the festivals.
+    func rest(beside today: Int, size: CGFloat, words: CGSize, named: Set<Int> = []) -> CGPoint {
         guard let day = days.first(where: { $0.number == today }) else { return .zero }
         let onLeft: Bool = day.place.x > width / 2
         let near: [Day] = days.filter { abs($0.number - today) <= 3 }
@@ -72,7 +73,7 @@ struct StarPathPlan: Equatable {
                 for height in -10...10 {
                     let up: CGFloat = CGFloat(height) * 10
                     let place = CGPoint(x: x, y: day.place.y + up)
-                    let room: CGFloat = clearance(around: place, reach: size * 0.45, near: near, today: today, words: words)
+                    let room: CGFloat = clearance(around: place, reach: size * 0.45, near: near, today: today, words: words, named: named)
                     var price: CGFloat = max(0, 8 - room) * 50 + abs(up + 70)
                     price += (across ? 0 : 60) + (inset - 14) / 2
                     if price < least { least = price; best = place }
@@ -82,16 +83,16 @@ struct StarPathPlan: Equatable {
         return best
     }
     /// How far a circle stays from the stars, words and titles around it; below zero it covers one of them.
-    func clearance(around place: CGPoint, reach: CGFloat, near: [Day], today: Int, words: CGSize) -> CGFloat {
+    func clearance(around place: CGPoint, reach: CGFloat, near: [Day], today: Int, words: CGSize, named: Set<Int> = []) -> CGFloat {
         func gap(_ box: CGRect) -> CGFloat {
             let x: CGFloat = max(box.minX - place.x, 0, place.x - box.maxX), y: CGFloat = max(box.minY - place.y, 0, place.y - box.maxY)
             return hypot(x, y) - reach
         }
         var room: CGFloat = place.y - reach
         for day in near {
-            let disc: CGFloat = day.number == today ? 46 : (day.number > today ? 23 : 32)
+            let disc: CGFloat = day.number == today ? 46 : (day.number > today && !named.contains(day.number) ? 23 : 32)
             room = min(room, hypot(place.x - day.place.x, place.y - day.place.y) - reach - disc)
-            guard day.number <= today else { continue }
+            guard day.number <= today || named.contains(day.number) else { continue }
             let space = Self.words(at: day.place, isToday: day.number == today, width: width)
             let long: CGFloat = min(words.width, space.room)
             room = min(room, gap(CGRect(x: space.leading ? space.edge - long : space.edge, y: day.place.y - words.height / 2, width: long, height: words.height)))
@@ -355,10 +356,11 @@ struct StarPathView: View {
                 banner(week).padding(.horizontal, 16).offset(y: week.top)
             }
             let first: Int = days.first ?? today
+            let marks: [Int: Festival] = feasts
             ForEach(plan.days) { day in
                 let state: DayStar = star(day.number)
                 PathDay(day: day, state: state, isToday: day.number == today, lit: !isThisMonth || arrived || day.number <= lit,
-                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], before: day.number < first, width: width) {
+                        beat: beats[day.number] ?? 0, spent: hidden ? nil : spending[day.number], before: day.number < first, festival: marks[day.number], width: width) {
                     tap(day.number, state)
                 }
             }
@@ -367,6 +369,10 @@ struct StarPathView: View {
             ruler(plan)
         }
         .frame(width: width, height: plan.height, alignment: .topLeading)
+    }
+    /// The festivals of the month's year, unless Settings turned their looks off.
+    private var feasts: [Int: Festival] {
+        Festival.themed ? Festival.days(in: DayNumber.parts(span.first).year) : [:]
     }
     private func ruler(_ plan: StarPathPlan) -> some View {
         let here: CGFloat = plan.days.first { $0.number == today }?.place.y ?? 0
@@ -418,7 +424,7 @@ struct StarPathView: View {
         var places: [CGPoint] = past.map { CGPoint(x: $0.place.x, y: $0.place.y - ($0.number == today ? 76 : 68) - foot) }
         var look: CGPoint = .zero
         if let last = past.last {
-            let rest: CGPoint = plan.rest(beside: today, size: size, words: CGSize(width: min(wordsWidth, 150), height: min(wordsHeight, 62)))
+            let rest: CGPoint = plan.rest(beside: today, size: size, words: CGSize(width: min(wordsWidth, 150), height: min(wordsHeight, 62)), named: Set(feasts.keys))
             places.append(rest)
             // While today is open it keeps an eye on its star.
             if arrived && star(today) == .open {
@@ -582,6 +588,8 @@ private struct PathDay: View {
     let spent: Int?
     /// Before the first day written down, when nothing could be missing yet.
     let before: Bool
+    /// The festival that falls on it.
+    let festival: Festival?
     let width: CGFloat
     let tap: () -> Void
     @Environment(\.locale) private var uiLocale
@@ -589,10 +597,20 @@ private struct PathDay: View {
     @Environment(\.ambientActive) private var active
     @State private var calling = false
 
-    private var disc: CGFloat { state == .ahead ? 46 : (isToday ? 80 : 64) }
+    private var disc: CGFloat { state == .ahead ? (festival == nil ? 46 : 64) : (isToday ? 80 : 64) }
     var body: some View {
         let _ = uiLocale.identifier
-        if state == .ahead {
+        if state == .ahead, let festival {
+            // Something to look forward to: what the festival brings, and its name.
+            FestivalMark(festival: festival, height: 42)
+                .frame(width: disc, height: disc)
+                .background(Color.primary.opacity(0.07), in: Circle())
+                .accessibilityElement()
+                .accessibilityLabel(StarWords.fullDay(day.number))
+                .accessibilityValue(festival.title)
+                .position(day.place)
+            words
+        } else if state == .ahead {
             Text(String(DayNumber.parts(day.number).day))
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
@@ -603,7 +621,7 @@ private struct PathDay: View {
         } else {
             Button(action: tap) { face }
                 .buttonStyle(TilePressStyle())
-                .accessibilityLabel(StarWords.fullDay(day.number))
+                .accessibilityLabel([StarWords.fullDay(day.number), festival?.title].compactMap { $0 }.joined(separator: ", "))
                 .accessibilityValue(note)
                 .accessibilityIdentifier("stars.day." + String(DayNumber.parts(day.number).day))
                 .position(day.place)
@@ -633,6 +651,15 @@ private struct PathDay: View {
         .frame(width: disc, height: disc)
         .contentShape(Circle())
         .background { if isToday { ring } }
+        // The festival it was, on the side where no words stand.
+        .overlay(alignment: free == .right ? .topTrailing : .topLeading) {
+            if let festival {
+                FestivalMark(festival: festival, height: 32)
+                    .offset(x: free == .right ? 13 : -13, y: isToday ? -8 : -11)
+                    .scaleEffect(lit ? 1 : 0.2).opacity(lit ? 1 : 0)
+                    .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.4), value: lit)
+            }
+        }
     }
     /// Today is ringed in gold.
     private var ring: some View {
@@ -670,7 +697,7 @@ private struct PathDay: View {
         case .quiet: return tr("没有花钱", "Nothing spent", "Tiada belanja")
         case .open: return tr("还没记", "Not yet", "Belum lagi")
         case .missing: return before ? "" : tr("漏了", "Missing", "Tertinggal")
-        case .ahead: return ""
+        case .ahead: return festival?.title ?? ""
         }
     }
 }

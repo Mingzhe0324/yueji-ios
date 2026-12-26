@@ -158,10 +158,10 @@ struct ExpenseDetailView: View {
                                 Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Buat asal")) {
+                                RowPillButton(title: tr("撤销", "Undo", "Buat asal")) {
                                     model.change { [id = hidden.id] in $0.dismissedSubscriptions.remove(id) }
                                     hiddenSuggestion = nil
-                                }.buttonStyle(.borderless).fontWeight(.semibold)
+                                }
                             }
                         }
                     }

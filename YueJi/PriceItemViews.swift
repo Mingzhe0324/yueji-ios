@@ -85,7 +85,7 @@ struct PriceScanView: View {
                     }
                     Section {
                         ForEach(drafts) { draft in
-                            PriceDraftRow(draft: rowBinding(draft, in: $drafts))
+                            PriceDraftRow(draft: rowBinding(draft, in: $drafts)) { drafts.removeAll { $0.id == draft.id } }
                         }
                         .onDelete { offsets in drafts.remove(atOffsets: offsets) }
                         Button { drafts.append(PriceDraft(name: "", price: "")) } label: {
@@ -94,7 +94,7 @@ struct PriceScanView: View {
                     } header: {
                         Text(tr("商品单价", "Price of each item", "Harga setiap item"))
                     } footer: {
-                        Text(tr("向左滑动可以删掉不想追踪的商品。", "Swipe left to remove items you don't want to follow.", "Leret ke kiri untuk buang item yang tidak mahu dijejak."))
+                        Text(tr("不想追踪的商品，点叉删掉。", "The cross removes an item you don't want to follow.", "Tanda pangkah membuang item yang tidak mahu dijejak."))
                     }
                 }
             }
@@ -273,6 +273,7 @@ struct PriceScanView: View {
 
 private struct PriceDraftRow: View {
     @Binding var draft: PriceDraft
+    let remove: () -> Void
     var body: some View {
         HStack(spacing: 8) {
             TextField(tr("商品名称", "Item name", "Nama item"), text: $draft.name)
@@ -283,8 +284,9 @@ private struct PriceDraftRow: View {
             TextField("0.00", text: $draft.price)
                 .keyboardType(.decimalPad)
                 .multilineTextAlignment(.trailing)
-                .frame(maxWidth: 90)
+                .frame(maxWidth: 74)
                 .accessibilityLabel(tr("单价", "Price of one", "Harga seunit"))
+            RowCross(label: tr("删除商品：", "Remove item: ", "Buang item: ") + draft.name, action: remove)
         }
     }
 }
@@ -353,9 +355,7 @@ private struct PriceHiddenRow: View {
     var body: some View {
         HStack(spacing: 12) {
             IslandRowLabel(title: name, symbol: symbol, color: IslandPalette.pebble).lineLimit(2)
-            Button(tr("恢复", "Show again", "Tunjuk semula"), action: restore)
-                .buttonStyle(.borderless)
-                .font(.subheadline)
+            RowPillButton(title: tr("恢复", "Show again", "Tunjuk semula"), action: restore)
         }
         .swipeActions {
             Button(action: restore) { Label(tr("恢复", "Show again", "Tunjuk semula"), systemImage: "eye") }
@@ -366,6 +366,7 @@ private struct PriceHiddenRow: View {
 
 struct PriceItemView: View {
     let item: TrackedItem
+    @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @State private var shared: [OpenPrice] = []
     @AppStorage(PriceHidden.shopsKey) private var hiddenShops = ""
@@ -421,6 +422,19 @@ struct PriceItemView: View {
                     if let low = item.lowest {
                         LabeledContent(tr("最便宜", "Cheapest", "Termurah"), value: "\(money(low.unitCents)) · \(low.shop)")
                     }
+                }
+            }
+            Section {
+                if model.ledger.shoppingList.contains(where: { !$0.done && $0.key == item.key }) {
+                    NavigationLink { ShoppingListView() } label: {
+                        IslandRowLabel(title: tr("已在购物清单上", "On your shopping list", "Dalam senarai beli-belah anda"), symbol: "checkmark", color: IslandPalette.mint)
+                    }
+                } else {
+                    ActionRow(title: tr("加入购物清单", "Add to the shopping list", "Tambah ke senarai beli-belah"), symbol: "cart.badge.plus", color: IslandPalette.mint) {
+                        FeedbackHaptics.selection()
+                        model.change { [name = item.name] in try $0.addShoppingItem(name) }
+                    }
+                    .accessibilityIdentifier("prices.item.list")
                 }
             }
             Section {

@@ -600,7 +600,7 @@ struct TravelBookEditor: View {
                         TextField(tr("加一个名字", "Add a name", "Tambah nama"), text: $newName).submitLabel(.done).onSubmit(addName)
                             .accessibilityIdentifier("trip.person")
                         if !newName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            Button(tr("加入", "Add", "Tambah"), action: addName).buttonStyle(.borderless)
+                            RowPillButton(title: tr("加入", "Add", "Tambah"), action: addName)
                         }
                     }
                 } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
@@ -759,7 +759,7 @@ struct TravelEntrySelection: View {
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
                         selected = full ? selected.subtracting(ids) : selected.union(ids)
                     }
-                    .buttonStyle(.borderless).font(.subheadline)
+                    .buttonStyle(RowWordStyle()).font(.subheadline)
                 }
                 .textCase(nil)
             }

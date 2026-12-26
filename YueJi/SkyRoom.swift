@@ -59,6 +59,8 @@ struct SkyRoom: Equatable {
         return gap
     }
 
+    /// Whether a line that reaches so far leaves too little beside it for the large things, which then stay above it, half as large.
+    static func narrow(width: Double, line: Double) -> Bool { width - line < 128 }
     /// The head of a tab whose page is not scrolled. `top` is where its bar begins, under the clock. `title` and `line` say
     /// how far those words reach from the page's left edge, and how high they are; `moon` is where the Overview's moon stands.
     static func head(width: Double, top: Double, title: CGSize, line: CGSize = .zero, moon: CGRect? = nil) -> SkyRoom {
@@ -78,7 +80,7 @@ struct SkyRoom: Equatable {
         }
         words.append(CGRect(x: 0, y: Double(moon.minY) - 4, width: Double(moon.minX) - 12, height: 900))
         // A long name in the line leaves too little beside it: the large things then stay above it.
-        let narrow: Bool = width - Double(line.width) < 128
+        let narrow: Bool = SkyRoom.narrow(width: width, line: Double(line.width))
         let deep: Double = narrow ? under - lower - ceiling - 2 : min(104, Double(moon.minY) + 12 - ceiling)
         return SkyRoom(width: width, words: words, bar: bar, ceiling: ceiling, floor: Double(moon.maxY) - 2, high: deep, moon: CGPoint(x: moon.midX, y: moon.midY))
     }
@@ -185,6 +187,11 @@ struct SkyHead: Equatable {
         // Before iOS 26 the greeting is a row of the page, not of its head.
         guard #available(iOS 26.0, *), greets, !line.isEmpty else { return .head(width: width, top: top, title: name, moon: moon) }
         return .head(width: width, top: top, title: name, line: SkyHead.size(of: line, .footnote, .regular), moon: moon)
+    }
+    /// The first of some ways to say the line that leaves the sky its room, or else the last one.
+    @MainActor static func fitting(_ lines: [String], width: CGFloat? = nil) -> String {
+        let across: Double = Double(width ?? UIScreen.main.bounds.width)
+        return lines.first { !SkyRoom.narrow(width: across, line: Double(size(of: $0, .footnote, .regular).width)) } ?? lines.last ?? ""
     }
     /// How far some words reach from the page's left edge, and how high they are, at the text size in use.
     @MainActor private static func size(of words: String, _ style: UIFont.TextStyle, _ weight: UIFont.Weight) -> CGSize {

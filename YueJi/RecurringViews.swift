@@ -210,8 +210,7 @@ struct RecurringView: View {
                                 Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
                                     .font(.subheadline).foregroundStyle(.secondary)
                                 Spacer()
-                                Button(tr("撤销", "Undo", "Buat asal")) { restore(hidden) }
-                                    .buttonStyle(.borderless).fontWeight(.semibold)
+                                RowPillButton(title: tr("撤销", "Undo", "Buat asal")) { restore(hidden) }
                             }
                         }
                         ForEach(suggestions) { candidate in
@@ -478,9 +477,9 @@ struct HiddenSubscriptionsView: View {
                                 .font(.caption).foregroundStyle(.secondary)
                         }
                         Spacer()
-                        Button(tr("恢复", "Restore", "Pulihkan")) {
+                        RowPillButton(title: tr("恢复", "Restore", "Pulihkan")) {
                             model.change { [id = candidate.id] in $0.dismissedSubscriptions.remove(id) }
-                        }.buttonStyle(.borderless).fontWeight(.semibold)
+                        }
                     }
                 }
             } footer: {
@@ -492,6 +491,7 @@ struct HiddenSubscriptionsView: View {
                 }
             }
         }
+        .animation(ElegantMotion.allowed(YueJiMotion.rows), value: model.ledger.dismissedSubscriptions)
         .yuejiListSurface()
         .navigationTitle(tr("已隐藏的建议", "Hidden suggestions", "Cadangan tersembunyi"))
     }
@@ -509,7 +509,7 @@ struct ReminderPermissionNotice: View {
                 Button(tr("打开通知设置", "Open notification settings", "Buka tetapan notifikasi")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
-                .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
+                .buttonStyle(RowWordStyle()).font(.subheadline.weight(.semibold))
             }
         }
     }

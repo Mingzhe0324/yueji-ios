@@ -536,9 +536,9 @@ private struct BackupDetailsLink: View {
     var body: some View {
         Button { showing = true } label: {
             Text(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).font(.footnote.weight(.semibold))
-                .frame(minHeight: 32).contentShape(Rectangle())
+                .frame(minHeight: 32)
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(RowWordStyle())
         .accessibilityIdentifier("backup.auto.details")
         .sheet(isPresented: $showing) { BackupDetailsView() }
     }

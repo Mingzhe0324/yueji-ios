@@ -65,10 +65,9 @@ struct PriceTrackerView: View {
                     Section {
                         ForEach(alerts.prefix(3)) { alert in
                             NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
+                                .rowAction { RowPillButton(title: PriceAlertRow.seen) { markSeen(alert) } }
                                 .swipeActions {
-                                    Button {
-                                        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
-                                    } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
+                                    Button { markSeen(alert) } label: { Label(PriceAlertRow.seen, systemImage: "checkmark") }
                                         .tint(.gray)
                                 }
                         }
@@ -192,6 +191,9 @@ struct PriceTrackerView: View {
             }
         }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
+    }
+    private func markSeen(_ alert: PriceAlert) {
+        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
     }
     /// Takes an item out of the tracker; its payments stay.
     private func hideItem(_ name: String) {
@@ -409,7 +411,7 @@ struct PriceCheckDetailView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .accessibilityLabel(tr("收据照片，点一下放大", "Receipt photo. Tap to enlarge.", "Foto resit. Ketik untuk besarkan."))
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(ElegantPressStyle())
                     }
                 }
                 Section(tr("商品", "Items", "Item")) {

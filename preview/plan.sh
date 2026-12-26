@@ -1,118 +1,67 @@
-# Every page measured, first half
+# The pages used most, with very large text and on the smallest phone.
 look light
 clock 13
-rm -rf /tmp/pages /tmp/layout.jsonl /tmp/audit.txt
-cat > /tmp/pages.txt <<'X'
-en audit
+cat > /tmp/most.txt <<'X'
 tab_overview|-previewTab 0
+tab_ledger|-previewTab 1
 tab_tools|-previewTab 6
+tab_accounts|-previewTab 5
 tab_friends|-previewTab 3
-transfer|-previewScreen transfer
-billnew|-previewScreen billnew
-loan|-previewScreen loan
-received|-previewScreen received
-receivedallowance|-previewScreen receivedallowance
-splitnew|-previewScreen splitnew
-goalnew|-previewScreen goalnew
-tripedit|-previewScreen tripedit
-addaccount|-previewScreen addaccount
-category|-previewScreen category
-year|-previewScreen year
-kinds|-previewScreen kinds
+entrynew|-previewScreen entrynew
 detail|-previewScreen detail
-settings|-previewScreen settings
-fuel|-previewScreen fuel
-debts|-previewScreen debts
-claims|-previewScreen claims
-forecast|-previewScreen forecast
+transfer|-previewScreen transfer
+income|-previewScreen income
+splitnew|-previewScreen splitnew
+billnew|-previewScreen billnew
+bills|-previewScreen bills
+goalnew|-previewScreen goalnew
+savings|-previewScreen savings
 friend|-previewScreen friend
-ben|-previewScreen ben
-settleamy|-previewScreen settleamy
-friendspending|-previewScreen friendspending
-splits|-previewScreen splits
-scan|-previewScreen scan
-networth|-previewScreen networth
-ai|-previewScreen ai
-account|-previewScreen account
-protect|-previewScreen protect
+settleentry|-previewScreen settleentry
+settle|-previewScreen settle
+claims|-previewScreen claims
+debts|-previewScreen debts
+fuel|-previewScreen fuel
+car|-previewScreen car
+forecast|-previewScreen forecast
+health|-previewScreen health
 challenges|-previewScreen challenges
+year|-previewScreen year
+moons|-previewScreen moons
+account|-previewScreen account
+editaccount|-previewScreen editaccount
 incoming|-previewScreen incoming
 notice|-previewScreen notice
-noticerefund|-previewScreen noticerefund
-noticeloan|-previewScreen noticeloan
-backupdetails|-previewScreen backupdetails
-allocate|-previewScreen allocate
-noticefriend|-previewScreen noticefriend
-travel|-previewScreen travel
-tripahead|-previewScreen tripahead
-goal|-previewScreen goal
-welcome|-previewScreen welcome
-guidetopic|-previewScreen guidetopic
-about|-previewScreen about
-backups|-previewScreen backups
-screenshots|-previewScreen screenshots
-claimpage|-previewScreen claimpage
-taxsum|-previewScreen taxsum
+review|-previewScreen review -previewPages YES
+tax|-previewScreen tax
+warranties|-previewScreen warranties
+shopping|-previewScreen shopping
+prices|-previewScreen prices -previewScope preview
 priceitem|-previewScreen priceitem
-months|-previewScreen months
-shortcuts|-previewScreen shortcuts
-autostatus|-previewScreen autostatus
-settled|-previewScreen settled
-billpage|-previewScreen billpage -previewPages YES
-statement|-previewScreen statement -previewPages YES
-export|-previewScreen export -previewPages YES
-refunds|-previewScreen refunds -previewPages YES
-parked|-previewScreen parked -previewScope preview
-invest|-previewScreen invest -previewScope preview
-stockpage|-previewScreen stockpage -previewScope preview
-stockcompare|-previewScreen stockcompare -previewScope preview
-stockcover|-previewScreen stockcover -previewScope preview
-stockchat|-previewScreen stockchat -previewScope preview
-guides|-previewScreen guides -previewScope preview
-cloud_failed|-previewScreen cloud -previewCloud failed
-cloud_out|-previewScreen cloud -previewCloud out
-cloudregister|-previewScreen cloudregister -previewCloud out
-x_earlier|-previewScreen x_earlier
-x_catpage|-previewScreen x_catpage
-x_friendsum|-previewScreen x_friendsum
-x_shops|-previewScreen x_shops
-x_storyentries|-previewScreen x_storyentries
-x_tng|-previewScreen x_tng
-x_market|-previewScreen x_market
-x_reliefcat|-previewScreen x_reliefcat
+trip|-previewScreen trip
+path|-previewScreen path
+settings|-previewScreen settings
+notify|-previewScreen notify
+looks|-previewScreen looks
+sky|-previewScreen sky
+parking|-previewScreen parking -previewScope preview
 x_chargewatch|-previewScreen x_chargewatch
-x_pricehidden|-previewScreen x_pricehidden
-x_pricecheck|-previewScreen x_pricecheck
-x_claimmatch|-previewScreen x_claimmatch
-x_txshot|-previewScreen x_txshot
-x_settlelink|-previewScreen x_settlelink
 x_pricealerts|-previewScreen x_pricealerts
-x_barcode|-previewScreen x_barcode
-x_filtereditem|-previewScreen x_filtereditem
-x_tripmap|-previewScreen x_tripmap
-x_gplace|-previewScreen x_gplace
-x_items|-previewScreen x_items
-x_category|-previewScreen x_category
-x_batch|-previewScreen x_batch
-x_paydetails|-previewScreen x_paydetails
-x_stockimport|-previewScreen x_stockimport
-x_marketlink|-previewScreen x_marketlink
-x_networthedit|-previewScreen x_networthedit
-x_warranty|-previewScreen x_warranty
-x_vehicle|-previewScreen x_vehicle
-x_photo|-previewScreen x_photo
-x_receiptcompare|-previewScreen x_receiptcompare
-x_claimreceipt|-previewScreen x_claimreceipt
-x_aicompare|-previewScreen x_aicompare
+x_ignored|-previewScreen x_ignored
+x_shops|-previewScreen x_shops
+categories|-previewScreen categories
 X
-forms MotionWalk/testEveryPage
-cp /tmp/layout.jsonl /tmp/audit.txt "$OUT/" 2>/dev/null
-xcrun swiftc -O preview/ocr.swift -o /tmp/ocr > /tmp/ocr.log 2>&1 || head -20 /tmp/ocr.log > "$OUT/ocr_errors.txt"
-/tmp/ocr /tmp/pages/*.png > "$OUT/ocr.txt" 2>&1
-stamp "read $(ls /tmp/pages | wc -l | tr -d ' ') pictures"
-# Only the pages something was found on come back as pictures.
-( cut -d'|' -f1 "$OUT/ocr.txt"; awk -F'|' '$3 != "error" { print $1 "_" $2 }' "$OUT/audit.txt" ) | sort -u | head -150 | while read -r one; do
-  [ -f "/tmp/pages/$one.png" ] && sips -Z 1050 -s format jpeg -s formatOptions 60 "/tmp/pages/$one.png" --out "$OUT/pg_$one.jpg" >/dev/null 2>&1
-done
-stamp "every page measured, first half"
-bash preview/publish.sh
+measure() { # measure NAME WORDS
+  rm -rf /tmp/pages /tmp/layout.jsonl /tmp/audit.txt; ( echo "en places"; cat /tmp/most.txt ) > /tmp/pages.txt
+  rm -rf Forms.xcresult; forms MotionWalk/testEveryPage
+  cp /tmp/layout.jsonl "$OUT/layout_$1.jsonl" 2>/dev/null
+  for one in /tmp/pages/*.png; do sips -Z 700 -s format jpeg -s formatOptions 55 "$one" --out "$OUT/$1_$(basename "$one" .png).jpg" >/dev/null 2>&1; done
+  stamp "$2"; bash preview/publish.sh
+}
+size accessibility-large
+measure ax "very large text over"
+size large
+phone "iPhone SE (3rd generation)"
+look light
+clock 13
+measure se "smallest phone over"

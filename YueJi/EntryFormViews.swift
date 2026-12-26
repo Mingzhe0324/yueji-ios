@@ -661,7 +661,7 @@ struct CategoryField: View {
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
                     .foregroundStyle(IslandTheme.accent)
-                    .frame(minHeight: 32).contentShape(Rectangle())
+                    .frame(minHeight: 32).fingerRoom(12, 6)
                 }
                 .accessibilityLabel(name).accessibilityValue(categoryLabel(selection)).accessibilityIdentifier(identifier)
             }
@@ -669,9 +669,12 @@ struct CategoryField: View {
     }
 }
 
-/// Every category, with the chosen one marked, and the way to add another.
+/// Every category, with the chosen one marked, and the way to add another. For a remembered shop it bears the shop's
+/// name, and the shop can be forgotten there.
 struct CategoryListPage: View {
+    var title: String? = nil
     let selection: String
+    var forget: (() -> Void)? = nil
     let pick: (String) -> Void
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
@@ -696,11 +699,15 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
+                if let forget {
+                    Button(tr("不再记住这家店", "Forget this shop", "Lupakan kedai ini"), role: .destructive) { forget(); dismiss() }
+                } else {
+                    NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
+                }
             }
         }
         .yuejiListSurface()
-        .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(title ?? tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
     }
 }
 

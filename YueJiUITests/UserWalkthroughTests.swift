@@ -1253,6 +1253,87 @@ final class MotionWalk: XCTestCase {
             shot(name + "_locked")
         }
     }
+    /// The moment the paid time runs out, and a timer that starts when it already has: with the date it goes stale at, as the
+    /// app gives it, and without one.
+    /// The small buttons in rows: each does what it says, nothing beside it is pressed with it, and the row still opens.
+    func testSmallActions() {
+        continueAfterFailure = true
+        var asked = false
+        func page(_ screen: String, _ extra: [String] = []) {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-feedbackSounds", "NO", "-screenshotSample", "YES", "-previewScreen", screen] + extra
+            app.terminate(); app.launch(); sleep(3)
+            if !asked {
+                asked = true
+                let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+                if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+            }
+        }
+        func buttons(_ words: String) -> XCUIElementQuery { app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", words)) }
+        func rows() -> Int { app.cells.count }
+        @discardableResult func press(_ words: String, _ name: String, scroll: Bool = false) -> Bool {
+            let button = buttons(words).firstMatch
+            if scroll { find(button) }
+            guard button.waitForExistence(timeout: 6), button.isHittable else { print("MOTIONSMALL|\(name)|not there"); shot("small_" + name + "_miss"); return false }
+            let before = buttons(words).count; let cells = rows(); let frame = button.frame
+            shot("small_" + name + "_1"); button.tap(); sleep(2); shot("small_" + name + "_2")
+            print("MOTIONSMALL|\(name)|\(words)|\(Int(frame.width))x\(Int(frame.height))|buttons \(before) to \(buttons(words).count)|rows \(cells) to \(rows())|title \(app.navigationBars.firstMatch.identifier)")
+            return true
+        }
+        page("x_ignored"); press("Restore", "ignored")
+        page("x_hiddensubs"); press("Restore", "hiddensubs")
+        page("x_chargewatch"); press("It's fine", "charge_fine")
+        page("x_pricealerts"); press("Seen", "alert_seen")
+        page("warranties"); press("Not needed", "warranty_cross"); press("Add a warranty: ", "warranty_add")
+        page("tax")
+        let group = app.cells.containing(.button, identifier: "Add all to this relief").firstMatch
+        find(app.buttons["Add all to this relief"].firstMatch)
+        print("MOTIONSMALL|tax groups|\(buttons("Add all to this relief").count)")
+        if group.exists { group.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.5)).tap(); sleep(2); shot("small_tax_open") }
+        press("Not eligible", "tax_cross", scroll: true)
+        press("Add to tax relief", "tax_add", scroll: true)
+        page("tax"); press("Add all to this relief", "tax_all", scroll: true)
+        page("priceitem"); press("Add to the shopping list", "item_list", scroll: true)
+        page("x_shops"); shot("small_shops")
+        let first = app.cells.element(boundBy: 0)
+        if first.exists {
+            print("MOTIONSMALL|shop|\(first.staticTexts.firstMatch.label)|\(rows()) rows")
+            first.tap(); sleep(2); shot("small_shop_open")
+            press("Transport", "shop_category")
+            app.cells.element(boundBy: 0).tap(); sleep(2)
+            press("Forget this shop", "shop_forget", scroll: true)
+        }
+        page("incomepage"); find(app.staticTexts["Budget"].firstMatch); shot("small_income")
+        press("December budget", "income_month", scroll: true)
+        page("friend"); shot("small_friend")
+        press("Undo", "friend_undo", scroll: true)
+        page("x_barcode"); press("Look up", "lookup_empty")
+        page("pricescan"); press("By hand", "scan_by_hand"); press("Remove item", "scan_cross", scroll: true)
+        page("categories"); shot("small_categories")
+    }
+    func testParkingOver() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let lock = NSSelectorFromString("pressLockButton")
+        for way in ["late", "ending"] {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-screenshotSample", "YES", "-previewScreen", "x_activity", "-previewParking", way]
+            app.terminate(); app.launch(); sleep(9)
+            let name: String = "parkz_" + way
+            shot(name + "_app")
+            XCUIDevice.shared.press(.home); sleep(4); shot(name + "_island")
+            // iOS marks a timer as over two minutes after its start at the earliest.
+            if way == "ending" { sleep(142); shot(name + "_after") }
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.6); sleep(2); shot(name + "_opened")
+            home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
+            guard XCUIDevice.shared.responds(to: lock) else { continue }
+            _ = XCUIDevice.shared.perform(lock); sleep(2)
+            _ = XCUIDevice.shared.perform(lock); sleep(4)
+            let question = home.buttons["Always Allow"].firstMatch
+            shot(name + "_locked")
+            if question.exists { question.tap(); sleep(2) }
+        }
+    }
     func testJarWidget() {
         continueAfterFailure = true
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
@@ -1787,6 +1868,11 @@ final class MotionWalk: XCTestCase {
     func testIdleBalloons() { idle(["-skyScene", "balloons"], name: "balloons") }
     func testIdleSeeds() { idle(["-skyScene", "seeds"], name: "seeds") }
     func testIdleNewYear() { idle(["-festivalThemes", "YES", "-festivalPreview", "newYear"], name: "newyear") }
+    /// The drawn festivals: hanging things, standing ones, and many small lights.
+    func testIdleChristmas() { idle(["-festivalThemes", "YES", "-festivalPreview", "christmas"], name: "christmas") }
+    func testIdleLanterns() { idle(["-festivalThemes", "YES", "-festivalPreview", "chineseNewYear"], name: "chinesenewyear") }
+    func testIdleLamps() { idle(["-festivalThemes", "YES", "-festivalPreview", "deepavali"], name: "deepavali") }
+    func testIdleRaya() { idle(["-festivalThemes", "YES", "-festivalPreview", "hariRaya"], name: "hariraya") }
     func testSaveSpeed() {
         continueAfterFailure = true
         app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES",

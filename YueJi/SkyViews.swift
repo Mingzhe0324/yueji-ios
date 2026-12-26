@@ -436,7 +436,7 @@ struct SkyPageView: View {
             .frame(maxWidth: .infinity)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(TilePressStyle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(title + (note.map { ", " + $0 } ?? ""))
         .accessibilityAddTraits(on ? [.isButton, .isSelected] : .isButton)
