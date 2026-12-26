@@ -1095,7 +1095,7 @@ struct PreviewRestScreens2: View {
         case "x_paydetails": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PaymentDetailsView() }
         case "x_allocateincome": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeAllocationSheet(request: IncomeAllocationRequest(source: model.ledger.incomes[0].sourceKey)) }
         case "x_stockimport": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { StockImportForm(symbol: "NASDAQ:NVDA") { _ in } }
-        case "x_langpack": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LanguagePackPreparation(option: AppLanguage.options[AppLanguage.options.count - 1]) }
+        case "x_langpack": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { if #available(iOS 18.0, *) { LanguagePackPreparation(option: AppLanguage.options[AppLanguage.options.count - 1]) } }
         default: Text(screen)
         }
     }

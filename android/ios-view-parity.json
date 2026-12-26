@@ -566,6 +566,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:ActionRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:IslandRowLabel",
       "android": [],
       "behavior": "unreviewed",
@@ -1765,6 +1772,13 @@
       "evidence": []
     },
     {
+      "id": "LedgerViews.swift:ShopRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:ExpenseRow",
       "android": [],
       "behavior": "unreviewed",
@@ -2832,6 +2846,13 @@
     },
     {
       "id": "RecurringViews.swift:ReminderPermissionNotice",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "RecurringViews.swift:ReminderNote",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

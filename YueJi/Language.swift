@@ -290,9 +290,9 @@ struct LanguagePackPreparation: View {
                         dismiss()
                     }
                         .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || completed == 0)
+                } footer: {
                     if completed < LanguagePacks.templates.count {
                         Text(tr("未准备的文案继续显示英文。", "Unprepared strings continue to use English.", "Teks belum disediakan kekal dalam bahasa Inggeris."))
-                            .font(.caption).foregroundStyle(.secondary)
                     }
                 }
             }
