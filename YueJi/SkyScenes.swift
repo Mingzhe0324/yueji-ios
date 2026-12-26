@@ -74,32 +74,6 @@ enum SkyScene: String, CaseIterable, Identifiable {
     }
 }
 
-/// One moment of a sky, on a page measured in points.
-struct SkyMoment {
-    /// Seconds on any steady clock.
-    let time: Double
-    /// How far the scene has come in, 0–1.
-    var come: Double = 1
-    /// How much the moon has stirred it: 1 when it is touched, then fading.
-    var stir: Double = 0
-    let dark: Bool
-    let width: Double
-    let height: Double
-    /// Where the page's bar begins, under the clock.
-    var top: Double = 62
-    /// How large things are, compared with a page 402 points wide.
-    var k: Double { min(1.12, max(0.88, width / 402)) }
-    func across(_ part: Double) -> Double { width * part }
-    /// So many points under the clock, in the free space beside the title.
-    func under(_ points: Double) -> Double { top + points * k }
-    /// Words stand at the left of every tab's head; what drifts behind them is only a breath.
-    func quiet(_ x: Double, _ y: Double) -> Double {
-        let left: Double = SkyInk.smooth((0.66 - x / max(width, 1)) / 0.12)
-        let from: Double = SkyInk.smooth((y - top - 16) / 34), to: Double = SkyInk.smooth((top + 362 - y) / 26)
-        return 1 - 0.78 * left * from * to
-    }
-}
-
 // MARK: - Ink
 
 /// Small helpers for the sky's drawings.
@@ -712,12 +686,11 @@ private extension Path {
 // MARK: - The scenes
 
 /// Puts a day's things in their places. Everything follows from the clock, so every tab shows the same sky at the same
-/// moment, nothing is stored, and a scene that is held stands still.
+/// moment, nothing is stored, and a scene that is held stands still. All of it stays in the room the page leaves
+/// (`SkyRoom`): two or three large things beside the title, and small ones that are gone before they reach a word.
 enum SkyPainter {
-    /// The scene behind a page: two or three large things in the free space beside the title, a few small ones drifting
-    /// behind the cards.
     static func paint(_ scene: SkyScene, _ m: SkyMoment, in c: GraphicsContext) {
-        guard m.width > 0, m.height > 0 else { return }
+        guard m.room.dressed, m.come > 0 else { return }
         clouds(m, in: c)
         switch scene {
         case .planes: planes(m, in: c)
@@ -731,53 +704,97 @@ enum SkyPainter {
         }
     }
     /// How far one of a scene's things has come in; each sets out a little after the one before.
-    private static func arrived(_ m: SkyMoment, _ index: Int, _ wait: Double, _ long: Double) -> Double {
+    static func arrived(_ m: SkyMoment, _ index: Int, _ wait: Double, _ long: Double) -> Double {
         StoryEase.out(min(1, max(0, (m.come - Double(index) * wait) / long)))
     }
     static func clouds(_ m: SkyMoment, in c: GraphicsContext) {
-        let row: [(Double, Double, Double, Double, Double)] = [(0.2, 38, 150, 5.2, 0.7), (0.75, 126, 190, 3.4, 0.9), (0.45, 4, 110, 2.6, 0.55)]
+        let row: [(Double, Double, Double, Double, Double)] = [(0.2, 84, 110, 5.2, 0.7), (0.75, 124, 150, 3.4, 0.9), (0.45, 74, 84, 2.6, 0.55)]
         for (index, one) in row.enumerated() {
             let wide: Double = one.2 * m.k
-            let x: Double = SkyInk.part(one.0 + m.time * one.3 / 1000) * (m.width + wide * 1.2) - wide * 0.6
-            let y: Double = m.under(one.1) + 3 * sin(m.time * 0.2 + Double(index))
-            SkyArt.cloud(SkyInk.place(c, x, y, scale: wide), strength: one.4 * SkyInk.smooth(m.come * 2), dark: m.dark)
+            let x: Double = SkyInk.mix(0.4, 1.25, SkyInk.part(one.0 + m.time * one.3 / 1000)) * m.width
+            let y: Double = m.under(one.1) + 3 * m.k * sin(m.time * 0.2 + Double(index))
+            // They form where the free sky begins.
+            let light: Double = one.4 * SkyInk.smooth(m.come * 2) * m.room.beside(x, y, wide: wide * 0.52, high: wide * 0.32, soft: 44)
+            guard light > 0.01 else { continue }
+            SkyArt.cloud(SkyInk.place(c, x, y, scale: wide), strength: light, dark: m.dark)
         }
+    }
+    /// By night: stars between the buttons, beside the title and around the moon, and now and then one that falls.
+    static func stars(_ m: SkyMoment, in c: GraphicsContext) {
+        let light = Color(red: 1, green: 0.95, blue: 0.84)
+        for index in 0..<30 {
+            let i = Double(index)
+            let x: Double = SkyInk.mix(0.17, 0.99, SkyInk.chance(index, 1.7)) * m.width
+            let y: Double = SkyInk.mix(m.room.ceiling - 44, m.room.floor, pow(SkyInk.chance(index, 4.1), 1.3))
+            let pulse: Double = 0.5 + 0.5 * sin(m.time * (0.35 + 0.7 * SkyInk.chance(index, 3.1)) + i * 2.4)
+            let alpha: Double = (0.22 + 0.6 * pulse) * m.room.starlit(x, y)
+            guard alpha > 0.02 else { continue }
+            let bright: Bool = index % 6 == 0
+            let side: Double = bright ? 6.5 : 1.2 + 1.5 * SkyInk.chance(index, 5.3)
+            let box = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
+            c.fill(bright ? OpeningSparkle().path(in: box) : Path(ellipseIn: box), with: .color(light.opacity(alpha)))
+        }
+        falling(m, light, in: c)
+    }
+    /// A thin streak from the upper right towards the lower left, gone within a second.
+    private static func falling(_ m: SkyMoment, _ light: Color, in c: GraphicsContext) {
+        guard m.room.moon != nil else { return }
+        let every: Double = 13
+        let turn: Double = (m.time / every).rounded(.down)
+        let id = Int(turn.truncatingRemainder(dividingBy: 1000))
+        let along: Double = (m.time - turn * every - 6 * SkyInk.chance(id, 2.3)) / 0.95
+        guard along > 0, along < 1 else { return }
+        let shine: Double = sin(along * Double.pi), way: Double = 150 * StoryEase.out(along), tail: Double = 74 * shine
+        let x: Double = m.width * SkyInk.mix(0.86, 1.02, SkyInk.chance(id, 4.7)) - way * 0.92
+        let y: Double = m.room.ceiling + 8 + 26 * SkyInk.chance(id, 5.9) + way * 0.39
+        let head = CGPoint(x: x, y: y), end = CGPoint(x: x + tail * 0.92, y: y - tail * 0.39)
+        let seen: Double = shine * (Double(end.y) > m.room.ceiling ? m.room.clear(x, y, 3) : 0)
+        guard seen > 0.01 else { return }
+        var line = Path()
+        line.move(to: head)
+        line.addLine(to: end)
+        c.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * seen), light.opacity(0)]), startPoint: head, endPoint: end), style: SkyInk.line(1.7))
+        c.fill(SkyInk.circle(x, y, 1.6), with: .color(light.opacity(seen)))
     }
 
     // MARK: Monday
 
-    private struct Flight { let x: Double, y: Double, wide: Double, deep: Double, rise: Double, speed: Double, from: Double, size: Double, gold: Bool, low: Bool }
+    private struct Flight { let x: Double, y: Double, wide: Double, deep: Double, rise: Double, speed: Double, from: Double, size: Double, gold: Bool }
     private static let flights: [Flight] = [
-        Flight(x: 0.765, y: 95, wide: 70, deep: 44, rise: 8, speed: 0.42, from: 0.4, size: 0.66, gold: false, low: false),
-        Flight(x: 0.8, y: 76, wide: 104, deep: 30, rise: 11, speed: -0.27, from: 2.6, size: 0.42, gold: true, low: false),
-        Flight(x: 0.46, y: 0.5, wide: 250, deep: 420, rise: 30, speed: 0.15, from: 4.2, size: 0.42, gold: false, low: true),
+        Flight(x: 0.765, y: 95, wide: 62, deep: 44, rise: 8, speed: 0.42, from: 0.4, size: 0.66, gold: false),
+        Flight(x: 0.8, y: 78, wide: 86, deep: 30, rise: 9, speed: -0.27, from: 2.6, size: 0.42, gold: true),
     ]
-    /// A wide ring, seen a little from above: across, down, and towards the eye.
-    private static func ring(_ f: Flight, _ u: Double, _ m: SkyMoment) -> SIMD3<Double> {
-        let y0: Double = f.low ? m.height * f.y : m.under(f.y)
-        let x: Double = m.across(f.x) + f.wide * m.k * cos(u)
-        let y: Double = y0 + (f.deep * 0.5 * sin(u) - f.rise * sin(u * 2 + 0.6)) * m.k
-        return SIMD3(x, y, sin(u))
-    }
     private static func planes(_ m: SkyMoment, in c: GraphicsContext) {
         for (index, f) in flights.enumerated() {
             let way: Double = f.speed < 0 ? -1 : 1
             let come: Double = arrived(m, index, 0.12, 0.7)
+            guard come > 0 else { continue }
+            // A wide ring, seen a little from above: across, down, and towards the eye. It is as wide as the room allows.
+            let cy: Double = m.under(f.y), high: Double = (f.deep * 0.5 + f.rise + 18 * f.size) * m.k
+            let side: Double = m.room.side(from: cy - high, to: cy + high)
+            let reach: Double = min((f.wide + 34 * f.size) * m.k, (m.width - side) / 1.86)
+            let cx: Double = min(max(m.across(f.x), side + reach), m.width - reach * 0.86)
+            let wide: Double = max(6, reach - 34 * f.size * m.k)
+            func ring(_ u: Double) -> SIMD3<Double> {
+                let x: Double = cx + wide * cos(u)
+                let down: Double = f.deep * 0.5 * sin(u) - f.rise * sin(u * 2 + 0.6)
+                return SIMD3<Double>(x, cy + down * m.k, sin(u))
+            }
             let u: Double = m.time * f.speed + f.from
-            let here: SIMD3<Double> = ring(f, u, m), next: SIMD3<Double> = ring(f, u + way * 0.01, m)
+            let here: SIMD3<Double> = ring(u), next: SIMD3<Double> = ring(u + way * 0.01)
             for step in 1..<26 {
-                let old: SIMD3<Double> = ring(f, u - way * Double(step) * 0.052, m)
+                let old: SIMD3<Double> = ring(u - way * Double(step) * 0.052)
                 let light: Double = (1 - Double(step) / 26) * come
-                trail(c, old.x, old.y, step, size: f.size, light: light, gold: f.gold, time: m.time, dark: m.dark)
+                trail(c, old.x, old.y, step, size: f.size * m.small, light: light, gold: f.gold, time: m.time, dark: m.dark)
             }
             let ahead = SIMD3<Double>(next.x - here.x, -(next.y - here.y) * 0.6, (next.z - here.z) * f.deep * 0.9)
-            let x: Double = SkyInk.mix(-60, here.x, come), y: Double = SkyInk.mix(m.height * 0.4, here.y, come)
-            let scale: Double = f.size * (1 + here.z * 0.22) * m.k
-            SkyArt.plane(SkyInk.place(c, x, y, scale: scale), along: ahead, bank: -0.28 * way * (1 + 2 * m.stir), gold: f.gold, dark: m.dark)
+            let comes: SkyMoment.Arrival = m.enter(SkyInk.point(here.x, here.y), come, wide: 34 * f.size * m.k, high: 18 * f.size * m.k)
+            let scale: Double = f.size * (1 + here.z * 0.22) * m.k * comes.size
+            SkyArt.plane(SkyInk.place(c, comes.x, comes.y, scale: scale, opacity: comes.light), along: ahead, bank: -0.28 * way * (1 + 2 * m.stir), gold: f.gold, dark: m.dark)
         }
     }
     /// What a plane leaves behind it: a dotted line by day, small gold stars at night.
-    private static func trail(_ c: GraphicsContext, _ x: Double, _ y: Double, _ step: Int, size: Double, light: Double, gold: Bool, time: Double, dark: Bool) {
+    static func trail(_ c: GraphicsContext, _ x: Double, _ y: Double, _ step: Int, size: Double, light: Double, gold: Bool, time: Double, dark: Bool) {
         guard light > 0.02 else { return }
         if dark {
             if step % 3 == 1 { StoryBrush.star(c, x, y, (5.6 + 3 * sin(time * 5 + Double(step))) * size * 2, opacity: 0.95 * light) }
@@ -790,26 +807,26 @@ enum SkyPainter {
     // MARK: Tuesday
 
     private static func seeds(_ m: SkyMoment, in c: GraphicsContext) {
-        for index in 0..<9 {
+        for index in 0..<6 {
             let i = Double(index)
-            let life: Double = SkyInk.part(m.time * 0.021 * (0.8 + 0.4 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
-            let x: Double = SkyInk.mix(-0.1, 1.1, SkyInk.part(SkyInk.chance(index, 1.7) + life * 0.5)) * m.width + 14 * sin(m.time * 0.5 + i)
-            let y: Double = SkyInk.mix(1.02, -0.06, life) * m.height
-            let light: Double = (m.dark ? 0.7 : 0.62) * SkyInk.smooth(life * 6) * SkyInk.smooth((1 - life) * 6) * SkyInk.smooth(m.come * 1.4) * m.quiet(x, y)
+            let life: Double = SkyInk.part(m.time * 0.05 * (0.8 + 0.4 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
+            let size: Double = SkyInk.mix(0.18, 0.3, SkyInk.chance(index, 2.3)) * m.k
+            let x: Double = SkyInk.mix(0.5, 1.04, SkyInk.part(SkyInk.chance(index, 1.7) + life * 0.3)) * m.width + 10 * sin(m.time * 0.5 + i)
+            let y: Double = SkyInk.mix(m.room.floor, m.room.ceiling, life)
+            let light: Double = (m.dark ? 0.75 : 0.7) * SkyInk.smooth(m.come * 1.4) * m.room.clear(x, y, 46 * size, soft: 18)
             guard light > 0.01 else { continue }
-            let size: Double = SkyInk.mix(0.2, 0.34, SkyInk.chance(index, 2.3)) * m.k
             SkyArt.seed(SkyInk.place(c, x, y, scale: size, turn: 0.24 + 0.2 * sin(m.time * 0.7 + i * 2), opacity: light), time: m.time, seed: i, dark: m.dark)
         }
         // Three near ones hang about the moon.
-        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.86, 0.36), (0.9, 86.6, 0.6, 0.5), (0.56, 86, 0.46, 0.2)]
+        let near: [(Double, Double, Double, Double)] = [(0.7, 97, 0.86, 0.36), (0.9, 86.6, 0.6, 0.5), (0.56, 84, 0.42, 0.2)]
         for (index, one) in near.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.13, 0.75)
             guard come > 0 else { continue }
-            let x: Double = m.across(SkyInk.mix(one.0 - 0.7, one.0, come)) + 15 * sin(m.time * 0.33 + i * 2.1)
-            let y: Double = m.under(one.1) + (1 - come) * m.height * 0.3 + 9 * sin(m.time * 0.47 + i) - 16 * m.stir
+            let place: CGPoint = m.stand(one.0, one.1, wide: 40 * one.2 + 12, high: 46 * one.2 + 7, dx: 12 * sin(m.time * 0.33 + i * 2.1), dy: 7 * sin(m.time * 0.47 + i))
+            let comes: SkyMoment.Arrival = m.enter(place, come, wide: 40 * one.2 * m.k, high: 46 * one.2 * m.k)
             let turn: Double = one.3 + 0.16 * sin(m.time * 0.6 + i * 1.4) - (1 - come) * 1.2 + m.stir * 0.3 * sin(m.time * 5 + i)
-            SkyArt.seed(SkyInk.place(c, x, y, scale: one.2 * m.k, turn: turn, opacity: SkyInk.smooth(come * 3)), time: m.time, seed: i + 20, dark: m.dark)
+            SkyArt.seed(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: turn, opacity: comes.light), time: m.time, seed: i + 20, dark: m.dark)
         }
     }
 
@@ -823,136 +840,133 @@ enum SkyPainter {
             b.scaleBy(x: CGFloat(radius * (1 + wobble)), y: CGFloat(radius * (1 - wobble)))
             SkyArt.bubble(b, radius: radius, turn: m.time * 0.35 + i, dark: m.dark)
         }
-        for index in 0..<11 {
+        for index in 0..<9 {
             let i = Double(index)
-            let life: Double = SkyInk.part(m.time * 0.028 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
-            let radius: Double = SkyInk.mix(5, 13, SkyInk.chance(index, 2.3)) * m.k
-            let x: Double = SkyInk.chance(index, 1.7) * m.width + 16 * sin(m.time * 0.6 + i * 2.2), y: Double = SkyInk.mix(1.04, 0.05, life) * m.height
-            let gone: Double = (life - 0.94) / 0.06
-            if gone > 0 { if m.come > 0.5 { SkyArt.burst(c, x, y, radius, seed: index, gone: gone) } }
-            else { one(x, y, radius, i, SkyInk.smooth(life * 7) * 0.85 * SkyInk.smooth(m.come * 1.4) * m.quiet(x, y)) }
+            let life: Double = SkyInk.part(m.time * 0.055 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
+            let radius: Double = SkyInk.mix(4, 9, SkyInk.chance(index, 2.3)) * m.k
+            let x: Double = SkyInk.mix(0.5, 1, SkyInk.chance(index, 1.7)) * m.width + 12 * sin(m.time * 0.6 + i * 2.2)
+            let y: Double = SkyInk.mix(m.room.floor + 6, m.room.ceiling + 6, life)
+            one(x, y, radius, i, 0.85 * SkyInk.smooth(m.come * 1.4) * m.room.clear(x, y, radius * 1.1, soft: 16))
         }
-        let near: [(Double, Double, Double)] = [(0.72, 95.3, 31), (0.905, 79.6, 16), (0.56, 69, 12), (0.595, 123, 8), (0.835, 67, 8)]
-        for (index, place) in near.enumerated() {
+        let near: [(Double, Double, Double)] = [(0.72, 95.3, 31), (0.905, 79.6, 16), (0.56, 72, 11), (0.6, 122, 8), (0.835, 63, 7)]
+        for (index, spot) in near.enumerated() {
             let i = Double(index)
             let open: Double = StoryEase.back(min(1, max(0, (m.come - i * 0.1) / 0.6)))
             guard open > 0 else { continue }
-            let x: Double = m.across(place.0) + 9 * sin(m.time * 0.42 + i * 1.9)
-            let y: Double = m.under(place.1) + 8 * sin(m.time * 0.55 + i * 1.2) + (1 - min(1, open)) * 160
-            one(x, y, place.2 * m.k * open, i + 30, 1)
+            let place: CGPoint = m.stand(spot.0, spot.1, wide: spot.2 * 1.06 + 9, high: spot.2 * 1.06 + 6, dx: 8 * sin(m.time * 0.42 + i * 1.9), dy: 6 * sin(m.time * 0.55 + i * 1.2))
+            one(Double(place.x), Double(place.y), spot.2 * m.k * min(1.06, open), i + 30, 1)
         }
     }
 
     // MARK: Thursday
 
     private static func fireflies(_ m: SkyMoment, in c: GraphicsContext) {
-        for index in 0..<26 {
+        for index in 0..<22 {
             let i = Double(index)
             let near: Double = SkyInk.chance(index, 2.3)
-            let high: Bool = index < 11
-            let across: Double = high ? SkyInk.mix(0.46, 1, SkyInk.chance(index, 1.7)) : SkyInk.chance(index, 1.7)
-            let down: Double = high ? m.under(SkyInk.mix(34, 143, SkyInk.chance(index, 4.1))) : m.height * SkyInk.mix(0.24, 0.98, SkyInk.chance(index, 4.1))
-            let x: Double = across * m.width + 26 * sin(m.time * (0.23 + 0.2 * near) + i * 1.7) + 9 * sin(m.time * 0.9 + i)
-            let y: Double = down + 18 * cos(m.time * (0.19 + 0.17 * near) + i * 2.3) + 6 * sin(m.time * 1.1 + i * 3)
+            let x: Double = SkyInk.mix(0.44, 1, SkyInk.chance(index, 1.7)) * m.width + 18 * sin(m.time * (0.23 + 0.2 * near) + i * 1.7) + 7 * sin(m.time * 0.9 + i)
+            let y: Double = SkyInk.mix(m.room.ceiling + 6, m.room.floor - 6, SkyInk.chance(index, 4.1)) + 12 * cos(m.time * (0.19 + 0.17 * near) + i * 2.3)
             let wave: Double = 0.5 + 0.5 * sin(m.time * (0.9 + 0.5 * SkyInk.chance(index, 5.3)) + i * 2.4)
             let beat: Double = max(pow(wave, 2.2), m.stir)
-            let light: Double = (0.12 + 0.88 * beat) * SkyInk.smooth(m.come * 2 - i * 0.04) * m.quiet(x, y)
-            SkyArt.firefly(c, x, y, SkyInk.mix(8, 19, near) * m.k, light)
+            let radius: Double = SkyInk.mix(8, 19, near) * m.k
+            let light: Double = (0.12 + 0.88 * beat) * SkyInk.smooth(m.come * 2 - i * 0.04) * m.room.clear(x, y, radius * 0.8)
+            guard light > 0.01 else { continue }
+            SkyArt.firefly(c, x, y, radius, light)
         }
     }
-    private struct Wander { let x: Double, y: Double, wide: Double, high: Double, speed: Double, size: Double, look: Int, low: Bool }
+    private struct Wander { let x: Double, y: Double, wide: Double, high: Double, speed: Double, size: Double }
     private static let wanders: [Wander] = [
-        Wander(x: 0.72, y: 92, wide: 36, high: 15, speed: 0.42, size: 0.66, look: 0, low: false),
-        Wander(x: 0.925, y: 66, wide: 16, high: 18, speed: 0.52, size: 0.46, look: 1, low: false),
-        Wander(x: 0.6, y: 112, wide: 16, high: 10, speed: 0.36, size: 0.38, look: 2, low: false),
-        Wander(x: 0.2, y: 0.52, wide: 70, high: 40, speed: 0.21, size: 0.24, look: 0, low: true),
-        Wander(x: 0.86, y: 0.72, wide: 60, high: 70, speed: 0.19, size: 0.26, look: 1, low: true),
-        Wander(x: 0.5, y: 0.86, wide: 90, high: 40, speed: 0.17, size: 0.2, look: 2, low: true),
+        Wander(x: 0.72, y: 92, wide: 34, high: 13, speed: 0.42, size: 0.66), Wander(x: 0.925, y: 70, wide: 12, high: 14, speed: 0.52, size: 0.44),
+        Wander(x: 0.575, y: 74, wide: 14, high: 8, speed: 0.36, size: 0.36),
     ]
-    private static func wandered(_ w: Wander, _ i: Double, _ time: Double, _ m: SkyMoment) -> CGPoint {
-        let u: Double = time * w.speed
-        let x: Double = m.across(w.x) + (w.wide * sin(u + i * 2.2) + w.wide * 0.35 * sin(u * 2.3 + i)) * m.k
-        let y0: Double = w.low ? m.height * w.y : m.under(w.y)
-        return CGPoint(x: x, y: y0 + (w.high * cos(u * 1.35 + i) + 5 * sin(time * 3.1 + i)) * m.k)
-    }
     private static func butterflies(_ m: SkyMoment, in c: GraphicsContext) {
         for (index, w) in wanders.enumerated() {
             let i = Double(index)
-            let here: CGPoint = wandered(w, i, m.time, m), next: CGPoint = wandered(w, i, m.time + 0.05, m)
-            // They come out from behind the moon.
-            let come: Double = arrived(m, index, 0.09, 0.55)
+            let come: Double = arrived(m, index, 0.09, 0.7)
             guard come > 0 else { continue }
+            let middle: CGPoint = m.stand(w.x, w.y, wide: w.wide * 1.3 + 44 * w.size, high: w.high + 4 + 40 * w.size)
+            func wandered(_ time: Double) -> CGPoint {
+                let u: Double = time * w.speed
+                let dx: Double = w.wide * sin(u + i * 2.2) + w.wide * 0.3 * sin(u * 2.3 + i), dy: Double = w.high * cos(u * 1.35 + i) + 4 * sin(time * 3.1 + i)
+                return CGPoint(x: Double(middle.x) + dx * m.k, y: Double(middle.y) + dy * m.k)
+            }
+            let here: CGPoint = wandered(m.time), next: CGPoint = wandered(m.time + 0.05)
+            let comes: SkyMoment.Arrival = m.enter(here, come, wide: 44 * w.size * m.k, high: 40 * w.size * m.k)
             let beat: Double = 0.5 + 0.5 * sin(m.time * (8.5 + i * 0.7) + sin(m.time * 0.8 + i) * 2.4)
             let turn: Double = min(0.6, max(-0.6, Double(next.x - here.x) * 0.34)) + 0.12 * sin(m.time + i)
-            let x: Double = SkyInk.mix(m.width * 0.82, Double(here.x), come), y: Double = SkyInk.mix(m.under(200), Double(here.y), come) - 10 * m.stir
-            let light: Double = SkyInk.smooth(come * 3) * (w.low ? 0.8 : 1)
-            SkyArt.butterfly(SkyInk.place(c, x, y, scale: w.size * SkyInk.mix(0.3, 1, come) * m.k, turn: turn, opacity: light), w.look, open: beat)
+            SkyArt.butterfly(SkyInk.place(c, comes.x, comes.y, scale: w.size * m.k * comes.size, turn: turn, opacity: comes.light), index, open: beat)
         }
     }
 
     // MARK: Friday
 
     private static func blossoms(_ m: SkyMoment, in c: GraphicsContext) {
-        for index in 0..<17 {
+        for index in 0..<12 {
             let i = Double(index)
-            let bough: Bool = index % 3 == 0
-            let life: Double = SkyInk.part(m.time * 0.036 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
-            let from: Double = bough ? SkyInk.mix(0.6, 1, SkyInk.chance(index, 1.7)) : SkyInk.mix(0.1, 1.25, SkyInk.chance(index, 1.7))
-            let x: Double = (from - life * 0.42) * m.width + 22 * sin(m.time * 0.8 + i * 2)
-            let y: Double = SkyInk.mix(bough ? m.under(60) / m.height : -0.03, 1.03, life) * m.height
-            let light: Double = SkyInk.smooth(life * 9) * SkyInk.smooth((1 - life) * 8) * SkyInk.smooth(m.come * 1.6 - 0.3) * m.quiet(x, y) * (m.dark ? 0.85 : 0.9)
+            let life: Double = SkyInk.part(m.time * 0.07 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
+            let size: Double = SkyInk.mix(0.34, 0.62, SkyInk.chance(index, 2.3)) * m.small
+            let x: Double = (SkyInk.mix(0.66, 1.12, SkyInk.chance(index, 1.7)) - life * 0.26) * m.width + (12 + 10 * m.stir) * sin(m.time * 0.8 + i * 2)
+            let y: Double = SkyInk.mix(m.under(74), m.room.floor + 4, life)
+            let light: Double = SkyInk.smooth(life * 7) * SkyInk.smooth(m.come * 1.6 - 0.3) * m.room.clear(x, y, 11 * size, soft: 20) * (m.dark ? 0.85 : 0.95)
             guard light > 0.01 else { continue }
             let turn: Double = m.time * (0.35 + 0.3 * SkyInk.chance(index, 5.1)) + i
-            SkyArt.petal(SkyInk.place(c, x, y, scale: SkyInk.mix(0.34, 0.74, SkyInk.chance(index, 2.3)) * m.k, turn: turn, opacity: light),
-                         flip: sin(m.time * (1.3 + SkyInk.chance(index, 4.3)) + i), dark: m.dark)
+            SkyArt.petal(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: light), flip: sin(m.time * (1.3 + SkyInk.chance(index, 4.3)) + i), dark: m.dark)
         }
-        SkyArt.bough(SkyInk.place(c, m.width * 1.015, m.under(83), scale: m.k), time: m.time, grown: m.come * 1.05, stir: m.stir, dark: m.dark)
+        // The bough reaches in from the page's edge, as far as there is room.
+        let y: Double = m.under(88), long: Double = 172 * m.k
+        let side: Double = m.room.side(from: y - 42 * m.k, to: y + 42 * m.k)
+        SkyArt.bough(SkyInk.place(c, max(m.width * 1.015, side + long), y, scale: m.k), time: m.time, grown: m.come * 1.05, stir: m.stir, dark: m.dark)
     }
 
     // MARK: Saturday
 
-    private struct Lift { let x: Double, y: Double, size: Double, look: Int, light: Double, low: Bool }
+    private struct Lift { let x: Double, y: Double, size: Double, look: Int, light: Double }
     private static let lifts: [Lift] = [
-        Lift(x: 0.915, y: 76, size: 0.36, look: 3, light: 0.85, low: false), Lift(x: 0.56, y: 100.6, size: 0.44, look: 1, light: 0.92, low: false),
-        Lift(x: 0.735, y: 93.6, size: 0.8, look: 0, light: 1, low: false),
-        Lift(x: 0.13, y: 0.53, size: 0.3, look: 2, light: 0.8, low: true), Lift(x: 0.96, y: 0.7, size: 0.34, look: 1, light: 0.8, low: true),
+        Lift(x: 0.915, y: 78, size: 0.36, look: 3, light: 0.9), Lift(x: 0.56, y: 88, size: 0.42, look: 1, light: 0.95), Lift(x: 0.735, y: 95, size: 0.8, look: 0, light: 1),
     ]
     private static func balloons(_ m: SkyMoment, in c: GraphicsContext) {
         for (index, one) in lifts.enumerated() {
             let i = Double(index)
-            let come: Double = arrived(m, index, 0.1, 0.6)
+            let come: Double = arrived(m, index, 0.1, 0.8)
             guard come > 0 else { continue }
-            let x: Double = m.across(one.x) + (6 + 5 * one.size) * sin(m.time * 0.21 + i * 1.8)
-            let y0: Double = one.low ? m.height * one.y : m.under(one.y)
-            let y: Double = y0 + (3 + 4 * one.size) * sin(m.time * 0.43 + i * 2.4) + (1 - come) * m.height * 0.55 - 12 * m.stir
+            let sway: Double = 5 + 4 * one.size
+            let place: CGPoint = m.stand(one.x, one.y, wide: 33 * one.size + sway + 4, high: 50 * one.size + 6,
+                                         dx: sway * sin(m.time * 0.21 + i * 1.8), dy: (3 + 3 * one.size) * sin(m.time * 0.43 + i * 2.4))
+            let comes: SkyMoment.Arrival = m.enter(place, come, wide: 33 * one.size * m.k, high: 50 * one.size * m.k)
             let burst: Double = pow(min(1, max(0, sin(m.time * 0.9 + i * 2.1) * 1.4)), 1.5)
             let turn: Double = 0.035 * sin(m.time * 0.5 + i) + 0.08 * m.stir * sin(m.time * 5 + i)
-            SkyArt.balloon(SkyInk.place(c, x, y, scale: one.size * m.k, turn: turn, opacity: one.light), one.look, spin: m.time * 0.012 + i * 0.13,
-                           burn: max(m.stir, 0.35 + 0.65 * burst), dark: m.dark)
+            SkyArt.balloon(SkyInk.place(c, comes.x, comes.y, scale: one.size * m.k * comes.size, turn: turn, opacity: one.light * comes.light), one.look,
+                           spin: m.time * 0.012 + i * 0.13, burn: max(m.stir, 0.35 + 0.65 * burst), dark: m.dark)
         }
     }
 
     // MARK: Sunday
 
-    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 67.4, 0.31, 2, 0.95), (0.525, 77.8, 0.4, 1, 1), (0.73, 95.3, 0.78, 0, 1)]
+    private static let tethers: [(Double, Double, Double, Int, Double)] = [(0.935, 68, 0.31, 2, 0.95), (0.545, 72, 0.38, 1, 1), (0.73, 97, 0.78, 0, 1)]
     private static func kites(_ m: SkyMoment, in c: GraphicsContext) {
-        // The Overview's moon holds their strings; on the other tabs they fade out before the cards.
-        let hand = CGPoint(x: m.across(0.812), y: m.under(200))
+        // The Overview's moon holds their strings; on the other tabs they fade out above the cards.
+        let hand: CGPoint = m.room.moon ?? SkyInk.point(m.across(0.8), m.room.floor + 14)
+        let held: Bool = m.room.moon != nil
         for (index, one) in tethers.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.12, 0.76)
             guard come > 0 else { continue }
-            let play: Double = (0.6 + one.2) * (1 + 0.8 * m.stir)
-            let x: Double = SkyInk.mix(Double(hand.x), m.across(one.0) + 11 * sin(m.time * 0.52 + i * 2.2) * play, come)
-            let y: Double = SkyInk.mix(Double(hand.y), m.under(one.1) + 6 * sin(m.time * 1.04 + i * 2.2 + 0.5) * play, come)
+            let play: Double = 0.6 + one.2
+            let place: CGPoint = m.stand(one.0, one.1, wide: 52 * one.2 + 9 * play, high: 56 * one.2 + 5 * play,
+                                         dx: 9 * play * sin(m.time * 0.52 + i * 2.2), dy: 5 * play * sin(m.time * 1.04 + i * 2.2 + 0.5))
+            let comes: SkyMoment.Arrival = m.enter(place, come, wide: 52 * one.2 * m.k, high: 56 * one.2 * m.k)
             let turn: Double = -0.12 + (index == 0 ? 0.2 : 0) + 0.12 * sin(m.time * 0.9 + i * 1.9) + 0.06 * sin(m.time * 1.7 + i) + 0.22 * m.stir * sin(m.time * 6 + i)
+            let from: CGPoint = SkyInk.point(comes.x - 2 * one.2 * sin(turn), comes.y)
+            // The string hangs through, around the words.
+            let low: Double = SkyInk.mix(comes.y, Double(hand.y), 0.62)
+            let bend: Double = max(SkyInk.mix(comes.x, Double(hand.x), 0.5) - 12, m.room.side(from: low - 20, to: low + 20) + 8)
             var string = Path()
-            string.move(to: SkyInk.point(x - 2 * one.2 * sin(turn), y))
-            string.addQuadCurve(to: hand, control: SkyInk.point(SkyInk.mix(x, Double(hand.x), 0.5) - 12, SkyInk.mix(y, Double(hand.y), 0.62)))
+            string.move(to: from)
+            string.addQuadCurve(to: hand, control: SkyInk.point(bend, low))
             let tone: StoryTone = m.dark ? StoryTone(255, 240, 206) : StoryTone(150, 112, 72)
-            let fade = SkyInk.gradient([(0, tone.color(0.5)), (0.6, tone.color(0.4)), (1, tone.color(0))])
-            c.stroke(string, with: .linearGradient(fade, startPoint: SkyInk.point(x, y), endPoint: hand), style: SkyInk.line(0.8))
-            SkyArt.kite(SkyInk.place(c, x, y, scale: one.2 * SkyInk.mix(0.2, 1, come) * m.k, turn: turn, opacity: one.4 * SkyInk.smooth(come * 3)), one.3,
+            let fade: Gradient = SkyInk.gradient([(0, tone.color(0.5 * comes.light)), (held ? 0.7 : 0.4, tone.color(0.35 * comes.light)), (held ? 1 : 0.78, tone.color(0))])
+            c.stroke(string, with: .linearGradient(fade, startPoint: from, endPoint: hand), style: SkyInk.line(0.8))
+            SkyArt.kite(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: turn, opacity: one.4 * comes.light), one.3,
                         time: m.time, seed: i * 2, dark: m.dark, small: one.2 < 0.6)
         }
     }
@@ -960,23 +974,23 @@ enum SkyPainter {
     // MARK: The full moon
 
     private static func lanterns(_ m: SkyMoment, in c: GraphicsContext) {
-        for index in 0..<12 {
+        for index in 0..<8 {
             let i = Double(index)
-            let life: Double = SkyInk.part(m.time * 0.017 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
-            let x: Double = SkyInk.chance(index, 1.7) * m.width + 12 * sin(m.time * 0.4 + i * 2), y: Double = SkyInk.mix(1.04, -0.04, life) * m.height
-            let light: Double = SkyInk.smooth(life * 8) * SkyInk.smooth((1 - life) * 5) * m.quiet(x, y) * 0.85 * SkyInk.smooth(m.come * 1.6)
+            let life: Double = SkyInk.part(m.time * 0.04 * (0.75 + 0.5 * SkyInk.chance(index, 3.1)) + SkyInk.chance(index, 1))
+            let size: Double = SkyInk.mix(0.36, 0.62, SkyInk.chance(index, 2.3)) * m.small
+            let x: Double = SkyInk.mix(0.5, 1, SkyInk.chance(index, 1.7)) * m.width + 8 * sin(m.time * 0.4 + i * 2), y: Double = SkyInk.mix(m.room.floor + 4, m.room.ceiling + 4, life)
+            let light: Double = 0.85 * SkyInk.smooth(m.come * 1.6) * m.room.clear(x, y, 18 * size, soft: 18)
             guard light > 0.01 else { continue }
-            SkyArt.lantern(SkyInk.place(c, x, y, scale: SkyInk.mix(0.42, 0.9, SkyInk.chance(index, 2.3)) * m.k, turn: 0.06 * sin(m.time * 0.8 + i), opacity: light),
-                           flame: 0.85 + 0.15 * sin(m.time * 5 + i * 3), dark: m.dark)
+            SkyArt.lantern(SkyInk.place(c, x, y, scale: size, turn: 0.06 * sin(m.time * 0.8 + i), opacity: light), flame: 0.85 + 0.15 * sin(m.time * 5 + i * 3), dark: m.dark)
         }
-        let near: [(Double, Double, Double)] = [(0.73, 93.6, 1.7), (0.915, 76, 0.95), (0.57, 91.8, 1.05)]
+        let near: [(Double, Double, Double)] = [(0.73, 95, 1.7), (0.915, 78, 0.95), (0.565, 84, 1)]
         for (index, one) in near.enumerated() {
             let i = Double(index)
             let come: Double = arrived(m, index, 0.12, 0.76)
             guard come > 0 else { continue }
-            let x: Double = m.across(one.0) + 8 * sin(m.time * 0.36 + i * 2)
-            let y: Double = m.under(one.1) + 7 * sin(m.time * 0.5 + i * 1.3) + (1 - come) * m.height * 0.4 - 12 * m.stir
-            SkyArt.lantern(SkyInk.place(c, x, y, scale: one.2 * m.k, turn: 0.07 * sin(m.time * 0.8 + i) + 0.1 * m.stir * sin(m.time * 5 + i)),
+            let place: CGPoint = m.stand(one.0, one.1, wide: 13 * one.2 + 9, high: 18 * one.2 + 6, dx: 7 * sin(m.time * 0.36 + i * 2), dy: 6 * sin(m.time * 0.5 + i * 1.3))
+            let comes: SkyMoment.Arrival = m.enter(place, come, wide: 13 * one.2 * m.k, high: 18 * one.2 * m.k)
+            SkyArt.lantern(SkyInk.place(c, comes.x, comes.y, scale: one.2 * m.k * comes.size, turn: 0.07 * sin(m.time * 0.8 + i) + 0.1 * m.stir * sin(m.time * 5 + i), opacity: comes.light),
                            flame: 0.86 + 0.14 * sin(m.time * 5.3 + i * 2), dark: m.dark)
         }
     }
@@ -984,191 +998,234 @@ enum SkyPainter {
 
 // MARK: - The flourish
 
-/// A flourish of the day's things in front of the page: when the moon is touched, from the moon, and when the app is opened
-/// for the first time each day. Two and a half seconds, and never in the way of a finger.
+/// A flourish of the day's things when the moon is touched, and once by itself when the app is opened for the first time
+/// each day: they come out from behind the moon, up through the free sky beside the words. Two and a half seconds.
 enum SkyShow {
     static let seconds: Double = 2.75
 
     /// `p` is the seconds since it began.
-    static func paint(_ scene: SkyScene, _ p: Double, from origin: CGPoint, dark: Bool, size: CGSize, in c: GraphicsContext) {
-        let page = Page(p: p, o: origin, w: Double(size.width), h: Double(size.height), dark: dark)
-        guard page.w > 0, page.h > 0, p > 0, p < seconds + 0.4 else { return }
+    static func paint(_ scene: SkyScene, _ p: Double, _ m: SkyMoment, in c: GraphicsContext) {
+        guard m.room.dressed, p > 0, p < seconds else { return }
+        let g = Flight(p: p, m: m)
         switch scene {
-        case .planes: planes(page, in: c)
-        case .seeds: seeds(page, in: c)
-        case .bubbles: bubbles(page, in: c)
-        case .butterflies: butterflies(page, in: c)
-        case .blossoms: petals(page, in: c)
-        case .balloons: balloons(page, in: c)
-        case .kites: kites(page, in: c)
-        case .lanterns: lanterns(page, in: c)
+        case .planes: planes(g, in: c)
+        case .seeds: seeds(g, in: c)
+        case .bubbles: bubbles(g, in: c)
+        case .butterflies: if m.dark { fireflies(g, in: c) } else { butterflies(g, in: c) }
+        case .blossoms: petals(g, in: c)
+        case .balloons: balloons(g, in: c)
+        case .kites: kites(g, in: c)
+        case .lanterns: lanterns(g, in: c)
         }
     }
-    private struct Page {
-        let p: Double, o: CGPoint, w: Double, h: Double, dark: Bool
-        var ox: Double { Double(o.x) }
-        var oy: Double { Double(o.y) }
-        var k: Double { min(1.15, max(0.88, w / 402)) }
+    /// One moment of it.
+    struct Flight {
+        let p: Double
+        let room: SkyRoom
+        let dark: Bool
+        /// Where everything comes from.
+        let x: Double, y: Double
+        /// 1, and 0 at its very end.
+        let end: Double
+        init(p: Double, m: SkyMoment) {
+            self.p = p
+            room = m.room
+            dark = m.dark
+            x = m.room.moon.map { Double($0.x) } ?? m.width * 0.8
+            y = m.room.moon.map { Double($0.y) } ?? (m.room.ceiling + m.room.floor) / 2 + 10
+            end = SkyInk.smooth((SkyShow.seconds - p) * 2.2)
+        }
         /// How far one of many is through its own part, 0–1: each waits its turn.
         func life(_ index: Int, wait: Double, long: Double) -> Double { (p - wait * SkyInk.chance(index, 7.7)) / long }
+        /// How clearly it is seen: it appears, it goes, and it never reaches a word.
+        func seen(_ x: Double, _ y: Double, _ reach: Double, _ s: Double) -> Double {
+            room.clear(x, y, reach, soft: 20) * SkyInk.smooth(s * 7) * SkyInk.smooth((1 - s) * 3.2) * end
+        }
+        /// A point on a curve that starts at the moon; the four points are measured from there.
+        func curve(_ way: [Double], _ value: Double) -> CGPoint {
+            let u: Double = min(1, max(0, value)), q: Double = 1 - u
+            let a: Double = q * q * q, b: Double = 3 * q * q * u, d: Double = 3 * q * u * u, e: Double = u * u * u
+            let dx: Double = a * way[0] + b * way[2] + d * way[4] + e * way[6]
+            let dy: Double = a * way[1] + b * way[3] + d * way[5] + e * way[7]
+            return CGPoint(x: x + dx, y: y + dy)
+        }
     }
 
-    private static func planes(_ g: Page, in c: GraphicsContext) {
-        let aims: [(Double, Double)] = [(-0.15, 0.05), (0.15, -0.07), (-0.17, 0.34), (0.62, -0.09), (1.17, 0.07), (-0.15, 0.64), (1.17, 0.54)]
-        for (index, aim) in aims.enumerated() {
-            let s: Double = g.life(index, wait: 0.5, long: 1.9)
+    /// Five planes circle up through the free sky.
+    private static let ways: [[Double]] = [
+        [0, -10, -30, -60, -150, -110, -20, -146], [10, 0, 90, -40, 70, -150, -70, -128], [0, -10, -90, -20, -60, -150, 90, -120],
+        [0, 0, 60, -20, 84, -80, 20, -140], [-10, -10, -70, -70, -30, -150, -130, -100],
+    ]
+    private static func planes(_ g: Flight, in c: GraphicsContext) {
+        for (index, way) in ways.enumerated() {
+            let s: Double = (g.p - Double(index) * 0.17) / 1.75
             guard s > 0, s < 1 else { continue }
-            let tx: Double = aim.0 * g.w, ty: Double = aim.1 * g.h
-            let side: Double = index % 2 == 0 ? -0.42 : 0.42
-            let mx: Double = (g.ox + tx) / 2 + (ty - g.oy) * side, my: Double = (g.oy + ty) / 2 - (tx - g.ox) * side
-            func at(_ value: Double) -> CGPoint {
-                let u: Double = min(1, max(0, value))
-                let e: Double = u * u * (1.6 - 0.6 * u), q: Double = 1 - e
-                return CGPoint(x: q * q * g.ox + 2 * q * e * mx + e * e * tx, y: q * q * g.oy + 2 * q * e * my + e * e * ty)
-            }
+            func at(_ u: Double) -> CGPoint { g.curve(way, u * (1.25 - 0.25 * u)) }
             let here: CGPoint = at(s), next: CGPoint = at(s + 0.02)
-            let size: Double = SkyInk.mix(0.12, 0.72, SkyInk.smooth(s * 1.5)) * g.k
+            let size: Double = SkyInk.mix(0.14, 0.5, SkyInk.smooth(s * 1.6)) * (index % 2 == 0 ? 1 : 0.8)
             let gold: Bool = index % 3 == 1
-            for step in 1..<22 {
-                let old: CGPoint = at(s - Double(step) * 0.013)
-                let light: Double = (1 - Double(step) / 22) * SkyInk.smooth(s * 6)
+            let light: Double = g.seen(Double(here.x), Double(here.y), 34 * size, s)
+            for step in 1..<20 {
+                let old: CGPoint = at(s - Double(step) * 0.016)
+                let left: Double = (1 - Double(step) / 20) * light * g.room.clear(Double(old.x), Double(old.y), 4)
+                guard left > 0.02 else { continue }
                 if g.dark {
-                    if step % 3 == 1 { StoryBrush.star(c, Double(old.x), Double(old.y), 13 * size, opacity: light) } else { StoryBrush.dot(c, Double(old.x), Double(old.y), 1, .pale, 0.7 * light) }
+                    if step % 3 == 1 { StoryBrush.star(c, Double(old.x), Double(old.y), 13 * size, opacity: left) } else { StoryBrush.dot(c, Double(old.x), Double(old.y), 0.9, .pale, 0.7 * left) }
                 } else {
-                    StoryBrush.dot(c, Double(old.x), Double(old.y), 1.95 * size, gold ? StoryTone(240, 170, 60) : StoryTone(104, 140, 226), 0.7 * light)
+                    StoryBrush.dot(c, Double(old.x), Double(old.y), 2 * size + 0.4, gold ? StoryTone(240, 170, 60) : StoryTone(104, 140, 226), 0.7 * left)
                 }
             }
+            guard light > 0.01 else { continue }
             let dx: Double = Double(next.x - here.x), dy: Double = Double(next.y - here.y)
             let ahead = SIMD3<Double>(dx, -dy, 0.35 * (dx * dx + dy * dy).squareRoot())
-            SkyArt.plane(SkyInk.place(c, Double(here.x), Double(here.y), scale: size, opacity: SkyInk.smooth(s * 8)), along: ahead, bank: (index % 2 == 0 ? 0.7 : -0.7) * (1 - s), gold: gold, dark: g.dark)
+            SkyArt.plane(SkyInk.place(c, Double(here.x), Double(here.y), scale: size, opacity: light), along: ahead, bank: (index % 2 == 0 ? 0.6 : -0.6) * (1 - s), gold: gold, dark: g.dark)
         }
     }
-    private static func seeds(_ g: Page, in c: GraphicsContext) {
-        for index in 0..<30 {
+    /// A breath over a dandelion.
+    private static func seeds(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<20 {
             let i = Double(index)
-            let s: Double = g.life(index, wait: 0.45, long: 2.1)
+            let s: Double = g.life(index, wait: 0.5, long: 2.1)
             guard s > 0, s < 1 else { continue }
-            let angle: Double = SkyInk.mix(-2.75, 0.1, SkyInk.chance(index, 1)), away: Double = SkyInk.mix(130, 420, SkyInk.chance(index, 2.3)) * StoryEase.out(s) * g.k
-            let low: Double = index % 3 == 0 ? 260 * StoryEase.out(s) * SkyInk.chance(index, 3.3) : 0
-            let x: Double = g.ox + cos(angle) * away - 20 * s + 10 * sin(g.p * 2 + i), y: Double = g.oy + sin(angle) * away * 0.9 + low
-            let size: Double = SkyInk.mix(0.12, SkyInk.mix(0.3, 0.72, SkyInk.chance(index, 4.1)), SkyInk.smooth(s * 2.4)) * g.k
-            let turn: Double = cos(angle) * 0.7 + 0.5 * sin(g.p * 1.6 + i)
-            SkyArt.seed(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: SkyInk.smooth(s * 8) * SkyInk.smooth((1 - s) * 3)), time: g.p, seed: i, dark: g.dark)
+            let angle: Double = SkyInk.mix(-2.9, -0.35, SkyInk.chance(index, 1)), away: Double = SkyInk.mix(60, 190, SkyInk.chance(index, 2.3)) * StoryEase.out(s)
+            let size: Double = SkyInk.mix(0.1, SkyInk.mix(0.22, 0.5, SkyInk.chance(index, 4.1)), SkyInk.smooth(s * 2.4))
+            let x: Double = g.x + cos(angle) * away * 0.95 + 8 * sin(g.p * 2 + i), y: Double = g.y - 8 + sin(angle) * away * 0.86
+            let light: Double = g.seen(x, y, 44 * size, s)
+            guard light > 0.01 else { continue }
+            SkyArt.seed(SkyInk.place(c, x, y, scale: size, turn: cos(angle) * 0.6 + 0.4 * sin(g.p * 1.6 + i), opacity: light), time: g.p, seed: i, dark: g.dark)
         }
     }
-    private static func bubbles(_ g: Page, in c: GraphicsContext) {
-        for index in 0..<24 {
+    private static func bubbles(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<18 {
             let i = Double(index)
-            let s: Double = g.life(index, wait: 0.7, long: 1.8)
+            let s: Double = g.life(index, wait: 0.8, long: 1.75)
             guard s > 0, s < 1.12 else { continue }
-            let radius: Double = SkyInk.mix(6, 30, pow(SkyInk.chance(index, 2.3), 1.6)) * g.k
-            let x: Double = g.ox + SkyInk.mix(-330, 90, SkyInk.chance(index, 1)) * StoryEase.out(s) * g.k + 10 * sin(g.p * 3 + i)
-            let y: Double = g.oy - (SkyInk.mix(-240, 250, SkyInk.chance(index, 4.1)) * StoryEase.out(s) + 40 * s) * g.k
-            if s > 1 { SkyArt.burst(c, x, y, radius, seed: index, gone: (s - 1) / 0.12); continue }
-            let wobble: Double = 0.09 * sin(g.p * 7 + i) * (1 - s), open: Double = max(0.02, StoryEase.back(s * 3))
-            var b: GraphicsContext = SkyInk.place(c, x, y)
+            let radius: Double = SkyInk.mix(4, 19, pow(SkyInk.chance(index, 2.3), 1.5))
+            let x: Double = g.x + SkyInk.mix(-150, 70, SkyInk.chance(index, 1)) * StoryEase.out(s) + 7 * sin(g.p * 3 + i)
+            let y: Double = g.y - SkyInk.mix(20, 150, SkyInk.chance(index, 4.1)) * StoryEase.out(s) - 10 * s
+            let light: Double = g.room.clear(x, y, radius * 1.15, soft: 18) * g.end
+            guard light > 0.01 else { continue }
+            if s > 1 {
+                SkyArt.burst(SkyInk.place(c, 0, 0, opacity: light), x, y, radius, seed: index, gone: (s - 1) / 0.12)
+                continue
+            }
+            let wobble: Double = 0.09 * sin(g.p * 7 + i) * (1 - s), open: Double = max(0.02, StoryEase.back(min(1, s * 3)))
+            var b: GraphicsContext = SkyInk.place(c, x, y, opacity: light)
             b.scaleBy(x: CGFloat(radius * open * (1 + wobble)), y: CGFloat(radius * open * (1 - wobble)))
             SkyArt.bubble(b, radius: radius, turn: g.p * 0.7 + i, dark: g.dark)
         }
     }
-    private static func butterflies(_ g: Page, in c: GraphicsContext) {
-        for index in 0..<(g.dark ? 40 : 13) {
-            let i = Double(index)
-            let s: Double = g.life(index, wait: 0.5, long: 2.1)
+    /// How butterflies and fireflies leave: in a wide fan, each on its own bend.
+    private static func fan(_ g: Flight, _ index: Int, of count: Int, _ s: Double) -> (x: Double, y: Double, angle: Double) {
+        let bend: Double = 1.2 * (1 - s) * (index % 2 == 0 ? -1 : 1)
+        let angle: Double = SkyInk.mix(-3.0, -0.3, (Double(index) + 0.5) / Double(count)) + bend
+        let away: Double = SkyInk.mix(70, 185, SkyInk.chance(index, 2.3)) * StoryEase.out(s)
+        return (g.x + cos(angle) * away * 0.9, g.y + sin(angle) * away * 0.85, angle)
+    }
+    private static func fireflies(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<30 {
+            let s: Double = g.life(index, wait: 0.55, long: 2.1)
             guard s > 0, s < 1 else { continue }
-            let angle: Double = SkyInk.mix(-3.5, 0.55, SkyInk.chance(index, 1)), away: Double = SkyInk.mix(120, 430, SkyInk.chance(index, 2.3)) * StoryEase.out(s) * g.k
-            let twist: Double = 1.3 * (1 - s) * (index % 2 == 0 ? -1 : 1)
-            let low: Double = index % 3 == 0 ? 230 * StoryEase.out(s) * g.k : 0
-            let x: Double = g.ox + cos(angle + twist) * away, y: Double = g.oy + sin(angle + twist) * away * 0.95 + low
-            let light: Double = SkyInk.smooth(s * 7) * SkyInk.smooth((1 - s) * 3)
-            if g.dark {
-                SkyArt.firefly(c, x, y, 16 + 8 * sin(g.p * 7 + i * 2), light)
-            } else {
-                let size: Double = SkyInk.mix(0.15, SkyInk.mix(0.3, 0.62, SkyInk.chance(index, 4.1)), SkyInk.smooth(s * 3)) * g.k
-                SkyArt.butterfly(SkyInk.place(c, x, y, scale: size, turn: cos(angle) * 0.6 + 0.3 * sin(g.p * 3 + i), opacity: light), index, open: 0.5 + 0.5 * sin(g.p * 17 + i))
-            }
+            let spot = fan(g, index, of: 30, s)
+            let radius: Double = 14 + 6 * sin(g.p * 7 + Double(index) * 2)
+            let light: Double = g.seen(spot.x, spot.y, radius * 0.8, s)
+            if light > 0.01 { SkyArt.firefly(c, spot.x, spot.y, radius, light) }
         }
     }
-    private static func petals(_ g: Page, in c: GraphicsContext) {
-        for index in 0..<52 {
+    private static func butterflies(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<9 {
             let i = Double(index)
-            let s: Double = g.life(index, wait: 0.8, long: 1.9)
+            let s: Double = g.life(index, wait: 0.55, long: 2.1)
             guard s > 0, s < 1 else { continue }
-            let x: Double = SkyInk.mix(1.12, -0.25, s + 0.06 * sin(s * 9 + i)) * g.w
-            let y: Double = (SkyInk.mix(-0.25, 0.8, SkyInk.chance(index, 1)) + 0.34 * s + 0.05 * sin(s * 7 + i * 2)) * g.h
+            let spot = fan(g, index, of: 9, s)
+            let size: Double = SkyInk.mix(0.12, SkyInk.mix(0.24, 0.42, SkyInk.chance(index, 4.1)), SkyInk.smooth(s * 3))
+            let light: Double = g.seen(spot.x, spot.y, 44 * size, s)
+            guard light > 0.01 else { continue }
+            SkyArt.butterfly(SkyInk.place(c, spot.x, spot.y, scale: size, turn: cos(spot.angle) * 0.6 + 0.3 * sin(g.p * 3 + i), opacity: light), index, open: 0.5 + 0.5 * sin(g.p * 17 + i))
+        }
+    }
+    /// A gust: petals whirl around the moon and up along the bough.
+    private static func petals(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<34 {
+            let i = Double(index)
+            let s: Double = g.life(index, wait: 0.7, long: 2)
+            guard s > 0, s < 1 else { continue }
+            let angle: Double = 0.9 - s * SkyInk.mix(3.4, 5.2, SkyInk.chance(index, 1)) + SkyInk.chance(index, 6.1) * 0.9
+            let away: Double = SkyInk.mix(40, 150, s) * SkyInk.mix(0.75, 1.15, SkyInk.chance(index, 2.3))
+            let x: Double = g.x + 10 + cos(angle) * away * 0.86, y: Double = g.y - 50 * s + sin(angle) * away * 0.8
+            let size: Double = SkyInk.mix(0.3, 0.72, SkyInk.chance(index, 4.1))
+            let light: Double = g.seen(x, y, 11 * size, s)
+            guard light > 0.01 else { continue }
             let turn: Double = g.p * SkyInk.mix(1.4, 3.4, SkyInk.chance(index, 3.1)) + i
-            SkyArt.petal(SkyInk.place(c, x, y, scale: SkyInk.mix(0.5, 1.25, SkyInk.chance(index, 2.3)) * g.k, turn: turn, opacity: SkyInk.smooth(s * 9) * SkyInk.smooth((1 - s) * 6)),
-                         flip: sin(g.p * 4.6 + i), dark: g.dark)
+            SkyArt.petal(SkyInk.place(c, x, y, scale: size, turn: turn, opacity: light), flip: sin(g.p * 4.6 + i), dark: g.dark)
         }
     }
-    private static func balloons(_ g: Page, in c: GraphicsContext) {
-        let row: [(Double, Double, Double, Int)] = [(0.2, 0, 1, 1), (0.8, 0.2, 0.8, 3), (0.5, 0.34, 1.9, 0), (0.94, 0.5, 1.25, 2), (0.06, 0.55, 0.72, 2)]
+    private static func balloons(_ g: Flight, in c: GraphicsContext) {
+        let row: [(Double, Double, Double, Int)] = [(-92, 0, 0.42, 1), (44, 0.16, 0.5, 3), (-36, 0.3, 0.74, 2), (-4, 0.62, 0.36, 1), (62, 0.7, 0.3, 3)]
         for (index, one) in row.enumerated() {
             let i = Double(index)
-            let s: Double = (g.p - one.1) / 2.25
+            let s: Double = (g.p - one.1) / 2.05
             guard s > 0, s < 1 else { continue }
-            let size: Double = one.2 * g.k
-            let x: Double = one.0 * g.w + 16 * sin(g.p * 1.1 + i), y: Double = SkyInk.mix(g.h + 90 * size, -110 * size, SkyInk.mix(s, SkyInk.smooth(s), 0.4))
-            SkyArt.balloon(SkyInk.place(c, x, y, scale: size, turn: 0.06 * sin(g.p * 1.4 + i), opacity: 0.97), one.3, spin: g.p * 0.05 + i * 0.2, burn: 0.6 + 0.4 * sin(g.p * 5 + i), dark: g.dark)
+            let size: Double = one.2 * SkyInk.mix(0.35, 1, SkyInk.smooth(s * 2.2))
+            let x: Double = g.x + one.0 * SkyInk.smooth(s * 1.8) + 6 * sin(g.p * 1.3 + i)
+            let y: Double = SkyInk.mix(g.y + 14, g.room.ceiling - 6, SkyInk.mix(s, SkyInk.smooth(s), 0.4))
+            let light: Double = g.room.clear(x, y, wide: 34 * size, high: 48 * size, soft: 16) * SkyInk.smooth(s * 6) * g.end
+            guard light > 0.01 else { continue }
+            SkyArt.balloon(SkyInk.place(c, x, y, scale: size, turn: 0.06 * sin(g.p * 1.4 + i), opacity: light), one.3, spin: g.p * 0.05 + i * 0.2, burn: 0.6 + 0.4 * sin(g.p * 5 + i), dark: g.dark)
         }
     }
-    private struct Soar { let points: [Double], wait: Double, size: Double, look: Int }
+    private struct Soar { let way: [Double], wait: Double, size: Double, look: Int }
     private static let soars: [Soar] = [
-        Soar(points: [-0.15, 1.02, 0.42, 0.62, 0.72, 0.3, 1.18, -0.12], wait: 0, size: 1.15, look: 0),
-        Soar(points: [1.14, 0.98, 0.78, 0.5, 0.2, 0.52, -0.18, 0.06], wait: 0.24, size: 0.78, look: 1),
-        Soar(points: [0.2, 1.14, 0.1, 0.7, 0.62, 0.66, 1.16, 0.34], wait: 0.42, size: 0.62, look: 2),
-        Soar(points: [0.62, 1.14, 0.98, 0.74, 0.5, 0.36, 0.36, -0.14], wait: 0.54, size: 0.92, look: 0),
+        Soar(way: [0, -6, -70, -30, -150, -120, -30, -140], wait: 0, size: 0.46, look: 1), Soar(way: [6, -6, 80, -30, 90, -130, -60, -118], wait: 0.3, size: 0.4, look: 2),
+        Soar(way: [0, -10, -50, -90, 40, -160, 74, -80], wait: 0.55, size: 0.34, look: 0),
     ]
     private static let ribbonTones: [StoryTone] = [StoryTone(255, 200, 70), StoryTone(110, 118, 240), StoryTone(58, 184, 190)]
-    /// Kites sweep up through the page, each with two long ribbons after it.
-    private static func kites(_ g: Page, in c: GraphicsContext) {
+    /// Kites loop out from behind the moon, each with two ribbons after it.
+    private static func kites(_ g: Flight, in c: GraphicsContext) {
         for (index, one) in soars.enumerated() {
             let i = Double(index)
-            let s: Double = (g.p - one.wait) / 1.8
-            guard s > 0, s < 1.25 else { continue }
-            func at(_ u: Double) -> CGPoint {
-                let q: Double = 1 - u
-                let a: Double = q * q * q, b: Double = 3 * q * q * u, d: Double = 3 * q * u * u, e: Double = u * u * u
-                let x: Double = a * one.points[0] + b * one.points[2] + d * one.points[4] + e * one.points[6]
-                let y: Double = a * one.points[1] + b * one.points[3] + d * one.points[5] + e * one.points[7]
-                return CGPoint(x: x * g.w, y: y * g.h)
-            }
-            let along: Double = SkyInk.mix(s, SkyInk.smooth(s), s < 1 ? 0.35 : 0)
-            let here: CGPoint = at(along), next: CGPoint = at(along + 0.02)
-            let size: Double = one.size * g.k
+            let s: Double = (g.p - one.wait) / 1.9
+            guard s > 0, s < 1 else { continue }
+            let along: Double = SkyInk.mix(s, SkyInk.smooth(s), 0.35)
+            let here: CGPoint = g.curve(one.way, along), next: CGPoint = g.curve(one.way, along + 0.02)
+            let light: Double = g.seen(Double(here.x), Double(here.y), 50 * one.size, s)
+            guard light > 0.01 else { continue }
             let ribbons: [(Double, StoryTone)] = [(-1, StoryTone(240, 108, 96)), (1, ribbonTones[one.look % ribbonTones.count])]
             for (side, tone) in ribbons {
                 var last: CGPoint?
-                for step in 0...26 {
-                    let q: Double = Double(step) / 26
-                    let near: CGPoint = at(along - q * 0.3), far: CGPoint = at(along - 0.02 - q * 0.3)
+                for step in 0...24 {
+                    let q: Double = Double(step) / 24
+                    let near: CGPoint = g.curve(one.way, along - q * 0.34), far: CGPoint = g.curve(one.way, along - 0.02 - q * 0.34)
                     let dx: Double = Double(near.x - far.x), dy: Double = Double(near.y - far.y)
                     let long: Double = max(0.001, (dx * dx + dy * dy).squareRoot())
-                    let wave: Double = side * (6 * size * (1 - q) + 13 * q * sin(q * 11 - g.p * 8 + side))
+                    let wave: Double = side * (6 * one.size * (1 - q) + 6 * q * sin(q * 11 - g.p * 8 + side))
                     let spot = CGPoint(x: Double(far.x) - dy / long * wave, y: Double(far.y) + dx / long * wave)
-                    if let last {
+                    let shown: Double = 0.9 * (1 - q) * light * g.room.clear(Double(spot.x), Double(spot.y), 4)
+                    if let last, shown > 0.01 {
                         var piece = Path()
                         piece.move(to: last)
                         piece.addLine(to: spot)
-                        c.stroke(piece, with: .color(tone.color(0.9 * (1 - q))), style: SkyInk.line(4.4 * size * (1 - q * 0.75)))
+                        c.stroke(piece, with: .color(tone.color(shown)), style: SkyInk.line(4.4 * one.size * (1 - q * 0.75)))
                     }
                     last = spot
                 }
             }
-            let turn: Double = atan2(Double(next.x - here.x), Double(here.y - next.y)) * 0.75 + 0.1 * sin(g.p * 5 + i)
-            SkyArt.kite(SkyInk.place(c, Double(here.x), Double(here.y), scale: size, turn: turn), one.look, time: g.p * 2, seed: i, dark: g.dark)
+            let turn: Double = atan2(Double(next.x - here.x), Double(here.y - next.y)) * 0.6 + 0.1 * sin(g.p * 5 + i)
+            SkyArt.kite(SkyInk.place(c, Double(here.x), Double(here.y), scale: one.size * SkyInk.mix(0.5, 1, SkyInk.smooth(s * 3)), turn: turn, opacity: light), one.look, time: g.p * 2, seed: i, dark: g.dark)
         }
     }
-    private static func lanterns(_ g: Page, in c: GraphicsContext) {
-        for index in 0..<17 {
+    private static func lanterns(_ g: Flight, in c: GraphicsContext) {
+        for index in 0..<13 {
             let i = Double(index)
-            let s: Double = g.life(index, wait: 0.55, long: 2.15)
+            let s: Double = g.life(index, wait: 0.7, long: 2.05)
             guard s > 0, s < 1 else { continue }
-            let size: Double = SkyInk.mix(1, 2.9, pow(SkyInk.chance(index, 2.3), 1.5)) * g.k
-            let rise: Double = StoryEase.out(s) * 0.75 + s * 0.25
-            let x: Double = SkyInk.chance(index, 1) * g.w + 12 * sin(g.p * 1.4 + i), y: Double = SkyInk.mix(1.08, SkyInk.mix(-0.1, 0.35, SkyInk.chance(index, 4.1)), rise) * g.h
-            SkyArt.lantern(SkyInk.place(c, x, y, scale: size, turn: 0.09 * sin(g.p * 2 + i), opacity: SkyInk.smooth(s * 6) * SkyInk.smooth((1 - s) * 3.4)),
-                           flame: 0.86 + 0.14 * sin(g.p * 11 + i), dark: g.dark)
+            let size: Double = SkyInk.mix(0.5, 1.35, pow(SkyInk.chance(index, 2.3), 1.4)) * SkyInk.mix(0.5, 1, SkyInk.smooth(s * 2))
+            let x: Double = g.x + SkyInk.mix(-140, 66, SkyInk.chance(index, 1)) * SkyInk.smooth(s * 1.6 + 0.2) + 6 * sin(g.p * 1.4 + i)
+            let to: Double = g.room.ceiling + SkyInk.mix(-4, 50, SkyInk.chance(index, 4.1)), rise: Double = StoryEase.out(s) * 0.7 + s * 0.3
+            let y: Double = SkyInk.mix(g.y + 30, to, rise)
+            let light: Double = g.seen(x, y, 18 * size, s)
+            guard light > 0.01 else { continue }
+            SkyArt.lantern(SkyInk.place(c, x, y, scale: size, turn: 0.09 * sin(g.p * 2 + i), opacity: light), flame: 0.86 + 0.14 * sin(g.p * 11 + i), dark: g.dark)
         }
     }
 }
