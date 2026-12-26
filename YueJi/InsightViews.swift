@@ -127,10 +127,13 @@ struct YearReviewView: View {
         ScrollViewReader { scroller in
             List {
                 Section {
-                    yearPicker
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
+                    // With a single year there is nothing to choose, and the line below names it.
+                    if earliestYear < currentYear {
+                        yearPicker
+                            .listRowBackground(Color.clear)
+                            .listRowSeparator(.hidden)
+                            .listRowInsets(EdgeInsets(top: 3, leading: 0, bottom: 0, trailing: 0))
+                    }
                     // An empty year ends the section here, whose rounded corner needs a little more room below the words.
                     hero
                         .listRowBackground(Color.clear)
@@ -522,25 +525,10 @@ struct YearReviewView: View {
         if !snapshot.merchants.isEmpty {
             Section {
                 ForEach(Array(snapshot.merchants.enumerated()), id: \.element.id) { index, merchant in
-                    HStack(spacing: 12) {
-                        Text(String(index + 1))
-                            .font(.subheadline.weight(.bold)).monospacedDigit()
-                            .foregroundStyle(.secondary)
-                            .frame(width: 22)
-                            .accessibilityHidden(true)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(merchant.name).font(.body.weight(.semibold)).lineLimit(1)
-                            Text(merchant.payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(merchant.payments) + tr(" 笔付款", " payments", " bayaran"))
-                                .font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 8)
-                        Text(amountText(merchant.cents)).font(.body.weight(.semibold)).monospacedDigit()
-                    }
-                    .padding(.vertical, 2)
-                    .accessibilityElement(children: .combine)
+                    ShopRow(place: index + 1, name: merchant.name, payments: merchant.payments, amount: amountText(merchant.cents))
                 }
             } header: {
-                DashboardSectionHeader(title: tr("常去的商户", "Top merchants", "Peniaga utama"))
+                DashboardSectionHeader(title: ShopRow.heading)
             }
         }
     }
@@ -629,7 +617,19 @@ private struct YearMonthsChart: View {
     }
 
     var body: some View {
-        let emphasized = scrubbed ?? selected
+        let emphasized: Int = scrubbed ?? selected
+        let cents: Int = months.indices.contains(emphasized - 1) ? months[emphasized - 1] : 0
+        // The month and its amount stand above the bars, as on every other chart: on the bar they would sit on the grid.
+        VStack(alignment: .leading, spacing: 10) {
+            ChartReadout(title: calendar.standaloneMonthSymbols[max(0, min(11, emphasized - 1))], value: hidden ? DashboardView.maskedAmount : money(cents))
+            chart(emphasized)
+        }
+        .onChange(of: scrubbed) { _, value in if let value { slide(over: value) } }
+        .animation(reduceMotion ? nil : YueJiMotion.content, value: selected)
+        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: scrubbed)
+        .animation(reduceMotion ? nil : YueJiMotion.content, value: months)
+    }
+    private func chart(_ emphasized: Int) -> some View {
         Chart {
             ForEach(bars) { bar in
                 BarMark(x: .value("Month", label(bar.month)),
@@ -637,13 +637,6 @@ private struct YearMonthsChart: View {
                         width: .ratio(0.62))
                     .cornerRadius(4)
                     .foregroundStyle(bar.month == emphasized ? IslandTheme.accent : IslandTheme.accent.opacity(0.28))
-                    .annotation(position: .top, spacing: 4, overflowResolution: AnnotationOverflowResolution(x: .fit(to: .plot), y: .disabled)) {
-                        if bar.month == emphasized && !hidden && bar.cents > 0 {
-                            Text(money(bar.cents))
-                                .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                        }
-                    }
             }
             if let average, average > 0 {
                 RuleMark(y: .value("Average", Double(average) / 100))
@@ -687,11 +680,7 @@ private struct YearMonthsChart: View {
                     .accessibilityHidden(true)
             }
         }
-        .frame(height: 190)
-        .onChange(of: scrubbed) { _, value in if let value { slide(over: value) } }
-        .animation(reduceMotion ? nil : YueJiMotion.content, value: selected)
-        .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: scrubbed)
-        .animation(reduceMotion ? nil : YueJiMotion.content, value: months)
+        .frame(height: 176)
     }
     /// The month of the bar under a point of the chart.
     private func month(at location: CGPoint, proxy: ChartProxy, geometry: GeometryProxy) -> Int? {

@@ -57,7 +57,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         switch self {
         case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
         case .screenshot: return tr("导入截图", "Import screenshot", "Import skrin")
-        case .reimbursements: return tr("报销", "Reimbursements", "Tuntutan")
+        case .reimbursements: return tr("报销", "Claims", "Tuntutan")
         case .recurring: return tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")
         case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
         case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")
@@ -814,7 +814,8 @@ private struct NoSpendCalendar: View {
     let noSpendDays: Set<Date>
     @ScaledMetric(relativeTo: .caption) private var cell: CGFloat = 30
     var body: some View {
-        let calendar: Calendar = SpendingChallenges.weekCalendar()
+        // The weekly challenges run from Monday; a month is shown as everywhere else in the app.
+        let calendar: Calendar = .app
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
         let today: Date = calendar.startOfDay(for: Date())
         let weeks: [[Date?]] = stride(from: 0, to: cells.count, by: 7).map { start in
@@ -867,7 +868,7 @@ private struct NoSpendCalendar: View {
         if kept { return Color.primary }
         return future ? Color.secondary.opacity(0.5) : Color.secondary
     }
-    /// One letter for each weekday, Monday first, in the app's language.
+    /// One letter for each weekday, beginning with the calendar's first, in the app's language.
     static func weekdays(_ calendar: Calendar) -> [String] {
         var named = calendar
         named.locale = Locale(identifier: AppLanguage.localeID)
@@ -1014,7 +1015,8 @@ private struct DebtRow: View {
             } details: {
                 Text(terms).font(.footnote).foregroundStyle(.secondary)
                 if let payoff {
-                    Text(tr("第 \(payoff) 个月还清", LocalizedPhrase("Paid in month \(payoff)"), "Selesai bulan \(payoff)")).font(.footnote).foregroundStyle(.secondary)
+                    let when: String = (Calendar.app.date(byAdding: .month, value: payoff, to: Date()) ?? Date()).appFormatted(.dateTime.month(.abbreviated).year())
+                    Text(tr("\(when)还清", LocalizedPhrase("Paid off in \(when)"), "Selesai \(when)")).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             RowChevron()
@@ -1040,15 +1042,19 @@ private struct DebtChart: View {
     let plan: DebtPlan
     let baseline: DebtPlan
     @State private var picked: Int?
+    private static var planName: String { tr("你的计划", "Your plan", "Pelan anda") }
+    private static var baseName: String { tr("只付月供", "Payments only", "Bayaran sahaja") }
+    /// Without anything extra the plan is what the payments alone come to: one line, and no names for it.
+    private var alone: Bool { plan.balances == baseline.balances }
+    private static func day(_ month: Int) -> Date { Calendar.app.date(byAdding: .month, value: month, to: Date()) ?? Date() }
     private func balance(_ plan: DebtPlan, at month: Int) -> Int {
         guard !plan.balances.isEmpty else { return 0 }
         return month < plan.balances.count ? plan.balances[month] : 0
     }
-    private func readoutTitle(_ month: Int) -> String {
-        tr("第 \(month) 个月", LocalizedPhrase("Month \(month)"), "Bulan \(month)")
-    }
+    private func readoutTitle(_ month: Int) -> String { Self.day(month).appFormatted(.dateTime.month(.wide).year()) }
     var body: some View {
-        let points: [DebtPoint] = Self.points(plan: plan, baseline: baseline)
+        let points: [DebtPoint] = Self.points(plan: plan, baseline: alone ? nil : baseline)
+        let light = LinearGradient(colors: [IslandTheme.accent.opacity(0.22), IslandTheme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom)
         VStack(alignment: .leading, spacing: 8) {
             if let month = picked {
                 ChartReadout(title: readoutTitle(max(0, month)), value: money(balance(plan, at: max(0, month))))
@@ -1056,6 +1062,9 @@ private struct DebtChart: View {
                 ChartReadout(title: tr("现在", "Now", "Sekarang"), value: money(balance(plan, at: 0)))
             }
             Chart {
+                ForEach(points.filter { $0.series == Self.planName }) { point in
+                    AreaMark(x: .value("Month", point.month), y: .value("RM", point.ringgit)).foregroundStyle(light)
+                }
                 ForEach(points) { point in
                     LineMark(x: .value("Month", point.month), y: .value("RM", point.ringgit))
                         .foregroundStyle(by: .value("Plan", point.series))
@@ -1065,19 +1074,28 @@ private struct DebtChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
+            .chartForegroundStyleScale(domain: [Self.planName, Self.baseName], range: [IslandTheme.accent, IslandPalette.pebble])
+            .chartLegend(alone ? .hidden : .visible)
+            .chartXAxis {
+                AxisMarks(values: .automatic(desiredCount: 4)) { value in
+                    AxisValueLabel {
+                        if let month = value.as(Int.self) { Text(Self.day(month).appFormatted(.dateTime.month(.abbreviated).year())) }
+                    }
+                }
+            }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("债务余额走势", "Debt balance over time", "Baki hutang dari masa ke masa"))
         }
     }
-    static func points(plan: DebtPlan, baseline: DebtPlan) -> [DebtPoint] {
-        let planName: String = tr("你的计划", "Your plan", "Pelan anda")
-        let baseName: String = tr("只付月供", "Payments only", "Bayaran sahaja")
-        let limit: Int = max(plan.balances.count, min(baseline.balances.count, plan.balances.count * 3))
+    static func points(plan: DebtPlan, baseline: DebtPlan?) -> [DebtPoint] {
+        let planName: String = Self.planName, baseName: String = Self.baseName
         var result: [DebtPoint] = []
         for (index, cents) in plan.balances.enumerated() {
             result.append(DebtPoint(id: "plan\(index)", month: index, ringgit: Double(cents) / 100, series: planName))
         }
+        guard let baseline else { return result }
+        let limit: Int = max(plan.balances.count, min(baseline.balances.count, plan.balances.count * 3))
         for (index, cents) in baseline.balances.prefix(limit).enumerated() {
             result.append(DebtPoint(id: "base\(index)", month: index, ringgit: Double(cents) / 100, series: baseName))
         }

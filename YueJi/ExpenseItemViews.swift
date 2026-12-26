@@ -42,8 +42,9 @@ struct SavedTransactionItemsSection: View {
                 guard presentationAllowed else { return }
                 onEdit(nil)
             } label: {
-                Label((entry.items ?? []).isEmpty ? tr("添加物品", "Add items", "Tambah item") : tr("编辑物品", "Edit items", "Edit item"), systemImage: "list.bullet.rectangle")
-                    .frame(minHeight: 44)
+                IslandRowLabel(title: (entry.items ?? []).isEmpty ? tr("添加物品", "Add items", "Tambah item") : tr("编辑物品", "Edit items", "Edit item"),
+                               symbol: "list.bullet", color: IslandPalette.sky)
+                    .contentShape(Rectangle())
             }.buttonStyle(.borderless).disabled(!presentationAllowed)
                 .accessibilityIdentifier("transaction.items.edit")
         }

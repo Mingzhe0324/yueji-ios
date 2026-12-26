@@ -85,6 +85,12 @@ struct ReceiptAllocationView: View {
                         if notice.possibleDuplicate {
                             Toggle(tr("已核对，确实是另一笔收款", "Checked: this is a separate receipt", "Disemak: penerimaan berasingan"), isOn: $distinct)
                         }
+                    }
+                    Section {
+                        Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
+                            .buttonStyle(LedgerPrimaryActionStyle())
+                            .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
+                            .pageRow(top: 3, bottom: 3)
                     } footer: {
                         Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
                     }
@@ -92,13 +98,6 @@ struct ReceiptAllocationView: View {
             }
         }.yuejiListSurface().numberPadBar()
             .navigationTitle(tr("收款分配", "Allocate receipt", "Agih penerimaan")).navigationBarTitleDisplayMode(.inline)
-            .safeAreaInset(edge: .bottom) {
-                if let notice, notice.status == "pending" {
-                    Button(tr("核对并确认", "Review and confirm", "Semak dan sahkan")) { confirming = true }
-                        .buttonStyle(LedgerPrimaryActionStyle()).padding()
-                        .disabled(notice.bankAccountID == nil || drafts.isEmpty || total != notice.cents || model.isWorking(workKey) || (notice.possibleDuplicate && !distinct))
-                }
-            }
             .confirmationDialog(tr("按以上用途分配这笔收款？", "Allocate this receipt as shown?", "Agih penerimaan seperti ditunjukkan?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(tr("确认分配", "Confirm allocations", "Sahkan agihan")) {
                     let drafts = drafts, date = date, distinct = distinct
@@ -1909,8 +1908,9 @@ struct NoticeSettlementFriendView: View {
                 NavigationLink { NoticeNetSettlementView(noticeID: noticeID, friend: friend.id) } label: { FriendBalanceRow(friend: friend) }
             }
             if friends.isEmpty {
-                Text(tr("没有可结算的欠款，请先记录原账目及分账。", "No debts to settle. Record the original entries and shares first.", "Tiada hutang untuk diselesaikan. Rekod transaksi asal dan bahagian dahulu."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有可结算的欠款", "No debts to settle", "Tiada hutang untuk diselesaikan"),
+                                 message: tr("请先记录原账目及分账。", "Record the original entries and shares first.", "Rekod transaksi asal dan bahagian dahulu."))
+                    .listRowBackground(Color.clear)
             }
         }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a friend", "Pilih rakan"))
     }
