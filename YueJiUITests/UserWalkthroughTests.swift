@@ -1382,6 +1382,25 @@ final class MotionWalk: XCTestCase {
         page("transferedit"); ask("transfer", app.buttons["Delete transfer"])
         page("x_networthedit"); ask("networth", app.buttons["Delete this item"].firstMatch)
     }
+    /// The sky beside the title while the page is swiped: slowly up and back, pulled down, and flicked.
+    func testSkySwipes() {
+        continueAfterFailure = true
+        func mark(_ name: String) { print("MOTION|\(name)|\(Date().timeIntervalSince1970)") }
+        func swipe(_ from: CGFloat, _ by: CGFloat, _ speed: CGFloat, _ hold: TimeInterval) {
+            let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: from))
+            start.press(forDuration: 0.02, thenDragTo: start.withOffset(CGVector(dx: 0, dy: by)), withVelocity: XCUIGestureVelocity(speed), thenHoldForDuration: hold)
+        }
+        for tab in ["0", "5"] {
+            app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                                   "-openingAnimationEnabled", "NO", "-feedbackSounds", "NO", "-screenshotSample", "YES", "-yearStory.offered.v1", "2026+", "-moon.greeted.v1", "YES", "-previewTab", tab]
+            app.terminate(); app.launch(); sleep(5)
+            shot("sky\(tab)_rest")
+            mark("newSkyUp" + tab); swipe(0.7, -70, 60, 0.5); sleep(2); shot("sky\(tab)_up")
+            mark("newSkyBack" + tab); swipe(0.5, 110, 80, 0.2); sleep(3); shot("sky\(tab)_back")
+            mark("newSkyPull" + tab); swipe(0.4, 160, 120, 0.5); sleep(3); shot("sky\(tab)_pulled")
+            mark("newSkyFlick" + tab); app.swipeUp(velocity: .fast); sleep(2); app.swipeDown(velocity: .fast); app.swipeDown(velocity: .fast); sleep(3); shot("sky\(tab)_flicked")
+        }
+    }
     /// The small title of an entry's page while the page is scrolled up and down, and the date row of money that came in.
     func testSettledRows() {
         continueAfterFailure = true
