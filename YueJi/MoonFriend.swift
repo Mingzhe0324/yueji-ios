@@ -231,10 +231,12 @@ struct SparkBurst: View {
     let beat: Int
     var reach: CGFloat = 34
     var count = 9
+    /// Only upwards, where words stand under it.
+    var up = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var spread: Double = 1
     var body: some View {
-        SparkRing(spread: spread, count: count, reach: reach)
+        SparkRing(spread: spread, count: count, reach: reach, up: up)
             .frame(width: reach * 2 + 18, height: reach * 2 + 18)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -252,6 +254,7 @@ private struct SparkRing: View, Animatable {
     var spread: Double
     let count: Int
     let reach: CGFloat
+    let up: Bool
     var animatableData: Double {
         get { spread }
         set { spread = newValue }
@@ -260,9 +263,12 @@ private struct SparkRing: View, Animatable {
         Canvas { context, size in
             guard spread > 0.001, spread < 0.999 else { return }
             let out: Double = 1 - pow(1 - spread, 2.4)
+            let fan: Double = 1.1 * Double.pi
             for index in 0..<count {
                 let large: Bool = index % 2 == 0
-                let angle: Double = Double(index) / Double(count) * 2 * Double.pi + 0.3
+                let around: Double = Double(index) / Double(count) * 2 * Double.pi + 0.3
+                let above: Double = -0.5 * Double.pi + fan * (Double(index) / Double(max(1, count - 1)) - 0.5)
+                let angle: Double = up ? above : around
                 let far: CGFloat = reach * CGFloat(out) * (large ? 1 : 0.68)
                 let place = CGPoint(x: size.width / 2 + CGFloat(cos(angle)) * far, y: size.height / 2 + CGFloat(sin(angle)) * far)
                 let left: Double = 1 - spread

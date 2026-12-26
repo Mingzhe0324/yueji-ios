@@ -2,7 +2,7 @@ import SwiftUI
 
 // MARK: - Its clock
 
-/// Keeps time for the sky: when today's scene came in, when the moon stirred it, and the flourish in front of the page. The
+/// Keeps time for the sky: when today's scene came in, when the moon stirred it, and the flourish around the moon. The
 /// scenes themselves follow the phone's clock, so all five tabs stand under the same sky.
 @MainActor final class SkyStage: ObservableObject {
     static let shared = SkyStage()
@@ -14,14 +14,16 @@ import SwiftUI
     nonisolated static let away: Double = 600
     private static let greetedKey = "sky.greeted.v1"
 
-    /// What crosses the page, and from where.
+    /// What comes out from behind the moon.
     struct Show: Equatable {
         enum Act: Equatable { case scene(SkyScene), festival(Festival) }
         let act: Act
-        let from: CGPoint
         let began: Date
     }
     @Published private(set) var show: Show?
+    /// What the line under the Overview's title says, so that the sky leaves room for it.
+    @Published private(set) var greeting = ""
+    func greets(_ words: String) { if greeting != words { greeting = words } }
     private var ending: Task<Void, Never>?
     private var arrival: Date?
     private var stirred: Date?
@@ -55,16 +57,26 @@ import SwiftUI
         known = (choice: choice, day: day, scene: scene)
         return scene
     }
-    func moment(of scene: SkyScene, at date: Date, still: Bool, dark: Bool, size: CGSize) -> SkyMoment {
-        var moment = SkyMoment(time: still ? scene.still : date.timeIntervalSinceReferenceDate, dark: dark,
-                               width: Double(size.width), height: Double(size.height), top: Self.clock)
-        guard !still else { return moment }
+    /// Whether stars are out, worked out once a minute.
+    func night(at date: Date) -> Bool {
+        let minute: Int = Int(date.timeIntervalSinceReferenceDate / 60)
+        if let dusk, dusk.minute == minute { return dusk.night }
+        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
+        let night: Bool = DaylightPalette.isNight(hour: Double(parts.hour ?? 12) + Double(parts.minute ?? 0) / 60)
+        dusk = (minute: minute, night: night)
+        return night
+    }
+    private var dusk: (minute: Int, night: Bool)?
+    /// `resting` is the moment to show where nothing may move.
+    func moment(at date: Date, resting: Double?, dark: Bool, room: SkyRoom) -> SkyMoment {
+        var moment = SkyMoment(time: resting ?? date.timeIntervalSinceReferenceDate, dark: dark, room: room)
+        guard resting == nil else { return moment }
         moment.come = arrival.map { Self.part(date.timeIntervalSince($0), of: Self.arriving) } ?? 0
         moment.stir = stirred.map { Self.stir(date.timeIntervalSince($0)) } ?? 0
         return moment
     }
     /// How far down a page's bar begins: under the clock, or under the island.
-    private static var clock: Double {
+    static var clock: Double {
         if let measured { return measured }
         let window: UIWindow? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows).first { $0.safeAreaInsets.top > 0 }
         guard let window else { return 59 }
@@ -74,8 +86,8 @@ import SwiftUI
     }
     private static var measured: Double?
 
-    /// The moon was touched: the sky sways, and a flourish of the day's things crosses the page from there.
-    @discardableResult func play(from place: CGRect?) -> Bool {
+    /// The moon was touched: the sky sways, and a flourish of the day's things comes out from behind it.
+    @discardableResult func play() -> Bool {
         guard show == nil, ElegantMotion.enabled, UserDefaults.standard.isOn("playfulAnimations"), !UIAccessibility.isReduceMotionEnabled, !ProcessInfo.processInfo.isLowPowerModeEnabled else { return false }
         let act: Show.Act
         if let festival = Festival.now { act = .festival(festival) }
@@ -83,8 +95,7 @@ import SwiftUI
         else { return false }
         let now = Date()
         stirred = now
-        let from: CGPoint = place.map { CGPoint(x: $0.midX, y: $0.midY) } ?? CGPoint(x: 326, y: 260)
-        show = Show(act: act, from: from, began: now)
+        show = Show(act: act, began: now)
         FeedbackSounds.shared.play(.breeze)
         FeedbackHaptics.play(.breeze)
         ending?.cancel()
@@ -97,9 +108,9 @@ import SwiftUI
     }
     /// Once a day the sky says hello by itself.
     var owesGreeting: Bool { UserDefaults.standard.integer(forKey: Self.greetedKey) != DayNumber.of(Date()) }
-    func greet(from place: CGRect?) {
+    func greet() {
         UserDefaults.standard.set(DayNumber.of(Date()), forKey: Self.greetedKey)
-        play(from: place)
+        play()
     }
 }
 
@@ -111,16 +122,10 @@ extension UserDefaults {
 
 extension SkyStage.Show {
     /// `passed` is the seconds since it began.
-    func paint(_ passed: Double, dark: Bool, size: CGSize, in context: GraphicsContext) {
+    func paint(_ passed: Double, _ moment: SkyMoment, in context: GraphicsContext) {
         switch act {
-        case .scene(let scene):
-            SkyShow.paint(scene, passed, from: from, dark: dark, size: size, in: context)
-        case .festival(let festival):
-            var c = context
-            c.opacity = SkyInk.smooth(passed * 3) * SkyInk.smooth((SkyShow.seconds - passed) * 1.4)
-            c.drawLayer { layer in
-                for turn in 0..<2 { FestivalParticles.paint(festival.effect, time: 40 + Double(turn) * 37 + passed * 7, dark: dark, in: layer, size: size) }
-            }
+        case .scene(let scene): SkyShow.paint(scene, passed, moment, in: context)
+        case .festival(let festival): FestivalSky.show(festival, passed, moment, in: context)
         }
     }
 }
@@ -181,40 +186,58 @@ extension Festival {
 
 // MARK: - Behind the pages
 
-/// The day's scene behind a tab's words and cards. It takes no touches and moves only on the tab in view; after a minute
-/// it draws itself less often. A still picture with Reduce Motion, Low Power Mode or Animations off, and nothing at all
-/// with Reduce Transparency or Increase Contrast, or while a festival has the sky.
+/// The day's scene in the free space of a tab's head (`SkyRoom`), behind everything the page says: the festival's when there
+/// is one, stars by night, and the flourish when the moon is touched. It moves with the page and is gone once the head is.
+/// It takes no touches and moves only on the tab in view; after a minute it draws itself less often. A still picture with
+/// Reduce Motion, Low Power Mode or Animations off, and nothing at all with Reduce Transparency or Increase Contrast.
 struct SkySceneLayer: View {
+    let head: SkyHead
+    let anchor: SkyAnchor
+    @ObservedObject private var place: SkyAnchor.Place
+    @ObservedObject private var stage = SkyStage.shared
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @Environment(\.yuejiReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.scenePhase) private var phase
     @Environment(\.ambientActive) private var active
     @AppStorage(SkyScene.settingKey) private var skies = true
     @AppStorage(SkyScene.choiceKey) private var choice = ""
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
+    @AppStorage("daylightBackgrounds") private var daylight = true
     /// Nothing has happened for a while.
     @State private var calm = false
-    private var shows: Bool {
-        guard skies, contrast != .increased, !reduceTransparency else { return false }
-        return !festivals || Festival.showing(on: Date(), preview: festivalPreview) == nil
+
+    init(head: SkyHead, anchor: SkyAnchor) {
+        self.head = head
+        self.anchor = anchor
+        _place = ObservedObject(wrappedValue: anchor.place)
     }
+    private var festival: Festival? { festivals ? Festival.showing(on: Date(), preview: festivalPreview) : nil }
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || UserDefaults.standard.bool(forKey: "previewStill") }
+    /// Earlier systems can't say how far a page is scrolled, and a sky that stays while the words move would lie under them.
+    private var follows: Bool {
+        if #available(iOS 18.0, *) { return true }
+        return false
+    }
+    private var pace: Double {
+        if active && stage.show != nil { return 1.0 / 60.0 }
+        return calm && festival == nil ? 1.0 / 15.0 : 1.0 / 30.0
+    }
 
     var body: some View {
-        if shows {
-            let dark: Bool = scheme == .dark
+        if follows, contrast != .increased, !reduceTransparency {
             GeometryReader { space in
-                TimelineView(.animation(minimumInterval: calm ? 1.0 / 15.0 : 1.0 / 30.0, paused: still || !active || phase != .active)) { clock in
-                    let scene: SkyScene = SkyStage.shared.scene(on: clock.date, choice: choice)
-                    let moment: SkyMoment = SkyStage.shared.moment(of: scene, at: clock.date, still: still, dark: dark, size: space.size)
-                    Canvas(rendersAsynchronously: true) { context, _ in SkyPainter.paint(scene, moment, in: context) }
-                }
+                // The room is measured again whenever the words, their size or the moon's place change.
+                let _ = typeSize
+                let room: SkyRoom = head.room(width: Double(space.size.width), top: SkyStage.clock, line: stage.greeting, moon: place.moon)
+                sky(room).frame(height: room.floor + 8, alignment: .top)
             }
             .ignoresSafeArea()
-            .modifier(TiltDepth(points: 7))
+            .modifier(TiltDepth(points: 4))
+            .modifier(SkyLifted(scroll: anchor.scroll))
             .allowsHitTesting(false)
             .accessibilityHidden(true)
             .onAppear { SkyStage.shared.begin() }
@@ -230,31 +253,26 @@ struct SkySceneLayer: View {
             }
         }
     }
-    private struct Awake: Equatable { let active: Bool; let front: Bool }
-}
-
-/// The flourish over whatever page is open.
-struct SkyShowLayer: View {
-    @ObservedObject private var stage = SkyStage.shared
-    @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let held: Double = UserDefaults.standard.double(forKey: "previewShow")
-        if held > 0, let scene = SkyScene.now {
-            let dark: Bool = scheme == .dark
-            Canvas { context, size in SkyShow.paint(scene, held, from: CGPoint(x: 326, y: 262), dark: dark, size: size, in: context) }
-                .ignoresSafeArea().allowsHitTesting(false)
-        } else if let show = stage.show {
-            let dark: Bool = scheme == .dark
-            TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { clock in
-                let passed: Double = clock.date.timeIntervalSince(show.began)
-                Canvas(rendersAsynchronously: true) { context, size in show.paint(passed, dark: dark, size: size, in: context) }
+    private func sky(_ room: SkyRoom) -> some View {
+        let dark: Bool = scheme == .dark
+        let festival: Festival? = self.festival
+        let show: SkyStage.Show? = active ? stage.show : nil
+        return TimelineView(.animation(minimumInterval: pace, paused: still || !active || phase != .active || place.gone)) { clock in
+            let scene: SkyScene = SkyStage.shared.scene(on: clock.date, choice: choice)
+            let resting: Double? = still ? (festival == nil ? scene.still : FestivalSky.still) : nil
+            let moment: SkyMoment = SkyStage.shared.moment(at: clock.date, resting: resting, dark: dark, room: room)
+            let stars: Bool = dark && daylight && festival == nil && SkyStage.shared.night(at: clock.date)
+            let passed: Double = show.map { clock.date.timeIntervalSince($0.began) } ?? 0
+            Canvas(rendersAsynchronously: true) { context, _ in
+                if stars { SkyPainter.stars(moment, in: context) }
+                if let festival { FestivalSky.paint(festival, moment, in: context) } else if skies { SkyPainter.paint(scene, moment, in: context) }
+                show?.paint(passed, moment, in: context)
+                let held: Double = UserDefaults.standard.double(forKey: "previewShow")
+                if held > 0 { SkyStage.Show(act: festival.map { .festival($0) } ?? .scene(scene), began: clock.date).paint(held, moment, in: context) }
             }
-            .id(show.began)
-            .ignoresSafeArea()
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
         }
     }
+    private struct Awake: Equatable { let active: Bool; let front: Bool }
 }
 
 // MARK: - Choosing one
@@ -397,6 +415,8 @@ private struct SkyCard: View {
     @State private var arrival = Date()
     @State private var began: Date?
     @State private var hops = 0
+    /// How much room its words take.
+    @State private var said: CGSize = .zero
     private static let height: CGFloat = 232
     private var still: Bool { reduceMotion || ProcessInfo.processInfo.isLowPowerModeEnabled || UserDefaults.standard.bool(forKey: "previewStill") }
 
@@ -404,32 +424,21 @@ private struct SkyCard: View {
         let dark: Bool = scheme == .dark
         GeometryReader { space in
             let size: CGSize = space.size
-            let moon = CGPoint(x: size.width * 0.812, y: 170)
+            let room: SkyRoom = .card(size, words: said)
+            let moon: CGPoint = room.moon ?? .zero
             ZStack(alignment: .topLeading) {
-                LivingSky(colors: colors, strength: dark ? 0.62 : 0.42, stars: dark, moving: !still && phase == .active)
-                TimelineView(.animation(minimumInterval: 1.0 / 30.0, paused: still || phase != .active)) { clock in
-                    canvas(clock.date, dark: dark, size: size) { moment, context in
-                        if case .scene(let scene) = look { SkyPainter.paint(scene, moment, in: context) }
-                    }
+                LivingSky(colors: colors, strength: dark ? 0.62 : 0.42, moving: !still && phase == .active)
+                TimelineView(.animation(minimumInterval: began == nil ? 1.0 / 30.0 : 1.0 / 60.0, paused: still || phase != .active)) { clock in
+                    canvas(clock.date, dark: dark, room: room)
                 }
                 words
+                    .onGeometryChange(for: CGSize.self, of: { $0.size }) { said = $0 }
                     .padding(18)
                     .frame(maxWidth: size.width * 0.62, alignment: .leading)
                 MoonFriend(mood: .cheer, size: 92, hops: hops, high: 0.7)
                     .frame(width: 100, height: 100)
                     .position(moon)
                     .accessibilityHidden(true)
-                if case .festival(let festival) = look, !still { FestivalParticles(effect: festival.effect) }
-                if let began, !still {
-                    TimelineView(.animation(minimumInterval: 1.0 / 60.0)) { clock in
-                        let passed: Double = clock.date.timeIntervalSince(began)
-                        Canvas(rendersAsynchronously: true) { context, size in
-                            if case .scene(let scene) = look { SkyShow.paint(scene, passed, from: moon, dark: dark, size: size, in: context) }
-                        }
-                    }
-                    .id(began)
-                    .allowsHitTesting(false)
-                }
             }
         }
         .frame(height: typeSize.isAccessibilitySize ? Self.height + 90 : Self.height)
@@ -459,23 +468,35 @@ private struct SkyCard: View {
         hops += 1
         if began == nil { began = Date() }
     }
-    private func canvas(_ date: Date, dark: Bool, size: CGSize, draw: @escaping (SkyMoment, GraphicsContext) -> Void) -> some View {
-        var moment = SkyMoment(time: still ? resting : date.timeIntervalSinceReferenceDate, dark: dark, width: Double(size.width), height: Double(size.height), top: 2)
+    private func canvas(_ date: Date, dark: Bool, room: SkyRoom) -> some View {
+        var moment = SkyMoment(time: still ? resting : date.timeIntervalSinceReferenceDate, dark: dark, room: room)
         if !still {
             moment.come = SkyStage.part(date.timeIntervalSince(arrival), of: SkyStage.arriving)
             moment.stir = began.map { SkyStage.stir(date.timeIntervalSince($0)) } ?? 0
         }
         let now: SkyMoment = moment
-        return Canvas(rendersAsynchronously: true) { context, _ in draw(now, context) }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
+        let passed: Double = still ? 0 : began.map { date.timeIntervalSince($0) } ?? 0
+        return Canvas(rendersAsynchronously: true) { context, _ in
+            if dark { SkyPainter.stars(now, in: context) }
+            switch look {
+            case .scene(let scene):
+                SkyPainter.paint(scene, now, in: context)
+                SkyShow.paint(scene, passed, now, in: context)
+            case .festival(let festival):
+                FestivalSky.paint(festival, now, in: context)
+                FestivalSky.show(festival, passed, now, in: context)
+            case .plain: break
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
     private var resting: Double {
         if case .scene(let scene) = look { return scene.still }
-        return 18
+        return FestivalSky.still
     }
     private var colors: [Color] {
-        if case .festival(let festival) = look { return festival.palette }
+        if case .festival(let festival) = look { return festival.light(dark: scheme == .dark) }
         let parts = Calendar.app.dateComponents([.hour, .minute], from: Date())
         let hour: Double = Double(parts.hour ?? 12) + Double(parts.minute ?? 0) / 60
         return (0..<3).map { layer in

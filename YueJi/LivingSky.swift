@@ -2,8 +2,9 @@ import SwiftUI
 
 /// The light behind the tabs' pages: the sky of the moment. It is strongest behind the large title and fades out before
 /// the cards, so text and cards keep the system's own colours and contrast. While a tab is in view the light drifts,
-/// slowly enough to feel alive rather than to be watched; at night in dark mode a few stars come out. Still with
-/// Reduce Motion, Low Power Mode or Animations off, and plain with Reduce Transparency or Increase Contrast.
+/// slowly enough to feel alive rather than to be watched. At night in dark mode a few stars come out beside the words
+/// (`SkyPainter.stars`). Still with Reduce Motion, Low Power Mode or Animations off, and plain with Reduce Transparency or
+/// Increase Contrast.
 
 /// The sky's colours through the day: left, middle and right at midnight, six, noon and six in the evening, eased
 /// between them and across midnight.
@@ -36,7 +37,6 @@ struct LivingSky: View {
     let colors: [Color]
     /// How strong the light is at the top, 0–1.
     let strength: Double
-    let stars: Bool
     let moving: Bool
 
     private func color(_ index: Int) -> Color { colors.isEmpty ? Color.clear : colors[min(index, colors.count - 1)] }
@@ -48,11 +48,7 @@ struct LivingSky: View {
                 // Read from the clock, so every page (and the opening) shows the same sky at the same moment, and a sky
                 // that stops moving stays as it was.
                 let time: Double = context.date.timeIntervalSinceReferenceDate
-                ZStack(alignment: .top) {
-                    light(size: size, time: time)
-                    if stars { StarField(time: time).frame(height: size.height * 0.44).modifier(TiltDepth(points: -9)) }
-                }
-                .frame(width: size.width, height: size.height, alignment: .top)
+                light(size: size, time: time)
             }
         }
     }
@@ -96,85 +92,5 @@ struct LivingSky: View {
         Circle()
             .fill(RadialGradient(colors: [color.opacity(strength), color.opacity(0)], center: .center, startRadius: 0, endRadius: diameter / 2))
             .frame(width: diameter, height: diameter)
-    }
-}
-
-/// Now and then a star falls across the night sky: a thin streak, gone within a second.
-struct FallingStar: View {
-    @State private var along: Double = 0
-    @State private var lane: Double = 0.5
-    var body: some View {
-        FallingStreak(along: along, lane: lane)
-            .allowsHitTesting(false)
-            .task {
-                var wait: Double = 4
-                while !Task.isCancelled {
-                    do { try await Task.sleep(for: .seconds(wait)) } catch { return }
-                    var still = Transaction(animation: nil)
-                    still.disablesAnimations = true
-                    withTransaction(still) { along = 0; lane = Double.random(in: 0...1) }
-                    do { try await Task.sleep(for: .milliseconds(20)) } catch { return }
-                    withAnimation(.easeOut(duration: 0.95)) { along = 1 }
-                    wait = Double.random(in: 9...19)
-                }
-            }
-    }
-}
-private struct FallingStreak: View, Animatable {
-    var along: Double
-    let lane: Double
-    var animatableData: Double {
-        get { along }
-        set { along = newValue }
-    }
-    var body: some View {
-        Canvas { context, size in
-            guard along > 0.001, along < 0.999 else { return }
-            // From the upper right towards the lower left, somewhere above the page's words.
-            let start = CGPoint(x: size.width * CGFloat(0.55 + 0.5 * lane), y: size.height * CGFloat(0.02 + 0.06 * lane))
-            let reach: CGFloat = size.width * 0.62
-            let head = CGPoint(x: start.x - reach * CGFloat(along), y: start.y + reach * 0.42 * CGFloat(along))
-            let tail: CGFloat = 96 * CGFloat(sin(along * Double.pi))
-            let end = CGPoint(x: head.x + tail * 0.92, y: head.y - tail * 0.39)
-            var line = Path()
-            line.move(to: head)
-            line.addLine(to: end)
-            let shine: Double = sin(along * Double.pi)
-            let light = Color(red: 1, green: 0.95, blue: 0.84)
-            context.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * shine), light.opacity(0)]), startPoint: head, endPoint: end),
-                           style: StrokeStyle(lineWidth: 1.7, lineCap: .round))
-            context.fill(Path(ellipseIn: CGRect(x: head.x - 1.6, y: head.y - 1.6, width: 3.2, height: 3.2)), with: .color(light.opacity(shine)))
-        }
-    }
-}
-
-/// A handful of stars, always in the same places, each twinkling at its own pace.
-private struct StarField: View {
-    let time: Double
-    private static let count = 30
-    /// A steady pseudo-random number from 0 to 1 for a star and a purpose.
-    private static func unit(_ index: Int, _ salt: Int) -> Double {
-        var value = UInt64(truncatingIfNeeded: index &* 73_856_093 ^ salt &* 19_349_663) &+ 0x9E37_79B9_7F4A_7C15
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        value = value ^ (value >> 31)
-        return Double(value % 10_000) / 10_000
-    }
-    var body: some View {
-        Canvas { context, size in
-            for index in 0..<Self.count {
-                let x: Double = Self.unit(index, 1) * Double(size.width)
-                // Closer together near the top, thinning out towards the text.
-                let depth: Double = Self.unit(index, 2)
-                let y: Double = depth * depth * Double(size.height)
-                let pulse: Double = 0.5 + 0.5 * sin(time * (0.35 + Self.unit(index, 3) * 0.7) + Self.unit(index, 4) * 6.283)
-                let fade: Double = 1 - y / max(Double(size.height), 1)
-                let alpha: Double = (0.18 + 0.55 * pulse) * (0.3 + 0.7 * fade)
-                let side: Double = index % 7 == 0 ? 6.5 : 1.2 + Self.unit(index, 5) * 1.5
-                let rect = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
-                let shape: Path = index % 7 == 0 ? OpeningSparkle().path(in: rect) : Path(ellipseIn: rect)
-                context.fill(shape, with: .color(Color(red: 1, green: 0.95, blue: 0.84).opacity(alpha)))
-            }
-        }
     }
 }

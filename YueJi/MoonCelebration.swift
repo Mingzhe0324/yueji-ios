@@ -19,7 +19,7 @@ struct MoonWordsLayer: View {
             let side: Alignment = right ? .topTrailing : .topLeading
             ZStack(alignment: side) {
                 Color.clear.allowsHitTesting(false)
-                SparkBurst(beat: heart.sparks, reach: 76, count: 11)
+                SparkBurst(beat: heart.sparks, reach: 66, count: 11, up: true)
                     .position(x: moon.midX, y: moon.midY)
                     .allowsHitTesting(false)
                 ZStack(alignment: side) {
