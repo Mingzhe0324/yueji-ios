@@ -446,7 +446,7 @@ struct PriceCheckDetailView: View {
                 }
                 Section {
                     Button(role: .destructive) { confirmingDelete = true } label: {
-                        Label(tr("删除这张收据", "Delete this receipt", "Padam resit ini"), systemImage: "trash")
+                        Text(tr("删除这张收据", "Delete this receipt", "Padam resit ini"))
                     }
                 }
             } else {

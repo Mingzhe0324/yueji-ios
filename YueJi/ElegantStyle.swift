@@ -241,6 +241,8 @@ extension View {
     func rowInk() -> some View {
         foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
     }
+    /// A row with ink of its own does not pale by itself when it can't be used yet.
+    func faintWhenDisabled() -> some View { modifier(FaintWhenDisabled()) }
     /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
     /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
     /// 12 points above them, and words that end one need 12 below.
@@ -348,6 +350,24 @@ struct IslandIconTile: View {
                 }
             }
     }
+}
+
+/// A row that does something at once: its tile, what it does, and the whole row to tap.
+struct ActionRow: View {
+    let title: String
+    let symbol: String
+    var color: Color = IslandPalette.sky
+    let action: () -> Void
+    var body: some View {
+        Button(action: action) {
+            IslandRowLabel(title: title, symbol: symbol, color: color).contentShape(Rectangle()).faintWhenDisabled()
+        }
+    }
+}
+
+private struct FaintWhenDisabled: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    func body(content: Content) -> some View { content.opacity(enabled ? 1 : 0.4) }
 }
 
 /// A row that leads somewhere: a small tinted tile like a category's, its name and, at the end, what is set or waiting
@@ -536,7 +556,7 @@ struct IslandEmptyState<Actions: View>: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
     private var words: some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 5) {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
         }

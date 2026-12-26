@@ -22,7 +22,7 @@ struct ReimbursementMatchFields: View {
             Button {
                 selected = suggested
             } label: {
-                Label(tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), systemImage: "sparkles")
+                IslandRowLabel(title: tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), symbol: "sparkles", color: IslandPalette.lavender)
             }
             Text(model.ledger.openReimbursements().filter { suggested.contains($0.id) }.map(\.displayName).joined(separator: " · "))
                 .font(.caption).foregroundStyle(.secondary).lineLimit(2)
@@ -393,7 +393,7 @@ struct ReimbursementDetailView: View {
                 } else {
                     Section {
                         Button { editing = ReimbursementEditorRoute(expense: entry, receiptMode: false) } label: {
-                            Label(tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
+                            IslandRowLabel(title: tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), symbol: "doc.text.fill", color: IslandPalette.leaf).faintWhenDisabled()
                         }.disabled(entry.personal <= 0 || entry.isLoan)
                     } footer: {
                         Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan."))

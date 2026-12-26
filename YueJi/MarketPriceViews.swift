@@ -300,9 +300,9 @@ struct PriceHistoryChart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
-                ChartReadout(title: point.shop + " · " + point.date.appFormatted(date: .abbreviated, time: .omitted), value: money(point.unitCents))
+                ChartReadout(title: point.shop + " · " + recordDay(point.date), value: money(point.unitCents))
             } else if let latest = points.max(by: { $0.date < $1.date }) {
-                ChartReadout(title: latest.shop + " · " + latest.date.appFormatted(date: .abbreviated, time: .omitted), value: money(latest.unitCents))
+                ChartReadout(title: latest.shop + " · " + recordDay(latest.date), value: money(latest.unitCents))
             }
             Chart {
                 ForEach(points) { point in
@@ -335,7 +335,7 @@ struct PricePurchaseRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(point.shop).lineLimit(1)
                 HStack(spacing: 6) {
-                    Text(point.date.appFormatted(date: .abbreviated, time: .omitted))
+                    Text(recordDay(point.date))
                     if point.priceOnly {
                         Text(tr("只记价格", "Price only", "Harga sahaja"))
                             .padding(.horizontal, 6).padding(.vertical, 1)

@@ -37,8 +37,17 @@ enum FestivalSky {
     private static let foils: [Int] = [0, 0, 4, 1, 0, 2, 0, 3]
     private struct Burst { let x: Double, y: Double, radius: Double, wait: Double, lean: Double }
     private static let bursts: [Burst] = [
-        Burst(x: 0.76, y: 96, radius: 50, wait: 0, lean: -8), Burst(x: 0.925, y: 82, radius: 32, wait: 2, lean: 6), Burst(x: 0.585, y: 84, radius: 34, wait: 4.1, lean: -8),
+        Burst(x: 0.76, y: 98, radius: 46, wait: 0, lean: -8), Burst(x: 0.925, y: 82, radius: 31, wait: 2, lean: 6), Burst(x: 0.585, y: 84, radius: 33, wait: 4.1, lean: -8),
     ]
+    /// Where a firework opens, and how wide, so that its sparks stay in the free sky: they fly out to all sides and sink a little
+    /// as they go out.
+    private static func opening(_ x: Double, _ y: Double, _ wished: Double, in room: SkyRoom) -> (x: Double, y: Double, radius: Double) {
+        let most: Double = min(wished, (room.floor - room.ceiling) / 2.95)
+        let high: Double = min(max(y, room.ceiling + most * 1.2), room.floor - most * 1.72)
+        let side: Double = room.side(from: high - most * 1.2, to: high + most * 1.6)
+        let radius: Double = min(most, (room.width - side) / 1.98)
+        return (x: max(min(x, room.width - radius * 0.72), side + radius * 1.24), y: high, radius: radius)
+    }
     private static func newYear(_ m: SkyMoment, in c: GraphicsContext) {
         for index in 0..<10 {
             let i = Double(index)
@@ -64,16 +73,12 @@ enum FestivalSky {
                 guard age < SkyArt.fireLife + 0.9 else { continue }
                 // A steady number for this one, small enough to count with.
                 let id: Int = Int(number.truncatingRemainder(dividingBy: 1000)) * 3 + index
-                let y: Double = m.under(one.y) + 8 * m.k * (SkyInk.chance(id, 2.9) - 0.5)
-                let wished: Double = one.radius * (0.94 + 0.12 * SkyInk.chance(id, 4.7)) * m.k
-                // Its sparks sink a little as they go out.
-                let side: Double = m.room.side(from: y - wished * 1.12, to: y + wished * 1.6)
-                let radius: Double = min(wished, (m.width - side) / 1.86)
-                let x: Double = min(max(m.across(one.x + 0.03 * (SkyInk.chance(id, 1.3) - 0.5)), side + radius * 1.16), m.width - radius * 0.7)
-                let low: Double = min(y + 120 * m.k, m.room.floor - 6)
-                let from: Double = max(x + one.lean, m.room.side(from: y, to: low) + 14)
-                SkyArt.rocket(sky, from: SkyInk.point(from, low), to: SkyInk.point(x, y), age / 0.95, size: (0.6 + one.radius / 165) * m.small, dark: m.dark)
-                SkyArt.firework(sky, x, y, radius, age: age - 0.9, tone: SkyArt.fire(id * 2 + index, dark: m.dark), seed: Double(id) * 0.7, dark: m.dark, halo: 1.12)
+                let near: Double = m.across(one.x + 0.03 * (SkyInk.chance(id, 1.3) - 0.5)), about: Double = m.under(one.y) + 8 * m.k * (SkyInk.chance(id, 2.9) - 0.5)
+                let spot = opening(near, about, one.radius * (0.94 + 0.12 * SkyInk.chance(id, 4.7)) * m.k, in: m.room)
+                let low: Double = min(spot.y + 120 * m.k, m.room.floor - 9)
+                let from: Double = max(spot.x + one.lean, m.room.side(from: spot.y, to: low) + 14)
+                SkyArt.rocket(sky, from: SkyInk.point(from, low), to: SkyInk.point(spot.x, spot.y), age / 0.95, size: (0.6 + one.radius / 165) * m.small, dark: m.dark)
+                SkyArt.firework(sky, spot.x, spot.y, spot.radius, age: age - 0.9, tone: SkyArt.fire(id * 2 + index, dark: m.dark), seed: Double(id) * 0.7, dark: m.dark, halo: 1.12)
             }
         }
     }
@@ -100,12 +105,9 @@ enum FestivalSky {
         var sky = c
         sky.opacity *= g.end
         for (index, one) in launches.enumerated() {
-            let y: Double = max(g.y + one.y, g.room.ceiling + one.radius)
-            let side: Double = g.room.side(from: y - one.radius * 1.12, to: y + one.radius * 1.6)
-            let radius: Double = min(one.radius, (g.room.width - side) / 1.96)
-            let x: Double = max(min(g.x + one.x, g.room.width - radius * 0.8), side + radius * 1.16)
-            SkyArt.rocket(sky, from: SkyInk.point(g.x, g.y), to: SkyInk.point(x, y), (g.p - one.wait) / 0.34, size: 0.8, dark: g.dark)
-            SkyArt.firework(sky, x, y, radius, age: (g.p - one.wait - 0.32) * 1.75, tone: SkyArt.fire(one.look, dark: g.dark), seed: Double(index) * 0.9, dark: g.dark, halo: 1.12)
+            let spot = opening(g.x + one.x, g.y + one.y, one.radius, in: g.room)
+            SkyArt.rocket(sky, from: SkyInk.point(g.x, g.y), to: SkyInk.point(spot.x, spot.y), (g.p - one.wait) / 0.34, size: 0.8, dark: g.dark)
+            SkyArt.firework(sky, spot.x, spot.y, spot.radius, age: (g.p - one.wait - 0.32) * 1.75, tone: SkyArt.fire(one.look, dark: g.dark), seed: Double(index) * 0.9, dark: g.dark, halo: 1.12)
         }
     }
 

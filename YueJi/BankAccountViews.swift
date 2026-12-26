@@ -571,8 +571,10 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
+                let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
-                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
+                                 message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
+                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -598,12 +600,6 @@ private struct BankTransfersView: View {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
                 .disabled(model.ledger.bankAccounts.count < 2)
-        }
-        .safeAreaInset(edge: .bottom) {
-            if model.ledger.bankAccounts.count < 2 {
-                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
-                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
-            }
         }
         .sheet(isPresented: $adding) { BankTransferEditor(initialAccountID: accountID) }
         .sheet(item: $editing) { BankTransferEditor(original: $0) }

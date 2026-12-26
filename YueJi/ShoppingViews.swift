@@ -485,8 +485,9 @@ struct MarketLinkRows: View {
             .accessibilityIdentifier("prices.item.suggestedMatch")
         }
         Button(action: browse) {
-            Label(tr("和官方市场价格比较", "Compare with the official market price", "Banding dengan harga pasaran rasmi"), systemImage: "building.columns")
+            IslandRowLabel(title: tr("和官方市场价格比较", "Compare with the official price", "Banding dengan harga rasmi"), symbol: "building.columns.fill", color: IslandPalette.sky)
         }
+        .rowInk()
         .task(id: itemName) {
             let items: [MarketItem] = (try? await MarketPriceStore.shared.items()) ?? []
             match = MarketPrices.bestMatch(for: itemName, in: items)
@@ -825,7 +826,7 @@ struct BarcodeLookupView: View {
             } else {
                 Section {
                     Button { scanning = true } label: {
-                        Label(tr("用相机扫描条码", "Scan with the camera", "Imbas dengan kamera"), systemImage: "barcode.viewfinder")
+                        IslandRowLabel(title: tr("用相机扫描条码", "Scan with the camera", "Imbas dengan kamera"), symbol: "barcode.viewfinder", color: IslandPalette.lagoon).faintWhenDisabled()
                     }
                     .disabled(!DataScannerViewController.isSupported)
                     .accessibilityIdentifier("prices.barcode.camera")

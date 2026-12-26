@@ -49,15 +49,20 @@ struct RatesView: View {
                         } catch { if rateRequest == request { self.error = error.localizedDescription } }
                     }
                 } label: {
-                    HStack {
-                        Text(tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"))
-                        Spacer(minLength: 8)
+                    HStack(spacing: 8) {
+                        IslandRowLabel(title: tr("获取今天的汇率", "Get today's rate", "Dapatkan kadar hari ini"), symbol: "arrow.down.circle", color: IslandPalette.lagoon)
                         if busy { ProgressView() }
                     }
-                }.disabled(busy)
+                    .contentShape(Rectangle())
+                }.rowInk().disabled(busy)
+            }
+            Section {
                 // Only once there is something to save.
                 if rate != (quote?.text ?? "") || model.ledger.rates[currency] == nil {
-                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }.disabled(busy || rate.isEmpty)
+                    Button(tr("保存汇率", "Save rate", "Simpan kadar")) { save() }
+                        .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy || rate.isEmpty)
+                        .pageRow(top: 3, bottom: 3)
+                        .accessibilityIdentifier("rates.save")
                 }
             } footer: {
                 Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
@@ -189,7 +194,7 @@ struct RecurringView: View {
                 if !rises.isEmpty { Section {
                     ForEach(rises) { alert in
                         VStack(alignment: .leading, spacing: 6) {
-                            Label(alert.title, systemImage: "arrow.up.right").foregroundStyle(IslandPalette.pumpkin)
+                            Label(alert.title, systemImage: "arrow.up.right").labelStyle(.tight).foregroundStyle(IslandPalette.pumpkin)
                             Text(alert.detail).font(.subheadline)
                             if let id = alert.ruleID, let rule = model.ledger.recurring.first(where: { $0.id == id }) {
                                 Button(tr("查看订阅", "Review subscription", "Semak langganan")) { editor = .edit(rule) }
@@ -483,7 +488,7 @@ struct HiddenSubscriptionsView: View {
             }
             if !model.ledger.dismissedSubscriptions.isEmpty {
                 Section {
-                    Button(tr("全部恢复", "Restore all", "Pulihkan semua")) { model.change { $0.dismissedSubscriptions = [] } }
+                    ActionRow(title: tr("全部恢复", "Restore all", "Pulihkan semua"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { $0.dismissedSubscriptions = [] } }
                 }
             }
         }
@@ -846,7 +851,7 @@ struct RecurringDetailView: View {
                 Section {
                     Text(tr("已在月记中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in YueJi: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam YueJi: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
                         .font(.subheadline)
-                    Button(tr("重新追踪", "Track it again", "Jejak semula")) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
+                    ActionRow(title: tr("重新追踪", "Track it again", "Jejak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
                 }
             }
             Section {

@@ -148,7 +148,7 @@ struct HomeShortcutsView: View {
             }
             if !stored.isEmpty {
                 Section {
-                    Button(tr("恢复默认", "Back to the usual four", "Kembali kepada empat asal")) {
+                    ActionRow(title: tr("恢复默认", "Back to the usual four", "Kembali kepada empat asal"), symbol: "arrow.counterclockwise", color: IslandPalette.pebble) {
                         FeedbackHaptics.selection()
                         withAnimation(reduceMotion ? nil : YueJiMotion.pop) { stored = ""; place = 0 }
                     }
