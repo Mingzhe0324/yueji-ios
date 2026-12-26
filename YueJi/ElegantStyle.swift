@@ -1335,8 +1335,18 @@ enum Festival: String, CaseIterable, Identifiable {
         2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
     ]
     /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
-    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
+    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2025: (month: 2, day: 11), 2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
     private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
+    /// Both Raya days follow the moon as it is seen from Malaysia, mostly a day after the calendar of Mecca, which is the one
+    /// iOS has: the days of the federal holidays, from 2028 as they are expected.
+    private static let rayaDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 4, day: 22), 2024: (month: 4, day: 10), 2025: (month: 3, day: 31), 2026: (month: 3, day: 21), 2027: (month: 3, day: 10),
+        2028: (month: 2, day: 27), 2029: (month: 2, day: 15), 2030: (month: 2, day: 5)
+    ]
+    private static let hajiDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 6, day: 29), 2024: (month: 6, day: 17), 2025: (month: 6, day: 7), 2026: (month: 5, day: 27), 2027: (month: 5, day: 17),
+        2028: (month: 5, day: 5), 2029: (month: 4, day: 24), 2030: (month: 4, day: 14)
+    ]
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
@@ -1394,6 +1404,7 @@ enum Festival: String, CaseIterable, Identifiable {
             if let date = Festival.wesakDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 4, startDay: 20, days: 60, in: .chinese, month: 4, day: 15)
         case .hariRayaHaji:
+            if let date = Festival.hajiDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 12, day: 10)
         case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
         case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
@@ -1406,6 +1417,7 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn:
             return Festival.search(year: year, startMonth: 8, startDay: 25, days: 50, in: .chinese, month: 8, day: 15)
         case .hariRaya:
+            if let date = Festival.rayaDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 10, day: 1)
         }
     }
