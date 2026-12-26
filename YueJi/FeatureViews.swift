@@ -110,78 +110,125 @@ struct RefundsView: View {
     @State private var undo: RefundRecord?
     @State private var error: String?
     private var expense: Expense? { model.expense(id: expenseID) }
+    private var saving: Bool { model.isWorking("refund-" + expenseID) }
+    /// Written down as an entry is: the amount first, then where it went and when.
+    @ViewBuilder private func adding(_ e: Expense) -> some View {
+        let left: Int = e.cents - e.refunded
+        let whole: Bool = (try? toCents(amount)) == left
+        Section {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(tr("收到的退款", "Refund received", "Bayaran balik diterima") + " · " + e.merchant)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                EntryAmountRow(amount: amount, currency: "MYR") {
+                    TextField("0.00", text: $amount).keyboardType(.decimalPad)
+                        .accessibilityLabel(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"))
+                        .accessibilityIdentifier("refund.amount")
+                }
+                // Most of the time everything comes back.
+                Button {
+                    FeedbackHaptics.selection()
+                    amount = Currency.input(left, "MYR")
+                } label: {
+                    Text(tr("全额", "All of it", "Semuanya") + " · " + money(left)).font(.subheadline.weight(.medium)).monospacedDigit()
+                        .modifier(ChipShape(chosen: whole))
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("refund.all")
+            }
+            .amountMoon(AmountCompany(saving: saving))
+            .pageRow(top: 12, bottom: 12)
+        }.listSectionSpacing(8)
+        Section {
+            if let payer = e.paidByFriend {
+                Picker(tr("谁收到退款", "Who received the refund", "Siapa menerima bayaran balik"), selection: $refundReceivedByMe) {
+                    Text(payer).tag(false)
+                    Text(tr("我", "Me", "Saya")).tag(true)
+                }
+            }
+            if e.paidByFriend == nil || refundReceivedByMe {
+                // With none chosen it goes back to the account that paid.
+                BankAccountPicker(selection: Binding(get: { refundAccountID ?? e.bankAccountID }, set: { refundAccountID = $0 ?? e.bankAccountID }), side: .into)
+                    .accessibilityIdentifier("refund.receivingAccount")
+            }
+            DatePicker(tr("退款日期", "Refund date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
+            Toggle(tr("指定退款分配", "Custom refund allocation", "Agihan bayaran balik sendiri"), isOn: $custom)
+            if custom {
+                RefundAllocationFields(expense: e, values: $allocations)
+            } else { RefundAllocationPreview(expense: e, amount: amount) }
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                Text(tr("默认按比例分摊，也可以自己填。朋友已经还过的部分，要退给对方。", "Shared in proportion unless you type the amounts. What friends already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan dipulangkan kepada mereka."))
+                if e.paidByFriend != nil {
+                    Text(tr("退款减少个人消费。若退款进入我账户，仍需向代付朋友结清相应款项。", "Refunds reduce personal spending. A refund into my account still needs to be accounted for with the friend who paid.", "Bayaran balik mengurangkan belanja peribadi. Pulangan ke akaun saya masih perlu diambil kira dengan rakan pembayar."))
+                }
+            }
+        }
+        Section {
+            Button(tr("保存退款", "Save refund", "Simpan bayaran balik")) { save(e) }
+                .buttonStyle(LedgerPrimaryActionStyle())
+                .disabled(amount.isEmpty || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || saving)
+                .accessibilityIdentifier("refund.save")
+                .pageRow(top: 3, bottom: 3)
+        }
+    }
+    /// What came back already, as a record like any other. It can be undone.
+    private func refundRow(_ r: RefundRecord, of e: Expense) -> some View {
+        RecordRow(symbol: "arrow.uturn.backward", color: IslandPalette.mint, title: dateLabel(r.date)) {
+            TransactionAmount(cents: r.cents, direction: e.paidByFriend == nil || r.receivedByMe == true ? .incoming : .neutral)
+        } details: {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(tr("我的退款：", "My refund: ", "Pulangan saya: ") + money(r.personalCents))
+                Text(tr("退款收款人：", "Refund received by: ", "Bayaran balik diterima oleh: ") + (r.receivedByMe == true ? tr("我", "Me", "Saya") : e.payerLabel))
+                if let accountID = e.refundAccountID(r), let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
+                    Text(account.name)
+                }
+                ForEach(e.shares) { share in
+                    if let cents = r.shares[share.id], cents > 0 { Text(share.name + ": " + money(cents)) }
+                }
+            }
+            .font(.footnote).foregroundStyle(.secondary)
+            ForEach(model.ledger.tngNotices.filter { $0.resolution == "refund" && $0.relatedRecordID == e.id && $0.relatedRefundID == r.id }) { notice in
+                NavigationLink { TNGNoticeView(id: notice.id) } label: {
+                    Text(tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik")).font(.footnote)
+                }
+            }
+            Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undo = r }
+                .font(.footnote.weight(.semibold)).buttonStyle(.borderless)
+        }
+    }
+    private func save(_ e: Expense) {
+        do {
+            let n = try toCents(amount)
+            let distribution: [String: Int]?
+            if custom { distribution = try allocations.mapValues { try optionalMoney($0) ?? 0 } }
+            else { distribution = nil }
+            let receivedByMe = e.paidByFriend == nil ? nil : refundReceivedByMe
+            let accountID = e.paidByFriend == nil || refundReceivedByMe ? refundAccountID : nil
+            model.perform(key: "refund-" + expenseID, action: { [expenseID, date] in
+                try $0.addRefund(expenseID: expenseID, cents: n, date: date, custom: distribution, receivedByMe: receivedByMe, bankAccountID: accountID)
+            }, completion: { _ in amount = ""; allocations = [:]; model.showSaved(moment: .received) }, failure: { self.error = $0.localizedDescription })
+        } catch { self.error = error.localizedDescription }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         Form {
             if let e = expense {
-                Section(e.merchant) {
+                if e.refunded < e.cents { adding(e) }
+                Section(e.refunded < e.cents ? tr("这笔购买", "The purchase", "Pembelian ini") : e.merchant) {
                     LabeledContent(tr("购买总额", "Purchase total", "Jumlah pembelian")) { TransactionAmount(cents: e.cents, direction: .outgoing) }
-                    LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(e.refunded))
+                    if e.refunded > 0 {
+                        LabeledContent(tr("已退款", "Refunded", "Dipulangkan"), value: money(e.refunded))
+                        LabeledContent(tr("净消费（含朋友）", "Net cost (all shares)", "Kos bersih (semua bahagian)"), value: money(e.cents - e.refunded))
+                    }
                     ForEach(model.ledger.tngNotices.filter { $0.expectedRefundExpenseID == e.id && $0.status == "pending" }) { refund in
                         NavigationLink { FinancialNoticeReviewView(id: refund.id, initialPurpose: "refund") } label: {
                             LabeledContent(tr("退款待到账", "Refund awaiting arrival", "Bayaran balik belum diterima"), value: money(refund.cents ?? 0))
                         }
                     }
-                    LabeledContent(tr("净消费（含朋友）", "Net cost (all shares)", "Kos bersih (semua bahagian)"), value: money(e.cents - e.refunded))
                 }
-                Section {
-                    if let payer = e.paidByFriend {
-                        Picker(tr("谁收到退款", "Who received the refund", "Siapa menerima bayaran balik"), selection: $refundReceivedByMe) {
-                            Text(payer).tag(false)
-                            Text(tr("我", "Me", "Saya")).tag(true)
-                        }
-                        Text(tr("退款减少个人消费。若退款进入我账户，仍需向代付朋友结清相应款项。", "Refunds reduce personal spending. A refund into my account still needs to be accounted for with the friend who paid.", "Bayaran balik mengurangkan belanja peribadi. Pulangan ke akaun saya masih perlu diambil kira dengan rakan pembayar.")).font(.footnote).foregroundStyle(.secondary)
-                    }
-                    TextField(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"), text: $amount).keyboardType(.decimalPad)
-                    if e.paidByFriend == nil || refundReceivedByMe {
-                        // With none chosen it goes back to the account that paid.
-                        BankAccountPicker(selection: Binding(get: { refundAccountID ?? e.bankAccountID }, set: { refundAccountID = $0 ?? e.bankAccountID }), side: .into)
-                            .accessibilityIdentifier("refund.receivingAccount")
-                    }
-                    DatePicker(tr("退款日期", "Refund date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
-                    Button(tr("填入剩余全额", "Fill remaining amount", "Isi baki penuh")) { amount = Currency.input(e.cents - e.refunded, "MYR") }.disabled(e.cents == e.refunded)
-                    Toggle(tr("指定退款分配", "Custom refund allocation", "Agihan bayaran balik sendiri"), isOn: $custom)
-                    if custom {
-                        RefundAllocationFields(expense: e, values: $allocations)
-                    } else { RefundAllocationPreview(expense: e, amount: amount) }
-                    Button(tr("保存退款", "Save refund", "Simpan bayaran balik")) {
-                        do {
-                            let n = try toCents(amount)
-                            let distribution: [String: Int]?
-                            if custom { distribution = try allocations.mapValues { try optionalMoney($0) ?? 0 } }
-                            else { distribution = nil }
-                            let receivedByMe = e.paidByFriend == nil ? nil : refundReceivedByMe
-                            let accountID = e.paidByFriend == nil || refundReceivedByMe ? refundAccountID : nil
-                            model.perform(key: "refund-" + expenseID, action: { [expenseID, date] in
-                                try $0.addRefund(expenseID: expenseID, cents: n, date: date, custom: distribution, receivedByMe: receivedByMe, bankAccountID: accountID)
-                            }, completion: { _ in amount = ""; allocations = [:]; model.showSaved(moment: .received) }, failure: { self.error = $0.localizedDescription })
-                        } catch { self.error = error.localizedDescription }
-                    }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
-                } header: {
-                    Text(tr("新增退款", "Add refund", "Tambah bayaran balik"))
-                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还过的部分，要退给对方。", "Shared in proportion unless you type the amounts. What friends already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan dipulangkan kepada mereka.")) }
-                Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
-                    ForEach(e.refunds ?? []) { r in
-                        VStack(alignment: .leading, spacing: 5) {
-                            HStack {
-                                Text(dateLabel(r.date)); Spacer()
-                                TransactionAmount(cents: r.cents, direction: e.paidByFriend == nil || r.receivedByMe == true ? .incoming : .neutral)
-                                Button(tr("撤销", "Undo", "Batal")) { undo = r }.buttonStyle(.borderless)
-                            }
-                            Text(tr("我的退款：", "My refund: ", "Pulangan saya: ") + money(r.personalCents)).font(.caption)
-                            Text(tr("退款收款人：", "Refund received by: ", "Bayaran balik diterima oleh: ") + (r.receivedByMe == true ? tr("我", "Me", "Saya") : e.payerLabel)).font(.caption)
-                            if let accountID = e.refundAccountID(r), let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
-                                Label(account.name, systemImage: "creditcard").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
-                            }
-                            ForEach(e.shares) { share in
-                                if let cents = r.shares[share.id], cents > 0 { Text("\(share.name): \(money(cents))").font(.caption) }
-                            }
-                            ForEach(model.ledger.tngNotices.filter { $0.resolution == "refund" && $0.relatedRecordID == e.id && $0.relatedRefundID == r.id }) { notice in
-                                NavigationLink { TNGNoticeView(id: notice.id) } label: {
-                                    IslandRowLabel(title: tr("查看退款通知", "View refund notification", "Lihat notifikasi bayaran balik"), symbol: "bell.fill", color: IslandPalette.pebble)
-                                }
-                            }
-                        }
+                if let refunds = e.refunds, !refunds.isEmpty {
+                    Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
+                        ForEach(refunds) { record in refundRow(record, of: e) }
                     }
                 }
                 if e.paidByFriend == nil && e.refunded > 0 {
@@ -215,7 +262,7 @@ struct RefundsView: View {
                     }
                 }
             } else { Text(tr("记录已删除", "Entry was deleted", "Rekod telah dipadam")) }
-        }.yuejiListSurface().numberPadBar().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("退款记录", "Refunds", "Bayaran balik")).navigationBarTitleDisplayMode(.inline)
             .onAppear { if refundAccountID == nil { refundAccountID = expense?.bankAccountID } }
             .alert(tr("退款", "Refund", "Bayaran balik"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
             .confirmationDialog(tr("撤销退款？若已退钱给对方，请先核对返款记录。", "Undo refund? Check any money already returned to friends first.", "Batalkan bayaran balik? Semak wang yang sudah dipulangkan kepada rakan dahulu."), isPresented: Binding(get: { undo != nil }, set: { if !$0 { undo = nil } }), titleVisibility: .visible) {
@@ -777,9 +824,8 @@ struct NotificationSettingsView: View {
                             isOn: $chargeWatch)
                 Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
             } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
-                }
+                // Nothing to say, no gap.
+                if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
             }
             Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)

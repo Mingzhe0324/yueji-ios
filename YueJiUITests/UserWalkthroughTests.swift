@@ -156,6 +156,10 @@ final class UserWalkthroughTests: XCTestCase {
                                    "Spending categories", "Foreign currency", "Backups & export", "About YueJi"]
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
+                    if page == "Appearance & language" {
+                        self.walkOpen("Overview shortcuts", self.app.buttons["settings.shortcuts"].firstMatch)
+                        self.walkOpen("Sky & festivals", self.app.buttons["settings.sky"].firstMatch)
+                    }
                     if page == "Spending categories" {
                         self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))
                     }
@@ -964,6 +968,39 @@ final class MotionWalk: XCTestCase {
         print("MOTION-SHELF|\(moons.count) moons: " + moons.allElementsBoundByIndex.map { $0.label + " " + ($0.value as? String ?? "") }.joined(separator: "; "))
         let november = app.buttons["stars.shelf.2026-11-01"].firstMatch
         tap(november.exists ? november : moons.firstMatch, "shelfMonth", wait: 4)
+    }
+    /// The Overview's shortcuts: a tile held, the page to change them, a page opened from its tile, and a tool put there from Tools.
+    func testShortcuts() {
+        continueAfterFailure = true
+        app.terminate()
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-openingAnimationEnabled", "NO", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO",
+                               "-feedbackSounds", "NO", "-festivalThemes", "NO", "-moon.greeted.v1", "YES", "-yearStory.offered.v1", "2026+", "-previewStill", "YES",
+                               "-screenshotSample", "NO", "-previewSeed", "YES", "-previewRun", "6"]
+        app.launch(); sleep(9)
+        let question = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+        if question.waitForExistence(timeout: 3) { question.buttons.element(boundBy: 0).tap(); sleep(1) }
+        let income = app.buttons["overview.recordIncome"].firstMatch
+        guard income.waitForExistence(timeout: 8) else { print("MOTIONMISS|shortcut tile"); shot("cuts_none"); return }
+        income.press(forDuration: 1.2); sleep(1); shot("cuts_menu")
+        let change = app.buttons["Change shortcuts"].firstMatch
+        guard change.waitForExistence(timeout: 4) else { print("MOTIONMISS|change shortcuts"); return }
+        change.tap(); sleep(2); shot("cuts_page")
+        tap(app.buttons["shortcuts.parking"].firstMatch, "cutsParking", wait: 1); shot("cuts_parking")
+        tap(app.buttons["shortcuts.fuel"].firstMatch, "cutsFuel", wait: 1); shot("cuts_fuel")
+        tap(app.buttons["shortcuts.place.1"].firstMatch, "cutsRing", wait: 1)
+        tap(app.buttons["shortcuts.fuel"].firstMatch, "cutsSwap", wait: 1); shot("cuts_swapped")
+        tap(app.buttons["Done"].firstMatch, "cutsDone", wait: 2); shot("cuts_home")
+        tap(app.buttons["overview.parking"].firstMatch, "cutsOpen", wait: 2); shot("cuts_opened")
+        app.navigationBars.buttons.element(boundBy: 0).tap(); sleep(2); shot("cuts_back")
+        app.tabBars.buttons["Tools"].firstMatch.tap(); sleep(3)
+        let tool = app.buttons["tools.travel"].firstMatch
+        guard tool.waitForExistence(timeout: 5) else { print("MOTIONMISS|travel tile"); return }
+        tool.press(forDuration: 1.2); sleep(1); shot("cuts_tools")
+        let four = app.buttons.allElementsBoundByIndex.map(\.label)
+        print("MOTION-CUTS|menu: " + four.suffix(8).joined(separator: "; "))
+        let place = app.buttons["Savings"].firstMatch
+        if place.waitForExistence(timeout: 3) { place.tap(); sleep(1) } else { print("MOTIONMISS|place in menu"); app.tap() }
+        app.tabBars.buttons["Overview"].firstMatch.tap(); sleep(2); shot("cuts_travel")
     }
     /// The reminder in Settings, then as a real notification, held to see its answers, and answered.
     func testReminder() {

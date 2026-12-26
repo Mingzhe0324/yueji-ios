@@ -12,8 +12,6 @@ import SwiftUI
     nonisolated static let stirring: Double = 2.4
     /// Away for longer than this, the app is met by a sky that comes in again.
     nonisolated static let away: Double = 600
-    /// A moment that looks well when nothing may move.
-    nonisolated static let still: Double = 20
     private static let greetedKey = "sky.greeted.v1"
 
     /// What crosses the page, and from where.
@@ -57,8 +55,8 @@ import SwiftUI
         known = (choice: choice, day: day, scene: scene)
         return scene
     }
-    func moment(at date: Date, still: Bool, dark: Bool, size: CGSize) -> SkyMoment {
-        var moment = SkyMoment(time: still ? Self.still : date.timeIntervalSinceReferenceDate, dark: dark,
+    func moment(of scene: SkyScene, at date: Date, still: Bool, dark: Bool, size: CGSize) -> SkyMoment {
+        var moment = SkyMoment(time: still ? scene.still : date.timeIntervalSinceReferenceDate, dark: dark,
                                width: Double(size.width), height: Double(size.height), top: Self.clock)
         guard !still else { return moment }
         moment.come = arrival.map { Self.part(date.timeIntervalSince($0), of: Self.arriving) } ?? 0
@@ -205,7 +203,7 @@ struct SkySceneLayer: View {
             GeometryReader { space in
                 TimelineView(.animation(minimumInterval: calm ? 1.0 / 15.0 : 1.0 / 30.0, paused: still || !active || phase != .active)) { clock in
                     let scene: SkyScene = SkyStage.shared.scene(on: clock.date, choice: choice)
-                    let moment: SkyMoment = SkyStage.shared.moment(at: clock.date, still: still, dark: dark, size: space.size)
+                    let moment: SkyMoment = SkyStage.shared.moment(of: scene, at: clock.date, still: still, dark: dark, size: space.size)
                     Canvas(rendersAsynchronously: true) { context, _ in SkyPainter.paint(scene, moment, in: context) }
                 }
             }
@@ -456,7 +454,7 @@ private struct SkyCard: View {
         if began == nil { began = Date() }
     }
     private func canvas(_ date: Date, dark: Bool, size: CGSize, draw: @escaping (SkyMoment, GraphicsContext) -> Void) -> some View {
-        var moment = SkyMoment(time: still ? SkyStage.still : date.timeIntervalSinceReferenceDate, dark: dark, width: Double(size.width), height: Double(size.height), top: 2)
+        var moment = SkyMoment(time: still ? resting : date.timeIntervalSinceReferenceDate, dark: dark, width: Double(size.width), height: Double(size.height), top: 2)
         if !still {
             moment.come = SkyStage.part(date.timeIntervalSince(arrival), of: SkyStage.arriving)
             moment.stir = began.map { SkyStage.stir(date.timeIntervalSince($0)) } ?? 0
@@ -465,6 +463,10 @@ private struct SkyCard: View {
         return Canvas(rendersAsynchronously: true) { context, _ in draw(now, context) }
             .allowsHitTesting(false)
             .accessibilityHidden(true)
+    }
+    private var resting: Double {
+        if case .scene(let scene) = look { return scene.still }
+        return 18
     }
     private var colors: [Color] {
         if case .festival(let festival) = look { return festival.palette }

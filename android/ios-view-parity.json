@@ -1477,6 +1477,20 @@
       "evidence": []
     },
     {
+      "id": "HomeShortcuts.swift:HomeShortcutsView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "HomeShortcuts.swift:PutOnOverview",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "IncomeBudgetViews.swift:IncomeBudgetPromptCard",
       "android": [],
       "behavior": "unreviewed",
