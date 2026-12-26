@@ -323,5 +323,7 @@ Next: 2.0.0 (145): the year's story (offered from 15 December to the end of Janu
   5. Solid buttons answer a press like everything else (0.97 and a little lighter).
   6. **Both Raya days as Malaysia keeps them** (`rayaDates`, `hajiDates` in `ElegantStyle.swift`, until 2030): iOS only has the calendar of Mecca, which is mostly a day ahead. 2027: Aidilfitri Wed 10 March, Haji Mon 17 May.
      From 2028 they are the expected dates; check them once a year when the federal list comes out in August (kabinet.gov.my), together with Thaipusam, Wesak and Deepavali.
+  Its first full build (run 51955339683, 13:36 to 14:36 UTC) failed on one UI test, `testAMissingDayIsFilledInOnTheStarPath`: it still expected the word "Missing" on a day before the first entry, which point 4 leaves empty on purpose. Everything
+  else passed. The test now takes either and checks that taking a day back leaves it as it was; shipped again at 14:45 UTC. `build-ipa-only.yml` is only for a commit whose tests all passed. After a change to words a UI test reads, search `YueJiUITests` for them.
   Lanes: `plan_260a.sh` (festivals), `plan_260b.sh` (empty pages and all unit tests), `plan_262c.sh` (timer in five states), `plan_264.sh` (long greetings, star path), and `plan_263a.sh` to `plan_263d.sh`: `testEveryPage` opens 199 pages one after another,
   measures every element and asks Apple's accessibility audit about small targets, cut words and weak contrast; `ocr.swift` reads the pictures for words that end in "…". `layout.py` lists what is too small, too close or off the margin.
