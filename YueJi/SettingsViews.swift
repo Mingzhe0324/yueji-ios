@@ -49,7 +49,6 @@ struct SettingsView: View {
             List {
                 Section {
                     AccountSettingsCard()
-                    AccountSecurityRow()
                 }
                 Section {
                     NavigationLink { appearancePage } label: {
@@ -313,18 +312,6 @@ private struct RecoveryPlace<Recovery: View, Others: View>: View {
         if first { recovery }
         others
         if !first { recovery }
-    }
-}
-
-/// The password, for an account that is signed in. Before that the card above it already asks to sign in.
-private struct AccountSecurityRow: View {
-    @ObservedObject private var cloud = CloudAccount.shared
-    var body: some View {
-        if cloud.signedIn {
-            NavigationLink { AccountSecurityView() } label: {
-                IslandRowLabel(title: tr("账号安全", "Account security", "Keselamatan akaun"), symbol: "lock.fill", color: IslandPalette.pebble)
-            }.accessibilityIdentifier("settings.accountSecurity")
-        }
     }
 }
 

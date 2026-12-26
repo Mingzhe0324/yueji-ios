@@ -410,6 +410,13 @@
       "evidence": []
     },
     {
+      "id": "CloudAccount.swift:CloudStatusRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "CloudAccount.swift:AccountSecurityView",
       "android": [],
       "behavior": "unreviewed",
@@ -3019,13 +3026,6 @@
       "evidence": []
     },
     {
-      "id": "SettingsViews.swift:AccountSecurityRow",
-      "android": [],
-      "behavior": "unreviewed",
-      "design": "unreviewed",
-      "evidence": []
-    },
-    {
       "id": "SettingsViews.swift:FeedbackSamples",
       "android": [],
       "behavior": "unreviewed",
@@ -3111,6 +3111,13 @@
     },
     {
       "id": "SettlementViews.swift:SettlementPaymentRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "SettlementViews.swift:SettlementRecordRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

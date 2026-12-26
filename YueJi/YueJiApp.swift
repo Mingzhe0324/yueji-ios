@@ -559,7 +559,29 @@ enum PreviewExtras {
             Expense(id: "more-t3a", merchant: "Strawberry Park Hotel", cents: 38_000, date: day(151), category: "其他", tripID: "more-t3")]
     }
     /// The kinds of account people keep: two banks, a wallet, cash, money abroad, and a place the app has no logo for.
+    /// Notices set aside, a friend's credit and a statement with lines to check.
+    static func pages(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        guard UserDefaults.standard.bool(forKey: "previewPages") else { return }
+        ledger.filteredNotifications += [
+            FilteredNotification(body: "Get 20% off at Tealive with your card this weekend.", title: "Weekend treat", provider: "Maybank", date: day(1)),
+            FilteredNotification(body: "Your login code is on its way. Never share it with anyone.", title: "Secure2u", provider: "Maybank", date: day(4)),
+            FilteredNotification(body: "Reload RM 50 and collect points until Sunday.", title: "", provider: "TNG", date: day(6))]
+        ledger.tngNotices += [
+            TNGNotice(bankAccountID: "tour-maybank", id: "pages-c1", body: "RM 50.00 received from Farah.", title: "Money in", date: day(5), usesReceivedDate: false, kind: "incoming", status: "repayment", cents: 5_000, party: "Farah",
+                      receiptParts: [ReceiptPart(id: "pages-p1", purpose: "credit", cents: 1_800, person: "Farah")]),
+            TNGNotice(bankAccountID: "tour-maybank", id: "pages-c2", body: "RM 120.00 received from Amy.", title: "Money in", date: day(9), usesReceivedDate: false, kind: "incoming", status: "repayment", cents: 12_000, party: "Amy",
+                      receiptParts: [ReceiptPart(id: "pages-p2", purpose: "credit", cents: 750, person: "Amy")])]
+        let lines: [(String, Int, String, String, String?)] = [("Speedmart 0417", 4_260, "payment", "pending", "The day differs from the payment you wrote down."), ("INSTANT TRANSFER", 15_000, "unknown", "pending", nil),
+                                                                    ("Unifi", 12_900, "payment", "recorded", nil), ("Grab", 1_420, "payment", "recorded", nil)]
+        for (index, line) in lines.enumerated() {
+            var notice = TNGNotice(bankAccountID: "tour-maybank", id: "pages-s" + String(index), body: line.0, title: "Statement", date: day(20 + index), usesReceivedDate: false, kind: line.2, status: line.3, cents: line.1, party: line.0)
+            notice.reviewReason = line.4; notice.possibleDuplicate = index == 0
+            notice.statementImport = StatementImportStamp(batch: "pages", count: lines.count, created: day(2), noticeHash: "", expenseHash: nil)
+            ledger.tngNotices.append(notice)
+        }
+    }
     static func accounts(_ ledger: inout Ledger, _ day: (Int) -> Date) {
+        pages(&ledger, day)
         trips(&ledger, day)
         // Only for pictures: the unit tests check the app's own sample.
         let big: Bool = UserDefaults.standard.bool(forKey: "previewBig") || UserDefaults.standard.integer(forKey: "previewYear") > 0
@@ -1101,6 +1123,17 @@ struct PreviewScreens: View {
         case "priceitem": if let item = PriceItemsCache.all(model).first { NavigationStack { PriceItemView(item: item) } }
         case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
         case "export": NavigationStack { CSVExportView() }
+        case "cloud": NavigationStack { CloudAccountView() }
+        case "cloudpassword": NavigationStack { AccountSecurityView() }
+        case "cloudregister": NavigationStack { CloudRegistrationView() }
+        case "recent": NotificationDestinationView(target: NotificationDestination(recordID: "all", kind: "summary", action: "view"))
+        case "filtered": NavigationStack { FilteredNotificationsView() }
+        case "credits": NavigationStack { ReceiptCreditList() }
+        case "autostatus": NavigationStack { AutomationStatusView() }
+        case "tngsetup": NavigationStack { TNGSetupView() }
+        case "statement": NavigationStack { StatementImportView(accountID: "tour-maybank") }
+        case "refunds": NavigationStack { RefundsView(expenseID: "tour-e8") }
+        case "settled": NavigationStack { SettlementDetailView(id: model.ledger.settlements.first?.id ?? "") }
         case "months": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { MonthSheet(shown: Date(), latest: nil, spending: true) { _ in } }
         default: Text(name)
         }

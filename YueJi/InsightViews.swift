@@ -135,7 +135,7 @@ struct YearReviewView: View {
                     hero
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 8, trailing: 0))
+                        .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 12, trailing: 0))
                     if let snapshot, snapshot.year == year, snapshot.total > 0 {
                         StoryPlayButton(title: storyTitle, growth: growth) {
                             story = StoryOpening(story: MoonStory(ledger: model.ledger, snapshot: snapshot), from: StoryOpening.button)

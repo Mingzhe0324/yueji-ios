@@ -39,6 +39,17 @@ struct StatementImportView: View {
         let f = DateFormatter(); f.calendar = RHBStatement.calendar; f.timeZone = RHBStatement.calendar.timeZone
         f.dateFormat = "yyyy-MM-dd"; return f.string(from: date)
     }
+    /// Laid out like every other entry; what is unclear about it stands under its day.
+    private func waitingRow(_ notice: TNGNotice) -> some View {
+        let duplicate: Bool = notice.possibleDuplicate == true
+        return RecordRow(symbol: duplicate ? "doc.on.doc.fill" : "questionmark", color: IslandPalette.pumpkin, title: notice.party ?? sourceLabel(notice.provider)) {
+            TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
+        } details: {
+            Text((duplicate ? tr("疑似重复", "Possible duplicate", "Kemungkinan pendua") + " · " : "") + recordDay(notice.date))
+                .font(.footnote).foregroundStyle(.secondary)
+            if let reason = notice.reviewReason { Text(reason).font(.footnote).foregroundStyle(.secondary) }
+        }
+    }
     var body: some View {
         Form {
             if let account {
@@ -133,25 +144,13 @@ struct StatementImportView: View {
                 ForEach(batches) { batch in
                     Section {
                         let pendingCount = batch.notices.filter { $0.status == "pending" }.count
-                        HStack {
-                            Label(tr("已处理", "Processed", "Diproses"), systemImage: "checkmark.circle")
-                            Spacer()
-                            Text(String(batch.notices.count - pendingCount)).monospacedDigit()
-                            Text("·").foregroundStyle(.secondary)
-                            Text(tr("待确认", "Needs review", "Perlu semakan"))
-                            Text(String(pendingCount)).monospacedDigit().foregroundStyle(pendingCount > 0 ? IslandPalette.pumpkin : IncomeStyle.tint)
-                        }.font(.subheadline).accessibilityElement(children: .combine)
+                        LabeledContent(tr("已处理", "Processed", "Diproses"), value: String(batch.notices.count - pendingCount))
+                        if pendingCount > 0 {
+                            LabeledContent(tr("待确认", "Needs review", "Perlu semakan")) { Text(String(pendingCount)).monospacedDigit().foregroundStyle(IslandPalette.pumpkin) }
+                        }
                         ForEach(batch.notices.filter { $0.status == "pending" }) { notice in
                             NavigationLink { FinancialNoticeReviewView(id: notice.id) } label: {
-                                VStack(alignment: .leading) {
-                                    Text(notice.party ?? sourceLabel(notice.provider))
-                                    if notice.possibleDuplicate == true {
-                                        Label(tr("疑似重复", "Possible duplicate", "Kemungkinan pendua"), systemImage: "doc.on.doc").labelStyle(.tight)
-                                            .font(.caption).foregroundStyle(IslandPalette.pumpkin)
-                                    }
-                                    if let reason = notice.reviewReason { Text(reason).font(.caption).foregroundStyle(.secondary) }
-                                    Text(day(notice.date) + " · " + money(notice.cents ?? 0)).font(.caption).foregroundStyle(.secondary)
-                                }
+                                waitingRow(notice)
                             }
                         }
                         Button(tr("撤销这次导入", "Undo this import", "Batal import ini"), role: .destructive) { undoBatch = batch.id }.disabled(working)

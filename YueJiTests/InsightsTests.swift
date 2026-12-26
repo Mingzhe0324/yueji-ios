@@ -720,11 +720,14 @@ final class YearReviewTests: XCTestCase {
                             ExpenseItem(name: "Paper", cents: 1600, category: "购物")]),
             Expense(merchant: "Grab", cents: 1500, date: day(2026, 10, 2), category: "交通"),
             Expense(merchant: "Last year", cents: 9900, date: day(2025, 12, 31)),
+            // Paid for Ali alone: nothing of it is mine.
+            Expense(merchant: "Cinema", cents: 2000, date: day(2026, 4, 1), category: "娱乐", shares: [Share(name: "Ali", cents: 2000)]),
         ])
         let year = YearSnapshot(ledger: ledger, year: 2026, now: day(2026, 10, 24))
         for month in 1...12 {
             XCTAssertEqual(year.months[month - 1], OverviewSnapshot(ledger: ledger, month: day(2026, month, 1)).personal, "Month \(month)")
         }
+        XCTAssertEqual((1...12).reduce(0) { $0 + OverviewSnapshot(ledger: ledger, month: day(2026, $1, 1)).counted }, year.entries, "The same number of payments")
         XCTAssertEqual(year.total, 4000 + 6000 + 3200 + 1500)
         XCTAssertEqual(year.entries, 4)
         let fifth = calendar.startOfDay(for: day(2026, 1, 5))
