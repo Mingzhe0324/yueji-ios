@@ -1237,10 +1237,12 @@ struct ReceiptScanView: View {
                 let item: Binding<ScannedReceipt.Item> = rowBinding(row, in: $items)
                 itemRow(item)
                 if savesCategories {
-                    AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true)
-                    CategoryField(title: tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
-                        manualItemCategories.insert(item.wrappedValue.id); item.wrappedValue.category = $0
-                    }), identifier: "receipt.item.category")
+                    VStack(alignment: .leading, spacing: 0) {
+                        CategoryField(title: tr("物品分类", "Item category", "Kategori item"), selection: Binding(get: { item.wrappedValue.category }, set: {
+                            manualItemCategories.insert(item.wrappedValue.id); item.wrappedValue.category = $0
+                        }), identifier: "receipt.item.category")
+                        AIClassificationRow(text: item.wrappedValue.name, categories: model.ledger.categoryNames, category: item.category, manuallySelected: manualItemCategories.contains(item.wrappedValue.id) || busy || model.isWorking("receipt-save"), classifyInitial: true, gap: 6)
+                    }
                 }
             }
             ActionRow(title: tr("补上漏掉的商品", "Add missing item", "Tambah item tertinggal"), symbol: "plus", color: IslandPalette.mint) { items.append(ScannedReceipt.Item(name: "", amount: "")) }
@@ -1524,6 +1526,64 @@ struct ReceiptScanView: View {
     }
 }
 
+/// A photo to look at closely: as wide as its place, larger with a pinch, and two taps to the small print and back.
+struct ZoomPhoto: UIViewRepresentable {
+    let image: UIImage
+    func makeUIView(context: Context) -> PhotoScroll { PhotoScroll(image) }
+    func updateUIView(_ view: PhotoScroll, context: Context) { view.show(image) }
+
+    final class PhotoScroll: UIScrollView, UIScrollViewDelegate {
+        private let photo = UIImageView()
+        private var fitted: CGSize = .zero
+        init(_ image: UIImage) {
+            super.init(frame: .zero)
+            delegate = self
+            maximumZoomScale = 6
+            showsVerticalScrollIndicator = false
+            showsHorizontalScrollIndicator = false
+            photo.contentMode = .scaleAspectFit
+            photo.image = image
+            photo.isAccessibilityElement = true
+            photo.accessibilityTraits = .image
+            photo.accessibilityLabel = tr("收据照片", "Receipt photo", "Foto resit")
+            addSubview(photo)
+            let twice = UITapGestureRecognizer(target: self, action: #selector(tappedTwice(_:)))
+            twice.numberOfTapsRequired = 2
+            addGestureRecognizer(twice)
+        }
+        required init?(coder: NSCoder) { nil }
+        func show(_ image: UIImage) {
+            guard photo.image !== image else { return }
+            photo.image = image
+            fitted = .zero
+            setNeedsLayout()
+        }
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            if bounds.size != fitted, bounds.width > 0, let size = photo.image?.size, size.width > 0 {
+                fitted = bounds.size
+                zoomScale = 1
+                photo.frame = CGRect(x: 0, y: 0, width: bounds.width, height: bounds.width * size.height / size.width)
+                contentSize = photo.frame.size
+            }
+            centre()
+        }
+        /// A photo shorter than its place stands in the middle of it.
+        private func centre() {
+            let spare: CGFloat = max(0, bounds.height - contentSize.height) / 2
+            photo.center = CGPoint(x: contentSize.width / 2, y: contentSize.height / 2 + spare)
+        }
+        func viewForZooming(in scrollView: UIScrollView) -> UIView? { photo }
+        func scrollViewDidZoom(_ scrollView: UIScrollView) { centre() }
+        @objc private func tappedTwice(_ tap: UITapGestureRecognizer) {
+            guard zoomScale < 1.05 else { return setZoomScale(1, animated: true) }
+            let point: CGPoint = tap.location(in: photo)
+            let part = CGSize(width: bounds.width / 2.5, height: bounds.height / 2.5)
+            zoom(to: CGRect(x: point.x - part.width / 2, y: point.y - part.height / 2, width: part.width, height: part.height), animated: true)
+        }
+    }
+}
+
 struct ReceiptComparisonView: View {
     @Environment(\.locale) private var uiLocale
     let image: UIImage
@@ -1532,25 +1592,40 @@ struct ReceiptComparisonView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var region: UIImage?
     @State private var searching = true
-    @State private var zoom: CGFloat = 1
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
-            ScrollView([.horizontal, .vertical]) {
-                VStack(alignment: .leading, spacing: 18) {
-                    Text(item.name.isEmpty ? tr("待核对商品", "Item to review", "Item untuk disemak") : item.name).font(.headline)
-                    Text(tr("这项金额：", "Line total: ", "Jumlah item: ") + unit + " " + item.amount)
-                    if searching { ProgressView() }
-                    if let region {
-                        Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.caption)
-                        Image(uiImage: region).resizable().scaledToFit()
-                    } else if !searching {
-                        Text(tr("未能可靠定位，请对照下方完整收据。", "Could not locate a unique match. Check the full receipt below.", "Tiada padanan unik. Semak resit penuh di bawah.")).font(.caption).foregroundStyle(.secondary)
+            VStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Text(item.name.isEmpty ? tr("待核对商品", "Item to review", "Item untuk disemak") : item.name).lineLimit(2)
+                        Spacer(minLength: 0)
+                        Text(unit + " " + item.amount).monospacedDigit().fixedSize()
+                            .accessibilityLabel(tr("这项金额", "Line total", "Jumlah item") + " " + unit + " " + item.amount)
                     }
-                    Slider(value: $zoom, in: 1...3) { Text(tr("放大照片", "Zoom photo", "Zum foto")) }
-                    Image(uiImage: image).resizable().scaledToFit().frame(width: 320 * zoom)
-                }.frame(width: 320 * zoom, alignment: .leading).padding(20)
+                    .font(.headline)
+                    if let region {
+                        Image(uiImage: region).resizable().scaledToFit()
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                            .frame(maxWidth: .infinity, maxHeight: 140)
+                            .accessibilityHidden(true)
+                        Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.footnote).foregroundStyle(.secondary)
+                    } else if searching {
+                        ProgressView().frame(maxWidth: .infinity)
+                    } else {
+                        Text(tr("未能可靠定位，请对照下方完整收据。", "Could not locate a unique match. Check the full receipt below.", "Tiada padanan unik. Semak resit penuh di bawah.")).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .elegantCard()
+                .padding(.horizontal, 16)
+                ZoomPhoto(image: image)
+                    .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+                    .padding(.horizontal, 16)
+                Text(tr("双指放大，点两下看小字。", "Pinch, or tap twice, to read the small print.", "Cubit, atau ketik dua kali, untuk membaca tulisan kecil."))
+                    .font(.footnote).foregroundStyle(.secondary)
             }
+            .padding(.vertical, 10)
             .yuejiPageSurface().yuejiSheetSurface()
             .navigationTitle(tr("对照收据", "Compare receipt", "Banding resit")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() } } }

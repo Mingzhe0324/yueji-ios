@@ -230,6 +230,8 @@ enum SparkWay {
     case around, up, left, right
     /// Along a row, to both sides of it.
     case sides
+    /// Up and down, along the edge of a card.
+    case edge
 
     /// The way one of so many takes, clockwise from the right.
     func angle(_ index: Int, of count: Int) -> Double {
@@ -240,6 +242,7 @@ enum SparkWay {
         case .left: return Double.pi + 0.86 * Double.pi * part
         case .right: return 0.86 * Double.pi * part
         case .sides: return (index / 2 % 2 == 0 ? 0 : Double.pi) + 0.7 * part
+        case .edge: return (index % 2 == 0 ? -0.5 : 0.5) * Double.pi + 0.4 * part
         }
     }
 }

@@ -1111,6 +1111,24 @@ final class MotionWalk: XCTestCase {
         if answer.waitForExistence(timeout: 3) { answer.tap(); sleep(6); shot("widget_answer") } else { print("MOTIONWIDGET|no answer pill, texts " + labels(home.staticTexts)) }
     }
     /// The savings jar as iOS shows it: in its list of widgets, on the Home Screen, tapped, and turned to another goal.
+    /// The parking timer where people see it: in the island, opened by a long press, and on the Lock Screen.
+    func testParkingCard() {
+        continueAfterFailure = true
+        let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES", "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO", "-festivalThemes", "NO",
+                               "-openingAnimationEnabled", "NO", "-screenshotSample", "YES", "-previewScreen", "x_activity"]
+        app.terminate(); app.launch(); sleep(6)
+        shot("park_app")
+        XCUIDevice.shared.press(.home); sleep(3); shot("park_island")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.03)).press(forDuration: 1.3); sleep(1); shot("park_opened")
+        home.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7)).tap(); sleep(2)
+        let lock = NSSelectorFromString("pressLockButton")
+        guard XCUIDevice.shared.responds(to: lock) else { print("MOTIONMISS|lock button"); return }
+        _ = XCUIDevice.shared.perform(lock); sleep(2)
+        _ = XCUIDevice.shared.perform(lock); sleep(3); shot("park_locked")
+        let question = home.buttons["Allow"].firstMatch
+        if question.exists { question.tap(); sleep(2); shot("park_locked2") }
+    }
     func testJarWidget() {
         continueAfterFailure = true
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")

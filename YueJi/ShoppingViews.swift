@@ -101,14 +101,8 @@ struct PriceAlertsView: View {
                 } footer: {
                     Text(tr("只看最近两个月买过的东西。向左滑标记已看，向右滑加入购物清单。", "Only items bought in the last two months. Swipe left to mark seen, right to add to the shopping list.", "Hanya item yang dibeli dalam dua bulan lepas. Leret ke kiri untuk tanda dilihat, ke kanan untuk tambah ke senarai beli-belah."))
                 }
-            }
-        }
-        .yuejiListSurface()
-        .navigationTitle(tr("价格提醒", "Price alerts", "Amaran harga"))
-        .toolbar {
-            if !alerts.isEmpty {
-                ToolbarItem(placement: .primaryAction) {
-                    Button(tr("全部已看", "Mark all seen", "Tanda semua dilihat")) {
+                Section {
+                    ActionRow(title: tr("全部已看", "Mark all seen", "Tanda semua dilihat"), symbol: "checkmark", color: IslandPalette.mint) {
                         var stored: String = seenText
                         for alert in alerts { stored = PriceAlerts.adding(alert.id, to: stored) }
                         withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenText = stored }
@@ -116,6 +110,8 @@ struct PriceAlertsView: View {
                 }
             }
         }
+        .yuejiListSurface()
+        .navigationTitle(tr("价格提醒", "Price alerts", "Amaran harga"))
         .task(id: state) { market = await PriceAlertMarket.prices(state: state) }
     }
     private func markSeen(_ id: String) {
@@ -404,33 +400,45 @@ struct MarketAreaPicker: View {
     }
 }
 
+/// What a shop asks, the same wherever prices of shops stand under each other: the name with its price, the quieter facts,
+/// and what it saves.
+private struct ShopPriceRow: View {
+    let symbol: String
+    let color: Color
+    let title: String
+    let facts: String
+    let cents: Int
+    var saving: String? = nil
+    var body: some View {
+        RecordRow(symbol: symbol, color: color, title: title) {
+            Text(money(cents))
+        } details: {
+            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(.secondary) }
+            if let saving { Text(saving).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.mint) }
+        }
+        .accessibilityElement(children: .combine)
+    }
+    /// How much less than what was last paid, when it is less.
+    static func less(_ cents: Int, than paid: Int?) -> String? {
+        guard let paid, paid > cents else { return nil }
+        let saving: String = money(paid - cents)
+        return tr("便宜 \(saving)", LocalizedPhrase("\(saving) less"), "\(saving) kurang")
+    }
+}
+
 /// One shop's official price for an item, and how much less it is than what was last paid.
 private struct ShopQuoteRow: View {
     let shop: MarketShop
     let quote: ShopQuote
     let paid: Int?
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(shop.name.capitalized(with: Locale(identifier: "ms_MY"))).lineLimit(2)
-                Text(Self.detail(shop, quote)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(money(quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                if let paid, paid > quote.cents {
-                    let saving: String = money(paid - quote.cents)
-                    Text(tr("便宜 \(saving)", LocalizedPhrase("\(saving) less"), "\(saving) kurang"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
-                }
-            }
-        }
-        .accessibilityElement(children: .combine)
+        ShopPriceRow(symbol: "storefront.fill", color: IslandPalette.sky, title: shop.name.capitalized(with: Locale(identifier: "ms_MY")),
+                     facts: Self.detail(shop, quote), cents: quote.cents, saving: ShopPriceRow.less(quote.cents, than: paid))
     }
     static func detail(_ shop: MarketShop, _ quote: ShopQuote) -> String {
         var parts: [String] = []
         if !shop.type.isEmpty { parts.append(shop.type.capitalized(with: Locale(identifier: "ms_MY"))) }
-        parts.append(quote.date)
+        parts.append(recordDay(text: quote.date))
         return parts.joined(separator: " · ")
     }
 }
@@ -457,7 +465,7 @@ struct NearbyShopsList: View {
                     if let shop = snapshot.shops[quote.shop] { ShopQuoteRow(shop: shop, quote: quote, paid: paid) }
                 }
             } else if nearby.failed {
-                Button(tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi.")) {
+                ActionRow(title: tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                     Task { await nearby.load(state: state, district: district, force: true) }
                 }
             } else {
@@ -533,7 +541,7 @@ struct NearbyBasketSection: View {
                     }
                     ForEach(baskets) { basket in NearbyBasketRow(basket: basket, wanted: wanted) }
                 } else if nearby.failed {
-                    Button(tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi.")) {
+                    ActionRow(title: tr("无法读取商店价格，点这里重试", "Couldn't load shop prices. Tap to retry.", "Tidak dapat memuatkan harga kedai. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                         Task { await nearby.load(state: state, district: district, force: true) }
                     }
                 } else {
@@ -582,17 +590,9 @@ private struct NearbyBasketRow: View {
     let basket: ShopBasket
     let wanted: Int
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "storefront").foregroundStyle(IslandPalette.mint).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(basket.shop.name.capitalized(with: Locale(identifier: "ms_MY"))).lineLimit(2)
-                Text(tr("有 \(basket.found) / \(wanted) 样", LocalizedPhrase("Has \(basket.found) of \(wanted) things"), "Ada \(basket.found) daripada \(wanted) barang"))
-                    .font(.caption).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            Text(money(basket.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
-        }
-        .accessibilityElement(children: .combine)
+        ShopPriceRow(symbol: "storefront.fill", color: IslandPalette.sky, title: basket.shop.name.capitalized(with: Locale(identifier: "ms_MY")),
+                     facts: tr("有 \(basket.found) / \(wanted) 样", LocalizedPhrase("Has \(basket.found) of \(wanted) things"), "Ada \(basket.found) daripada \(wanted) barang"),
+                     cents: basket.total)
     }
 }
 
@@ -603,28 +603,23 @@ struct OpenPriceRow: View {
     let price: OpenPrice
     var paid: Int? = nil
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(price.name).lineLimit(2)
-                Text(Self.detail(price)).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(money(price.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                if let paid, paid > price.cents {
-                    let saving: String = money(paid - price.cents)
-                    Text(tr("便宜 \(saving)", LocalizedPhrase("\(saving) less"), "\(saving) kurang"))
-                        .font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
-                }
-            }
+        ShopPriceRow(symbol: "tag.fill", color: IslandPalette.berry, title: Self.eased(price.name), facts: Self.detail(price),
+                     cents: price.cents, saving: ShopPriceRow.less(price.cents, than: paid))
+    }
+    /// A name typed in capitals, as tills print them, in ordinary letters. Sizes and short codes ("1.6L", "KG") stay.
+    static func eased(_ name: String) -> String {
+        guard name.count > 4, name == name.uppercased(), name != name.lowercased() else { return name }
+        let words: [String] = name.components(separatedBy: " ").map { (word: String) -> String in
+            guard word.filter(\.isLetter).count > 2, !word.contains(where: { $0.isNumber }) else { return word }
+            return String(word.prefix(1)) + word.dropFirst().lowercased()
         }
-        .accessibilityElement(children: .combine)
+        return words.joined(separator: " ")
     }
     static func detail(_ price: OpenPrice) -> String {
         var parts: [String] = []
         if !price.shop.isEmpty { parts.append(price.shop) }
         if !price.city.isEmpty { parts.append(price.city) }
-        if !price.date.isEmpty { parts.append(price.date) }
+        if !price.date.isEmpty { parts.append(recordDay(text: price.date)) }
         if price.discounted { parts.append(tr("促销", "Promo", "Promosi")) }
         return parts.joined(separator: " · ")
     }
@@ -694,21 +689,9 @@ struct OpenPricesView: View {
 private struct NearbyDealRow: View {
     let deal: NearbyDeal
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Image(systemName: "tag.fill").foregroundStyle(IslandPalette.mint).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(deal.name).lineLimit(2)
-                Text(deal.shop.name.capitalized(with: Locale(identifier: "ms_MY")) + " · " + deal.quote.date)
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            Spacer(minLength: 8)
-            VStack(alignment: .trailing, spacing: 2) {
-                Text(money(deal.quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit()
-                Text(Self.saving(deal)).font(.caption.weight(.semibold)).foregroundStyle(IslandPalette.mint)
-                    .multilineTextAlignment(.trailing)
-            }
-        }
-        .accessibilityElement(children: .combine)
+        ShopPriceRow(symbol: "tag.fill", color: IslandPalette.mint, title: deal.name,
+                     facts: deal.shop.name.capitalized(with: Locale(identifier: "ms_MY")) + " · " + recordDay(text: deal.quote.date),
+                     cents: deal.quote.cents, saving: Self.saving(deal))
     }
     static func saving(_ deal: NearbyDeal) -> String {
         let amount: String = money(deal.saving)
