@@ -56,8 +56,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   review, Upcoming bills, Fuel subsidy, Budget savings and Year in review open the same way.
 - Quick actions (`QuickActionButton` in a `QuickActionBar`): round, flat, softly tinted
   buttons with a caption. Overview: Scan receipt, Automation, Budget, Savings. A friend's
-  page: Settle, Remind, My QR, Statement, and only those that apply. An account's page: Transfer, Interest, Statement,
-  Correct balance. At accessibility sizes each takes a line of its own.
+  page: Settle, Remind, My QR, Split, Statement, and only those that apply. An account's page: Transfer, Interest,
+  Statement, Set balance. At accessibility sizes each takes a line of its own.
 - Section headings as Mobile Banking's "Cards" and "Other" (`DashboardSectionHeader`):
   bold Title 3 in the label colour with a quiet secondary action at the trailing edge.
   Overview: Budget › Edit (with a budget), Recent entries › View all (opens Ledger on the
@@ -129,7 +129,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   much), then an `AccountCard` for each in its bank's own colours (`BankCardLook`); words on
   every card reach 4.5:1 at both ends of the gradient. An account's page is its card, the
   quick actions, the balance of the last 90 days, and every movement with the balance it
-  left, as on a bank statement. Correct balance changes the opening balance only.
+  left, as on a bank statement. Set balance changes the opening balance only.
 - Bank notices: every page about a notice starts with `NoticeHeadline` (with whom, how much, which app and
   when, and its state), then the question what the money was for, then the account, then the button.
   What the money was for is one tap on a tile (`PurposeTiles`), the usual answers first and the rest
@@ -354,6 +354,39 @@ as it is. Where an older paragraph above says something else, this section holds
   the card's edge and its stars flew over the page's words. Notices are solid (`NotificationBannerSurface`): on glass the
   title and the sky behind them shone through.
 
+**The third pass (2.5.0)** is about the finger: every page is measured on a simulator for what is too small to hit, cut off or
+hard to read.
+- **A small action at a row's end is a pill** (`RowPillButton`): Settle, Split, Repay, Undo, Restore, Look up, Stop. They look,
+  press and reach alike; red where something is taken back, grey while it can't be used.
+- **What the app suggests is one row everywhere** (`SuggestionRow`): what it is, a pill that takes it, a cross that puts it away
+  (`RowCross`): a bill to split, a payment for tax relief, a warranty.
+- **Nothing is only behind a swipe.** What a swipe does can also be done with something that can be seen: "It's fine" and "Seen" in
+  the row (`rowAction`), a page or a sheet the row opens. The swipe stays for those who know it.
+- **Words that do something** in a heading or on a line of their own ("Select all", "Go to month") are `RowWordStyle`: the
+  colour of commands, no shape.
+- **Nothing is smaller than a finger.** What looks small reaches further than it looks (`fingerRoom`): 44 pt at least, without
+  moving anything around it. `.borderless` is only for a whole row that is a button. Two small things side by side share the
+  gap between them by halves. A row reacts across its whole width (`contentShape`), not only on its words.
+- **Everything answers a press:** chips, tiles and pills with `TilePressStyle`, rows, cards and photos with
+  `ElegantPressStyle`. `.plain` is left on the entry form and nowhere else. Pills and crosses also give the light touch of a
+  choice (`FeedbackHaptics.selection()`), in the button itself, so no action has to think of it.
+- **An explanation is two lines, three at most.** What is sent to whom, and what is not, always stays in it.
+- **A question opens where it was raised.** The `confirmationDialog` hangs on the row or the button that was tapped, never on the
+  page, so its arrow points there; in a list the page keeps which row it is about (`$asked.asks(about: id)`), and a menu's
+  question hangs on the menu. The title is the short question, what follows from it stands in `message:`, and the title is
+  always shown. What nobody tapped for (an error, a warning) is an `.alert` with a Cancel of its own.
+- **The last row of a form says what it deletes** ("Delete this warranty"), in red words without a shape. Inside the question a
+  plain "Delete" is enough. A bin in a page's corner is red too.
+- **A row with a date and a time leaves room for one short label** ("Received", "Start date"): the two take about 220 pt, and a
+  longer label breaks them onto a second line.
+- **Suggestions for a field are one row of chips right under it** (`FieldChips`, each a `FieldChipShape`): friends, shops, sources,
+  usual amounts, places. The row slides sideways and its chips reach 6 pt above and below themselves, without taking room.
+- **A friend inside a payment or a trip is `FriendLineRow`:** their picture, their name, what is still open in words, the amount. It
+  leads to their page.
+- **Every bank is one tile** (`BankMark`): the mark on its own ground, filled to the edge, with a corner of 0.28 of its side, so all of
+  them weigh the same in a list. On a card in the bank's colour a hairline of white holds its edge (`onCard`). Where each mark
+  comes from is in `docs/bank-logo-sources.md`; a bank without one keeps its symbol.
+
 **Shortcuts of your own (2.3.0, `HomeShortcuts.swift`).** The four tiles under the Overview's figure can be any of the ways to
 write something down or any tool.
 - Three ways lead there: hold a tile › Change shortcuts, Settings › Overview shortcuts, or hold a tool in Tools ›
@@ -545,10 +578,12 @@ of its own, or one goal with its figures. A tap opens the goal (`yueji://goal?id
 
 ## The sky on ordinary days (2.3.0)
 
-After Christmas the owner missed the decorations. So no day is without one: each day of the week has its own scene in the free
-sky beside the titles of the five tabs, and a festival takes its place when there is one (`SkyScenes.swift` draws, `SkyViews.swift` keeps the time).
+**Calm by default since 2.5.1.** After Christmas the owner missed the decorations, so 2.3.0 gave each day of the week a scene of its
+own. On the first Sunday the kites were too much: "I want clean neat design and elegant style not this kind". So an ordinary day has
+soft clouds and four small gold stars (`SkyScene.calm`), nothing comes out by itself except at a festival, and the kites are gone. The livelier
+skies below are a choice in Settings: one for every day, or "Changes every day" (`SkyScene.weekly`). `SkyScenes.swift` draws, `SkyViews.swift` keeps the time.
 
-| Day | Its scene | In dark mode |
+| Day of the chosen week | Its scene | In dark mode |
 | --- | --- | --- |
 | Monday | paper planes | they draw a trail of light |
 | Tuesday | dandelion seeds | silver threads |
@@ -556,7 +591,7 @@ sky beside the titles of the five tabs, and a festival takes its place when ther
 | Thursday | butterflies | fireflies |
 | Friday | cherry blossom | deeper pink |
 | Saturday | hot-air balloons | lit from inside |
-| Sunday | kites | glowing paper |
+| Sunday | clouds and stars | the stars of the night |
 | 15th of the lunar month | sky lanterns, whatever day it is | more light around them |
 
 - **Never on a word (the owner's rule, 26 December 2026).** Nothing that decorates, on an ordinary day or at a festival, may

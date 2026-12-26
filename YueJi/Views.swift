@@ -943,14 +943,14 @@ private struct NotificationBannerCard: View {
         HStack(spacing: 4) {
             if let action, actionTitle == nil {
                 Button { if interaction.canActivate { action() } } label: { label.contentShape(Rectangle()) }
-                    .buttonStyle(.plain).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
+                    .buttonStyle(ElegantPressStyle()).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message))
                     .accessibilityAction { if !interaction.exiting { action() } }
             } else { label.accessibilityElement(children: .ignore).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message)) }
             if !typeSize.isAccessibilitySize { explicitAction }
             Button { if interaction.canActivate { interaction.dismiss?() } } label: {
                 Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
-            }.buttonStyle(.plain).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
+            }.buttonStyle(TilePressStyle()).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
                 .accessibilityAction { interaction.dismiss?() }
         }
         if typeSize.isAccessibilitySize { explicitAction.padding(.leading, 40) }
@@ -965,8 +965,8 @@ private struct NotificationBannerCard: View {
         if let actionTitle, let action {
             Button { if interaction.canActivate { action() } } label: {
                 Text(actionTitle).font(.subheadline.weight(.semibold))
-                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44)
-            }.buttonStyle(.plain).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
+                    .padding(.horizontal, 8).frame(minWidth: 44, minHeight: 44).contentShape(Rectangle()).faintWhenDisabled()
+            }.buttonStyle(TilePressStyle()).foregroundStyle(IslandTheme.accent).disabled(!actionEnabled)
                 .accessibilityAction { if actionEnabled && !interaction.exiting { action() } }
         }
     }
@@ -1112,11 +1112,7 @@ struct AutomaticRecordDeletion: ViewModifier {
     private var deleteButton: some View {
         Button(role: .destructive) { confirming = true } label: {
             Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
-        }.disabled(notice == nil)
-    }
-    func body(content: Content) -> some View {
-        content
-            .toolbar { if detail { ToolbarItem(placement: .topBarTrailing) { deleteButton } } }
+        }.tint(IslandPalette.coral).disabled(notice == nil)
             .confirmationDialog(tr("删除这笔自动记录？", "Delete this automatic record?", "Padam rekod automatik ini?"), isPresented: $confirming, titleVisibility: .visible) {
                 Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                     guard let notice else { return }
@@ -1133,42 +1129,47 @@ struct AutomaticRecordDeletion: ViewModifier {
                 Button("OK", role: .cancel) { failure = nil }
             } message: { Text(failure ?? "") }
     }
+    func body(content: Content) -> some View {
+        content.toolbar { if detail { ToolbarItem(placement: .topBarTrailing) { deleteButton } } }
+    }
 }
 
-/// Swipe only requests confirmation; the stable list owns the dialog.
+/// Swipe or hold, then a question on the row itself. The page keeps which record is asked about.
 struct AutomaticRecordDeleteActions: ViewModifier {
-    let request: () -> Void
+    let notice: TNGNotice
+    @Binding var asked: TNGNotice?
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(action: request) {
+                Button { asked = notice } label: {
                     Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                 }.tint(IslandPalette.coral)
             }
             .contextMenu {
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: request)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { asked = notice }
             }
+            .modifier(AutomaticRecordDeletionConfirmation(notice: notice, asked: $asked))
     }
 }
-struct AutomaticRecordDeletionConfirmation: ViewModifier {
+private struct AutomaticRecordDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var notice: TNGNotice?
+    let notice: TNGNotice
+    @Binding var asked: TNGNotice?
     @State private var failure: String?
     func body(content: Content) -> some View {
         content.confirmationDialog(
             tr("删除这笔自动记录？", "Delete this automatic record?", "Padam rekod automatik ini?"),
-            isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
-            titleVisibility: .visible, presenting: notice
-        ) { selected in
+            isPresented: $asked.asks(about: notice.id), titleVisibility: .visible
+        ) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 Task {
-                    do { try await model.deleteAutomaticRecord(selected) }
+                    do { try await model.deleteAutomaticRecord(notice) }
                     catch { failure = error.localizedDescription }
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { selected in
-            Text(sourceLabel(selected.provider) + " · " + money(selected.cents ?? 0) + "\n" + tr(
+        } message: {
+            Text(sourceLabel(notice.provider) + " · " + money(notice.cents ?? 0) + "\n" + tr(
                 "关联消费及分账、退款会一并删除；此收款生成的还款也会撤销。其他银行记录保留，删除后可撤销。",
                 "Linked expenses, splits and refunds are deleted; repayments from this receipt are reversed. Other bank records stay. Deletion can be undone.",
                 "Belanja, bahagian dan pulangan berkaitan dipadam; bayaran daripada penerimaan ini dibatalkan. Rekod bank lain kekal. Pemadaman boleh dibatalkan."))

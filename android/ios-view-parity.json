@@ -538,6 +538,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:RowWordBody",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:LedgerWorkflowHeading",
       "android": [],
       "behavior": "unreviewed",
@@ -860,6 +867,13 @@
       "evidence": []
     },
     {
+      "id": "ExpenseDetailViews.swift:PaymentFriends",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ExpenseDetailViews.swift:ExpenseDetailView",
       "android": [],
       "behavior": "unreviewed",
@@ -1169,7 +1183,35 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:FriendLineRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:RowPill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowPillButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowCross",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:SuggestionRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3823,6 +3865,13 @@
     },
     {
       "id": "VisualDetails.swift:ChipRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:FieldChips",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

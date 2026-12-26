@@ -14,9 +14,7 @@ struct AccountChip: View {
             Text(name).font(.subheadline.weight(chosen ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
-        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
-        .contentShape(Capsule())
+        .modifier(FieldChipShape(chosen: chosen))
     }
 }
 
@@ -44,7 +42,6 @@ struct BankAccountPicker: View {
         return Button { selection = on ? nil : account.id } label: {
             AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
         }
-        .buttonStyle(TilePressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("account.choice")
     }
@@ -52,10 +49,7 @@ struct BankAccountPicker: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title)
             ScrollViewReader { row in
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
-                }
-                .scrollClipDisabled()
+                FieldChips { ForEach(accounts) { account in chip(account) } }
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
                 .onChange(of: selection) { _, next in
                     guard let next else { return }
@@ -355,7 +349,7 @@ struct BankAccountDetail: View {
                 }
                 QuickActionButton(title: tr("导入月结单", "Statement", "Penyata"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.lavender,
                                   identifier: "bankAccount.statement") { reconciling = true }
-                QuickActionButton(title: tr("更正余额", "Correct balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
+                QuickActionButton(title: tr("更正余额", "Set balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
             }
             .pageRow(top: 10, bottom: 10)
         }
@@ -431,6 +425,15 @@ struct BankAccountDetail: View {
                 Section {
                     Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
                         .accessibilityIdentifier("bankAccount.delete")
+                        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
+                            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
+                                model.perform(key: "delete-account-" + accountID, action: { ledger in
+                                    try ledger.deleteBankAccount(id: accountID)
+                                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
+                            }
+                        } message: {
+                            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
+                        }
                 }
             }
         }
@@ -443,15 +446,6 @@ struct BankAccountDetail: View {
             }
         }
         .navigationDestination(isPresented: $reconciling) { StatementImportView(accountID: accountID) }
-        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
-            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
-                model.perform(key: "delete-account-" + accountID, action: { ledger in
-                    try ledger.deleteBankAccount(id: accountID)
-                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
-            }
-        } message: {
-            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
-        }
         .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { deletionError != nil }, set: { if !$0 { deletionError = nil } })) {
             Button("OK") {}
         } message: { Text(deletionError ?? "") }
@@ -483,7 +477,7 @@ private struct EarlierMovementsView: View {
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
-                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the start date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh mula. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
             }
         }
         .yuejiListSurface()
@@ -536,7 +530,7 @@ private struct BalanceCorrectionView: View {
                 }
             }
             .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
-            .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
+            .navigationTitle(tr("更正余额", "Set balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -937,12 +931,20 @@ struct BankTransferForm: View {
                         }
                     } footer: {
                         if canCountBeforeStart {
-                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan."))
+                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The start date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh mula dipindah ke masa pindahan."))
                         }
                     }
                 }
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
+                        .confirmationDialog(tr("删除这笔转账？", "Delete this transfer?", "Padam pindahan ini?"), isPresented: $deleting, titleVisibility: .visible) {
+                            Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
+                                guard let original else { return }
+                                model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
+                            }
+                        } message: {
+                            Text(tr("两边账户的余额会重新计算。", "Both balances are worked out again.", "Baki kedua-dua akaun dikira semula."))
+                        }
                 }
             }.yuejiListSurface().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
@@ -993,12 +995,6 @@ struct BankTransferForm: View {
                 guard let transfer = existingTransfers.first(where: { $0.id == value }) else { return }
                 fromID = transfer.fromAccountID; toID = transfer.toAccountID
                 amount = Currency.input(transfer.cents, "MYR"); date = transfer.date; pairedID = ""
-            }
-            .confirmationDialog(tr("删除后将重新计算两边余额。", "Deleting recalculates both balances.", "Memadam mengira semula kedua-dua baki."), isPresented: $deleting) {
-                Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
-                    guard let original else { return }
-                    model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
-                }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -1115,7 +1111,7 @@ private struct TransferAmountChips: View {
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
                         .background(picked ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(picked ? 1 : 0))
-                        .contentShape(Capsule())
+                        .fingerRoom(0, 2)
                 }
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("transfer.amount.usual")
@@ -1348,7 +1344,7 @@ struct BankAccountEditor: View {
                         .accessibilityIdentifier("bankAccount.name")
                         .autocorrectionDisabled()
                 }
-                DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
+                DatePicker(tr("期初时间", "Start date", "Tarikh mula"), selection: $openingDate, in: ...Date())
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))

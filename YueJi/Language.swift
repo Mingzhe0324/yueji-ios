@@ -211,7 +211,7 @@ struct AppLanguageSettings: View {
             } header: {
                 Text(tr("更多语言", "More languages", "Bahasa tambahan"))
             } footer: {
-                Text(tr("首次使用需准备语言包，可能需要下载 Apple 翻译资源。只翻译 App 界面模板，不翻译账目、商户或银行通知原文。未翻译或校验失败的文案保留英文；系统不支持时使用英文。机器翻译可能不准确。", "Prepare a language pack before first use; Apple may need to download translation resources. Only app interface templates are translated, never entries, merchants or original bank notices. Missing or invalid translations stay in English; unsupported languages fall back to English. Machine translations may be inaccurate.", "Sediakan pek bahasa dahulu; Apple mungkin perlu memuat turun sumber terjemahan. Hanya templat antara muka diterjemah, bukan rekod, peniaga atau notifikasi bank asal. Terjemahan tiada atau tidak sah kekal dalam bahasa Inggeris; bahasa tidak disokong menggunakan Inggeris. Terjemahan mesin mungkin tidak tepat."))
+                Text(tr("先准备语言包，可能需要下载 Apple 的翻译资源。只翻译 App 自己的文字，不翻译你的记录、商户和银行通知。没有译文的地方显示英文。机器翻译可能有误。", "Prepare the language pack first; it may need a download from Apple. Only the app's own words are translated, never your entries, shops or bank notices. What has no translation stays in English. Machine translations can be wrong.", "Sediakan pek bahasa dahulu; mungkin perlu muat turun daripada Apple. Hanya perkataan app diterjemah, bukan rekod, kedai atau notis bank anda. Yang tiada terjemahan kekal dalam bahasa Inggeris. Terjemahan mesin mungkin silap."))
             }
         }
         .yuejiListSurface().navigationTitle(tr("语言", "Language", "Bahasa"))

@@ -763,7 +763,7 @@ struct StorySeasonCard: View {
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(TilePressStyle())
             .accessibilityLabel(tr("关闭", "Close", "Tutup"))
             .accessibilityIdentifier("overview.story.close")
         }

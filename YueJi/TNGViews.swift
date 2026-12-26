@@ -140,7 +140,7 @@ struct TNGInboxView: View {
                 } label: {
                     TNGTimelineRow(notice: item)
                 }
-                    .modifier(AutomaticRecordDeleteActions { deletingNotice = item })
+                    .modifier(AutomaticRecordDeleteActions(notice: item, asked: $deletingNotice))
             }
             }
             if pendingOnly && model.readIndex.reviewItems.isEmpty {
@@ -181,6 +181,11 @@ struct TNGInboxView: View {
             Button(tr("清理已处理通知", "Clear processed notices", "Kosongkan notifikasi selesai"), role: .destructive) { clearing = true }
                 } label: { Image(systemName: "ellipsis") }
                 .accessibilityLabel(tr("更多", "More", "Lagi"))
+                    .confirmationDialog(tr("清理已处理的通知？", "Clear processed notices?", "Kosongkan notifikasi selesai?"), isPresented: $clearing, titleVisibility: .visible) {
+                        Button(tr("确认清理", "Clear", "Kosongkan"), role: .destructive) { model.change { $0.tngNotices.removeAll { $0.resolution == nil && ($0.status == "recorded" || $0.status == "ignored") } } }
+                    } message: {
+                        Text(tr("只清理通知原文，账目都会保留。旧原文清掉后无法再用来识别重复，请先导出备份。", "Only the texts go; every entry stays. Old texts no longer help find duplicates, so export a backup first.", "Hanya teks dibuang; semua rekod kekal. Teks lama tidak lagi membantu mengesan pendua, jadi eksport sandaran dahulu."))
+                    }
             } }
             .sheet(item: $reviewing, onDismiss: {
                 guard continueReview, let id = lastReviewedID,
@@ -203,10 +208,6 @@ struct TNGInboxView: View {
                             }
                         }
                 }.ledgerFeedback(modal: true)
-            }
-            .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
-            .confirmationDialog(tr("清理已入账或已排除的通知原文？账本消费不删除；转账、待确认及已关联退款／充值保留。清理后无法用旧原文识别重复，请先导出备份。", "Clear recorded/excluded notices? Expenses stay; transfers, pending notices and linked refunds/top-ups remain. Old texts will no longer help detect duplicates. Export a backup first.", "Kosongkan notifikasi direkod/dikecualikan? Belanja kekal; pindahan dan semakan disimpan. Teks lama tidak lagi mengesan pendua. Eksport sandaran dahulu."), isPresented: $clearing, titleVisibility: .visible) {
-                Button(tr("确认清理", "Clear", "Kosongkan"), role: .destructive) { model.change { $0.tngNotices.removeAll { $0.resolution == nil && ($0.status == "recorded" || $0.status == "ignored") } } }
             }
     }
     /// How many are waiting, and which kind to show when there is more than one kind.
@@ -262,15 +263,17 @@ private struct IgnoredBookkeepingView: View {
             ForEach(items) { item in
                 HStack {
                     NavigationLink { BookkeepingReviewDestination(item: item) } label: { BookkeepingReviewRow(item: item) }
-                    Button(tr("恢复", "Restore", "Pulihkan")) {
+                    RowPillButton(title: tr("恢复", "Restore", "Pulihkan")) {
                         model.perform(key: "review-restore-" + item.id, postRecurring: false, action: { ledger in
                             try ledger.setReviewDismissed(id: item.id, dismissed: false)
                         })
-                    }.buttonStyle(.borderless)
+                    }
                     .disabled(model.isWorking("review-restore-" + item.id))
                 }
             }
-        }.yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
+        }
+        .animation(ElegantMotion.allowed(YueJiMotion.rows), value: items.count)
+        .yuejiListSurface().navigationTitle(tr("已忽略的待办", "Ignored reminders", "Peringatan diabaikan")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -433,6 +436,11 @@ struct TNGNoticeView: View {
                 }
                 if notice.status != "ignored" && notice.settlementID == nil {
                     Button(tr("不计消费 / 排除此通知", "Exclude from spending", "Kecualikan daripada belanja"), role: .destructive) { excluding = true }
+                        .confirmationDialog(tr("排除此通知？", "Exclude this notice?", "Kecualikan notifikasi ini?"), isPresented: $excluding, titleVisibility: .visible) {
+                            Button(tr("确认排除", "Exclude", "Kecualikan"), role: .destructive) { model.perform(key: "notice-" + id, action: { [id] in try $0.excludeTNG(id: id) }, failure: { self.error = $0.localizedDescription }) }
+                        } message: {
+                            Text(tr("由它记下的消费会移除；如果已有分账或退款，则不会改动。", "The expense it recorded is removed, unless it has splits or refunds.", "Belanja yang direkodkannya dibuang, kecuali ada pembahagian atau bayaran balik."))
+                        }
                 } else if notice.status == "ignored" && notice.resolution == nil {
                     Section {
                         ActionRow(title: tr("撤销排除 · 重新确认", "Undo exclusion · review again", "Batalkan pengecualian · semak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) {
@@ -459,9 +467,6 @@ struct TNGNoticeView: View {
                 case .items(let entry, let selectedID):
                     ExpenseItemsEditor(original: entry, selectedID: selectedID, onClose: { editing = nil })
                 }
-            }
-            .confirmationDialog(tr("排除此通知？如已自动入账，将移除关联消费；已有分账或退款时会阻止操作。", "Exclude this notice? Its linked expense will be removed unless splits or refunds exist.", "Kecualikan notifikasi? Belanja berkaitan dibuang kecuali bahagian atau pulangan wujud."), isPresented: $excluding, titleVisibility: .visible) {
-                Button(tr("确认排除", "Exclude", "Kecualikan"), role: .destructive) { model.perform(key: "notice-" + id, action: { [id] in try $0.excludeTNG(id: id) }, failure: { self.error = $0.localizedDescription }) }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
@@ -658,6 +663,22 @@ struct TNGIncomingView: View {
                         }
                         if let key = n.resolvedFriend { Text(tr("还款对象：", "Repayment to: ", "Bayaran balik kepada: ") + key) }
                         Button(tr("撤销确认 / 重新分类", "Undo confirmation / reclassify", "Batal pengesahan / klasifikasi semula"), role: .destructive) { reopen = true }
+                            .confirmationDialog(tr("撤销此收款的关联并重新核对？", "Undo this receipt's links and review again?", "Batalkan pautan penerimaan ini dan semak semula?"), isPresented: $reopen, titleVisibility: .visible) {
+                                Button(tr("撤销确认", "Undo confirmation", "Batal pengesahan"), role: .destructive) {
+                                    let explained = reopenBudgetChange
+                                    model.perform(key: "notice-" + id, action: { [id] (ledger: inout Ledger) throws -> Void in
+                                        // Never remove more from a budget than the person was just told.
+                                        guard ledger.allocationRemovals(source: IncomeSourceKey.notice(id)) == explained else {
+                                            throw reviewError("预算已改变，请重新核对。", "Budgets changed. Review again.", "Bajet berubah. Semak semula.")
+                                        }
+                                        try ledger.reopenTNGIncoming(id: id)
+                                    }, completion: { _ in purpose = ""; friend = ""; distinct = false }, failure: { self.error = $0.localizedDescription })
+                                }
+                            } message: {
+                                if !reopenBudgetChange.isEmpty {
+                                    Text(tr("这笔收入加入预算的金额也会移除：", "What this income added to budgets is removed too:", "Yang ditambah ke bajet daripada pendapatan ini turut dibuang:") + "\n" + budgetAdjustmentSummary(reopenBudgetChange))
+                                }
+                            }
                     }
                 }
                 if n.status == "pending" {
@@ -675,7 +696,7 @@ struct TNGIncomingView: View {
                 if notice?.resolution == "ownTransfer" { finishReview() }
             }))
             .modifier(AutomaticRecordDeletion(notice: notice, detail: true))
-            .modifier(IncomeBudgetPresentation(request: $allocationRequest, removing: $removingAllocation))
+            .modifier(IncomeBudgetPresentation(request: $allocationRequest))
             .onAppear { if !initialized, let n = notice { initialized = true; date = n.date; purpose = initialPurpose } }
             .onChange(of: purpose) { _, next in
                 // The sender is a friend who owes money: no need to look the name up again.
@@ -722,25 +743,6 @@ struct TNGIncomingView: View {
                     }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("核对还款分配", "Review repayment", "Semak bayaran balik"))
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("返回修改", "Back to edit", "Kembali untuk edit"), systemImage: "xmark") { reviewingRepayment = false }.disabled(model.isWorking("notice-" + id)) } }
                         .interactiveDismissDisabled(model.isWorking("notice-" + id))
-                }
-            }
-            .confirmationDialog(tr("确认此收款用途？", "Confirm this purpose?", "Sahkan tujuan ini?"), isPresented: $confirm, titleVisibility: .visible) {
-                Button(tr("确认保存", "Confirm and save", "Sahkan dan simpan")) { save() }
-            } message: { Text(reimbursementConfirmMessage(extra: reimbursementRounding)) }
-            .confirmationDialog(tr("撤销此收款的关联并重新核对？", "Undo this receipt's links and review again?", "Batalkan pautan penerimaan ini dan semak semula?"), isPresented: $reopen, titleVisibility: .visible) {
-                Button(tr("撤销确认", "Undo confirmation", "Batal pengesahan"), role: .destructive) {
-                    let explained = reopenBudgetChange
-                    model.perform(key: "notice-" + id, action: { [id] (ledger: inout Ledger) throws -> Void in
-                        // Never remove more from a budget than the person was just told.
-                        guard ledger.allocationRemovals(source: IncomeSourceKey.notice(id)) == explained else {
-                            throw reviewError("预算已改变，请重新核对。", "Budgets changed. Review again.", "Bajet berubah. Semak semula.")
-                        }
-                        try ledger.reopenTNGIncoming(id: id)
-                    }, completion: { _ in purpose = ""; friend = ""; distinct = false }, failure: { self.error = $0.localizedDescription })
-                }
-            } message: {
-                if !reopenBudgetChange.isEmpty {
-                    Text(tr("这笔收入加入预算的金额也会移除：", "What this income added to budgets is removed too:", "Yang ditambah ke bajet daripada pendapatan ini turut dibuang:") + "\n" + budgetAdjustmentSummary(reopenBudgetChange))
                 }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
@@ -823,7 +825,7 @@ struct TNGIncomingView: View {
                 }
             }
             if purpose != "ownTransfer" {
-                DatePicker(tr("实际收到日期", "Date received", "Tarikh diterima"), selection: $date, in: ...Date())
+                DatePicker(tr("到账日期", "Received", "Diterima"), selection: $date, in: ...Date())
             }
             if notice?.possibleDuplicate == true && purpose != "ownTransfer" {
                 Toggle(tr("已核对：这是另一笔真实收款", "Checked: this is a separate receipt", "Disemak: ini penerimaan berasingan"), isOn: $distinct)
@@ -856,6 +858,9 @@ struct TNGIncomingView: View {
                 .accessibilityIdentifier("notice.confirm")
                 .disabled(purpose.isEmpty || (purpose == "reimbursement" && (try? model.ledger.previewReimbursement(cents: notice?.cents ?? 0, date: date, selected: reimbursementExpenseIDs, roundingCents: reimbursementRounding)) == nil) || (purpose == "repayment" && (friend.isEmpty || selectedDebts.isEmpty || (selectedReceiptCapacity < (notice?.cents ?? 0) && !(acceptRounding && roundingCandidate > 0)))) || (notice?.possibleDuplicate == true && !distinct && !["ignored", "ownTransfer"].contains(purpose)))
                 .pageRow(top: 3, bottom: 3)
+                .confirmationDialog(tr("确认此收款用途？", "Confirm this purpose?", "Sahkan tujuan ini?"), isPresented: $confirm, titleVisibility: .visible) {
+                    Button(tr("确认保存", "Confirm and save", "Sahkan dan simpan")) { save() }
+                } message: { Text(reimbursementConfirmMessage(extra: reimbursementRounding)) }
         }
     }
     private func save() {
@@ -1083,9 +1088,9 @@ struct NoticePurposeGrid: View {
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     }
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
+                    .frame(maxWidth: .infinity, minHeight: 32).fingerRoom(0, 7)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(TilePressStyle())
                 .accessibilityIdentifier("notice.purpose.others")
             }
         }
@@ -1220,8 +1225,11 @@ struct NoticeResolutionSection: View {
                 } else { Text(tr("关联记录已删除或清理。", "The linked record has been deleted or cleared.", "Rekod dipautkan telah dipadam atau dikosongkan.")) }
             }
             Button(tr("撤销关联并重新确认", "Remove link and review again", "Batalkan pautan dan semak semula")) { confirm = true }
-        }.confirmationDialog(tr("撤销关联？关联退款会一并撤销；充值配对会重新待确认。", "Remove this link? Linked refunds will be undone and paired top-ups will need review again.", "Batalkan pautan ini? Bayaran balik dipautkan akan dibatalkan dan pasangan tambah nilai perlu disemak semula."), isPresented: $confirm, titleVisibility: .visible) {
-            Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                .confirmationDialog(tr("撤销关联？", "Remove this link?", "Batalkan pautan ini?"), isPresented: $confirm, titleVisibility: .visible) {
+                    Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                } message: {
+                    Text(tr("关联的退款会一并撤销，充值配对会重新待确认。", "Linked refunds are undone, and paired top-ups need review again.", "Bayaran balik berkaitan dibatalkan dan pasangan tambah nilai perlu disemak semula."))
+                }
         }
     }
 }
