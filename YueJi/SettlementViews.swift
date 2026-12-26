@@ -76,7 +76,9 @@ struct ReceiptAllocationView: View {
                         ReceiptPartFields(draft: rowBinding(draft, in: $drafts), date: date)
                     }.onDelete { drafts.remove(atOffsets: $0) }
                     if drafts.count < 20 {
-                        Button(tr("添加用途", "Add purpose", "Tambah tujuan")) { drafts.append(ReceiptPartDraft()) }
+                        Section {
+                            ActionRow(title: tr("添加用途", "Add purpose", "Tambah tujuan"), symbol: "plus", color: IslandPalette.leaf) { drafts.append(ReceiptPartDraft()) }
+                        }
                     }
                     Section {
                         LabeledContent(tr("已分配", "Allocated", "Diagihkan"), value: money(total))
@@ -123,13 +125,12 @@ private struct ReceiptPartFields: View {
                 TextField("0.00", text: $draft.amount).keyboardType(.decimalPad).monospacedDigit()
             }
             if ["repayment", "credit"].contains(draft.purpose) {
+                if !model.friends.isEmpty {
+                    FriendFaces(title: tr("谁给的？", "Who is it from?", "Daripada siapa?"), faces: model.friends.map { FriendFaces.Face(id: $0.id, name: $0.name) },
+                                chosen: friendKey(draft.person)) { draft.person = $0.name; draft.expenseID = "" }
+                }
                 NamedField(name: tr("对象", "Person", "Individu")) {
                     TextField(tr("对象姓名", "Person's name", "Nama individu"), text: $draft.person)
-                }
-                if !model.friends.isEmpty {
-                    Menu(tr("选择已有对象", "Choose a person", "Pilih individu")) {
-                        ForEach(model.friends) { person in Button(person.name) { draft.person = person.name; draft.expenseID = "" } }
-                    }
                 }
             }
             if draft.purpose == "repayment" {
@@ -151,7 +152,7 @@ private struct ReceiptPartFields: View {
     }
 }
 
-private struct ReceiptCreditUseView: View {
+struct ReceiptCreditUseView: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let receiptID: String
@@ -1438,8 +1439,9 @@ struct RefundFriendPaymentView: View {
             }
             ForEach(items) { item in refundRow(item) }
             if friends.isEmpty {
-                Text(tr("暂无待退给朋友的款项。先关联商家退款与原账单，并保留朋友原来的还款记录。", "No money is due back to friends. Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Tiada wang perlu dipulangkan. Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("暂无待退给朋友的款项", "No money is due back to friends", "Tiada wang perlu dipulangkan"),
+                                 message: tr("先关联商家退款与原账单，并保留朋友原来的还款记录。", "Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
+                    .listRowBackground(Color.clear)
             }
         }
     }
@@ -1865,7 +1867,11 @@ struct SettlementPaymentLinkView: View {
                         }.rowInk()
                     }
                 }
-                if candidates.isEmpty { Text(tr("没有可关联的付款。可稍后从银行通知详情关联。", "No eligible payment yet. Link it later from the bank notification details.", "Belum ada bayaran layak. Pautkan kemudian daripada butiran notifikasi bank.")) }
+                if candidates.isEmpty {
+                    IslandEmptyState(title: tr("没有可关联的付款", "No eligible payment yet", "Belum ada bayaran layak"),
+                                     message: tr("可稍后从银行通知详情关联。", "Link it later from the bank notification details.", "Pautkan kemudian daripada butiran notifikasi bank."))
+                        .listRowBackground(Color.clear)
+                }
             }
             if let notice = candidates.first(where: { $0.id == selectedID }) {
                 Section(tr("核对付款", "Review payment", "Semak bayaran")) {

@@ -1365,7 +1365,7 @@ private enum VehicleChoices {
     }
 }
 
-private struct VehicleChoiceList: View {
+struct VehicleChoiceList: View {
     let title: String
     let choices: [String]
     @Binding var selection: String
@@ -1390,8 +1390,8 @@ private struct VehicleChoiceList: View {
                 }
             }
             if matches.isEmpty {
-                Text(tr("没有匹配车型，请尝试其他名称", "No match. Try another name.", "Tiada padanan. Cuba nama lain."))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有匹配车型", "No match", "Tiada padanan"), message: tr("请尝试其他名称。", "Try another name.", "Cuba nama lain."))
+                    .listRowBackground(Color.clear)
             }
         }
         .yuejiListSurface().navigationTitle(title)
@@ -1406,7 +1406,7 @@ struct ParkingVehicleEditorRoute: Identifiable {
     var adding = true
 }
 
-private struct ParkingVehicleEditor: View {
+struct ParkingVehicleEditor: View {
     @ObservedObject var store: ParkingStore
     let plate: String
     @State var vehicle: ParkingVehicle

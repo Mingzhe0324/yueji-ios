@@ -511,9 +511,20 @@ struct ReminderPermissionNotice: View {
                 }
                 .buttonStyle(.borderless).font(.subheadline.weight(.semibold))
             }
-        } else if status == .notDetermined {
-            Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
-                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// What stands under a reminder's choices: when it comes, and that the iPhone will ask first if it hasn't yet.
+struct ReminderNote: View {
+    let words: String
+    let status: UNAuthorizationStatus?
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(words)
+            if status == .notDetermined {
+                Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
+            }
         }
     }
 }
@@ -688,7 +699,7 @@ struct RecurringEditor: View {
                     }
                     if reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
                 } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                    Text(tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."))
+                    ReminderNote(words: tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa."), status: reminderDays == nil ? nil : notificationStatus)
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
@@ -862,9 +873,10 @@ struct RecurringDetailView: View {
                 .disabled(!rule.isTracking)
                 if rule.isTracking, rule.reminderDays != nil { ReminderPermissionNotice(status: notificationStatus) }
             } header: { Text(tr("续费提醒", "Renewal reminder", "Peringatan pembaharuan")) } footer: {
-                Text(rule.isTracking
-                     ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
-                     : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."))
+                ReminderNote(words: rule.isTracking
+                             ? tr("付款前早上 9 点提醒你，不需要网络，也不会记账。", "A notification at 9:00 before the payment. It needs no internet and records nothing.", "Pemberitahuan pada 9:00 sebelum bayaran. Ia tidak perlu internet dan tidak merekod apa-apa.")
+                             : tr("暂停或取消期间不会提醒。", "No reminders while paused or cancelled.", "Tiada peringatan semasa dijeda atau dibatalkan."),
+                             status: rule.isTracking && rule.reminderDays != nil ? notificationStatus : nil)
             }
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),

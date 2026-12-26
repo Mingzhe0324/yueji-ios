@@ -49,7 +49,7 @@ struct ReimbursementMatchFields: View {
     }
 }
 
-private struct ReimbursementMatchPicker: View {
+struct ReimbursementMatchPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let cents: Int
@@ -84,10 +84,11 @@ private struct ReimbursementMatchPicker: View {
                 }
             }
             if entries.isEmpty {
-                Text(tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak")).foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"))
+                    .listRowBackground(Color.clear)
             }
             NavigationLink { ReimbursementEntryPicker() } label: {
-                Text(tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"))
+                IslandRowLabel(title: tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"), symbol: "plus", color: IslandPalette.sky)
             }
         }.yuejiListSurface().searchable(text: $search)
             .onChange(of: model.ledgerRevision) { _, _ in selected.formIntersection(Set(entries.map(\.id))) }
@@ -272,7 +273,7 @@ struct ReimbursementsView: View {
     }
 }
 
-private struct ReimbursementEntryPicker: View {
+struct ReimbursementEntryPicker: View {
     @EnvironmentObject private var model: LedgerModel
     @State private var search = ""
     @State private var source = "all"
@@ -300,8 +301,8 @@ private struct ReimbursementEntryPicker: View {
                 }
             }
             if entries.isEmpty {
-                Text(tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
-                    .foregroundStyle(.secondary)
+                IslandEmptyState(title: tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
+                    .listRowBackground(Color.clear)
             }
         }.yuejiListSurface()
             .searchable(text: $search)
@@ -452,7 +453,7 @@ struct ReimbursementDetailView: View {
     }
 }
 
-private struct ReimbursementEditor: View {
+struct ReimbursementEditor: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.locale) private var locale

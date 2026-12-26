@@ -647,11 +647,12 @@ struct OpenPricesView: View {
                 if prices.isEmpty && loading {
                     ReadingRow(label: tr("正在读取分享的价格…", "Loading shared prices…", "Memuatkan harga dikongsi…"), size: 56)
                 } else if prices.isEmpty && failed {
-                    Button(tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi.")) {
+                    ActionRow(title: tr("无法读取，点这里重试", "Couldn't load. Tap to retry.", "Tidak dapat dimuatkan. Ketik untuk cuba lagi."), symbol: "arrow.clockwise", color: IslandPalette.pumpkin) {
                         Task { await load(force: true) }
                     }
                 } else if shown.isEmpty {
-                    Text(tr("没有符合的价格", "No shared prices match", "Tiada harga dikongsi yang sepadan")).foregroundStyle(.secondary)
+                    IslandEmptyState(title: tr("没有符合的价格", "No shared prices match", "Tiada harga dikongsi yang sepadan"))
+                        .listRowBackground(Color.clear)
                 }
                 ForEach(shown) { price in OpenPriceRow(price: price) }
             } header: {

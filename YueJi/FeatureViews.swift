@@ -368,55 +368,92 @@ struct FuelCalculatorView: View {
         return lines.joined(separator: "\n")
     }
     private func optionalCost(_ text: String) -> Int? { text == "0" || text == "0.00" || text.isEmpty ? 0 : try? toCents(text) }
+    /// What everybody pays of an estimate: the friends in their order, then the driver.
+    private func shares(of total: Int) -> (friends: [Int], driver: Int) {
+        let values: [Int] = equalShares(total: total, count: friends, includeMe: includeMe)
+        return (friends: values, driver: total - values.reduce(0, +))
+    }
+    /// One number of the trip: what it is on the left, its unit on the right.
+    private func number(_ title: String, _ unit: String, _ text: Binding<String>, hint: String = "0") -> some View {
+        LabeledContent(title) {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                TextField(hint, text: text).keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityLabel(title)
+                Text(unit).foregroundStyle(.secondary)
+            }
+        }
+    }
+    private var tripSection: some View {
+        Section {
+            number(tr("里程（往返合计）", "Distance, both ways", "Jarak pergi balik"), "km", $distance)
+            number(tr("油耗", "Fuel use", "Penggunaan minyak"), "L / 100 km", $consumption)
+            Toggle(tr("自动获取官方油价", "Automatic official fuel price", "Harga minyak rasmi automatik"), isOn: $autoPrice)
+            if autoPrice {
+                Picker(tr("油品 / 地区", "Fuel / region", "Minyak / wilayah"), selection: $fuelType) {
+                    ForEach(FuelPriceService.types, id: \.self) { Text(FuelPriceService.label($0)).tag($0) }
+                }
+            }
+            number(tr("油价", "Fuel price", "Harga minyak"), "RM / L", $price, hint: fetchingFuel ? "…" : "0.00").disabled(autoPrice)
+        } footer: {
+            if autoPrice {
+                VStack(alignment: .leading, spacing: 6) {
+                    if !fuelStatus.isEmpty { Text(fuelStatus) }
+                    Text(tr("BUDI95 请仅在自己符合资格且本次适用时选择。", "Choose BUDI95 only if eligible and applicable to this purchase.", "Pilih BUDI95 hanya jika layak dan terpakai untuk pembelian ini."))
+                }
+            }
+        }
+    }
+    private var extrasSection: some View {
+        Section {
+            number(tr("停车费", "Parking", "Parkir"), "RM", $parking, hint: tr("选填", "Optional", "Pilihan"))
+            number(tr("过路费", "Tolls", "Tol"), "RM", $toll, hint: tr("选填", "Optional", "Pilihan"))
+        } footer: {
+            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali."))
+        }
+    }
+    /// Who rides along, with what each of them pays.
+    private func friendsSection(_ values: [Int]?, driver: Int?) -> some View {
+        Section {
+            Stepper(tr("朋友人数：", "Friends: ", "Bilangan rakan: ") + String(friends), value: $friends, in: 0...20)
+            ForEach(0..<friends, id: \.self) { index in
+                HStack(spacing: 12) {
+                    TextField(tr("朋友姓名 ", "Friend name ", "Nama rakan ") + String(index + 1), text: $names[index])
+                    if let values, index < values.count { Text(money(values[index])).monospacedDigit().foregroundStyle(.secondary) }
+                }
+            }
+            Toggle(tr("司机也参与分摊", "Include driver in split", "Pemandu turut berkongsi"), isOn: $includeMe).disabled(friends == 0)
+            if let driver, friends > 0 { LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(driver)) }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let total: Int? = estimate
+        let split = total.map { shares(of: $0) }
         Form {
-            Section(tr("行程估算", "Trip estimate", "Anggaran perjalanan")) {
-                TextField(tr("总里程 km（往返请填合计）", "Total km (include return trip)", "Jumlah km (termasuk pergi balik)"), text: $distance).keyboardType(.decimalPad)
-                TextField(tr("油耗 L / 100 km", "Fuel use L / 100 km", "Penggunaan L / 100 km"), text: $consumption).keyboardType(.decimalPad)
-                Toggle(tr("自动获取官方油价", "Automatic official fuel price", "Harga minyak rasmi automatik"), isOn: $autoPrice)
-                if autoPrice {
-                    Picker(tr("油品 / 地区", "Fuel / region", "Minyak / wilayah"), selection: $fuelType) { ForEach(FuelPriceService.types, id: \.self) { Text(FuelPriceService.label($0)).tag($0) } }
-                    if fetchingFuel { ProgressView() }
-                    Text(fuelStatus).font(.caption).foregroundStyle(.secondary)
-                    Text(tr("BUDI95 请仅在自己符合资格且本次适用时选择。", "Choose BUDI95 only if eligible and applicable to this purchase.", "Pilih BUDI95 hanya jika layak dan terpakai untuk pembelian ini.")).font(.caption)
+            Section {
+                PageHeadline(title: tr("估算结果", "Estimated cost", "Kos anggaran"), cents: total ?? 0) {
+                    if total == nil {
+                        Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")).font(.footnote).foregroundStyle(.secondary)
+                    }
                 }
-                TextField(tr("油价 MYR / L", "Fuel price MYR / L", "Harga minyak MYR / L"), text: $price).keyboardType(.decimalPad).disabled(autoPrice)
-                LabeledContent(tr("停车费 · MYR", "Parking · MYR", "Parkir · MYR")) {
-                    TextField(tr("选填", "Optional", "Pilihan"), text: $parking).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
+                .pageRow(top: 12, bottom: 12)
+            }.listSectionSpacing(8)
+            tripSection
+            extrasSection
+            friendsSection(split?.friends, driver: split?.driver)
+            Section {
+                Button(tr("保存到账本", "Save to ledger", "Simpan ke lejar")) {
+                    guard let total, let split else { return }
+                    let shares: [Share] = split.friends.indices.map { Share(name: names[$0], cents: split.friends[$0]) }
+                    draft = Expense(merchant: tr("行程费用", "Trip cost", "Kos perjalanan"), cents: total, category: "交通", fuel: true, shares: shares)
                 }
-                LabeledContent(tr("过路费 · MYR", "Tolls · MYR", "Tol · MYR")) {
-                    TextField(tr("选填", "Optional", "Pilihan"), text: $toll).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
-                }
-                Stepper(tr("朋友人数：", "Friends: ", "Bilangan rakan: ") + String(friends), value: $friends, in: 0...20)
-                ForEach(0..<friends, id: \.self) { index in
-                    TextField(tr("朋友姓名 ", "Friend name ", "Nama rakan ") + String(index + 1), text: $names[index])
-                }
-                Toggle(tr("司机也参与分摊", "Include driver in split", "Pemandu turut berkongsi"), isOn: $includeMe).disabled(friends == 0)
+                .buttonStyle(LedgerPrimaryActionStyle()).disabled((total ?? 0) <= 0).pageRow(top: 3, bottom: 3)
             }
-            if let total = estimate {
-                let values = equalShares(total: total, count: friends, includeMe: includeMe)
-                Section(tr("估算结果", "Estimated cost", "Kos anggaran")) {
-                    LabeledContent(tr("合计", "Total", "Jumlah"), value: money(total))
-                    ForEach(values.indices, id: \.self) { index in
-                        let typed: String = names[index].trimmingCharacters(in: .whitespacesAndNewlines)
-                        let title: String = typed.isEmpty ? tr("朋友 ", "Friend ", "Rakan ") + String(index + 1) : typed
-                        LabeledContent(title, value: money(values[index]))
-                    }
-                    LabeledContent(tr("司机份额", "Driver's share", "Bahagian pemandu"), value: money(total - values.reduce(0, +)))
-                    ShareLink(item: shareText(total: total, values: values)) {
-                        IslandRowLabel(title: tr("分享估算", "Share estimate", "Kongsi anggaran"), symbol: "square.and.arrow.up", color: IslandPalette.sky)
+            Section {
+                if let total, let split {
+                    ShareLink(item: shareText(total: total, values: split.friends)) {
+                        IslandRowLabel(title: tr("分享估算", "Share estimate", "Kongsi anggaran"), symbol: "square.and.arrow.up", color: IslandPalette.leaf)
                     }
                 }
-                Section {
-                    Button(tr("保存到账本", "Save to ledger", "Simpan ke lejar")) {
-                        let shares: [Share] = values.indices.map { Share(name: names[$0], cents: values[$0]) }
-                        draft = Expense(merchant: tr("行程费用", "Trip cost", "Kos perjalanan"), cents: total, category: "交通", fuel: true, shares: shares)
-                    }
-                    .buttonStyle(LedgerPrimaryActionStyle()).disabled(total <= 0).pageRow(top: 3, bottom: 3)
-                }
-            } else { Text(tr("填入有效里程、油耗和油价后显示结果。", "Enter valid distance, fuel use and price to calculate.", "Isi jarak, penggunaan dan harga sah untuk mengira.")) }
-            Section(tr("常用行程资料", "Trip defaults", "Tetapan perjalanan")) {
                 ActionRow(title: tr("保存油耗、油价和同行朋友", "Save fuel use, price and companions", "Simpan penggunaan minyak, harga dan rakan"), symbol: "bookmark.fill", color: IslandPalette.sky) {
                     do {
                         let defaults = TripDefaults(consumption: consumption, price: price, companions: Array(names.prefix(friends)), includeDriver: includeMe)
@@ -427,9 +464,9 @@ struct FuelCalculatorView: View {
                 if model.ledger.tripDefaults != nil {
                     Button(tr("清除常用资料", "Clear defaults", "Kosongkan tetapan"), role: .destructive) { model.change { $0.tripDefaults = nil } }
                 }
-                Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan.")).font(.caption)
+            } footer: {
+                Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan."))
             }
-            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali.")).font(.footnote)
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
                 guard !initialized else { return }; initialized = true
@@ -527,9 +564,11 @@ struct AutomationStatusView: View {
             }
             Section {
                 if model.ledger.automationEvents.isEmpty {
-                    Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
-                    Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
+                        Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }.padding(.vertical, 4)
                 }
                 ForEach(model.ledger.automationEvents) { event in
                     VStack(alignment: .leading, spacing: 6) {
@@ -1335,7 +1374,8 @@ struct LedgerCategoryBatch: View {
                         ForEach(model.ledger.categoryNames, id: \.self) { Text(categoryLabel($0)).tag($0) }
                     }
                     Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $remember)
-                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian.")).font(.caption).foregroundStyle(.secondary)
+                } footer: {
+                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian."))
                 }
                 Section {
                     Button(selected.count == eligible.count ? tr("取消全选", "Deselect all", "Nyahpilih semua") : tr("选择可修改账目", "Select eligible entries", "Pilih rekod yang boleh diubah")) {

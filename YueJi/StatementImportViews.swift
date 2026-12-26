@@ -131,7 +131,8 @@ struct StatementImportView: View {
                         if result.skipped > result.matched + result.existingPending {
                             LabeledContent(tr("期初前跳过", "Before opening · skipped", "Sebelum baki awal · dilangkau"), value: "\(result.skipped - result.matched - result.existingPending)")
                         }
-                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda.")).font(.caption).foregroundStyle(.secondary)
+                    } footer: {
+                        Text(tr("已匹配的是之前处理过的记录；疑似重复的还要你确认。", "Matched entries were handled before. Possible duplicates still need your review.", "Rekod sepadan telah diproses sebelum ini. Kemungkinan pendua masih perlu semakan anda."))
                     }.accessibilityIdentifier("statement.result")
                 }
                 if !message.isEmpty { Section { Text(message).foregroundStyle(.secondary) } }

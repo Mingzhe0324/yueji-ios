@@ -54,7 +54,7 @@ struct FilteredNotificationsView: View {
     }
 }
 
-private struct FilteredNotificationDetail: View {
+struct FilteredNotificationDetail: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     let item: FilteredNotification
@@ -149,7 +149,11 @@ struct TNGInboxView: View {
                     .listRowBackground(Color.clear)
             } else if pendingOnly && reviewFilter != .all && !model.readIndex.reviewItems.contains(where: { $0.reason == reviewFilter }) {
                 ActionRow(title: tr("此项已处理，查看其他待办", "Nothing in this group. View other tasks", "Tiada dalam kumpulan ini. Lihat tugas lain"), symbol: "checklist", color: IslandPalette.sky) { reviewFilter = .all }
-            } else if model.ledger.tngNotices.isEmpty { Text(tr("等待快捷指令传入银行或 TNG 通知。", "Waiting for bank or TNG notifications from Shortcuts.", "Menunggu notifikasi TNG daripada Pintasan.")) }
+            } else if model.ledger.tngNotices.isEmpty {
+                IslandEmptyState(title: tr("还没有通知", "No notifications yet", "Belum ada notifikasi"),
+                                 message: tr("等待快捷指令传入银行或 TNG 通知。", "Waiting for bank or TNG notifications from Shortcuts.", "Menunggu notifikasi TNG daripada Pintasan."))
+                    .listRowBackground(Color.clear)
+            }
 
         }.yuejiListSurface().navigationTitle(tr("待处理与通知", "Review & notifications", "Semakan & notifikasi")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .topBarTrailing) {
@@ -246,12 +250,15 @@ struct BookkeepingReviewDestination: View {
     }
 }
 
-private struct IgnoredBookkeepingView: View {
+struct IgnoredBookkeepingView: View {
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
         let items = BookkeepingReviewItem.items(in: model.ledger, includingDismissed: true).filter { $0.isDismissed(in: model.ledger) }
         List {
-            if items.isEmpty { Text(tr("没有已忽略的待办", "No ignored reminders", "Tiada peringatan diabaikan")).foregroundStyle(.secondary) }
+            if items.isEmpty {
+                IslandEmptyState(title: tr("没有已忽略的待办", "No ignored reminders", "Tiada peringatan diabaikan"))
+                    .listRowBackground(Color.clear)
+            }
             ForEach(items) { item in
                 HStack {
                     NavigationLink { BookkeepingReviewDestination(item: item) } label: { BookkeepingReviewRow(item: item) }
@@ -468,11 +475,10 @@ struct TNGSetupView: View {
     var body: some View {
         let _ = uiLocale.identifier
         List {
-            Section(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank")) {
+            Section {
                 Toggle(tr("AI 自动分析与账户记账", "AI analysis and account recording", "Analisis AI dan rekod akaun"), isOn: $bankAI)
                     .accessibilityIdentifier("bank.gemini.enabled")
                 if bankAI { AIProviderPicker(feature: .bank) }
-                Text(tr("AI 只读通知，月记会自己核对，不确定就问你。这里动不了你银行里的钱。", "The AI only reads notifications. YueJi checks them and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemaknya dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda.")).font(.caption).foregroundStyle(.secondary)
                 if bankAI {
                     ActionRow(title: tr("检查所选 AI（示例通知）", "Check selected AI (sample notification)", "Semak AI pilihan (notifikasi contoh)"), symbol: "checkmark", color: IslandPalette.mint) {
                         checkingBankAI = true
@@ -486,7 +492,15 @@ struct TNGSetupView: View {
                         }
                     }.disabled(checkingBankAI)
                     if checkingBankAI { ProgressView() }
-                    Text(tr("付款和收款会马上更新对应的账户，收到的钱再由你说明用途。只处理新的通知。", "Payments and money received change the matching account at once; YueJi then asks what received money was for. New notifications only.", "Bayaran dan wang diterima terus mengubah akaun yang sepadan; kemudian YueJi bertanya tujuan wang itu. Notifikasi baharu sahaja.")).font(.caption)
+                }
+            } header: {
+                Text(tr("银行通知 AI", "Bank notification AI", "AI notifikasi bank"))
+            } footer: {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(tr("AI 只读通知，月记会自己核对，不确定就问你。这里动不了你银行里的钱。", "The AI only reads notifications. YueJi checks them and asks when it isn't sure. Nothing here can move money at your bank.", "AI hanya membaca notifikasi. YueJi menyemaknya dan bertanya jika tidak pasti. Tiada apa di sini boleh memindahkan wang di bank anda."))
+                    if bankAI {
+                        Text(tr("付款和收款会马上更新对应的账户，收到的钱再由你说明用途。只处理新的通知。", "Payments and money received change the matching account at once; YueJi then asks what received money was for. New notifications only.", "Bayaran dan wang diterima terus mengubah akaun yang sepadan; kemudian YueJi bertanya tujuan wang itu. Notifikasi baharu sahaja."))
+                    }
                 }
             }
             Section(tr("接入你的银行", "Connect your bank", "Sambungkan bank anda")) {

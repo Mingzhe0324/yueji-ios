@@ -297,6 +297,13 @@ struct PriceHistoryChart: View {
         }
         return best
     }
+    /// The first day, the last, and the one halfway.
+    private var ticks: [Date] {
+        let days: [Date] = points.map { $0.date }
+        guard let first = days.min(), let last = days.max() else { return [] }
+        let long: TimeInterval = last.timeIntervalSince(first)
+        return long < 2 * 86_400 ? [first] : [first, first.addingTimeInterval(long / 2), last]
+    }
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let point = selected {
@@ -320,6 +327,7 @@ struct PriceHistoryChart: View {
                         .foregroundStyle(IslandTheme.accent)
                 }
             }
+            .chartXAxis { DayAxisMarks.marks(ticks) }
             .chartXSelection(value: $picked)
             .chartReveal()
             .frame(height: 180)

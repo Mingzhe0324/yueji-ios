@@ -567,6 +567,7 @@ enum PreviewExtras {
             if let plan = try? ledger.settlementPlan(friend: "Amy", selected: all, payment: 3_200, date: day(1)) { _ = try? ledger.confirmManualSettlement(plan, id: "pages-settled", accountID: "tour-maybank") }
             _ = try? ledger.addRefund(expenseID: "tour-e8", cents: 1_200, date: day(2), custom: nil, receivedByMe: nil, bankAccountID: "tour-maybank")
         }
+        ledger.dismissedSubscriptions = Set(ledger.subscriptionCandidates(includeHidden: true).prefix(2).map(\.id))
         ledger.filteredNotifications += [
             FilteredNotification(body: "Get 20% off at Tealive with your card this weekend.", title: "Weekend treat", provider: "Maybank", date: day(1)),
             FilteredNotification(body: "Your login code is on its way. Never share it with anyone.", title: "Secure2u", provider: "Maybank", date: day(4)),
@@ -980,6 +981,148 @@ struct GuideWall: View {
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
     }
 }
+/// What the seldom seen pages need: a place, a receipt, somebody an item belongs to.
+struct PreviewRest {
+    var owner: ItemOwnership? = nil
+    var relief = "lifestyle"
+    var brand = "Perodua"
+    var claims: Set<String> = []
+    /// The number a day has on the star path.
+    var today: Int { DayNumber.of(Date()) }
+    var paper: UIImage {
+        UIGraphicsImageRenderer(size: CGSize(width: 300, height: 420)).image { context in
+            UIColor.white.setFill(); context.fill(CGRect(x: 0, y: 0, width: 300, height: 420))
+            UIColor.darkGray.setFill()
+            for line in 0..<14 { context.fill(CGRect(x: 30, y: 40 + line * 25, width: line % 3 == 2 ? 150 : 240, height: 7)) }
+        }
+    }
+    func before(_ ledger: Ledger) -> [BankHistory.Entry] {
+        guard let account = ledger.bankAccounts.first else { return [] }
+        return Array(BankHistory(ledger: ledger, account: account).entries.suffix(6))
+    }
+    func itemized(_ all: [Expense]) -> Expense {
+        var one: Expense = all.first { !($0.items ?? []).isEmpty } ?? all[0]
+        if (one.items ?? []).isEmpty {
+            one.items = [ExpenseItem(name: "Salmon sushi", cents: one.cents / 2, category: "餐饮"), ExpenseItem(name: "Green tea", cents: one.cents - one.cents / 2, category: "餐饮")]
+        }
+        return one
+    }
+    func placed(_ all: [Expense]) -> [Expense] {
+        let spots: [(Double, Double)] = [(3.1490, 101.7130), (3.1177, 101.6774), (3.1310, 101.6700), (3.0733, 101.6070), (3.1579, 101.7120)]
+        return zip(all, spots).map { one, spot in var here = one; here.place = ExpensePlace(name: one.merchant, latitude: spot.0, longitude: spot.1); return here }
+    }
+    func claimed(_ ledger: Ledger) -> Expense { ledger.openReimbursements().first ?? ledger.expenses[0] }
+}
+struct PreviewRestore: View {
+    let ledger: Ledger
+    private var preview: RestorePreview? {
+        let encoder = JSONEncoder(); encoder.dateEncodingStrategy = .iso8601
+        guard let data = try? encoder.encode(ledger) else { return nil }
+        return try? RestorePreview(data: data)
+    }
+    var body: some View { if let preview { RestorePreviewView(preview: preview, onRestored: {}) } else { Text("No copy") } }
+}
+struct PreviewRestScreens0: View {
+    let screen: String
+    @EnvironmentObject private var model: LedgerModel
+    @State private var rest = PreviewRest()
+    var body: some View {
+        switch screen {
+        case "x_earlier": NavigationStack { EarlierMovementsView(entries: rest.before(model.ledger)) }
+        case "x_topups": NavigationStack { BankTransfersView(accountID: nil) }
+        case "x_catpage": NavigationStack { CategoryListPage(selection: "餐饮") { _ in } }
+        case "x_ownership": NavigationStack { ItemOwnershipPicker(ownership: $rest.owner, friendNames: ["Amy", "Ben", "Chong Wei"], payer: nil, lineCents: 2_400) }
+        case "x_friendsum": NavigationStack { FriendSummaryView() }
+        case "x_fuelcalc": NavigationStack { FuelCalculatorView() }
+        case "x_shops": NavigationStack { MerchantRulesView() }
+        case "x_friendstatement": NavigationStack { FriendStatementView(key: friendKey("Amy")) }
+        case "x_storyentries": NavigationStack { LedgerStoryEntries(entries: Array(model.ledger.expenses.prefix(9))) }
+        case "x_applepay": NavigationStack { ShortcutSetupGuide(provider: .applePay) }
+        case "x_tng": NavigationStack { ShortcutSetupGuide(provider: .tng) }
+        case "x_language": NavigationStack { AppLanguageSettings() }
+        case "x_market": NavigationStack { MarketPricesView() }
+        case "x_planpick": NavigationStack { PlanningExpensePicker(year: 2026) { _ in } }
+        case "x_reliefcat": NavigationStack { TaxReliefCategoryView(categoryID: "lifestyle", year: 2026) }
+        case "x_reliefpick": NavigationStack { TaxReliefCategoryPicker(year: 2026, selection: $rest.relief) }
+        default: Text(screen)
+        }
+    }
+}
+struct PreviewRestScreens1: View {
+    let screen: String
+    @EnvironmentObject private var model: LedgerModel
+    @State private var rest = PreviewRest()
+    var body: some View {
+        switch screen {
+        case "x_chargewatch": NavigationStack { ChargeWatchView() }
+        case "x_vehiclelist": NavigationStack { VehicleChoiceList(title: "Brand", choices: ["Perodua", "Proton", "Honda", "Toyota", "Mazda"], selection: $rest.brand) }
+        case "x_pricehidden": NavigationStack { PriceHiddenView() }
+        case "x_pricechecks": NavigationStack { PriceChecksListView() }
+        case "x_pricecheck": NavigationStack { PriceCheckDetailView(id: model.ledger.priceChecks.first?.id ?? "") }
+        case "x_hiddensubs": NavigationStack { HiddenSubscriptionsView() }
+        case "x_claimmatch": NavigationStack { ReimbursementMatchPicker(cents: 5_000, selected: $rest.claims) }
+        case "x_claimpick": NavigationStack { ReimbursementEntryPicker() }
+        case "x_txshot": NavigationStack { TransactionScreenshotView() }
+        case "x_credituse": NavigationStack { ReceiptCreditUseView(receiptID: "pages-c1", partID: "pages-p1") }
+        case "x_settlelink": NavigationStack { SettlementPaymentLinkView(settlementID: model.ledger.settlements.first?.id ?? "") }
+        case "x_noticefriends": NavigationStack { NoticeSettlementFriendView(noticeID: "tour-n1") }
+        case "x_pricealerts": NavigationStack { PriceAlertsView() }
+        case "x_openprices": NavigationStack { OpenPricesView() }
+        case "x_barcode": NavigationStack { BarcodeLookupView() }
+        case "x_starday": NavigationStack { StarDayEntries(day: rest.today) }
+        default: Text(screen)
+        }
+    }
+}
+struct PreviewRestScreens2: View {
+    let screen: String
+    @EnvironmentObject private var model: LedgerModel
+    @State private var rest = PreviewRest()
+    var body: some View {
+        switch screen {
+        case "x_filtereditem": NavigationStack { FilteredNotificationDetail(item: model.ledger.filteredNotifications[0]) }
+        case "x_ignored": NavigationStack { IgnoredBookkeepingView() }
+        case "x_tripmap": NavigationStack { TravelSpendingMap(entries: rest.placed(model.ledger.expenses)) }
+        case "x_correct": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BalanceCorrectionView(account: model.ledger.bankAccounts[0]) }
+        case "x_gplace": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { GooglePlaceImportSheet { _ in } }
+        case "x_place": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpensePlaceMapSheet(initial: nil, merchantHint: "Sushi King", transactionDate: Date(), receiptAddress: "", receiptPhone: "", onSave: { _ in }) }
+        case "x_items": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseItemsEditor(original: rest.itemized(model.ledger.expenses), onClose: {}) }
+        case "x_restore": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PreviewRestore(ledger: model.ledger) }
+        case "x_category": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { CategoryEditor(initial: CustomCategory(name: "Pets", icon: "pawprint.fill", color: "purple")) }
+        case "x_filter": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LedgerFilterEditor(value: LedgerFilter()) { _ in } }
+        case "x_batch": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LedgerCategoryBatch(entries: Array(model.ledger.expenses.prefix(5))) }
+        case "x_payqr": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PaymentQRView(amount: nil) }
+        case "x_paydetails": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { PaymentDetailsView() }
+        case "x_allocateincome": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeAllocationSheet(request: IncomeAllocationRequest(source: model.ledger.incomes[0].sourceKey)) }
+        case "x_stockimport": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { StockImportForm(symbol: "NASDAQ:NVDA") { _ in } }
+        case "x_langpack": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LanguagePackPreparation(option: AppLanguage.options[AppLanguage.options.count - 1]) }
+        default: Text(screen)
+        }
+    }
+}
+struct PreviewRestScreens3: View {
+    let screen: String
+    @EnvironmentObject private var model: LedgerModel
+    @State private var rest = PreviewRest()
+    var body: some View {
+        switch screen {
+        case "x_marketlink": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { MarketLinkPicker(itemName: "Eggs 10s") { _ in } }
+        case "x_networthitem": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
+        case "x_networthedit": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first) }
+        case "x_reliefclaim": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { TaxReliefClaimEditor(original: nil, draft: TaxReliefClaimDraft(category: "lifestyle", year: 2026)) }
+        case "x_warranty": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { WarrantyEditor(original: nil) }
+        case "x_debtterms": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { DebtTermsEditor(item: model.ledger.netWorthItems.first { $0.group == .loan } ?? model.ledger.netWorthItems[0]) }
+        case "x_vehicle": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ParkingVehicleEditor(store: ParkingStore.shared(scope: "preview"), plate: "WXY 1234", vehicle: ParkingVehicle()) }
+        case "x_vehiclenew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ParkingVehicleEditor(store: ParkingStore.shared(scope: "preview"), plate: "", vehicle: ParkingVehicle(), adding: true) }
+        case "x_photo": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ReceiptPhotoViewer(image: rest.paper) }
+        case "x_nextpayment": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NextPaymentSheet(rule: model.ledger.recurring[0]) }
+        case "x_receiptcompare": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ReceiptComparisonView(image: rest.paper, item: ScannedReceipt.Item(name: "Nasi lemak", amount: "12.00"), unit: "12.00") }
+        case "x_claimeditor": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ReimbursementEditor(expense: model.ledger.expenses[2], receiptMode: false) }
+        case "x_claimreceipt": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ReimbursementEditor(expense: rest.claimed(model.ledger), receiptMode: true) }
+        default: Text(screen)
+        }
+    }
+}
 struct PreviewScreens: View {
     let name: String
     @EnvironmentObject private var model: LedgerModel
@@ -1128,6 +1271,10 @@ struct PreviewScreens: View {
         case "priceitem": if let item = PriceItemsCache.all(model).first { NavigationStack { PriceItemView(item: item) } }
         case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
         case "export": NavigationStack { CSVExportView() }
+        case "x_earlier", "x_topups", "x_catpage", "x_ownership", "x_friendsum", "x_fuelcalc", "x_shops", "x_friendstatement", "x_storyentries", "x_applepay", "x_tng", "x_language", "x_market", "x_planpick", "x_reliefcat", "x_reliefpick": PreviewRestScreens0(screen: PreviewDriver.screen)
+        case "x_chargewatch", "x_vehiclelist", "x_pricehidden", "x_pricechecks", "x_pricecheck", "x_hiddensubs", "x_claimmatch", "x_claimpick", "x_txshot", "x_credituse", "x_settlelink", "x_noticefriends", "x_pricealerts", "x_openprices", "x_barcode", "x_starday": PreviewRestScreens1(screen: PreviewDriver.screen)
+        case "x_filtereditem", "x_ignored", "x_tripmap", "x_correct", "x_gplace", "x_place", "x_items", "x_restore", "x_category", "x_filter", "x_batch", "x_payqr", "x_paydetails", "x_allocateincome", "x_stockimport", "x_langpack": PreviewRestScreens2(screen: PreviewDriver.screen)
+        case "x_marketlink", "x_networthitem", "x_networthedit", "x_reliefclaim", "x_warranty", "x_debtterms", "x_vehicle", "x_vehiclenew", "x_photo", "x_nextpayment", "x_receiptcompare", "x_claimeditor", "x_claimreceipt": PreviewRestScreens3(screen: PreviewDriver.screen)
         case "cloud": NavigationStack { CloudAccountView() }
         case "sky": NavigationStack { SkyPageView() }
         case "shortcuts": NavigationStack { HomeShortcutsView(place: 1) }

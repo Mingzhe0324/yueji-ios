@@ -113,14 +113,12 @@ struct PriceTrackerView: View {
                 }.listSectionSpacing(8)
                 Section {
                     if let shop {
-                        Button { stopTracking(shop) } label: {
-                            Label(tr("不再追踪 \(shop)", LocalizedPhrase("Stop tracking \(shop)"), "Berhenti menjejak \(shop)"), systemImage: "eye.slash")
-                        }
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("prices.hideShop")
+                        ActionRow(title: tr("不再追踪 \(shop)", LocalizedPhrase("Stop tracking \(shop)"), "Berhenti menjejak \(shop)"), symbol: "eye.slash.fill", color: IslandPalette.pebble) { stopTracking(shop) }
+                            .accessibilityIdentifier("prices.hideShop")
                     }
                     if shown.isEmpty {
-                        Text(tr("没有符合的商品", "No items match", "Tiada item sepadan")).foregroundStyle(.secondary)
+                        IslandEmptyState(title: tr("没有符合的商品", "No items match", "Tiada item sepadan"))
+                            .listRowBackground(Color.clear)
                     }
                     ForEach(shown) { item in
                         NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
@@ -499,7 +497,7 @@ private struct PriceCheckLineRow: View {
 }
 
 /// A receipt photo filling the screen, to read the small print.
-private struct ReceiptPhotoViewer: View {
+struct ReceiptPhotoViewer: View {
     @Environment(\.dismiss) private var dismiss
     let image: UIImage
     var body: some View {

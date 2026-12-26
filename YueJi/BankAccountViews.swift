@@ -471,7 +471,7 @@ struct BankAccountDetail: View {
 }
 
 /// An account's entries from before its opening balance, which already includes them.
-private struct EarlierMovementsView: View {
+struct EarlierMovementsView: View {
     let entries: [BankHistory.Entry]
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @State private var editing: BankTransfer?
@@ -491,7 +491,7 @@ private struct EarlierMovementsView: View {
 
 /// Brings an account's balance in line with the bank's. The difference goes into the opening balance: no income or
 /// expense is made up, and every record stays as it is.
-private struct BalanceCorrectionView: View {
+struct BalanceCorrectionView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
     @EnvironmentObject private var model: LedgerModel
@@ -556,7 +556,7 @@ private struct BalanceCorrectionView: View {
     }
 }
 
-private struct BankTransfersView: View {
+struct BankTransfersView: View {
     @EnvironmentObject var model: LedgerModel
     var accountID: String? = nil
     @State private var adding = false
