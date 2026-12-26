@@ -512,7 +512,7 @@ struct BalanceCorrectionView: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(tr("现在的余额", "Balance now", "Baki sekarang")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         EntryAmountRow(amount: text, currency: "MYR") {
-                            TextField("0.00", text: $text).keyboardType(.decimalPad).focused($focused)
+                            TextField("0.00", text: $text).signedAmount($text).focused($focused)
                                 .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
                         }
                     }
@@ -532,7 +532,7 @@ struct BalanceCorrectionView: View {
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().numberPadBar(signed: $text).entryFormSpacing().disabled(saving)
+            .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
             .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -1304,7 +1304,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         EntryAmountRow(amount: amount, currency: "MYR") {
-                            TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
+                            TextField("0.00", text: $amount).signedAmount($amount)
                                 .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
                                 .accessibilityIdentifier("bankAccount.openingBalance")
                         }

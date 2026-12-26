@@ -525,7 +525,7 @@ struct ReimbursementEditor: View {
                     Section {
                         VStack(alignment: .leading, spacing: 0) {
                             Text(tr("到账金额", "Received amount", "Amaun diterima") + " · " + expense.displayName)
-                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
                             EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
                                 TextField("0.00", text: $amount).keyboardType(.decimalPad)
                                     .focused($focused, equals: .reimbursementAmount)

@@ -17,6 +17,15 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(recordDay(text: "soon", now: now), "soon")
         XCTAssertEqual(dateLabel(text: "", now: now), "")
     }
+    /// A server's timestamp reads like every other date and time, and anything else stays as it came.
+    func testServerTimesReadLikeTheApp() {
+        let moment = Date(timeIntervalSince1970: 1_798_264_800)
+        let said: String = dateLabel(moment, time: true, now: moment)
+        XCTAssertEqual(momentLabel(text: "2026-12-26T06:00:00.000Z", now: moment), said)
+        XCTAssertEqual(momentLabel(text: "2026-12-26T06:00:00Z", now: moment), said)
+        XCTAssertFalse(said.contains("T06"))
+        XCTAssertEqual(momentLabel(text: "unknown", now: moment), "unknown")
+    }
     /// Every kind of asset and debt has a short name for its tile.
     func testAssetTilesHaveShortNames() {
         for group in NetWorthGroup.allCases {

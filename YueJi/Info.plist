@@ -63,7 +63,7 @@
 		<string>UIInterfaceOrientationPortrait</string>
 	</array>
 	<key>NSPhotoLibraryAddUsageDescription</key>
-	<string>把你的年度图片存到相册。Saves your year's picture to Photos.</string>
+	<string>把你的年度图片存到相册。</string>
 	<key>NSCameraUsageDescription</key>
 	<string>拍摄收据并在本机识别金额，用于确认记账和朋友分账。</string>
 	<key>CFBundleIconFile</key>

@@ -721,7 +721,6 @@ private struct TripPeopleChips: View {
 struct TravelEntrySelection: View {
     let tripID: String
     @Environment(\.locale) private var uiLocale
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
     @State private var selected = Set<String>()
@@ -738,10 +737,7 @@ struct TravelEntrySelection: View {
         let on: Bool = selected.contains(entry.id)
         return Button { toggle(entry.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                ChoiceTick(on: on)
                 ExpenseRow(entry: entry)
             }
             .contentShape(Rectangle())

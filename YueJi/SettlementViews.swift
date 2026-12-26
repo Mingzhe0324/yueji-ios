@@ -1278,10 +1278,7 @@ struct SettlementSelectionView: View {
         let chosen: Bool = selected.contains(item.id)
         return Button { toggle(item.id) } label: {
             HStack(spacing: 12) {
-                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(chosen ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                ChoiceTick(on: chosen)
                 FriendDebtRow(item: item, left: left)
             }
             .contentShape(Rectangle())

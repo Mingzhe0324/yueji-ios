@@ -1125,10 +1125,7 @@ struct LinkedEntryRows: View {
         let chosen: Bool = id == selection
         return Button { selection = chosen ? "" : id } label: {
             HStack(spacing: 12) {
-                Image(systemName: chosen ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(chosen ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
+                ChoiceTick(on: chosen)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).fontWeight(.semibold).lineLimit(2)
                     Text(facts).font(.footnote).foregroundStyle(.secondary)

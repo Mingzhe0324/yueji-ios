@@ -106,7 +106,7 @@ struct StatementImportView: View {
                 if working {
                     Section {
                         if classificationTotal > 0 {
-                            ProgressView(value: Double(classified), total: Double(classificationTotal))
+                            ThinMeter(value: Double(classified) / Double(max(classificationTotal, 1)), tint: IslandPalette.leaf).padding(.top, 6).listRowSeparator(.hidden)
                             Text(tr("分类建议 \(classified)/\(classificationTotal)，随后保存核对结果", LocalizedPhrase("Categories \(classified)/\(classificationTotal), then saving reconciliation"), "Kategori \(classified)/\(classificationTotal), kemudian simpan semakan")).font(.caption)
                         } else { ReadingRow(label: tr("正在核对并处理…", "Checking and processing…", "Menyemak dan memproses…"), size: 56) }
                     }

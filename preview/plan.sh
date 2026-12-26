@@ -1,5 +1,5 @@
-# The form tests on the final pages.
+# All unit tests on the final state.
 look light
-forms
-stamp "forms over"
+units
+stamp "all units over"
 bash preview/publish.sh

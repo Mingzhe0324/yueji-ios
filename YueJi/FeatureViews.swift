@@ -118,7 +118,7 @@ struct RefundsView: View {
         Section {
             VStack(alignment: .leading, spacing: 0) {
                 Text(tr("收到的退款", "Refund received", "Bayaran balik diterima") + " · " + e.merchant)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(2)
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad)
                         .accessibilityLabel(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"))
