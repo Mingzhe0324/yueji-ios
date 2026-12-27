@@ -96,7 +96,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         if daily || results || budgetAlerts {
             guard try await center.requestAuthorization(options: [.alert, .sound]) else {
-                throw reviewError("通知未获允许，请到 iPhone 设置开启月记通知。", "Notifications are not allowed. Enable YueJi notifications in iPhone Settings.", "Notifikasi tidak dibenarkan. Aktifkan notifikasi YueJi dalam Tetapan iPhone.")
+                throw reviewError("通知未获允许，请到 iPhone 设置开启 MoneyTrack 通知。", "Notifications are not allowed. Enable MoneyTrack notifications in iPhone Settings.", "Notifikasi tidak dibenarkan. Aktifkan notifikasi MoneyTrack dalam Tetapan iPhone.")
             }
         }
         let defaults = UserDefaults.standard
@@ -136,14 +136,14 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         let center = UNUserNotificationCenter.current()
         let settings = await center.notificationSettings()
         guard settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional else {
-            saveResultDelivery(tr("系统通知未获允许，请在 iPhone 设置 → 通知 → 月记开启。", "Notifications are not allowed. Enable them in iPhone Settings → Notifications → YueJi.", "Notifikasi tidak dibenarkan. Aktifkan dalam Tetapan iPhone → Notifikasi → YueJi."))
+            saveResultDelivery(tr("系统通知未获允许，请在 iPhone 设置 → 通知 → MoneyTrack 开启。", "Notifications are not allowed. Enable them in iPhone Settings → Notifications → MoneyTrack.", "Notifikasi tidak dibenarkan. Aktifkan dalam Tetapan iPhone → Notifikasi → MoneyTrack."))
             return
         }
         let mode = AutomaticNoticeMode(rawValue: UserDefaults.standard.string(forKey: "automaticNoticeMode") ?? "every") ?? .every
         if !mode.deliversImmediately(recorded: expenseID != nil) {
             if mode == .daily {
                 let content = UNMutableNotificationContent()
-                content.title = tr("月记 · 记账摘要", "YueJi · Recording summary", "YueJi · Ringkasan rekod")
+                content.title = tr("MoneyTrack · 记账摘要", "MoneyTrack · Recording summary", "MoneyTrack · Ringkasan rekod")
                 content.body = tr("已有自动记录的账目，打开查看明细与待核对事项。", "Automatic entries are ready. Open to view entries and anything needing review.", "Rekod automatik tersedia. Buka untuk melihat rekod dan perkara untuk disemak.")
                 content.sound = automationSound
                 content.userInfo = ["recordID": "daily", "recordKind": "summary"]
@@ -159,7 +159,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
             saveResultDelivery(mode.title)
             return
         }
-        let content = UNMutableNotificationContent(); content.title = title; content.body = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? tr("请打开月记查看处理结果。", "Open YueJi to view the result.", "Buka YueJi untuk melihat hasil.") : body; content.sound = systemSound(for: sound)
+        let content = UNMutableNotificationContent(); content.title = title; content.body = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? tr("请打开 MoneyTrack 查看处理结果。", "Open MoneyTrack to view the result.", "Buka MoneyTrack untuk melihat hasil.") : body; content.sound = systemSound(for: sound)
         registerActions()
         // Recorded results get a check; records needing review a gentle alert.
         if let expenseID {
@@ -225,7 +225,7 @@ actor BudgetAlertService {
         let content = UNMutableNotificationContent()
         content.title = tr("已达到预算提醒比例", "Budget alert threshold reached", "Ambang peringatan bajet dicapai")
         content.body = defaults.bool(forKey: "hideNotificationDetails")
-            ? tr("打开月记查看本月预算。", "Open YueJi to review your budget.", "Buka YueJi untuk menyemak bajet.")
+            ? tr("打开 MoneyTrack 查看本月预算。", "Open MoneyTrack to review your budget.", "Buka MoneyTrack untuk menyemak bajet.")
             : tr("个人消费：", "Personal spending: ", "Belanja peribadi: ") + money(candidate.spent)
                 + tr("；预算：", "; budget: ", "; bajet: ") + money(candidate.budget)
         content.sound = LedgerNotifications.automationSound

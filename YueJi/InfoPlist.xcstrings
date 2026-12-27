@@ -28,13 +28,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "With automatic parking on, your location and motion show when you park and drive off, also in the background. YueJi saves the spot and the time. You can turn this off at any time."
+            "value": "With automatic parking on, your location and motion show when you park and drive off, also in the background. MoneyTrack saves the spot and the time. You can turn this off at any time."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dengan parkir automatik dihidupkan, lokasi dan gerakan menunjukkan bila anda parkir dan bertolak, juga di latar belakang. YueJi menyimpan tempat dan tempohnya. Anda boleh mematikannya pada bila-bila masa."
+            "value": "Dengan parkir automatik dihidupkan, lokasi dan gerakan menunjukkan bila anda parkir dan bertolak, juga di latar belakang. MoneyTrack menyimpan tempat dan tempohnya. Anda boleh mematikannya pada bila-bila masa."
           }
         },
         "zh-Hans": {
@@ -50,13 +50,13 @@
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Adds the place to a new record, or saves where you parked so you can find your car. You can change or delete a place, and YueJi also works without it."
+            "value": "Adds the place to a new record, or saves where you parked so you can find your car. You can change or delete a place, and MoneyTrack also works without it."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Menambah tempat pada rekod baharu, atau menyimpan tempat parkir supaya kereta mudah dicari. Anda boleh mengubah atau memadam tempat, dan YueJi juga berfungsi tanpanya."
+            "value": "Menambah tempat pada rekod baharu, atau menyimpan tempat parkir supaya kereta mudah dicari. Anda boleh mengubah atau memadam tempat, dan MoneyTrack juga berfungsi tanpanya."
           }
         },
         "zh-Hans": {

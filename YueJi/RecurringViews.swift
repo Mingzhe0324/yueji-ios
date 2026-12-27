@@ -65,7 +65,7 @@ struct RatesView: View {
                         .accessibilityIdentifier("rates.save")
                 }
             } footer: {
-                Text(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
+                FootNote(tr("每日参考汇率来自 Frankfurter，不是银行成交价，可以改成你实际的汇率。只会查询币种。", "A daily reference rate from Frankfurter. Type the rate your bank gave you if it differs. Only the currency is looked up.", "Kadar rujukan harian daripada Frankfurter. Taip kadar bank anda jika berbeza. Hanya mata wang dicari."))
             }
             if !model.ledger.rates.isEmpty {
                 Section {
@@ -81,7 +81,7 @@ struct RatesView: View {
                 } header: {
                     Text(tr("已保存 · 用于未来入账", "Saved · for future entries", "Disimpan · untuk rekod akan datang"))
                 } footer: {
-                    Text(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang."))
+                    FootNote(tr("已有账目保留原来的汇率。补记的固定消费会用现在保存的汇率。", "Entries you already have keep their rates. Bills recorded late use the rate saved now.", "Rekod sedia ada mengekalkan kadarnya. Bil yang direkod lewat menggunakan kadar yang disimpan sekarang."))
                 }
             }
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("币种与汇率", "Currencies & rates", "Mata wang & kadar")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { initialized = true; load() } }
@@ -126,7 +126,7 @@ private enum RecurringEditorRoute: Identifiable {
 /// Where possible subscriptions come from, and what YueJi can't see.
 enum SubscriptionCoverage {
     static var footnote: String {
-        tr("根据记在月记里的付款推测，可能有遗漏。", "Suggested from the payments recorded in YueJi, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam YueJi, jadi sesetengahnya mungkin tiada.")
+        tr("根据记在 MoneyTrack 里的付款推测，可能有遗漏。", "Suggested from the payments recorded in MoneyTrack, so some may be missing.", "Dicadangkan daripada bayaran yang direkod dalam MoneyTrack, jadi sesetengahnya mungkin tiada.")
     }
 }
 
@@ -176,9 +176,9 @@ struct RecurringView: View {
                     }.listSectionSpacing(8)
                 }
                 if active.isEmpty {
-                    IslandEmptyState(title: tr("把固定开销交给月记", "Keep track of regular bills", "Jejak bil tetap anda"),
+                    IslandEmptyState(title: tr("把固定开销交给 MoneyTrack", "Keep track of regular bills", "Jejak bil tetap anda"),
                         message: tr("设置金额、周期和下次付款日，到期前提醒你。", "Set the amount, cycle and next payment date, and get a reminder before it's due.", "Tetapkan amaun, kitaran dan tarikh bayaran seterusnya, dan dapatkan peringatan sebelum tiba."),
-                        mood: .happy) {
+                        mood: .happy, symbol: "calendar") {
                         Button(tr("添加固定消费", "Add recurring expense", "Tambah belanja berulang")) { if editor == nil { editor = .new } }.yuejiActionButton()
                     }.listRowBackground(Color.clear)
                 } else {
@@ -246,7 +246,7 @@ struct RecurringView: View {
                 Section {
                     Toggle(tr("新增订阅与涨价提醒", "New subscriptions & price alerts", "Langganan baharu & amaran harga"), isOn: $subscriptionAlerts)
                 } footer: {
-                    Text(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许月记通知。", "Detected from recorded payments; suggestions need confirmation. Allow YueJi notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi YueJi."))
+                    FootNote(tr("根据已记录付款探测，疑似订阅需确认。系统提醒需要允许 MoneyTrack 通知。", "Detected from recorded payments; suggestions need confirmation. Allow MoneyTrack notifications for system alerts.", "Dikesan daripada bayaran direkod; cadangan perlu disahkan. Benarkan notifikasi MoneyTrack."))
                 }
             }.yuejiListSurface().navigationTitle(tr("账单与订阅", "Bills & subscriptions", "Bil & langganan"))
                 .toolbar {
@@ -338,7 +338,7 @@ struct RecurringScheduleRow: View {
     }
     /// One line: cancelled or paused, a payment to confirm or not seen, or the next expected one.
     private var status: (text: String, attention: Bool) {
-        if rule.cancelledAt != nil { return (tr("已在月记中取消", "Cancelled in YueJi", "Dibatalkan dalam YueJi"), false) }
+        if rule.cancelledAt != nil { return (tr("已在 MoneyTrack 中取消", "Cancelled in MoneyTrack", "Dibatalkan dalam MoneyTrack"), false) }
         if !rule.active { return (tr("已暂停", "Paused", "Dijeda"), false) }
         if rule.autoPost, rule.currency != "MYR", model.ledger.rates[rule.currency] == nil {
             return (tr("先设置汇率才能记账", "Set an exchange rate to record it", "Tetapkan kadar pertukaran untuk merekodnya"), true)
@@ -486,7 +486,7 @@ struct HiddenSubscriptionsView: View {
                     }
                 }
             } footer: {
-                Text(tr("恢复后，它会重新出现在“可能的订阅”中。", "A restored suggestion shows in Possible subscriptions again.", "Cadangan yang dipulihkan muncul semula dalam Kemungkinan langganan."))
+                FootNote(tr("恢复后，它会重新出现在“可能的订阅”中。", "A restored suggestion shows in Possible subscriptions again.", "Cadangan yang dipulihkan muncul semula dalam Kemungkinan langganan."))
             }
             if !model.ledger.dismissedSubscriptions.isEmpty {
                 Section {
@@ -507,7 +507,7 @@ struct ReminderPermissionNotice: View {
     var body: some View {
         if status == .denied {
             VStack(alignment: .leading, spacing: 8) {
-                Label(tr("月记的通知已关闭，提醒无法送达。", "Notifications are off for YueJi, so reminders can't be delivered.", "Notifikasi YueJi dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
+                Label(tr("MoneyTrack 的通知已关闭，提醒无法送达。", "Notifications are off for MoneyTrack, so reminders can't be delivered.", "Notifikasi MoneyTrack dimatikan, jadi peringatan tidak dapat dihantar."), systemImage: "bell.slash").labelStyle(.tight)
                     .font(.subheadline).foregroundStyle(IslandPalette.pumpkin)
                 Button(tr("打开通知设置", "Open notification settings", "Buka tetapan notifikasi")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
@@ -526,7 +526,7 @@ struct ReminderNote: View {
         VStack(alignment: .leading, spacing: 6) {
             Text(words)
             if status == .notDetermined {
-                Text(tr("开启提醒时，月记会请求通知权限。", "YueJi asks for permission to send notifications when a reminder is turned on.", "YueJi meminta kebenaran notifikasi apabila peringatan dihidupkan."))
+                Text(tr("开启提醒时，MoneyTrack 会请求通知权限。", "MoneyTrack asks for permission to send notifications when a reminder is turned on.", "MoneyTrack meminta kebenaran notifikasi apabila peringatan dihidupkan."))
             }
         }
     }
@@ -704,7 +704,7 @@ struct RecurringEditor: View {
                 } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")) } footer: {
                     Text(autoPost
                          ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
-                         : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
+                         : tr("关闭时只追踪和提醒，不会记账。", "Off: MoneyTrack only tracks it and reminds you; nothing is added to your ledger.", "Mati: MoneyTrack hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar."))
                 }
             }.yuejiListSurface().numberPadBar().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
@@ -795,13 +795,13 @@ private struct CancelledQuestion: ViewModifier {
     let rule: RecurringExpense
     @Binding var asking: Bool
     func body(content: Content) -> some View {
-        content.confirmationDialog(tr("在月记中标记为已取消？", "Mark as cancelled in YueJi?", "Tandakan sebagai dibatalkan dalam YueJi?"), isPresented: $asking, titleVisibility: .visible) {
+        content.confirmationDialog(tr("在 MoneyTrack 中标记为已取消？", "Mark as cancelled in MoneyTrack?", "Tandakan sebagai dibatalkan dalam MoneyTrack?"), isPresented: $asking, titleVisibility: .visible) {
             Button(tr("标记为已取消", "Mark as cancelled", "Tandakan sebagai dibatalkan"), role: .destructive) {
                 model.change { [id = rule.id] in $0.cancelRule(id) }
             }
         } message: {
             let name = rule.name
-            Text(tr("只会停止月记的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops YueJi's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan YueJi. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
+            Text(tr("只会停止 MoneyTrack 的提醒，\(name) 的订阅要到服务商处取消。App Store 订阅在“设置”里你的名字下。", LocalizedPhrase("Only stops MoneyTrack's reminders. Cancel \(name) with the provider too; App Store subscriptions are in Settings, under your name."), "Hanya menghentikan peringatan MoneyTrack. Batalkan juga \(name) dengan pembekal; langganan App Store berada dalam Tetapan, di bawah nama anda."))
         }
     }
 }
@@ -869,7 +869,7 @@ struct RecurringDetailView: View {
             else if let awaited { awaitedSection(rule, awaited) }
             if rule.cancelledAt != nil {
                 Section {
-                    Text(tr("已在月记中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in YueJi: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam YueJi: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
+                    Text(tr("已在 MoneyTrack 中标记为取消：不再追踪或提醒。这不会向服务商取消订阅。", "Marked as cancelled in MoneyTrack: no more tracking or reminders. The provider wasn't told.", "Ditandakan sebagai dibatalkan dalam MoneyTrack: tiada penjejakan atau peringatan lagi. Pembekal tidak dimaklumkan."))
                         .font(.subheadline)
                     ActionRow(title: tr("重新追踪", "Track it again", "Jejak semula"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { model.change { [id = rule.id] in $0.reactivateRule(id) } }
                 }
@@ -937,7 +937,7 @@ struct RecurringDetailView: View {
         } header: {
             Text(awaited.missed ? tr("未检测到最近付款", "No recent payment detected", "Tiada bayaran terkini dikesan") : tr("等待付款", "Waiting for payment", "Menunggu bayaran"))
         } footer: {
-            Text(tr("“记为一笔支出”按预计金额记账，不能证明已经付款。", "Record it as an expense uses the expected amount; it doesn't prove a payment was made.", "Rekod sebagai belanja menggunakan amaun dijangka; ia tidak membuktikan bayaran telah dibuat."))
+            FootNote(tr("“记为一笔支出”按预计金额记账，不能证明已经付款。", "Record it as an expense uses the expected amount; it doesn't prove a payment was made.", "Rekod sebagai belanja menggunakan amaun dijangka; ia tidak membuktikan bayaran telah dibuat."))
         }
     }
     private func setReminder(_ id: String, _ days: Int?) {
@@ -970,7 +970,7 @@ struct NextPaymentSheet: View {
                                in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
                         .datePickerStyle(.graphical)
                 } footer: {
-                    Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
+                    FootNote(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
                 }
             }
             .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
@@ -1017,7 +1017,7 @@ struct UpcomingView: View {
             if upcoming.isEmpty {
                 if loadedQuery != nil {
                     IslandEmptyState(title: tr("没有即将扣款的账单", "No bills to come", "Tiada bil akan datang"),
-                                     message: tr("从今天起要扣、还没入账也没暂停的项目会列在这里。", "Bills due from today that aren't recorded or paused are listed here.", "Bil mulai hari ini yang belum direkod dan tidak dijeda disenaraikan di sini."))
+                                     message: tr("从今天起要扣、还没入账也没暂停的项目会列在这里。", "Bills due from today that aren't recorded or paused are listed here.", "Bil mulai hari ini yang belum direkod dan tidak dijeda disenaraikan di sini."), symbol: "calendar")
                         .listRowBackground(Color.clear)
                 }
             } else {
@@ -1034,7 +1034,7 @@ struct UpcomingView: View {
                         .accessibilityElement(children: .combine)
                     }
                 } footer: {
-                    Text(tr("只列出今天起要扣、还没入账也没暂停的项目，不算进实际花费。逾期的请到「账单与订阅」查看。", "Bills due from today that aren't recorded or paused. They aren't counted as spent yet; overdue ones are in Bills & subscriptions.", "Bil mulai hari ini yang belum direkod dan tidak dijeda. Ia belum dikira sebagai belanja; yang tertunggak ada dalam Bil & langganan."))
+                    FootNote(tr("只列出今天起要扣、还没入账也没暂停的项目，不算进实际花费。逾期的请到「账单与订阅」查看。", "Bills due from today that aren't recorded or paused. They aren't counted as spent yet; overdue ones are in Bills & subscriptions.", "Bil mulai hari ini yang belum direkod dan tidak dijeda. Ia belum dikira sebagai belanja; yang tertunggak ada dalam Bil & langganan."))
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }

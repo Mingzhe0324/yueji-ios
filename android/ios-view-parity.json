@@ -608,7 +608,14 @@
       "evidence": []
     },
     {
-      "id": "ElegantStyle.swift:EmptyMoon",
+      "id": "ElegantStyle.swift:EmptyPicture",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "ElegantStyle.swift:FootNote",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -2584,6 +2591,13 @@
       "evidence": []
     },
     {
+      "id": "OpeningAnimation.swift:BrandOpeningView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ParkingViews.swift:AutomaticParkingSettings",
       "android": [],
       "behavior": "unreviewed",
@@ -3851,6 +3865,34 @@
     },
     {
       "id": "Views.swift:NotificationDestinationView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:ProgressRing",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:MonthRing",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:GoalRing",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "VisualDetails.swift:RingSpinner",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

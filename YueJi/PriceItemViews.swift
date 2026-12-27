@@ -94,7 +94,7 @@ struct PriceScanView: View {
                     } header: {
                         Text(tr("商品单价", "Price of each item", "Harga setiap item"))
                     } footer: {
-                        Text(tr("不想追踪的商品，点叉删掉。", "The cross removes an item you don't want to follow.", "Tanda pangkah membuang item yang tidak mahu dijejak."))
+                        FootNote(tr("不想追踪的商品，点叉删掉。", "The cross removes an item you don't want to follow.", "Tanda pangkah membuang item yang tidak mahu dijejak."))
                     }
                 }
             }
@@ -454,7 +454,7 @@ struct PriceItemView: View {
             } header: {
                 Text(tr("市场价格", "Market price", "Harga pasaran"))
             } footer: {
-                Text(tr("来源：KPDN PriceCatcher（data.gov.my），各商店价格的中位数。", "Source: KPDN PriceCatcher (data.gov.my), the median across shops.", "Sumber: KPDN PriceCatcher (data.gov.my), median merentas kedai."))
+                FootNote(tr("来源：KPDN PriceCatcher（data.gov.my），各商店价格的中位数。", "Source: KPDN PriceCatcher (data.gov.my), the median across shops.", "Sumber: KPDN PriceCatcher (data.gov.my), median merentas kedai."))
             }
             if let code = marketCode {
                 Section {
@@ -462,7 +462,7 @@ struct PriceItemView: View {
                 } header: {
                     Text(tr("附近商店", "Shops near you", "Kedai berdekatan"))
                 } footer: {
-                    Text(tr("KPDN 人员最近在你的地区查到的价格，最便宜的在前。地区可在“官方市场价格”里更改。", "Prices KPDN's officers checked recently in your district, cheapest first. Change the area under Official market prices.", "Harga yang disemak pegawai KPDN baru-baru ini di daerah anda, termurah dahulu. Tukar kawasan di Harga pasaran rasmi."))
+                    FootNote(tr("KPDN 人员最近在你的地区查到的价格，最便宜的在前。地区可在“官方市场价格”里更改。", "Prices KPDN's officers checked recently in your district, cheapest first. Change the area under Official market prices.", "Harga yang disemak pegawai KPDN baru-baru ini di daerah anda, termurah dahulu. Tukar kawasan di Harga pasaran rasmi."))
                 }
             }
             if shops.count > 1 {
@@ -530,7 +530,7 @@ struct PriceItemView: View {
             } header: {
                 Text(tr("不是你买的东西？", "Not something you buy?", "Bukan barang yang anda beli?"))
             } footer: {
-                Text(tr("例如餐厅的菜。付款记录会保留，随时可以在“已隐藏”里恢复。", "For things like restaurant dishes. The payments are kept, and you can bring it back under Hidden.", "Untuk perkara seperti hidangan restoran. Bayaran disimpan, dan anda boleh memulihkannya di Disembunyikan."))
+                FootNote(tr("例如餐厅的菜。付款记录会保留，随时可以在“已隐藏”里恢复。", "For things like restaurant dishes. The payments are kept, and you can bring it back under Hidden.", "Untuk perkara seperti hidangan restoran. Bayaran disimpan, dan anda boleh memulihkannya di Disembunyikan."))
             }
         }
         .yuejiListSurface()

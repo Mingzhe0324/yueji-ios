@@ -87,7 +87,7 @@ struct PriceAlertsView: View {
             if alerts.isEmpty {
                 IslandEmptyState(title: tr("没有价格提醒", "No price alerts", "Tiada amaran harga"),
                                  message: tr("常买的东西变贵，或别家更便宜时，会在这里提醒。", "When something you buy gets dearer, or is cheaper elsewhere, it shows up here.", "Apabila barang yang anda beli menjadi lebih mahal, atau lebih murah di tempat lain, ia dipaparkan di sini."),
-                                 mood: .happy)
+                                 mood: .happy, symbol: "bell")
                     .listRowBackground(Color.clear)
             } else {
                 Section {
@@ -104,7 +104,7 @@ struct PriceAlertsView: View {
                             }
                     }
                 } footer: {
-                    Text(tr("只看最近两个月买过的东西。", "Only items bought in the last two months.", "Hanya item yang dibeli dalam dua bulan lepas."))
+                    FootNote(tr("只看最近两个月买过的东西。", "Only items bought in the last two months.", "Hanya item yang dibeli dalam dua bulan lepas."))
                 }
                 Section {
                     ActionRow(title: tr("全部已看", "Mark all seen", "Tanda semua dilihat"), symbol: "checkmark", color: IslandPalette.mint) {
@@ -166,12 +166,12 @@ struct ShoppingListView: View {
                     }
                 }
             } footer: {
-                Text(tr("买过的东西会显示在哪家最便宜。", "Things you've bought before show the shop where they were cheapest.", "Barang yang pernah dibeli menunjukkan kedai yang paling murah."))
+                FootNote(tr("买过的东西会显示在哪家最便宜。", "Things you've bought before show the shop where they were cheapest.", "Barang yang pernah dibeli menunjukkan kedai yang paling murah."))
             }
             if list.isEmpty {
                 IslandEmptyState(title: tr("清单是空的", "Your list is empty", "Senarai anda kosong"),
                                  message: tr("把要买的东西加进来，买完打勾。", "Add what you need and tick it off as you shop.", "Tambah apa yang perlu dan tandakan semasa membeli."),
-                                 mood: .sleepy)
+                                 mood: .sleepy, symbol: "cart")
                     .listRowBackground(Color.clear)
             }
             if plan.remaining > 0 {
@@ -538,7 +538,7 @@ struct NearbyBasketSection: View {
             } header: {
                 Text(tr("附近更便宜", "Cheaper nearby", "Lebih murah berdekatan"))
             } footer: {
-                Text(tr("和你上次付的价格比较，没买过的就和本地区的一般价格比较；至少便宜 RM0.50 和 10%。", "Compared with what you last paid, or with your district's usual price for things you haven't bought. At least RM0.50 and 10% less.", "Dibandingkan dengan harga terakhir yang anda bayar, atau harga biasa daerah anda bagi barang yang belum dibeli. Sekurang-kurangnya RM0.50 dan 10% kurang."))
+                FootNote(tr("和你上次付的价格比较，没买过的就和本地区的一般价格比较；至少便宜 RM0.50 和 10%。", "Compared with what you last paid, or with your district's usual price for things you haven't bought. At least RM0.50 and 10% less.", "Dibandingkan dengan harga terakhir yang anda bayar, atau harga biasa daerah anda bagi barang yang belum dibeli. Sekurang-kurangnya RM0.50 dan 10% kurang."))
             }
         }
         Section {
@@ -575,7 +575,7 @@ struct NearbyBasketSection: View {
         } header: {
             Text(tr("附近最便宜的商店", "Cheapest shop nearby", "Kedai termurah berdekatan"))
         } footer: {
-            Text(tr("清单里有 \(wanted) 样能和 KPDN PriceCatcher 的官方价格对上，按名称自动配对。", LocalizedPhrase("\(wanted) things on your list match KPDN PriceCatcher's official prices, matched by name."), "\(wanted) barang dalam senarai sepadan dengan harga rasmi KPDN PriceCatcher, dipadankan mengikut nama."))
+            FootNote(tr("清单里有 \(wanted) 样能和 KPDN PriceCatcher 的官方价格对上，按名称自动配对。", LocalizedPhrase("\(wanted) things on your list match KPDN PriceCatcher's official prices, matched by name."), "\(wanted) barang dalam senarai sepadan dengan harga rasmi KPDN PriceCatcher, dipadankan mengikut nama."))
         }
     }
     /// This week's clear savings on the list in the chosen district.
@@ -834,7 +834,7 @@ struct BarcodeLookupView: View {
                             .disabled(typed.filter(\.isNumber).count < 8)
                     }
                 } footer: {
-                    Text(tr("准确找到同一件商品：你买过的、别人付的和附近的官方价格。只会传送条码号码。", "Finds exactly the same product: what you paid, what others paid and official prices nearby. Only the barcode number is sent.", "Mencari produk yang sama dengan tepat: harga anda, harga orang lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
+                    FootNote(tr("准确找到同一件商品：你买过的、别人付的和附近的官方价格。只会传送条码号码。", "Finds exactly the same product: what you paid, what others paid and official prices nearby. Only the barcode number is sent.", "Mencari produk yang sama dengan tepat: harga anda, harga orang lain dan harga rasmi berdekatan. Hanya nombor kod bar dihantar."))
                 }
                 if let error {
                     Section { Text(error).foregroundStyle(IslandPalette.coral) }
@@ -937,7 +937,7 @@ struct BarcodeLookupView: View {
         } header: {
             Text(tr("在店里看到的价格", "The price in the shop", "Harga di kedai"))
         } footer: {
-            Text(tr("记作“\(name)”，只保存价格，不算消费。", LocalizedPhrase("Kept as \u{201C}\(name)\u{201D}: only the price, not spending."), "Disimpan sebagai \u{201C}\(name)\u{201D}: hanya harga, bukan perbelanjaan."))
+            FootNote(tr("记作“\(name)”，只保存价格，不算消费。", LocalizedPhrase("Kept as \u{201C}\(name)\u{201D}: only the price, not spending."), "Disimpan sebagai \u{201C}\(name)\u{201D}: hanya harga, bukan perbelanjaan."))
         }
     }
 

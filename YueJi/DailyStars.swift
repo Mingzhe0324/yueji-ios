@@ -163,8 +163,9 @@ struct DayDone: Identifiable, Equatable {
 /// the day's card, then the star in the week. Never over an open page, and each day once.
 @MainActor final class DailyStars: ObservableObject {
     static let shared = DailyStars()
-    nonisolated static let settingKey = "dailyStar"
-    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
+    /// Off and without a switch since 3.0.0.
+    nonisolated static let settingKey = "dailyStar.v3"
+    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? false }
     private static let seenKey = "dailyStar.seen.v1"
     private static let reachedKey = "dailyStar.reached.v1"
     /// Runs worth stopping for.

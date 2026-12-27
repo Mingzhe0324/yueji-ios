@@ -245,17 +245,12 @@ extension View {
     func yuejiSubtitle(_ text: String) -> some View { modifier(YueJiNavigationSubtitle(text: text)) }
 }
 private struct YueJiListSurface: ViewModifier {
-    /// The tabs' root pages get the kit's softly lit page, a large title and the day's sky beside it. Every other page is as
+    /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as
     /// plain as the entry form: a small title, the first card close under it, and as much room between the cards.
     var head: SkyHead?
-    @Environment(\.dynamicTypeSize) private var typeSize
-    @State private var anchor = SkyAnchor()
     @ViewBuilder func body(content: Content) -> some View {
         if head != nil {
             surface(content)
-                .modifier(SkyScrollReader(anchor: anchor))
-                .environment(\.skyAnchor, anchor)
-                .onChange(of: typeSize) { _, _ in anchor.forget() }
         } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
     }
     private func surface(_ content: Content) -> some View {
@@ -265,7 +260,7 @@ private struct YueJiListSurface: ViewModifier {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background {
-                if let head { AmbientGlowBackdrop().overlay { SkySceneLayer(head: head, anchor: anchor) } } else { IslandBackdrop() }
+                if head != nil { AmbientGlowBackdrop() } else { IslandBackdrop() }
             }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
@@ -286,7 +281,7 @@ private struct YueJiScrollEdge: ViewModifier {
 }
 extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
-    /// A tab's root list: the grouped list over the kit's softly lit page, with the day's sky beside its title.
+    /// A tab's root list: the grouped list over the kit's softly lit page.
     func yuejiDashboardSurface(_ head: SkyHead) -> some View { modifier(YueJiListSurface(head: head)) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
@@ -415,7 +410,7 @@ struct MainView: View {
     /// A new entry from the quick-add bar above the tab bar (iOS 26).
     /// The app appears through the opening's moon; a plain fade without animations.
     private var openingExit: AnyTransition {
-        reduceMotion || !playful ? .opacity : .openingIris
+        .opacity.animation(.easeOut(duration: 0.24))
     }
     /// The Overview's sky and the bank cards answer to the phone in the hand while they are in view.
     private var followsPhone: Bool {
@@ -423,13 +418,9 @@ struct MainView: View {
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     private func finishLaunchIfReady() {
-        let opening: Bool = openingEnabled && !model.didFinishLaunch
         withAnimation(reduceMotion ? nil : YueJiMotion.standard) {
             _ = model.finishLaunchIfReady(openingEnabled: openingEnabled, openingFinished: logoFinished)
         }
-        // The opening's moon goes on to its place on the Overview.
-        guard opening, model.didFinishLaunch, playful, !reduceMotion else { return }
-        MoonStage.shared.leaveOpening()
     }
     /// Apply the app's light/dark choice to the app window as well, so chrome UIKit draws
     /// (the glass bars, the status bar, alerts) always follows it, not only SwiftUI views.
@@ -563,11 +554,10 @@ struct MainView: View {
                     .accessibilityIdentifier("launch.loading")
             }
             if !model.didFinishLaunch && openingEnabled {
-                OpeningAnimationView(sound: !model.isPreview, ready: model.loaded, handsOver: playful && !reduceMotion, skipped: logoFinished) {
+                BrandOpeningView(ready: model.loaded) {
                     logoFinished = true
                     finishLaunchIfReady()
                 }
-                // Full screen before the reveal, so its iris centres on the moon.
                 .ignoresSafeArea()
                 // The departing visual layer must not intercept the ready toolbar, for
                 // touches or for accessibility hit-testing.
@@ -587,10 +577,6 @@ struct MainView: View {
                     .accessibilityHidden(true)
                     .transition(.identity).zIndex(2)
             }
-            if model.didFinishLaunch { MoonWordsLayer().zIndex(3.4) }
-            MoonFlightLayer().zIndex(4)
-            DayCardLayer().zIndex(5)
-            MilestoneLayer().zIndex(6)
             // The ledger wouldn't open: offer a way forward rather than waiting on the loading screen for ever.
             if !model.loaded, let failure = model.launchFailure {
                 LedgerRecoveryView(failure: failure)
@@ -611,7 +597,6 @@ struct MainView: View {
             .onChange(of: model.loaded) { _, loaded in
                 if loaded { finishLaunchIfReady() }
             }
-            .modifier(StarKeeper(front: phase == .active && model.didFinishLaunch))
             .modifier(WidgetsFollowSettings())
             .onChange(of: appearance, initial: true) { _, value in applyWindowAppearance(value) }
             .task(id: model.didFinishLaunch && phase == .active) {
@@ -719,7 +704,7 @@ struct MainView: View {
             .sheet(item: rootAllocation, onDismiss: { openPendingNotification(); openPendingInbox() }) { request in
                 IncomeAllocationSheet(request: request).environmentObject(model)
             }
-            .alert(tr("月记", "YueJi", "YueJi"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
+            .alert(tr("MoneyTrack", "MoneyTrack", "MoneyTrack"), isPresented: Binding(get: { model.error != nil }, set: { if !$0 { model.error = nil } })) {
                 if !model.loaded {
                     Button(tr("重试", "Retry", "Cuba lagi")) {
                         model.error = nil

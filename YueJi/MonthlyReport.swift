@@ -68,7 +68,7 @@ struct MonthlyReportFile: Identifiable {
 enum MonthlyReportPDF {
     @MainActor static func make(review: MonthlyReview, extras: MonthlyReportExtras, ledger: Ledger, summary: String?, locale: Locale) -> URL? {
         let monthName: String = review.month.appFormatted(.dateTime.year().month(.wide))
-        let title: String = tr("月记月报 · ", "YueJi monthly report · ", "Laporan bulanan YueJi · ") + monthName
+        let title: String = tr("MoneyTrack 月报 · ", "MoneyTrack monthly report · ", "Laporan bulanan MoneyTrack · ") + monthName
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Monthly-" + monthKey(review.month) + ".pdf")
         guard let book = ReportBook(url: url, title: title, locale: locale) else { return nil }
         let made: Date = Date()

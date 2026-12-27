@@ -60,12 +60,9 @@ final class UserWalkthroughTests: XCTestCase {
         app.swipeDown(); app.swipeDown()
         walkOpen("New entry", app.buttons["overview.manualEntry"].firstMatch)
         walkOpen("Record income", app.buttons["overview.recordIncome"].firstMatch)
-        walkOpen("Star path", app.buttons["overview.stars"].firstMatch)
         walkOpen("Insights & plans", app.buttons["overview.insights"].firstMatch) {
             self.walkOpen("Budget savings", self.app.buttons["overview.budgetSavings"].firstMatch)
-            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch) {
-                self.walkOpen("Year story", self.app.buttons["year.story"].firstMatch)
-            }
+            self.walkOpen("Year review", self.app.buttons["overview.yearReview"].firstMatch)
         }
     }
 
@@ -153,12 +150,11 @@ final class UserWalkthroughTests: XCTestCase {
                 if password.exists { self.walkOpen("Account & sync › Password", password) }
             }
             let pages: [String] = ["AI features", "Appearance & language", "Reminders & notifications", "Automatic recording",
-                                   "Spending categories", "Foreign currency", "Backups & export", "About YueJi"]
+                                   "Spending categories", "Foreign currency", "Backups & export", "About MoneyTrack"]
             for page in pages {
                 self.walkOpen("Settings › " + page, self.walkButton(beginning: page)) {
                     if page == "Appearance & language" {
                         self.walkOpen("Overview shortcuts", self.app.buttons["settings.shortcuts"].firstMatch)
-                        self.walkOpen("Sky & festivals", self.app.buttons["settings.sky"].firstMatch)
                     }
                     if page == "Spending categories" {
                         self.walkOpen("Remembered shops", self.walkButton(beginning: "Remembered shops"))

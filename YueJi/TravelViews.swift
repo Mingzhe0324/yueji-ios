@@ -213,7 +213,7 @@ struct TravelBooksView: View {
             if trips.isEmpty {
                 IslandEmptyState(title: tr("第一趟旅行", "Your first trip", "Perjalanan pertama"),
                     message: tr("旅行有自己的预算，花费和分账都在一页，不影响每月预算。", "A trip has its own budget, with its spending and splits on one page. Your monthly budget stays out of it.", "Perjalanan ada bajetnya sendiri, dengan belanja dan pembahagian di satu halaman. Bajet bulanan tidak terjejas."),
-                    mood: .happy) {
+                    mood: .happy, symbol: "suitcase") {
                     Button(tr("新增旅行", "New trip", "Perjalanan baharu")) { creating = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
@@ -402,7 +402,7 @@ struct TravelBookDetail: View {
                     }
                 }
                 Section {} footer: {
-                    Text(tr("旅行的花费不算进每月预算。退款和报销照常计算。", "A trip's spending stays out of your monthly budget. Refunds and claims count as usual.", "Belanja perjalanan tidak dikira dalam bajet bulanan. Pulangan dan tuntutan dikira seperti biasa."))
+                    FootNote(tr("旅行的花费不算进每月预算。退款和报销照常计算。", "A trip's spending stays out of your monthly budget. Refunds and claims count as usual.", "Belanja perjalanan tidak dikira dalam bajet bulanan. Pulangan dan tuntutan dikira seperti biasa."))
                 }
             }
         }
@@ -608,7 +608,7 @@ struct TravelBookEditor: View {
                                 }
                             } message: { Text(original.map { deletionMessage($0) } ?? "") }
                     } footer: {
-                        Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
+                        FootNote(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
                     }
                 }
             }
@@ -887,7 +887,7 @@ private struct TravelSpendingMap: View {
             if located.isEmpty {
                 List {
                     IslandEmptyState(title: tr("暂无地点", "No locations", "Tiada lokasi"),
-                                     message: tr("记账时加上地点，就会出现在这里。", "Add a place to an entry and it will appear here.", "Tambah lokasi pada rekod dan ia akan muncul di sini."))
+                                     message: tr("记账时加上地点，就会出现在这里。", "Add a place to an entry and it will appear here.", "Tambah lokasi pada rekod dan ia akan muncul di sini."), symbol: "mappin.and.ellipse")
                         .listRowBackground(Color.clear)
                 }
                 .yuejiListSurface()

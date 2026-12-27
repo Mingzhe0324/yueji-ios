@@ -315,7 +315,7 @@ struct FriendSummaryView: View {
         List {
             if model.friends.isEmpty {
                 IslandEmptyState(title: tr("还没有朋友", "No friends yet", "Belum ada rakan"),
-                                 message: tr("分账或代付后，每位朋友的余额会出现在这里。", "Split a payment or lend money, and each friend's balance appears here.", "Bahagi bayaran atau pinjamkan wang, dan baki setiap rakan muncul di sini."))
+                                 message: tr("分账或代付后，每位朋友的余额会出现在这里。", "Split a payment or lend money, and each friend's balance appears here.", "Bahagi bayaran atau pinjamkan wang, dan baki setiap rakan muncul di sini."), symbol: "person.2")
                     .listRowBackground(Color.clear)
             } else {
                 DisclosureGroup {
@@ -418,7 +418,7 @@ struct FuelCalculatorView: View {
             number(tr("停车费", "Parking", "Parkir"), "RM", $parking, hint: tr("选填", "Optional", "Pilihan"))
             number(tr("过路费", "Tolls", "Tol"), "RM", $toll, hint: tr("选填", "Optional", "Pilihan"))
         } footer: {
-            Text(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali."))
+            FootNote(tr("停车和过路费可以留空。油费已经记过？请改在那笔账里分账，才不会算两次。", "Parking and tolls can stay empty. Fuel already recorded? Split that entry instead, so it isn't counted twice.", "Parkir dan tol boleh dikosongkan. Minyak sudah direkod? Bahagikan rekod itu supaya tidak dikira dua kali."))
         }
     }
     /// Who rides along, with what each of them pays.
@@ -476,7 +476,7 @@ struct FuelCalculatorView: View {
                     Button(tr("清除常用资料", "Clear defaults", "Kosongkan tetapan"), role: .destructive) { model.change { $0.tripDefaults = nil } }
                 }
             } footer: {
-                Text(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan."))
+                FootNote(tr("只保存油耗、油价和同行朋友；里程、停车费及过路费每次重新填写。", "Only fuel use, price and companions are saved. Enter distance, parking and tolls for each trip.", "Hanya penggunaan minyak, harga dan rakan disimpan. Isi jarak, parkir dan tol setiap perjalanan."))
             }
         }.yuejiListSurface().numberPadBar().navigationTitle(tr("油费计算器", "Fuel calculator", "Kalkulator minyak")).navigationBarTitleDisplayMode(.inline)
             .onAppear {
@@ -538,7 +538,7 @@ struct AutomationStatusView: View {
                 Section(tr("还没保存的账目", "Entries waiting to save", "Rekod menunggu untuk disimpan")) {
                     if !recoveryInputs.isEmpty {
                         LabeledContent(tr("等待保存", "Waiting to save", "Menunggu untuk disimpan"), value: String(recoveryInputs.count))
-                        Text(tr("资料已保留，打开月记时会再次尝试。你也可以现在重试。", "The details are kept for another attempt when you open YueJi. You can also retry now.", "Butiran disimpan untuk dicuba semula apabila YueJi dibuka. Anda juga boleh cuba sekarang."))
+                        Text(tr("资料已保留，打开 MoneyTrack 时会再次尝试。你也可以现在重试。", "The details are kept for another attempt when you open MoneyTrack. You can also retry now.", "Butiran disimpan untuk dicuba semula apabila MoneyTrack dibuka. Anda juga boleh cuba sekarang."))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
                     if unreadableInputs > 0 {
@@ -576,7 +576,7 @@ struct AutomationStatusView: View {
             }
             if model.ledger.automationEvents.isEmpty {
                 IslandEmptyState(title: tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran"),
-                                 message: tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima.")) {
+                                 message: tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."), symbol: "qrcode") {
                     Button(tr("查看设置步骤", "Setup instructions", "Langkah persediaan")) { openingSetup = true }.yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
@@ -594,7 +594,7 @@ struct AutomationStatusView: View {
                 } header: {
                     Text(tr("最近记录", "Recent activity", "Aktiviti terkini"))
                 } footer: {
-                    Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada."))
+                    FootNote(tr("这里只显示 MoneyTrack 收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by MoneyTrack appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima MoneyTrack dipaparkan. Semak Pintasan jika transaksi tiada."))
                 }
                 Section {
                     NavigationLink { AutomationSetupView() } label: {
@@ -679,7 +679,7 @@ struct FriendSpendingView: View {
             } header: {
                 Text(tr("消费明细", "Spending entries", "Butiran belanja"))
             } footer: {
-                Text(tr("只算这位朋友在你账本里分摊的部分，不是对方全部的消费。", "Only this friend's share of what is in your ledger, not everything they spend.", "Hanya bahagian rakan ini dalam lejar anda, bukan semua belanja mereka."))
+                FootNote(tr("只算这位朋友在你账本里分摊的部分，不是对方全部的消费。", "Only this friend's share of what is in your ledger, not everything they spend.", "Hanya bahagian rakan ini dalam lejar anda, bukan semua belanja mereka."))
             }
         }.yuejiListSurface().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
@@ -723,7 +723,7 @@ struct MerchantRulesView: View {
             if rules.isEmpty {
                 IslandEmptyState(title: tr("还没有记住的商户", "No remembered shops yet", "Belum ada kedai diingati"),
                                  message: tr("保存账目后，这家店下次会自动用同一个分类。", "Save an entry, and its shop gets the same category next time.", "Simpan rekod, dan kedai itu mendapat kategori yang sama lain kali."),
-                                 mood: .sleepy)
+                                 mood: .sleepy, symbol: "storefront")
                     .listRowBackground(Color.clear)
             }
             if !rules.isEmpty {
@@ -742,7 +742,7 @@ struct MerchantRulesView: View {
                         }
                     }
                 } footer: {
-                    Text(tr("下次在这家店付款，会自动用这个分类。点一下可以更改。", "The next payment there gets this category by itself. Tap a shop to change it.", "Bayaran seterusnya di situ mendapat kategori ini secara automatik. Ketik kedai untuk mengubahnya."))
+                    FootNote(tr("下次在这家店付款，会自动用这个分类。点一下可以更改。", "The next payment there gets this category by itself. Tap a shop to change it.", "Bayaran seterusnya di situ mendapat kategori ini secara automatik. Ketik kedai untuk mengubahnya."))
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
@@ -929,7 +929,7 @@ struct NotificationSettingsView: View {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } footer: {
-                Text(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan."))
+                FootNote(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan."))
             }
 
         }.yuejiListSurface().navigationTitle(tr("通知与提醒", "Notifications", "Notifikasi")).navigationBarTitleDisplayMode(.inline)
@@ -964,7 +964,7 @@ struct NotificationSettingsView: View {
                 if let next = nextReminder { ReminderPreview(item: next).listRowSeparator(.hidden, edges: .top) }
             }
         } footer: {
-            Text(tr("只在当天还没有记录时提醒。连续两周没打开月记，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open YueJi for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika YueJi tidak dibuka selama dua minggu."))
+            FootNote(tr("只在当天还没有记录时提醒。连续两周没打开 MoneyTrack，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open MoneyTrack for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika MoneyTrack tidak dibuka selama dua minggu."))
         }.disabled(busy)
     }
     private var nextReminder: MoonReminder.Planned? {
@@ -1002,7 +1002,7 @@ struct NotificationSettingsView: View {
         do {
             let allowed = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])
             if !allowed {
-                message = tr("偏好已保存，但系统通知未获允许。请在 iPhone 设置开启月记通知。", "Preference saved, but system notifications are blocked. Enable YueJi notifications in iPhone Settings.", "Pilihan disimpan tetapi notifikasi sistem disekat. Aktifkan notifikasi YueJi dalam Tetapan iPhone.")
+                message = tr("偏好已保存，但系统通知未获允许。请在 iPhone 设置开启 MoneyTrack 通知。", "Preference saved, but system notifications are blocked. Enable MoneyTrack notifications in iPhone Settings.", "Pilihan disimpan tetapi notifikasi sistem disekat. Aktifkan notifikasi MoneyTrack dalam Tetapan iPhone.")
             }
             await refreshPermission()
             await BudgetAlertService.shared.check()
@@ -1018,7 +1018,7 @@ struct NotificationSettingsView: View {
         default: permission = tr("等待允许", "Awaiting permission", "Menunggu kebenaran")
         }
         if status == .denied {
-            notificationHint = tr("请在 iPhone 设置中允许月记发送通知。", "Allow YueJi notifications in iPhone Settings.", "Benarkan notifikasi YueJi dalam Tetapan iPhone.")
+            notificationHint = tr("请在 iPhone 设置中允许 MoneyTrack 发送通知。", "Allow MoneyTrack notifications in iPhone Settings.", "Benarkan notifikasi MoneyTrack dalam Tetapan iPhone.")
         } else if status == .authorized || status == .provisional {
             if settings.alertSetting != .enabled || status == .provisional {
                 notificationHint = tr("想看到弹出的提醒，请在 iPhone 设置中开启通知横幅。", "Turn on banners in iPhone Settings to see pop-up reminders.", "Aktifkan sepanduk dalam Tetapan iPhone untuk melihat peringatan.")
@@ -1108,7 +1108,7 @@ struct CategoriesView: View {
                 } header: {
                     Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
                 } footer: {
-                    Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
+                    FootNote(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
                 }
             }
             Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
@@ -1337,7 +1337,7 @@ struct SpendingComparisonView: View {
                 .pageRow(top: 8, bottom: 12)
             }.listSectionSpacing(8)
             if changes.isEmpty, loadedQuery != nil {
-                IslandEmptyState(title: tr("这两个月没有消费记录", "No spending in either month", "Tiada belanja dalam kedua-dua bulan"), mood: .sleepy)
+                IslandEmptyState(title: tr("这两个月没有消费记录", "No spending in either month", "Tiada belanja dalam kedua-dua bulan"), mood: .sleepy, symbol: "chart.bar")
                     .listRowBackground(Color.clear)
             } else if !changes.isEmpty {
                 Section {
@@ -1407,7 +1407,7 @@ struct LedgerFilterEditor: View {
                         TextField(tr("不限", "Any", "Mana-mana"), text: $value.maximum).keyboardType(.decimalPad).monospacedDigit()
                     }
                 } footer: {
-                    Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik."))
+                    FootNote(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik."))
                 }
                 if value.active {
                     Section {
@@ -1469,7 +1469,7 @@ struct CSVExportView: View {
                     Text(tr("分账与往来明细", "Friend split details", "Butiran bahagian rakan")).tag(true)
                 }
             } footer: {
-                Text(tr("含原币金额和汇率，以及每位朋友的份额、还款和尚欠金额（马币，以导出时为准）。", "Includes the original currency and rate, and each friend's share, repayments and balance in ringgit as of today.", "Termasuk mata wang asal dan kadar, serta bahagian, bayaran dan baki setiap rakan dalam ringgit setakat hari ini."))
+                FootNote(tr("含原币金额和汇率，以及每位朋友的份额、还款和尚欠金额（马币，以导出时为准）。", "Includes the original currency and rate, and each friend's share, repayments and balance in ringgit as of today.", "Termasuk mata wang asal dan kadar, serta bahagian, bayaran dan baki setiap rakan dalam ringgit setakat hari ini."))
             }
             Section {
                 Button {
@@ -1484,7 +1484,7 @@ struct CSVExportView: View {
                     }
                 } label: { IslandRowLabel(title: tr("导出 CSV 文件", "Export CSV file", "Eksport fail CSV"), symbol: "square.and.arrow.up", color: IslandPalette.sky) }
             } footer: {
-                Text(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran."))
+                FootNote(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran."))
             }
         }.yuejiListSurface().disabled(preparing).moonAtWork(preparing, tr("正在准备导出", "Preparing export", "Menyediakan eksport")).navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText, defaultFilename: "YueJi-\(splits ? "splits" : "expenses")-\(all ? "all" : monthKey(month))") { result in
@@ -1548,7 +1548,7 @@ struct LedgerCategoryBatch: View {
                         }
                     }.textCase(nil)
                 } footer: {
-                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian."))
+                    FootNote(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian."))
                 }
             }
             .navigationDestination(isPresented: $choosingCategory) { CategoryListPage(selection: category) { category = $0 } }

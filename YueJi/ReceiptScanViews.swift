@@ -1031,7 +1031,7 @@ struct ReceiptScanView: View {
             .disabled(busy)
             .pageRow(top: 3, bottom: 4)
         } footer: {
-            Text(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata."))
+            FootNote(tr("拍下整张收据，核对后按项目或人数分给朋友。", "Take the whole receipt in, check what was read, then split it by item or equally.", "Ambil seluruh resit, semak apa yang dibaca, kemudian bahagi mengikut item atau sama rata."))
         }
         if busy {
             Section {

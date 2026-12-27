@@ -323,7 +323,7 @@ extension Ledger {
         else if net < 0 { summary = tr("相抵后，我还需付你：", "After offsetting, I owe you: ", "Selepas tolakan, saya perlu bayar anda: ") + money(-net) }
         else if items.contains(where: { $0.balance != 0 }) { summary = tr("双方欠款相抵后，无需转账", "No transfer needed after offsetting mutual debts", "Tiada pindahan diperlukan selepas tolakan hutang bersama") }
         else { summary = tr("双方已结清", "Nothing left to pay", "Tiada baki perlu dibayar") }
-        var lines = [tr("月记 · 分账账单", "YueJi · Shared bill", "YueJi · Bil bersama"), name,
+        var lines = [tr("MoneyTrack · 分账账单", "MoneyTrack · Shared bill", "MoneyTrack · Bil bersama"), name,
                      month.map { $0.appFormatted(.dateTime.year().month(.wide)) } ?? tr("全部月份", "All months", "Semua bulan"), "", summary]
         for item in items {
             let entry = item.expense

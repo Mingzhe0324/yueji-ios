@@ -145,7 +145,7 @@ struct HomeShortcutsView: View {
                 .listRowInsets(EdgeInsets())
                 .listRowBackground(Color.clear)
             } footer: {
-                Text(tr("点一个位置，再选要放在那里的。长按概览上的按钮，也会来到这里。在主屏幕按住月记的图标，前三个也在。", "Tap a place, then choose what stands there. Holding a tile on the Overview brings you here too. The first three are also there when you hold the app's icon.", "Ketik satu tempat, kemudian pilih isinya. Menekan lama jubin di Ringkasan juga membawa anda ke sini. Tiga yang pertama juga muncul apabila anda menekan lama ikon app."))
+                FootNote(tr("点一个位置，再选要放在那里的。长按概览上的按钮，也会来到这里。在主屏幕按住 MoneyTrack 的图标，前三个也在。", "Tap a place, then choose what stands there. Holding a tile on the Overview brings you here too. The first three are also there when you hold the app's icon.", "Ketik satu tempat, kemudian pilih isinya. Menekan lama jubin di Ringkasan juga membawa anda ke sini. Tiga yang pertama juga muncul apabila anda menekan lama ikon app."))
             }
             ForEach(HomeShortcut.groups) { group in
                 Section {

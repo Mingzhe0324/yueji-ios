@@ -243,16 +243,17 @@ struct MoonDusk: View {
 struct CheerCard: View {
     let message: String
     let close: () -> Void
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var mood: MoonMood = .curious
-    @State private var hops = 0
-    @State private var beat = 0
     var body: some View {
-        MoonCard(mood: mood, hops: hops, beat: beat, stars: 30) {
-            EvenLines { Text(message) }.font(.title2.weight(.bold))
-                .multilineTextAlignment(.center)
-                .padding(.bottom, 4)
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark").font(.system(size: 28, weight: .bold)).foregroundStyle(IslandPalette.mint)
+                .frame(width: 68, height: 68)
+                .background(IslandPalette.mint.opacity(0.14), in: Circle())
+            Text(message).font(.title3.weight(.bold)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.horizontal, 28).padding(.vertical, 28)
+        .frame(maxWidth: 300)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
         .onTapGesture(perform: close)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(message)
@@ -260,17 +261,9 @@ struct CheerCard: View {
         .accessibilityAction { close() }
         .accessibilityIdentifier("celebration.card")
         .task {
-            do {
-                if !reduceMotion { try await Task.sleep(for: .seconds(0.42)) }
-                mood = .cheer
-                hops += 1
-                beat += 1
-                Feedback.play(.reached)
-                try await Task.sleep(for: .seconds(0.9))
-                hops += 1
-                try await Task.sleep(for: .seconds(2.3))
-                close()
-            } catch { return }
+            Feedback.play(.reached)
+            do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
+            close()
         }
     }
 }

@@ -102,7 +102,7 @@ struct ReceiptAllocationView: View {
                                 }
                             }
                     } footer: {
-                        Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
+                        FootNote(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
                     }
                 }
             }
@@ -571,7 +571,7 @@ struct LendingEntryView: View {
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
                 BankAccountPicker(selection: $accountID, side: .from)
             } footer: {
-                Text(tr("扣除付款账户余额，记为对方欠款，不计消费。", "Deducts from the payment account and tracks money owed to you, without counting as spending.", "Tolak daripada akaun bayaran dan rekod hutang kepada anda, bukan belanja."))
+                FootNote(tr("扣除付款账户余额，记为对方欠款，不计消费。", "Deducts from the payment account and tracks money owed to you, without counting as spending.", "Tolak daripada akaun bayaran dan rekod hutang kepada anda, bukan belanja."))
             }
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
@@ -650,7 +650,7 @@ struct ManualSettlementEntryView: View {
                 people(open.filter { $0.owed > 0 && $0.payable > 0 }, title: tr("互相欠款", "You owe each other", "Saling berhutang"), direction: .neutral)
                 people(open.filter { $0.payable == 0 }, title: tr("对方欠你", "They owe you", "Mereka berhutang"), direction: .neutral)
                 Section {} footer: {
-                    Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
+                    FootNote(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
                 }
             }
         }.yuejiListSurface().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
@@ -859,7 +859,7 @@ struct FriendDetailView: View {
                         LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
                         ActionRow(title: tr("只记录对方还款", "Record only their repayment", "Rekod bayaran balik mereka sahaja"), symbol: "arrow.uturn.backward", color: IslandPalette.lagoon) { route = .repayment }
                     } footer: {
-                        Text(tr("结算会先抵扣双方欠款，只转差额。", "Settle offsets the two first, so only the difference is paid.", "Selesaikan akan menolak kedua-duanya dahulu, jadi hanya beza dibayar."))
+                        FootNote(tr("结算会先抵扣双方欠款，只转差额。", "Settle offsets the two first, so only the difference is paid.", "Selesaikan akan menolak kedua-duanya dahulu, jadi hanya beza dibayar."))
                     }
                 }
                 let open: [FriendDebtItem] = items.filter { $0.balance != 0 }
@@ -950,7 +950,7 @@ struct FriendDetailView: View {
             .alert(tr("通知已关闭", "Notifications are off", "Pemberitahuan dimatikan"), isPresented: $followUpFailed) {
                 Button("OK", role: .cancel) {}
             } message: {
-                Text(tr("请在 iPhone 设置里允许 YueJi 发送通知。", "Allow notifications for YueJi in iPhone Settings.", "Benarkan pemberitahuan untuk YueJi dalam Tetapan iPhone."))
+                Text(tr("请在 iPhone 设置里允许 MoneyTrack 发送通知。", "Allow notifications for MoneyTrack in iPhone Settings.", "Benarkan pemberitahuan untuk MoneyTrack dalam Tetapan iPhone."))
             }
     }
 }
@@ -1540,7 +1540,7 @@ struct RefundFriendPaymentView: View {
         .accessibilityIdentifier("friendRefund.review")
         .pageRow(top: 3, bottom: 3)
         } footer: {
-            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
+            FootNote(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
         }
     }
 
@@ -1673,7 +1673,7 @@ struct SettlementReviewView: View {
                         .accessibilityIdentifier("settle.confirm")
                         .pageRow(top: 3, bottom: 3)
                     } footer: {
-                        Text(tr("确认后更新欠款和所选账户，不会重复计算消费。", "Confirmation updates the debts and selected account without counting spending again.", "Pengesahan mengemas kini hutang dan akaun dipilih tanpa mengira belanja sekali lagi."))
+                        FootNote(tr("确认后更新欠款和所选账户，不会重复计算消费。", "Confirmation updates the debts and selected account without counting spending again.", "Pengesahan mengemas kini hutang dan akaun dipilih tanpa mengira belanja sekali lagi."))
                     }
                     let left: Int = abs(plan.fullNet - plan.transfer)
                     if plan.offset > 0 || left > 0 {
@@ -1912,7 +1912,7 @@ struct SettlementPaymentLinkView: View {
                 Section {
                     ForEach(candidates) { notice in row(notice) }
                 } footer: {
-                    Text(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
+                    FootNote(tr("相同金额不代表同一笔付款。请核对日期、方向、银行参考编号和交易对象后确认。", "An identical amount does not identify a payment. Check the date, direction, bank reference and counterparty before confirming.", "Amaun sama tidak mengenal pasti bayaran. Semak tarikh, arah, rujukan bank dan pihak transaksi sebelum mengesahkan."))
                 }
             }
             if let notice = candidates.first(where: { $0.id == selectedID }) {

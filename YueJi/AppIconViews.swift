@@ -3,37 +3,37 @@ import UIKit
 
 /// What the app wears on the Home Screen. iPhone shows the same icon on its notifications.
 enum AppIconChoice: String, CaseIterable, Identifiable {
-    case moon, hello, night, classic
+    case blue, light, dark, green
     var id: String { rawValue }
 
     /// Its icon set, drawn by `scripts/generate_icon.py`. The first is the app's own icon and has no name of its own.
     var iconSet: String? {
         switch self {
-        case .moon: return nil
-        case .hello: return "AppIconHello"
-        case .night: return "AppIconNight"
-        case .classic: return "AppIconClassic"
+        case .blue: return nil
+        case .light: return "AppIconHello"
+        case .dark: return "AppIconNight"
+        case .green: return "AppIconClassic"
         }
     }
     /// The same icon as a picture, to show inside the app.
     var picture: String {
         switch self {
-        case .moon: return "YueJiLogo"
-        case .hello: return "IconHello"
-        case .night: return "IconNight"
-        case .classic: return "IconClassic"
+        case .blue: return "YueJiLogo"
+        case .light: return "IconHello"
+        case .dark: return "IconNight"
+        case .green: return "IconClassic"
         }
     }
     var title: String {
         switch self {
-        case .moon: return tr("月亮", "Moon", "Bulan")
-        case .hello: return tr("打招呼", "Hello", "Helo")
-        case .night: return tr("夜晚", "Night", "Malam")
-        case .classic: return tr("经典", "Classic", "Klasik")
+        case .blue: return tr("蓝色", "Blue", "Biru")
+        case .light: return tr("浅色", "Light", "Cerah")
+        case .dark: return tr("深色", "Dark", "Gelap")
+        case .green: return tr("绿色", "Green", "Hijau")
         }
     }
     /// A set this version no longer has counts as the app's own icon.
-    static func wearing(_ iconSet: String?) -> AppIconChoice { allCases.first { $0.iconSet == iconSet } ?? .moon }
+    static func wearing(_ iconSet: String?) -> AppIconChoice { allCases.first { $0.iconSet == iconSet } ?? .blue }
     @MainActor static var current: AppIconChoice { wearing(UIApplication.shared.alternateIconName) }
 }
 
@@ -108,7 +108,7 @@ struct AppIconSection: View {
             } header: {
                 Text(tr("应用图标", "App icon", "Ikon aplikasi"))
             } footer: {
-                Text(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini."))
+                FootNote(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini."))
             }
         }
     }

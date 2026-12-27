@@ -52,7 +52,7 @@ struct WidgetsFollowSettings: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @AppStorage("appLanguage") private var language = "system"
-    @AppStorage(DailyStars.settingKey) private var starred = true
+    @AppStorage(DailyStars.settingKey) private var starred = false
     private struct Choice: Equatable { let hidden: Bool; let language: String; let starred: Bool }
     func body(content: Content) -> some View {
         content.onChange(of: Choice(hidden: hidden, language: language, starred: starred)) { _, _ in
@@ -227,7 +227,7 @@ actor ChargeWatchNotifier {
             guard Self.enabled, store.isActive else { break }
             let content = UNMutableNotificationContent()
             content.title = finding.title
-            content.body = defaults.bool(forKey: "hideNotificationDetails") ? tr("打开月记查看这笔扣款。", "Open YueJi to check this charge.", "Buka YueJi untuk menyemak caj ini.") : finding.detail
+            content.body = defaults.bool(forKey: "hideNotificationDetails") ? tr("打开 MoneyTrack 查看这笔扣款。", "Open MoneyTrack to check this charge.", "Buka MoneyTrack untuk menyemak caj ini.") : finding.detail
             content.sound = LedgerNotifications.automationSound
             content.userInfo = ["recordID": finding.expenseID, "recordKind": "expense"]
             do {
@@ -558,15 +558,10 @@ struct MonthlyReviewView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
                     .pageRow(top: 8, bottom: 12)
-                    StoryPlayButton(title: StoryOpening.play(review.month), growth: growth) {
-                        story = StoryOpening(story: MoonStory(ledger: model.ledger, review: review), from: StoryOpening.button)
-                    }
-                    .pageRow(top: 0, bottom: 10)
-                    .accessibilityIdentifier("month.story")
                 }
             }.listSectionSpacing(8)
             if review.entries == 0 {
-                IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy)
+                IslandEmptyState(title: tr("这个月没有消费记录", "No spending recorded this month", "Tiada belanja direkod bulan ini"), mood: .sleepy, symbol: "chart.bar")
                     .listRowBackground(Color.clear)
             } else {
                 if summary != nil || writing {
@@ -579,7 +574,7 @@ struct MonthlyReviewView: View {
                     } header: {
                         Text(tr("小结", "Summary", "Ringkasan"))
                     } footer: {
-                        Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik."))
+                        FootNote(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik."))
                     }
                 }
                 Section {

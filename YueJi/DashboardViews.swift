@@ -22,7 +22,6 @@ struct DashboardView: View {
     @State private var today = Date()
     /// Hides the spending summary's amounts and the trend values.
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
-    @AppStorage(DailyStars.settingKey) private var starred = true
     @AppStorage(Festival.settingKey) private var festivals = true
     @AppStorage(Festival.previewKey) private var festivalPreview = ""
     private var festival: Festival? { festivals ? Festival.showing(on: today, preview: festivalPreview) : nil }
@@ -188,9 +187,6 @@ struct DashboardView: View {
                 LedgerProtectionCard()
                 PendingBookkeepingCard()
                 budgetSection
-                // Below the budget: directly under the header its night sky would lie behind the tab bar whenever the
-                // page opens, and the bar's dark labels couldn't be read on it.
-                StorySeasonCard(today: today, growth: navigationMotion, opening: $story)
                 // One "Needs attention" card: unusual spending, last month's review, the BUDI95 quota and
                 // charges worth a look. Absent when there is nothing.
                 UnusualSpendingSection(alerts: alertsMonth == monthKey(month) ? alerts : [], month: month, hidden: hideAmounts, watch: watchItems)
@@ -202,7 +198,6 @@ struct DashboardView: View {
                     }.accessibilityIdentifier("overview.insights")
                 }
             }.yuejiDashboardSurface(SkyHead(title: tr("概览", "Overview", "Ringkasan"), greets: true))
-            .modifier(MoonPullReader())
             .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
             .navigationDestination(for: LedgerExpenseDestination.self) { destination in
                 ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
@@ -416,7 +411,7 @@ struct DashboardView: View {
         budgeting = true
     }
     /// The month and what was spent in it: the capsule that changes the month, a caption with the eye that hides amounts,
-    /// the amount in large type, and what it already leaves out. The moon beside it says how much of the month is left.
+    /// the amount in large type, and what it already leaves out. The ring beside it says how much of the budget is used.
     private var overviewHero: some View {
         VStack(alignment: .leading, spacing: 4) {
             heroLayout {
@@ -436,11 +431,10 @@ struct DashboardView: View {
                     }
                     .modifier(Arrives(order: 1))
                 }
-                // The words take all the room the moon leaves. A spacer between them would share it out and shrink the amount.
+                // The words take all the room the ring leaves. A spacer between them would share it out and shrink the amount.
                 .frame(maxWidth: .infinity, alignment: .leading)
-                MonthMoonColumn(month: month, today: today, resting: moonMood, facts: moonFacts,
-                                mayGreet: { !model.isPreview && model.feedbackOwners.isVisible(nil) },
-                                offer: storyOffer, growth: navigationMotion) { returnToThisMonth() }
+                MonthRing(month: month, today: today, used: budget > 0 ? BudgetPace(spent: budgetSpent, budget: budget, month: month).used : nil,
+                          tint: budgetTint, editBudget: { editBudget() }, returnToThisMonth: { returnToThisMonth() })
             }
             Text(heroFootnote)
                 .font(.footnote).foregroundStyle(.secondary)
@@ -451,7 +445,7 @@ struct DashboardView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
-    /// The gear, the days in a row and the +.
+    /// The gear and the +.
     @ToolbarContentBuilder private var bar: some ToolbarContent {
         // Tools has its own tab; Settings opens from here.
         ToolbarItem(placement: .topBarLeading) {
@@ -459,45 +453,16 @@ struct DashboardView: View {
                 .accessibilityLabel(tr("设置", "Settings", "Tetapan"))
                 .accessibilityIdentifier("overview.settings")
         }
-        if starred {
-            ToolbarItem(placement: .topBarTrailing) {
-                StarChip(days: model.writtenDays, today: DayNumber.of(today), sample: model.isPreview) { path.append(OverviewRoute.stars) }
-            }
-            if #available(iOS 26.0, *) { ToolbarSpacer(.fixed, placement: .topBarTrailing) }
-        }
         ToolbarItem(placement: .topBarTrailing) {
             NewEntryButton { addEntry() }
                 .accessibilityIdentifier("overview.manualEntry")
         }
     }
-    private func storyOffer() -> MoonOffer? {
-        StorySeason.offer(model) { story = StoryOpening(story: $0, from: StoryOpening.moon) }
-    }
     private func addEntry() {
         guard !adding else { return }
         adding = true
     }
-    /// How the moon beside the total feels about the month in view.
-    private var moonMood: MoonMood {
-        let pace = BudgetPace(spent: budgetSpent, budget: budget, month: month)
-        let written: Bool = !starred || model.writtenDays.has(DayNumber.of(today))
-        return MoonMood.resting(pace, hour: Calendar.app.component(.hour, from: Date()), written: written)
-    }
-    /// What it can tell about it.
-    private var moonFacts: [MoonFact] {
-        guard showsThisMonth, loadedSummary != nil else { return [] }
-        let ledger: Ledger = model.ledger
-        let content = CategoryRibbonParts(totals: summary.categoryTotals)
-        let first: CategoryRibbonParts.Part? = content.parts.first { !$0.id.isEmpty }
-        let top: (name: String, percent: Int)? = first.map { (categoryLabel($0.id), content.percent($0)) }
-        let share: TodayBudget? = DerivedCache.shared.value("overview.today", revision: model.ledgerRevision) {
-            TodayBudget(BudgetSnapshot(ledger: ledger, now: today), now: today)
-        }
-        return MoonFact.sky(on: today, dark: scheme == .dark)
-            + MoonFact.all(pace: BudgetPace(spent: 0, budget: 0, month: month, now: today), spent: personal, today: share,
-                           run: starred ? model.writtenDays.run(on: DayNumber.of(today)) : 0, top: top, hidden: hideAmounts)
-    }
-    /// The amount beside the moon; the moon goes underneath at accessibility text sizes.
+    /// The amount beside the ring; the ring goes underneath at accessibility text sizes.
     private var heroLayout: AnyLayout {
         typeSize.isAccessibilitySize
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
@@ -549,17 +514,7 @@ struct DashboardView: View {
             if budget > 0 {
                 VStack(alignment: .leading, spacing: 12) {
                     let pace = BudgetPace(spent: budgetSpent, budget: budget, month: month)
-                    dialLayout {
-                        MonthBudgetDial(pace: pace, tint: budgetTint) {
-                            VStack(spacing: 0) {
-                                Text(String(budgetUsedPercent) + "%")
-                                    .font(.title3.weight(.bold)).monospacedDigit()
-                                    .contentTransition(reduceMotion ? .identity : .numericText(value: Double(budgetUsedPercent)))
-                                Text(tr("已用", "used", "digunakan"))
-                                    .font(.caption2).foregroundStyle(.secondary)
-                            }
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                        }
+                    VStack(alignment: .leading, spacing: 10) {
                         VStack(alignment: .leading, spacing: 6) {
                             Text(budgetSpent > budget ? tr("超出预算", "Over budget", "Melebihi bajet") : tr("预算剩余", "Remaining", "Baki bajet"))
                                 .font(.subheadline).foregroundStyle(.secondary)
@@ -575,6 +530,7 @@ struct DashboardView: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
+                        ThinMeter(value: pace.used, tint: budgetTint)
                     }
                     .accessibilityElement(children: .combine)
                     if monthBudget.income > 0 {
@@ -697,7 +653,7 @@ struct DashboardView: View {
                 path.append(OverviewRoute.comparison(month))
             }
         } footer: {
-            Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))
+            FootNote(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))
         }
     }
     /// "See the whole year · 2026", for the selected month's year.
@@ -935,7 +891,7 @@ struct CategoryPaymentsView: View {
             } header: {
                 DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             } footer: {
-                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
+                FootNote(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
             }
         }
             .yuejiListSurface()

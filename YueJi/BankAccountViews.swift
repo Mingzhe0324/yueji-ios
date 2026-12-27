@@ -239,7 +239,7 @@ struct BankAccountsPage: View {
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
-                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
+                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran."), symbol: "building.columns") {
                     Button(tr("添加账户", "Add account", "Tambah akaun")) { editor = .account }.yuejiActionButton()
                         .accessibilityIdentifier("bankAccount.add")
                 }
@@ -407,7 +407,7 @@ struct BankAccountDetail: View {
         } header: {
             DashboardSectionHeader(title: tr("明细", "Activity", "Aktiviti"))
         } footer: {
-            Text(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
+            FootNote(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
                     "The smaller figure is the balance after each entry. The opening balance already includes everything before its date, so nothing is counted twice.",
                     "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali."))
         }
@@ -477,7 +477,7 @@ private struct EarlierMovementsView: View {
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
-                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the start date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh mula. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+                FootNote(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the start date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh mula. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
             }
         }
         .yuejiListSurface()
@@ -524,7 +524,7 @@ private struct BalanceCorrectionView: View {
                         }
                     }
                 } footer: {
-                    Text(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
+                    FootNote(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
                             "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
@@ -577,7 +577,7 @@ private struct BankTransfersView: View {
                 let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
                                  message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
-                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
+                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."), symbol: "arrow.left.arrow.right")
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -872,7 +872,7 @@ struct BankTransferForm: View {
                     }
                 }
             } footer: {
-                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+                FootNote(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
             }
         }
     }
@@ -898,7 +898,7 @@ struct BankTransferForm: View {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date()).disabled(fixed)
             TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
         } footer: {
-            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
+            FootNote(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
         }.disabled(!existingID.isEmpty)
     }
     var body: some View {

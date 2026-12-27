@@ -87,7 +87,7 @@ struct PriceTrackerView: View {
                     } header: {
                         Text(tr("价格分析", "Price analysis", "Analisis harga"))
                     } footer: {
-                        Text(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil."))
+                        FootNote(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil."))
                     }
                 }
                 if !checks.isEmpty {
@@ -151,7 +151,7 @@ struct PriceTrackerView: View {
                 } header: {
                     Text(tr("怎么用", "How it works", "Cara ia berfungsi"))
                 } footer: {
-                    Text(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
+                    FootNote(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
                 }
             }
             let hiddenCount: Int = PriceHidden.names(hiddenShops).count + PriceHidden.names(hiddenItems).count
@@ -162,7 +162,7 @@ struct PriceTrackerView: View {
                     }
                     .accessibilityIdentifier("prices.hidden")
                 } footer: {
-                    Text(tr("你从追踪中拿掉的商店和商品。付款记录都还在。", "Shops and items you took out of the tracker. Their payments are kept.", "Kedai dan item yang anda keluarkan daripada penjejak. Bayarannya disimpan."))
+                    FootNote(tr("你从追踪中拿掉的商店和商品。付款记录都还在。", "Shops and items you took out of the tracker. Their payments are kept.", "Kedai dan item yang anda keluarkan daripada penjejak. Bayarannya disimpan."))
                 }
             }
         }
@@ -363,7 +363,7 @@ struct PriceChecksListView: View {
         List {
             if checks.isEmpty {
                 IslandEmptyState(title: tr("还没有扫描过的收据", "No scanned receipts yet", "Belum ada resit diimbas"),
-                                 message: tr("只为记价格而扫描的收据会放在这里。", "Receipts you scan just for their prices are kept here.", "Resit yang diimbas hanya untuk harga disimpan di sini."))
+                                 message: tr("只为记价格而扫描的收据会放在这里。", "Receipts you scan just for their prices are kept here.", "Resit yang diimbas hanya untuk harga disimpan di sini."), symbol: "doc.viewfinder")
                     .listRowBackground(Color.clear)
             }
             ForEach(checks) { check in

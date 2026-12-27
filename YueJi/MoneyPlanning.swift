@@ -694,7 +694,7 @@ extension Ledger {
     }
     /// Plain-text summary to copy into notes or share before e-Filing. Amounts are what can be claimed after limits.
     func taxReliefReport(year: Int) -> String {
-        var lines = [tr("月记 · \(year) 年度扣税项目整理", LocalizedPhrase("YueJi · Tax relief summary for YA \(year)"), "YueJi · Ringkasan pelepasan cukai TT \(year)"), ""]
+        var lines = [tr("MoneyTrack · \(year) 年度扣税项目整理", LocalizedPhrase("MoneyTrack · Tax relief summary for YA \(year)"), "MoneyTrack · Ringkasan pelepasan cukai TT \(year)"), ""]
         for line in taxReliefSummary(year: year) where line.recorded > 0 {
             lines.append(line.category.name + ": " + money(line.claimable) + (line.limit.map { " / " + money($0) } ?? ""))
             for child in line.children where child.recorded > 0 {
@@ -795,7 +795,7 @@ enum WarrantyReminders {
                 : tr("\(item) 的保修将在 \(date) 到期，如有问题请尽早联系商家。", LocalizedPhrase("The warranty for \(item) ends on \(date). Contact the seller soon if anything is wrong."), "Waranti untuk \(item) tamat pada \(date). Hubungi penjual segera jika ada masalah.")
             return Planned(identifier: prefix + record.id, fire: fire,
                            components: calendar.triggerComponents(for: fire),
-                           title: tr("月记 · 保修提醒", "YueJi · Warranty reminder", "YueJi · Peringatan waranti"), body: body)
+                           title: tr("MoneyTrack · 保修提醒", "MoneyTrack · Warranty reminder", "MoneyTrack · Peringatan waranti"), body: body)
         }
         return Array(items.sorted { $0.fire < $1.fire }.prefix(limit))
     }
@@ -1260,7 +1260,7 @@ enum TaxFilingReminders {
         guard enabled else { return }
         for item in plan(now: now) {
             let content = UNMutableNotificationContent()
-            content.title = tr("月记 · 报税提醒", "YueJi · Tax filing", "YueJi · Pemfailan cukai")
+            content.title = tr("MoneyTrack · 报税提醒", "MoneyTrack · Tax filing", "MoneyTrack · Pemfailan cukai")
             content.body = item.body
             content.sound = .default
             try? await center.add(UNNotificationRequest(identifier: item.identifier, content: content,

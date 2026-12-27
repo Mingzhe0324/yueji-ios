@@ -511,7 +511,7 @@ struct PaymentQRView: View {
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     } else {
                         IslandEmptyState(title: tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"),
-                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik.")) {
+                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik."), symbol: "qrcode") {
                             Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.yuejiActionButton()
                         }
                     }
@@ -571,7 +571,7 @@ struct PaymentDetailsView: View {
                 } header: {
                     Text(tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow"))
                 } footer: {
-                    Text(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini."))
+                    FootNote(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini."))
                 }
                 Section {
                     TextField(tr("例如 DuitNow 手机号码或银行户口", "e.g. DuitNow phone number or bank account", "cth. nombor telefon DuitNow atau akaun bank"), text: $payTo, axis: .vertical)
@@ -579,7 +579,7 @@ struct PaymentDetailsView: View {
                 } header: {
                     Text(tr("转账资料", "Transfer details", "Butiran pindahan"))
                 } footer: {
-                    Text(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
+                    FootNote(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
                 }
             }
             .yuejiListSurface().yuejiSheetSurface()
@@ -642,7 +642,7 @@ struct RepaymentView: View {
                     LabeledContent(tr("账目", "Expense", "Belanja"), value: target.expense.displayName)
                     DatePicker(tr("还款日期", "Repayment date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
                 } footer: {
-                    Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
+                    FootNote(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
                 }
             }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)

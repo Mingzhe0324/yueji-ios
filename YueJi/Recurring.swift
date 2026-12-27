@@ -733,7 +733,7 @@ actor SubscriptionChangeNotifier {
             let content = UNMutableNotificationContent()
             let hidden = defaults.bool(forKey: "hideNotificationDetails")
             content.title = alert.title
-            content.body = hidden ? tr("打开月记的固定消费查看。", "Open Recurring expenses in YueJi.", "Buka Belanja berulang dalam YueJi.") : alert.detail
+            content.body = hidden ? tr("打开 MoneyTrack 的固定消费查看。", "Open Recurring expenses in MoneyTrack.", "Buka Belanja berulang dalam MoneyTrack.") : alert.detail
             content.sound = LedgerNotifications.automationSound
             content.userInfo = ["recordID": alert.ruleID ?? alert.expenseID, "recordKind": alert.ruleID == nil ? "expense" : "recurring"]
             do {
@@ -812,8 +812,8 @@ enum RenewalReminders {
     }
     static func title(_ rule: RecurringExpense) -> String {
         rule.displayKind == .subscription
-            ? tr("月记 · 续费提醒", "YueJi · Renewal reminder", "YueJi · Peringatan pembaharuan")
-            : tr("月记 · 账单提醒", "YueJi · Bill reminder", "YueJi · Peringatan bil")
+            ? tr("MoneyTrack · 续费提醒", "MoneyTrack · Renewal reminder", "MoneyTrack · Peringatan pembaharuan")
+            : tr("MoneyTrack · 账单提醒", "MoneyTrack · Bill reminder", "MoneyTrack · Peringatan bil")
     }
     /// "Spotify is expected to renew in 3 days (3 Nov 2026) for RM 15.90." The date is always
     /// an expectation, and a bill's amount is "about". With notification details hidden, the
@@ -822,8 +822,8 @@ enum RenewalReminders {
         let date = dateLabel(expected)
         if UserDefaults.standard.bool(forKey: "hideNotificationDetails") {
             return rule.displayKind == .subscription
-                ? tr("有一项订阅预计在 \(date) 续费。打开月记查看。", LocalizedPhrase("A subscription is expected to renew on \(date). Open YueJi for details."), "Satu langganan dijangka diperbaharui pada \(date). Buka YueJi untuk butiran.")
-                : tr("有一项账单预计在 \(date) 到期。打开月记查看。", LocalizedPhrase("A bill is expected to be due on \(date). Open YueJi for details."), "Satu bil dijangka perlu dibayar pada \(date). Buka YueJi untuk butiran.")
+                ? tr("有一项订阅预计在 \(date) 续费。打开 MoneyTrack 查看。", LocalizedPhrase("A subscription is expected to renew on \(date). Open MoneyTrack for details."), "Satu langganan dijangka diperbaharui pada \(date). Buka MoneyTrack untuk butiran.")
+                : tr("有一项账单预计在 \(date) 到期。打开 MoneyTrack 查看。", LocalizedPhrase("A bill is expected to be due on \(date). Open MoneyTrack for details."), "Satu bil dijangka perlu dibayar pada \(date). Buka MoneyTrack untuk butiran.")
         }
         let name = rule.name, amount = Currency.display(rule.minor, rule.currency)
         if rule.displayKind == .subscription {

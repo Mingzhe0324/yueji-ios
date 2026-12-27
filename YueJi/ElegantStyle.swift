@@ -542,49 +542,62 @@ struct DashboardSectionHeader: View {
 
 // MARK: - Empty and loading states
 
-/// The app's moon on a page with nothing in it. It feels what the page says: curious about what will come here, thinking
-/// when something has to be found, sad when a record is gone. Everything done makes it jump, and a tick lands beside it.
-struct EmptyMoon: View {
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    var size: CGFloat = 124
-    var mood: MoonMood = .curious
-    /// Everything is done.
-    var full = false
-    @State private var risen = false
-    @State private var calm = false
-    @State private var hops = 0
-    private var shown: MoonMood {
-        guard full else { return mood }
-        return risen ? (calm ? .proud : .cheer) : .happy
+/// The picture of a page with nothing in it: one symbol in a soft tile, like the one at the top of an entry's details.
+struct EmptyPicture: View {
+    let mood: IslandMood
+    /// What the page is about; nil for the sign of the mood.
+    var symbol: String?
+    private var look: (symbol: String, color: Color) {
+        if let symbol { return (symbol, IslandPalette.sky) }
+        switch mood {
+        case .excited: return ("checkmark", IslandPalette.mint)
+        case .worried: return ("magnifyingglass", IslandPalette.sky)
+        case .sad: return ("exclamationmark", IslandPalette.pumpkin)
+        case .sleepy, .happy: return ("tray", IslandPalette.sky)
+        }
     }
     var body: some View {
-        MoonFriend(mood: shown, size: size, hops: hops, high: 0.8, star: !(full && risen))
-            .background { MoonGlow(size: size * 1.2) }
-            // A tick takes the place of its star, where it never covers the face.
-            .overlay(alignment: .topLeading) { if full { tick.position(x: size * 565 / 832, y: size * 284 / 832) } }
-            .padding(.bottom, 6)
-            .moonTap { hops += 1; Feedback.play(.moon) }
+        Image(systemName: look.symbol)
+            .font(.system(size: 30, weight: .semibold)).foregroundStyle(look.color)
+            .frame(width: 76, height: 76)
+            .background(look.color.opacity(0.14), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+            .padding(.bottom, 8)
             .accessibilityHidden(true)
-            .task {
-                guard full, !risen else { return }
-                guard !reduceMotion, ElegantMotion.enabled else { risen = true; calm = true; return }
-                do { try await Task.sleep(for: .milliseconds(420)) } catch { risen = true; calm = true; return }
-                risen = true
-                hops += 1
-                try? await Task.sleep(for: .seconds(2.2))
-                calm = true
-            }
-    }
-    private var tick: some View {
-        Image(systemName: "checkmark.circle.fill")
-            .symbolRenderingMode(.palette).foregroundStyle(Color.white, IslandPalette.mint)
-            .font(.system(size: size * 0.25, weight: .semibold))
-            .scaleEffect(risen ? 1 : 0.2).opacity(risen ? 1 : 0)
-            .animation(reduceMotion || !ElegantMotion.enabled ? nil : .spring(duration: 0.4, bounce: 0.4).delay(0.24), value: risen)
     }
 }
 
-/// An empty state with the measures of Apple's `ContentUnavailableView` and the app's moon in place of a symbol: a title, a
+/// The small print under a card. A short note is shown whole; of a long one the first sentence, and a tap opens the rest,
+/// so a page is no longer than what one does on it.
+struct FootNote: View {
+    let words: String
+    @State private var open = false
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    init(_ words: String) { self.words = words }
+    /// The first sentence of a long note, or nil when the note is shown whole.
+    nonisolated static func lead(_ words: String) -> String? {
+        let wide: Bool = words.unicodeScalars.contains { (0x4E00...0x9FFF).contains(Int($0.value)) }
+        guard words.count > (wide ? 34 : 84) else { return nil }
+        let end: Range<String.Index>? = wide ? words.range(of: "。") : words.range(of: ". ")
+        guard let end, words[end.upperBound...].contains(where: { !$0.isWhitespace }) else { return nil }
+        return String(words[..<end.upperBound]).trimmingCharacters(in: .whitespaces)
+    }
+    var body: some View {
+        if !open, let lead = Self.lead(words) {
+            Button { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { open = true } } label: {
+                (Text(lead) + Text(verbatim: "  ") + Text(Image(systemName: "info.circle")).foregroundColor(IslandTheme.accent))
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(words)
+        } else {
+            Text(words)
+        }
+    }
+}
+
+/// An empty state with the measures of Apple's `ContentUnavailableView`: a symbol, a title, a
 /// message and optional actions. `.excited` is for "all done". The system's own view, in a list, now and then left the
 /// picture out or cut the title off at large text sizes; this one always shows all of it.
 struct IslandEmptyState<Actions: View>: View {
@@ -592,22 +605,14 @@ struct IslandEmptyState<Actions: View>: View {
     let title: String
     let message: String?
     let mood: IslandMood
-    /// The savings goals' page: the moon sits on a jar that waits for its first star.
-    let jar: Bool
+    let symbol: String?
     let actions: Actions
-    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, jar: Bool = false, @ViewBuilder actions: () -> Actions) {
-        self.title = title; self.message = message; self.mood = mood; self.jar = jar; self.actions = actions()
-    }
-    private var face: MoonMood {
-        switch mood {
-        case .sleepy, .happy, .excited: return .curious
-        case .worried: return .think
-        case .sad: return .sad
-        }
+    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, symbol: String? = nil, @ViewBuilder actions: () -> Actions) {
+        self.title = title; self.message = message; self.mood = mood; self.symbol = symbol; self.actions = actions()
     }
     var body: some View {
         VStack(spacing: 8) {
-            if jar { StarJar(share: 0).padding(.bottom, 6) } else { EmptyMoon(mood: face, full: mood == .excited) }
+            EmptyPicture(mood: mood, symbol: symbol)
             words
             actions.padding(.top, 12)
         }
@@ -626,8 +631,8 @@ struct IslandEmptyState<Actions: View>: View {
     }
 }
 extension IslandEmptyState where Actions == EmptyView {
-    init(title: String, message: String? = nil, mood: IslandMood = .sleepy) {
-        self.init(title: title, message: message, mood: mood) { EmptyView() }
+    init(title: String, message: String? = nil, mood: IslandMood = .sleepy, symbol: String? = nil) {
+        self.init(title: title, message: message, mood: mood, symbol: symbol) { EmptyView() }
     }
 }
 
@@ -635,7 +640,7 @@ extension IslandEmptyState where Actions == EmptyView {
 struct YueJiLoadingView: View {
     var body: some View {
         VStack(spacing: 16) {
-            MoonFriend(mood: .think, size: 116).background { MoonGlow(size: 140) }
+            AppIconPicture(size: 84)
             Text(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
                 .font(.subheadline).foregroundStyle(.secondary)
         }
@@ -650,7 +655,7 @@ struct PatientMoon: View {
     @State private var waited = false
     var body: some View {
         ZStack {
-            if waited { MoonFriend(mood: .think, size: 96).background { MoonGlow(size: 118) }.transition(.opacity) }
+            if waited { RingSpinner(size: 34).transition(.opacity) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在打开", "Opening", "Sedang dibuka"))
@@ -1038,11 +1043,11 @@ private struct CelebrationModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                ZStack(alignment: .bottom) {
+                ZStack {
                     if showing {
-                        MoonDusk { showing = false }
+                        Color.black.opacity(0.24).ignoresSafeArea().onTapGesture { showing = false }.transition(.opacity)
                         CheerCard(message: message ?? "") { showing = false }
-                            .transition(MoonCard<EmptyView>.coming(still: reduceMotion))
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.94)))
                     }
                 }
                 .animation(reduceMotion ? .easeOut(duration: 0.2) : .spring(duration: 0.55, bounce: 0.22), value: showing)
@@ -1177,22 +1182,10 @@ struct ReceiptScanningCard: View {
     }
 }
 
-/// The moon reads: its eyes go along a line, jump back and take the next one.
+/// Something is being read.
 struct ReadingMoon: View {
     var size: CGFloat = 78
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var place = 0
-    private static let line: [CGFloat] = [-15, -8, -1, 5]
-    var body: some View {
-        MoonFriend(mood: .think, size: size, look: reduceMotion ? .zero : CGPoint(x: Self.line[place], y: 0))
-            .task {
-                guard !reduceMotion, ElegantMotion.enabled else { return }
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: .milliseconds(place == Self.line.count - 1 ? 460 : 300))
-                    place = (place + 1) % Self.line.count
-                }
-            }
-    }
+    var body: some View { RingSpinner(size: size * 0.5).frame(width: size, height: size * 0.8) }
 }
 
 /// Something is being read: the moon at work, and what it is doing.

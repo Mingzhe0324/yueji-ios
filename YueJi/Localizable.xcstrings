@@ -113,7 +113,7 @@
         }
       }
     },
-    "将快捷指令提供的成功付款写入月记本地账本。不会读取银行或钱包历史记录。": {
+    "将快捷指令提供的成功付款写入 MoneyTrack 本地账本。不会读取银行或钱包历史记录。": {
       "localizations": {
         "en": {
           "stringUnit": {
@@ -129,18 +129,18 @@
         }
       }
     },
-    "已保存到月记。": {
+    "已保存到 MoneyTrack。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Saved to YueJi."
+            "value": "Saved to MoneyTrack."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Disimpan ke YueJi."
+            "value": "Disimpan ke MoneyTrack."
           }
         }
       }
@@ -305,18 +305,18 @@
         }
       }
     },
-    "TNG 通知已处理，请在月记查看结果。": {
+    "TNG 通知已处理，请在 MoneyTrack 查看结果。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "TNG notification processed. Check YueJi for the result."
+            "value": "TNG notification processed. Check MoneyTrack for the result."
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Notifikasi TNG diproses. Semak hasil dalam YueJi."
+            "value": "Notifikasi TNG diproses. Semak hasil dalam MoneyTrack."
           }
         }
       }
@@ -481,18 +481,18 @@
         }
       }
     },
-    "月记资金账户": {
+    "MoneyTrack 资金账户": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "YueJi account"
+            "value": "MoneyTrack account"
           }
         },
         "ms": {
           "stringUnit": {
             "state": "translated",
-            "value": "Akaun YueJi"
+            "value": "Akaun MoneyTrack"
           }
         }
       }

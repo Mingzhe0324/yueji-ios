@@ -111,14 +111,14 @@ private struct ReimbursementMatchPicker: View {
             }
             if entries.isEmpty {
                 Section {
-                    IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"))
+                    IslandEmptyState(title: tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak"), symbol: "doc.text")
                         .listRowBackground(Color.clear)
                 }
             } else {
                 Section {
                     ForEach(filteredEntries) { entry in row(entry) }
                 } footer: {
-                    Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
+                    FootNote(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
                 }
             }
             Section {
@@ -256,7 +256,7 @@ struct ReimbursementsView: View {
             } else if entries.isEmpty {
                 IslandEmptyState(title: tr("暂无报销记录", "No reimbursements", "Tiada tuntutan"),
                     message: tr("替别人先付的钱，记在这里跟进到账。", "Money you paid for someone else, followed until it is back.", "Wang yang anda dahulukan untuk orang lain, dijejak sehingga diterima."),
-                    mood: .sleepy) {
+                    mood: .sleepy, symbol: "doc.text") {
                     VStack(spacing: 10) {
                         Button { choosingEntry = true } label: { Text(tr("从已有账目选择", "Choose an existing entry", "Pilih rekod sedia ada")).frame(maxWidth: .infinity) }.yuejiActionButton()
                         Button { addingManual = true } label: { Text(tr("手动新增", "Add one manually", "Tambah secara manual")).frame(maxWidth: .infinity) }.yuejiActionButton()
@@ -402,7 +402,7 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("状态", "Status", "Status")) { ReimbursementStatusBadge(claim: claim) }
                         LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
                     } footer: {
-                        Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
+                        FootNote(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
                     }
                     Section(tr("到账记录", "Receipts", "Penerimaan")) {
                         ForEach(claim.receipts.sorted { $0.date > $1.date }) { receipt in
@@ -432,7 +432,7 @@ struct ReimbursementDetailView: View {
                             IslandRowLabel(title: tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), symbol: "doc.text.fill", color: IslandPalette.leaf).faintWhenDisabled()
                         }.disabled(entry.personal <= 0 || entry.isLoan)
                     } footer: {
-                        Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan."))
+                        FootNote(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan."))
                     }
                 }
             } else {

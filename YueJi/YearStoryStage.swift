@@ -291,7 +291,7 @@ struct StoryStage {
         switch card {
         case .opening:
             let count: Int = story.entries
-            return StoryText(caption: story.ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"), headline: nil,
+            return StoryText(caption: story.ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在 MoneyTrack 的一年", "Your year in MoneyTrack", "Tahun anda dalam MoneyTrack"), headline: nil,
                              details: [tr("记了 \(count) 笔消费", LocalizedPhrase("\(count) payments recorded"), "\(count) bayaran direkod")], times: [3.35, 3.6])
         case .total:
             let average: String = amount(story.average)
@@ -334,7 +334,7 @@ struct StoryStage {
             let count: Int = story.entries, written: Int = story.daysWritten, passed: Int = story.today + 1
             var details: [String] = [tr("记了 \(count) 笔消费", LocalizedPhrase("\(count) payments recorded"), "\(count) bayaran direkod")]
             if story.counts, written > 0 { details.append(tr("\(passed) 天里记下了 \(written) 天", LocalizedPhrase("\(written) of \(passed) days written down"), "\(written) daripada \(passed) hari dicatat")) }
-            return StoryText(caption: story.ongoing ? tr("这个月到目前为止", "Your month so far", "Bulan anda setakat ini") : tr("你在月记的一个月", "Your month in YueJi", "Bulan anda dalam YueJi"), headline: name,
+            return StoryText(caption: story.ongoing ? tr("这个月到目前为止", "Your month so far", "Bulan anda setakat ini") : tr("你在 MoneyTrack 的一个月", "Your month in MoneyTrack", "Bulan anda dalam MoneyTrack"), headline: name,
                              details: details, times: [0.35, 0.5, StoryPen.flash, StoryPen.flash + 0.25])
         case .total:
             let average: String = amount(story.average)

@@ -36,7 +36,7 @@ struct GuideGroup: Identifiable {
 extension GuideTopic {
     static var groups: [GuideGroup] {
         [
-            GuideGroup(id: "daily", title: tr("每天用", "Every day", "Setiap hari"), topics: [expense, stars, search, receipt]),
+            GuideGroup(id: "daily", title: tr("每天用", "Every day", "Setiap hari"), topics: [expense, search, receipt]),
             GuideGroup(id: "friends", title: tr("和朋友", "With friends", "Dengan rakan"), topics: [split, repayment, remind]),
             GuideGroup(id: "auto", title: tr("自动记录", "Recorded for you", "Direkod untuk anda"), topics: [shortcut(.applePay), shortcut(.tng), bills]),
             GuideGroup(id: "more", title: tr("更多", "More", "Lagi"), topics: [tools, widget, look, backup]),
@@ -53,16 +53,6 @@ extension GuideTopic {
              tr("商户、日期和账户可以晚点再补。", "The shop, date and account can wait.", "Kedai, tarikh dan akaun boleh ditambah kemudian.")),
             (.entrySaved, tr("它会出现在账本最上面。", "It appears at the top of the Ledger.", "Ia muncul di bahagian atas Lejar."),
              tr("按住一笔账，可以编辑、分账、再记一笔或删除。", "Hold an entry to edit, split, repeat or delete it.", "Tekan lama rekod untuk edit, bahagi, ulang atau padam.")),
-        ])
-    }
-    private static var stars: GuideTopic {
-        GuideTopic("stars", title: tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"), line: tr("漏掉的日子也能补上", "A missed day can still be filled in", "Hari yang tertinggal boleh diisi"),
-                   symbol: "star.fill", color: IslandPalette.pumpkin, steps: [
-            (.starQuestion, tr("记一笔，或点“今天没花”。", "Write something down, or tap Nothing today.", "Catat sesuatu, atau ketik Tiada hari ini."),
-             tr("这一天就有了自己的星星。", "The day then gets its star.", "Hari itu kemudian mendapat bintangnya.")),
-            (.starChip, tr("上面的数字是连续记账的天数。点它。", "The number at the top is your days in a row. Tap it.", "Nombor di atas ialah hari berturut-turut anda. Ketik."), ""),
-            (.starPath, tr("这是你的星星之路。点漏掉的日子，就能补上。", "This is your star path. Tap a missing day to fill it in.", "Ini laluan bintang anda. Ketik hari yang tertinggal untuk mengisinya."),
-             tr("连续 7 天，星星会连成北斗。", "Seven days in a row make the Big Dipper.", "Tujuh hari berturut-turut menjadi Biduk.")),
         ])
     }
     private static var search: GuideTopic {
@@ -117,13 +107,13 @@ extension GuideTopic {
     static func shortcut(_ provider: ShortcutSetupProvider) -> GuideTopic {
         let pay: Bool = provider == .applePay
         var steps: [(GuideScene, String, String)] = [
-            (.shortcut(provider, 0), tr("在快捷指令添加月记动作。", "Add YueJi's action in Shortcuts.", "Tambah tindakan YueJi dalam Pintasan."), ""),
+            (.shortcut(provider, 0), tr("在快捷指令添加 MoneyTrack 动作。", "Add MoneyTrack's action in Shortcuts.", "Tambah tindakan MoneyTrack dalam Pintasan."), ""),
             (.shortcut(provider, 1), pay ? tr("选交易触发器和付款卡片。", "Choose a transaction trigger and your card.", "Pilih pencetus transaksi dan kad anda.")
                 : tr("选通知触发器，来源设为 TNG。", "Choose a notification trigger from TNG.", "Pilih pencetus notifikasi daripada TNG."), ""),
             (.shortcut(provider, 2), pay ? tr("连接金额和商户。", "Connect the amount and the merchant.", "Sambungkan amaun dan peniaga.") : tr("正文接 Body，标题接 Title。", "Connect Body and Title.", "Sambungkan Body dan Title."),
              pay ? tr("时间默认取自动化接收时刻。", "The time defaults to when the automation runs.", "Masa lalai ialah masa automasi diterima.") : ""),
             (.shortcut(provider, 3), tr("允许自动运行。", "Allow it to run by itself.", "Benarkan ia berjalan sendiri."), ""),
-            (.shortcut(provider, 4), tr("付一笔款，再回月记核对。", "Make a payment, then check it in YueJi.", "Buat satu bayaran, kemudian semak dalam YueJi."),
+            (.shortcut(provider, 4), tr("付一笔款，再回 MoneyTrack 核对。", "Make a payment, then check it in MoneyTrack.", "Buat satu bayaran, kemudian semak dalam MoneyTrack."),
              tr("这里只是演示，不会替你启用。", "This guide only shows the steps. It turns nothing on.", "Panduan ini hanya menunjukkan langkah. Ia tidak mengaktifkan apa-apa.")),
         ]
         if !pay {
@@ -154,11 +144,11 @@ extension GuideTopic {
         let modern: Bool
         if #available(iOS 18.0, *) { modern = true } else { modern = false }
         let add: String = modern
-            ? tr("按住主屏幕，点“编辑”、“添加小组件”，选月记。", "Hold the Home Screen, tap Edit, then Add Widget, and choose YueJi.", "Tekan lama Skrin Utama, ketik Edit, Tambah Widget, kemudian pilih YueJi.")
-            : tr("按住主屏幕，点 ＋，选月记。", "Hold the Home Screen, tap +, and choose YueJi.", "Tekan lama Skrin Utama, ketik +, kemudian pilih YueJi.")
-        return GuideTopic("widget", title: tr("主屏幕小组件", "Widgets", "Widget"), line: tr("不打开月记也能看、能记", "See and record without opening YueJi", "Lihat dan rekod tanpa membuka YueJi"),
+            ? tr("按住主屏幕，点“编辑”、“添加小组件”，选 MoneyTrack。", "Hold the Home Screen, tap Edit, then Add Widget, and choose MoneyTrack.", "Tekan lama Skrin Utama, ketik Edit, Tambah Widget, kemudian pilih MoneyTrack.")
+            : tr("按住主屏幕，点 ＋，选 MoneyTrack。", "Hold the Home Screen, tap +, and choose MoneyTrack.", "Tekan lama Skrin Utama, ketik +, kemudian pilih MoneyTrack.")
+        return GuideTopic("widget", title: tr("主屏幕小组件", "Widgets", "Widget"), line: tr("不打开 MoneyTrack 也能看、能记", "See and record without opening MoneyTrack", "Lihat dan rekod tanpa membuka MoneyTrack"),
                           symbol: "square.text.square.fill", color: IslandPalette.leaf, steps: [
-            (.homeWidget, add, tr("今天还可以花多少、你的月亮和连续记账的天数，或你的储蓄罐。", "What is left for today, your moon and your days in a row, or your savings jars.", "Baki hari ini, bulan dan hari berturut-turut anda, atau balang simpanan anda.")),
+            (.homeWidget, add, tr("今天还可以花多少，或你的储蓄目标。", "What is left for today, or your savings goals.", "Baki hari ini, atau matlamat simpanan anda.")),
             (.controlCentre, tr("把“记一笔”加到控制中心或操作按钮。", "Put Add expense in Control Center or on the Action button.", "Letak Tambah belanja di Pusat Kawalan atau butang Tindakan."),
              tr("一按就能记账。", "One press and you can type the amount.", "Satu tekanan dan anda boleh menaip amaun.")),
         ])
@@ -288,7 +278,7 @@ struct UsageGuideView: View {
     @AppStorage(GuideProgress.key) private var finished = ""
     private var heading: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(seen ? tr("想做什么？", "What would you like to do?", "Apa yang anda mahu buat?") : tr("欢迎使用月记", "Welcome to YueJi", "Selamat datang ke YueJi"))
+            Text(seen ? tr("想做什么？", "What would you like to do?", "Apa yang anda mahu buat?") : tr("欢迎使用 MoneyTrack", "Welcome to MoneyTrack", "Selamat datang ke MoneyTrack"))
                 .font(.title.weight(.bold)).foregroundStyle(Color.primary)
             Text(tr("选一个，图片会告诉你点哪里。", "Pick one. The pictures show each tap.", "Pilih satu. Gambar menunjukkan setiap ketikan."))
                 .font(.subheadline).foregroundStyle(.secondary)

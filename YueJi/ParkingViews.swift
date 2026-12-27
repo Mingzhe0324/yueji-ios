@@ -240,7 +240,7 @@ final class AutomaticParking: NSObject, ObservableObject, @preconcurrency CLLoca
         location.allowsBackgroundLocationUpdates = background
         message = background
             ? tr("自动识别已开启 · 省电模式：只在开车或回到车旁时使用 GPS", "Detection on · low power: GPS only while driving or walking back to the car", "Pengesanan aktif · jimat kuasa: GPS hanya semasa memandu atau kembali ke kereta")
-            : tr("目前只在打开月记时识别。要在后台识别，请把定位权限改为“始终”。", "Detection only runs while YueJi is open. Set location access to Always to detect in the background.", "Pengesanan hanya berjalan semasa YueJi dibuka. Tetapkan akses lokasi kepada Sentiasa untuk mengesan di latar.")
+            : tr("目前只在打开 MoneyTrack 时识别。要在后台识别，请把定位权限改为“始终”。", "Detection only runs while MoneyTrack is open. Set location access to Always to detect in the background.", "Pengesanan hanya berjalan semasa MoneyTrack dibuka. Tetapkan akses lokasi kepada Sentiasa untuk mengesan di latar.")
         if background {
             // Coming from While Using, GPS may still be on with no end; Always switches to low-power watching.
             if gps.until == .distantFuture { stopTracking() }
@@ -924,7 +924,7 @@ struct ParkingView: View {
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {
         IslandEmptyState(title: tr("登录后使用停车助手", "Sign in to use Parking", "Log masuk untuk guna Parkir"),
-                         message: tr("记住车停在哪里，并在停车费到期前提醒你。停车记录按账号保存在这部 iPhone。", "Remembers where you parked and reminds you before the parking expires. Records are kept on this iPhone for your account.", "Mengingati tempat anda parkir dan memberi peringatan sebelum masa tamat. Rekod disimpan pada iPhone ini untuk akaun anda.")) {
+                         message: tr("记住车停在哪里，并在停车费到期前提醒你。停车记录按账号保存在这部 iPhone。", "Remembers where you parked and reminds you before the parking expires. Records are kept on this iPhone for your account.", "Mengingati tempat anda parkir dan memberi peringatan sebelum masa tamat. Rekod disimpan pada iPhone ini untuk akaun anda."), symbol: "parkingsign") {
             NavigationLink { CloudAccountView() } label: { Text(tr("登录", "Sign in", "Log masuk")) }
                 .yuejiActionButton()
         }
@@ -1130,7 +1130,7 @@ private struct ParkingHome: View {
             .disabled(!ready || startingID != nil)
             .pageRow(top: 3, bottom: 4)
         } footer: {
-            Text(tr("路边停车按 RM0.60／小时估算，点结束停车后自动入账；可在详情关闭。", "Street parking is estimated at RM0.60 per started hour and recorded when you finish; disable in details.", "Parkir tepi jalan dianggar RM0.60 setiap jam bermula dan direkod apabila tamat; boleh dimatikan dalam butiran."))
+            FootNote(tr("路边停车按 RM0.60／小时估算，点结束停车后自动入账；可在详情关闭。", "Street parking is estimated at RM0.60 per started hour and recorded when you finish; disable in details.", "Parkir tepi jalan dianggar RM0.60 setiap jam bermula dan direkod apabila tamat; boleh dimatikan dalam butiran."))
         }
     }
     @ViewBuilder private func standing(_ session: ParkingSession) -> some View {
@@ -1201,7 +1201,7 @@ private struct ParkingHome: View {
                     }
                 }
             } footer: {
-                Text(tr("停车资料仅保存在此设备；付款后请返回核对。", "Parking details stay on this device. Return after paying to review.", "Butiran parkir kekal pada peranti ini. Kembali selepas bayar untuk semakan."))
+                FootNote(tr("停车资料仅保存在此设备；付款后请返回核对。", "Parking details stay on this device. Return after paying to review.", "Butiran parkir kekal pada peranti ini. Kembali selepas bayar untuk semakan."))
             }
         }
         .yuejiListSurface()

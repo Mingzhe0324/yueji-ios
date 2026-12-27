@@ -201,7 +201,7 @@ final class DailyStarsTests: XCTestCase {
         XCTAssertEqual(next(0)?.title.contains("row"), false)
         let all = MoonReminder.plan(WrittenDays(entries: Set((1...4).map { today - $0 })), now: at(today, 9), minutes: 1_260, stars: true)
         XCTAssertEqual(all.filter { $0.title.contains("in a row") }.count, 1)
-        XCTAssertEqual(all.last?.title, "I'll be quiet for a while")
+        XCTAssertEqual(all.last?.title, "Reminders are paused")
     }
     /// A request that already says the same at the same time stays; the old repeating one doesn't count as one of them.
     func testReminderRequestsAreKeptUntilTheyChange() throws {
@@ -259,6 +259,7 @@ final class DailyStarsTests: XCTestCase {
         let before: [Any?] = keys.map { store.object(forKey: $0) }
         defer { for (key, value) in zip(keys, before) { store.set(value, forKey: key) } }
         keys.forEach { store.removeObject(forKey: $0) }
+        store.set(true, forKey: DailyStars.settingKey)
         let open = WrittenDays(entries: [today - 1]), done = WrittenDays(entries: [today - 1, today])
 
         let stars = DailyStars()
@@ -315,9 +316,10 @@ final class DailyStarsTests: XCTestCase {
     /// An entry taken back before its star arrived leaves the question where it was.
     @MainActor func testAnEntryTakenBackKeepsTheQuestion() async throws {
         let store = UserDefaults.standard
-        let before: Any? = store.object(forKey: "dailyStar.seen.v1")
-        defer { store.set(before, forKey: "dailyStar.seen.v1") }
+        let before: Any? = store.object(forKey: "dailyStar.seen.v1"), wanted: Any? = store.object(forKey: DailyStars.settingKey)
+        defer { store.set(before, forKey: "dailyStar.seen.v1"); store.set(wanted, forKey: DailyStars.settingKey) }
         store.removeObject(forKey: "dailyStar.seen.v1")
+        store.set(true, forKey: DailyStars.settingKey)
         let open = WrittenDays(entries: [today - 1]), done = WrittenDays(entries: [today - 1, today])
         let stars = DailyStars()
         stars.look(at: open, today: today) { false }

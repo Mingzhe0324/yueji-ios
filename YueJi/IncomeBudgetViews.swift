@@ -219,7 +219,7 @@ struct IncomeAllocationSheet: View {
                     } header: {
                         Text(adjusting ? tr("此月份的金额", "Amount for this month", "Amaun untuk bulan ini") : tr("加入金额", "Amount to add", "Amaun untuk ditambah"))
                     } footer: {
-                        Text(tr("只改变这个月的预算；收入本身、消费和账目数量都不变。", "Only this month's budget changes. The income, your spending and your records stay the same.", "Hanya bajet bulan ini berubah. Pendapatan, belanja dan rekod anda kekal."))
+                        FootNote(tr("只改变这个月的预算；收入本身、消费和账目数量都不变。", "Only this month's budget changes. The income, your spending and your records stay the same.", "Hanya bajet bulan ini berubah. Pendapatan, belanja dan rekod anda kekal."))
                     }
                     budgetPreview
                     if let duplicate {
@@ -295,7 +295,7 @@ struct IncomeAllocationSheet: View {
             } header: {
                 Text(tr(budgetMonthLabel(month) + " 预算", budgetMonthLabel(month) + " budget", "Bajet " + budgetMonthLabel(month)))
             } footer: {
-                Text(tr("基本预算 + 收入加入 − 计入预算的消费 = 剩余。旅行账本的消费另计。", "Base budget + income added − eligible spending = remaining. Travel book spending is kept apart.", "Bajet asas + pendapatan ditambah − belanja dikira = baki. Belanja buku perjalanan diasingkan."))
+                FootNote(tr("基本预算 + 收入加入 − 计入预算的消费 = 剩余。旅行账本的消费另计。", "Base budget + income added − eligible spending = remaining. Travel book spending is kept apart.", "Bajet asas + pendapatan ditambah − belanja dikira = baki. Belanja buku perjalanan diasingkan."))
             }
         }
     }
@@ -372,7 +372,7 @@ struct IncomeBudgetSection: View {
             } header: {
                 Text(tr("预算", "Budget", "Bajet"))
             } footer: {
-                Text(tr("只会提高那个月的预算，不会新增记录，可以随时减少或移除。", "This only raises that month's budget; no record is added. Reduce or remove it any time.", "Ini hanya menaikkan bajet bulan itu; tiada rekod ditambah. Kurangkan atau buang bila-bila masa."))
+                FootNote(tr("只会提高那个月的预算，不会新增记录，可以随时减少或移除。", "This only raises that month's budget; no record is added. Reduce or remove it any time.", "Ini hanya menaikkan bajet bulan itu; tiada rekod ditambah. Kurangkan atau buang bila-bila masa."))
             }
             .animation(reduceMotion ? nil : YueJiMotion.rows, value: allocations)
         }
@@ -498,7 +498,7 @@ struct IncomeEditor: View {
                             LabeledContent(tr("折合", "Counts as", "Bersamaan"), value: money(entry.cents))
                         }
                     } footer: {
-                        Text(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
+                        FootNote(tr("预算以马币计算。请填写实际到账汇率；只有换算后的马币金额可加入预算。", "Budgets are in ringgit. Enter the rate you actually received; only the converted ringgit amount can go into a budget.", "Bajet dalam ringgit. Masukkan kadar sebenar diterima; hanya amaun ringgit yang ditukar boleh dimasukkan ke bajet."))
                     }
                 }
                 Section { IncomeKindGrid(selection: $kind).padding(.vertical, 4) }
@@ -525,7 +525,7 @@ struct IncomeEditor: View {
                     } header: {
                         Text(tr("预算变化", "Budget change", "Perubahan bajet"))
                     } footer: {
-                        Text(tr("新金额低于已加入预算的金额，相关预算会相应减少。", "The new amount is less than this income already added to budgets, so those budgets go down by the difference.", "Amaun baharu kurang daripada yang sudah ditambah ke bajet, jadi bajet itu berkurang mengikut perbezaannya."))
+                        FootNote(tr("新金额低于已加入预算的金额，相关预算会相应减少。", "The new amount is less than this income already added to budgets, so those budgets go down by the difference.", "Amaun baharu kurang daripada yang sudah ditambah ke bajet, jadi bajet itu berkurang mengikut perbezaannya."))
                     }
                 }
             }
@@ -802,7 +802,7 @@ struct BudgetSavingsView: View {
             }.listSectionSpacing(8)
             if counted.isEmpty {
                 IslandEmptyState(title: tr("\(String(year)) 年没有预算", LocalizedPhrase("No budgets in \(String(year))"), "Tiada bajet pada \(String(year))"),
-                                 message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."))
+                                 message: tr("在总览设定每月预算，剩下的钱会一个月一个月累计在这里。", "Set a monthly budget on the Overview and what each month leaves over adds up here.", "Tetapkan bajet bulanan di Ringkasan dan baki setiap bulan dikumpulkan di sini."), symbol: "chart.pie")
                     .listRowBackground(Color.clear)
             } else {
                 Section { BudgetSavingsChart(rows: rows, hidden: hidden).padding(.vertical, 6) }
@@ -813,7 +813,7 @@ struct BudgetSavingsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank."))
+                FootNote(tr("每个月预算剩下的部分，旅行不算。这不是银行存款。", "What was left of each month's budget, without travel. This isn't money in the bank.", "Baki bajet setiap bulan, tanpa perjalanan. Ini bukan wang di bank."))
             }
         }
         .yuejiListSurface()
@@ -919,7 +919,7 @@ struct IncomeAutoAllocationSection: View {
         } header: {
             Text(tr("收入与预算", "Income and budget", "Pendapatan dan bajet"))
         } footer: {
-            Text(tr("每记一笔收入，就把这个比例加进本月预算。可在收入详情里更改或移除。", "Each income you record adds this share to this month's budget. Change or remove it in the income's details.", "Setiap pendapatan yang direkod menambah bahagian ini ke bajet bulan ini. Ubah atau buang dalam butiran pendapatan."))
+            FootNote(tr("每记一笔收入，就把这个比例加进本月预算。可在收入详情里更改或移除。", "Each income you record adds this share to this month's budget. Change or remove it in the income's details.", "Setiap pendapatan yang direkod menambah bahagian ini ke bajet bulan ini. Ubah atau buang dalam butiran pendapatan."))
         }
     }
 }

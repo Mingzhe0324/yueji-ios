@@ -102,7 +102,7 @@ enum CarCosts {
                 guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: date)),
                       let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = tr("月记 · 汽车提醒", "YueJi · Car reminder", "YueJi · Peringatan kereta")
+                content.title = tr("MoneyTrack · 汽车提醒", "MoneyTrack · Car reminder", "MoneyTrack · Peringatan kereta")
                 let name = item.name
                 content.body = tr("\(name)将在 \(shown) 到期。", LocalizedPhrase("\(name) is due on \(shown)."), "\(name) tamat pada \(shown).")
                 content.sound = .default

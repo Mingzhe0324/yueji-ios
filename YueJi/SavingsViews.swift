@@ -53,8 +53,8 @@ struct SavingsGoalsView: View {
         List {
             if model.ledger.savingsGoals.isEmpty {
                 IslandEmptyState(title: tr("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama"),
-                    message: tr("存进去的每一笔都会变成罐子里的星星。例如新电脑、旅行或学习用品。", "Whatever you put aside becomes stars in the jar: for a computer, a trip or school supplies.", "Setiap simpanan menjadi bintang di dalam balang: untuk komputer, perjalanan atau alat belajar."),
-                    mood: .happy, jar: true) {
+                    message: tr("为新电脑、旅行或学习用品存钱，随时看到进度。", "Put money aside for a computer, a trip or school supplies, and see how far you are.", "Simpan wang untuk komputer, perjalanan atau alat belajar, dan lihat kemajuannya."),
+                    mood: .happy, symbol: "target") {
                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
@@ -145,7 +145,7 @@ private struct SavingsGoalRow: View {
         let sums: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         let whole: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         whole {
-            MiniJar(share: share)
+            GoalRing(share: share, size: 54)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(goal.name).font(.headline)
@@ -161,7 +161,6 @@ private struct SavingsGoalRow: View {
                     // Rounded down, so it says 100% only when it is.
                     Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
                 }
-                ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
                 last {
                     Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -496,7 +495,7 @@ struct SavingsGoalDetail: View {
                 Section {
                     let reached = goal.balance >= goal.target
                     VStack(spacing: 6) {
-                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate, shone: showCard)
+                        GoalRing(share: Double(goal.balance) / Double(max(1, goal.target)), size: 132).padding(.bottom, 8)
                         VStack(spacing: 2) {
                             HeroAmount(cents: goal.balance, size: figure).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
@@ -573,8 +572,8 @@ struct SavingsGoalDetail: View {
                 cardWaits = true
                 celebrate += 1
                 Task { @MainActor in
-                    // In case the jar isn't on the screen to tell when it has shone.
-                    try? await Task.sleep(for: .seconds(8))
+                    // The ring closes first.
+                    try? await Task.sleep(for: .seconds(0.8))
                     showCard()
                 }
             }

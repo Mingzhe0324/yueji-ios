@@ -139,21 +139,12 @@ struct YearReviewView: View {
                         .listRowBackground(Color.clear)
                         .listRowSeparator(.hidden)
                         .listRowInsets(EdgeInsets(top: 12, leading: 0, bottom: snapshot?.total == 0 ? 14 : 12, trailing: 0))
-                    if let snapshot, snapshot.year == year, snapshot.total > 0 {
-                        StoryPlayButton(title: storyTitle, growth: growth) {
-                            story = StoryOpening(story: MoonStory(ledger: model.ledger, snapshot: snapshot), from: StoryOpening.button)
-                        }
-                        .listRowBackground(Color.clear)
-                        .listRowSeparator(.hidden)
-                        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 10, trailing: 0))
-                        .accessibilityIdentifier("year.story")
-                    }
                 }
                 if let snapshot, snapshot.year == year {
                     if snapshot.total == 0 {
                         Section {
                             IslandEmptyState(title: tr("这一年还没有消费", "No spending this year", "Tiada belanja tahun ini"),
-                                             message: tr("记下消费后，这里会显示全年的每一天。", "Once you record spending, every day of the year shows here.", "Selepas anda merekod belanja, setiap hari dalam tahun dipaparkan di sini."))
+                                             message: tr("记下消费后，这里会显示全年的每一天。", "Once you record spending, every day of the year shows here.", "Selepas anda merekod belanja, setiap hari dalam tahun dipaparkan di sini."), symbol: "chart.bar")
                                 .listRowBackground(Color.clear)
                         }
                     } else {
@@ -307,7 +298,7 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("每一天", "Every day", "Setiap hari"))
         } footer: {
-            Text(tr("颜色越深，当天花得越多。点按月份查看每一天。", "Darker days cost more. Tap a month to see its days.", "Hari lebih gelap kos lebih. Ketik bulan untuk melihat hari-harinya."))
+            FootNote(tr("颜色越深，当天花得越多。点按月份查看每一天。", "Darker days cost more. Tap a month to see its days.", "Hari lebih gelap kos lebih. Ketik bulan untuk melihat hari-harinya."))
         }
     }
 
@@ -463,7 +454,7 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("每个月", "By month", "Mengikut bulan"))
         } footer: {
-            Text(tr("点按柱形选择月份", "Tap a bar to choose that month", "Ketik bar untuk memilih bulan itu"))
+            FootNote(tr("点按柱形选择月份", "Tap a bar to choose that month", "Ketik bar untuk memilih bulan itu"))
         }
     }
 
@@ -499,9 +490,9 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("亮点", "Highlights", "Sorotan"))
         } footer: {
-            Text(tr("与概览一致：扣除朋友份额、个人退款与报销，包括旅行账本。零消费日从你在月记的第一笔记录算起。",
-                    "As in the Overview: after friends' shares, your refunds and claims, travel books included. No-spend days count from your first entry in YueJi.",
-                    "Seperti Ringkasan: selepas bahagian rakan, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam YueJi."))
+            FootNote(tr("与概览一致：扣除朋友份额、个人退款与报销，包括旅行账本。零消费日从你在 MoneyTrack 的第一笔记录算起。",
+                    "As in the Overview: after friends' shares, your refunds and claims, travel books included. No-spend days count from your first entry in MoneyTrack.",
+                    "Seperti Ringkasan: selepas bahagian rakan, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam MoneyTrack."))
         }
     }
 

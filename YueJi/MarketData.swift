@@ -751,7 +751,7 @@ enum NearbyDeals {
         center.removePendingNotificationRequests(withIdentifiers: [identifier])
         guard !deals.isEmpty, let fire = nextAlert(after: now) else { return }
         let content = UNMutableNotificationContent()
-        content.title = tr("月记 · 附近更便宜", "YueJi · Cheaper nearby", "YueJi · Lebih murah berdekatan")
+        content.title = tr("MoneyTrack · 附近更便宜", "MoneyTrack · Cheaper nearby", "MoneyTrack · Lebih murah berdekatan")
         content.body = message(deals)
         content.sound = .default
         // Opens the shopping list.

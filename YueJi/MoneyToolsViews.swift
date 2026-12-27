@@ -480,7 +480,7 @@ struct CarCostsView: View {
             if earlier.isEmpty && total == 0 {
                 Section {
                     IslandEmptyState(title: tr("最近没有用车花费", "No car costs lately", "Tiada kos kereta kebelakangan ini"),
-                                     message: tr("加油、停车、过路费和维修，记下后会自动归到这里。", "Petrol, parking, tolls and repairs gather here by themselves once you write them down.", "Petrol, parkir, tol dan pembaikan terkumpul di sini dengan sendirinya selepas anda merekodnya."))
+                                     message: tr("加油、停车、过路费和维修，记下后会自动归到这里。", "Petrol, parking, tolls and repairs gather here by themselves once you write them down.", "Petrol, parkir, tol dan pembaikan terkumpul di sini dengan sendirinya selepas anda merekodnya."), symbol: "car")
                         .listRowBackground(Color.clear)
                 }
             } else {
@@ -504,7 +504,7 @@ struct CarCostsView: View {
             } header: {
                 Text(tr("到期提醒", "Renewals", "Pembaharuan"))
             } footer: {
-                Text(tr("到期前 30 天和 7 天早上 9 点提醒。", "Reminders 30 and 7 days before, at 9:00.", "Peringatan 30 dan 7 hari sebelum, pada 9:00."))
+                FootNote(tr("到期前 30 天和 7 天早上 9 点提醒。", "Reminders 30 and 7 days before, at 9:00.", "Peringatan 30 dan 7 hari sebelum, pada 9:00."))
             }
             if !recent.isEmpty {
                 Section(tr("本月记录", "This month's entries", "Rekod bulan ini")) {
@@ -516,7 +516,7 @@ struct CarCostsView: View {
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("按商户和说明归类。放错了？改名或换个分类就好。", "Sorted by shop and description. In the wrong place? Rename the entry or change its category.", "Diisih mengikut kedai dan keterangan. Salah tempat? Tukar nama atau kategorinya."))
+                FootNote(tr("按商户和说明归类。放错了？改名或换个分类就好。", "Sorted by shop and description. In the wrong place? Rename the entry or change its category.", "Diisih mengikut kedai dan keterangan. Salah tempat? Tukar nama atau kategorinya."))
             }
         }
         .yuejiListSurface()
@@ -663,7 +663,7 @@ struct ChallengesView: View {
                     LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                 }
             } footer: {
-                Text(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
+                FootNote(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
             }
             Section {
                 Toggle(tr("本周不叫外卖", "No food delivery this week", "Tiada penghantaran makanan minggu ini"), isOn: $settings.noDelivery)
@@ -693,7 +693,7 @@ struct ChallengesView: View {
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
             } footer: {
-                Text(tr("每周从星期一开始。纪录统计最近 8 周。", "Weeks run Monday to Sunday. The record counts the last 8 weeks.", "Minggu bermula Isnin hingga Ahad. Rekod mengira 8 minggu lalu."))
+                FootNote(tr("每周从星期一开始。纪录统计最近 8 周。", "Weeks run Monday to Sunday. The record counts the last 8 weeks.", "Minggu bermula Isnin hingga Ahad. Rekod mengira 8 minggu lalu."))
             }
         }
         .yuejiListSurface()
@@ -921,7 +921,7 @@ struct DebtPlannerView: View {
             if debts.isEmpty {
                 IslandEmptyState(title: tr("还没有记录债务", "No debts recorded", "Tiada hutang direkod"),
                                  message: tr("在净资产里加上信用卡、车贷或 PTPTN 等债务，就能在这里规划还款。", "Add debts such as a credit card, car loan or PTPTN under Net worth to plan paying them off here.", "Tambah hutang seperti kad kredit, pinjaman kereta atau PTPTN di Nilai bersih untuk merancang bayaran di sini."),
-                                 mood: .happy) {
+                                 mood: .happy, symbol: "creditcard") {
                     Button(tr("打开净资产", "Open Net worth", "Buka Nilai bersih")) { openingNetWorth = true }.yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
@@ -954,7 +954,7 @@ struct DebtPlannerView: View {
                 } header: {
                     Text(tr("债务", "Debts", "Hutang"))
                 } footer: {
-                    Text(tr("点一下填写年利率和每月还款。余额在净资产里更新。", "Tap a debt to set its yearly interest and monthly payment. Update balances in Net worth.", "Ketik hutang untuk menetapkan faedah tahunan dan bayaran bulanan. Kemas kini baki di Nilai bersih."))
+                    FootNote(tr("点一下填写年利率和每月还款。余额在净资产里更新。", "Tap a debt to set its yearly interest and monthly payment. Update balances in Net worth.", "Ketik hutang untuk menetapkan faedah tahunan dan bayaran bulanan. Kemas kini baki di Nilai bersih."))
                 }
                 if plan.balances.count > 1 {
                     Section(tr("余额走势", "Balance over time", "Baki dari masa ke masa")) {
@@ -1140,7 +1140,7 @@ private struct DebtTermsEditor: View {
                         TextField("0.00", text: $payment).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 120)
                     }
                 } footer: {
-                    Text(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
+                    FootNote(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
                 }
             }
             .yuejiListSurface().numberPadBar().yuejiSheetSurface()

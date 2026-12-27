@@ -547,7 +547,7 @@ private struct CloudWelcomeView: View {
     }
     private var title: String {
         if cloud.needsSignInAgain { return tr("欢迎回来，\n请重新登录。", "Welcome back.\nSign in again.", "Selamat kembali.\nLog masuk semula.") }
-        if cloud.codeSent { return tr("一封信，\n开启你的月记。", "A little code.\nA new chapter.", "Satu kod.\nBab baharu.") }
+        if cloud.codeSent { return tr("一封信，\n开启你的 MoneyTrack。", "A little code.\nA new chapter.", "Satu kod.\nBab baharu.") }
         if mode == nil { return tr("把日子，\n记成自己的光。", "Little moments.\nYour own light.", "Detik kecil.\nCahaya milikmu.") }
         return creating ? tr("你好，\n新的开始。", "Hello,\nnew beginnings.", "Helo,\npermulaan baharu.") : tr("欢迎回来，\n继续你的故事。", "Welcome back.\nYour story continues.", "Selamat kembali.\nKisahmu diteruskan.")
     }
@@ -565,7 +565,7 @@ private struct CloudWelcomeView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 26) {
                     HStack {
-                        Label("YUEJI / 月记", systemImage: "moon.fill")
+                        Label("YUEJI / MoneyTrack", systemImage: "moon.fill")
                             .font(.caption.weight(.semibold)).tracking(3).foregroundStyle(gold)
                         Spacer()
                         if mode != nil {
@@ -600,7 +600,7 @@ private struct CloudWelcomeView: View {
                     VStack(alignment: .leading, spacing: 18) {
                         if mode == nil { welcomeActions }
                         else {
-                            Label(creating ? tr("创建你的账号", "Create your account", "Cipta akaun anda") : tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi"), systemImage: creating ? "person.crop.circle.badge.plus" : "lock.shield")
+                            Label(creating ? tr("创建你的账号", "Create your account", "Cipta akaun anda") : tr("登录 MoneyTrack", "Sign in to MoneyTrack", "Log masuk ke MoneyTrack"), systemImage: creating ? "person.crop.circle.badge.plus" : "lock.shield")
                                 .font(.headline)
                             emailForm.transition(.opacity.combined(with: .offset(y: motion ? 10 : 0)))
                         }
@@ -998,7 +998,7 @@ private struct AccountSettingsSummary: View {
             ProfileAvatar(name: signedIn ? nickname : "", data: signedIn ? avatar : Data())
                 .frame(width: 46, height: 46)
             VStack(alignment: .leading, spacing: 2) {
-                Text(!signedIn ? tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi") : nickname.isEmpty ? email : nickname)
+                Text(!signedIn ? tr("登录 MoneyTrack", "Sign in to MoneyTrack", "Log masuk ke MoneyTrack") : nickname.isEmpty ? email : nickname)
                     .font(.body.weight(.semibold)).foregroundStyle(Color.primary)
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1).truncationMode(.middle)
                 Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
@@ -1101,7 +1101,7 @@ private struct AccountProfileHeader: View {
             } message: {
                 Text(tr("头像仅保存在本机，按账号分别保存。", "Photos stay on this device, separately for each account.", "Foto disimpan pada peranti ini, berasingan bagi setiap akaun."))
             }
-            Text(nickname.isEmpty ? tr("月记用户", "YueJi member", "Pengguna YueJi") : nickname)
+            Text(nickname.isEmpty ? tr("MoneyTrack 用户", "MoneyTrack member", "Pengguna MoneyTrack") : nickname)
                 .font(.title2.bold()).padding(.top, 4)
             Text(email).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
         }
@@ -1329,9 +1329,9 @@ struct CloudAccountView: View {
     // MARK: Signed out
     @ViewBuilder private var signIn: some View {
         Section {
-            IslandEmptyState(title: tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi"),
+            IslandEmptyState(title: tr("登录 MoneyTrack", "Sign in to MoneyTrack", "Log masuk ke MoneyTrack"),
                              message: tr("重新安装或换手机后，登录同一账号就能找回账本。", "Your ledger comes back after reinstalling or on a new iPhone.", "Lejar anda kembali selepas pasang semula atau pada iPhone baharu."),
-                             mood: .happy)
+                             mood: .happy, symbol: "person.crop.circle")
                 .listRowBackground(Color.clear)
         }
         Section {

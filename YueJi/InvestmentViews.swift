@@ -291,7 +291,7 @@ struct InvestmentWatchView: View {
         } header: {
             DashboardSectionHeader(title: tr("浏览股票", "Explore stocks", "Terokai saham"))
         } footer: {
-            Text(tr("支持输入交易所:代码，例如 NASDAQ:NVDA、HKEX:700、MYX:MAYBANK。代码格式有效不代表图表一定支持。", "Enter EXCHANGE:SYMBOL, such as NASDAQ:NVDA, HKEX:700 or MYX:MAYBANK. A valid format does not guarantee chart support.", "Masukkan BURSA:SIMBOL, seperti NASDAQ:NVDA, HKEX:700 atau MYX:MAYBANK. Format sah tidak menjamin carta disokong."))
+            FootNote(tr("支持输入交易所:代码，例如 NASDAQ:NVDA、HKEX:700、MYX:MAYBANK。代码格式有效不代表图表一定支持。", "Enter EXCHANGE:SYMBOL, such as NASDAQ:NVDA, HKEX:700 or MYX:MAYBANK. A valid format does not guarantee chart support.", "Masukkan BURSA:SIMBOL, seperti NASDAQ:NVDA, HKEX:700 atau MYX:MAYBANK. Format sah tidak menjamin carta disokong."))
         }
     }
     var body: some View {
@@ -465,7 +465,7 @@ private struct StockChartView: View {
                         Label(tr("重新加载", "Reload", "Muat semula"), systemImage: "arrow.clockwise")
                     }.yuejiActionButton()
                 }
-                Text(tr("打开图表会连接 TradingView，其服务和隐私政策适用。不会发送月记账本内容。", "Charts connect to TradingView and are subject to its service and privacy policies. Your ledger contents are not sent.", "Carta bersambung ke TradingView dan tertakluk pada dasar perkhidmatan dan privasinya. Kandungan lejar tidak dihantar."))
+                Text(tr("打开图表会连接 TradingView，其服务和隐私政策适用。不会发送 MoneyTrack 账本内容。", "Charts connect to TradingView and are subject to its service and privacy policies. Your ledger contents are not sent.", "Carta bersambung ke TradingView dan tertakluk pada dasar perkhidmatan dan privasinya. Kandungan lejar tidak dihantar."))
                     .font(.footnote).foregroundStyle(.secondary).padding(.horizontal, 16)
             }
             .padding(.horizontal, 16).padding(.top, 10).padding(.bottom, 24)
@@ -900,7 +900,7 @@ private struct StockImportForm: View {
             step(2, tr("按下方表头整理至少 20 个交易日，使用当前股票代码、同一币种，并按日期从旧到新排列。", "Match the header below: at least 20 trading days, this symbol, one currency, oldest date first.", "Ikuti pengepala di bawah: sekurang-kurangnya 20 hari dagangan, kod ini, satu mata wang, tarikh paling lama dahulu."))
             step(3, tr("财报文字可从公司官网的「投资者关系／财务业绩」复制，保留标题、日期和单位。", "Copy financial text from the company's Investor Relations page, with its headings, dates and units.", "Salin teks kewangan daripada halaman Hubungan Pelabur syarikat, bersama tajuk, tarikh dan unit."))
         } footer: {
-            Text(tr("股价文件：每天的开盘、最高、最低、收盘价和成交量。财报：公司赚了多少、欠了多少、有什么风险。不是你的银行账单。", "Price file: each day's open, high, low, close and volume. Report: what the company earned, what it owes and its risks. Not your bank statement.", "Fail harga: harga buka, tinggi, rendah, tutup dan volum setiap hari. Laporan: pendapatan, hutang dan risiko syarikat. Bukan penyata bank anda."))
+            FootNote(tr("股价文件：每天的开盘、最高、最低、收盘价和成交量。财报：公司赚了多少、欠了多少、有什么风险。不是你的银行账单。", "Price file: each day's open, high, low, close and volume. Report: what the company earned, what it owes and its risks. Not your bank statement.", "Fail harga: harga buka, tinggi, rendah, tutup dan volum setiap hari. Laporan: pendapatan, hutang dan risiko syarikat. Bukan penyata bank anda."))
         }
     }
     private var priceFile: some View {
@@ -930,7 +930,7 @@ private struct StockImportForm: View {
         } header: {
             Text(tr("财报文本（可选）", "Financial statement text (optional)", "Teks penyata kewangan (pilihan)"))
         } footer: {
-            Text(tr("粘贴公司名称、报告期间、发布日期、币种和单位，以及盈利、现金流、负债、每股数据和风险说明。缺少资料时不计算综合分。", "Paste company identity, reporting period, publication date, currency and units, earnings, cash flow, debt, per-share data and risk disclosures. Missing evidence means no overall score.", "Tampal identiti syarikat, tempoh laporan, tarikh terbit, mata wang dan unit, pendapatan, aliran tunai, hutang, data sesaham dan risiko. Bukti tidak lengkap bermakna tiada skor keseluruhan."))
+            FootNote(tr("粘贴公司名称、报告期间、发布日期、币种和单位，以及盈利、现金流、负债、每股数据和风险说明。缺少资料时不计算综合分。", "Paste company identity, reporting period, publication date, currency and units, earnings, cash flow, debt, per-share data and risk disclosures. Missing evidence means no overall score.", "Tampal identiti syarikat, tempoh laporan, tarikh terbit, mata wang dan unit, pendapatan, aliran tunai, hutang, data sesaham dan risiko. Bukti tidak lengkap bermakna tiada skor keseluruhan."))
         }
     }
     var body: some View {
@@ -946,7 +946,7 @@ private struct StockImportForm: View {
                     .buttonStyle(LedgerPrimaryActionStyle()).pageRow(top: 3, bottom: 3)
                     .disabled(csv.isEmpty || source.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || source.count > 300 || notes.count > 30000)
                 } footer: {
-                    Text(tr("确认只在本页准备资料；点击分析才会把所选行情和文字发给 Gemini，资料未经核实，也不会存到云端。只用你可以分享的资料，不含账户或个人信息。", "Confirm only prepares the data here. Analyze sends the chosen prices and text to Gemini, unchecked and not kept in the cloud. Use only data you may share, without account or personal details.", "Sahkan hanya menyediakan data di sini. Analisis menghantar harga dan teks terpilih ke Gemini, tidak disemak dan tidak disimpan di awan. Guna data yang boleh dikongsi sahaja, tanpa butiran akaun atau peribadi."))
+                    FootNote(tr("确认只在本页准备资料；点击分析才会把所选行情和文字发给 Gemini，资料未经核实，也不会存到云端。只用你可以分享的资料，不含账户或个人信息。", "Confirm only prepares the data here. Analyze sends the chosen prices and text to Gemini, unchecked and not kept in the cloud. Use only data you may share, without account or personal details.", "Sahkan hanya menyediakan data di sini. Analisis menghantar harga dan teks terpilih ke Gemini, tidak disemak dan tidak disimpan di awan. Guna data yang boleh dikongsi sahaja, tanpa butiran akaun atau peribadi."))
                 }
             }.yuejiListSurface().yuejiSheetSurface().navigationTitle(tr("导入研究资料", "Import research materials", "Import bahan penyelidikan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } } }
@@ -1063,7 +1063,7 @@ private struct LocalMarketScanView: View {
             if snapshot == nil {
                 Section {
                     IslandEmptyState(title: tr("打开采集结果", "Open a scan report", "Buka laporan imbasan"),
-                                     message: tr("把电脑生成的 report.json 存到 iPhone 的“文件”，然后在这里选择。无需提供密钥。", "Save the computer's report.json in iPhone Files, then select it here. No API key needed.", "Simpan report.json komputer dalam Fail iPhone, kemudian pilih di sini. Tiada kunci API diperlukan."))
+                                     message: tr("把电脑生成的 report.json 存到 iPhone 的“文件”，然后在这里选择。无需提供密钥。", "Save the computer's report.json in iPhone Files, then select it here. No API key needed.", "Simpan report.json komputer dalam Fail iPhone, kemudian pilih di sini. Tiada kunci API diperlukan."), symbol: "doc.text.magnifyingglass")
                         .listRowBackground(Color.clear)
                 }
             }
@@ -1194,7 +1194,7 @@ private struct InvestmentCoverageView: View {
                 } header: {
                     Text(tr("实际检查范围", "Actual check coverage", "Liputan semakan sebenar"))
                 } footer: {
-                    Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap."))
+                    FootNote(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap."))
                 }
                 Section(tr("逐项结果 · 不是推荐排名", "Per-source results · Not a ranking", "Keputusan sumber · Bukan kedudukan")) {
                     ForEach(result.rows) { row in
@@ -1237,7 +1237,7 @@ private struct BeginnerInvestmentView: View {
             Section {
                 Text(tr("先了解怎样开始，再考虑买什么。这里准备的是学习问题，不会自动选股或下单。", "Learn how to start before choosing investments. This prepares a learning question; it does not pick stocks or place orders.", "Belajar cara bermula sebelum memilih pelaburan. Ini menyediakan soalan pembelajaran, bukan memilih saham atau membuat pesanan."))
             } footer: {
-                Text(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata."))
+                FootNote(tr("选择暂留在本页；下一步可以检查问题，点击发送才会交给 Gemini。无需填写金额、银行资料或上传账单。", "Selections stay on this screen. Review the question next; only Send shares it with Gemini. No amounts, bank details or statements needed.", "Pilihan kekal di halaman ini. Semak soalan seterusnya; hanya Hantar berkongsi dengan Gemini. Tidak perlu amaun, butiran bank atau penyata."))
             }
             Section(tr("了解你的准备情况", "Your starting point", "Persediaan anda")) {
                 Picker(tr("资金多久要用", "When money is needed", "Bila wang diperlukan"), selection: $horizon) { ForEach(horizons.indices, id: \.self) { Text(horizons[$0]).tag($0) } }
@@ -1626,7 +1626,7 @@ private struct ResearchHistoryView: View {
         List {
             Section {
             if entries.isEmpty {
-                IslandEmptyState(title: tr("暂无研究记录", "No saved research", "Tiada penyelidikan disimpan")).listRowBackground(Color.clear)
+                IslandEmptyState(title: tr("暂无研究记录", "No saved research", "Tiada penyelidikan disimpan"), symbol: "doc.text.magnifyingglass").listRowBackground(Color.clear)
             }
             if !error.isEmpty { Text(error).foregroundStyle(IslandPalette.coral) }
             ForEach(entries) { entry in
@@ -1643,7 +1643,7 @@ private struct ResearchHistoryView: View {
                 } catch { self.error = error.localizedDescription }
             }
             } footer: {
-                Text(tr("仅保存你主动保存的研究原文，供当前账号回看。此设备最多保留 20 条、30 天；不自动重新分析，不代表最新建议。", "Only research text you choose to save, for this account to reread. Up to 20 entries for 30 days on this device; no automatic reanalysis or current advice.", "Hanya teks yang anda pilih untuk simpan, bagi akaun ini. Sehingga 20 rekod selama 30 hari pada peranti ini; bukan analisis semula automatik atau nasihat terkini."))
+                FootNote(tr("仅保存你主动保存的研究原文，供当前账号回看。此设备最多保留 20 条、30 天；不自动重新分析，不代表最新建议。", "Only research text you choose to save, for this account to reread. Up to 20 entries for 30 days on this device; no automatic reanalysis or current advice.", "Hanya teks yang anda pilih untuk simpan, bagi akaun ini. Sehingga 20 rekod selama 30 hari pada peranti ini; bukan analisis semula automatik atau nasihat terkini."))
             }
         }.yuejiListSurface().navigationTitle(tr("研究历史", "Research history", "Sejarah penyelidikan"))
             .id(account.researchHistoryScope ?? "signed-out")
@@ -1722,7 +1722,7 @@ private struct StockComparisonPicker: View {
                                    value: selected.isEmpty ? nil : "\(selected.count) / 3")
                 }.disabled(selected.count < 2)
             } footer: {
-                Text(tr("选择 2–3 只股票，按相同的 6–12 个月周期比较机会、财务、估值和风险。缺少数据时明确留空。", "Select 2–3 stocks to compare opportunities, finances, valuation and risks over the same 6–12 months. Missing data stays unavailable.", "Pilih 2–3 saham untuk membandingkan peluang, kewangan, penilaian dan risiko sepanjang 6–12 bulan. Data tiada kekal tidak tersedia."))
+                FootNote(tr("选择 2–3 只股票，按相同的 6–12 个月周期比较机会、财务、估值和风险。缺少数据时明确留空。", "Select 2–3 stocks to compare opportunities, finances, valuation and risks over the same 6–12 months. Missing data stays unavailable.", "Pilih 2–3 saham untuk membandingkan peluang, kewangan, penilaian dan risiko sepanjang 6–12 bulan. Data tiada kekal tidak tersedia."))
             }
             ForEach(stocks) { stock in
                 row(stock)

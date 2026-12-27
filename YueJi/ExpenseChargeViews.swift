@@ -466,7 +466,7 @@ struct ExpensePlaceField: View {
                 Button(tr("移除地点", "Remove location", "Buang lokasi"), role: .destructive) { locator.cancel(); place = nil }
             }
         } header: { Text(tr("消费地点 · 选填", "Spending location · optional", "Lokasi belanja · pilihan")) } footer: {
-            Text(tr("授权后，新账目会自动获取当前位置；地点不对可修改。", "After permission, new entries use your current location automatically. You can edit it.", "Selepas kebenaran, rekod baharu menggunakan lokasi semasa secara automatik. Anda boleh mengubahnya."))
+            FootNote(tr("授权后，新账目会自动获取当前位置；地点不对可修改。", "After permission, new entries use your current location automatically. You can edit it.", "Selepas kebenaran, rekod baharu menggunakan lokasi semasa secara automatik. Anda boleh mengubahnya."))
         }
     }
 }
@@ -565,7 +565,7 @@ private struct GooglePlaceImportSheet: View {
                         .focused($focused, equals: .input)
                         .accessibilityIdentifier("place.googleImport.input")
                 } footer: {
-                    Text(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini."))
+                    FootNote(tr("在 Google Maps 选择地点 → 分享 → 复制链接，再粘贴到这里。", "In Google Maps, choose a place → Share → Copy link, then paste it here.", "Di Google Maps, pilih tempat → Kongsi → Salin pautan, kemudian tampal di sini."))
                 }
                 if let preview {
                     found(preview).transition(reduceMotion || !ElegantMotion.enabled ? .identity : .opacity)
@@ -1202,7 +1202,7 @@ struct ExpenseChargeDetails: View {
                         value: Currency.shown(actual - calculation.total, charges.currency)).foregroundStyle(IslandPalette.pumpkin)
                 }
             } header: { Text("SST & Service Charge") } footer: {
-                Text(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian."))
+                FootNote(tr("税费已计入付款总额和分账。", "Charges are included in the payment and shares.", "Caj termasuk dalam bayaran dan bahagian."))
             }.monospacedDigit()
         }
     }

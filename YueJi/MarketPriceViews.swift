@@ -227,7 +227,7 @@ struct MarketPricesView: View {
                     .font(.footnote).foregroundStyle(.secondary)
                 }
             } footer: {
-                Text(tr("来源：KPDN PriceCatcher（data.gov.my）。各商店价格的中位数，和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). The middle price across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Harga pertengahan merentas kedai, berbanding hujung bulan lepas."))
+                FootNote(tr("来源：KPDN PriceCatcher（data.gov.my）。各商店价格的中位数，和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). The middle price across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Harga pertengahan merentas kedai, berbanding hujung bulan lepas."))
             }
             if shown.isEmpty && market.snapshot != nil { MarketNoMatches() }
             if !shown.isEmpty {

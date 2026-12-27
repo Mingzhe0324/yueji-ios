@@ -185,9 +185,9 @@ struct LedgerProtectionView: View {
         let _ = uiLocale.identifier
         Form {
             Section {
-                Text(tr("如果 iPhone 遗失、损坏，或月记被删除，只存在本机的账本就找不回来。选一个方法，在别处保留一份。",
-                        "If this iPhone is lost or breaks, or YueJi is removed, a ledger kept only here can't be recovered. Pick one way to keep a copy elsewhere.",
-                        "Jika iPhone ini hilang atau rosak, atau YueJi dipadam, lejar yang hanya disimpan di sini tidak dapat dipulihkan. Pilih satu cara untuk menyimpan salinan di tempat lain."))
+                Text(tr("如果 iPhone 遗失、损坏，或 MoneyTrack 被删除，只存在本机的账本就找不回来。选一个方法，在别处保留一份。",
+                        "If this iPhone is lost or breaks, or MoneyTrack is removed, a ledger kept only here can't be recovered. Pick one way to keep a copy elsewhere.",
+                        "Jika iPhone ini hilang atau rosak, atau MoneyTrack dipadam, lejar yang hanya disimpan di sini tidak dapat dipulihkan. Pilih satu cara untuk menyimpan salinan di tempat lain."))
                     .font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     .pageRow(top: 16, bottom: 14)
             }.listSectionSpacing(12)

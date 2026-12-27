@@ -109,7 +109,7 @@ struct TransactionScreenshotBatchView: View {
         List {
             if rows.isEmpty {
                 IslandEmptyState(title: tr("用截图记账", "Record from screenshots", "Rekod daripada tangkapan skrin"),
-                                 message: tr("最多选 10 张付款截图。金额和商户会先填好，你核对后保存。", "Pick up to 10 payment screenshots. The amount and shop are filled in; you check them and save.", "Pilih hingga 10 tangkapan skrin bayaran. Amaun dan peniaga diisi; anda semak dan simpan.")) {
+                                 message: tr("最多选 10 张付款截图。金额和商户会先填好，你核对后保存。", "Pick up to 10 payment screenshots. The amount and shop are filled in; you check them and save.", "Pilih hingga 10 tangkapan skrin bayaran. Amaun dan peniaga diisi; anda semak dan simpan."), symbol: "photo.on.rectangle") {
                     picker(tr("选择截图", "Choose screenshots", "Pilih tangkapan skrin")).yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
@@ -118,7 +118,7 @@ struct TransactionScreenshotBatchView: View {
                     standing
                     picker(tr("重新选择", "Choose again", "Pilih semula"))
                 } footer: {
-                    Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))
+                    FootNote(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))
                 }
             }
             ForEach(rows) { row in
@@ -222,7 +222,7 @@ struct TransactionScreenshotView: View {
                         .accessibilityIdentifier("screenshot.recognizing")
                 }
             } footer: {
-                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
+                FootNote(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
             }
             if let image {
                 Section {
@@ -252,7 +252,7 @@ struct TransactionScreenshotView: View {
                     }.disabled(busy)
                     if !aiStatus.isEmpty { Text(aiStatus).font(.footnote).accessibilityIdentifier("screenshot.ai.status") }
                 } footer: {
-                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI."))
+                    FootNote(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI."))
                 }
                 if busy {
                     Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(.secondary)

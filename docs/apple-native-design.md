@@ -1,6 +1,32 @@
+# MoneyTrack's design
+
+## A plain budget app (3.0.0)
+
+Since 3.0.0 the app is called **MoneyTrack** and is a plain budget tracker. Where this section and an older one below
+disagree, this one counts. The sections on the moon, the stars for each day, the year's story, the jar of stars, the sky and
+the festivals describe 1.95.0 to 2.5.2 and are kept as history until their unused code is removed.
+
+- **No mascot and no decoration.** No face, stars, sky, festival drawings, stories or things that fly. What moves says
+  something: a ring fills to its share, a meter grows, a figure counts.
+- **The budget is a ring** (`MonthRing`): the share used around it and in its middle, the days left under it. Green while
+  there is room, orange from 80 %, red once it is over; without a budget it shows in blue how much of the month has passed.
+  One tap opens the budget; in another month it leads back to this one. Savings goals use the same ring (`GoalRing`), waiting
+  is `RingSpinner`, an empty page shows one pale symbol tile (`EmptyPicture`).
+- **One page, like the ledger's Entry details:** a centred tile, the name, one large amount, one line under it, a row of four
+  action tiles, a few rows, Edit and Delete at the bottom. A new page starts from this order, and an old one moves to it when
+  it is worked on.
+- **Short notes.** A note under a group shows its first sentence and an info mark; a tap opens the rest (`FootNote`).
+- **Charts are silent.** A finger on a chart feels a light tick on each new day or slice. No sound follows a finger, and the
+  opening is silent. Sound belongs to one finished moment: saved, money in, deleted, paid, a goal reached.
+- **Celebrations are one card** with a tick (`CheerCard`) that leaves by itself.
+- **Name and icon:** the icon is a white budget ring with three small bars on blue; Light, Dark and Green are offered in
+  Settings (`scripts/generate_icon.py` draws them all). Unchanged on purpose, because people's data hangs on them: the bundle
+  id, the app group, the URL schemes `yueji` and `yueji-auth`, keychain names, the storage folder `YueJi`, backup file names,
+  notification and widget kinds, and the names of targets and modules.
+
 # Apple-native design
 
-YueJi is designed to look and behave like an app Apple made. Every screen uses Apple's own
+The app is designed to look and behave like an app Apple made. Every screen uses Apple's own
 components with their default appearance and motion — grouped lists, navigation stacks,
 Liquid Glass bars and buttons, sheets, menus, context menus, `Gauge`, `ProgressView`,
 Swift Charts, `ContentUnavailableView` — in Apple's system colours, so the app matches

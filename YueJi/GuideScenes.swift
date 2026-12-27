@@ -265,12 +265,7 @@ private struct GuideSmallPage<Content: View>: View {
 
 private extension View {
     /// The moon beside an amount, as on the forms.
-    func guideMoon() -> some View {
-        let size: CGFloat = 76
-        return environment(\.amountRoom, size)
-            .frame(maxWidth: .infinity, minHeight: size, alignment: .leading)
-            .overlay(alignment: .trailing) { MoonFriend(mood: .happy, size: size) }
-    }
+    func guideMoon() -> some View { environment(\.amountRoom, 0).frame(maxWidth: .infinity, alignment: .leading) }
 }
 
 private struct GuideCard<Content: View>: View {
@@ -350,7 +345,9 @@ private struct GuideHero: View {
                 HeroAmount(cents: 64_250, size: 42, rolls: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            MoonFriend(mood: mood, size: 96)
+            ProgressRing(share: 0.43, tint: IslandPalette.mint, size: 84) {
+                Text(verbatim: "43%").font(.subheadline.weight(.bold)).monospacedDigit()
+            }
         }
     }
 }
@@ -1126,7 +1123,7 @@ private struct GuideShortcut: View {
         switch step {
         case 0:
             line(tr("快捷指令", "Shortcuts", "Pintasan"), "＋", "square.stack.3d.up.fill", IslandPalette.leaf, first: true)
-            line(tr("搜索操作", "Search actions", "Cari tindakan"), "月记 / YueJi", "magnifyingglass")
+            line(tr("搜索操作", "Search actions", "Cari tindakan"), "MoneyTrack / MoneyTrack", "magnifyingglass")
             line(action, "", "bolt.fill", IslandPalette.lagoon).guideSpot()
         case 1:
             line(tr("编辑", "Edit", "Edit"), tr("自动化", "Automation", "Automasi"), "slider.horizontal.3", first: true)
@@ -1140,7 +1137,7 @@ private struct GuideShortcut: View {
         case 3:
             line(tr("编辑", "Edit", "Edit"), "ⓘ", "slider.horizontal.3", first: true)
             line(tr("锁定时允许运行", "Allow Running When Locked", "Benarkan semasa dikunci"), "", "lock.open.fill", IslandPalette.mint).guideSpot()
-            line(tr("系统请求访问月记时", "When access is requested", "Apabila akses diminta"), tr("允许", "Allow", "Benarkan"))
+            line(tr("系统请求访问 MoneyTrack 时", "When access is requested", "Apabila akses diminta"), tr("允许", "Allow", "Benarkan"))
         default:
             line(tr("最近自动记账", "Recent automatic entries", "Rekod automatik terkini"), "", "list.bullet.rectangle.fill", IslandPalette.lagoon, first: true).guideSpot()
             line(pay ? "Apple Pay" : "TNG eWallet", GuideEntry.spent(1_800))

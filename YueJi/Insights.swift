@@ -779,7 +779,7 @@ actor UnusualSpendingNotifier {
         let content = UNMutableNotificationContent()
         if defaults.bool(forKey: "hideNotificationDetails") {
             content.title = tr("本月消费有变化", "Unusual spending this month", "Belanja luar biasa bulan ini")
-            content.body = tr("打开月记，看看本月有什么不同。", "Open YueJi to see what's different this month.", "Buka YueJi untuk melihat apa yang berbeza bulan ini.")
+            content.body = tr("打开 MoneyTrack，看看本月有什么不同。", "Open MoneyTrack to see what's different this month.", "Buka MoneyTrack untuk melihat apa yang berbeza bulan ini.")
         } else {
             content.title = alert.title()
             content.body = alert.detail()

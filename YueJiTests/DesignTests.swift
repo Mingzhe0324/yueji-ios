@@ -104,37 +104,6 @@ final class DesignTests: XCTestCase {
         clock.begin()
         XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
     }
-    /// Money moved between two accounts: each balance waits until the star has been to its card, the first before the second.
-    @MainActor func testMoneyMovesFromCardToCard() async throws {
-        let stage = MoonStage(), one = StagePlace(), two = StagePlace()
-        one.frame = CGRect(x: 280, y: 320, width: 90, height: 26)
-        two.frame = CGRect(x: 280, y: 400, width: 90, height: 26)
-        stage.show(one, at: .card("a"))
-        stage.show(two, at: .card("b"))
-        stage.expectMove(from: "a", to: "a")
-        stage.expectMove(from: "a", to: "c")
-        XCTAssertTrue(stage.waiting.isEmpty, "A card that isn't there is not worth waiting for")
-        stage.expectMove(from: "a", to: "b")
-        XCTAssertEqual(stage.waiting, ["a", "b"])
-        stage.forgetMove()
-        stage.carryMove(from: "a", to: "b")
-        XCTAssertNil(stage.starGoal, "It came to nothing")
-        stage.expectMove(from: "a", to: "b")
-        stage.carryMove(from: "a", to: "b")
-        // Beside the balance, never on it.
-        XCTAssertEqual(stage.starGoal, CGRect(x: 378, y: 323, width: 20, height: 20))
-        var seen: [Set<String>] = [stage.waiting]
-        let latest: Date = Date().addingTimeInterval(10)
-        while !stage.waiting.isEmpty && Date() < latest {
-            // As if a picture were drawn.
-            if stage.starFlies { _ = stage.starClock.along(at: Date(), seconds: stage.starSeconds) }
-            try await Task.sleep(for: .milliseconds(10))
-            if seen.last != stage.waiting { seen.append(stage.waiting) }
-        }
-        XCTAssertEqual(seen, [["a", "b"], ["b"], []])
-        XCTAssertEqual(stage.touches, ["a": 1, "b": 1])
-        XCTAssertNil(stage.starGoal)
-    }
     /// On its way to the total the star touches none of the words: not the month's switcher, not the line above the total with
     /// the Ledger's count at its end, not the total itself. Measured on both pages.
     func testTheStarGoesAroundTheWords() {

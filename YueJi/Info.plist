@@ -27,7 +27,7 @@
     <key>NSLocationWhenInUseUsageDescription</key>
     <string>为新账目添加消费地点，或在开始停车时保存位置方便找车。你可以修改或删除地点；不允许定位也能继续使用。</string>
 	<key>CFBundleDisplayName</key>
-	<string>月记</string>
+	<string>MoneyTrack</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
@@ -43,9 +43,9 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>2.5.2</string>
+	<string>3.0.0</string>
 	<key>CFBundleVersion</key>
-	<string>152</string>
+	<string>153</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>UIApplicationSceneManifest</key>

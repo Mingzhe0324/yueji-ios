@@ -399,7 +399,7 @@ actor FuelSubsidyNotifier {
             content.body = tr("本月约用了 \(used) / \(quota)。", LocalizedPhrase("About \(used) of \(quota) used this month."), "Kira-kira \(used) daripada \(quota) digunakan bulan ini.")
         }
         if defaults.bool(forKey: "hideNotificationDetails") {
-            content.body = tr("打开月记查看本月油量。", "Open YueJi to see this month's fuel.", "Buka YueJi untuk melihat minyak bulan ini.")
+            content.body = tr("打开 MoneyTrack 查看本月油量。", "Open MoneyTrack to see this month's fuel.", "Buka MoneyTrack untuk melihat minyak bulan ini.")
         }
         content.sound = .default
         do {
@@ -457,7 +457,7 @@ struct MoneyHealthView: View {
                     IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf)
                 }
             } footer: {
-                Text(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja."))
+                FootNote(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja."))
             }
         }
         .yuejiListSurface()
@@ -578,7 +578,7 @@ struct FuelSubsidyView: View {
             } header: {
                 Text(tr("加油记录", "Fill-ups", "Isian minyak"))
             } footer: {
-                Text(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain."))
+                FootNote(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain."))
             }
             Section {
                 Picker(tr("每月配额", "Monthly quota", "Kuota bulanan"), selection: $quota) {
@@ -587,7 +587,7 @@ struct FuelSubsidyView: View {
                 }
                 Toggle(tr("用到 80% 和用完时提醒", "Alert at 80% and when used up", "Maklum pada 80% dan apabila habis"), isOn: $alerts)
             } footer: {
-                Text(tr("BUDI95：符合资格的公民 RON95 每升 RM1.99，每月 300 升（2026 年 4 至 8 月曾为 200 升）。超出部分按市场价。", "BUDI95: RON95 at RM1.99 a litre for eligible citizens, up to 300 L a month (200 L from April to August 2026). Fuel beyond that is at the market price.", "BUDI95: RON95 pada RM1.99 seliter untuk warganegara layak, sehingga 300 L sebulan (200 L dari April hingga Ogos 2026). Selebihnya pada harga pasaran."))
+                FootNote(tr("BUDI95：符合资格的公民 RON95 每升 RM1.99，每月 300 升（2026 年 4 至 8 月曾为 200 升）。超出部分按市场价。", "BUDI95: RON95 at RM1.99 a litre for eligible citizens, up to 300 L a month (200 L from April to August 2026). Fuel beyond that is at the market price.", "BUDI95: RON95 pada RM1.99 seliter untuk warganegara layak, sehingga 300 L sebulan (200 L dari April hingga Ogos 2026). Selebihnya pada harga pasaran."))
             }
         }
         .yuejiListSurface()

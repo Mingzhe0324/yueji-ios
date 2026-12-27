@@ -145,7 +145,7 @@ private struct StoryPlayer: View {
     private func controls(_ inset: EdgeInsets) -> some View {
         VStack(spacing: 0) {
             HStack {
-                Text("YueJi · " + stage.title).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
+                Text("MoneyTrack · " + stage.title).font(.footnote.weight(.semibold)).foregroundStyle(.white.opacity(0.8))
                     .accessibilityHidden(true)
                 Spacer()
                 Button { dismiss() } label: {
@@ -530,7 +530,7 @@ struct StoryPoster: View {
                     }
                 }
                 .padding(.horizontal, 18)
-                Text("YueJi · 月记").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
+                Text("MoneyTrack · MoneyTrack").font(.system(size: 12, weight: .semibold)).foregroundStyle(.white.opacity(0.55))
                     .padding(.top, 22).padding(.bottom, 22)
             }
         }
@@ -812,7 +812,7 @@ private struct StoryPostcard: View {
         let bars: CGFloat = UIScreen.main.bounds.height - 92
         VStack(alignment: .leading, spacing: 0) {
             Color.clear.frame(width: 150, height: 50).accessibilityHidden(true)
-            Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi"))
+            Text(ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在 MoneyTrack 的一年", "Your year in MoneyTrack", "Tahun anda dalam MoneyTrack"))
                 .font(.headline).foregroundStyle(.white)
             Text(tr("让月亮讲给你听", "Told by your moon", "Diceritakan oleh bulan anda"))
                 .font(.subheadline).foregroundStyle(StoryWords.pale)
@@ -832,7 +832,7 @@ private struct StoryPostcard: View {
             }
         }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在月记的一年", "Your year in YueJi", "Tahun anda dalam YueJi")) + ". " + tr("播放", "Play", "Main"))
+        .accessibilityLabel(String(year) + ". " + (ongoing ? tr("今年到目前为止", "Your year so far", "Tahun anda setakat ini") : tr("你在 MoneyTrack 的一年", "Your year in MoneyTrack", "Tahun anda dalam MoneyTrack")) + ". " + tr("播放", "Play", "Main"))
         .onGeometryChange(for: Bool.self) { geometry in
             let card: CGRect = geometry.frame(in: .global)
             return card.minY > 60 && card.minY + 170 < bars

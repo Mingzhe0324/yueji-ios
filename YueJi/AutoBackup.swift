@@ -320,7 +320,7 @@ actor AutoBackupWriter {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().standardizedFileURL.path
         guard path != home, !path.hasPrefix(home + "/") else {
-            throw reviewError("请选择 iCloud Drive 中的文件夹，不要选择月记自己的文件夹。", "Choose a folder in iCloud Drive, outside YueJi's own folder.", "Pilih folder dalam iCloud Drive, di luar folder YueJi sendiri.")
+            throw reviewError("请选择 iCloud Drive 中的文件夹，不要选择 MoneyTrack 自己的文件夹。", "Choose a folder in iCloud Drive, outside MoneyTrack's own folder.", "Pilih folder dalam iCloud Drive, di luar folder MoneyTrack sendiri.")
         }
         try await AutoBackupWriter.shared.validateDestination(url)
         let access = url.startAccessingSecurityScopedResource()
@@ -374,7 +374,7 @@ final class BackgroundTaskToken: @unchecked Sendable {
     private var id = UIBackgroundTaskIdentifier.invalid
     private var ended = false
     @MainActor func begin() {
-        let started = UIApplication.shared.beginBackgroundTask(withName: "YueJi backup") { [weak self] in self?.end() }
+        let started = UIApplication.shared.beginBackgroundTask(withName: "MoneyTrack backup") { [weak self] in self?.end() }
         lock.lock()
         if ended {
             lock.unlock()
@@ -674,7 +674,7 @@ struct LedgerRecoveryView: View {
         NavigationStack {
             List {
                 Section {
-                    IslandEmptyState(title: tr("月记暂时打不开账本", "YueJi can't open your ledger", "YueJi tidak dapat membuka lejar anda"),
+                    IslandEmptyState(title: tr("MoneyTrack 暂时打不开账本", "MoneyTrack can't open your ledger", "MoneyTrack tidak dapat membuka lejar anda"),
                                      message: tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
                                                  "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
                                                  "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."),

@@ -110,7 +110,7 @@ struct ReportHeader: View {
         HStack(alignment: .center, spacing: 10) {
             if let moon { Image(uiImage: moon).resizable().scaledToFit().frame(width: 46, height: 46) }
             VStack(alignment: .leading, spacing: 1) {
-                Text(tr("月记", "YueJi", "YueJi") + " · " + kind).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportPaper.accent)
+                Text(tr("MoneyTrack", "MoneyTrack", "MoneyTrack") + " · " + kind).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportPaper.accent)
                 ReportLine(title).font(.system(size: 21, weight: .bold)).foregroundStyle(ReportPaper.ink)
             }
             Spacer(minLength: 12)
@@ -127,7 +127,7 @@ struct ReportFooter: View {
     let count: Int
     var body: some View {
         HStack {
-            Text(tr("由月记根据你自己的记录生成", "Made by YueJi from your own records", "Dibuat oleh YueJi daripada rekod anda sendiri"))
+            Text(tr("由 MoneyTrack 根据你自己的记录生成", "Made by MoneyTrack from your own records", "Dibuat oleh MoneyTrack daripada rekod anda sendiri"))
             Spacer()
             Text(tr("第 \(page) / \(count) 页", LocalizedPhrase("Page \(page) of \(count)"), "Halaman \(page) daripada \(count)"))
         }
@@ -442,7 +442,7 @@ enum TaxReliefPDF {
     @MainActor static func make(ledger: Ledger, year: Int, estimate: TaxEstimate?, locale: Locale) throws -> URL {
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Tax-Relief-YA" + String(year) + ".pdf")
         let report = TaxReport(ledger: ledger, year: year, estimate: estimate, hasReceipt: TaxReceiptStore.has)
-        let title: String = tr("月记", "YueJi", "YueJi") + " · " + TaxReportPage.title(year)
+        let title: String = tr("MoneyTrack", "MoneyTrack", "MoneyTrack") + " · " + TaxReportPage.title(year)
         guard let book = ReportBook(url: url, title: title, locale: locale) else {
             throw reviewError("PDF 做不出来，请检查手机空间后再试。", "The PDF couldn't be made. Check the space on your iPhone and try again.", "PDF tidak dapat dibuat. Semak ruang iPhone dan cuba lagi.")
         }

@@ -106,7 +106,7 @@ struct NetWorthView: View {
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
             if !snapshot.accounts.isEmpty {
-                Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
+                Section(tr("MoneyTrack 账户", "MoneyTrack accounts", "Akaun MoneyTrack")) {
                     ForEach(snapshot.accounts) { account in
                         PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
                     }
@@ -294,7 +294,7 @@ struct CashForecastView: View {
             if model.ledger.bankAccounts.isEmpty {
                 IslandEmptyState(title: tr("先添加账户", "Add an account first", "Tambah akaun dahulu"),
                                  message: tr("预测从你在「账户」页记录的余额开始。", "The forecast starts from the balances on the Accounts tab.", "Ramalan bermula daripada baki di tab Akaun."),
-                                 mood: .sleepy) {
+                                 mood: .sleepy, symbol: "building.columns") {
                     Button(tr("打开账户", "Open accounts", "Buka akaun")) { openingAccounts = true }.yuejiActionButton()
                 }
                     .listRowBackground(Color.clear)
@@ -464,7 +464,7 @@ struct TaxReliefView: View {
                                    alert: (known?.balance ?? 0) > 0)
                 }
             } footer: {
-                Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))
+                FootNote(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))
             }
             if !lastAdded.isEmpty {
                 Section {
@@ -501,7 +501,7 @@ struct TaxReliefView: View {
                     }
                     if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
                 } footer: {
-                    Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
+                    FootNote(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
                 }
             }
             if !suggestions.isEmpty {
@@ -532,7 +532,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来。报税前请核对收据。", "Found from the shop, the items and your earlier claims. Check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Semak resit sebelum memfailkan."))
+                    FootNote(tr("根据商户、物品和你以前的申报找出来。报税前请核对收据。", "Found from the shop, the items and your earlier claims. Check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Semak resit sebelum memfailkan."))
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in
@@ -548,12 +548,12 @@ struct TaxReliefView: View {
             Section {
                 Toggle(tr("提醒我报税", "Remind me to file", "Ingatkan saya memfail"), isOn: $filingReminders)
             } footer: {
-                Text(tr("3 月 1 日 e-Filing 开放时，以及 5 月 1 日（BE 表格 e-Filing 5 月 15 日截止前）提醒。有生意收入的 B 表格截止日较晚。", "On 1 March when e-Filing opens, and on 1 May before Form BE e-Filing closes on 15 May. Form B, for business income, is due later.", "Pada 1 Mac apabila e-Filing dibuka, dan 1 Mei sebelum e-Filing Borang BE tutup pada 15 Mei. Borang B untuk pendapatan perniagaan perlu kemudian."))
+                FootNote(tr("3 月 1 日 e-Filing 开放时，以及 5 月 1 日（BE 表格 e-Filing 5 月 15 日截止前）提醒。有生意收入的 B 表格截止日较晚。", "On 1 March when e-Filing opens, and on 1 May before Form BE e-Filing closes on 15 May. Form B, for business income, is due later.", "Pada 1 Mac apabila e-Filing dibuka, dan 1 Mei sebelum e-Filing Borang BE tutup pada 15 Mei. Borang B untuk pendapatan perniagaan perlu kemudian."))
             }
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("个人、配偶、子女及残障等身份类减免在报税表中直接填写，这里不记录。", "Status reliefs for yourself, your spouse, children and disability go straight on the tax form and aren't tracked here.", "Pelepasan status untuk diri, pasangan, anak dan OKU diisi terus dalam borang cukai dan tidak dijejak di sini."))
+                FootNote(tr("个人、配偶、子女及残障等身份类减免在报税表中直接填写，这里不记录。", "Status reliefs for yourself, your spouse, children and disability go straight on the tax form and aren't tracked here.", "Pelepasan status untuk diri, pasangan, anak dan OKU diisi terus dalam borang cukai dan tidak dijejak di sini."))
             }
         }
         .yuejiListSurface()
@@ -770,7 +770,7 @@ private struct TaxEstimateView: View {
             } header: {
                 Text(tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)"))
             } footer: {
-                Text(tr("月记里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in YueJi is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam YueJi ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji."))
+                FootNote(tr("MoneyTrack 里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in MoneyTrack is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam MoneyTrack ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji."))
             }
             Section(tr("家庭", "Family", "Keluarga")) {
                 Toggle(tr("配偶没有收入（RM4,000）", "Spouse with no income (RM4,000)", "Pasangan tanpa pendapatan (RM4,000)"), isOn: $spouse)
@@ -790,7 +790,7 @@ private struct TaxEstimateView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if estimate.savedByTracked > 0 {
-                        Text(tr("月记里记录的扣税项目为你少缴 \(money(estimate.savedByTracked))。", LocalizedPhrase("The reliefs recorded in YueJi cut your tax by \(money(estimate.savedByTracked))."), "Pelepasan yang direkod dalam YueJi mengurangkan cukai sebanyak \(money(estimate.savedByTracked))."))
+                        Text(tr("MoneyTrack 里记录的扣税项目为你少缴 \(money(estimate.savedByTracked))。", LocalizedPhrase("The reliefs recorded in MoneyTrack cut your tax by \(money(estimate.savedByTracked))."), "Pelepasan yang direkod dalam MoneyTrack mengurangkan cukai sebanyak \(money(estimate.savedByTracked))."))
                     }
                     if estimate.marginalRate > 0 {
                         Text(tr("现在每多申报 RM100，约少缴 RM\(estimate.marginalRate)。", LocalizedPhrase("Each extra RM100 of relief now saves about RM\(estimate.marginalRate)."), "Setiap RM100 pelepasan tambahan kini menjimatkan kira-kira RM\(estimate.marginalRate)."))
@@ -1243,7 +1243,7 @@ private struct TaxReliefClaimEditor: View {
                     }
                     DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, displayedComponents: .date)
                 } footer: {
-                    Text(tr("计入 YA \(String(year))。", LocalizedPhrase("Counts toward YA \(String(year))."), "Dikira untuk TT \(String(year))."))
+                    FootNote(tr("计入 YA \(String(year))。", LocalizedPhrase("Counts toward YA \(String(year))."), "Dikira untuk TT \(String(year))."))
                 }
                 Section {
                     NavigationLink {
@@ -1265,7 +1265,7 @@ private struct TaxReliefClaimEditor: View {
                         Button(tr("取消关联", "Unlink", "Nyahpaut"), role: .destructive) { expenseID = nil }
                     }
                 } footer: {
-                    Text(tr("请保留收据；LHDN 可在之后七年内要求查看。", "Keep the receipt: LHDN can ask for it for seven years.", "Simpan resit: LHDN boleh memintanya selama tujuh tahun."))
+                    FootNote(tr("请保留收据；LHDN 可在之后七年内要求查看。", "Keep the receipt: LHDN can ask for it for seven years.", "Simpan resit: LHDN boleh memintanya selama tujuh tahun."))
                 }
                 Section {
                     if let receipt {
@@ -1282,7 +1282,7 @@ private struct TaxReliefClaimEditor: View {
                 } header: {
                     Text(tr("收据", "Receipt", "Resit"))
                 } footer: {
-                    Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan."))
+                    FootNote(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan."))
                 }
                 Section {
                     if let link = eInvoice.flatMap(EInvoice.parse) {
@@ -1301,7 +1301,7 @@ private struct TaxReliefClaimEditor: View {
                 } header: {
                     Text(tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)"))
                 } footer: {
-                    Text(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini."))
+                    FootNote(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini."))
                 }
                 Section(tr("备注", "Note", "Nota")) {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
@@ -1352,7 +1352,7 @@ private struct TaxReliefClaimEditor: View {
                             }
                             .ignoresSafeArea()
                         } else {
-                            Text(tr("请在设置中允许月记使用相机。", "Allow YueJi to use the camera in Settings.", "Benarkan YueJi menggunakan kamera dalam Tetapan.")).padding()
+                            Text(tr("请在设置中允许 MoneyTrack 使用相机。", "Allow MoneyTrack to use the camera in Settings.", "Benarkan MoneyTrack menggunakan kamera dalam Tetapan.")).padding()
                         }
                     }
                     .navigationTitle(tr("扫描电子发票", "Scan e-Invoice", "Imbas e-Invois"))
@@ -1420,7 +1420,7 @@ struct WarrantiesView: View {
             if model.ledger.warranties.isEmpty {
                 IslandEmptyState(title: tr("记录第一份保修", "Add your first warranty", "Tambah waranti pertama"),
                                  message: tr("手机、电器或电脑的保修到期前会提醒你。", "Get a reminder before the warranty on a phone, appliance or laptop ends.", "Dapatkan peringatan sebelum waranti telefon, perkakas atau komputer riba tamat."),
-                                 mood: .happy) {
+                                 mood: .happy, symbol: "checkmark.shield") {
                     Button(tr("添加保修", "Add warranty", "Tambah waranti")) { adding = true }.yuejiActionButton()
                 }
                 .listRowBackground(Color.clear)
@@ -1436,7 +1436,7 @@ struct WarrantiesView: View {
                 } header: {
                     Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
                 } footer: {
-                    Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian."))
+                    FootNote(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian."))
                 }
             }
             if !active.isEmpty {
