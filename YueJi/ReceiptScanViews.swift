@@ -1392,7 +1392,7 @@ struct ReceiptScanView: View {
             // A new currency fetches today's rate; the person can still type their own.
             .task(id: currency) { await loadRate() }
             .disabled(model.isWorking("receipt-save"))
-            .moonAtWork(model.isWorking("receipt-save"), tr("正在保存", "Saving", "Menyimpan"))
+            .pageAtWork(model.isWorking("receipt-save"), tr("正在保存", "Saving", "Menyimpan"))
             .sheet(isPresented: $camera) {
                 ReceiptCamera { result in
                     camera = false
@@ -1627,7 +1627,7 @@ private struct ReceiptComparisonView: View {
                             .accessibilityHidden(true)
                         Text(tr("对应区域（请核对）", "Matching area — please check", "Kawasan sepadan — sila semak")).font(.footnote).foregroundStyle(.secondary)
                     } else if searching {
-                        WaxingMoonIndicator(size: 24).frame(maxWidth: .infinity)
+                        RingSpinner(size: 24).frame(maxWidth: .infinity)
                     } else {
                         Text(tr("未能可靠定位，请对照下方完整收据。", "Could not locate a unique match. Check the full receipt below.", "Tiada padanan unik. Semak resit penuh di bawah.")).font(.footnote).foregroundStyle(.secondary)
                     }

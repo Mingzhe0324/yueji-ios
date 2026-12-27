@@ -468,8 +468,7 @@ private struct LedgerMonthSummary: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
-                LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StageMark(spot: .total(1)))
+                HeroAmount(cents: shown, size: totalSize, rolls: looked == nil)
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
@@ -708,14 +707,6 @@ struct ExpensesView: View {
         } label: { ToolbarSymbol(name: "ellipsis", ringed: "ellipsis.circle") }
         .accessibilityLabel(tr("更多工具", "More tools", "Alat lain"))
     }
-    /// An entry of today just saved, with the whole month in view: a star takes it to the total at the top.
-    private func carrySavedEntry() {
-        guard isActive, path.isEmpty, !filtering, search.isEmpty, !reduceMotion, ElegantMotion.enabled,
-              let id = model.restoredFeedback?.savedExpenseID, let entry = model.expense(id: id),
-              Calendar.app.isDateInToday(entry.date), Calendar.app.isDate(entry.date, equalTo: month, toGranularity: .month),
-              entry.personalSpending != 0 else { return }
-        MoonStage.shared.carrySaved(to: 1)
-    }
     private func clearFilters() {
         withAnimation(reduceMotion ? nil : YueJiMotion.rows) { filter = LedgerFilter(); providerFilter = "all" }
     }
@@ -869,7 +860,6 @@ struct ExpensesView: View {
                 }
             }
                 .coordinateSpace(name: "ledger-list")
-                .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
                 .task(id: savedFocusTarget) {
                     guard let target = savedFocusTarget else { return }
                     await Task.yield()
@@ -946,7 +936,7 @@ struct ExpensesView: View {
                     }
                 }
                 .listSectionSpacing(12)
-                .yuejiDashboardSurface(SkyHead(title: tr("账本", "Ledger", "Lejar"))).navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
                 .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.

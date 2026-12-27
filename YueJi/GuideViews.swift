@@ -154,7 +154,7 @@ extension GuideTopic {
         ])
     }
     private static var look: GuideTopic {
-        GuideTopic("settings", title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), line: tr("深色模式、节日主题", "Dark mode and festival themes", "Mod gelap dan tema perayaan"),
+        GuideTopic("settings", title: tr("外观与语言", "Appearance & language", "Paparan & bahasa"), line: tr("语言、浅色或深色", "Language, light or dark", "Bahasa, cerah atau gelap"),
                    symbol: "circle.lefthalf.filled", color: IslandPalette.leaf, steps: [
             (.overviewGear, tr("点概览左上角的齿轮。", "Tap the gear at the top left of the Overview.", "Ketik gear di atas kiri Ringkasan."), ""),
             (.settingsAppearance, tr("打开“外观与语言”。", "Open Appearance & language.", "Buka Paparan & bahasa."), ""),

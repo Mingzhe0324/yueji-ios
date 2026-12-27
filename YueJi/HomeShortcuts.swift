@@ -268,7 +268,7 @@ extension ToolRoute {
         case .carCosts: return AnyView(CarCostsView())
         case .fuel: return AnyView(FuelSubsidyView())
         case .monthlyReview: return AnyView(MonthlyReviewView(month: MonthlyReviewReminder.previousMonth()))
-        case .yearReview: return AnyView(YearReviewView(month: MoonStory.reviewDate(month)))
+        case .yearReview: return AnyView(YearReviewView(month: YearReviewDates.opening(month)))
         case .chargeWatch: return AnyView(ChargeWatchView())
         case .duplicates: return AnyView(DuplicateReviewView())
         case .savings: return AnyView(SavingsGoalsView())

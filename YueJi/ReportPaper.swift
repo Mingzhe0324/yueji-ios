@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// What the app puts on paper. The monthly report and the year's tax reliefs look alike, and like the app's own pages:
-/// the smiling moon at the top, one large figure, light cards, and every category in its own tile and colour.
+/// the app's icon at the top, one large figure, light cards, and every category in its own tile and colour.
 enum ReportPaper {
     /// A4, in points.
     static let width: CGFloat = 595.2
@@ -61,9 +61,9 @@ final class ReportBook {
         context.draw(picture, in: place)
         context.restoreGState()
     }
-    /// The moon as a picture: its soft light has no other way onto paper.
-    static func moon(_ mood: MoonMood = .happy) -> UIImage? {
-        let renderer = ImageRenderer(content: MoonFriend(mood: mood, size: 120, lively: false))
+    /// The app's icon as a picture for the top of a page.
+    static func icon() -> UIImage? {
+        let renderer = ImageRenderer(content: AppIconPicture(size: 120))
         renderer.scale = 2
         return renderer.uiImage
     }
@@ -99,16 +99,16 @@ struct ReportLine: View {
     }
 }
 
-/// The moon, what this is, and the month or year it is about.
+/// The icon, what this is, and the month or year it is about.
 struct ReportHeader: View {
     nonisolated static let height: CGFloat = 46
     let kind: String
     let title: String
     let made: Date
-    let moon: UIImage?
+    let icon: UIImage?
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
-            if let moon { Image(uiImage: moon).resizable().scaledToFit().frame(width: 46, height: 46) }
+            if let icon { Image(uiImage: icon).resizable().scaledToFit().frame(width: 46, height: 46) }
             VStack(alignment: .leading, spacing: 1) {
                 Text(tr("MoneyTrack", "MoneyTrack", "MoneyTrack") + " · " + kind).font(.system(size: 10, weight: .semibold)).foregroundStyle(ReportPaper.accent)
                 ReportLine(title).font(.system(size: 21, weight: .bold)).foregroundStyle(ReportPaper.ink)
@@ -311,7 +311,7 @@ private struct TaxReportPage: View {
     let count: Int
     let last: Bool
     let made: Date
-    let moon: UIImage?
+    let icon: UIImage?
     private var note: String {
         var claims = 0
         for relief in report.reliefs { claims += relief.rows.count }
@@ -324,7 +324,7 @@ private struct TaxReportPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ReportHeader(kind: tr("扣税整理", "Tax relief", "Pelepasan cukai"), title: TaxReportPage.title(report.year), made: made, moon: moon)
+            ReportHeader(kind: tr("扣税整理", "Tax relief", "Pelepasan cukai"), title: TaxReportPage.title(report.year), made: made, icon: icon)
                 .padding(.bottom, 18)
             if number == 1 {
                 ReportHero(title: tr("可申报合计", "Claimable total", "Jumlah boleh dituntut"), cents: report.total, note: note)
@@ -450,9 +450,9 @@ enum TaxReliefPDF {
         let pages: [[TaxReportLayout.Piece]] = TaxReportLayout.pages(report.reliefs.map { $0.rows.map(\.height) }, tail: tail)
         let count: Int = pages.count + report.receipts.count
         let made = Date()
-        let moon: UIImage? = ReportBook.moon()
+        let icon: UIImage? = ReportBook.icon()
         for (index, pieces) in pages.enumerated() {
-            book.add(TaxReportPage(report: report, pieces: pieces, number: index + 1, count: count, last: index == pages.count - 1, made: made, moon: moon))
+            book.add(TaxReportPage(report: report, pieces: pieces, number: index + 1, count: count, last: index == pages.count - 1, made: made, icon: icon))
         }
         for (index, claim) in report.receipts.enumerated() {
             let photo: UIImage? = TaxReceiptStore.image(for: claim.id)

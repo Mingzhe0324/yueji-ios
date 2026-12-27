@@ -312,8 +312,8 @@ struct RecurringScheduleRow: View {
         let _ = uiLocale.identifier
         let state = status
         NavigationLink { RecurringDetailView(ruleID: rule.id) } label: {
-            // Paused schedules doze; cancelled ones are crossed out.
-            RecordRow(symbol: rule.isTracking ? model.ledger.categorySymbol(rule.category) : (rule.cancelledAt == nil ? "moon.zzz.fill" : "xmark"),
+            // Paused schedules carry the pause sign; cancelled ones are crossed out.
+            RecordRow(symbol: rule.isTracking ? model.ledger.categorySymbol(rule.category) : (rule.cancelledAt == nil ? "pause.fill" : "xmark"),
                       color: rule.isTracking ? model.ledger.categoryTint(rule.category) : IslandPalette.pebble, title: rule.name) {
                 Text(Currency.shown(rule.minor, rule.currency))
             } details: {
@@ -646,7 +646,6 @@ struct RecurringEditor: View {
                 if rateBusy { ProgressView().controlSize(.small) }
                 else if !rateStatus.isEmpty { Text(rateStatus).font(.footnote).foregroundStyle(.secondary) }
             }
-            .amountMoon(AmountCompany(picked: category, saving: saving))
             .pageRow(top: 12, bottom: 12)
         }.listSectionSpacing(8)
     }

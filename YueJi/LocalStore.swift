@@ -38,32 +38,15 @@ struct AutomationDelivery: Codable, Identifiable {
     }
 }
 
-enum AutomationNotificationSound: String {
-    case incoming, outgoing, neutral
-}
-
 struct AutomationResult {
     var title: String
     var message: String
     var expenseID: String? = nil
     var noticeID: String? = nil
     var shouldNotify = true
-    var sound: AutomationNotificationSound = .neutral
 }
 
 extension Ledger {
-    // Direction comes from the saved transaction, never from notification prose.
-    // Ambiguous and duplicate outcomes must not sound like a fresh money movement.
-    func notificationSound(expenseID: String?, noticeID: String?) -> AutomationNotificationSound {
-        if let expenseID, expenses.contains(where: { $0.id == expenseID }) { return .outgoing }
-        guard let noticeID, let notice = tngNotices.first(where: { $0.id == noticeID }),
-              !notice.possibleDuplicate, notice.status != "ignored" else { return .neutral }
-        switch notice.kind {
-        case "incoming": return .incoming
-        case "transfer", "payment": return .outgoing
-        default: return .neutral
-        }
-    }
     mutating func applyDelivery(_ delivery: AutomationDelivery, analysis: BankNotificationAnalysis? = nil, automaticBalances: Bool = false) throws -> AutomationResult {
         try delivery.validate()
         if seenEvents.contains(delivery.marker) {
@@ -82,8 +65,7 @@ extension Ledger {
             }
             result = AutomationResult(title: processed.expenseID == nil ? tr("MoneyTrack · 交易处理结果", "MoneyTrack · Transaction result", "MoneyTrack · Hasil transaksi") : tr("MoneyTrack · 已自动记账", "MoneyTrack · Automatically recorded", "MoneyTrack · Direkod secara automatik"),
                                       message: processed.message, expenseID: processed.expenseID, noticeID: processed.noticeID,
-                                      shouldNotify: processed.accepted || shouldReviewFinancialNotification(delivery.body, title: delivery.title),
-                                      sound: copy.notificationSound(expenseID: processed.expenseID, noticeID: processed.noticeID))
+                                      shouldNotify: processed.accepted || shouldReviewFinancialNotification(delivery.body, title: delivery.title))
         } else {
             guard let amount = delivery.amount else { throw LedgerError.invalid("Apple Pay 缺少金额，请检查快捷指令。") }
             let date = delivery.applePayDate
@@ -99,7 +81,7 @@ extension Ledger {
             let detail = entry.map { automaticExpenseDetail($0) } ?? (pending == nil ? tr("这笔付款已记录，没有重复入账。", "This payment is already recorded. No duplicate was added.", "Bayaran ini telah direkod. Tiada pendua ditambah.") : tr("疑似重复，已保留待确认，尚未再次计入消费。", "Possible duplicate kept for review; not added to spending again.", "Kemungkinan pendua disimpan untuk semakan; tidak ditambah semula pada belanja."))
             copy.logAutomation(source: "Apple Pay", outcome: saved ? "saved" : (pending == nil ? "duplicate" : "pending"), detail: detail)
             result = AutomationResult(title: saved ? tr("MoneyTrack · 已自动记账", "MoneyTrack · Automatically recorded", "MoneyTrack · Direkod secara automatik") : (pending == nil ? tr("MoneyTrack · 未重复记账", "MoneyTrack · Duplicate skipped", "MoneyTrack · Pendua dilangkau") : tr("MoneyTrack · Apple Pay 待确认", "MoneyTrack · Apple Pay needs review", "MoneyTrack · Apple Pay perlu semakan")),
-                                      message: detail, expenseID: entry?.id, noticeID: pending?.id, sound: saved ? .outgoing : .neutral)
+                                      message: detail, expenseID: entry?.id, noticeID: pending?.id)
         }
         if let id = result.expenseID {
             // A payment that renews a confirmed schedule is matched to it, or takes the place of
@@ -228,13 +210,13 @@ actor AutomationRecovery {
         }
         if result.shouldNotify && sendsNotifications && store.isActive {
             await LedgerNotifications.result(title: result.title, body: result.message,
-                                             expenseID: result.expenseID, noticeID: result.noticeID, deliveryID: delivery.id, sound: result.sound)
+                                             expenseID: result.expenseID, noticeID: result.noticeID, deliveryID: delivery.id)
         }
         // A matched renewal moves its schedule on, and its reminders with it. A day that has its first entry needs no
         // reminder in the evening.
         if sendsNotifications && store.isActive, let ledger = try? store.read() {
             await RenewalReminders.sync(ledger)
-            await MoonReminderKeeper.shared.sync(WrittenDays(ledger: ledger))
+            await ReminderKeeper.shared.sync(WrittenDays(ledger: ledger))
         }
         return result
     }

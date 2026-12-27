@@ -711,7 +711,7 @@ struct LedgerRecoveryView: View {
             .navigationTitle(tr("恢复账本", "Recover ledger", "Pulihkan lejar"))
             .navigationBarTitleDisplayMode(.inline)
             .disabled(working)
-            .moonAtWork(working, tr("正在处理", "Working", "Sedang diproses"))
+            .pageAtWork(working, tr("正在处理", "Working", "Sedang diproses"))
             .task { await check() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do { read(try result.get()) } catch { self.error = error.localizedDescription }

@@ -53,9 +53,8 @@ extension EnvironmentValues {
     }
 }
 
-/// The page behind every tab: the system's grouped background, lit by the sky of the moment (`LivingSky`) or by a
-/// festival's colours. Only the tab in view moves. Text and cards keep the system's own colours, and what else is in the
-/// sky stays beside the words (`SkySceneLayer`).
+/// The page behind every tab: the system's grouped background, with a soft light at the top (`LivingSky`). Only the tab
+/// in view moves. Text and cards keep the system's own colours.
 struct AmbientGlowBackdrop: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -66,8 +65,6 @@ struct AmbientGlowBackdrop: View {
     @Environment(\.ambientActive) private var active
     @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage("playfulAnimations") private var animateChanges = true
-    @AppStorage(Festival.settingKey) private var festivals = true
-    @AppStorage(Festival.previewKey) private var festivalPreview = ""
     /// False for an instant as a tab opens, so its light settles into place.
     @State private var settled = true
     @State private var opened = false
@@ -98,9 +95,8 @@ struct AmbientGlowBackdrop: View {
         let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
         return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
     }
-    /// The festival's colours during one, otherwise the time of day's (or a calm fixed trio when that's off).
-    private func colors(at date: Date, festive: [Color]?) -> [Color] {
-        if let festive, !festive.isEmpty { return festive }
+    /// The time of day's colours, or a calm fixed trio when that's off.
+    private func colors(at date: Date) -> [Color] {
         guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
         let now: Double = hour(date)
         return (0..<3).map { layer in
@@ -109,13 +105,10 @@ struct AmbientGlowBackdrop: View {
         }
     }
     private func surface(date: Date) -> some View {
-        let dark: Bool = scheme == .dark
-        let festive: [Color]? = festivals ? Festival.showing(on: date, preview: festivalPreview)?.light(dark: dark) : nil
-        let strength: Double = festive == nil ? (dark ? 0.5 : 0.3) : Festival.strength(dark: dark)
-        return IslandTheme.paper
+        IslandTheme.paper
             .overlay {
                 if !plain {
-                    LivingSky(colors: colors(at: date, festive: festive), strength: strength, moving: moving)
+                    LivingSky(colors: colors(at: date), strength: scheme == .dark ? 0.5 : 0.3, moving: moving)
                         .opacity(settled ? 1 : 0.45)
                         .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
                 }
@@ -247,9 +240,9 @@ extension View {
 private struct YueJiListSurface: ViewModifier {
     /// The tabs' root pages get the kit's softly lit page and a large title. Every other page is as
     /// plain as the entry form: a small title, the first card close under it, and as much room between the cards.
-    var head: SkyHead?
+    var root = false
     @ViewBuilder func body(content: Content) -> some View {
-        if head != nil {
+        if root {
             surface(content)
         } else { surface(content).underInlineTitle().navigationBarTitleDisplayMode(.inline) }
     }
@@ -260,7 +253,7 @@ private struct YueJiListSurface: ViewModifier {
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
             .background {
-                if head != nil { AmbientGlowBackdrop() } else { IslandBackdrop() }
+                if root { AmbientGlowBackdrop() } else { IslandBackdrop() }
             }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
@@ -268,7 +261,7 @@ private struct YueJiListSurface: ViewModifier {
     }
 }
 private struct YueJiScrollEdge: ViewModifier {
-    /// A page without rows of text, such as the star path, dissolves at the top as well.
+    /// A page without rows of text dissolves at the top as well.
     var softTop = false
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @ViewBuilder func body(content: Content) -> some View {
@@ -282,7 +275,7 @@ private struct YueJiScrollEdge: ViewModifier {
 extension View {
     func yuejiListSurface() -> some View { modifier(YueJiListSurface()) }
     /// A tab's root list: the grouped list over the kit's softly lit page.
-    func yuejiDashboardSurface(_ head: SkyHead) -> some View { modifier(YueJiListSurface(head: head)) }
+    func yuejiDashboardSurface() -> some View { modifier(YueJiListSurface(root: true)) }
     /// A page that isn't a list; with `glow` it stands in the same light as the tabs.
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
@@ -294,18 +287,18 @@ extension View {
             .modifier(YueJiScrollEdge(softTop: softTop))
     }
     func yuejiUpdating(_ updating: Bool) -> some View {
-        overlay(alignment: .top) { if updating { UpdatingMoon() } }
+        overlay(alignment: .top) { if updating { UpdatingRing() } }
     }
     func yuejiSheetSurface() -> some View {
         modifier(YueJiSheetSurface())
     }
 }
-/// A page's small moon while its figures load. Most loads end before it shows, so it never flickers past.
-private struct UpdatingMoon: View {
+/// A page's small ring while its figures load. Most loads end before it shows, so it never flickers past.
+private struct UpdatingRing: View {
     @State private var visible = false
     var body: some View {
         ZStack {
-            if visible { WaxingMoonIndicator(size: 18).transition(.opacity) }
+            if visible { RingSpinner(size: 18).transition(.opacity) }
         }
         .frame(width: 18, height: 18).padding(12)
         .accessibilityElement(children: .ignore)
@@ -399,8 +392,6 @@ struct MainView: View {
     @State private var showingGuide = false
     @State private var showingBackupWelcome = true
     @State private var selectedTab = 0
-    /// Today, answered with "nothing today" on the Home Screen.
-    @State private var quietDay: Int?
     @SceneStorage("ledgerShownMonth") private var ledgerMonthTimestamp: Double = ShownMonth.followsCalendar
     @State private var ledgerMonthRequest: LedgerMonthRequest?
     @State private var showingNewTNG = false
@@ -408,13 +399,13 @@ struct MainView: View {
     @State private var notificationDestination: NotificationDestination?
     @State private var logoFinished = false
     /// A new entry from the quick-add bar above the tab bar (iOS 26).
-    /// The app appears through the opening's moon; a plain fade without animations.
+    /// The opening fades into the app.
     private var openingExit: AnyTransition {
         .opacity.animation(.easeOut(duration: 0.24))
     }
-    /// The Overview's sky and the bank cards answer to the phone in the hand while they are in view.
+    /// The bank cards answer to the phone in the hand while they are in view.
     private var followsPhone: Bool {
-        playful && !reduceMotion && phase == .active && model.didFinishLaunch && (selectedTab == 0 || selectedTab == 5)
+        playful && !reduceMotion && phase == .active && model.didFinishLaunch && selectedTab == 5
             && !ProcessInfo.processInfo.isLowPowerModeEnabled
     }
     private func finishLaunchIfReady() {
@@ -433,15 +424,10 @@ struct MainView: View {
         }
     }
     /// yueji://add from the budget widget or the Control Center button, and the widget's other tiles (yueji://scan,
-    /// income, transfer): it waits for launch like a notification. So does yueji://goal?id=… from the savings jar. And the
-    /// moon's widget: the Overview, where the same moon is, and its answer "nothing today".
+    /// income, transfer): it waits for launch like a notification. So does yueji://goal?id=… from the savings
+    /// widget.
     private func open(_ url: URL) {
         guard url.scheme == "yueji" else { return }
-        if url.host == "moon" || url.host == "quiet" {
-            selectedTab = 0
-            if url.host == "quiet" { quietDay = DayNumber.of(Date()); answerQuietDay() }
-            return
-        }
         guard let target = Self.destination(url) else { return }
         UserDefaults.standard.set(target, forKey: "pendingNotificationDestination")
         openPendingNotification()
@@ -457,23 +443,7 @@ struct MainView: View {
         guard let shortcut = IconShortcut(rawValue: url.host ?? "") else { return nil }
         return ["recordID": "new", "kind": shortcut.rawValue, "action": "view"]
     }
-    /// The answer given on the Home Screen, once the page is there to show the star it earns.
-    private func answerQuietDay() {
-        guard let day = quietDay, model.loaded, model.didFinishLaunch, phase == .active else { return }
-        quietDay = nil
-        guard day == DayNumber.of(Date()), !model.isPreview, !model.writtenDays.has(day) else { return }
-        Task {
-            // The page is seen first, still asking.
-            try? await Task.sleep(for: .milliseconds(700))
-            guard !model.writtenDays.has(day) else { return }
-            DailyStars.shared.answering()
-            MoonHeart.shared.feel(.proud, for: 2.4)
-            MoonHeart.shared.hop(0.5)
-            model.change { $0.setQuiet(day, true) }
-        }
-    }
     private func openPendingNotification() {
-        answerQuietDay()
         guard model.loaded, model.didFinishLaunch, !showingGuide, !showingNewTNG, notificationDestination == nil, model.allocationRequest == nil,
               model.feedbackOwners.isVisible(nil),
               let value = UserDefaults.standard.dictionary(forKey: "pendingNotificationDestination"),
@@ -585,7 +555,6 @@ struct MainView: View {
             }
         }
             .task(id: phase) {
-                if phase != .active { FeedbackSounds.shared.stop() }
                 // The first read must run even before scene activation arrives.
                 // Later background/inactive transitions do not reload the ledger.
                 guard phase == .active || !model.loaded else { return }
@@ -604,7 +573,7 @@ struct MainView: View {
                 // Defer permission prompts, recovery and network updates until the opening ends.
                 await LedgerNotifications.prepareAutomaticResultsAuthorization()
                 // A new day, another language or a new version: the next two weeks are planned again.
-                await MoonReminderKeeper.shared.sync(model.writtenDays)
+                await ReminderKeeper.shared.sync(model.writtenDays)
                 // Reminders already fired make way for the next ones, in the current language.
                 await RenewalReminders.sync(model.ledger)
                 guard !Task.isCancelled else { return }

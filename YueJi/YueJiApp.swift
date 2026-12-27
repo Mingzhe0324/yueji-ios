@@ -279,7 +279,6 @@ struct RestoredLedgerFeedback {
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {
-            // A star may be about to carry it to the total: then the chime sounds as it lands.
             ArrivalCue.shared.offer(moment)
             if UIAccessibility.isVoiceOverRunning { UIAccessibility.post(notification: .announcement, argument: detail.isEmpty ? feedbackMessage : feedbackMessage + ". " + detail) }
         }
@@ -335,7 +334,7 @@ struct RestoredLedgerFeedback {
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
         let days: WrittenDays = writtenDays
-        Task { await MoonReminderKeeper.shared.sync(days) }
+        Task { await ReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.
         WidgetBridge.publish(fresh)
         Task { await ChargeWatchNotifier.shared.check() }

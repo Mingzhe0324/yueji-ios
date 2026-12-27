@@ -36,20 +36,16 @@ final class VisualDetailsTests: XCTestCase {
         XCTAssertTrue(pace.ongoing)
         XCTAssertEqual(pace.used, 0.62, accuracy: 0.0001)
         XCTAssertEqual(pace.elapsed, 24.0 / 31, accuracy: 0.0001)
-        // The gold thread ends at today's bead.
-        XCTAssertEqual(pace.thread, 23.0 / 31, accuracy: 0.0001)
         XCTAssertFalse(pace.ahead)
 
         let ended = BudgetPace(spent: 0, budget: 100000, month: day(2026, 9, 1), now: day(2026, 10, 24))
         XCTAssertEqual(ended.daysPassed, 30)
         XCTAssertFalse(ended.ongoing)
         XCTAssertEqual(ended.elapsed, 1)
-        XCTAssertEqual(ended.thread, 1)
 
         let coming = BudgetPace(spent: 0, budget: 100000, month: day(2026, 12, 1), now: day(2026, 10, 24))
         XCTAssertEqual(coming.daysPassed, 0)
         XCTAssertEqual(coming.elapsed, 0)
-        XCTAssertEqual(coming.thread, 0)
     }
 
     func testAheadOfTheMonthOnlyWhenClearlyFasterAndStillWithinBudget() {

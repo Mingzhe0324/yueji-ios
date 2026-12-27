@@ -86,8 +86,6 @@ struct YearReviewView: View {
     @State private var snapshot: YearSnapshot?
     @State private var loaded: YearQuery?
     @State private var zone = SwipeZone()
-    @State private var story: StoryOpening?
-    @Namespace private var growth
 
     /// Where the months chart is on screen, so a sideways drag there picks a bar instead of
     /// changing the year. A class, so following it while scrolling never redraws the page.
@@ -113,12 +111,6 @@ struct YearReviewView: View {
     private var earliestYear: Int { min(snapshot?.earliestYear ?? year, year) }
     private func amountText(_ cents: Int) -> String { hidden ? DashboardView.maskedAmount : money(cents) }
     private func monthName(_ month: Int) -> String { calendar.standaloneMonthSymbols[month - 1] }
-    /// "Play your 2026 story", or "so far" while the year is under way.
-    private var storyTitle: String {
-        let shown: String = String(year)
-        if year >= currentYear { return tr("播放 \(shown) 至今的故事", LocalizedPhrase("Play your \(shown) so far"), "Main kisah \(shown) setakat ini") }
-        return tr("播放 \(shown) 年度故事", LocalizedPhrase("Play your \(shown) story"), "Main kisah \(shown) anda")
-    }
 
     var body: some View {
         let _ = uiLocale.identifier
@@ -170,7 +162,6 @@ struct YearReviewView: View {
         .navigationTitle(tr("年度回顾", "Year in review", "Imbasan tahunan")).navigationBarTitleDisplayMode(.inline)
         .refreshable { await model.refresh(postRecurring: false) }
         .yuejiUpdating(loaded != query)
-        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: query) {
             guard loaded != query else { return }
             do {
@@ -479,7 +470,7 @@ struct YearReviewView: View {
             }
             if let day = snapshot.biggestDay, let cell = snapshot.days[day] {
                 Button { jump(day) } label: {
-                    IslandRowLabel(title: tr("花得最多的一天", "Biggest day", "Hari paling banyak"), symbol: "star.fill", color: IslandPalette.leaf,
+                    IslandRowLabel(title: tr("花得最多的一天", "Biggest day", "Hari paling banyak"), symbol: "calendar", color: IslandPalette.leaf,
                                    value: dateLabel(day) + " · " + amountText(cell.cents)).rowInk()
                 }
                 .accessibilityHint(tr("在日历中显示这一天", "Shows this day in the calendar", "Tunjukkan hari ini dalam kalendar"))

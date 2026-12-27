@@ -1,10 +1,5 @@
 import Foundation
 
-/// Days as numbers, and what the app tells its widgets about the days written down. This file is compiled into both the
-/// app and the widget extension.
-
-// MARK: - Days as numbers
-
 /// A day as one number (days since 1 January 1970, by the clock where the phone is), so that days in a row are numbers
 /// in a row.
 enum DayNumber {
@@ -54,46 +49,5 @@ enum DayNumber {
     /// The first day of its week.
     static func weekStart(_ number: Int, firstWeekday: Int = Calendar.app.firstWeekday) -> Int {
         number - ((weekday(number) - firstWeekday) % 7 + 7) % 7
-    }
-}
-
-/// A day as its star shows it.
-enum DayStar: Equatable {
-    /// It has an entry.
-    case written
-    /// "Nothing spent", said by the person.
-    case quiet
-    /// Today, still open.
-    case open
-    case missing
-    case ahead
-    var earned: Bool { self == .written || self == .quiet }
-}
-
-/// The days written down, as far as the moon's widget needs them.
-struct StarSnapshot: Codable, Equatable {
-    /// The day this was written, as a number.
-    var today: Int
-    /// Days in a row up to that day, which may still be open.
-    var run: Int
-    /// The days written down in the three weeks before it, and that day itself.
-    var days: [Int]
-
-    func has(_ day: Int) -> Bool { days.contains(day) }
-    /// Days in a row as of a day, which may be later than the one this was written on. A day nobody wrote down ends the
-    /// run once it is over.
-    func run(on day: Int) -> Int {
-        if day == today { return run }
-        return day == today + 1 && has(today) ? run : 0
-    }
-    /// The seven days of a day's week.
-    func week(of day: Int, firstWeekday: Int = Calendar.app.firstWeekday) -> [DayStar] {
-        let start: Int = DayNumber.weekStart(day, firstWeekday: firstWeekday)
-        return (0..<7).map { offset -> DayStar in
-            let number: Int = start + offset
-            if number > day { return .ahead }
-            if has(number) { return .written }
-            return number == day ? .open : .missing
-        }
     }
 }

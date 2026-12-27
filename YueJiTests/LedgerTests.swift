@@ -1,7 +1,6 @@
 import XCTest
 import UserNotifications
 import UIKit
-import AVFoundation
 import SwiftUI
 import CoreLocation
 @testable import YueJi
@@ -4447,14 +4446,6 @@ final class LedgerTests: XCTestCase {
         XCTAssertEqual(localizedError(legacyReason), legacyReason)
     }
 
-    @MainActor func testSystemNotificationSoundIsInMainBundleAndDecodes() throws {
-        let url = try XCTUnwrap(Bundle.main.url(forResource: "YueJiMoonDrop", withExtension: "wav"))
-        let player = try AVAudioPlayer(contentsOf: url)
-        XCTAssertEqual(player.duration, 1.08, accuracy: 0.002)
-        XCTAssertEqual(player.numberOfChannels, 1)
-        XCTAssertEqual(LedgerNotifications.automationSoundName, url.lastPathComponent)
-    }
-
     func testRecoveryAfterCommitDoesNotPostAgain() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -4729,17 +4720,6 @@ final class LedgerTests: XCTestCase {
         ledger.tngNotices[0].resolution = "duplicate"
         XCTAssertThrowsError(try ledger.reopenExcludedNotice(id: id))
         XCTAssertEqual(ledger.tngNotices[0].status, "ignored")
-    }
-
-    @MainActor func testBundledFeedbackSoundsDecodeWithoutPlaying() throws {
-        for name in FeedbackSounds.Cue.allCases.map(\.rawValue) {
-            let asset = try XCTUnwrap(NSDataAsset(name: name), name)
-            let player = try AVAudioPlayer(data: asset.data)
-            XCTAssertGreaterThan(player.duration, 0.15)
-            // The opening and the wind through the sky go with a longer motion; everything else is over at once.
-            XCTAssertLessThan(player.duration, ["LaunchChime": 1.7, "BreezeCue": 2.4][name] ?? 1.2, name)
-            XCTAssertEqual(player.numberOfChannels, 1)
-        }
     }
 
     func testUndoRestoresWholeEntriesAndPreservesNewWrites() throws {
@@ -6381,15 +6361,6 @@ final class FeedbackPolicyTests: XCTestCase {
         tracker.observe(["old", "later"])
         XCTAssertTrue(tracker.pending.isEmpty)
     }
-    @MainActor func testSoundModesRespectMasterMuteAndLimitSuccessMode() {
-        let success: Set<FeedbackSounds.Cue> = [.saved, .savedMid, .savedDeep, .goal]
-        for cue in FeedbackSounds.Cue.allCases {
-            XCTAssertFalse(FeedbackSounds.permits(cue, mode: "full", enabled: false))
-            XCTAssertFalse(FeedbackSounds.permits(cue, mode: "off", enabled: true))
-            XCTAssertTrue(FeedbackSounds.permits(cue, mode: "full", enabled: true))
-            XCTAssertEqual(FeedbackSounds.permits(cue, mode: "success", enabled: true), success.contains(cue))
-        }
-    }
 }
 
 /// The Overview trend totals each month's personal spending in one pass. Display only.
@@ -7354,20 +7325,6 @@ final class UniversalBankAndPaymentTimeTests: XCTestCase {
 }
 
 final class DirectionNotificationSoundTests: XCTestCase {
-    func testPendingPaymentDirectionDoesNotDependOnAccountAllocation() {
-        var ledger = Ledger()
-        var notice = TNGNotice(id: "pending-card", body: "Card payment", title: "Bank", date: Date(),
-                               usesReceivedDate: false, kind: "payment", status: "pending", cents: 1880, party: "Cafe")
-        ledger.tngNotices = [notice]
-        XCTAssertEqual(ledger.notificationSound(expenseID: nil, noticeID: notice.id), .outgoing)
-        notice.status = "ignored"
-        ledger.tngNotices = [notice]
-        XCTAssertEqual(ledger.notificationSound(expenseID: nil, noticeID: notice.id), .neutral)
-        notice.status = "pending"
-        notice.possibleDuplicate = true
-        ledger.tngNotices = [notice]
-        XCTAssertEqual(ledger.notificationSound(expenseID: nil, noticeID: notice.id), .neutral)
-    }
 
     func testSharedDateLabelsIncludeWeekdayWithAndWithoutTime() throws {
         let locale = Locale(identifier: AppLanguage.localeID)
@@ -7386,41 +7343,23 @@ final class DirectionNotificationSoundTests: XCTestCase {
         }
     }
 
-    func testDirectionFromSavedResultAndNeutralForDuplicateOrUnknown() throws {
+    func testWhatADeliveryBecomes() throws {
         let now = Date()
         var ledger = Ledger()
-        let incoming = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 10.00 received from AMY for ME.", title: "Ka-ching! Incoming Money.", date: now))
-        XCTAssertEqual(incoming.sound, .incoming)
+        _ = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 10.00 received from AMY for ME.", title: "Ka-ching! Incoming Money.", date: now))
         XCTAssertTrue(ledger.expenses.isEmpty)
-        let transfer = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 20.00 has been successfully transferred to SAM.", title: "Transfer Successful", date: now))
-        XCTAssertEqual(transfer.sound, .outgoing)
+        _ = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 20.00 has been successfully transferred to SAM.", title: "Transfer Successful", date: now))
         var apple = AutomationDelivery(kind: "applePay", amount: 8, merchant: "CAFE")
         apple.useTransactionDate = false
         let paid = try ledger.applyDelivery(apple)
-        XCTAssertEqual(paid.sound, .outgoing)
         XCTAssertNotNil(paid.expenseID)
-        let repeatResult = try ledger.applyDelivery(apple)
-        XCTAssertEqual(repeatResult.sound, .neutral)
-        let duplicate = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 10.00 received from AMY for ME.", title: "Ka-ching! Incoming Money.", date: now.addingTimeInterval(15)))
-        XCTAssertEqual(duplicate.sound, .neutral)
-        let unknown = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "Refund RM5.00 credited", date: now))
-        XCTAssertEqual(unknown.sound, .neutral)
+        let entries: Int = ledger.expenses.count
+        _ = try ledger.applyDelivery(apple)
+        XCTAssertEqual(ledger.expenses.count, entries, "The same payment twice is one entry")
+        _ = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "RM 10.00 received from AMY for ME.", title: "Ka-ching! Incoming Money.", date: now.addingTimeInterval(15)))
+        _ = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "Refund RM5.00 credited", date: now))
         let ad = try ledger.applyDelivery(AutomationDelivery(kind: "notification", body: "Make 2 QR payments and earn up to RM10 cashback."))
         XCTAssertFalse(ad.shouldNotify)
-        XCTAssertEqual(ad.sound, .neutral)
-    }
-    @MainActor func testSystemSoundsAreDistinctBundledDecodableFiles() throws {
-        let incoming = LedgerNotifications.soundName(for: .incoming)
-        let outgoing = LedgerNotifications.soundName(for: .outgoing)
-        XCTAssertNotEqual(incoming, outgoing)
-        XCTAssertEqual(LedgerNotifications.soundName(for: .neutral), LedgerNotifications.automationSoundName)
-        for name in [incoming, outgoing] {
-            let url = try XCTUnwrap(Bundle.main.url(forResource: String(name.dropLast(4)), withExtension: "wav"))
-            let audio = try AVAudioPlayer(contentsOf: url)
-            XCTAssertGreaterThan(audio.duration, 0.7)
-            XCTAssertLessThan(audio.duration, 1.2)
-            XCTAssertEqual(audio.numberOfChannels, 1)
-        }
     }
 }
 

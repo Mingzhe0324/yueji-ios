@@ -219,7 +219,6 @@ private struct NetWorthItemEditor: View {
                             TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing).accessibilityLabel(title)
                         }
                     }
-                    .amountMoon(AmountCompany(picked: group.rawValue, saving: saving))
                     .pageRow(top: 12, bottom: 12)
                 }.listSectionSpacing(8)
                 Section(tr("资产", "Assets", "Aset")) { tiles(NetWorthGroup.allCases.filter { !$0.isLiability }, IslandPalette.mint) }

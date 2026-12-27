@@ -77,7 +77,7 @@ for folder in ('YueJi', 'YueJiWidgets'):
 print(f'PASS: {len(compiled)} app Swift files in build, localized resources, references, Info.plist and shared scheme.')
 
 # Brand resources must reach the existing asset catalog build phase.
-import struct, wave
+import struct
 icon = root / 'YueJi/Assets.xcassets/AppIcon.appiconset/Icon.png'
 header = icon.read_bytes()[:33]
 assert header[:8] == b'\x89PNG\r\n\x1a\n'
@@ -106,20 +106,17 @@ assert any(not color.get('appearances') for color in launch_color['colors']), 'L
 assert any({'appearance': 'luminosity', 'value': 'dark'} in color.get('appearances', []) for color in launch_color['colors']), 'Launch background needs a dark appearance'
 assert all(float(color['color']['components']['alpha']) == 1 for color in launch_color['colors']), 'Launch background must be opaque'
 print('PASS: launch screen background resolves to bundled, opaque light and dark colors.')
-cues = re.findall(r'case ([^\n]+)', re.search(r'enum Cue: String.*?\n        static', (root / 'YueJi/Feedback.swift').read_text(encoding='utf-8'), re.S).group(0))
-cues = re.findall(r'= "(\w+)"', ' '.join(cues))
-assert len(cues) == 24, cues
-for name in cues:
-    asset = root / 'YueJi/Assets.xcassets' / (name + '.dataset')
-    metadata = json.loads((asset / 'Contents.json').read_text())
-    audio = asset / metadata['data'][0]['filename']
-    with wave.open(str(audio)) as wav:
-        assert wav.getnchannels() == 1 and wav.getsampwidth() == 2
-        assert 0.15 < wav.getnframes() / wav.getframerate() < {'LaunchChime': 1.7, 'BreezeCue': 2.4}.get(name, 1.2)
-        samples = struct.unpack('<' + 'h' * wav.getnframes(), wav.readframes(wav.getnframes()))
-        peak = max(abs(x) for x in samples)
-        assert 1000 < peak < 16000, 'Missing sound or excessive peak'
-print('PASS: 1024px opaque icon, dedicated opening logo and 24 decodable PCM sound assets.')
+# The app is silent: no sound is built in, played or named. Notifications use the iPhone's own.
+assert not [str(p.relative_to(root)) for folder in ('YueJi', 'YueJiWidgets') for p in (root / folder).rglob('*') if p.suffix.lower() in ('.wav', '.caf', '.mp3', '.m4a', '.aiff')], 'The app has no sounds of its own'
+for source in (root / 'YueJi').glob('*.swift'):
+    text = source.read_text(encoding='utf-8')
+    for name in ('AVAudioPlayer', 'AVAudioEngine', 'AudioServicesPlay', 'UNNotificationSound(named'):
+        assert name not in text, f'{source.name} plays a sound: {name}'
+# Nothing of the mascot of earlier versions is left.
+for source in [*(root / 'YueJi').glob('*.swift'), *(root / 'YueJiWidgets').glob('*.swift')]:
+    found = re.search(r'\b(?:Moon\w+|Festival|Star(?:Gold|Path|Jar|Shape|Words)\w*|SkyScene\w*)\b|"moon[.\w]*"', source.read_text(encoding='utf-8'))
+    assert not found, f'{source.name} still draws the mascot: {found.group(0)}'
+print('PASS: 1024px opaque icon, dedicated opening logo, no sounds and no mascot.')
 
 # AltStore and other sideloading tools read the loose CFBundleIconFiles icons.
 def png_header(path):
@@ -165,24 +162,14 @@ for source in (root / 'YueJi').rglob('*.swift'):
     text = source.read_text(encoding='utf-8')
     assert 'UNNotificationAttachment' not in text, f'Unexpected notification attachment in {source.name}'
     assert 'attachThumbnail' not in text, f'Removed thumbnail API still referenced in {source.name}'
-reminder = (root / 'YueJi/MoonReminder.swift').read_text(encoding='utf-8')
-assert 'static let prefix = "yueji.daily-reminder"' in reminder and 'hasPrefix(MoonReminder.prefix)' in reminder, 'The repeating reminder of older versions must make way for the planned ones.'
+reminder = (root / 'YueJi/DailyReminder.swift').read_text(encoding='utf-8')
+assert 'static let prefix = "yueji.daily-reminder"' in reminder and 'hasPrefix(DailyReminder.prefix)' in reminder, 'The repeating reminder of older versions must make way for the planned ones.'
 print('PASS: IPA/AltStore icon fallbacks are bundled; notification thumbnails are disabled.')
 
 # Regression from build 53: overview still referenced removed deletion state.
 for source in (root / 'YueJi').glob('*.swift'):
     assert 'removingExpenseIDs' not in source.read_text(), f'Stale deletion state in {source.name}'
 print('PASS: no references to removed delayed-deletion state.')
-
-# System notification sounds must be standalone resources, not catalog-only data.
-assert 'YueJiMoonDrop.wav' in resources
-with wave.open(str(root / 'YueJi/YueJiMoonDrop.wav')) as wav:
-    assert wav.getnchannels() == 1 and wav.getsampwidth() == 2 and wav.getframerate() == 44100
-    assert 1.0 <= wav.getnframes() / wav.getframerate() <= 1.2
-    pcm = struct.unpack('<' + 'h' * wav.getnframes(), wav.readframes(wav.getnframes()))
-    assert max(abs(v) for v in pcm) == 12000
-    assert pcm[0] == 0 and pcm[-1] == 0
-print('PASS: bundled original notification sound, PCM format, duration, peak and silent endpoints.')
 
 # Catch invalid Swift Unicode escapes before launching an expensive Xcode build.
 for source in (root / 'YueJi').glob('*.swift'):
@@ -216,28 +203,12 @@ for source in sorted((root / 'YueJi').glob('*.swift')):
 print('PASS: every view that reads reduceMotion declares it.')
 print('PASS: every screen follows both Reduce Motion and the Animations setting.')
 
-# Direction sounds must be standalone bundle resources, distinct and short PCM.
-direction_audio = []
-for stem in ('YueJiIncoming', 'YueJiOutgoing'):
-    assert stem + '.wav' in resources, f'Missing bundle resource: {stem}'
-    path = root / 'YueJi' / (stem + '.wav')
-    with wave.open(str(path), 'rb') as wav:
-        assert wav.getnchannels() == 1 and wav.getsampwidth() == 2 and wav.getframerate() == 44100
-        assert 0.7 < wav.getnframes() / wav.getframerate() < 1.2
-        raw = wav.readframes(wav.getnframes())
-        pcm = struct.unpack('<' + 'h' * (len(raw) // 2), raw)
-        assert max(map(abs, pcm)) == 11000
-        assert pcm[0] == pcm[-1] == 0
-        direction_audio.append(raw)
-assert direction_audio[0] != direction_audio[1]
-print('PASS: two distinct incoming/outgoing PCM system sounds are in the app resource phase.')
-
 # The parking Live Activity lives in an app extension that must be built, embedded and versioned with the app.
 widget = next(o for o in objects.values() if o['isa'] == 'PBXNativeTarget' and o['name'] == 'YueJiWidgets')
 assert widget['productType'] == 'com.apple.product-type.app-extension'
 widget_sources = next(objects[i] for i in widget['buildPhases'] if objects[i]['isa'] == 'PBXSourcesBuildPhase')
 widget_compiled = {objects[objects[i]['fileRef']]['path'] for i in widget_sources['files']}
-shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'MoonDrawing.swift', 'DayNumbers.swift', 'JarDrawing.swift'}
+shared_with_widget = {'ParkingActivity.swift', 'WidgetSnapshot.swift', 'DayNumbers.swift'}
 assert widget_compiled == shared_with_widget | {p.name for p in (root / 'YueJiWidgets').glob('*.swift')}, widget_compiled
 assert shared_with_widget <= compiled, 'The app must compile the files it shares with the widget extension too'
 embed = [p for p in phases if p['isa'] == 'PBXCopyFilesBuildPhase' and p['dstSubfolderSpec'] == 13]

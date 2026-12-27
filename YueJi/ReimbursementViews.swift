@@ -540,7 +540,6 @@ private struct ReimbursementEditor: View {
                             }
                             .buttonStyle(TilePressStyle())
                         }
-                        .amountMoon(AmountCompany(saving: saving))
                         .pageRow(top: 12, bottom: 12)
                     }.listSectionSpacing(8)
                     Section {

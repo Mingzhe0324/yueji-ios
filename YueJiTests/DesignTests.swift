@@ -2,176 +2,17 @@ import XCTest
 import SwiftUI
 @testable import YueJi
 
-/// The figures and shapes behind the Overview's header: the moon, the bar of categories, today's share and the sky.
+/// The figures and shapes behind the Overview's header: the bar of categories, today's share and the soft light behind it.
 final class DesignTests: XCTestCase {
     private let calendar = InsightCalendar.make()
     private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         calendar.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
 
-    // MARK: The moon
+    // MARK: The cards
 
-    func testMoonIsNewAtTheStartAndFullAtTheEnd() {
-        let rect = CGRect(x: 0, y: 0, width: 100, height: 100)
-        XCTAssertTrue(MoonLitSide(fraction: 0).path(in: rect).isEmpty)
-        // Lit from the right: a sliver on that limb first. Just above the middle, where the outline's curves join and
-        // a point level with the joint can count as either side.
-        let sliver = MoonLitSide(fraction: 0.1).path(in: rect)
-        XCTAssertTrue(sliver.contains(CGPoint(x: 97, y: 46)))
-        XCTAssertFalse(sliver.contains(CGPoint(x: 60, y: 46)))
-        let half = MoonLitSide(fraction: 0.5).path(in: rect)
-        XCTAssertTrue(half.contains(CGPoint(x: 55, y: 46)))
-        XCTAssertFalse(half.contains(CGPoint(x: 45, y: 46)))
-        let full = MoonLitSide(fraction: 1).path(in: rect)
-        XCTAssertTrue(full.contains(CGPoint(x: 3, y: 46)))
-        XCTAssertTrue(full.contains(CGPoint(x: 97, y: 46)))
-        // Never outside the disc, whatever it is given.
-        let bounds = MoonLitSide(fraction: 4).path(in: rect).boundingRect
-        XCTAssertTrue(rect.insetBy(dx: -0.5, dy: -0.5).contains(bounds), "\(bounds)")
-    }
-
-    @MainActor func testMoonSaysHowManyDaysAreLeft() {
-        let december = day(2026, 12, 1)
-        let early = BudgetPace(spent: 0, budget: 0, month: december, now: day(2026, 12, 23))
-        XCTAssertTrue(MonthMoonColumn.daysLeft(early).contains("9"))
-        // The same count as the widget's, today included.
-        XCTAssertEqual(BudgetSnapshot.daysLeft(at: day(2026, 12, 23), calendar: calendar), early.days - early.daysPassed + 1)
-        let last = BudgetPace(spent: 0, budget: 0, month: december, now: day(2026, 12, 31))
-        XCTAssertFalse(MonthMoonColumn.daysLeft(last).contains("1"))
-    }
-
-    @MainActor func testMoonPhotographsCoverEveryPhase() {
-        // Every phase falls between two photographs, and both are in the app.
-        for step in 0...200 {
-            let place = MoonPhotograph.place(Double(step) / 200)
-            XCTAssertTrue((0..<MoonPhotograph.phases).contains(place.lower))
-            XCTAssertTrue((place.lower...place.lower + 1).contains(place.upper))
-            XCTAssertTrue((0...1).contains(place.blend))
-        }
-        XCTAssertEqual(MoonPhotograph.place(0).lower, 0)
-        XCTAssertEqual(MoonPhotograph.place(1).lower, MoonPhotograph.phases - 1)
-        XCTAssertEqual(MoonPhotograph.place(-3).lower, 0)
-        XCTAssertEqual(MoonPhotograph.place(7).upper, MoonPhotograph.phases - 1)
-        for index in 0..<MoonPhotograph.phases {
-            XCTAssertNotNil(UIImage(named: MoonPhotograph.name(index)), MoonPhotograph.name(index))
-        }
-    }
-
-    @MainActor func testMoonTellsTheDayWhenTapped() {
-        let pace = BudgetPace(spent: 0, budget: 0, month: day(2026, 12, 1), now: day(2026, 12, 24))
-        let words: String = MonthMoonColumn.dayOfMonth(pace)
-        XCTAssertTrue(words.contains("24") && words.contains("31"), words)
-    }
-
-    /// The moon and the star start and end where they should, and a star only flies to a total that can be seen.
-    func testFlightsEndWhereTheyShould() {
-        let start = CGPoint(x: 200, y: 430), end = CGPoint(x: 330, y: 240), bend = CGPoint(x: 220, y: 180)
-        XCTAssertEqual(MoonPath.point(from: start, to: end, bend: bend, at: 0), start)
-        XCTAssertEqual(MoonPath.point(from: start, to: end, bend: bend, at: 1), end)
-        XCTAssertLessThan(MoonPath.point(from: start, to: end, bend: bend, at: 0.5).y, start.y)
-        let screen = CGSize(width: 402, height: 874)
-        XCTAssertTrue(MoonStage.inView(CGRect(x: 20, y: 280, width: 220, height: 50), screen: screen))
-        XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: -40, width: 220, height: 50), screen: screen))
-        XCTAssertFalse(MoonStage.inView(CGRect(x: 20, y: 800, width: 220, height: 50), screen: screen))
-        XCTAssertFalse(MoonStage.inView(.zero, screen: screen))
-        // The star lands beside a figure, its 28 points clear of the digits, and on the screen.
-        for figure in [CGRect(x: 16, y: 280, width: 190, height: 40), CGRect(x: 250, y: 500, width: 120, height: 24),
-                       CGRect(x: 60, y: 300, width: screen.width - 70, height: 40), CGRect(x: 16, y: 300, width: screen.width - 32, height: 40)] {
-            let there: CGRect = MoonStage.beside(figure, screen: screen)
-            XCTAssertFalse(CGRect(x: there.midX - 14, y: there.midY - 14, width: 28, height: 28).intersects(figure))
-            // Only over a figure that fills the whole line.
-            XCTAssertEqual(there.midY, figure.minX < 32 && figure.width > screen.width - 44 ? figure.minY - 16 : figure.midY)
-            XCTAssertTrue(there.minX >= 0 && there.maxX <= screen.width)
-        }
-    }
-    /// A phone that is busy saving draws nothing for a while; the star's flight waits for it instead of being over unseen.
-    @MainActor func testTheStarFliesOnlyWhileItIsDrawn() {
-        let clock = StarClock(), start = Date(timeIntervalSince1970: 1_000)
-        clock.begin()
-        XCTAssertEqual(clock.along(at: start, seconds: 0.66), 0)
-        // Nothing was drawn for two seconds: it has hardly moved.
-        XCTAssertLessThan(clock.along(at: start.addingTimeInterval(2), seconds: 0.66), 0.05)
-        XCTAssertFalse(clock.over)
-        var pictures = 0, before: Double = 0
-        while !clock.over && pictures < 200 {
-            pictures += 1
-            let along: Double = clock.along(at: start.addingTimeInterval(2 + Double(pictures) / 60), seconds: 0.66)
-            XCTAssertGreaterThanOrEqual(along, before)
-            before = along
-        }
-        XCTAssertEqual(Double(pictures) / 60, 0.61, accuracy: 0.03)
-        XCTAssertEqual(before, 1, accuracy: 0.001)
-        clock.begin()
-        XCTAssertEqual(clock.along(at: start.addingTimeInterval(9), seconds: 0.66), 0, "The next one starts over")
-    }
-    /// On its way to the total the star touches none of the words: not the month's switcher, not the line above the total with
-    /// the Ledger's count at its end, not the total itself. Measured on both pages.
-    func testTheStarGoesAroundTheWords() {
-        for width: CGFloat in [375, 402, 440] {
-            let screen = CGSize(width: width, height: 874)
-            for total: CGFloat in [165, 195, 230] {
-                let figure = CGRect(x: 16, y: 285, width: total, height: 39)
-                let words: [CGRect] = [CGRect(x: 16, y: 214, width: 218, height: 40), CGRect(x: 16, y: 261, width: 164, height: 20),
-                                       CGRect(x: width - 86, y: 262, width: 70, height: 18), figure]
-                let there: CGRect = MoonStage.beside(figure, screen: screen)
-                let end = CGPoint(x: there.midX, y: there.midY)
-                // From the form's moon, or from the edge when no moon let it go.
-                for from: CGPoint? in [CGPoint(x: width - 80, y: 197), nil] {
-                    let way = StarWay.to(end, from: from, screen: screen)
-                    if let from { XCTAssertEqual(way.point(at: 0), from) }
-                    XCTAssertEqual(way.point(at: 1), end)
-                    for step in 0...60 {
-                        let along = Double(step) / 60
-                        let star: CGRect = square(way.point(at: along), side: 40 - 12 * CGFloat(along))
-                        XCTAssertFalse(words.contains { star.intersects($0) }, "\(width) \(total) \(along)")
-                    }
-                }
-            }
-        }
-    }
-    /// Between two bank cards it goes along their edge, behind the balances and on the screen.
-    func testTheStarStaysBehindTheBalances() {
-        for width: CGFloat in [375, 402, 440] {
-            let screen = CGSize(width: width, height: 874)
-            let one = CGRect(x: width - 152, y: 452, width: 120, height: 24), two = CGRect(x: width - 172, y: 522, width: 140, height: 24)
-            let first: CGRect = MoonStage.beside(one, screen: screen), second: CGRect = MoonStage.beside(two, screen: screen)
-            let start = CGPoint(x: first.midX, y: first.midY), end = CGPoint(x: second.midX, y: second.midY)
-            for way in [StarWay.hop(from: start, to: end, screen: screen), StarWay.hop(from: end, to: start, screen: screen)] {
-                for step in 0...40 {
-                    let place: CGPoint = way.point(at: Double(step) / 40)
-                    XCTAssertFalse(square(place, side: 28).intersects(one) || square(place, side: 28).intersects(two))
-                    XCTAssertLessThanOrEqual(place.x, width)
-                }
-            }
-            // It reaches the first card from above, past the shortcuts.
-            let arrives = StarWay.to(start, from: CGPoint(x: width - 72, y: 170), screen: screen)
-            let tile = CGRect(x: width - 86, y: 335, width: 50, height: 60)
-            for step in 0...40 {
-                let along = Double(step) / 40
-                let star: CGRect = square(arrives.point(at: along), side: 40 - 12 * CGFloat(along))
-                XCTAssertFalse(star.intersects(tile) || star.intersects(one), "\(width) \(along)")
-            }
-        }
-    }
     private func square(_ middle: CGPoint, side: CGFloat) -> CGRect {
         CGRect(x: middle.x - side / 2, y: middle.y - side / 2, width: side, height: side)
-    }
-    /// The Overview and the Ledger make their total anew once the figures are read. The first one going away used to wipe out
-    /// the second one's place, and then no star flew from Save.
-    @MainActor func testATotalKeepsItsPlaceForAsLongAsItLives() {
-        let stage = MoonStage()
-        var first: StagePlace? = StagePlace()
-        var second: StagePlace? = StagePlace()
-        let place = CGRect(x: 20, y: 280, width: 220, height: 50)
-        first?.frame = CGRect(x: 20, y: 280, width: 10, height: 50)
-        second?.frame = place
-        if let first { stage.show(first, at: .total(0)) }
-        if let second { stage.show(second, at: .total(0)) }
-        first = nil
-        XCTAssertEqual(stage.frame(of: .total(0)), place)
-        XCTAssertNil(stage.frame(of: .total(1)), "Each tab has its own total")
-        second = nil
-        XCTAssertNil(stage.frame(of: .total(0)), "Gone with its view")
     }
 
     /// The light on the cards follows a turn of the phone, stays within its bounds, and comes to rest however the phone is held.
@@ -197,11 +38,6 @@ final class DesignTests: XCTestCase {
         // Across the back of the circle the short way is taken.
         let turned = PhoneTilt.next(lean: .zero, rest: CGPoint(x: 0, y: 3.1), reading: CGPoint(x: 0, y: -3.1))
         XCTAssertGreaterThan(turned.lean.y, 0); XCTAssertLessThan(turned.lean.y, 0.1)
-    }
-
-    /// Every festival has a sky of three colours.
-    @MainActor func testEveryFestivalHasASky() {
-        for festival in Festival.allCases { XCTAssertEqual(festival.palette.count, 3, festival.greeting) }
     }
 
     /// Things that come in together keep one clock: a row made a little later still joins the others, and one that is only
@@ -233,7 +69,7 @@ final class DesignTests: XCTestCase {
 
     @MainActor func testEveryTouchCanBePlayed() throws {
         let feels: [Feel] = [.press, .tick(0), .tick(1), .saved(0), .saved(0.5), .saved(1), .received, .reached, .removed, .returned,
-                             .ready, .opening, .landed, .moon, .breeze, .dealt(9), .caution, .refused, .stars(0), .stars(3), .stars(6), .stars(40)]
+                             .ready, .landed, .dealt(9), .caution, .refused]
         for feel in feels {
             let beats: [TouchBeat] = feel.beats
             XCTAssertFalse(beats.isEmpty, "\(feel)")
@@ -261,62 +97,21 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(strongest, strongest.sorted())
     }
 
-    /// The chime of a save waits for the star that carries it to the total, and rings once.
-    @MainActor func testTheChimeRingsOnceAsTheStarLands() async throws {
-        var told: [Moment] = []
+    /// What was saved is told at once; what follows from it comes a breath later, each after the one before.
+    @MainActor func testWhatFollowsASaveWaitsItsTurn() async throws {
+        var told: [Moment] = [], after: [Double] = []
         let cue = ArrivalCue { told.append($0) }
+        let begun: Double = ProcessInfo.processInfo.systemUptime
         cue.offer(.saved(cents: 890))
-        XCTAssertTrue(cue.carry())
-        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.25))
-        XCTAssertEqual(told, [], "Still on its way")
-        // A budget now nearly used, then a goal reached: both are told, one after the other.
-        var after: [Double] = []
-        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
-        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
-        let landed: Double = ProcessInfo.processInfo.systemUptime
-        cue.land()
         XCTAssertEqual(told, [.saved(cents: 890)])
-        XCTAssertTrue(after.isEmpty, "What follows from it waits for the chime")
-        cue.land()
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        cue.follow { after.append(ProcessInfo.processInfo.systemUptime) }
+        XCTAssertTrue(after.isEmpty, "Not over the one before")
         for _ in 0..<60 where after.count < 2 { try await Task.sleep(for: .milliseconds(100)) }
-        XCTAssertEqual(told.count, 1, "Once")
         guard after.count == 2 else { return XCTFail("Both are told") }
-        XCTAssertGreaterThan(after[0] - landed, ArrivalCue.breath * 0.95)
-        XCTAssertGreaterThan(after[1] - landed, ArrivalCue.breath * 1.95)
-        // No star: at once.
-        XCTAssertFalse(cue.carry(), "Nothing to take")
-        cue.offer(.received)
-        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.3))
-        XCTAssertEqual(told, [.saved(cents: 890), .received])
-        // A star that never lands doesn't swallow it, and one with a longer way is given more time.
-        cue.offer(.saved(cents: 1_200))
-        XCTAssertTrue(cue.carry(atMost: 0.7))
-        try await Task.sleep(for: .seconds(ArrivalCue.patience + 0.2))
-        XCTAssertEqual(told.count, 2, "Still on its way")
-        for _ in 0..<40 where told.count < 3 { try await Task.sleep(for: .milliseconds(50)) }
-        XCTAssertEqual(told.last, .saved(cents: 1_200)); XCTAssertEqual(told.count, 3)
-    }
-
-    /// What comes too late no longer belongs to what is seen, and notes that had to wait never ring all at once.
-    func testLateSoundsAreLeftOut() {
-        let chime = FeedbackSounds.Cue.saved, pluck = FeedbackSounds.Cue.pluck3
-        XCTAssertTrue(chime.fits(asked: 10, now: 10.3, lastPluck: 0))
-        XCTAssertFalse(chime.fits(asked: 10, now: 10.6, lastPluck: 0))
-        XCTAssertTrue(FeedbackSounds.Cue.launch.fits(asked: 10, now: 11, lastPluck: 0), "The opening waits for its chime")
-        XCTAssertTrue(pluck.fits(asked: 10, now: 10.2, lastPluck: 0), "The first one sounds although the audio had to wake")
-        XCTAssertFalse(pluck.fits(asked: 10.05, now: 10.201, lastPluck: 10.2), "The ones that waited behind it do not")
-        XCTAssertTrue(pluck.fits(asked: 10.25, now: 10.25, lastPluck: 10.2))
-    }
-
-    @MainActor func testFestivalBellsFollowTheSettings() {
-        let store = UserDefaults.standard
-        let themes: Any? = store.object(forKey: Festival.settingKey), preview: Any? = store.object(forKey: Festival.previewKey)
-        defer { store.set(themes, forKey: Festival.settingKey); store.set(preview, forKey: Festival.previewKey) }
-        store.set("christmas", forKey: Festival.previewKey)
-        store.set(true, forKey: Festival.settingKey)
-        XCTAssertEqual(Festival.now, .christmas)
-        store.set(false, forKey: Festival.settingKey)
-        XCTAssertNil(Festival.now)
+        XCTAssertGreaterThan(after[0] - begun, ArrivalCue.breath * 0.95)
+        XCTAssertGreaterThan(after[1] - begun, ArrivalCue.breath * 1.95)
+        XCTAssertEqual(told.count, 1, "Once")
     }
 
     // MARK: The headline amount
@@ -445,9 +240,6 @@ final class DesignTests: XCTestCase {
                 XCTAssertEqual(previous.2, midnight.2, accuracy: 0.0001)
             }
         }
-        XCTAssertTrue(DaylightPalette.isNight(hour: 23))
-        XCTAssertTrue(DaylightPalette.isNight(hour: 3))
-        XCTAssertFalse(DaylightPalette.isNight(hour: 13))
     }
 
     // MARK: Days and times in lists
@@ -703,144 +495,13 @@ final class DesignTests: XCTestCase {
         XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 11), 45)
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(120, characters: 3), 68, "Large text sizes stop at 68")
         XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40), 24)
-        // Beside the moon there is less room: an everyday amount keeps its size, a long one gives way sooner.
+        // With less room beside it: an everyday amount keeps its size, a long one gives way sooner.
         XCTAssertEqual(EntryAmountRow<EmptyView>.size(52, characters: 5, room: 187), 52, "12.50 on the narrowest phone")
         XCTAssertLessThan(EntryAmountRow<EmptyView>.size(52, characters: 8, room: 187), EntryAmountRow<EmptyView>.size(52, characters: 8))
         XCTAssertGreaterThanOrEqual(EntryAmountRow<EmptyView>.size(52, characters: 40, room: 187), 24)
     }
 
-    func testMoonKnowsWhatAnAmountDoesToTheBudget() {
-        func meaning(_ cents: Int?, today: Int? = 5_000, month: Int? = 50_000) -> AmountMeaning {
-            AmountMeaning.of(cents, todayLeft: today, monthLeft: month, spent: 10_000)
-        }
-        XCTAssertEqual(meaning(nil), .empty)
-        XCTAssertEqual(meaning(0), .empty)
-        XCTAssertEqual(meaning(1_250), .fits(3_750))
-        XCTAssertEqual(meaning(5_000), .fits(0), "All of today's share still fits")
-        XCTAssertEqual(meaning(8_000), .overDay(3_000))
-        XCTAssertEqual(meaning(50_000), .overDay(45_000), "All that the month has left")
-        XCTAssertEqual(meaning(60_000), .overMonth(10_000))
-        XCTAssertEqual(meaning(1_000, today: -2_000, month: -2_000), .overMonth(3_000), "The month's budget was gone already")
-        XCTAssertEqual(meaning(1_000, today: -500, month: 20_000), .overDay(1_500), "Today's share was gone already")
-        XCTAssertEqual(meaning(1_250, today: nil, month: nil), .month(11_250), "Without a budget: what the month comes to")
-        // It worries only when the month hasn't got that much.
-        XCTAssertEqual(meaning(60_000).mood, .worried)
-        XCTAssertNil(meaning(8_000).mood)
-        XCTAssertNil(meaning(1_250).mood)
-    }
-
-    func testMoonSaysNoAmountsWhileTheyAreHidden() {
-        let all: [AmountMeaning] = [.empty, .month(11_250), .fits(3_750), .overDay(3_000), .overMonth(10_000)]
-        for meaning in all { XCTAssertNil(meaning.words(hidden: true).rangeOfCharacter(from: .decimalDigits), "\(meaning)") }
-        XCTAssertTrue(AmountMeaning.fits(3_750).words(hidden: false).contains("37.50"))
-        XCTAssertTrue(AmountMeaning.overDay(3_000).words(hidden: false).contains("30.00"))
-        XCTAssertTrue(AmountMeaning.overMonth(10_000).words(hidden: false).contains("100.00"))
-        XCTAssertTrue(AmountMeaning.month(11_250).words(hidden: false).contains("112.50"))
-    }
-
-    // MARK: The savings jar
-
-    func testJarHoldsExactlyWhatIsSaved() {
-        XCTAssertTrue(JarPhysics.sizes(0).isEmpty)
-        XCTAssertEqual(JarPhysics.sizes(0.3).count, 12)
-        XCTAssertEqual(JarPhysics.sizes(1).count, JarPhysics.count)
-        XCTAssertEqual(JarPhysics.sizes(1.4).count, JarPhysics.count, "A goal that is passed fills the jar, no more")
-        let whole: Double = JarPhysics.whole * JarPhysics.whole
-        for share in [0.013, 0.31, 0.5, 0.777, 0.99] {
-            let room: Double = JarPhysics.sizes(share).reduce(0) { $0 + $1 * $1 }
-            XCTAssertEqual(room / (whole * Double(JarPhysics.count)), share, accuracy: 0.006, "\(share)")
-        }
-        XCTAssertEqual([0, 0.001, 0.5, 0.999, 1, 1.4].map(MiniJar.count), [0, 1, 12, 22, 23, 23], "Something is always seen, and all of it only when it is reached")
-    }
-
-    /// However the phone is held, the stars come to rest inside the glass and beside each other.
-    func testStarsStayInTheJar() {
-        func check(_ jar: JarPhysics, _ note: String) {
-            XCTAssertTrue(jar.asleep, note + ": still moving")
-            for (place, star) in jar.stars.enumerated() {
-                XCTAssertTrue(star.x.isFinite && star.y.isFinite && star.turn.isFinite, note)
-                XCTAssertGreaterThan(JarPhysics.depth(star.x, star.y), star.radius - 1, note + ": in the glass")
-                for other in jar.stars.dropFirst(place + 1) {
-                    let dx: Double = star.x - other.x, dy: Double = star.y - other.y
-                    XCTAssertGreaterThan((dx * dx + dy * dy).squareRoot(), star.radius + other.radius - 1.5, note + ": in each other")
-                }
-            }
-        }
-        func rest(_ jar: inout JarPhysics) {
-            for _ in 0..<960 where !jar.asleep { jar.step() }
-        }
-        for share in [0.03, 0.3, 0.62, 1] {
-            var jar = JarPhysics()
-            jar.pour(JarPhysics.sizes(share), every: 0.022)
-            rest(&jar)
-            check(jar, "poured \(share)")
-            XCTAssertGreaterThan(jar.takeHardest(), 0.2, "They are felt as they land")
-            XCTAssertEqual(jar.takeHardest(), 0)
-            for (x, y) in [(0.8, 0.6), (-1, 0), (0, -1), (0, 1)] {
-                jar.pull = CGPoint(x: x, y: y)
-                jar.wake()
-                rest(&jar)
-                check(jar, "\(share) held at \(x), \(y)")
-            }
-            jar.toss()
-            rest(&jar)
-            check(jar, "\(share) tossed")
-        }
-    }
-
-    func testMoneyTakenOutLeavesTheJar() {
-        var jar = JarPhysics()
-        jar.settle(0.5)
-        XCTAssertEqual(jar.stars.count, 20)
-        XCTAssertTrue(jar.asleep)
-        jar.take(downTo: 0.26)
-        for _ in 0..<960 where !jar.asleep { jar.step() }
-        XCTAssertEqual(jar.stars.map(\.radius).sorted(), JarPhysics.sizes(0.26).sorted())
-        jar.take(downTo: 0)
-        for _ in 0..<960 where !jar.asleep { jar.step() }
-        XCTAssertTrue(jar.stars.isEmpty)
-    }
-
-    /// The full jar shines when the last star is in it, so a large amount must not take long.
-    func testManyStarsFallAsAShower() {
-        XCTAssertEqual(JarPhysics.gap(1), 0.09, accuracy: 0.0001, "A few can be counted")
-        XCTAssertEqual(JarPhysics.gap(40) * 40, 1.5, accuracy: 0.0001)
-        var jar = JarPhysics()
-        XCTAssertFalse(jar.pouring)
-        jar.pour(JarPhysics.sizes(1), every: JarPhysics.gap(JarPhysics.count), after: 0.28)
-        XCTAssertTrue(jar.pouring)
-        for _ in 0..<Int(2.1 / JarPhysics.step) { jar.step() }
-        XCTAssertFalse(jar.pouring, "All of them have landed, also one that lies in the neck")
-        jar.take(downTo: 0.5)
-        XCTAssertFalse(jar.pouring, "Leaving isn't coming")
-    }
-
-    /// Stars that meet in the neck hop there; none is thrown up past the moon that lets them go.
-    func testNoStarLeavesTheShower() {
-        for share in [0.6, 0.95, 1] {
-            var jar = JarPhysics()
-            let sizes: [Double] = JarPhysics.sizes(share)
-            jar.pour(sizes, every: JarPhysics.gap(sizes.count))
-            var highest: Double = JarPhysics.bottom
-            for _ in 0..<Int(3 / JarPhysics.step) {
-                jar.step()
-                for star in jar.stars { highest = min(highest, star.y) }
-            }
-            XCTAssertGreaterThan(highest, 25, "\(share)")
-            XCTAssertFalse(jar.pouring, "\(share)")
-        }
-    }
-
-    func testJarOnATable() {
-        // Lying flat, nothing pulls the stars along the screen: they stay where they last fell.
-        let flat: CGPoint = JarPhysics.fall(CGPoint(x: 0.02, y: 0.01), before: CGPoint(x: -1, y: 0))
-        XCTAssertEqual(flat.x, -0.3, accuracy: 0.001)
-        XCTAssertEqual(flat.y, 0, accuracy: 0.001)
-        XCTAssertEqual(JarPhysics.fall(.zero, before: .zero).y, 0.3, accuracy: 0.001)
-        // Shaken hard, they are thrown about, but not through the glass.
-        let shaken: CGPoint = JarPhysics.fall(CGPoint(x: 9, y: 0), before: .zero)
-        XCTAssertEqual(shaken.x, 2.4, accuracy: 0.001)
-    }
+    // MARK: Accounts and money
 
     func testSettlementSuggestsTheAccountUsedLast() throws {
         let start = Date(timeIntervalSince1970: 1_780_000_000)

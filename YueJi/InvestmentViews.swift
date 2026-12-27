@@ -351,7 +351,7 @@ struct InvestmentWatchView: View {
                         .accessibilityLabel(tr("支持自动研究", "Automatic research supported", "Penyelidikan automatik disokong"))
                 }
                 if saved.contains(where: { $0.symbol == stock.symbol }) {
-                    Image(systemName: "star.fill").font(.footnote).foregroundStyle(MoonGold.deep).accessibilityLabel(tr("已关注", "Following", "Diikuti"))
+                    Image(systemName: "star.fill").font(.footnote).foregroundStyle(IslandPalette.pumpkin).accessibilityLabel(tr("已关注", "Following", "Diikuti"))
                 }
             }.padding(.vertical, 2).yuejiZoomSource(id: source + stock.id, namespace: cards)
         }
@@ -1419,7 +1419,7 @@ private struct StockResearchView: View {
             .researchCard()
         }.buttonStyle(ElegantPressStyle())
     }
-    /// What it does and the button; while it runs, the moon at work and a way to stop it.
+    /// What it does and the button; while it runs, a ring and a way to stop it.
     private var request: some View {
         VStack(alignment: .leading, spacing: 14) {
             if running {

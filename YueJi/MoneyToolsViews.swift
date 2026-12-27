@@ -247,11 +247,11 @@ enum ToolBadges {
         if calendar.component(.day, from: now) <= 7 {
             result[.monthlyReview] = tr("上个月可查看", "Last month ready", "Bulan lepas sedia")
         }
-        // From mid-December to January, the year's story.
-        if let year = MoonStory.featuredYear(now, calendar: calendar),
+        // From mid-December to January, the year to look back on.
+        if let year = YearReviewDates.ready(now, calendar: calendar),
            ledger.expenses.contains(where: { calendar.component(.year, from: $0.date) == year }) {
             let shown: String = String(year)
-            result[.yearReview] = tr("\(shown) 年度故事", LocalizedPhrase("\(shown) story ready"), "Kisah \(shown) sedia")
+            result[.yearReview] = tr("\(shown) 年可查看", LocalizedPhrase("\(shown) ready"), "\(shown) sedia")
         }
         if !hideAmounts {
             let claimed: Int = ledger.taxReliefTotal(year: calendar.component(.year, from: now))

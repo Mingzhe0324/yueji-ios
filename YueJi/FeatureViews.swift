@@ -126,7 +126,6 @@ struct RefundsView: View {
                 .buttonStyle(TilePressStyle())
                 .accessibilityIdentifier("refund.all")
             }
-            .amountMoon(AmountCompany(saving: saving))
             .pageRow(top: 12, bottom: 12)
         }.listSectionSpacing(8)
         Section {
@@ -835,7 +834,7 @@ struct RestorePreviewView: View {
                         }
                 }
             }.yuejiListSurface().navigationTitle(tr("恢复预览", "Restore preview", "Pratonton pemulihan")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(restoring).interactiveDismissDisabled(restoring)
-                .moonAtWork(restoring, tr("正在恢复", "Restoring", "Memulihkan"))
+                .pageAtWork(restoring, tr("正在恢复", "Restoring", "Memulihkan"))
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(restoring) } }
                 .alert(tr("恢复失败", "Restore failed", "Pemulihan gagal"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
         }
@@ -897,10 +896,7 @@ struct NotificationSettingsView: View {
                 Toggle(tr("通知里隐藏金额和姓名", "Hide amounts and names in notifications", "Sembunyikan amaun dan nama dalam notifikasi"), isOn: $hideDetails)
                 if busy { ProgressView() }
             } footer: {
-                VStack(alignment: .leading, spacing: 6) {
-                    if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
-                    Text(tr("收款的提示音往上扬，扣款的往下落。", "Money in has a rising tone, money out a falling one.", "Wang masuk bernada menaik, wang keluar bernada menurun."))
-                }
+                if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
             }.disabled(busy)
             Section {
                 AlertSwitch(title: tr("达到月度预算时提醒", "Alert when monthly budget is reached", "Maklum apabila bajet bulanan dicapai"),
@@ -955,7 +951,7 @@ struct NotificationSettingsView: View {
             }
             .alert(tr("通知设置", "Notification settings", "Tetapan notifikasi"), isPresented: Binding(get: { message != nil }, set: { if !$0 { message = nil } })) { Button("OK") {} } message: { Text(message ?? "") }
     }
-    /// The moon's reminder, and how the next one will look.
+    /// The reminder, and how the next one will look.
     private var dailySection: some View {
         Section {
             Toggle(tr("每日记账提醒", "Daily spending reminder", "Peringatan belanja harian"), isOn: Binding(get: { daily }, set: { guard !busy else { return }; daily = $0; saveReminders() }))
@@ -967,9 +963,9 @@ struct NotificationSettingsView: View {
             FootNote(tr("只在当天还没有记录时提醒。连续两周没打开 MoneyTrack，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open MoneyTrack for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika MoneyTrack tidak dibuka selama dua minggu."))
         }.disabled(busy)
     }
-    private var nextReminder: MoonReminder.Planned? {
+    private var nextReminder: DailyReminder.Planned? {
         let clock = Calendar.app.dateComponents([.hour, .minute], from: time)
-        return MoonReminder.plan(model.writtenDays, minutes: (clock.hour ?? 21) * 60 + (clock.minute ?? 0)).first
+        return DailyReminder.plan(model.writtenDays, minutes: (clock.hour ?? 21) * 60 + (clock.minute ?? 0)).first
     }
     private static func savedReminderTime() -> Date {
         let defaults = UserDefaults.standard
@@ -1486,7 +1482,7 @@ struct CSVExportView: View {
             } footer: {
                 FootNote(tr("可用 Excel 打开。CSV 用于查看和整理，不是可恢复的完整备份；完整备份请使用 JSON 导出。", "Opens in Excel. CSV is for review, not full backup restoration; use JSON for backups.", "Boleh dibuka dalam Excel. CSV untuk semakan, bukan pemulihan penuh; gunakan JSON untuk sandaran."))
             }
-        }.yuejiListSurface().disabled(preparing).moonAtWork(preparing, tr("正在准备导出", "Preparing export", "Menyediakan eksport")).navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
+        }.yuejiListSurface().disabled(preparing).pageAtWork(preparing, tr("正在准备导出", "Preparing export", "Menyediakan eksport")).navigationTitle(tr("导出 Excel / CSV", "Export Excel / CSV", "Eksport Excel / CSV")).navigationBarTitleDisplayMode(.inline)
             .fileExporter(isPresented: $exporting, document: document, contentType: .commaSeparatedText, defaultFilename: "YueJi-\(splits ? "splits" : "expenses")-\(all ? "all" : monthKey(month))") { result in
                 if case .failure(let error) = result { model.error = error.localizedDescription }
             }

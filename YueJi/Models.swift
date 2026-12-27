@@ -445,7 +445,7 @@ struct Ledger: Codable {
     var priceChecks: [PriceCheck] = []
     /// Things to buy next time (MoneyTools.swift). Missing in older backups.
     var shoppingList: [ShoppingItem] = []
-    /// Days marked "nothing spent", as "2026-12-25" (DailyStars.swift). Nil until the first one, so an older ledger reads and
+    /// Days marked "nothing spent", as "2026-12-25" (WrittenDays.swift). Nil until the first one, so an older ledger reads and
     /// writes as it did.
     var quietDays: Set<String>? = nil
     /// Only in backup files: settings kept on the iPhone, put back by a restore. Never kept in the live ledger.

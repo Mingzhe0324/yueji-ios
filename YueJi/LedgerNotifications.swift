@@ -18,23 +18,6 @@ enum AutomaticNoticeMode: String, CaseIterable, Identifiable {
 
 final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
     static let shared = LedgerNotifications()
-    static let automationSoundName = "YueJiMoonDrop.wav"
-    static let incomingSoundName = "YueJiIncoming.wav"
-    static let outgoingSoundName = "YueJiOutgoing.wav"
-    static func soundName(for direction: AutomationNotificationSound) -> String {
-        switch direction {
-        case .incoming: return incomingSoundName
-        case .outgoing: return outgoingSoundName
-        case .neutral: return automationSoundName
-        }
-    }
-    static func systemSound(for direction: AutomationNotificationSound) -> UNNotificationSound {
-        let name = soundName(for: direction)
-        // Standalone bundle resources: iOS plays them even when the app is not open.
-        guard Bundle.main.url(forResource: String(name.dropLast(4)), withExtension: "wav") != nil else { return .default }
-        return UNNotificationSound(named: UNNotificationSoundName(rawValue: name))
-    }
-    static var automationSound: UNNotificationSound { systemSound(for: .neutral) }
     static func registerActions() {
         // Each with its sign, like the evening reminder's two.
         let view = UNNotificationAction(identifier: "view", title: tr("查看账目", "View record", "Lihat rekod"), options: [.foreground], icon: UNNotificationActionIcon(systemImageName: "doc.text"))
@@ -44,15 +27,15 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
             UNNotificationCategory(identifier: "yueji.expense", actions: [view, edit], intentIdentifiers: [], options: []),
             UNNotificationCategory(identifier: "yueji.review", actions: [review], intentIdentifiers: [], options: [])
         ]
-        UNUserNotificationCenter.current().setNotificationCategories(entries.union(MoonReminder.categories))
+        UNUserNotificationCenter.current().setNotificationCategories(entries.union(DailyReminder.categories))
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler completionHandler: @escaping () -> Void) {
         let info = response.notification.request.content.userInfo
-        if let day = info[MoonReminder.dayKey] as? Int {
+        if info[DailyReminder.dayKey] is Int {
             let action: String = response.actionIdentifier
             // iOS keeps the app awake until this is called, so the answer is saved first.
             Task { @MainActor in
-                await MoonReminder.answer(action, day: day)
+                await DailyReminder.answer(action)
                 completionHandler()
             }
             return
@@ -103,7 +86,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
         defaults.set(daily, forKey: "dailyReminder"); defaults.set(results, forKey: "automationNotifications")
         if !results { center.removePendingNotificationRequests(withIdentifiers: ["yueji.automatic.summary"]) }
         defaults.set(hour * 60 + minute, forKey: "reminderMinutes")
-        do { try await MoonReminderKeeper.shared.bringUpToDate(days) }
+        do { try await ReminderKeeper.shared.bringUpToDate(days) }
         catch {
             // Never a switch that is on with nothing behind it.
             defaults.set(false, forKey: "dailyReminder")
@@ -127,7 +110,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
             _ = try? await center.requestAuthorization(options: [.alert, .sound])
         }
     }
-    static func result(title: String, body: String, expenseID: String? = nil, noticeID: String? = nil, deliveryID: String? = nil, sound: AutomationNotificationSound = .neutral) async {
+    static func result(title: String, body: String, expenseID: String? = nil, noticeID: String? = nil, deliveryID: String? = nil) async {
         UserDefaults.standard.register(defaults: ["automationNotifications": true])
         guard UserDefaults.standard.bool(forKey: "automationNotifications") else {
             saveResultDelivery(tr("自动记账结果通知开关已关闭。", "Automatic recording notifications are turned off.", "Notifikasi hasil rekod automatik dimatikan."))
@@ -145,7 +128,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
                 let content = UNMutableNotificationContent()
                 content.title = tr("MoneyTrack · 记账摘要", "MoneyTrack · Recording summary", "MoneyTrack · Ringkasan rekod")
                 content.body = tr("已有自动记录的账目，打开查看明细与待核对事项。", "Automatic entries are ready. Open to view entries and anything needing review.", "Rekod automatik tersedia. Buka untuk melihat rekod dan perkara untuk disemak.")
-                content.sound = automationSound
+                content.sound = .default
                 content.userInfo = ["recordID": "daily", "recordKind": "summary"]
                 let defaults = UserDefaults.standard
                 let minutes = defaults.object(forKey: "reminderMinutes") == nil ? 1260 : defaults.integer(forKey: "reminderMinutes")
@@ -159,7 +142,7 @@ final class LedgerNotifications: NSObject, UNUserNotificationCenterDelegate {
             saveResultDelivery(mode.title)
             return
         }
-        let content = UNMutableNotificationContent(); content.title = title; content.body = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? tr("请打开 MoneyTrack 查看处理结果。", "Open MoneyTrack to view the result.", "Buka MoneyTrack untuk melihat hasil.") : body; content.sound = systemSound(for: sound)
+        let content = UNMutableNotificationContent(); content.title = title; content.body = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? tr("请打开 MoneyTrack 查看处理结果。", "Open MoneyTrack to view the result.", "Buka MoneyTrack untuk melihat hasil.") : body; content.sound = .default
         registerActions()
         // Recorded results get a check; records needing review a gentle alert.
         if let expenseID {
@@ -228,7 +211,7 @@ actor BudgetAlertService {
             ? tr("打开 MoneyTrack 查看本月预算。", "Open MoneyTrack to review your budget.", "Buka MoneyTrack untuk menyemak bajet.")
             : tr("个人消费：", "Personal spending: ", "Belanja peribadi: ") + money(candidate.spent)
                 + tr("；预算：", "; budget: ", "; bajet: ") + money(candidate.budget)
-        content.sound = LedgerNotifications.automationSound
+        content.sound = .default
         do {
             try await center.add(UNNotificationRequest(identifier: "yueji.budget." + candidate.month, content: content, trigger: nil))
             defaults.set(true, forKey: key)

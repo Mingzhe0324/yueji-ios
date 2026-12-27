@@ -72,9 +72,9 @@ enum MonthlyReportPDF {
         let url: URL = FileManager.default.temporaryDirectory.appendingPathComponent("YueJi-Monthly-" + monthKey(review.month) + ".pdf")
         guard let book = ReportBook(url: url, title: title, locale: locale) else { return nil }
         let made: Date = Date()
-        let moon: UIImage? = ReportBook.moon()
-        book.add(MonthlyReportFirstPage(review: review, extras: extras, ledger: ledger, summary: summary, made: made, moon: moon))
-        book.add(MonthlyReportSecondPage(review: review, extras: extras, ledger: ledger, made: made, moon: moon))
+        let icon: UIImage? = ReportBook.icon()
+        book.add(MonthlyReportFirstPage(review: review, extras: extras, ledger: ledger, summary: summary, made: made, icon: icon))
+        book.add(MonthlyReportSecondPage(review: review, extras: extras, ledger: ledger, made: made, icon: icon))
         book.close()
         return url
     }
@@ -103,8 +103,8 @@ private struct ReportFigure: View {
     }
 }
 
-@MainActor private func reportHeader(_ month: Date, made: Date, moon: UIImage?) -> ReportHeader {
-    ReportHeader(kind: tr("月报", "Monthly report", "Laporan bulanan"), title: month.appFormatted(.dateTime.year().month(.wide)), made: made, moon: moon)
+@MainActor private func reportHeader(_ month: Date, made: Date, icon: UIImage?) -> ReportHeader {
+    ReportHeader(kind: tr("月报", "Monthly report", "Laporan bulanan"), title: month.appFormatted(.dateTime.year().month(.wide)), made: made, icon: icon)
 }
 
 private struct MonthlyReportFirstPage: View {
@@ -113,7 +113,7 @@ private struct MonthlyReportFirstPage: View {
     let ledger: Ledger
     let summary: String?
     let made: Date
-    let moon: UIImage?
+    let icon: UIImage?
     private var comparison: String {
         guard review.previous > 0 else { return tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
         let change: Int = Int((Double(review.spent - review.previous) / Double(review.previous) * 100).rounded())
@@ -147,7 +147,7 @@ private struct MonthlyReportFirstPage: View {
                          value: review.income > 0 ? money(review.income) : "—", note: incomeNote)
             ReportFigure(symbol: "chart.pie.fill", color: review.budget > 0 && review.budgetSpent > review.budget ? IslandPalette.coral : IslandPalette.sky, title: budgetTitle,
                          value: review.budget > 0 ? money(review.budgetSpent) : "—", note: budgetNote)
-            ReportFigure(symbol: "moon.stars.fill", color: IslandPalette.leaf, title: tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"),
+            ReportFigure(symbol: "calendar", color: IslandPalette.leaf, title: tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"),
                          value: "\(review.quietDays) / \(review.days)",
                          note: tr("共 \(review.entries) 笔消费", LocalizedPhrase("\(review.entries) payments in all"), "\(review.entries) bayaran semuanya"))
         }
@@ -155,7 +155,7 @@ private struct MonthlyReportFirstPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            reportHeader(review.month, made: made, moon: moon).padding(.bottom, 4)
+            reportHeader(review.month, made: made, icon: icon).padding(.bottom, 4)
             ReportHero(title: tr("消费", "Spent", "Belanja"), cents: review.spent, note: comparison)
             figures
             if let summary, !summary.isEmpty {
@@ -259,7 +259,7 @@ private struct MonthlyReportSecondPage: View {
     let extras: MonthlyReportExtras
     let ledger: Ledger
     let made: Date
-    let moon: UIImage?
+    let icon: UIImage?
     private var friendsLine: String {
         if extras.owedToYou == 0 && extras.youOwe == 0 { return tr("朋友之间都结清了", "All settled with friends", "Semua selesai dengan rakan") }
         let owed: String = tr("朋友欠你 ", "Friends owe you ", "Rakan berhutang ") + money(extras.owedToYou)
@@ -309,7 +309,7 @@ private struct MonthlyReportSecondPage: View {
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 18) {
-            reportHeader(review.month, made: made, moon: moon)
+            reportHeader(review.month, made: made, icon: icon)
             HStack(alignment: .top, spacing: 14) { shops; purchases }
             savings
             now

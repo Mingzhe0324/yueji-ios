@@ -199,8 +199,8 @@ struct BankTileGrid: View {
     }
 }
 
-/// The card itself: the bank's colours lit from one corner, a crescent at the far end like the one on the app's icon, and
-/// a fine edge. Flat, like every other card. The crescent only ever moves the colour away from the ink.
+/// The card itself: the bank's colours lit from one corner, one soft ring at the far end like the one on the app's icon,
+/// and a fine edge. Flat, like every other card. The ring only ever moves the colour away from the ink.
 struct BankCardSurface: View {
     static let radius: CGFloat = 22
     let look: BankCardLook
@@ -214,12 +214,11 @@ struct BankCardSurface: View {
         shape.fill(colours)
             .overlay {
                 GeometryReader { proxy in
-                    let size: CGFloat = max(proxy.size.height * 2.1, 170)
-                    MoonLitSide(fraction: 0.3)
-                        .fill(look.darkInk ? Color.white.opacity(0.24) : Color.black.opacity(0.12))
-                        .rotationEffect(.degrees(142))
+                    let size: CGFloat = max(proxy.size.height * 1.7, 140)
+                    Circle()
+                        .stroke(look.darkInk ? Color.white.opacity(0.22) : Color.black.opacity(0.1), lineWidth: size * 0.16)
                         .frame(width: size, height: size)
-                        .position(x: proxy.size.width - size * 0.14, y: proxy.size.height * 0.28)
+                        .position(x: proxy.size.width - size * 0.1, y: proxy.size.height * 0.2)
                 }
                 .clipShape(shape)
             }
@@ -423,8 +422,6 @@ struct AccountCard: View {
     let account: BankAccount
     let summary: AccountSummary
     let hidden: Bool
-    /// On the Accounts tab, where money moves from one card to another.
-    var inPlay = false
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     private var layout: AnyLayout {
@@ -467,13 +464,7 @@ struct AccountCard: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if inPlay {
-                CardFigure(account: account.id, value: summary.balance) { shown in figure(shown) }
-                    .modifier(StageMark(spot: .card(account.id)))
-                    .layoutPriority(1)
-            } else {
-                figure(summary.balance).layoutPriority(1)
-            }
+            figure(summary.balance).layoutPriority(1)
         }
         .foregroundStyle(identity.look.ink.color)
         .padding(.horizontal, 16).padding(.vertical, 18)

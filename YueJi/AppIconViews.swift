@@ -69,16 +69,14 @@ enum AppIconChange {
     }
 }
 
-/// The icons side by side in Settings. A tap makes one hop as the moon does and the ring glides to it; then iPhone says
-/// that the icon has changed.
+/// The icons side by side in Settings. The ring glides to the one that is tapped; then iPhone says that the icon has
+/// changed.
 struct AppIconSection: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var chosen: AppIconChoice = AppIconChoice.current
     /// iPhone kept the icon it had.
     @State private var refused = false
-    @State private var hops: [AppIconChoice: Int] = [:]
     @State private var change: Task<Void, Never>?
     @Namespace private var glide
     /// Four in a row, or two by two when the names are large.
@@ -118,7 +116,6 @@ struct AppIconSection: View {
         return Button { choose(choice) } label: {
             VStack(spacing: 7) {
                 AppIconPicture(choice: choice, size: 60)
-                    .modifier(IconHop(beat: hops[choice, default: 0]))
                     .padding(6)
                     .background { if on { ring } }
                 Text(choice.title)
@@ -141,20 +138,19 @@ struct AppIconSection: View {
     }
 
     private func choose(_ choice: AppIconChoice) {
-        if !reduceMotion && ElegantMotion.enabled { hops[choice, default: 0] += 1 }
-        Feedback.play(.moon)
+        FeedbackHaptics.selection()
         guard choice != chosen else { return }
-        withAnimation(ElegantMotion.allowed(.spring(duration: 0.45, bounce: 0.26))) { chosen = choice }
+        withAnimation(ElegantMotion.allowed(YueJiMotion.content)) { chosen = choice }
         change?.cancel()
         change = Task {
-            // The system's message covers the page, so the hop comes first. Of several taps only the last one counts.
+            // The system's message covers the page, so the ring moves first. Of several taps only the last one counts.
             try? await Task.sleep(for: .seconds(0.6))
             guard !Task.isCancelled, choice != AppIconChoice.current else { return }
             do { try await AppIconChange.wear(choice) }
             catch {
                 // Another tap has taken over.
                 guard !Task.isCancelled else { return }
-                withAnimation(ElegantMotion.allowed(.spring(duration: 0.45, bounce: 0.2))) { chosen = AppIconChoice.current }
+                withAnimation(ElegantMotion.allowed(YueJiMotion.content)) { chosen = AppIconChoice.current }
                 Feedback.play(.refused)
                 refused = true
             }
@@ -162,29 +158,3 @@ struct AppIconSection: View {
     }
 }
 
-/// Down, up with a stretch, a soft landing: the moon's own hop, for an icon.
-private struct IconHop: ViewModifier {
-    let beat: Int
-    struct Pose { var lift: Double = 0; var squash: Double = 0 }
-    func body(content: Content) -> some View {
-        content.keyframeAnimator(initialValue: Pose(), trigger: beat) { view, pose in
-            view
-                .scaleEffect(x: 1 + 0.5 * pose.squash, y: 1 - 0.5 * pose.squash, anchor: .bottom)
-                .offset(y: CGFloat(pose.lift))
-        } keyframes: { _ in
-            KeyframeTrack(\.squash) {
-                CubicKeyframe(0.17, duration: 0.11)
-                CubicKeyframe(-0.1, duration: 0.1)
-                CubicKeyframe(0, duration: 0.12)
-                CubicKeyframe(0.11, duration: 0.1)
-                SpringKeyframe(0, duration: 0.5, spring: Spring(duration: 0.34, bounce: 0.5))
-            }
-            KeyframeTrack(\.lift) {
-                LinearKeyframe(0, duration: 0.11)
-                CubicKeyframe(-8, duration: 0.15)
-                CubicKeyframe(0, duration: 0.15)
-                LinearKeyframe(0, duration: 0.4)
-            }
-        }
-    }
-}

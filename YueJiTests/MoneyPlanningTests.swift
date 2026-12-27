@@ -1328,67 +1328,6 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(match("RED BULL 250ML"), 1, "unless the next word matches too")
     }
 
-    func testFestivalThemesFollowEachYearsCalendar() throws {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = Festival.zone
-        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
-        XCTAssertEqual(Festival.chineseNewYear.day(in: 2026), date(2026, 2, 17), "Year of the Horse")
-        XCTAssertEqual(Festival.chineseNewYear.day(in: 2027), date(2027, 2, 6))
-        XCTAssertEqual(Festival.midAutumn.day(in: 2026), date(2026, 9, 25))
-        XCTAssertEqual(Festival.deepavali.day(in: 2026), date(2026, 11, 8))
-        XCTAssertEqual(Festival.hariRaya.day(in: 2026), date(2026, 3, 21), "As Malaysia kept it, a day after Mecca")
-        XCTAssertEqual(Festival.hariRaya.day(in: 2027), date(2027, 3, 10))
-        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2026), date(2026, 5, 27))
-        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2027), date(2027, 5, 17))
-        XCTAssertEqual(Festival.thaipusam.day(in: 2027), date(2027, 1, 22))
-        XCTAssertEqual(Festival.wesak.day(in: 2027), date(2027, 5, 20))
-        XCTAssertEqual(Festival.deepavali.day(in: 2027), date(2027, 10, 28))
-        XCTAssertEqual(Festival.current(on: date(2026, 2, 20)), .chineseNewYear)
-        XCTAssertEqual(Festival.current(on: date(2026, 12, 24)), .christmas)
-        XCTAssertEqual(Festival.current(on: date(2026, 8, 30)), .merdeka)
-        XCTAssertEqual(Festival.current(on: date(2026, 11, 6)), .deepavali)
-        XCTAssertNil(Festival.current(on: date(2026, 6, 15)), "No festival in mid-June 2026")
-        XCTAssertEqual(Festival.current(on: date(2026, 2, 1)), .thaipusam)
-        XCTAssertEqual(Festival.current(on: date(2026, 5, 31)), .wesak, "Wesak on its day, ahead of Kaamatan and Gawai either side")
-        XCTAssertEqual(Festival.current(on: date(2026, 6, 1)), .gawai)
-        XCTAssertEqual(Festival.current(on: date(2027, 1, 1)), .newYear)
-        // Beyond the dates that are known, the calendar iOS has is a day off at most.
-        for year in 2031...2034 {
-            XCTAssertNotNil(Festival.hariRaya.day(in: year))
-            XCTAssertNotNil(Festival.hariRayaHaji.day(in: year))
-        }
-        XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
-        XCTAssertEqual(Festival.showing(on: date(2026, 6, 15), preview: "christmas"), .christmas, "A preview shows any festival now")
-        XCTAssertNil(Festival.showing(on: date(2026, 6, 15), preview: ""), "No preview follows the date")
-        XCTAssertEqual(Festival.allCases.count, 13)
-        for festival in Festival.allCases {
-            XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
-            XCTAssertEqual(FestivalSky.places(festival).count, festival == .newYear ? 0 : 3, festival.rawValue)
-        }
-    }
-
-    func testChristmasLastsTheSeasonAndCountsDown() {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = Festival.zone
-        func date(_ year: Int, _ month: Int, _ day: Int) -> Date { calendar.date(from: DateComponents(year: year, month: month, day: day))! }
-        XCTAssertEqual(Festival.current(on: date(2026, 12, 1)), .christmas, "The Christmas season starts on 1 December")
-        XCTAssertEqual(Festival.current(on: date(2026, 12, 6)), .christmas)
-        XCTAssertEqual(Festival.current(on: date(2026, 12, 26)), .christmas)
-        XCTAssertNil(Festival.current(on: date(2026, 11, 30)))
-        XCTAssertEqual(Festival.current(on: date(2026, 12, 31)), .newYear)
-        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 6)), 19)
-        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 25)), 0)
-        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 26)), -1, "Still celebrating on Boxing Day")
-        XCTAssertEqual(Festival.christmas.daysAway(from: date(2026, 12, 28)), 362, "After the season, next year's")
-        XCTAssertEqual(Festival.newYear.daysAway(from: date(2026, 12, 31)), 1)
-        XCTAssertEqual(Festival.chineseNewYear.daysAway(from: date(2026, 2, 20)), -3)
-        XCTAssertTrue(Festival.christmas.countdown(from: date(2026, 12, 6)).contains("19"))
-        // Snow is tinted on a light page so it shows against white cards; white at night.
-        let snow = Festival.christmas.effect
-        XCTAssertFalse(snow.palette(dark: false).contains(.white))
-        XCTAssertTrue(snow.palette(dark: true).contains(.white))
-    }
-
     func testProductBarcodesAreCheckedAndLookedUp() throws {
         XCTAssertEqual(ProductBarcode.normalized("4006381333931"), "4006381333931", "A valid EAN-13")
         XCTAssertNil(ProductBarcode.normalized("4006381333932"), "A wrong check digit is a misread")
@@ -1475,7 +1414,7 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertTrue(NearbyDeals.find(names: ["Rice"], linked: ["Rice": 200], paid: [:], market: market, snapshot: snapshot).isEmpty)
 
         var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = Festival.zone
+        calendar.timeZone = TimeZone(identifier: "Asia/Kuala_Lumpur")!
         func at(_ day: Int, _ hour: Int) -> Date { calendar.date(from: DateComponents(year: 2026, month: 12, day: day, hour: hour))! }
         XCTAssertEqual(NearbyDeals.nextAlert(after: at(9, 10), calendar: calendar), at(12, 9), "From a Wednesday, that Saturday at 9:00")
         XCTAssertEqual(NearbyDeals.nextAlert(after: at(12, 10), calendar: calendar), at(19, 9), "After 9:00 on Saturday, the next one")

@@ -734,7 +734,7 @@ actor SubscriptionChangeNotifier {
             let hidden = defaults.bool(forKey: "hideNotificationDetails")
             content.title = alert.title
             content.body = hidden ? tr("打开 MoneyTrack 的固定消费查看。", "Open Recurring expenses in MoneyTrack.", "Buka Belanja berulang dalam MoneyTrack.") : alert.detail
-            content.sound = LedgerNotifications.automationSound
+            content.sound = .default
             content.userInfo = ["recordID": alert.ruleID ?? alert.expenseID, "recordKind": alert.ruleID == nil ? "expense" : "recurring"]
             do {
                 try await center.add(UNNotificationRequest(identifier: "yueji.subscription." + UUID().uuidString, content: content, trigger: nil))
@@ -871,7 +871,7 @@ enum RenewalReminders {
         let content = UNMutableNotificationContent()
         content.title = item.title
         content.body = item.body
-        content.sound = LedgerNotifications.automationSound
+        content.sound = .default
         content.threadIdentifier = "yueji.renewal"
         content.userInfo = ["recordID": item.ruleID, "recordKind": "recurring"]
         return UNNotificationRequest(identifier: item.identifier, content: content,

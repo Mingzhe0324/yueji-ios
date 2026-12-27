@@ -19,10 +19,9 @@ extension BudgetSnapshot {
                   budget: ledger.monthlyBudget(ledgerMonth(now)).total, spent: ledger.dailyBudgetSpending(in: now),
                   todaySpent: todaySpent, language: AppLanguage.code,
                   hidden: UserDefaults.standard.bool(forKey: "hideOverviewAmounts"), updatedAt: now,
-                  stars: DailyStars.enabled ? StarSnapshot(WrittenDays(ledger: ledger), today: DayNumber.of(now)) : nil,
                   goals: BudgetSnapshot.goals(of: ledger.savingsGoals))
     }
-    /// The goals as jars, the one with the newest entry first; without one they keep the ledger's order.
+    /// The goals for the widget, the one with the newest entry first; without one they keep the ledger's order.
     static func goals(of goals: [SavingsGoal]) -> [JarSnapshot] {
         let newest: [Date] = goals.map { $0.entries.map(\.date).max() ?? .distantPast }
         let order: [Int] = goals.indices.sorted { newest[$0] == newest[$1] ? $0 < $1 : newest[$0] > newest[$1] }
@@ -52,10 +51,9 @@ struct WidgetsFollowSettings: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hidden = false
     @AppStorage("appLanguage") private var language = "system"
-    @AppStorage(DailyStars.settingKey) private var starred = false
-    private struct Choice: Equatable { let hidden: Bool; let language: String; let starred: Bool }
+    private struct Choice: Equatable { let hidden: Bool; let language: String }
     func body(content: Content) -> some View {
-        content.onChange(of: Choice(hidden: hidden, language: language, starred: starred)) { _, _ in
+        content.onChange(of: Choice(hidden: hidden, language: language)) { _, _ in
             guard model.loaded, !model.isPreview else { return }
             WidgetBridge.publish(model.ledger)
         }
@@ -228,7 +226,7 @@ actor ChargeWatchNotifier {
             let content = UNMutableNotificationContent()
             content.title = finding.title
             content.body = defaults.bool(forKey: "hideNotificationDetails") ? tr("打开 MoneyTrack 查看这笔扣款。", "Open MoneyTrack to check this charge.", "Buka MoneyTrack untuk menyemak caj ini.") : finding.detail
-            content.sound = LedgerNotifications.automationSound
+            content.sound = .default
             content.userInfo = ["recordID": finding.expenseID, "recordKind": "expense"]
             do {
                 try await center.add(UNNotificationRequest(identifier: "yueji.chargewatch." + finding.id, content: content, trigger: nil))
@@ -529,8 +527,6 @@ struct MonthlyReviewView: View {
     @State private var summary: String?
     @State private var writing = false
     @State private var report: MonthlyReportFile?
-    @State private var story: StoryOpening?
-    @Namespace private var growth
     @ScaledMetric(relativeTo: .largeTitle) private var totalSize: CGFloat = 40
     var body: some View {
         let _ = uiLocale.identifier
@@ -637,7 +633,6 @@ struct MonthlyReviewView: View {
             }
         }
         .sheet(item: $report) { file in ActivityShareSheet(items: [file.url]) }
-        .modifier(StoryDoor(opening: $story, growth: growth))
         .task(id: review.facts) { await write(review) }
     }
     private func share(_ review: MonthlyReview) {

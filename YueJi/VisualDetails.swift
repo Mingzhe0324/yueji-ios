@@ -1,24 +1,13 @@
 import SwiftUI
 
-/// Small visual and motion details shared across screens: the gold of the icon's crescent,
-/// the Overview's month dial, a counting amount, a checkmark that draws itself, the goal
+/// Small visual and motion details shared across screens: the app's ring, a counting amount, a checkmark that draws itself, the goal
 /// sweep, one-off symbol effects, category choices with their icons, and the chips that stand
 /// above a list. Everything that moves honours Reduce Motion and the Animations setting.
-
-// MARK: - Gold
-
-/// The gold of the icon's crescent (月), from `generate_icon.py`.
-enum MoonGold {
-    static let light = Color(red: 1, green: 232 / 255, blue: 170 / 255)
-    static let deep = Color(red: 238 / 255, green: 168 / 255, blue: 74 / 255)
-    static let glow = Color(red: 1, green: 200 / 255, blue: 110 / 255)
-    static let gradient = LinearGradient(colors: [light, deep], startPoint: .top, endPoint: .bottom)
-}
 
 // MARK: - The month dial
 
 /// A month's budget against the month itself: how much of the budget is used, and how much
-/// of the month has passed. The Overview's month dial draws the two side by side.
+/// of the month has passed.
 struct BudgetPace: Equatable {
     let spent: Int
     let budget: Int
@@ -53,12 +42,6 @@ struct BudgetPace: Equatable {
     /// Spending at least ten points ahead of the month, from the 5th, while it runs and
     /// before the budget is used up (the budget's own status says so then).
     var ahead: Bool { ongoing && daysPassed >= 5 && spent < budget && used > elapsed + 0.1 }
-    /// How far round the gold thread runs: from the 1st to today's bead, all the way once
-    /// the month has ended.
-    var thread: Double {
-        if ongoing { return Double(daysPassed - 1) / Double(days) }
-        return daysPassed >= days ? 1 : 0
-    }
 }
 
 /// A ring that fills to a share, with something in the middle. Every ring of the app is this one.
@@ -107,6 +90,11 @@ struct MonthRing: View {
     let returnToThisMonth: () -> Void
     static let size: CGFloat = 100
     @Environment(\.locale) private var uiLocale
+    static func daysLeft(_ pace: BudgetPace) -> String {
+        let days: Int = max(1, pace.days - pace.daysPassed + 1)
+        if days == 1 { return tr("本月最后一天", "Last day", "Hari terakhir") }
+        return tr("还剩 \(days) 天", LocalizedPhrase("\(days) days left"), "\(days) hari lagi")
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let pace = BudgetPace(spent: 0, budget: 0, month: month, now: today)
@@ -124,7 +112,7 @@ struct MonthRing: View {
             }
             Group {
                 if pace.ongoing {
-                    Text(MonthMoonColumn.daysLeft(pace)).foregroundStyle(.secondary)
+                    Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
                 } else {
                     Text(back).padding(.horizontal, 10).padding(.vertical, 4)
                         .background(Color.primary.opacity(0.09), in: Capsule())
@@ -136,7 +124,7 @@ struct MonthRing: View {
         .contentShape(Rectangle())
         .onTapGesture { if pace.ongoing { editBudget() } else { returnToThisMonth() } }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(percent + " " + what + ". " + (pace.ongoing ? MonthMoonColumn.daysLeft(pace) : back))
+        .accessibilityLabel(percent + " " + what + ". " + (pace.ongoing ? Self.daysLeft(pace) : back))
         .accessibilityAddTraits(.isButton)
         .accessibilityAction { if pace.ongoing { editBudget() } else { returnToThisMonth() } }
         .accessibilityIdentifier("overview.ring")
@@ -177,118 +165,6 @@ struct RingSpinner: View {
             guard !reduceMotion, ElegantMotion.enabled, !turned else { return }
             withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turned = true }
         }
-        .accessibilityHidden(true)
-    }
-}
-
-/// The month as a dial, after the opening's ring of days: a bead for each day around the
-/// outside (days gone brighter, today in gold) with a gold thread from the 1st to today,
-/// and inside it the budget used as an arc. When the arc runs ahead of the thread, the
-/// money is going faster than the month. Its text reads as part of the row beside it.
-struct MonthBudgetDial<Center: View>: View {
-    let pace: BudgetPace
-    let tint: Color
-    var size: CGFloat
-    let center: Center
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var shownUsed = 0.0
-    @State private var shownThread = 0.0
-    @State private var appeared = false
-
-    init(pace: BudgetPace, tint: Color, size: CGFloat = 132, @ViewBuilder center: () -> Center) {
-        self.pace = pace
-        self.tint = tint
-        self.size = size
-        self.center = center()
-    }
-
-    private var beadRadius: CGFloat { size / 2 - 4 }
-    private var ringRadius: CGFloat { size / 2 - 18 }
-    private let lineWidth: CGFloat = 9
-
-    var body: some View {
-        ZStack {
-            beads
-            Circle()
-                .trim(from: 0, to: shownThread)
-                .stroke(MoonGold.gradient, style: StrokeStyle(lineWidth: 1.4, lineCap: .round))
-                .frame(width: beadRadius * 2, height: beadRadius * 2)
-                .rotationEffect(.degrees(-90))
-            Circle()
-                .stroke(tint.opacity(0.16), lineWidth: lineWidth)
-                .frame(width: ringRadius * 2, height: ringRadius * 2)
-            usedArc
-            center
-                .frame(width: (ringRadius - lineWidth) * 2)
-        }
-        .frame(width: size, height: size)
-        .animation(reduceMotion ? nil : YueJiMotion.tone, value: tint)
-        .task(id: pace) {
-            let used = pace.used, thread = pace.thread
-            guard !reduceMotion, ElegantMotion.enabled else {
-                shownUsed = used; shownThread = thread
-                return
-            }
-            // A new dial draws in from empty; later changes move from where it is.
-            if !appeared {
-                appeared = true
-                do { try await Task.sleep(for: .milliseconds(16)) } catch { return }
-            }
-            withAnimation(YueJiMotion.flow) { shownUsed = used; shownThread = thread }
-        }
-        .onChange(of: reduceMotion) { _, reduced in
-            if reduced {
-                var transaction = Transaction(); transaction.disablesAnimations = true
-                withTransaction(transaction) { shownUsed = pace.used; shownThread = pace.thread }
-            }
-        }
-    }
-
-    /// The budget used: brighter towards its head, which a small light dot marks so it can be compared with today's bead
-    /// on the ring of days. Past the budget, a darker second lap shows how far over.
-    private var usedArc: some View {
-        let lap: Double = min(shownUsed, 1)
-        let extra: Double = min(max(shownUsed - 1, 0), 1)
-        let sweep = AngularGradient(colors: [tint.opacity(0.6), tint], center: .center,
-                                    startAngle: .degrees(-12), endAngle: .degrees(max(1, lap * 360)))
-        return ZStack {
-            Circle()
-                .trim(from: 0, to: lap)
-                .stroke(sweep, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Circle()
-                .trim(from: 0, to: extra)
-                .stroke(tint, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-                .brightness(-0.2)
-                .rotationEffect(.degrees(-90))
-                .opacity(extra > 0 ? 1 : 0)
-            Circle()
-                .fill(Color.white.opacity(0.92))
-                .frame(width: lineWidth * 0.42, height: lineWidth * 0.42)
-                .offset(y: -ringRadius)
-                .rotationEffect(.degrees((extra > 0 ? extra : lap) * 360))
-                .opacity(lap > 0.02 ? 1 : 0)
-        }
-        .frame(width: ringRadius * 2, height: ringRadius * 2)
-    }
-
-    /// The month's days, drawn in one Canvas.
-    private var beads: some View {
-        let pace = self.pace
-        let radius = beadRadius
-        return Canvas { context, canvas in
-            let centre = CGPoint(x: canvas.width / 2, y: canvas.height / 2)
-            for day in 1...pace.days {
-                let angle = (Double(day - 1) / Double(pace.days) * 360 - 90) * .pi / 180
-                let point = CGPoint(x: centre.x + radius * CGFloat(cos(angle)), y: centre.y + radius * CGFloat(sin(angle)))
-                let isToday = pace.ongoing && day == pace.daysPassed
-                let width: CGFloat = isToday ? 6.5 : 3.2
-                let bead = Path(ellipseIn: CGRect(x: point.x - width / 2, y: point.y - width / 2, width: width, height: width))
-                let colour = isToday ? MoonGold.deep : Color.primary.opacity(day <= pace.daysPassed ? 0.42 : 0.14)
-                context.fill(bead, with: .color(colour))
-            }
-        }
-        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
@@ -557,62 +433,15 @@ extension Ledger {
 
 // MARK: - Today's spending in the overview header
 
-private struct TimeOfDaySpendingIcon: View {
-    @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @AppStorage("playfulAnimations") private var playful = true
-    @State private var visible = false
-    private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion }
-
-    var body: some View {
-        Group {
-            if visible && scenePhase == .active {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    icon(at: context.date)
-                }
-            } else {
-                icon(at: Date())
-            }
-        }
-        .frame(width: 24, height: 24)
-        .accessibilityHidden(true)
-        .onAppear { visible = true }
-        .onDisappear { visible = false }
-    }
-
-    private func icon(at date: Date) -> some View {
-        let hour = Calendar.autoupdatingCurrent.component(.hour, from: date)
-        let symbol: String
-        let color: Color
-        switch hour {
-        case 5..<8: symbol = "sunrise.fill"; color = IslandPalette.pumpkin
-        case 8..<17: symbol = "sun.max.fill"; color = IslandPalette.pumpkin
-        case 17..<20: symbol = "sunset.fill"; color = IslandPalette.berry
-        default: symbol = "moon.stars.fill"; color = IslandPalette.leaf
-        }
-        return Image(systemName: symbol)
-            .symbolRenderingMode(.hierarchical)
-            .foregroundStyle(color)
-            .symbolEffect(.pulse, options: .repeating, isActive: animate)
-            .contentTransition(animate ? .symbolEffect(.replace) : .identity)
-            .animation(animate ? .easeInOut(duration: 0.45) : nil, value: symbol)
-    }
-}
-
-/// Today on the Overview. While nothing is written down it asks one question, answered with one tap; then it shows what has
-/// been spent and, with a budget, what is left to spend today, so whether something is still affordable needs no working
-/// out. The widget shows the same figure. Underneath, the week's stars: one for each day written down.
+/// Today on the Overview: what has been spent and, with a budget, what is left to spend today, so whether something is
+/// still affordable needs no working out. The widget shows the same figure.
 struct TodaySpendingRow: View {
     let day: Date
-    /// Opens the entry form.
-    var add: () -> Void = {}
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
     @EnvironmentObject private var model: LedgerModel
     /// The Overview's eye hides this amount too.
     @AppStorage("hideOverviewAmounts") private var hidden = false
-    @AppStorage(DailyStars.settingKey) private var starred = false
-    @ObservedObject private var stars = DailyStars.shared
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {
         let calendar = Calendar.app
@@ -630,55 +459,9 @@ struct TodaySpendingRow: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let number: Int = DayNumber.of(day)
-        let days: WrittenDays = model.writtenDays
-        // Written down, but its star is still on its way: the question stays until it lands.
-        let open: Bool = starred && stars.isOpen(days, today: number, sample: model.isPreview)
-        VStack(alignment: .leading, spacing: 14) {
-            if open {
-                question(number).transition(.opacity)
-            } else {
-                figures.transition(.opacity)
-            }
-            if starred { week(days, today: number, open: open) }
-        }
-        .padding(.horizontal, 20).padding(.top, 16).padding(.bottom, starred ? 14 : 16)
-        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
-    }
-    /// One question a day, and its two answers.
-    private func question(_ number: Int) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(StarWords.question).font(.title3.weight(.bold))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                if let budget, !hidden {
-                    Text(Self.leftTitle(budget) + " " + money(abs(budget.left)))
-                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                }
-            }
-            answers {
-                AnswerPill(title: StarWords.addIt, gold: false, identifier: "overview.today.add", action: add)
-                AnswerPill(title: StarWords.nothingToday, gold: true, identifier: "overview.today.nothing") { nothing(number) }
-            }
-        }
-    }
-    /// Side by side, or one above the other where the words need the width.
-    private var answers: AnyLayout {
-        typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(spacing: 10))
-    }
-    private func nothing(_ number: Int) {
-        MoonHeart.shared.feel(.proud, for: 2.4)
-        MoonHeart.shared.hop(0.5)
-        model.change { $0.setQuiet(number, true) }
-    }
-    private func week(_ days: WrittenDays, today: Int, open: Bool) -> some View {
-        let place: Int = today - DayNumber.weekStart(today)
-        var shown: [DayStar] = days.week(of: today)
-        if open, shown.indices.contains(place) { shown[place] = .open }
-        return WeekStars(week: shown, place: place, beat: stars.landings)
-            // The stars stand under the card's words, not under its rounded corners.
-            .padding(.horizontal, -8)
+        figures
+            .padding(.horizontal, 20).padding(.vertical, 16)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
     }
     private var figures: some View {
         let spent: Int = today
@@ -686,7 +469,7 @@ struct TodaySpendingRow: View {
         return VStack(alignment: .leading, spacing: 12) {
             if let budget {
                 layout {
-                    figure(spentTitle, cents: spent, sun: true)
+                    figure(spentTitle, cents: spent)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
                     figure(Self.leftTitle(budget), cents: abs(budget.left), alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
@@ -694,7 +477,6 @@ struct TodaySpendingRow: View {
             } else {
                 // Without a budget there is nothing to compare with: one quiet line.
                 HStack(spacing: 8) {
-                    TimeOfDaySpendingIcon()
                     Text(spentTitle).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     amount(spent).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
@@ -725,15 +507,10 @@ struct TodaySpendingRow: View {
     @ViewBuilder private func amount(_ cents: Int) -> some View {
         if hidden { Text(DashboardView.maskedAmount) } else { AnimatedMoney(cents: cents) }
     }
-    private func figure(_ title: String, cents: Int, alignment: HorizontalAlignment = .leading, sun: Bool = false) -> some View {
+    private func figure(_ title: String, cents: Int, alignment: HorizontalAlignment = .leading) -> some View {
         VStack(alignment: alignment, spacing: 3) {
-            HStack(spacing: 5) {
-                // Drawn a little smaller and no taller than its words, so both captions share a line.
-                if sun { TimeOfDaySpendingIcon().scaleEffect(0.82).frame(width: 20, height: 18) }
-                Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
-                    .contentTransition(.opacity)
-            }
-            .frame(minHeight: 20)
+            Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                .contentTransition(.opacity)
             amount(cents).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
         }
     }

@@ -52,7 +52,7 @@ extension View {
     func ledgerAmountMotion(_ cents: Int) -> some View { modifier(LedgerAmountMotion(cents: cents)) }
 }
 
-/// The tone of an empty or status state. It picks the moon's face.
+/// The tone of an empty or status state. It picks the symbol's colour.
 enum IslandMood: String { case happy, excited, worried, sad, sleepy }
 
 // MARK: - Panels and buttons
@@ -636,7 +636,7 @@ extension IslandEmptyState where Actions == EmptyView {
     }
 }
 
-/// Shown while the ledger loads when the opening is turned off: the moon thinks until it is ready.
+/// Shown while the ledger loads when the opening is turned off.
 struct YueJiLoadingView: View {
     var body: some View {
         VStack(spacing: 16) {
@@ -649,8 +649,8 @@ struct YueJiLoadingView: View {
     }
 }
 
-/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then the moon thinking.
-struct PatientMoon: View {
+/// Before the account is known: nothing for a moment, because opening the app rarely takes longer, then a ring.
+struct OpeningSpinner: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var waited = false
     var body: some View {
@@ -1027,12 +1027,41 @@ private struct YueJiTileBackground: ViewModifier {
 
 extension View {
     func yuejiTile(radius: CGFloat = YueJiShape.card) -> some View { modifier(YueJiTileBackground(radius: radius)) }
-    /// The moon celebrates each time `trigger` changes, over a line of text.
+    /// One card says so each time `trigger` changes.
     func celebration(trigger: Int, message: String? = nil) -> some View { modifier(CelebrationModifier(trigger: trigger, message: message)) }
     /// A chart's marks draw in the first time it appears: from the left, or from the bottom for bars.
     func chartReveal(_ axis: Axis = .horizontal) -> some View { modifier(ChartReveal(axis: axis)) }
     /// A ring turns into place the first time it appears.
     func ringReveal() -> some View { modifier(RingReveal()) }
+}
+
+/// A goal is reached, or a week's challenges are all met: one card says so and leaves by itself.
+struct CheerCard: View {
+    let message: String
+    let close: () -> Void
+    var body: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "checkmark").font(.system(size: 28, weight: .bold)).foregroundStyle(IslandPalette.mint)
+                .frame(width: 68, height: 68)
+                .background(IslandPalette.mint.opacity(0.14), in: Circle())
+            Text(message).font(.title3.weight(.bold)).multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 28).padding(.vertical, 28)
+        .frame(maxWidth: 300)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        .onTapGesture(perform: close)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(message)
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { close() }
+        .accessibilityIdentifier("celebration.card")
+        .task {
+            Feedback.play(.reached)
+            do { try await Task.sleep(for: .seconds(2.4)) } catch { return }
+            close()
+        }
+    }
 }
 
 private struct CelebrationModifier: ViewModifier {
@@ -1157,8 +1186,7 @@ struct ReceiptScanningCard: View {
                 .overlay {
                     GeometryReader { proxy in
                         let travel: CGFloat = max(0, proxy.size.height - 40)
-                        // The moon reads by its own light.
-                        LinearGradient(colors: [StarGold.middle.opacity(0), StarGold.middle.opacity(0.62), StarGold.middle.opacity(0)],
+                        LinearGradient(colors: [IslandPalette.sky.opacity(0), IslandPalette.sky.opacity(0.62), IslandPalette.sky.opacity(0)],
                                        startPoint: .top, endPoint: .bottom)
                             .frame(height: 40)
                             .offset(y: sweep ? travel : 0)
@@ -1167,7 +1195,7 @@ struct ReceiptScanningCard: View {
                     .opacity(reduceMotion ? 0 : 1)
                 }
             HStack(spacing: 10) {
-                ReadingMoon()
+                ReadingRing()
                 Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -1183,12 +1211,12 @@ struct ReceiptScanningCard: View {
 }
 
 /// Something is being read.
-struct ReadingMoon: View {
+struct ReadingRing: View {
     var size: CGFloat = 78
-    var body: some View { RingSpinner(size: size * 0.5).frame(width: size, height: size * 0.8) }
+    var body: some View { RingSpinner(size: size * 0.5).frame(width: size * 0.6, height: size * 0.6) }
 }
 
-/// Something is being read: the moon at work, and what it is doing.
+/// Something is being read, and what it is.
 struct ReadingRow: View {
     let label: String
     var size: CGFloat = 78
@@ -1198,7 +1226,7 @@ struct ReadingRow: View {
     @State private var waited = false
     var body: some View {
         HStack(spacing: 10) {
-            ReadingMoon(size: size)
+            ReadingRing(size: size)
             Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
@@ -1219,7 +1247,7 @@ struct ReadingStack: View {
     var size: CGFloat = 78
     var body: some View {
         VStack(spacing: 8) {
-            ReadingMoon(size: size)
+            ReadingRing(size: size)
             Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -1229,8 +1257,8 @@ struct ReadingStack: View {
 }
 
 /// A whole page at work: nothing for the first moment, because most saves take no longer and a flash only disturbs,
-/// then the page steps back behind a veil and the moon is busy in front of it.
-struct MoonAtWork: View {
+/// then the page steps back behind a veil with a ring in front of it.
+struct PageAtWork: View {
     let label: String
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var waited = false
@@ -1239,7 +1267,6 @@ struct MoonAtWork: View {
             if waited {
                 Rectangle().fill(.regularMaterial).ignoresSafeArea().transition(.opacity)
                 ReadingStack(label: label, size: 116)
-                    .background(alignment: .top) { MoonGlow(size: 176).offset(y: -30) }
                     .padding(.horizontal, 32)
                     .transition(reduceMotion ? AnyTransition.opacity : AnyTransition.opacity.combined(with: .scale(scale: 0.84)))
             }
@@ -1254,10 +1281,10 @@ struct MoonAtWork: View {
     }
 }
 extension View {
-    /// The moon works in front of this page while something is saved or made ready, and leaves as softly as it came.
-    func moonAtWork(_ working: Bool, _ label: String) -> some View {
+    /// A ring in front of this page while something is saved or made ready.
+    func pageAtWork(_ working: Bool, _ label: String) -> some View {
         overlay {
-            ZStack { if working { MoonAtWork(label: label).transition(.opacity) } }
+            ZStack { if working { PageAtWork(label: label).transition(.opacity) } }
                 .animation(.easeOut(duration: 0.24), value: working)
         }
     }
@@ -1309,422 +1336,5 @@ struct ChartHeight: ViewModifier {
     @Environment(\.dynamicTypeSize) private var typeSize
     func body(content: Content) -> some View {
         content.frame(height: typeSize.isAccessibilitySize ? height * 1.6 : height)
-    }
-}
-
-// MARK: - Festival themes
-
-/// Malaysia's main festivals. During each one the app's soft background glows take on its colours and the Overview
-/// greets with it; Settings can turn this off. Dates come from the Chinese and Islamic calendars on the iPhone and a
-/// table for Deepavali, so every year matches by itself.
-enum Festival: String, CaseIterable, Identifiable {
-    case newYear, thaipusam, chineseNewYear, hariRaya, wesak, kaamatan, gawai, hariRayaHaji, merdeka, malaysiaDay, midAutumn, deepavali, christmas
-    var id: String { rawValue }
-    static let settingKey = "festivalThemes"
-    /// A festival chosen in Settings to see its look now; empty follows the date.
-    static let previewKey = "festivalPreview"
-    /// The festival to show: the one being previewed, or else the date's.
-    static func showing(on date: Date, preview: String) -> Festival? {
-        if let chosen = Festival(rawValue: preview) { return chosen }
-        return current(on: date)
-    }
-    /// Whether Settings let the app dress for festivals.
-    static var themed: Bool { UserDefaults.standard.isOn(settingKey) }
-    /// The one a month is known for, if any: what it is dressed with when its story is told. New Year's Day has fireworks of
-    /// its own, so another festival in January comes first.
-    static func of(month: Int, year: Int) -> Festival? {
-        let here: [Festival] = allCases.filter { festival in
-            guard let day = festival.day(in: year) else { return false }
-            return gregorian.component(.month, from: day) == month
-        }
-        let order: [Festival] = [.chineseNewYear, .hariRaya, .deepavali, .christmas, .merdeka, .midAutumn]
-        return order.first { here.contains($0) } ?? here.last
-    }
-    /// The one the app is dressed for at this moment, if any.
-    static var now: Festival? {
-        guard themed else { return nil }
-        return showing(on: Date(), preview: UserDefaults.standard.string(forKey: previewKey) ?? "")
-    }
-    var title: String {
-        switch self {
-        case .newYear: return tr("元旦", "New Year", "Tahun Baru")
-        case .thaipusam: return tr("大宝森节", "Thaipusam", "Thaipusam")
-        case .chineseNewYear: return tr("农历新年", "Chinese New Year", "Tahun Baru Cina")
-        case .hariRaya: return tr("开斋节", "Hari Raya Aidilfitri", "Hari Raya Aidilfitri")
-        case .wesak: return tr("卫塞节", "Wesak Day", "Hari Wesak")
-        case .kaamatan: return tr("丰收节（沙巴）", "Kaamatan", "Pesta Kaamatan")
-        case .gawai: return tr("丰收节（砂拉越）", "Gawai", "Hari Gawai")
-        case .hariRayaHaji: return tr("哈芝节", "Hari Raya Haji", "Hari Raya Haji")
-        case .merdeka: return tr("国庆日", "Merdeka", "Hari Merdeka")
-        case .malaysiaDay: return tr("马来西亚日", "Malaysia Day", "Hari Malaysia")
-        case .midAutumn: return tr("中秋节", "Mid-Autumn", "Pesta Kuih Bulan")
-        case .deepavali: return tr("屠妖节", "Deepavali", "Deepavali")
-        case .christmas: return tr("圣诞节", "Christmas", "Krismas")
-        }
-    }
-    static let zone: TimeZone = TimeZone(identifier: "Asia/Kuala_Lumpur") ?? .current
-    private static var gregorian: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = zone
-        return calendar
-    }
-    /// Deepavali follows the Hindu calendar, which iOS doesn't have: the gazetted and announced dates.
-    private static let deepavaliDates: [Int: (month: Int, day: Int)] = [
-        2025: (month: 10, day: 20), 2026: (month: 11, day: 8), 2027: (month: 10, day: 28),
-        2028: (month: 10, day: 17), 2029: (month: 11, day: 5), 2030: (month: 10, day: 26)
-    ]
-    /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
-    private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2025: (month: 2, day: 11), 2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
-    private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
-    /// Both Raya days follow the moon as it is seen from Malaysia, mostly a day after the calendar of Mecca, which is the one
-    /// iOS has: the days of the federal holidays, from 2028 as they are expected.
-    private static let rayaDates: [Int: (month: Int, day: Int)] = [
-        2023: (month: 4, day: 22), 2024: (month: 4, day: 10), 2025: (month: 3, day: 31), 2026: (month: 3, day: 21), 2027: (month: 3, day: 10),
-        2028: (month: 2, day: 27), 2029: (month: 2, day: 15), 2030: (month: 2, day: 5)
-    ]
-    private static let hajiDates: [Int: (month: Int, day: Int)] = [
-        2023: (month: 6, day: 29), 2024: (month: 6, day: 17), 2025: (month: 6, day: 7), 2026: (month: 5, day: 27), 2027: (month: 5, day: 17),
-        2028: (month: 5, day: 5), 2029: (month: 4, day: 24), 2030: (month: 4, day: 14)
-    ]
-    /// Days before and after the festival's day that it shows.
-    var window: (before: Int, after: Int) {
-        switch self {
-        case .newYear: return (before: 1, after: 2)
-        case .thaipusam: return (before: 2, after: 1)
-        case .wesak: return (before: 2, after: 1)
-        case .kaamatan: return (before: 1, after: 1)
-        case .gawai: return (before: 1, after: 1)
-        case .hariRayaHaji: return (before: 2, after: 3)
-        case .chineseNewYear: return (before: 10, after: 15)
-        case .hariRaya: return (before: 5, after: 14)
-        case .deepavali: return (before: 7, after: 3)
-        // The whole Christmas season, as the malls do it: 1 to 26 December.
-        case .christmas: return (before: 24, after: 1)
-        case .merdeka: return (before: 6, after: 1)
-        case .malaysiaDay: return (before: 3, after: 0)
-        case .midAutumn: return (before: 7, after: 1)
-        }
-    }
-    /// Whole days from a date to the festival's day: the coming one, or the one still being celebrated (then zero or
-    /// less). Nil when its date isn't known.
-    func daysAway(from date: Date) -> Int? {
-        let calendar: Calendar = Festival.gregorian
-        let today: Date = calendar.startOfDay(for: date)
-        let year: Int = calendar.component(.year, from: today)
-        for candidate in [year - 1, year, year + 1] {
-            guard let festivalDay = self.day(in: candidate),
-                  let days = calendar.dateComponents([.day], from: today, to: festivalDay).day else { continue }
-            if days >= -window.after { return days }
-        }
-        return nil
-    }
-    /// How near the day is, as the moon says it: "19 days to Christmas", "Today is Deepavali".
-    func countdown(from date: Date) -> String {
-        guard let days = daysAway(from: date) else { return title }
-        let name: String = title
-        if days > 1 { return tr("距离\(name)还有 \(days) 天", LocalizedPhrase("\(days) days to \(name)"), "\(days) hari lagi ke \(name)") }
-        if days == 1 { return tr("明天就是\(name)", LocalizedPhrase("\(name) is tomorrow"), "\(name) esok") }
-        if days == 0 { return tr("今天是\(name)", LocalizedPhrase("Today is \(name)"), "Hari ini \(name)") }
-        let dayNumber: Int = 1 - days
-        return tr("\(name)第 \(dayNumber) 天", LocalizedPhrase("Day \(dayNumber) of \(name)"), "Hari ke-\(dayNumber) \(name)")
-    }
-    /// The festival's day in a Gregorian year, in Malaysian time.
-    func day(in year: Int) -> Date? {
-        let calendar: Calendar = Festival.gregorian
-        switch self {
-        case .newYear: return calendar.date(from: DateComponents(year: year, month: 1, day: 1))
-        case .kaamatan: return calendar.date(from: DateComponents(year: year, month: 5, day: 30))
-        case .gawai: return calendar.date(from: DateComponents(year: year, month: 6, day: 1))
-        case .thaipusam:
-            if let date = Festival.thaipusamDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
-            // The full moon of the Tamil month Thai, between mid-January and mid-February.
-            return Festival.search(year: year, startMonth: 1, startDay: 14, days: 31, in: .chinese, month: nil, day: 15)
-        case .wesak:
-            if let date = Festival.wesakDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
-            return Festival.search(year: year, startMonth: 4, startDay: 20, days: 60, in: .chinese, month: 4, day: 15)
-        case .hariRayaHaji:
-            if let date = Festival.hajiDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
-            return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 12, day: 10)
-        case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
-        case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
-        case .malaysiaDay: return calendar.date(from: DateComponents(year: year, month: 9, day: 16))
-        case .deepavali:
-            guard let date = Festival.deepavaliDates[year] else { return nil }
-            return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day))
-        case .chineseNewYear:
-            return Festival.search(year: year, startMonth: 1, startDay: 15, days: 45, in: .chinese, month: 1, day: 1)
-        case .midAutumn:
-            return Festival.search(year: year, startMonth: 8, startDay: 25, days: 50, in: .chinese, month: 8, day: 15)
-        case .hariRaya:
-            if let date = Festival.rayaDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
-            return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 10, day: 1)
-        }
-    }
-    /// The first day from a start date that falls on a month and day of another calendar.
-    private static func search(year: Int, startMonth: Int, startDay: Int, days: Int, in identifier: Calendar.Identifier, month: Int?, day: Int) -> Date? {
-        let calendar: Calendar = gregorian
-        var other = Calendar(identifier: identifier)
-        other.timeZone = zone
-        guard var date = calendar.date(from: DateComponents(year: year, month: startMonth, day: startDay)) else { return nil }
-        for _ in 0..<days {
-            let parts: DateComponents = other.dateComponents([.month, .day], from: date)
-            let monthMatches: Bool = month == nil || parts.month == month
-            if monthMatches && parts.day == day { return date }
-            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { return nil }
-            date = next
-        }
-        return nil
-    }
-    /// The festivals' own days in a year by day number, worked out once.
-    private static var years: [Int: [Int: Festival]] = [:]
-    static func days(in year: Int) -> [Int: Festival] {
-        if let known = years[year] { return known }
-        var found: [Int: Festival] = [:]
-        for festival in allCases {
-            guard let day = festival.day(in: year) else { continue }
-            found[DayNumber.of(day, zone: zone)] = festival
-        }
-        years[year] = found
-        return found
-    }
-    private static var cached: (day: Date, festival: Festival?)?
-    /// The festival showing on a date, if any: the one whose day is nearest. Worked out once a day.
-    static func current(on date: Date = Date()) -> Festival? {
-        let calendar: Calendar = gregorian
-        let today: Date = calendar.startOfDay(for: date)
-        if let cached, cached.day == today { return cached.festival }
-        let year: Int = calendar.component(.year, from: today)
-        var best: Festival?
-        var nearest: Int = Int.max
-        for festival in allCases {
-            for candidate in [year - 1, year, year + 1] {
-                guard let day = festival.day(in: candidate) else { continue }
-                let offset: Int = calendar.dateComponents([.day], from: day, to: today).day ?? Int.max
-                let window = festival.window
-                guard offset >= -window.before && offset <= window.after else { continue }
-                if abs(offset) < nearest {
-                    nearest = abs(offset)
-                    best = festival
-                }
-            }
-        }
-        cached = (day: today, festival: best)
-        return best
-    }
-    var greeting: String {
-        switch self {
-        case .newYear: return tr("元旦快乐", "Happy New Year", "Selamat Tahun Baru")
-        case .thaipusam: return tr("大宝森节快乐", "Happy Thaipusam", "Selamat Hari Thaipusam")
-        case .wesak: return tr("卫塞节快乐", "Happy Wesak Day", "Selamat Hari Wesak")
-        case .kaamatan: return tr("丰收节快乐", "Kotobian Tadau Tagazo do Kaamatan", "Kotobian Tadau Tagazo do Kaamatan")
-        case .gawai: return tr("丰收节快乐", "Selamat Hari Gawai", "Selamat Hari Gawai Dayak")
-        case .hariRayaHaji: return tr("哈芝节快乐", "Selamat Hari Raya Aidiladha", "Selamat Hari Raya Aidiladha")
-        case .chineseNewYear: return tr("新年快乐，恭喜发财", "Gong Xi Fa Cai", "Gong Xi Fa Cai")
-        case .hariRaya: return tr("开斋节快乐", "Selamat Hari Raya", "Selamat Hari Raya Aidilfitri")
-        case .deepavali: return tr("屠妖节快乐", "Happy Deepavali", "Selamat Hari Deepavali")
-        case .christmas: return tr("圣诞快乐", "Merry Christmas", "Selamat Hari Krismas")
-        case .merdeka: return tr("国庆日快乐", "Selamat Hari Merdeka", "Selamat Hari Merdeka")
-        case .malaysiaDay: return tr("马来西亚日快乐", "Happy Malaysia Day", "Selamat Hari Malaysia")
-        case .midAutumn: return tr("中秋节快乐", "Happy Mid-Autumn", "Selamat Hari Kuih Bulan")
-        }
-    }
-    /// Its colours as the light behind a page's words. By day they are paler than in a picture and by night fainter, so that
-    /// grey lettering reads as easily as on any other day.
-    func light(dark: Bool) -> [Color] {
-        guard !dark else { return palette }
-        return palette.map { color in
-            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
-            guard UIColor(color).getRed(&red, green: &green, blue: &blue, alpha: &alpha) else { return color }
-            func pale(_ part: CGFloat) -> Double { Double(part + (1 - part) * 0.45) }
-            return Color(red: pale(red), green: pale(green), blue: pale(blue))
-        }
-    }
-    /// How strong that light is.
-    static func strength(dark: Bool) -> Double { dark ? 0.38 : 0.3 }
-    /// The three soft colours the background glows take on.
-    var palette: [Color] {
-        switch self {
-        case .newYear:
-            return [Color(red: 0.42, green: 0.46, blue: 0.98), Color(red: 1.0, green: 0.80, blue: 0.40), Color(red: 0.85, green: 0.55, blue: 0.95)]
-        case .thaipusam:
-            return [Color(red: 0.98, green: 0.78, blue: 0.10), Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.75, green: 0.15, blue: 0.20)]
-        case .wesak:
-            return [Color(red: 0.95, green: 0.55, blue: 0.70), Color(red: 0.98, green: 0.80, blue: 0.30), Color(red: 0.55, green: 0.70, blue: 0.95)]
-        case .kaamatan:
-            return [Color(red: 0.15, green: 0.55, blue: 0.25), Color(red: 0.95, green: 0.80, blue: 0.25), Color(red: 0.45, green: 0.30, blue: 0.15)]
-        case .gawai:
-            return [Color(red: 0.95, green: 0.75, blue: 0.15), Color(red: 0.80, green: 0.15, blue: 0.15), Color(red: 0.20, green: 0.55, blue: 0.30)]
-        case .hariRayaHaji:
-            return [Color(red: 0.10, green: 0.45, blue: 0.30), Color(red: 0.85, green: 0.70, blue: 0.30), Color(red: 0.55, green: 0.40, blue: 0.25)]
-        case .chineseNewYear:
-            return [Color(red: 0.86, green: 0.13, blue: 0.15), Color(red: 0.96, green: 0.73, blue: 0.20), Color(red: 0.93, green: 0.38, blue: 0.18)]
-        case .hariRaya:
-            return [Color(red: 0.13, green: 0.55, blue: 0.33), Color(red: 0.92, green: 0.74, blue: 0.25), Color(red: 0.20, green: 0.62, blue: 0.55)]
-        case .deepavali:
-            return [Color(red: 0.98, green: 0.55, blue: 0.13), Color(red: 0.85, green: 0.20, blue: 0.55), Color(red: 0.47, green: 0.25, blue: 0.75)]
-        case .christmas:
-            return [Color(red: 0.80, green: 0.15, blue: 0.18), Color(red: 0.12, green: 0.50, blue: 0.30), Color(red: 0.93, green: 0.75, blue: 0.30)]
-        case .merdeka, .malaysiaDay:
-            return [Color(red: 0.85, green: 0.12, blue: 0.15), Color(red: 0.05, green: 0.20, blue: 0.60), Color(red: 0.98, green: 0.82, blue: 0.10)]
-        case .midAutumn:
-            return [Color(red: 0.95, green: 0.62, blue: 0.20), Color(red: 0.25, green: 0.25, blue: 0.60), Color(red: 0.98, green: 0.85, blue: 0.55)]
-        }
-    }
-}
-
-/// How a festival's page moves: what falls, rises or twinkles, in which colours, and how much of it.
-struct FestivalEffect {
-    enum Motion { case fall, rise, twinkle }
-    enum Look { case motes([FestivalMote]), snow }
-    let motion: Motion
-    let look: Look
-    /// Colours on a dark page.
-    let colors: [Color]
-    /// Colours on a light page, where pale ones would vanish; nil keeps the dark page's.
-    var lightColors: [Color]? = nil
-    let count: Int
-    /// Points across, from the farthest particle to the nearest.
-    let size: ClosedRange<Double>
-    /// Points a second, from the farthest particle to the nearest.
-    let speed: ClosedRange<Double>
-    /// The colours for a page, never empty.
-    func palette(dark: Bool) -> [Color] {
-        let chosen: [Color] = dark ? colors : (lightColors ?? colors)
-        return chosen.isEmpty ? [Color.white] : chosen
-    }
-}
-
-extension Festival {
-    var effect: FestivalEffect {
-        let gold = Color(red: 0.98, green: 0.80, blue: 0.30)
-        let deepGold = Color(red: 0.86, green: 0.60, blue: 0.10)
-        switch self {
-        case .christmas:
-            // Snow: soft distant flakes and nearer six-armed crystals, white at night and icy blue by day.
-            return FestivalEffect(motion: .fall, look: .snow,
-                                  colors: [.white, Color(red: 0.84, green: 0.92, blue: 1.0)],
-                                  lightColors: [Color(red: 0.48, green: 0.65, blue: 0.88), Color(red: 0.62, green: 0.77, blue: 0.94)],
-                                  count: 36, size: 4...15, speed: 16...44)
-        case .chineseNewYear:
-            return FestivalEffect(motion: .fall, look: .motes([.blossom, .petal(0), .foil(0), .petal(0)]), colors: [gold], count: 18, size: 8...14, speed: 14...30)
-        case .midAutumn:
-            return FestivalEffect(motion: .rise, look: .motes([.lantern]), colors: [gold], count: 8, size: 12...20, speed: 8...16)
-        case .deepavali:
-            // Sparks that rise from the lamps.
-            return FestivalEffect(motion: .rise, look: .motes([.sparkle]),
-                                  colors: [gold, Color(red: 1.0, green: 0.62, blue: 0.22), Color(red: 0.98, green: 0.50, blue: 0.62)],
-                                  lightColors: [deepGold, Color(red: 0.95, green: 0.50, blue: 0.10), Color(red: 0.90, green: 0.36, blue: 0.52)],
-                                  count: 22, size: 6...12, speed: 12...28)
-        case .hariRaya, .hariRayaHaji, .newYear:
-            return FestivalEffect(motion: .twinkle, look: .motes([.sparkle]),
-                                  colors: [gold, Color(red: 0.95, green: 0.95, blue: 0.85)],
-                                  lightColors: [deepGold, Color(red: 0.80, green: 0.55, blue: 0.20)],
-                                  count: 16, size: 8...15, speed: 1...2)
-        case .merdeka, .malaysiaDay:
-            // Foil in the flag's colours.
-            return FestivalEffect(motion: .fall, look: .motes([.foil(1), .foil(4), .foil(2), .foil(0)]), colors: [gold], count: 24, size: 6...11, speed: 22...44)
-        case .thaipusam:
-            return FestivalEffect(motion: .fall, look: .motes([.petal(1), .petal(2)]), colors: [gold], count: 18, size: 7...12, speed: 14...30)
-        case .wesak:
-            return FestivalEffect(motion: .fall, look: .motes([.petal(0), .petal(3)]), colors: [gold], count: 16, size: 8...13, speed: 12...26)
-        case .gawai, .kaamatan:
-            return FestivalEffect(motion: .fall, look: .motes([.grain, .grain, .leaf]), colors: [gold], count: 20, size: 5...9, speed: 14...30)
-        }
-    }
-}
-
-/// A festival's gentle motion: snow falling at Christmas, lanterns rising at Mid-Autumn. Nearer particles are bigger, quicker
-/// and clearer, which gives depth. Each one's path follows from its number and the time, so nothing is stored.
-enum FestivalParticles {
-    /// One moment of it. Beside a page's words `clear` says how much of a particle so wide may be seen at a place, 0–1.
-    static func paint(_ effect: FestivalEffect, time: Double, dark: Bool = true, in base: GraphicsContext, size: CGSize, clear: ((Double, Double, Double) -> Double)? = nil) {
-        let colors: [Color] = effect.palette(dark: dark)
-        for index in 0..<effect.count { draw(index, time: time, dark: dark, size: size, effect: effect, colors: colors, clear: clear, in: base) }
-    }
-    /// A steady pseudo-random number from 0 to 1 for a particle and a purpose.
-    private static func unit(_ index: Int, _ salt: Int) -> Double {
-        var value = UInt64(truncatingIfNeeded: index &* 73_856_093 ^ salt &* 19_349_663) &+ 0x9E37_79B9_7F4A_7C15
-        value = (value ^ (value >> 30)) &* 0xBF58_476D_1CE4_E5B9
-        value = (value ^ (value >> 27)) &* 0x94D0_49BB_1331_11EB
-        value = value ^ (value >> 31)
-        return Double(value % 10_000) / 10_000
-    }
-    private static func mix(_ range: ClosedRange<Double>, _ amount: Double) -> Double {
-        range.lowerBound + (range.upperBound - range.lowerBound) * amount
-    }
-    /// A snowflake's six arms, each with a pair of small branches, around its middle.
-    private static func snowflake(radius: Double) -> Path {
-        var path = Path()
-        for arm in 0..<6 {
-            let angle: Double = Double(arm) * Double.pi / 3
-            path.move(to: .zero)
-            path.addLine(to: CGPoint(x: cos(angle) * radius, y: sin(angle) * radius))
-            let forkX: Double = cos(angle) * radius * 0.55
-            let forkY: Double = sin(angle) * radius * 0.55
-            for turn in [-0.8, 0.8] {
-                let branch: Double = angle + turn
-                path.move(to: CGPoint(x: forkX, y: forkY))
-                path.addLine(to: CGPoint(x: forkX + cos(branch) * radius * 0.32, y: forkY + sin(branch) * radius * 0.32))
-            }
-        }
-        return path
-    }
-    /// A round light that fades out to nothing, with no edge. `core` is how much of it stays bright.
-    private static func softDot(radius: Double, color: Color, core: Double, in layer: inout GraphicsContext) {
-        let fade = Gradient(stops: [Gradient.Stop(color: color, location: 0), Gradient.Stop(color: color.opacity(0.8), location: core),
-                                    Gradient.Stop(color: color.opacity(0), location: 1)])
-        let rect = CGRect(x: -radius, y: -radius, width: radius * 2, height: radius * 2)
-        layer.fill(Path(ellipseIn: rect), with: .radialGradient(fade, center: .zero, startRadius: 0, endRadius: CGFloat(radius)))
-    }
-    private static func draw(_ index: Int, time: Double, dark: Bool, size: CGSize, effect: FestivalEffect, colors: [Color], clear: ((Double, Double, Double) -> Double)?, in context: GraphicsContext) {
-        let width: Double = Double(size.width)
-        let height: Double = Double(size.height)
-        guard width > 0, height > 0, !colors.isEmpty else { return }
-        let depth: Double = unit(index, 7)
-        let side: Double = mix(effect.size, depth)
-        let phase: Double = unit(index, 5) * 6.283
-        var x: Double = unit(index, 1) * width
-        let y: Double
-        var alpha: Double = 0.35 + 0.45 * depth
-        switch effect.motion {
-        case .fall, .rise:
-            let speed: Double = mix(effect.speed, depth * 0.7 + unit(index, 2) * 0.3)
-            let span: Double = height + 60
-            let travelled: Double = (time * speed + unit(index, 3) * span).truncatingRemainder(dividingBy: span)
-            y = effect.motion == .fall ? travelled - 30 : height + 30 - travelled
-            x += sin(time * (0.4 + unit(index, 4) * 0.6) + phase) * (8 + unit(index, 6) * 18)
-        case .twinkle:
-            y = unit(index, 3) * height * 0.55
-            let pulse: Double = 0.5 + 0.5 * sin(time * mix(effect.speed, unit(index, 2)) * 2 + phase)
-            alpha = 0.1 + 0.6 * pulse
-        }
-        if let clear { alpha *= clear(x, y, side) }
-        guard alpha > 0.01 else { return }
-        let colorIndex: Int = Int(unit(index, 9) * Double(colors.count)) % colors.count
-        let color: Color = colors[colorIndex]
-        var layer = context
-        layer.opacity *= alpha
-        layer.translateBy(x: x, y: y)
-        switch effect.look {
-        case .motes(let motes):
-            guard !motes.isEmpty else { return }
-            let mote: FestivalMote = motes[Int(unit(index, 10) * Double(motes.count)) % motes.count]
-            // What falls tumbles; lanterns stay upright.
-            let turn: Double = effect.motion == .fall ? time * (0.35 + unit(index, 11) * 0.7) + phase : sin(time * 0.6 + phase) * 0.16
-            layer.opacity = min(1, layer.opacity * 1.3)
-            layer.rotate(by: .radians(turn))
-            layer.scaleBy(x: side / 10, y: side / 10)
-            mote.draw(layer, flip: sin(time * (1.1 + unit(index, 12)) + phase), color: color, dark: dark)
-        case .snow:
-            if side >= 10 {
-                // A nearer flake: a crystal turning slowly as it falls.
-                layer.rotate(by: .radians(time * (0.2 + unit(index, 11) * 0.4) + phase))
-                layer.stroke(snowflake(radius: side / 2), with: .color(color),
-                             style: StrokeStyle(lineWidth: max(1, side / 11), lineCap: .round))
-            } else {
-                // A farther one: a soft round flake, out of focus.
-                softDot(radius: side * 0.95, color: color, core: 0.2, in: &layer)
-            }
-        }
     }
 }

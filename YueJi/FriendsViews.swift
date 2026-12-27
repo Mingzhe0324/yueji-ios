@@ -184,7 +184,7 @@ struct FriendsView: View {
                         }
                     }
                 }
-            }.yuejiDashboardSurface(SkyHead(title: tr("分账", "Friends", "Rakan")))
+            }.yuejiDashboardSurface()
                 .navigationDestination(item: $opened) { id in
                     FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
                 }
@@ -634,7 +634,6 @@ struct RepaymentView: View {
                                 .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                         }
                     }
-                    .amountMoon(AmountCompany(saving: saving))
                     .pageRow(top: 12, bottom: 12)
                 }.listSectionSpacing(8)
                 Section {

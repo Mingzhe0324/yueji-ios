@@ -5,7 +5,7 @@ import UIKit
 private let ink = IslandTheme.accent
 
 /// Pages the Overview's quick actions and section links open.
-enum OverviewRoute: Hashable { case automation, savings, travel, protection, insights, comparison(Date), year(Date), stars, tool(ToolRoute) }
+enum OverviewRoute: Hashable { case automation, savings, travel, protection, insights, comparison(Date), year(Date), tool(ToolRoute) }
 
 struct DashboardView: View {
     @Environment(\.locale) private var uiLocale
@@ -22,11 +22,7 @@ struct DashboardView: View {
     @State private var today = Date()
     /// Hides the spending summary's amounts and the trend values.
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
-    @AppStorage(Festival.settingKey) private var festivals = true
-    @AppStorage(Festival.previewKey) private var festivalPreview = ""
-    private var festival: Festival? { festivals ? Festival.showing(on: today, preview: festivalPreview) : nil }
-    /// On iOS 26 and later the greeting sits under the title; earlier systems keep a row for it. A festival's greeting takes
-    /// the same place, so nothing on the page moves for it.
+    /// On iOS 26 and later the greeting sits under the title; earlier systems keep a row for it.
     private var greetsInRow: Bool {
         if #available(iOS 26.0, *) { return false }
         return true
@@ -48,8 +44,6 @@ struct DashboardView: View {
     @State private var changing: ShortcutPlace?
     @State private var showingRecurring = false
     @State private var focusedSave: UUID?
-    /// The year's story while it plays, from mid-December to the end of January.
-    @State private var story: StoryOpening?
     private var savedFocusTarget: String? {
         guard isActive, !adding, entryForm == nil, path.isEmpty,
               loadedSummary == model.overviewQuery(month: month),
@@ -166,7 +160,6 @@ struct DashboardView: View {
         case .insights: insightsPage
         case .comparison(let month): SpendingComparisonView(month: month)
         case .year(let month): YearReviewView(month: month)
-        case .stars: StarPathView()
         case .tool(let route): route.page(month: month, hidden: hideAmounts).yuejiZoom(id: "home." + route.rawValue, namespace: navigationMotion)
         }
     }
@@ -197,8 +190,11 @@ struct DashboardView: View {
                         IslandRowLabel(title: tr("分析与计划", "Insights & plans", "Analisis & rancangan"), symbol: "chart.bar.xaxis", color: IslandPalette.leaf)
                     }.accessibilityIdentifier("overview.insights")
                 }
-            }.yuejiDashboardSurface(SkyHead(title: tr("概览", "Overview", "Ringkasan"), greets: true))
-            .onChange(of: model.restoredFeedback?.id) { _, _ in carrySavedEntry() }
+            }.yuejiDashboardSurface()
+            .onChange(of: model.restoredFeedback?.id) { _, saved in
+                // Saved on another tab, which has shown it already: this page keeps its place, with the total in view.
+                if !isActive { focusedSave = saved }
+            }
             .navigationDestination(for: LedgerExpenseDestination.self) { destination in
                 ExpenseDetailView(id: destination.id, embeddedInNavigation: true)
                     .yuejiZoom(id: "expense:" + destination.id, namespace: navigationMotion)
@@ -221,7 +217,7 @@ struct DashboardView: View {
                 }
             }
             .navigationTitle(tr("概览", "Overview", "Ringkasan")).navigationBarTitleDisplayMode(.large)
-            .modifier(OverviewSubtitle(festival: festival, settingsOpen: showingSettings))
+            .modifier(OverviewSubtitle(settingsOpen: showingSettings))
             .toolbar { bar }
             .toolbar(.hidden, for: .bottomBar)
             .sheet(isPresented: $adding) {
@@ -244,9 +240,6 @@ struct DashboardView: View {
             }
         })
         .modifier(CalendarFollower(today: $today, storedMonth: $monthTimestamp))
-        // While the story plays, the moon underneath it rests; the story's own moon doesn't.
-        .environment(\.ambientActive, isActive && story == nil)
-        .modifier(StoryDoor(opening: $story, growth: navigationMotion))
     }
     /// Loads the month's figures. The tasks belong to the whole stack, not to the Overview's list: Insights & plans changes
     /// the month too, and while it covers the list, the list's own tasks don't run.
@@ -318,7 +311,7 @@ struct DashboardView: View {
         }.yuejiListSurface().navigationTitle(tr("分析与计划", "Insights & plans", "Analisis & rancangan"))
     }
     /// The header sits on the page itself and is built like the top of the entry form: the month in a capsule, its total
-    /// under it, the moon beside both. Then where it went, today and the quick actions. Its words line up with the title
+    /// under it, the ring beside both. Then where it went, today and the quick actions. Its words line up with the title
     /// and the cards; the list rounds the section's corners, so the first and last rows keep a little clear of them.
     private var headerSection: some View {
         Section {
@@ -337,7 +330,7 @@ struct DashboardView: View {
                     .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 }
                 if showsThisMonth {
-                    TodaySpendingRow(day: today) { addEntry() }
+                    TodaySpendingRow(day: today)
                         .modifier(Arrives(order: 3))
                         .listRowInsets(EdgeInsets(top: 6, leading: 0, bottom: 8, trailing: 0))
                 }
@@ -479,16 +472,6 @@ struct DashboardView: View {
             : tr("已扣除退款与朋友份额", "after refunds and friends’ shares", "selepas pulangan dan bahagian rakan")
         return count + " · " + without
     }
-    /// A new or changed entry of the month in view: a star takes it to the total, which rolls as it lands. The page then
-    /// stays where it is, instead of moving down to the entry's row.
-    private func carrySavedEntry() {
-        // Saved on another tab, which has shown it already: this page keeps its place, with the total in view.
-        guard isActive else { focusedSave = model.restoredFeedback?.id; return }
-        guard path.isEmpty, !hideAmounts, !reduceMotion, ElegantMotion.enabled,
-              let feedback = model.restoredFeedback, let id = feedback.savedExpenseID, let entry = model.expense(id: id),
-              Calendar.app.isDate(entry.date, equalTo: month, toGranularity: .month), entry.personalSpending != 0 else { return }
-        if MoonStage.shared.carrySaved(to: 0) { focusedSave = feedback.id }
-    }
     private func returnToThisMonth() {
         FeedbackHaptics.selection()
         // As the month picker does: the figures move by themselves, the page stays put.
@@ -496,10 +479,7 @@ struct DashboardView: View {
     }
     /// Show the actual total immediately, including on first launch.
     private var heroAmount: some View {
-        LandingFigure(value: personal) { shown in
-            HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
-        }
-            .modifier(StageMark(spot: .total(0)))
+        HeroAmount(cents: hideAmounts ? nil : personal, size: heroSize)
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
@@ -1005,8 +985,8 @@ struct OverviewToolsView: View {
                 }
             }
         }
-        // The same softly lit page as the other tabs, with the festival's colours and motion.
-        .yuejiDashboardSurface(SkyHead(title: tr("工具", "Tools", "Alat"))).navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
+        // The same softly lit page as the other tabs.
+        .yuejiDashboardSurface().navigationTitle(tr("工具", "Tools", "Alat")).navigationBarTitleDisplayMode(.large)
         .navigationDestination(item: $selected) { opening in
             opening.route.page(month: month, hidden: hideAmounts).yuejiZoom(id: opening.id, namespace: tiles)
         }

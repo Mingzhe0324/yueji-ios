@@ -1,10 +1,9 @@
 import SwiftUI
 
-/// The light behind the tabs' pages: the sky of the moment. It is strongest behind the large title and fades out before
-/// the cards, so text and cards keep the system's own colours and contrast. While a tab is in view the light drifts,
-/// slowly enough to feel alive rather than to be watched. At night in dark mode a few stars come out beside the words
-/// (`SkyPainter.stars`). Still with Reduce Motion, Low Power Mode or Animations off, and plain with Reduce Transparency or
-/// Increase Contrast.
+/// The light behind the tabs' pages. It is strongest behind the large title and fades out before the cards, so text and
+/// cards keep the system's own colours and contrast. While a tab is in view the light drifts, slowly enough to feel alive
+/// rather than to be watched. Still with Reduce Motion, Low Power Mode or Animations off, and plain with Reduce
+/// Transparency or Increase Contrast.
 
 /// The sky's colours through the day: left, middle and right at midnight, six, noon and six in the evening, eased
 /// between them and across midnight.
@@ -26,9 +25,6 @@ enum DaylightPalette {
         let from: Tone = anchors[segment][place], to: Tone = anchors[segment + 1][place]
         return (from.red + (to.red - from.red) * blend, from.green + (to.green - from.green) * blend, from.blue + (to.blue - from.blue) * blend)
     }
-
-    /// Stars are out from seven in the evening to half past six.
-    static func isNight(hour: Double) -> Bool { hour >= 19 || hour < 6.5 }
 }
 
 /// The drifting light itself: a mesh of the sky's three colours on iOS 18 and later, soft round glows before.

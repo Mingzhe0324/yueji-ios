@@ -231,8 +231,6 @@ jobs:
           for key in ['CFBundleShortVersionString','CFBundleVersion']:
               assert app[key]==source[key], 'Built app version does not match source'
           PYCODE
-          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIncoming.wav
-          test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiOutgoing.wav
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@2x.png
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/YueJiIcon@3x.png
           test -f build-device/Build/Products/Release-iphoneos/YueJi.app/PlugIns/YueJiWidgets.appex/Info.plist

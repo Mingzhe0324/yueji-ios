@@ -21,12 +21,6 @@ struct SettingsView: View {
     @AppStorage("appAppearance") private var appearance = "system"
     @AppStorage("playfulAnimations") private var playful = true
     @AppStorage("daylightBackgrounds") private var daylight = true
-    @AppStorage(Festival.settingKey) private var festivals = true
-    @AppStorage(DailyStars.settingKey) private var starred = false
-    @AppStorage(Festival.previewKey) private var festivalPreview = ""
-    @AppStorage(SkyScene.settingKey) private var skies = true
-    @AppStorage(SkyScene.choiceKey) private var skyChoice = ""
-    @AppStorage("animationSounds") private var sounds = true
     @AppStorage("feedbackHaptics") private var haptics = true
     @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
     @AppStorage(AutoBackupKeys.lastError) private var autoBackupError = ""
@@ -153,17 +147,15 @@ struct SettingsView: View {
                 FootNote(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah."))
             }
             Section {
-                Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
                 Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
-                if sounds || haptics { FeedbackSamples().padding(.vertical, 6) }
+                if haptics { FeedbackSamples().padding(.vertical, 6) }
             } header: {
-                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan"))
+                Text(tr("触感", "Touch", "Sentuhan"))
             } footer: {
-                FootNote(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda."))
+                FootNote(tr("金额越大，触感越重。MoneyTrack 没有声音。", "A larger amount feels heavier. MoneyTrack makes no sound.", "Amaun yang lebih besar terasa lebih berat. MoneyTrack tidak berbunyi."))
             }
         }.yuejiListSurface().navigationTitle(tr("外观与语言", "Appearance & language", "Paparan & bahasa"))
-            // Switched on, each says hello.
-            .onChange(of: sounds) { _, on in if on { FeedbackSounds.shared.play(.saved) } }
+            // Switched on, it says hello.
             .onChange(of: haptics) { _, on in if on { FeedbackHaptics.play(.saved(0.5)) } }
     }
     private var backupPage: some View {
@@ -199,7 +191,7 @@ struct SettingsView: View {
                 }
             }
         }.yuejiListSurface().disabled(backupBusy)
-            .moonAtWork(backupBusy, tr("正在处理备份", "Processing backup", "Memproses sandaran"))
+            .pageAtWork(backupBusy, tr("正在处理备份", "Processing backup", "Memproses sandaran"))
             .navigationTitle(tr("备份与导出", "Backups & export", "Sandaran & eksport")).onAppear { loadBackups() }
             .onDisappear { backupTask?.cancel(); backupRequest = UUID(); backupBusy = false }
     }
@@ -297,14 +289,14 @@ private struct RecoveryPlace<Recovery: View, Others: View>: View {
     }
 }
 
-/// Four of the app's sounds and touches, to try where they are switched on.
+/// Four of the app's touches, to try where they are switched on.
 private struct FeedbackSamples: View {
     var body: some View {
         QuickActionBar(inCard: true) {
             QuickActionButton(title: tr("小额", "Small", "Kecil"), symbol: "checkmark", tint: IslandPalette.sky) { Feedback.sample(.saved(cents: 500)) }
             QuickActionButton(title: tr("大额", "Large", "Besar"), symbol: "banknote.fill", tint: IslandPalette.lavender) { Feedback.sample(.saved(cents: 100_000)) }
             QuickActionButton(title: tr("进账", "Money in", "Wang masuk"), symbol: "arrow.down.left", tint: IslandPalette.mint) { Feedback.sample(.received) }
-            QuickActionButton(title: tr("达成目标", "Goal reached", "Matlamat"), symbol: "star.fill", tint: IslandPalette.pumpkin) { Feedback.sample(.reached) }
+            QuickActionButton(title: tr("达成目标", "Goal reached", "Matlamat"), symbol: "target", tint: IslandPalette.pumpkin) { Feedback.sample(.reached) }
         }
     }
 }
@@ -329,10 +321,10 @@ struct WhatsNew: Identifiable {
                   detail: tr("月记现在叫 MoneyTrack，图标是一个预算环。账目、设置和备份都没有变。另外三款图标在设置的“外观与语言”里。", "YueJi is now MoneyTrack, with a budget ring as its icon. Your entries, settings and backups are unchanged. Three more icons are in Settings, under Appearance & language.", "YueJi kini MoneyTrack, dengan gelang bajet sebagai ikonnya. Rekod, tetapan dan sandaran anda tidak berubah. Tiga lagi ikon ada dalam Tetapan, di Paparan & bahasa.")),
          WhatsNew(symbol: "chart.pie.fill", color: IslandPalette.mint, title: tr("预算，一眼看清", "Your budget at a glance", "Bajet anda sekali pandang"),
                   detail: tr("概览上，本月花费旁边的圆环显示预算用了多少。点它就能调整预算。", "On the Overview, the ring beside your spending shows how much of the budget is used. Tap it to change the budget.", "Di Ringkasan, gelang di sebelah belanja anda menunjukkan bajet yang telah digunakan. Ketik untuk mengubah bajet.")),
-         WhatsNew(symbol: "rectangle.grid.1x2.fill", color: IslandPalette.lavender, title: tr("更干净，更简单", "Clean and simple", "Kemas dan ringkas"),
-                  detail: tr("月亮、星星和天空的装饰都拿掉了。说明变短了，点一下就能看完整的内容。", "The moon, the stars and the decorations are gone. Notes are shorter: tap one to read all of it.", "Bulan, bintang dan hiasan telah dibuang. Nota lebih pendek: ketik untuk membaca semuanya.")),
-         WhatsNew(symbol: "speaker.slash.fill", color: IslandPalette.pumpkin, title: tr("图表安静了", "Quiet graphs", "Graf yang senyap"),
-                  detail: tr("手指滑过图表时不再有声音，只有轻轻的触感。打开时也不再有声音。", "Sliding a finger over a graph makes no sound any more, only a light touch. Opening is silent too.", "Meluncurkan jari pada graf tidak lagi berbunyi, hanya sentuhan ringan. Membuka app juga senyap.")),
+         WhatsNew(symbol: "rectangle.grid.1x2.fill", color: IslandPalette.lavender, title: tr("每一页，同一个样子", "One look on every page", "Satu gaya di setiap halaman"),
+                  detail: tr("每一页都先告诉你最重要的数字。账单、银行通知、物价和旅行，现在都像账目详情一样好看好用。", "Every page starts with the figure that matters. Bills, bank notices, prices and trips now look and work like an entry's details.", "Setiap halaman bermula dengan angka yang penting. Bil, notis bank, harga dan perjalanan kini kelihatan dan berfungsi seperti butiran rekod.")),
+         WhatsNew(symbol: "speaker.slash.fill", color: IslandPalette.pumpkin, title: tr("安静的 app", "A quiet app", "Aplikasi yang senyap"),
+                  detail: tr("app 里不再有任何声音，只有轻轻的触感。通知用 iPhone 自己的提示音。", "The app makes no sound any more, only a light touch. Notifications use the iPhone's own sound.", "Aplikasi tidak lagi berbunyi, hanya sentuhan ringan. Pemberitahuan menggunakan bunyi iPhone sendiri.")),
          WhatsNew(symbol: "hand.point.up.left.fill", color: IslandPalette.lavender, title: tr("每一步都看得见，点得到", "Every step in sight and in reach", "Setiap langkah jelas dan mudah disentuh"),
                   detail: tr("以前要左滑才找得到的操作，现在就在那一行上：略过建议、忘记店铺、加入购物清单。小按钮更容易点中，确认的提问就在你点的地方打开。", "What used to hide behind a swipe now stands in its row: put a suggestion away, forget a shop, add to the shopping list. Small buttons are easier to hit, and a question opens right where you tapped.", "Yang dahulu tersembunyi di sebalik leretan kini ada pada barisnya: ketepikan cadangan, lupakan kedai, tambah ke senarai beli-belah. Butang kecil lebih mudah disentuh, dan soalan muncul tepat di tempat anda mengetik.")),
          WhatsNew(symbol: "building.columns.fill", color: IslandPalette.mint, title: tr("每家银行都清清楚楚", "Every bank, crisp and clear", "Setiap bank, jelas dan kemas"),

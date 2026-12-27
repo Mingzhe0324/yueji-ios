@@ -27,7 +27,7 @@ import CryptoKit
                 return !before && ledger.savingsGoals[index].balance >= ledger.savingsGoals[index].target
             }, completion: { reached in
                 completion(reached)
-                // A goal that this reaches is celebrated right after, by the moon and with its own chime.
+                // A goal that this reaches gets its own card right after.
                 model.showSaved(message: (withdrawal ? tr("已取出 ", "Withdrawn ", "Dikeluarkan ") : tr("已存入 ", "Deposited ", "Disimpan ")) + money(cents),
                                 moment: withdrawal ? .saved(cents: cents) : .received)
             }, failure: { failure($0) })
@@ -130,7 +130,7 @@ struct SavingsGoalsView: View {
     }
 }
 
-/// A goal in the list: its jar of stars, what is saved, what is missing, and the room for the button that adds to it.
+/// A goal in the list: its ring, what is saved, what is missing, and the room for the button that adds to it.
 private struct SavingsGoalRow: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dynamicTypeSize) private var typeSize
@@ -321,7 +321,6 @@ struct SavingsGoalEditor: View {
                         .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
                 }
             }
-            .amountMoon()
             .pageRow(top: 12, bottom: 12)
         }.listSectionSpacing(8)
     }
@@ -476,7 +475,7 @@ struct SavingsGoalDetail: View {
     @State private var withdrawing = false
     @State private var amount = ""
     @State private var error: String?
-    /// Goes up when the goal is reached: first for the jar, then for the moon's card.
+    /// Goes up when the goal is reached: first for the ring, then for the card.
     @State private var celebrate = 0
     @State private var congratulate = 0
     @State private var cardWaits = false
