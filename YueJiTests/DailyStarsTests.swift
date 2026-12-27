@@ -874,7 +874,6 @@ final class SkyTests: XCTestCase {
             let page = CGSize(width: head.room.width, height: head.room.floor + 40)
             var some: Double = 0
             for step in 0..<40 {
-                // Closely enough to catch a falling one.
                 let moment = SkyMoment(time: 1300 + Double(step) * 0.35, dark: true, room: head.room)
                 let ink: Ink = try drawn(page) { SkyPainter.stars(moment, in: $0) }
                 for box in head.said + head.room.bar.map({ $0.insetBy(dx: 2, dy: 2) }) { XCTAssertLessThan(ink.most(in: box).light, 12, head.name + ", \(moment.time)") }

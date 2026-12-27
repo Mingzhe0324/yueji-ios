@@ -246,7 +246,7 @@ struct SkySceneLayer: View {
                 sky(room).frame(height: room.floor + 8, alignment: .top)
             }
             .ignoresSafeArea()
-            .modifier(TiltDepth(points: 4))
+            // Only the page moves it. It keeps its distance to the title, however the phone is held.
             .modifier(SkyLifted(scroll: anchor.scroll))
             .allowsHitTesting(false)
             .accessibilityHidden(true)

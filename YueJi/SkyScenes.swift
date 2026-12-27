@@ -727,7 +727,7 @@ enum SkyPainter {
             SkyArt.cloud(SkyInk.place(c, x, y, scale: wide), strength: light, dark: m.dark)
         }
     }
-    /// By night: stars between the buttons, beside the title and around the moon, and now and then one that falls.
+    /// By night: stars between the buttons, beside the title and around the moon. They shimmer where they stand.
     static func stars(_ m: SkyMoment, in c: GraphicsContext) {
         let light = Color(red: 1, green: 0.95, blue: 0.84)
         for index in 0..<30 {
@@ -742,27 +742,6 @@ enum SkyPainter {
             let box = CGRect(x: x - side / 2, y: y - side / 2, width: side, height: side)
             c.fill(bright ? OpeningSparkle().path(in: box) : Path(ellipseIn: box), with: .color(light.opacity(alpha)))
         }
-        falling(m, light, in: c)
-    }
-    /// A thin streak from the upper right towards the lower left, gone within a second.
-    private static func falling(_ m: SkyMoment, _ light: Color, in c: GraphicsContext) {
-        guard m.room.moon != nil else { return }
-        let every: Double = 13
-        let turn: Double = (m.time / every).rounded(.down)
-        let id = Int(turn.truncatingRemainder(dividingBy: 1000))
-        let along: Double = (m.time - turn * every - 6 * SkyInk.chance(id, 2.3)) / 0.95
-        guard along > 0, along < 1 else { return }
-        let shine: Double = sin(along * Double.pi), way: Double = 150 * StoryEase.out(along), tail: Double = 74 * shine
-        let x: Double = m.width * SkyInk.mix(0.86, 1.02, SkyInk.chance(id, 4.7)) - way * 0.92
-        let y: Double = m.room.ceiling + 8 + 26 * SkyInk.chance(id, 5.9) + way * 0.39
-        let head = CGPoint(x: x, y: y), end = CGPoint(x: x + tail * 0.92, y: y - tail * 0.39)
-        let seen: Double = shine * (Double(end.y) > m.room.ceiling ? m.room.clear(x, y, 3) : 0)
-        guard seen > 0.01 else { return }
-        var line = Path()
-        line.move(to: head)
-        line.addLine(to: end)
-        c.stroke(line, with: .linearGradient(Gradient(colors: [light.opacity(0.95 * seen), light.opacity(0)]), startPoint: head, endPoint: end), style: SkyInk.line(1.7))
-        c.fill(SkyInk.circle(x, y, 1.6), with: .color(light.opacity(seen)))
     }
 
     // MARK: Monday
