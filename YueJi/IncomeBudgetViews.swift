@@ -891,7 +891,7 @@ private struct BudgetSavingsRow: View {
                 Spacer(minLength: 8)
                 Text(hidden ? "••••" : (over ? "−" : "+") + money(abs(row.remaining))).monospacedDigit().fontWeight(.semibold)
             }
-            ThinMeter(value: share, tint: over ? IslandPalette.coral : IslandPalette.mint)
+            ThinMeter(value: share, tint: BudgetTone.tint(used: share, over: over))
             Text(tr("花了 \(spentText)，预算 \(budgetText)", LocalizedPhrase("Spent \(spentText) of \(budgetText)"), "Belanja \(spentText) daripada \(budgetText)"))
                 .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
         }

@@ -395,7 +395,7 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("代付朋友", "Paid by friend", "Dibayar oleh rakan"), value: payer)
                         LabeledContent(tr("仍欠朋友", "Still owed to friend", "Masih berhutang kepada rakan"), value: money(model.ledger.payableToPayer(entry)))
                     }
-                    LabeledContent(tr("个人消费", "Personal spending", "Belanja peribadi"), value: money(entry.personalSpending))
+                    LabeledContent(tr("我的消费", "My spending", "Belanja saya"), value: money(entry.personalSpending))
                 }
                 if let claim = entry.reimbursement {
                     Section {

@@ -83,8 +83,7 @@ struct DashboardView: View {
     /// Green while there's room, orange from 80%, red once over.
     private var budgetTint: Color {
         guard budget > 0 else { return ink }
-        if budgetSpent > budget { return IslandPalette.coral }
-        return Double(budgetSpent) / Double(budget) >= 0.8 ? IslandPalette.pumpkin : IslandPalette.mint
+        return BudgetTone.tint(spent: budgetSpent, budget: budget)
     }
     private var budgetStatus: String {
         if budgetSpent > budget { return tr("超出预算", "Over budget", "Melebihi bajet") }
@@ -414,7 +413,7 @@ struct DashboardView: View {
                         .padding(.bottom, 4)
                     Group {
                         HStack(spacing: 0) {
-                            Text(tr("个人消费", "Personal spending", "Belanja peribadi"))
+                            Text(tr("我的消费", "My spending", "Belanja saya"))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             HideAmountsButton()

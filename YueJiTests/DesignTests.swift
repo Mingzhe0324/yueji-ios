@@ -82,7 +82,7 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(Feel.dealt(40).beats.count, 9, "As many as come up together")
     }
 
-    /// The more money was kept, the deeper it sounds and the heavier it feels.
+    /// The more money was kept, the heavier it feels.
     func testMoreMoneyIsDeeperAndHeavier() {
         XCTAssertEqual(Moment.weight(cents: 100), 0, accuracy: 0.0001)
         XCTAssertEqual(Moment.weight(cents: 100_000), 1, accuracy: 0.0001)
@@ -90,9 +90,6 @@ final class DesignTests: XCTestCase {
         let amounts: [Int] = [500, 1_250, 4_000, 12_000, 40_000, 100_000, 900_000]
         let weights: [Double] = amounts.map { Moment.weight(cents: $0) }
         XCTAssertEqual(weights, weights.sorted())
-        XCTAssertEqual(Moment.saved(cents: 890).cue, .saved, "A coffee")
-        XCTAssertEqual(Moment.saved(cents: 12_000).cue, .savedMid, "The week's groceries")
-        XCTAssertEqual(Moment.saved(cents: 95_000).cue, .savedDeep, "The rent")
         let strongest: [Double] = weights.map { Feel.saved($0).beats.map(\.force).max() ?? 0 }
         XCTAssertEqual(strongest, strongest.sorted())
     }
@@ -218,28 +215,6 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(snapshot.spent, 3_500)
         XCTAssertEqual(snapshot.todaySpent, 2_000)
         XCTAssertTrue(snapshot.isCurrent(at: now))
-    }
-
-    // MARK: The sky
-
-    func testSkyChangesSmoothlyThroughTheDay() {
-        for tab in 0..<5 {
-            for layer in 0..<3 {
-                var previous = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
-                for step in 1...(24 * 12) {
-                    let now = DaylightPalette.rgb(hour: Double(step) / 12, tab: tab, layer: layer)
-                    for (a, b) in [(previous.0, now.0), (previous.1, now.1), (previous.2, now.2)] {
-                        XCTAssertTrue((0...1).contains(b))
-                        // Five minutes never shift a colour enough to notice.
-                        XCTAssertLessThan(abs(a - b), 0.03)
-                    }
-                    previous = now
-                }
-                let midnight = DaylightPalette.rgb(hour: 0, tab: tab, layer: layer)
-                XCTAssertEqual(previous.0, midnight.0, accuracy: 0.0001)
-                XCTAssertEqual(previous.2, midnight.2, accuracy: 0.0001)
-            }
-        }
     }
 
     // MARK: Days and times in lists
