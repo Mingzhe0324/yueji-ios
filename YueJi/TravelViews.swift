@@ -188,10 +188,10 @@ struct TripRow: View {
             Text(clock.phase == .over ? TripMath.placeAndDates(trip) : clock.words + " · " + TripMath.placeAndDates(trip))
                 .font(.footnote).foregroundStyle(.secondary)
             if trip.budget > 0 {
-                ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky).padding(.vertical, 3)
+                ThinMeter(value: Double(spent) / Double(trip.budget), tint: BudgetTone.tint(spent: spent, budget: trip.budget)).padding(.vertical, 3)
                 if !hidden {
                     Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.coral : Color.secondary)
                 }
             }
         }
@@ -278,9 +278,9 @@ struct TravelBookDetail: View {
             VStack(alignment: .leading, spacing: 12) {
                 PageHeadline(title: tr("我的消费", "My spending", "Belanja saya") + " · " + clock.words, cents: spent) {
                     if trip.budget > 0 {
-                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
+                        ThinMeter(value: Double(spent) / Double(trip.budget), tint: BudgetTone.tint(spent: spent, budget: trip.budget), height: 8).padding(.top, 6)
                         Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.coral : Color.secondary)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {

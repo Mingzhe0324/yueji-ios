@@ -20,7 +20,6 @@ struct SettingsView: View {
     @AppStorage("appLanguage") private var language = "system"
     @AppStorage("appAppearance") private var appearance = "system"
     @AppStorage("playfulAnimations") private var playful = true
-    @AppStorage("daylightBackgrounds") private var daylight = true
     @AppStorage("feedbackHaptics") private var haptics = true
     @AppStorage(AutoBackupKeys.folderName) private var autoBackupFolder = ""
     @AppStorage(AutoBackupKeys.lastError) private var autoBackupError = ""
@@ -140,7 +139,6 @@ struct SettingsView: View {
             AppIconSection()
             Section {
                 Toggle(tr("动画", "Animations", "Animasi"), isOn: $playful)
-                Toggle(tr("背景随时间变化", "Time-of-day backgrounds", "Latar mengikut waktu"), isOn: $daylight)
             } header: {
                 Text(tr("动画", "Motion", "Gerakan"))
             } footer: {

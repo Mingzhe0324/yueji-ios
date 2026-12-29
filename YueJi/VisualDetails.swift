@@ -473,7 +473,7 @@ struct TodaySpendingRow: View {
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 12) }
                     figure(Self.leftTitle(budget), cents: abs(budget.left), alignment: typeSize.isAccessibilitySize ? .leading : .trailing)
                 }
-                ThinMeter(value: budget.used, tint: budget.over ? IslandPalette.pumpkin : IslandPalette.mint)
+                ThinMeter(value: budget.used, tint: BudgetTone.tint(used: budget.used, over: budget.over))
             } else {
                 // Without a budget there is nothing to compare with: one quiet line.
                 HStack(spacing: 8) {

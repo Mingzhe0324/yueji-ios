@@ -231,6 +231,6 @@ for name in ('YueJi', 'YueJiWidgets'):
     assert entitlements['com.apple.security.application-groups'] == [group], name
 assert info.get('ALTAppGroups') == [group] and widget_info.get('ALTAppGroups') == [group], 'Both Info.plists must list the App Group'
 assert any('yueji' in t.get('CFBundleURLSchemes', []) for t in info['CFBundleURLTypes']), 'The widget opens yueji://add'
-workflow = (root / '.github/workflows/build-ios.yml').read_text(encoding='utf-8')
+workflow = ''.join(path.read_text(encoding='utf-8') for path in sorted((root / '.github/workflows').glob('*.yml')))
 assert 'Signing/YueJi.entitlements' in workflow and 'Signing/YueJiWidgets.entitlements' in workflow, 'CI must sign the App Group in'
 print('PASS: budget widget shares an App Group with the app (entitlements, ALTAppGroups, CI signing, yueji:// link).')

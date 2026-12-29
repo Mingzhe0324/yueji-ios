@@ -31,6 +31,22 @@ enum IslandPalette {
     static let pebble = Color(uiColor: .systemGray)
 }
 
+/// One colour rule for every budget, the same as the Overview's ring: green while there is room, orange from 80 %,
+/// red once it is over. Every bar or figure that stands for a budget takes its colour from here, so a page never
+/// shows green where another shows orange for the same month.
+enum BudgetTone {
+    static func tint(spent: Int, budget: Int) -> Color {
+        guard budget > 0 else { return IslandPalette.sky }
+        if spent > budget { return IslandPalette.coral }
+        return spent * 5 >= budget * 4 ? IslandPalette.pumpkin : IslandPalette.mint
+    }
+    /// For a share already worked out: 0 is nothing used, 1 all of it; `over` once it went past.
+    static func tint(used: Double, over: Bool) -> Color {
+        if over { return IslandPalette.coral }
+        return used >= 0.8 ? IslandPalette.pumpkin : IslandPalette.mint
+    }
+}
+
 /// Every list, page and sheet sits on the system grouped background.
 /// Static: nothing here moves or takes touches.
 struct IslandBackdrop: View {
@@ -53,66 +69,11 @@ extension EnvironmentValues {
     }
 }
 
-/// The page behind every tab: the system's grouped background, with a soft light at the top (`LivingSky`). Only the tab
-/// in view moves. Text and cards keep the system's own colours.
+/// The page behind every tab: the system's grouped background, plain and still, as in Settings and Wallet. (It once
+/// carried a drifting sky from the moon years; the pages are calmer without it.)
 struct AmbientGlowBackdrop: View {
-    @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Environment(\.scenePhase) private var phase
-    @Environment(\.ambientTab) private var tab
-    @Environment(\.ambientActive) private var active
-    @AppStorage("daylightBackgrounds") private var daylight = true
-    @AppStorage("playfulAnimations") private var animateChanges = true
-    /// False for an instant as a tab opens, so its light settles into place.
-    @State private var settled = true
-    @State private var opened = false
-    private var plain: Bool { reduceTransparency || contrast == .increased }
-    private var moving: Bool {
-        animateChanges && !reduceMotion && active && phase == .active && !ProcessInfo.processInfo.isLowPowerModeEnabled
-    }
     var body: some View {
-        Group {
-            if daylight && active && phase == .active && !plain {
-                // The colours follow the clock once a minute.
-                TimelineView(.periodic(from: .now, by: 60)) { context in surface(date: context.date) }
-            } else { surface(date: Date()) }
-        }
-        .task(id: active) {
-            // The Overview's first light is already there when the opening reveals it.
-            let settles: Bool = opened || tab != 0
-            if active { opened = true }
-            guard active, settles, moving, !plain else { return }
-            var start = Transaction(animation: nil)
-            start.disablesAnimations = true
-            withTransaction(start) { settled = false }
-            do { try await Task.sleep(for: .milliseconds(16)) } catch { settled = true; return }
-            withAnimation(YueJiMotion.bloom) { settled = true }
-        }
-    }
-    private func hour(_ date: Date) -> Double {
-        let parts = Calendar.autoupdatingCurrent.dateComponents([.hour, .minute], from: date)
-        return Double(parts.hour ?? 0) + Double(parts.minute ?? 0) / 60
-    }
-    /// The time of day's colours, or a calm fixed trio when that's off.
-    private func colors(at date: Date) -> [Color] {
-        guard daylight else { return [IslandPalette.sky, IslandPalette.lagoon, IslandPalette.leaf] }
-        let now: Double = hour(date)
-        return (0..<3).map { layer in
-            let rgb = DaylightPalette.rgb(hour: now, tab: tab, layer: layer)
-            return Color(red: rgb.0, green: rgb.1, blue: rgb.2)
-        }
-    }
-    private func surface(date: Date) -> some View {
         IslandTheme.paper
-            .overlay {
-                if !plain {
-                    LivingSky(colors: colors(at: date), strength: scheme == .dark ? 0.5 : 0.3, moving: moving)
-                        .opacity(settled ? 1 : 0.45)
-                        .scaleEffect(x: settled ? 1 : 1.12, y: settled ? 1 : 0.86, anchor: .top)
-                }
-            }
             .ignoresSafeArea().allowsHitTesting(false).accessibilityHidden(true)
     }
 }

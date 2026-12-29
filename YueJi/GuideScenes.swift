@@ -316,7 +316,7 @@ private struct GuideHero: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 GuideMonth().padding(.bottom, 2)
-                GuideCaption(text: tr("个人消费", "Personal spending", "Belanja peribadi"))
+                GuideCaption(text: tr("我的消费", "My spending", "Belanja saya"))
                 HeroAmount(cents: 64_250, size: 42, rolls: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

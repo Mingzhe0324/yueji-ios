@@ -666,7 +666,7 @@ struct MonthlyReviewView: View {
     }
     /// How much of the budget it took, as a bar, and what that came to.
     private func budget(_ review: MonthlyReview) -> some View {
-        let tint: Color = review.budgetSpent <= review.budget ? IslandPalette.mint : IslandPalette.pumpkin
+        let tint: Color = BudgetTone.tint(spent: review.budgetSpent, budget: review.budget)
         return VStack(alignment: .leading, spacing: 9) {
             LabeledContent(tr("预算", "Budget", "Bajet")) {
                 Text("\(money(review.budgetSpent)) / \(money(review.budget))").monospacedDigit()

@@ -1,0 +1,99 @@
+name: Design check
+# Checks the design-refinement branch: builds the app people install (an unsigned IPA to sideload), runs the unit tests,
+# and walks through every screen on a simulator with the sample ledger, keeping a screenshot of each.
+on:
+  push:
+    branches: ['claude/design-refine']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: design-check-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  pack:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+      - name: Check the project
+        run: python3 scripts/check_project.py
+      - name: Build unsigned device app
+        env:
+          YUEJI_SUPABASE_URL: ${{ vars.YUEJI_SUPABASE_URL }}
+          YUEJI_SUPABASE_PUBLIC_KEY: ${{ vars.YUEJI_SUPABASE_PUBLIC_KEY }}
+          YUEJI_REQUIRE_CLOUD: ${{ vars.YUEJI_REQUIRE_CLOUD }}
+        run: |
+          python3 scripts/configure_cloud.py || exit 1
+          xcodebuild build -project YueJi.xcodeproj -scheme YueJi -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build-device CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO > build.log 2>&1
+          status=$?
+          grep -E "error:|BUILD (SUCCEEDED|FAILED)" build.log | sort -u | head -40 || true
+          exit $status
+      - name: Say what failed
+        if: failure()
+        run: grep -E "error:" build.log | sort -u | head -30 | cut -c1-500 | while IFS= read -r line; do echo "::error title=build::$line"; done
+      - name: Package for personal signing
+        run: |
+          set -euo pipefail
+          app=build-device/Build/Products/Release-iphoneos/YueJi.app
+          if [ -d "$app/Frameworks" ]; then
+            find "$app/Frameworks" -maxdepth 1 \( -name '*.framework' -o -name '*.dylib' \) -exec codesign --force --sign - {} \;
+          fi
+          codesign --force --sign - --entitlements Signing/YueJiWidgets.entitlements "$app/PlugIns/YueJiWidgets.appex"
+          codesign --force --sign - --entitlements Signing/YueJi.entitlements "$app"
+          mkdir -p package/Payload && cp -R "$app" package/Payload/
+          version=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' YueJi/Info.plist)
+          build=$(/usr/libexec/PlistBuddy -c 'Print CFBundleVersion' YueJi/Info.plist)
+          (cd package && zip -qr "../YueJi-$version-build$build-unsigned.ipa" Payload)
+      - uses: actions/upload-artifact@v6
+        with:
+          name: YueJi-unsigned-ipa
+          path: YueJi-*-unsigned.ipa
+          retention-days: 7
+  walk:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - name: Choose an iOS 26 iPhone simulator
+        run: |
+          xcrun simctl list devices available --json > /tmp/devices.json
+          python3 - <<'PY'
+          import json, os
+          data=json.load(open('/tmp/devices.json'))
+          phones=[(r,d) for r,ds in data['devices'].items() if 'iOS-26-' in r for d in ds if d.get('isAvailable') and 'iPhone' in d['name']]
+          phones.sort(key=lambda i:(i[1]['name']!='iPhone 17', i[0], i[1]['name']))
+          with open(os.environ['GITHUB_ENV'],'a') as f: f.write('SIMULATOR_ID='+phones[0][1]['udid']+'\n')
+          PY
+      - name: Build, unit tests and the walk through every screen
+        timeout-minutes: 50
+        run: |
+          set -o pipefail
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl status_bar "$SIMULATOR_ID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+          xcodebuild test -project YueJi.xcodeproj -scheme YueJi -destination "platform=iOS Simulator,id=$SIMULATOR_ID" -derivedDataPath dd -resultBundlePath Walk.xcresult -only-testing:YueJiTests -only-testing:YueJiUITests/UserWalkthroughTests CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee test.log | grep -E "error:|Test Case .*failed|Executed [0-9]+ tests|TEST (SUCCEEDED|FAILED)|WALK\|summary"
+      - name: Say what failed
+        if: always()
+        run: grep -E "error:|Test Case .*failed|WALK\|summary" test.log | sort -u | head -30 | cut -c1-500 | while IFS= read -r line; do echo "::warning title=walk::$line"; done
+      - name: Keep the screenshots
+        if: always()
+        run: |
+          mkdir -p shots raw
+          xcrun xcresulttool export attachments --path Walk.xcresult --output-path raw >/dev/null 2>&1 || true
+          python3 - <<'PY'
+          import json, os, re, subprocess
+          m='raw/manifest.json'
+          for t in (json.load(open(m)) if os.path.exists(m) else []):
+              for a in t.get('attachments', []):
+                  s=os.path.join('raw', a.get('exportedFileName', ''))
+                  if not s.lower().endswith(('.png', '.jpg', '.jpeg', '.heic')): continue
+                  n=re.sub(r'[^A-Za-z0-9._-]+', '_', os.path.splitext(a.get('suggestedHumanReadableName') or 'x')[0])[:60]
+                  subprocess.run(['sips', '-Z', '900', '-s', 'format', 'jpeg', '-s', 'formatOptions', '70', s, '--out', os.path.join('shots', n + '.jpg')], stdout=subprocess.DEVNULL)
+          PY
+          grep -h 'WALK|' test.log | sort -u > shots/walk.txt || true
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: walk-screenshots
+          path: shots
+          retention-days: 7
