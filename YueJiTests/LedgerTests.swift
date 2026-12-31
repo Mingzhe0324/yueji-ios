@@ -3197,6 +3197,47 @@ final class TransactionItemsTests: XCTestCase {
         XCTAssertEqual(try ledger.filteredEntries(in: date, search: "household", filter: LedgerFilter()).count, 0)
     }
 
+    func testACategoryCountsOnlyItsPartOfAMixedReceipt() throws {
+        let ledger = try Ledger(expenses: [purchase()]).validated()
+        func timeline(_ category: String) throws -> LedgerTimelineSnapshot {
+            try LedgerTimelineSnapshot(ledger: ledger, month: date, query: LedgerTimelineQuery(revision: 1, month: date, search: "",
+                                                                                               filter: LedgerFilter(category: category), provider: "all"))
+        }
+        let overview = OverviewSnapshot(ledger: ledger, month: date)
+        for (category, cents) in [("餐饮", 1500), ("购物", 2000)] {
+            let chosen = try timeline(category)
+            XCTAssertEqual(chosen.personal, cents)
+            XCTAssertEqual(chosen.days.map(\.spending), [cents])
+            XCTAssertEqual(overview.categoryTotals[category], cents, "The Ledger and the Overview say the same")
+        }
+        XCTAssertEqual(try timeline("").personal, 3500)
+        XCTAssertEqual(try timeline("").days.map(\.spending), [3500])
+    }
+
+    func testSearchFindsAmountsAndFriendsAndForgivesSpaces() throws {
+        for query in ["12", "12.5", "12.50", "RM12.50", "rm 12.50"] { XCTAssertTrue(Ledger.amountMatches(query, 1250), query) }
+        XCTAssertTrue(Ledger.amountMatches("1,250", 125_000))
+        XCTAssertTrue(Ledger.amountMatches("3", -300), "The way the money went doesn't matter")
+        for query in ["1", "2.50", "12.51", "125", "", "RM", ".", "12a", "-", "12.5.0"] { XCTAssertFalse(Ledger.amountMatches(query, 1250), query) }
+        var ledger = Ledger(expenses: [
+            Expense(id: "shared", merchant: "Dinner", cents: 4000, date: date, shares: [Share(name: "Amy", cents: 2000)]),
+            Expense(id: "alone", merchant: "Lunch", cents: 1250, date: date)
+        ])
+        let bank = BankAccount(name: "Bank", openingCents: 10_000, openingDate: date.addingTimeInterval(-86_400))
+        let wallet = BankAccount(name: "Wallet", openingCents: 0, openingDate: bank.openingDate)
+        ledger.bankAccounts = [bank, wallet]
+        ledger.bankTransfers = [BankTransfer(id: "moved", fromAccountID: bank.id, toAccountID: wallet.id, cents: 3000, date: date)]
+        func found(_ search: String) throws -> [String] {
+            try LedgerTimelineSnapshot(ledger: ledger, month: date, query: LedgerTimelineQuery(revision: 1, month: date, search: search,
+                                                                                               filter: LedgerFilter(), provider: "all"))
+                .days.flatMap(\.entries).map(\.id)
+        }
+        XCTAssertEqual(try found("amy"), ["expense:shared"])
+        XCTAssertEqual(try found("12.50"), ["expense:alone"])
+        XCTAssertEqual(try found("30"), ["account-transfer:moved"])
+        XCTAssertEqual(try found("Wallet "), ["account-transfer:moved"], "The keyboard adds a space after a word")
+    }
+
     func testFriendPaidItemizedPurchaseStaysAnExpenseAfterPartialRepaymentAndUndo() throws {
         var expense = purchase()
         expense.paidByFriend = "Amy"; expense.shares = [Share(id: "amy", name: "Amy", cents: 1400)]

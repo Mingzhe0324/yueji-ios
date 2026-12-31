@@ -962,8 +962,9 @@ extension Ledger {
         let key = monthKey(month)
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         return incomes.filter { entry in
-            monthKey(entry.date) == key && (query.isEmpty || entry.source.localizedCaseInsensitiveContains(query)
-                || (entry.note ?? "").localizedCaseInsensitiveContains(query) || entry.kind.label.localizedCaseInsensitiveContains(query))
+            guard monthKey(entry.date) == key else { return false }
+            let texts: [String] = [entry.source, entry.note ?? "", entry.kind.label]
+            return query.isEmpty || texts.contains { $0.localizedCaseInsensitiveContains(query) } || Self.amountMatches(query, entry.cents)
         }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
     }
 }

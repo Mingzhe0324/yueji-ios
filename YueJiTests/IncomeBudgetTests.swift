@@ -1313,6 +1313,41 @@ final class IncomeBudgetTests: XCTestCase {
         XCTAssertEqual(try timeline(provider: "手动").incomes.count, 1)
     }
 
+    func testCategoryFilterShowsOnlyItsSpendingAndOtherFiltersReachTransfers() throws {
+        let now = noon(2026, 6, 15)
+        var ledger = Ledger(expenses: [
+            Expense(id: "lunch", merchant: "Lunch", cents: 6000, date: now, category: "餐饮", shares: [Share(id: "amy-lunch", name: "Amy", cents: 3000)]),
+            Expense(id: "bus", merchant: "Bus", cents: 300, date: now, category: "交通")
+        ])
+        let plan = try ledger.settlementPlan(friend: "Amy", selected: Set(ledger.friendDebtItems.map(\.id)), payment: 3000, date: now.addingTimeInterval(60))
+        _ = try ledger.confirmSettlement(plan)
+        _ = try ledger.addIncome(IncomeEntry(source: "Employer", cents: 300000, date: now, kind: .salary), now: now)
+        let bank = BankAccount(name: "Bank", openingCents: 10000, openingDate: now.addingTimeInterval(-86400))
+        let wallet = BankAccount(name: "Wallet", openingCents: 0, openingDate: bank.openingDate)
+        ledger.bankAccounts = [bank, wallet]
+        try ledger.saveBankTransfer(BankTransfer(fromAccountID: bank.id, toAccountID: wallet.id, cents: 2000, date: now), replacing: nil)
+        ledger.tngNotices = [TNGNotice(id: "received", body: "Transfer received", title: "", date: now, usesReceivedDate: false,
+                                       kind: "incoming", status: "income", cents: 5000, party: "Ben", sourceBank: "Maybank")]
+        func timeline(_ filter: LedgerFilter) throws -> LedgerTimelineSnapshot {
+            try LedgerTimelineSnapshot(ledger: ledger, month: now, query: LedgerTimelineQuery(revision: 1, month: now, search: "", filter: filter, provider: "all"))
+        }
+        let all = try timeline(LedgerFilter())
+        XCTAssertEqual(all.count, 6, "Two expenses, a settlement, an income, a transfer between accounts and a bank notice")
+        for (category, id) in [("餐饮", "lunch"), ("交通", "bus")] {
+            let chosen = try timeline(LedgerFilter(category: category))
+            XCTAssertEqual(chosen.expenses.map(\.id), [id])
+            XCTAssertEqual(chosen.count, 1, "Transfers, repayments, settlements and income have no category")
+        }
+        XCTAssertEqual(try timeline(LedgerFilter(category: "购物")).count, 0)
+        XCTAssertEqual(try timeline(LedgerFilter(source: "Maybank")).transfers.map(\.id), ["received"])
+        XCTAssertTrue(try timeline(LedgerFilter(source: "Maybank")).incomes.isEmpty)
+        XCTAssertTrue(try timeline(LedgerFilter(source: "手动")).transfers.isEmpty)
+        XCTAssertEqual(try timeline(LedgerFilter(source: "手动")).incomes.count, 1)
+        XCTAssertEqual(try timeline(LedgerFilter(minimum: "50", maximum: "50")).transfers.map(\.id), ["received"])
+        XCTAssertTrue(try timeline(LedgerFilter(minimum: "50.01")).transfers.isEmpty)
+        XCTAssertTrue(try timeline(LedgerFilter(maximum: "49.99")).transfers.isEmpty)
+    }
+
     @MainActor func testIncomePromptIsNonBlockingAndLeavesTheLedgerUnchanged() throws {
         let model = LedgerModel(previewLedger: GuideSample.ledger())
         let encoder = JSONEncoder()

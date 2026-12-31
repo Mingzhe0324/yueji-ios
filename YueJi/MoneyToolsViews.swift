@@ -660,7 +660,7 @@ struct ChallengesView: View {
             Section {
                 Toggle(tr("本周不叫外卖", "No food delivery this week", "Tiada penghantaran makanan minggu ini"), isOn: $settings.noDelivery)
                 if settings.noDelivery {
-                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery)
+                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery, weeks: record.weeks)
                 }
                 Toggle(tr("限制咖啡店次数", "Limit coffee shop visits", "Hadkan kunjungan kedai kopi"), isOn: coffeeOn)
                 if let limit = settings.coffeeLimit {
@@ -669,7 +669,7 @@ struct ChallengesView: View {
                     }
                     ChallengeStatus(good: week.coffees <= limit,
                                     text: tr("本周 \(week.coffees) / \(limit) 次", LocalizedPhrase("\(week.coffees) of \(limit) this week"), "\(week.coffees) daripada \(limit) minggu ini"),
-                                    record: record.coffee, used: Self.share(week.coffees, of: limit))
+                                    record: record.coffee, weeks: record.weeks, used: Self.share(week.coffees, of: limit))
                 }
                 Toggle(tr("给一个分类设每周上限", "Weekly cap on a category", "Had mingguan untuk kategori"), isOn: capOn)
                 if let category = settings.capCategory {
@@ -680,7 +680,7 @@ struct ChallengesView: View {
                         LabeledContent(tr("每周上限", "Weekly cap", "Had mingguan"), value: money(settings.capCents))
                     }
                     ChallengeStatus(good: week.capped <= settings.capCents, text: Self.capText(week.capped, cap: settings.capCents),
-                                    record: record.cap, used: Self.share(week.capped, of: settings.capCents))
+                                    record: record.cap, weeks: record.weeks, used: Self.share(week.capped, of: settings.capCents))
                 }
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
@@ -776,6 +776,8 @@ private struct ChallengeStatus: View {
     let good: Bool
     let text: String
     let record: Int
+    /// How many weeks could be won since the first entry, eight at most.
+    let weeks: Int
     var used: Double? = nil
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -784,7 +786,9 @@ private struct ChallengeStatus: View {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
+                if weeks > 0 {
+                    Text(tr("近 \(weeks) 周赢 \(record) 周", LocalizedPhrase("Won \(record) of \(weeks) weeks"), "Menang \(record) daripada \(weeks) minggu")).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }

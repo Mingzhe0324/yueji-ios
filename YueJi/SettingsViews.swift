@@ -356,7 +356,9 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "checkmark.seal.fill", color: IslandPalette.sky, title: tr("更干净的画面", "A cleaner look", "Paparan lebih kemas"),
+        [WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("账本更容易找", "Find it in the Ledger", "Lebih mudah dicari dalam Lejar"),
+                  detail: tr("选了分类，就只显示那个分类的消费，混合账单也只算那一部分。搜索现在能找金额和朋友的名字。", "Choose a category and only its spending shows, counting just that part of a mixed receipt. Search now finds amounts and friends' names too.", "Pilih kategori dan hanya belanjanya dipaparkan, termasuk hanya bahagian itu daripada resit bercampur. Carian kini mencari amaun dan nama rakan juga.")),
+         WhatsNew(symbol: "checkmark.seal.fill", color: IslandPalette.sky, title: tr("更干净的画面", "A cleaner look", "Paparan lebih kemas"),
                   detail: tr("星星和月亮不再遮住文字和金额，提示卡不再透明，账户卡片一样高，图表也不再出声。", "The moon and stars no longer cover words or amounts, notices are solid, account cards are all the same height, and charts are silent.", "Bulan dan bintang tidak lagi menutup perkataan atau jumlah, notis tidak lagi lut sinar, semua kad akaun sama tinggi, dan carta tidak berbunyi.")),
          WhatsNew(symbol: "arrow.down.circle.fill", color: IslandPalette.mint, title: tr("余额最多的账户排最前", "Largest account first", "Akaun terbesar dahulu"),
                   detail: tr("账户页的卡片按余额从多到少排列，余额变了，顺序也会跟着变。", "The cards on Accounts run from the largest balance to the smallest, and move when a balance changes.", "Kad di Akaun disusun daripada baki terbesar kepada terkecil, dan berubah apabila baki berubah.")),

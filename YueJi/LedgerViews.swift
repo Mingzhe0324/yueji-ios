@@ -218,6 +218,29 @@ private struct RestoredRecordHighlight: ViewModifier {
     }
 }
 
+/// An entry in the Ledger. Narrowed to a category, a mixed receipt also says how much of it that category is.
+struct LedgerExpenseRow: View {
+    let entry: Expense
+    /// The category the Ledger is narrowed to, or empty.
+    var category = ""
+    private var part: Int? {
+        guard !category.isEmpty else { return nil }
+        let cents: Int = entry.personalAmount(category: category)
+        return cents == entry.personalSpending ? nil : cents
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ExpenseRow(entry: entry, timeOnly: true)
+            if let part {
+                LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
+                    TransactionAmount(cents: part, direction: .outgoing)
+                }.font(.footnote)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
 struct ExpenseContextActions: ViewModifier {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
@@ -752,7 +775,7 @@ struct ExpensesView: View {
                                 }
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
-                                ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
+                                LedgerExpenseRow(entry: entry, category: loadedQuery?.filter.category ?? "")
                                     .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
                             }
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -894,7 +917,7 @@ struct ExpensesView: View {
                 }
                 .listSectionSpacing(12)
                 .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
-                .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
+                .searchable(text: $search, prompt: tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.
                     ToolbarItem(placement: .topBarLeading) {

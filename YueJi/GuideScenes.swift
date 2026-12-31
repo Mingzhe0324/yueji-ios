@@ -547,7 +547,7 @@ private struct GuideLedger: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             if scene == .ledgerSearch { Text(verbatim: "Sushi") }
-            else { Text(tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan")).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+            else { Text(tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun")).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(height: 42)

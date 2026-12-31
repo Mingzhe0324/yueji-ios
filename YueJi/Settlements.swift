@@ -562,7 +562,7 @@ extension Ledger {
             if let low, amount < low { return false }
             if let high, amount > high { return false }
             let text = record.name + " " + record.paymentTitle + " " + record.lines.map { $0.expense.merchant + " " + $0.expense.categorySummary }.joined(separator: " ")
-            return query.isEmpty || text.localizedCaseInsensitiveContains(query)
+            return query.isEmpty || text.localizedCaseInsensitiveContains(query) || Self.amountMatches(query, record.transfer)
         }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
     }
     func settlementPlan(friend: String, selected: Set<String>, payment: Int, date: Date) throws -> SettlementPlan {

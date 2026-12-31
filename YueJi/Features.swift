@@ -379,13 +379,23 @@ extension Ledger {
         }.sorted { $0.date > $1.date }
     }
 
-    /// What a Ledger search looks at: merchant, description, category, item names, note and tags.
+    /// Whether a search names this amount: "12" finds RM12.00 to RM12.99, and "12.5" or "RM 12.50" finds RM12.50.
+    static func amountMatches(_ query: String, _ cents: Int) -> Bool {
+        var text: String = query.uppercased()
+        for mark in ["RM", "MYR", ",", " "] { text = text.replacingOccurrences(of: mark, with: "") }
+        guard !text.isEmpty, text.count <= 14, text.allSatisfy({ $0.isASCII && ($0.isNumber || $0 == ".") }) else { return false }
+        let amount: Int = abs(cents)
+        let whole: String = String(amount / 100)
+        return text.contains(".") ? String(format: "%@.%02d", whole, amount % 100).hasPrefix(text) : whole == text
+    }
+    /// What a Ledger search looks at: merchant, description, category, item names, note, tags, friends and the amount.
     static func searchMatches(_ e: Expense, query: String) -> Bool {
-        e.merchant.localizedCaseInsensitiveContains(query) || (e.entryDescription ?? "").localizedCaseInsensitiveContains(query)
-            || e.categorySummary.localizedCaseInsensitiveContains(query)
-            || (e.items ?? []).contains(where: { $0.name.localizedCaseInsensitiveContains(query) })
-            || (e.note ?? "").localizedCaseInsensitiveContains(query)
-            || (e.tags ?? []).contains(where: { $0.localizedCaseInsensitiveContains(query) })
+        var texts: [String] = [e.merchant, e.entryDescription ?? "", e.categorySummary, e.note ?? "", e.paidByFriend ?? ""]
+        texts += (e.items ?? []).map(\.name)
+        texts += e.tags ?? []
+        texts += e.shares.map(\.name)
+        if texts.contains(where: { $0.localizedCaseInsensitiveContains(query) }) { return true }
+        return amountMatches(query, e.cents) || amountMatches(query, e.purchaseDisplayCents)
     }
 
     /// A search's matches outside the month on screen, newest first, so a payment is found whichever month it was
