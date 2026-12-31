@@ -4391,21 +4391,21 @@ final class LedgerTests: XCTestCase {
     @MainActor func testAChangeOfIconIsTriedAgain() async throws {
         struct Busy: Error {}
         var asked: [String?] = []
-        try await AppIconChange.wear(.dark, waits: [0.01, 0.01, 0.01], worn: { nil }) { name in
+        try await AppIconChange.wear(.night, waits: [0.01, 0.01, 0.01], worn: { nil }) { name in
             asked.append(name)
             if asked.count < 3 { throw Busy() }
         }
         XCTAssertEqual(asked, ["AppIconNight", "AppIconNight", "AppIconNight"])
         asked = []
         do {
-            try await AppIconChange.wear(.blue, waits: [0.01], worn: { "AppIconNight" }) { name in asked.append(name); throw Busy() }
+            try await AppIconChange.wear(.moon, waits: [0.01], worn: { "AppIconNight" }) { name in asked.append(name); throw Busy() }
             XCTFail("It was refused every time")
         } catch { XCTAssertTrue(error is Busy) }
         XCTAssertEqual(asked.count, 2)
         XCTAssertNil(asked[0], "The app's own icon has no name")
         // An error, although the icon has changed.
         asked = []
-        try await AppIconChange.wear(.light, waits: [0.01, 0.01], worn: { asked.last ?? nil }) { name in asked.append(name); throw Busy() }
+        try await AppIconChange.wear(.hello, waits: [0.01, 0.01], worn: { asked.last ?? nil }) { name in asked.append(name); throw Busy() }
         XCTAssertEqual(asked, ["AppIconHello"])
     }
     /// Every icon that Settings offers has its picture and is declared to iOS. An iPhone leaves the iPad's list out when
@@ -4420,7 +4420,7 @@ final class LedgerTests: XCTestCase {
             XCTAssertEqual(AppIconChoice.wearing(choice.iconSet), choice)
         }
         XCTAssertEqual(Set(AppIconChoice.allCases.map(\.picture)).count, AppIconChoice.allCases.count)
-        XCTAssertEqual(AppIconChoice.wearing("AppIconFromAnotherVersion"), .blue, "An icon this version doesn't have")
+        XCTAssertEqual(AppIconChoice.wearing("AppIconFromAnotherVersion"), .moon, "An icon this version doesn't have")
     }
 
     func testLanguageSwitchTranslatesLegacyLabelsWithoutChangingSourceIdentity() {
@@ -4736,8 +4736,7 @@ final class LedgerTests: XCTestCase {
             let asset = try XCTUnwrap(NSDataAsset(name: name), name)
             let player = try AVAudioPlayer(data: asset.data)
             XCTAssertGreaterThan(player.duration, 0.15)
-            // The opening and the wind through the sky go with a longer motion; everything else is over at once.
-            XCTAssertLessThan(player.duration, ["LaunchChime": 1.7, "BreezeCue": 2.4][name] ?? 1.2, name)
+            XCTAssertLessThan(player.duration, name == "LaunchChime" ? 1.7 : 1.2)
             XCTAssertEqual(player.numberOfChannels, 1)
         }
     }

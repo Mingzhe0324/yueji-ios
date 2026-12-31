@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UniformTypeIdentifiers
 import UIKit
 
@@ -14,7 +15,9 @@ struct AccountChip: View {
             Text(name).font(.subheadline.weight(chosen ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
         }
         .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-        .modifier(FieldChipShape(chosen: chosen))
+        .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
+        .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
+        .contentShape(Capsule())
     }
 }
 
@@ -42,6 +45,7 @@ struct BankAccountPicker: View {
         return Button { selection = on ? nil : account.id } label: {
             AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
         }
+        .buttonStyle(TilePressStyle())
         .accessibilityAddTraits(on ? .isSelected : [])
         .accessibilityIdentifier("account.choice")
     }
@@ -49,7 +53,10 @@ struct BankAccountPicker: View {
         VStack(alignment: .leading, spacing: 9) {
             Text(title)
             ScrollViewReader { row in
-                FieldChips { ForEach(accounts) { account in chip(account) } }
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
+                }
+                .scrollClipDisabled()
                 .onAppear { if let selection { row.scrollTo(selection, anchor: .center) } }
                 .onChange(of: selection) { _, next in
                     guard let next else { return }
@@ -127,26 +134,12 @@ struct BankAccountsPage: View {
     @State private var route: Route?
     @State private var editor: Editor?
 
-    private func moveAccount(_ id: String, by offset: Int) {
-        model.perform(key: "account-order", action: { ledger in
-            guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == id }),
-                  ledger.bankAccounts.indices.contains(index + offset) else { return }
-            ledger.bankAccounts.swapAt(index, index + offset)
-        })
-    }
-    private func reorder(_ offsets: IndexSet, _ destination: Int) {
-        let originalIDs = model.ledger.bankAccounts.map(\.id)
-        var orderedIDs = originalIDs
-        orderedIDs.move(fromOffsets: offsets, toOffset: destination)
-        let savedIDs = orderedIDs
-        model.perform(key: "account-order", action: { ledger in
-            guard ledger.bankAccounts.map(\.id) == originalIDs else {
-                throw LedgerError.invalid(tr("账户已变化，请重试排序。", "Accounts changed; reorder again.", "Akaun berubah; susun semula."))
-            }
-            let byID = Dictionary(uniqueKeysWithValues: ledger.bankAccounts.map { ($0.id, $0) })
-            ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
-        })
-    }
+    /// A star is taking money from one card to another.
+    @State private var starMoves = false
+    /// The cards stay where they are until it has landed: it flies to where they stand.
+    @State private var orderHeld = false
+    @State private var lastOrder: [String] = []
+
     private var latest: [LatestMovement] {
         let ledger: Ledger = model.ledger
         let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest"
@@ -201,8 +194,6 @@ struct BankAccountsPage: View {
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
         .accessibilityLabel(account.name + ", " + amount)
         .accessibilityHint(tr("查看账户详情", "View account details", "Lihat butiran akaun"))
-        .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) { moveAccount(account.id, by: -1) }
-        .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) { moveAccount(account.id, by: 1) }
     }
     /// Only while something waits for an account.
     @ViewBuilder private var review: some View {
@@ -234,12 +225,13 @@ struct BankAccountsPage: View {
 
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.ledger.bankAccounts
         let summaries: [String: AccountSummary] = model.accountSummaries
+        let sorted: [BankAccount] = AccountOrder.largestFirst(model.ledger.bankAccounts, summaries)
+        let accounts: [BankAccount] = orderHeld ? AccountOrder.keeping(lastOrder, sorted) : sorted
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
-                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran."), symbol: "building.columns") {
+                                 message: tr("加入银行或电子钱包账户，余额会随每笔收支更新。", "Add a bank or e-wallet account and its balance follows every payment.", "Tambah akaun bank atau e-dompet dan bakinya mengikut setiap bayaran.")) {
                     Button(tr("添加账户", "Add account", "Tambah akaun")) { editor = .account }.yuejiActionButton()
                         .accessibilityIdentifier("bankAccount.add")
                 }
@@ -253,8 +245,6 @@ struct BankAccountsPage: View {
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
                             .modifier(DealtCard(index: place, of: accounts.count))
                     }
-                    .onMove(perform: reorder)
-                    .moveDisabled(model.isWorking("account-order"))
                 }
             }
             review
@@ -262,6 +252,17 @@ struct BankAccountsPage: View {
         }
         .modifier(AccountsSurface(root: root))
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
+        .onChange(of: accounts.map(\.id), initial: true) { _, shown in lastOrder = shown }
+        .onReceive(MoonStage.shared.$waiting) { waiting in
+            if !waiting.isEmpty { orderHeld = true }
+            starMoves = !waiting.isEmpty
+        }
+        .task(id: starMoves) {
+            guard !starMoves, orderHeld else { return }
+            // Its sparks go out first, then the cards take their new places.
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            orderHeld = false
+        }
         .navigationTitle(tr("账户", "Accounts", "Akaun"))
         .toolbar {
             // The + in this corner records an entry on every tab.
@@ -293,7 +294,7 @@ struct BankAccountsPage: View {
 private struct AccountsSurface: ViewModifier {
     let root: Bool
     func body(content: Content) -> some View {
-        if root { content.yuejiDashboardSurface(SkyHead(title: tr("账户", "Accounts", "Akaun"))) } else { content.yuejiListSurface() }
+        if root { content.yuejiDashboardSurface() } else { content.yuejiListSurface() }
     }
 }
 
@@ -349,7 +350,7 @@ struct BankAccountDetail: View {
                 }
                 QuickActionButton(title: tr("导入月结单", "Statement", "Penyata"), symbol: "doc.text.magnifyingglass", tint: IslandPalette.lavender,
                                   identifier: "bankAccount.statement") { reconciling = true }
-                QuickActionButton(title: tr("更正余额", "Set balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
+                QuickActionButton(title: tr("更正余额", "Correct balance", "Betulkan baki"), symbol: "slider.horizontal.3", tint: IslandPalette.pumpkin) { editor = .balance }
             }
             .pageRow(top: 10, bottom: 10)
         }
@@ -407,7 +408,7 @@ struct BankAccountDetail: View {
         } header: {
             DashboardSectionHeader(title: tr("明细", "Activity", "Aktiviti"))
         } footer: {
-            FootNote(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
+            Text(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
                     "The smaller figure is the balance after each entry. The opening balance already includes everything before its date, so nothing is counted twice.",
                     "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali."))
         }
@@ -425,15 +426,6 @@ struct BankAccountDetail: View {
                 Section {
                     Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
                         .accessibilityIdentifier("bankAccount.delete")
-                        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
-                            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
-                                model.perform(key: "delete-account-" + accountID, action: { ledger in
-                                    try ledger.deleteBankAccount(id: accountID)
-                                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
-                            }
-                        } message: {
-                            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
-                        }
                 }
             }
         }
@@ -446,6 +438,15 @@ struct BankAccountDetail: View {
             }
         }
         .navigationDestination(isPresented: $reconciling) { StatementImportView(accountID: accountID) }
+        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
+            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
+                model.perform(key: "delete-account-" + accountID, action: { ledger in
+                    try ledger.deleteBankAccount(id: accountID)
+                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
+            }
+        } message: {
+            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
+        }
         .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { deletionError != nil }, set: { if !$0 { deletionError = nil } })) {
             Button("OK") {}
         } message: { Text(deletionError ?? "") }
@@ -471,13 +472,10 @@ private struct EarlierMovementsView: View {
     @State private var editing: BankTransfer?
     var body: some View {
         List {
-            if entries.isEmpty {
-                IslandEmptyState(title: tr("没有更早的记录", "Nothing before that", "Tiada rekod sebelum itu")).listRowBackground(Color.clear)
-            }
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
-                FootNote(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the start date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh mula. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
             }
         }
         .yuejiListSurface()
@@ -506,31 +504,25 @@ private struct BalanceCorrectionView: View {
         NavigationStack {
             Form {
                 Section {
-                    VStack(alignment: .leading, spacing: 0) {
-                        Text(tr("现在的余额", "Balance now", "Baki sekarang")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                        EntryAmountRow(amount: text, currency: "MYR") {
-                            TextField("0.00", text: $text).signedAmount($text).focused($focused)
-                                .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
-                        }
-                    }
-                    .amountMoon(AmountCompany(saving: saving))
-                    .pageRow(top: 12, bottom: 12)
-                }.listSectionSpacing(8)
-                Section {
                     LabeledContent(tr("账面余额", "Recorded balance", "Baki direkod"), value: money(balance))
+                    LabeledContent(tr("现在的余额 MYR", "Balance now MYR", "Baki sekarang MYR")) {
+                        TextField("0.00", text: $text).keyboardType(.numbersAndPunctuation).multilineTextAlignment(.trailing)
+                            .focused($focused).submitLabel(.done)
+                            .accessibilityLabel(tr("现在的余额", "Balance now", "Baki sekarang"))
+                    }
                     if let target, target != balance {
                         LabeledContent(tr("相差", "Difference", "Perbezaan")) {
                             Text((target > balance ? "+" : "\u{2212}") + money(abs(target - balance))).monospacedDigit()
                         }
                     }
                 } footer: {
-                    FootNote(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
+                    Text(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
                             "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
                             "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
                 }
             }
-            .yuejiListSurface().numberPadBar().entryFormSpacing().disabled(saving)
-            .navigationTitle(tr("更正余额", "Set balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
+            .yuejiListSurface().disabled(saving)
+            .navigationTitle(tr("更正余额", "Correct balance", "Betulkan baki")).navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)
@@ -574,10 +566,8 @@ private struct BankTransfersView: View {
     var body: some View {
         List {
             if transfers.isEmpty {
-                let few: Bool = model.ledger.bankAccounts.count < 2
                 IslandEmptyState(title: tr("还没有转账记录", "No transfers yet", "Belum ada pindahan"),
-                                 message: few ? tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu.")
-                                              : tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."), symbol: "arrow.left.arrow.right")
+                                 message: tr("自己账户之间的转账和充值会列在这里，不算消费或收入。", "Transfers and top-ups between your own accounts are listed here. They aren't spending or income.", "Pindahan dan tambah nilai antara akaun sendiri disenaraikan di sini. Ia bukan belanja atau pendapatan."))
                     .listRowBackground(Color.clear)
             }
             ForEach(transfers) { transfer in
@@ -603,6 +593,12 @@ private struct BankTransfersView: View {
             Button { adding = true } label: { Image(systemName: "plus") }
                 .accessibilityLabel(tr("记录转账", "Record transfer", "Rekod pindahan"))
                 .disabled(model.ledger.bankAccounts.count < 2)
+        }
+        .safeAreaInset(edge: .bottom) {
+            if model.ledger.bankAccounts.count < 2 {
+                Text(tr("请先添加至少两个资金账户。", "Add at least two accounts first.", "Tambah sekurang-kurangnya dua akaun dahulu."))
+                    .font(.footnote).padding().frame(maxWidth: .infinity).background(.regularMaterial)
+            }
         }
         .sheet(isPresented: $adding) { BankTransferEditor(initialAccountID: accountID) }
         .sheet(item: $editing) { BankTransferEditor(original: $0) }
@@ -872,7 +868,7 @@ struct BankTransferForm: View {
                     }
                 }
             } footer: {
-                FootNote(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
             }
         }
     }
@@ -898,7 +894,7 @@ struct BankTransferForm: View {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date()).disabled(fixed)
             TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
         } footer: {
-            FootNote(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
+            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
         }.disabled(!existingID.isEmpty)
     }
     var body: some View {
@@ -931,20 +927,12 @@ struct BankTransferForm: View {
                         }
                     } footer: {
                         if canCountBeforeStart {
-                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The start date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh mula dipindah ke masa pindahan."))
+                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan."))
                         }
                     }
                 }
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
-                        .confirmationDialog(tr("删除这笔转账？", "Delete this transfer?", "Padam pindahan ini?"), isPresented: $deleting, titleVisibility: .visible) {
-                            Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
-                                guard let original else { return }
-                                model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
-                            }
-                        } message: {
-                            Text(tr("两边账户的余额会重新计算。", "Both balances are worked out again.", "Baki kedua-dua akaun dikira semula."))
-                        }
                 }
             }.yuejiListSurface().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
@@ -995,6 +983,12 @@ struct BankTransferForm: View {
                 guard let transfer = existingTransfers.first(where: { $0.id == value }) else { return }
                 fromID = transfer.fromAccountID; toID = transfer.toAccountID
                 amount = Currency.input(transfer.cents, "MYR"); date = transfer.date; pairedID = ""
+            }
+            .confirmationDialog(tr("删除后将重新计算两边余额。", "Deleting recalculates both balances.", "Memadam mengira semula kedua-dua baki."), isPresented: $deleting) {
+                Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
+                    guard let original else { return }
+                    model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
+                }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -1111,7 +1105,7 @@ private struct TransferAmountChips: View {
                         .padding(.horizontal, 6).frame(maxWidth: .infinity, minHeight: 40)
                         .background(picked ? IslandTheme.accent.opacity(0.16) : IslandTheme.card, in: Capsule())
                         .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(picked ? 1 : 0))
-                        .fingerRoom(0, 2)
+                        .contentShape(Capsule())
                 }
                 .accessibilityAddTraits(picked ? .isSelected : [])
                 .accessibilityIdentifier("transfer.amount.usual")
@@ -1303,7 +1297,7 @@ struct BankAccountEditor: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                         EntryAmountRow(amount: amount, currency: "MYR") {
-                            TextField("0.00", text: $amount).signedAmount($amount)
+                            TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
                                 .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
                                 .accessibilityIdentifier("bankAccount.openingBalance")
                         }
@@ -1344,7 +1338,7 @@ struct BankAccountEditor: View {
                         .accessibilityIdentifier("bankAccount.name")
                         .autocorrectionDisabled()
                 }
-                DatePicker(tr("期初时间", "Start date", "Tarikh mula"), selection: $openingDate, in: ...Date())
+                DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
                         Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))

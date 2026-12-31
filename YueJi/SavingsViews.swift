@@ -53,8 +53,8 @@ struct SavingsGoalsView: View {
         List {
             if model.ledger.savingsGoals.isEmpty {
                 IslandEmptyState(title: tr("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama"),
-                    message: tr("为新电脑、旅行或学习用品存钱，随时看到进度。", "Put money aside for a computer, a trip or school supplies, and see how far you are.", "Simpan wang untuk komputer, perjalanan atau alat belajar, dan lihat kemajuannya."),
-                    mood: .happy, symbol: "target") {
+                    message: tr("存进去的每一笔都会变成罐子里的星星。例如新电脑、旅行或学习用品。", "Whatever you put aside becomes stars in the jar: for a computer, a trip or school supplies.", "Setiap simpanan menjadi bintang di dalam balang: untuk komputer, perjalanan atau alat belajar."),
+                    mood: .happy, jar: true) {
                     Button(tr("创建目标", "Create goal", "Cipta matlamat")) { adding = true }.yuejiActionButton()
                 }.listRowBackground(Color.clear)
             }
@@ -145,7 +145,7 @@ private struct SavingsGoalRow: View {
         let sums: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
         let whole: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 10)) : AnyLayout(HStackLayout(spacing: 14))
         whole {
-            GoalRing(share: share, size: 54)
+            MiniJar(share: share)
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     Text(goal.name).font(.headline)
@@ -161,6 +161,7 @@ private struct SavingsGoalRow: View {
                     // Rounded down, so it says 100% only when it is.
                     Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
                 }
+                ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
                 last {
                     Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -238,19 +239,24 @@ private struct GoalIdea: Identifiable {
 private struct GoalIdeaChips: View {
     let pick: (GoalIdea) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(GoalIdea.all) { idea in
-                Button { pick(idea) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
-                        Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(GoalIdea.all) { idea in
+                    Button { pick(idea) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: idea.symbol).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.pumpkin).accessibilityHidden(true)
+                            Text(idea.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 7)
+                        .background(Color(uiColor: .tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(TilePressStyle())
+                    .accessibilityIdentifier("goal.idea")
                 }
-                .accessibilityIdentifier("goal.idea")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -334,10 +340,10 @@ struct SavingsGoalEditor: View {
                     .keyboardType(.decimalPad).multilineTextAlignment(.trailing).accessibilityIdentifier("goal.monthly")
             }
             if hasDeadline && needed > 0 && contribution != needed {
-                ActionRow(title: tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan"), symbol: "calendar", color: IslandPalette.sky) { monthly = Currency.input(needed, "MYR") }
+                Button(tr("每月存 \(money(needed))", LocalizedPhrase("Set aside \(money(needed)) a month"), "Simpan \(money(needed)) sebulan")) { monthly = Currency.input(needed, "MYR") }
             }
             if let projected, hasDeadline && projected > deadline {
-                ActionRow(title: tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini"), symbol: "calendar.badge.clock", color: IslandPalette.lavender) { deadline = projected }
+                Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
             }
         } header: { Text(tr("计划", "Plan", "Pelan")) } footer: { Text(planLine) }
     }
@@ -351,7 +357,7 @@ struct SavingsGoalEditor: View {
                     HStack { Image(systemName: "sparkles"); Text(SavingsAIStatus.available ? tr("AI 整理成草稿", "Create AI draft", "Cipta draf AI") : tr("本地规则整理", "Create local draft", "Cipta draf tempatan")); if requesting { Spacer(); ProgressView() } }
                 }.disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 if SavingsAIStatus.available {
-                    ActionRow(title: tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)"), symbol: "list.bullet.rectangle.fill", color: IslandPalette.leaf) { applyLocalDraft() }
+                    Button(tr("使用本地规则（无需 AI）", "Use local rules (no AI)", "Guna peraturan tempatan (tanpa AI)")) { applyLocalDraft() }
                         .disabled(requesting || prompt.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || prompt.count > 500)
                 }
                 if requesting { Button(tr("取消生成", "Cancel generation", "Batal penjanaan")) { requestTask?.cancel() } }
@@ -495,7 +501,7 @@ struct SavingsGoalDetail: View {
                 Section {
                     let reached = goal.balance >= goal.target
                     VStack(spacing: 6) {
-                        GoalRing(share: Double(goal.balance) / Double(max(1, goal.target)), size: 132).padding(.bottom, 8)
+                        StarJar(share: Double(goal.balance) / Double(max(1, goal.target)), celebrate: celebrate, shone: showCard)
                         VStack(spacing: 2) {
                             HeroAmount(cents: goal.balance, size: figure).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
@@ -526,9 +532,7 @@ struct SavingsGoalDetail: View {
                         }
                     }
                     if let monthly = goal.monthlyContribution { LabeledContent(tr("计划每月存入", "Planned monthly", "Simpanan bulanan"), value: money(monthly)) }
-                    Button { editing = true } label: {
-                        IslandRowLabel(title: tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan"), symbol: "slider.horizontal.3", color: IslandPalette.lavender)
-                    }
+                    Button(tr("预览 / 调整计划", "Preview / adjust plan", "Pratonton / ubah pelan")) { editing = true }
                 }
                 Section(tr("储蓄记录", "Savings history", "Sejarah simpanan")) {
                     if goal.entries.isEmpty { Text(tr("记录第一笔存入吧。", "Record your first contribution.", "Rekod simpanan pertama anda.")) }
@@ -548,11 +552,6 @@ struct SavingsGoalDetail: View {
                 Button(tr("编辑目标", "Edit goal", "Edit matlamat")) { editing = true }
                 Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) { deleting = true }
             } label: { Image(systemName: "ellipsis.circle") }
-                .confirmationDialog(tr("删除目标及全部储蓄记录？", "Delete this goal and its savings history?", "Padam matlamat dan sejarahnya?"), isPresented: $deleting, titleVisibility: .visible) {
-                    Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) {
-                        model.perform(key: "goal-" + id, postRecurring: false, action: { [id] in $0.savingsGoals.removeAll { $0.id == id } }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
-                    }
-                }
         }
         .sheet(isPresented: $editing) { if let goal { SavingsGoalEditor(original: goal).ledgerFeedback(modal: true) } }
         .alert(withdrawing ? tr("记录取出 · RM", "Record withdrawal · RM", "Rekod pengeluaran · RM") : tr("记录存入 · RM", "Record savings · RM", "Rekod simpanan · RM"), isPresented: $recording) {
@@ -561,6 +560,11 @@ struct SavingsGoalDetail: View {
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
         }
         .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button(tr("重新输入", "Edit amount", "Edit amaun")) { recording = true }; Button(tr("关闭", "Close", "Tutup"), role: .cancel) {} } message: { Text(error ?? "") }
+        .confirmationDialog(tr("删除目标及全部储蓄记录？", "Delete this goal and its savings history?", "Padam matlamat dan sejarahnya?"), isPresented: $deleting, titleVisibility: .visible) {
+            Button(tr("删除目标", "Delete goal", "Padam matlamat"), role: .destructive) {
+                model.perform(key: "goal-" + id, postRecurring: false, action: { [id] in $0.savingsGoals.removeAll { $0.id == id } }, completion: { _ in dismiss() }, failure: { self.error = $0.localizedDescription })
+            }
+        }
         .disabled(model.isWorking("goal-" + id))
         .celebration(trigger: congratulate, message: SavingsGoalsView.reachedText(goal?.name ?? ""))
     }
@@ -572,8 +576,8 @@ struct SavingsGoalDetail: View {
                 cardWaits = true
                 celebrate += 1
                 Task { @MainActor in
-                    // The ring closes first.
-                    try? await Task.sleep(for: .seconds(0.8))
+                    // In case the jar isn't on the screen to tell when it has shone.
+                    try? await Task.sleep(for: .seconds(8))
                     showCard()
                 }
             }

@@ -366,17 +366,23 @@ enum BannerSwipePolicy {
     }
 }
 
-/// A notice is solid. On glass the page's title and the sky behind it shone through its words.
 struct NotificationBannerSurface: ViewModifier {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     private let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-    func body(content: Content) -> some View {
-        content.background { shape.fill(IslandTheme.card) }
-            .overlay {
-                shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.35 : 0.09), lineWidth: 0.5)
-                    .allowsHitTesting(false)
-            }
-            .shadow(color: .black.opacity(scheme == .dark ? 0.3 : 0.1), radius: 12, y: 4)
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 26.0, *), !reduceTransparency, contrast != .increased {
+            // One system Liquid Glass surface, exactly like iOS 26/27 notifications,
+            // without a second custom border/shadow or an extra interactive transform.
+            content.glassEffect(.regular, in: shape)
+        } else {
+            content.background { shape.fill(IslandTheme.card) }
+                .overlay {
+                    shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.35 : 0.09), lineWidth: 0.5)
+                        .allowsHitTesting(false)
+                }
+                .shadow(color: .black.opacity(scheme == .dark ? 0.16 : 0.08), radius: 6, y: 2)
+        }
     }
 }

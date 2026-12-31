@@ -184,7 +184,7 @@ struct FriendsView: View {
                         }
                     }
                 }
-            }.yuejiDashboardSurface(SkyHead(title: tr("分账", "Friends", "Rakan")))
+            }.yuejiDashboardSurface()
                 .navigationDestination(item: $opened) { id in
                     FriendDetailView(key: id).yuejiZoom(id: "friend|" + id, namespace: friendTransition)
                 }
@@ -271,112 +271,18 @@ struct FriendBalanceRow: View {
     }
 }
 
-/// A friend within something else, such as one payment or one trip: who, how it stands between you, and how much.
-struct FriendLineRow: View {
-    let name: String
-    let status: String
-    let cents: Int
-    let color: Color
-    var settled = false
-    @Environment(\.dynamicTypeSize) private var typeSize
-    private var large: Bool { typeSize.isAccessibilitySize }
-    private var columns: AnyLayout {
-        large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(alignment: .center, spacing: 8))
-    }
-    var body: some View {
-        HStack(spacing: 12) {
-            IslandAvatar(name: name, settled: settled).accessibilityHidden(true)
-            columns {
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.body.weight(.semibold)).lineLimit(large ? nil : 2)
-                    Text(status).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                AnimatedMoney(cents: cents).font(.body.weight(.semibold)).foregroundStyle(color)
-                    .fixedSize(horizontal: true, vertical: false)
-            }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-        }
-        .padding(.vertical, 5)
-        .accessibilityElement(children: .combine)
-    }
-}
-
 /// The one thing a row is for, said on a small pill at its end.
 struct RowPill: View {
     let title: String
-    var tint: Color = IslandTheme.accent
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        let ink: Color = enabled ? tint : Color.secondary
-        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(ink)
-            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.center)
-            .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(ink.opacity(enabled ? 0.13 : 0.08), in: Capsule())
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
+            .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
+            .background(IslandTheme.accent.opacity(0.13), in: Capsule())
     }
     /// Easier to hit than it looks.
-    var target: some View { fingerRoom(12, 9) }
-}
-/// Such a pill to press: Settle, Restore, Look up. Every small action at a row's end is one, so they all look, press
-/// and reach alike; red where something is taken back.
-struct RowPillButton: View {
-    let title: String
-    var role: ButtonRole? = nil
-    let action: () -> Void
-    var body: some View {
-        Button(role: role) {
-            FeedbackHaptics.selection()
-            // What it takes away leaves the list softly, the same everywhere.
-            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
-        } label: {
-            RowPill(title: title, tint: role == .destructive ? IslandPalette.coral : IslandTheme.accent).target
-        }
-        .buttonStyle(TilePressStyle())
-    }
-}
-/// "Not this one", beside what can be done with something the app suggests.
-struct RowCross: View {
-    let label: String
-    let action: () -> Void
-    var body: some View {
-        Button {
-            FeedbackHaptics.selection()
-            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
-        } label: {
-            // In line with the arrows of other rows. The gap to the pill belongs to both by halves, so a tap that just
-            // misses the pill never puts the suggestion away.
-            Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
-                .frame(width: 24, height: 22, alignment: .trailing)
-                .fingerRoom(EdgeInsets(top: 11, leading: 5, bottom: 11, trailing: 15))
-        }
-        .buttonStyle(TilePressStyle())
-        .accessibilityLabel(label)
-    }
-}
-/// Something the app suggests: what it is, a pill that takes it and a cross that puts it away. At the largest text the
-/// two stand under the words instead of squeezing them.
-struct SuggestionRow<Words: View>: View {
-    @Environment(\.dynamicTypeSize) private var typeSize
-    let yes: String
-    /// The pill for VoiceOver, with what it is about.
-    let yesLabel: String
-    let no: String
-    let accept: () -> Void
-    let dismiss: () -> Void
-    @ViewBuilder let words: () -> Words
-    var body: some View {
-        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
-            words().frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 12) {
-                RowPillButton(title: yes, action: accept).accessibilityLabel(yesLabel)
-                RowCross(label: no, action: dismiss)
-            }
-            .fixedSize()
-        }
-        .accessibilityElement(children: .contain)
+    var target: some View {
+        padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
+            .padding(.horizontal, -12).padding(.vertical, -9)
     }
 }
 /// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
@@ -387,7 +293,8 @@ private struct SettleButton: View {
     let name: String
     let action: () -> Void
     var body: some View {
-        RowPillButton(title: tr("结算", "Settle", "Selesaikan"), action: action)
+        Button(action: action) { RowPill(title: tr("结算", "Settle", "Selesaikan")).target }
+        .buttonStyle(TilePressStyle())
         .accessibilityLabel(tr("和 \(name) 结算", LocalizedPhrase("Settle with \(name)"), "Selesaikan dengan \(name)"))
         .accessibilityIdentifier("friends.settle")
     }
@@ -428,19 +335,26 @@ struct SplitSuggestionRow: View {
     let dismiss: () -> Void
     var body: some View {
         let _ = uiLocale.identifier
-        SuggestionRow(yes: tr("分账", "Split", "Bahagi"),
-                      yesLabel: tr("分账：\(entry.displayName)", LocalizedPhrase("Split \(entry.displayName)"), "Bahagi \(entry.displayName)"),
-                      no: tr("不是分账", "Not shared", "Tidak dikongsi"), accept: split, dismiss: dismiss) {
-            HStack(spacing: 12) {
-                IslandIconTile(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category)).accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(entry.displayName).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
-                    Text(money(entry.cents) + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
-                }
-                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+        HStack(spacing: 12) {
+            IslandIconTile(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category)).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(entry.displayName).font(.headline).lineLimit(1).minimumScaleFactor(0.8)
+                Text(money(entry.cents) + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            Button(action: split) { RowPill(title: tr("分账", "Split", "Bahagi")).target }
+                .buttonStyle(TilePressStyle())
+                .accessibilityLabel(tr("分账：\(entry.displayName)", LocalizedPhrase("Split \(entry.displayName)"), "Bahagi \(entry.displayName)"))
+            Button(action: dismiss) {
+                Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(.secondary)
+                    .frame(width: 40, height: 40).contentShape(Rectangle()).padding(.vertical, -9).padding(.horizontal, -8)
+            }
+                .buttonStyle(TilePressStyle())
+                .accessibilityLabel(tr("不是分账", "Not shared", "Tidak dikongsi"))
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -511,7 +425,7 @@ struct PaymentQRView: View {
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     } else {
                         IslandEmptyState(title: tr("还没有收款二维码", "No payment QR yet", "Belum ada QR bayaran"),
-                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik."), symbol: "qrcode") {
+                                         message: tr("在银行 app 里保存收款二维码，再加到这里，朋友就能直接扫码还钱。", "Save your receive-money QR from your bank app, then add it here so friends can scan to pay you back.", "Simpan QR terima wang daripada aplikasi bank, kemudian tambah di sini supaya rakan boleh imbas untuk bayar balik.")) {
                             Button(tr("添加二维码", "Add QR", "Tambah QR")) { editing = true }.yuejiActionButton()
                         }
                     }
@@ -560,18 +474,18 @@ struct PaymentDetailsView: View {
                             .accessibilityLabel(tr("我的 DuitNow 二维码", "My DuitNow QR", "QR DuitNow saya"))
                     }
                     PhotosPicker(selection: $photo, matching: .images) {
-                        IslandRowLabel(title: qr == nil ? tr("选择二维码图片", "Choose QR image", "Pilih imej QR") : tr("更换图片", "Replace image", "Tukar imej"), symbol: "photo.fill", color: IslandPalette.sky)
+                        Label(qr == nil ? tr("选择二维码图片", "Choose QR image", "Pilih imej QR") : tr("更换图片", "Replace image", "Tukar imej"), systemImage: "photo")
                     }
                     if qr != nil {
                         Button(role: .destructive) {
                             PaymentDetails.saveQR(nil)
                             qr = nil
-                        } label: { Text(tr("移除二维码", "Remove QR", "Buang QR")) }
+                        } label: { Label(tr("移除二维码", "Remove QR", "Buang QR"), systemImage: "trash") }
                     }
                 } header: {
                     Text(tr("DuitNow 二维码", "DuitNow QR", "QR DuitNow"))
                 } footer: {
-                    FootNote(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini."))
+                    Text(tr("在银行 app 里打开收款二维码并截图，再在这里选择。", "Open your receive-money QR in your bank app, take a screenshot, then choose it here.", "Buka QR terima wang dalam aplikasi bank, ambil tangkapan skrin, kemudian pilih di sini."))
                 }
                 Section {
                     TextField(tr("例如 DuitNow 手机号码或银行户口", "e.g. DuitNow phone number or bank account", "cth. nombor telefon DuitNow atau akaun bank"), text: $payTo, axis: .vertical)
@@ -579,7 +493,7 @@ struct PaymentDetailsView: View {
                 } header: {
                     Text(tr("转账资料", "Transfer details", "Butiran pindahan"))
                 } footer: {
-                    FootNote(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
+                    Text(tr("会加在还款提醒的末尾。只保存在这部 iPhone 和你的备份里。", "Added to the end of reminders. Kept on this iPhone and in your backups only.", "Ditambah di hujung peringatan. Disimpan pada iPhone ini dan sandaran anda sahaja."))
                 }
             }
             .yuejiListSurface().yuejiSheetSurface()
@@ -642,7 +556,7 @@ struct RepaymentView: View {
                     LabeledContent(tr("账目", "Expense", "Belanja"), value: target.expense.displayName)
                     DatePicker(tr("还款日期", "Repayment date", "Tarikh bayaran balik"), selection: $date, displayedComponents: .date)
                 } footer: {
-                    FootNote(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
+                    Text(tr("还款只减少欠款，不重复计作收入。", "Repayments reduce debt and are not counted as new income.", "Bayaran balik mengurangkan hutang dan bukan pendapatan baharu."))
                 }
             }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationTitle(tr("记录还款", "Repayment", "Bayaran balik")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .disabled(saving).interactiveDismissDisabled(saving)

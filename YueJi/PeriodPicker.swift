@@ -159,7 +159,7 @@ enum MonthTotals {
 
 /// A year of months as tiles, like the kinds of an entry: a tap chooses. Each says what it cost and is tinted by it, so
 /// the dear months stand out while looking for one.
-private struct MonthSheet: View {
+struct MonthSheet: View {
     let shown: Date
     let latest: Date?
     let spending: Bool
@@ -221,9 +221,7 @@ private struct MonthSheet: View {
                     .lineLimit(1).minimumScaleFactor(0.7)
                     .frame(maxWidth: .infinity, minHeight: 46)
                     .background {
-                        // White like the year above them; what a month cost lies over it as a wash.
-                        shape.fill(IslandTheme.card)
-                            .overlay { shape.fill(IslandTheme.accent.opacity(tint)) }
+                        shape.fill(tint > 0 ? IslandTheme.accent.opacity(tint) : Color(uiColor: .tertiarySystemFill))
                             .overlay {
                                 // It blooms from the middle, as the tiles of the entry form do.
                                 shape.fill(IslandTheme.accent.gradient)

@@ -75,18 +75,17 @@ struct StillJar: View {
         stars = JarPhysics.settled(share)
     }
     static func height(_ width: CGFloat) -> CGFloat { width * JarPhysics.size.height / JarPhysics.size.width }
-    /// A plain ring since 3.0.0.
     var body: some View {
-        let side: CGFloat = min(width * 0.72, Self.height(width) * 0.82), line: CGFloat = max(4, side * 0.1)
-        let tint: Color = night ? .white : Color(red: 0, green: 0.42, blue: 0.94)
-        ZStack {
-            Circle().stroke(tint.opacity(0.2), lineWidth: line)
-            Circle().trim(from: 0, to: min(1, max(0, share))).stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round)).rotationEffect(.degrees(-90))
-                .opacity(share > 0 ? 1 : 0)
-            Image(systemName: share >= 1 ? "checkmark" : "target").font(.system(size: side * 0.3, weight: .semibold)).foregroundStyle(tint)
+        let k: CGFloat = width / JarPhysics.size.width
+        ZStack(alignment: .topLeading) {
+            Canvas { context, _ in
+                var scaled = context
+                scaled.scaleBy(x: k, y: k)
+                JarDrawing.draw(stars, dark: night, in: scaled)
+            }
+            StillMoon(mood: mood, size: 98 * k, glows: false).offset(x: 82 * k, y: -7 * k)
         }
-        .frame(width: side - line, height: side - line)
-        .frame(width: width, height: Self.height(width))
+        .frame(width: width, height: Self.height(width), alignment: .topLeading)
         .accessibilityHidden(true)
     }
 }
@@ -292,7 +291,7 @@ struct JarWidgetView: View {
         return "RM " + (formatter.string(from: NSNumber(value: units)) ?? String(units))
     }
     private var empty: String {
-        if !entry.linked { return say("打开 MoneyTrack 更新", "Open MoneyTrack to update", "Buka MoneyTrack untuk kemas kini") }
+        if !entry.linked { return say("打开月记更新", "Open YueJi to update", "Buka YueJi untuk kemas kini") }
         return say("第一个储蓄目标", "Your first savings goal", "Matlamat simpanan pertama")
     }
     private func spoken(_ jar: JarSnapshot?) -> String {
@@ -307,10 +306,10 @@ struct JarWidgetView: View {
     private var circular: some View {
         let jar: JarSnapshot? = shown(1).first
         return Gauge(value: jar?.share ?? 0) {
-            Image(systemName: "target")
+            Image(systemName: "star.fill")
         } currentValueLabel: {
             VStack(spacing: -1) {
-                Image(systemName: "target").font(.system(size: 10))
+                Image(systemName: "star.fill").font(.system(size: 10))
                 Text(String(jar?.percent ?? 0)).font(.system(.body, weight: .bold)).monospacedDigit().minimumScaleFactor(0.7)
             }
         }
@@ -351,10 +350,10 @@ struct JarWidget: Widget {
         return AppIntentConfiguration(kind: "YueJiJar", intent: ChooseJar.self, provider: JarProvider()) { entry in
             JarWidgetView(entry: entry)
         }
-        .configurationDisplayName(MoonMoment.say("储蓄目标", "Savings goals", "Matlamat simpanan", language))
-        .description(MoonMoment.say("看看你的储蓄目标存了多少。小号显示一个，中号并排显示三个。",
-                                    "How far your savings goals are. The small size shows one, the medium size three.",
-                                    "Kemajuan matlamat simpanan anda. Saiz kecil menunjukkan satu, saiz sederhana tiga.", language))
+        .configurationDisplayName(MoonMoment.say("储蓄罐", "Savings jar", "Balang simpanan", language))
+        .description(MoonMoment.say("你的储蓄目标，一罐星星。小号显示一个目标，中号并排显示三个。",
+                                    "Your savings goals as jars of stars. The small size shows one goal, the medium size up to three.",
+                                    "Matlamat simpanan anda sebagai balang bintang. Saiz kecil menunjukkan satu, saiz sederhana hingga tiga.", language))
         .supportedFamilies([.systemSmall, .systemMedium, .accessoryCircular, .accessoryRectangular, .accessoryInline])
         // The sky reaches the edges and the page inside keeps its own.
         .contentMarginsDisabled()

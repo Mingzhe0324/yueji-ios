@@ -74,6 +74,40 @@ final class TransactionFormTests: XCTestCase {
         }
     }
 
+    /// A missing day is filled in on the star path, and taken back again.
+    func testAMissingDayIsFilledInOnTheStarPath() {
+        let app = XCUIApplication()
+        runningApp = app
+        app.launchArguments = ["-appLanguage", "en", "-completedUsageGuide", "YES",
+                               "-openingAnimationEnabled", "NO", "-playfulAnimations", "NO",
+                               "-automaticSystemAlertsBuild65", "YES", "-automationNotifications", "NO"]
+        app.launch()
+        let chip = app.buttons["overview.stars"].firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 20))
+        chip.tap()
+        XCTAssertTrue(app.navigationBars["Star path"].waitForExistence(timeout: 10))
+        // A day of last month: no other test writes anything down there.
+        app.buttons["Previous month"].firstMatch.tap()
+        let day = app.buttons["stars.day.10"].firstMatch
+        XCTAssertTrue(day.waitForExistence(timeout: 10))
+        reveal(day, in: app)
+        XCTAssertEqual(day.value as? String, "Missing")
+        day.tap()
+        let nothing = app.buttons["stars.card.nothing"].firstMatch
+        XCTAssertTrue(nothing.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["stars.card.add"].firstMatch.exists)
+        nothing.tap()
+        waitUntilGone(nothing)
+        let filled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Nothing spent"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [filled], timeout: 10), .completed, "The day keeps no star: \(day.debugDescription)")
+        day.tap()
+        let undo = app.buttons["stars.card.undo"].firstMatch
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        let missing = XCTNSPredicateExpectation(predicate: NSPredicate(format: "value == %@", "Missing"), object: day)
+        XCTAssertEqual(XCTWaiter.wait(for: [missing], timeout: 10), .completed, "It can't be taken back: \(day.debugDescription)")
+    }
+
     func testBankInterestFirstPresentationAfterColdLaunch() {
         let app = XCUIApplication()
         runningApp = app

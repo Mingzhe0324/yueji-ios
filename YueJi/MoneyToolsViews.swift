@@ -57,7 +57,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         switch self {
         case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
         case .screenshot: return tr("导入截图", "Import screenshot", "Import skrin")
-        case .reimbursements: return tr("报销", "Claims", "Tuntutan")
+        case .reimbursements: return tr("报销", "Reimbursements", "Tuntutan")
         case .recurring: return tr("账单与订阅", "Bills & subscriptions", "Bil & langganan")
         case .upcoming: return tr("即将扣款", "Upcoming bills", "Bil akan datang")
         case .prices: return tr("物价追踪", "Price tracker", "Penjejak harga")
@@ -248,7 +248,7 @@ enum ToolBadges {
             result[.monthlyReview] = tr("上个月可查看", "Last month ready", "Bulan lepas sedia")
         }
         // From mid-December to January, the year's story.
-        if let year = MoonStory.featuredYear(now, calendar: calendar),
+        if let year = YearStory.featuredYear(now, calendar: calendar),
            ledger.expenses.contains(where: { calendar.component(.year, from: $0.date) == year }) {
             let shown: String = String(year)
             result[.yearReview] = tr("\(shown) 年度故事", LocalizedPhrase("\(shown) story ready"), "Kisah \(shown) sedia")
@@ -477,24 +477,16 @@ struct CarCostsView: View {
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
-            if earlier.isEmpty && total == 0 {
-                Section {
-                    IslandEmptyState(title: tr("最近没有用车花费", "No car costs lately", "Tiada kos kereta kebelakangan ini"),
-                                     message: tr("加油、停车、过路费和维修，记下后会自动归到这里。", "Petrol, parking, tolls and repairs gather here by themselves once you write them down.", "Petrol, parkir, tol dan pembaikan terkumpul di sini dengan sendirinya selepas anda merekodnya."), symbol: "car")
-                        .listRowBackground(Color.clear)
+            Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
+            Section(tr("本月明细", "This month", "Bulan ini")) {
+                if total == 0 {
+                    Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
                 }
-            } else {
-                Section { CarCostChart(months: months).modifier(ChartHeight(height: 210)).padding(.vertical, 6) }
-                Section(tr("本月明细", "This month", "Bulan ini")) {
-                    if total == 0 {
-                        Text(tr("这个月还没有用车花费。", "No car costs this month yet.", "Belum ada kos kereta bulan ini.")).foregroundStyle(.secondary)
-                    }
-                    let largest: Int = current?.totals.values.max() ?? 0
-                    ForEach(CarCostKind.allCases) { kind in
-                        let cents: Int = current?.totals[kind] ?? 0
-                        if cents > 0 {
-                            ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
-                        }
+                let largest: Int = current?.totals.values.max() ?? 0
+                ForEach(CarCostKind.allCases) { kind in
+                    let cents: Int = current?.totals[kind] ?? 0
+                    if cents > 0 {
+                        ShareRow(symbol: kind.symbol, color: kind.color, title: kind.title, cents: cents, largest: largest, total: total) { Text(money(cents)) }
                     }
                 }
             }
@@ -504,7 +496,7 @@ struct CarCostsView: View {
             } header: {
                 Text(tr("到期提醒", "Renewals", "Pembaharuan"))
             } footer: {
-                FootNote(tr("到期前 30 天和 7 天早上 9 点提醒。", "Reminders 30 and 7 days before, at 9:00.", "Peringatan 30 dan 7 hari sebelum, pada 9:00."))
+                Text(tr("到期前 30 天和 7 天早上 9 点提醒。", "Reminders 30 and 7 days before, at 9:00.", "Peringatan 30 dan 7 hari sebelum, pada 9:00."))
             }
             if !recent.isEmpty {
                 Section(tr("本月记录", "This month's entries", "Rekod bulan ini")) {
@@ -516,7 +508,7 @@ struct CarCostsView: View {
             Section {
                 EmptyView()
             } footer: {
-                FootNote(tr("按商户和说明归类。放错了？改名或换个分类就好。", "Sorted by shop and description. In the wrong place? Rename the entry or change its category.", "Diisih mengikut kedai dan keterangan. Salah tempat? Tukar nama atau kategorinya."))
+                Text(tr("按商户和说明归类。放错了？改名或换个分类就好。", "Sorted by shop and description. In the wrong place? Rename the entry or change its category.", "Diisih mengikut kedai dan keterangan. Salah tempat? Tukar nama atau kategorinya."))
             }
         }
         .yuejiListSurface()
@@ -663,12 +655,12 @@ struct ChallengesView: View {
                     LabeledContent(tr("本月目标", "Goal this month", "Matlamat bulan ini"), value: tr("\(goal) 天", LocalizedPhrase("\(goal) days"), "\(goal) hari"))
                 }
             } footer: {
-                FootNote(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
+                Text(tr("一整天没有日常消费；账单、固定扣款和订阅不算。", "A day without everyday spending. Bills, scheduled payments and subscriptions don't break it.", "Sehari tanpa belanja harian. Bil, bayaran berjadual dan langganan tidak dikira."))
             }
             Section {
                 Toggle(tr("本周不叫外卖", "No food delivery this week", "Tiada penghantaran makanan minggu ini"), isOn: $settings.noDelivery)
                 if settings.noDelivery {
-                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery, weeks: record.weeks)
+                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery)
                 }
                 Toggle(tr("限制咖啡店次数", "Limit coffee shop visits", "Hadkan kunjungan kedai kopi"), isOn: coffeeOn)
                 if let limit = settings.coffeeLimit {
@@ -677,7 +669,7 @@ struct ChallengesView: View {
                     }
                     ChallengeStatus(good: week.coffees <= limit,
                                     text: tr("本周 \(week.coffees) / \(limit) 次", LocalizedPhrase("\(week.coffees) of \(limit) this week"), "\(week.coffees) daripada \(limit) minggu ini"),
-                                    record: record.coffee, weeks: record.weeks, used: Self.share(week.coffees, of: limit))
+                                    record: record.coffee, used: Self.share(week.coffees, of: limit))
                 }
                 Toggle(tr("给一个分类设每周上限", "Weekly cap on a category", "Had mingguan untuk kategori"), isOn: capOn)
                 if let category = settings.capCategory {
@@ -688,12 +680,12 @@ struct ChallengesView: View {
                         LabeledContent(tr("每周上限", "Weekly cap", "Had mingguan"), value: money(settings.capCents))
                     }
                     ChallengeStatus(good: week.capped <= settings.capCents, text: Self.capText(week.capped, cap: settings.capCents),
-                                    record: record.cap, weeks: record.weeks, used: Self.share(week.capped, of: settings.capCents))
+                                    record: record.cap, used: Self.share(week.capped, of: settings.capCents))
                 }
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
             } footer: {
-                FootNote(tr("每周从星期一开始。纪录统计最近 8 周。", "Weeks run Monday to Sunday. The record counts the last 8 weeks.", "Minggu bermula Isnin hingga Ahad. Rekod mengira 8 minggu lalu."))
+                Text(tr("每周从星期一开始。纪录统计最近 8 周。", "Weeks run Monday to Sunday. The record counts the last 8 weeks.", "Minggu bermula Isnin hingga Ahad. Rekod mengira 8 minggu lalu."))
             }
         }
         .yuejiListSurface()
@@ -784,8 +776,6 @@ private struct ChallengeStatus: View {
     let good: Bool
     let text: String
     let record: Int
-    /// How many weeks could be won since the first entry, eight at most.
-    let weeks: Int
     var used: Double? = nil
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -794,9 +784,7 @@ private struct ChallengeStatus: View {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if weeks > 0 {
-                    Text(tr("近 \(weeks) 周赢 \(record) 周", LocalizedPhrase("Won \(record) of \(weeks) weeks"), "Menang \(record) daripada \(weeks) minggu")).font(.caption).foregroundStyle(.secondary)
-                }
+                Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
             }
             if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }
@@ -826,8 +814,7 @@ private struct NoSpendCalendar: View {
     let noSpendDays: Set<Date>
     @ScaledMetric(relativeTo: .caption) private var cell: CGFloat = 30
     var body: some View {
-        // The weekly challenges run from Monday; a month is shown as everywhere else in the app.
-        let calendar: Calendar = .app
+        let calendar: Calendar = SpendingChallenges.weekCalendar()
         let cells: [Date?] = Self.cells(month: month, calendar: calendar)
         let today: Date = calendar.startOfDay(for: Date())
         let weeks: [[Date?]] = stride(from: 0, to: cells.count, by: 7).map { start in
@@ -880,7 +867,7 @@ private struct NoSpendCalendar: View {
         if kept { return Color.primary }
         return future ? Color.secondary.opacity(0.5) : Color.secondary
     }
-    /// One letter for each weekday, beginning with the calendar's first, in the app's language.
+    /// One letter for each weekday, Monday first, in the app's language.
     static func weekdays(_ calendar: Calendar) -> [String] {
         var named = calendar
         named.locale = Locale(identifier: AppLanguage.localeID)
@@ -909,7 +896,6 @@ struct DebtPlannerView: View {
     @AppStorage(DebtPlanner.strategyKey) private var strategyRaw = DebtStrategy.avalanche.rawValue
     @State private var editing: NetWorthItem?
     @State private var extraText = ""
-    @State private var openingNetWorth = false
     var body: some View {
         let _ = uiLocale.identifier
         let debts: [DebtAccount] = DebtPlanner.debts(model.ledger)
@@ -921,8 +907,8 @@ struct DebtPlannerView: View {
             if debts.isEmpty {
                 IslandEmptyState(title: tr("还没有记录债务", "No debts recorded", "Tiada hutang direkod"),
                                  message: tr("在净资产里加上信用卡、车贷或 PTPTN 等债务，就能在这里规划还款。", "Add debts such as a credit card, car loan or PTPTN under Net worth to plan paying them off here.", "Tambah hutang seperti kad kredit, pinjaman kereta atau PTPTN di Nilai bersih untuk merancang bayaran di sini."),
-                                 mood: .happy, symbol: "creditcard") {
-                    Button(tr("打开净资产", "Open Net worth", "Buka Nilai bersih")) { openingNetWorth = true }.yuejiActionButton()
+                                 mood: .happy) {
+                    NavigationLink { NetWorthView() } label: { Text(tr("打开净资产", "Open Net worth", "Buka Nilai bersih")) }
                 }
                 .listRowBackground(Color.clear)
             } else {
@@ -954,7 +940,7 @@ struct DebtPlannerView: View {
                 } header: {
                     Text(tr("债务", "Debts", "Hutang"))
                 } footer: {
-                    FootNote(tr("点一下填写年利率和每月还款。余额在净资产里更新。", "Tap a debt to set its yearly interest and monthly payment. Update balances in Net worth.", "Ketik hutang untuk menetapkan faedah tahunan dan bayaran bulanan. Kemas kini baki di Nilai bersih."))
+                    Text(tr("点一下填写年利率和每月还款。余额在净资产里更新。", "Tap a debt to set its yearly interest and monthly payment. Update balances in Net worth.", "Ketik hutang untuk menetapkan faedah tahunan dan bayaran bulanan. Kemas kini baki di Nilai bersih."))
                 }
                 if plan.balances.count > 1 {
                     Section(tr("余额走势", "Balance over time", "Baki dari masa ke masa")) {
@@ -965,7 +951,6 @@ struct DebtPlannerView: View {
         }
         .yuejiListSurface().numberPadBar()
         .navigationTitle(tr("还债计划", "Debt payoff", "Pelan bayar hutang"))
-        .navigationDestination(isPresented: $openingNetWorth) { NetWorthView() }
         .sheet(item: $editing) { item in DebtTermsEditor(item: item).ledgerFeedback(modal: true) }
         .onAppear { if extraText.isEmpty && extraCents > 0 { extraText = Currency.input(extraCents, "MYR") } }
         .onChange(of: extraText) { _, text in extraCents = (try? toCents(text)) ?? 0 }
@@ -1029,8 +1014,7 @@ private struct DebtRow: View {
             } details: {
                 Text(terms).font(.footnote).foregroundStyle(.secondary)
                 if let payoff {
-                    let when: String = (Calendar.app.date(byAdding: .month, value: payoff, to: Date()) ?? Date()).appFormatted(.dateTime.month(.abbreviated).year())
-                    Text(tr("\(when)还清", LocalizedPhrase("Paid off in \(when)"), "Selesai \(when)")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("第 \(payoff) 个月还清", LocalizedPhrase("Paid in month \(payoff)"), "Selesai bulan \(payoff)")).font(.footnote).foregroundStyle(.secondary)
                 }
             }
             RowChevron()
@@ -1056,19 +1040,15 @@ private struct DebtChart: View {
     let plan: DebtPlan
     let baseline: DebtPlan
     @State private var picked: Int?
-    private static var planName: String { tr("你的计划", "Your plan", "Pelan anda") }
-    private static var baseName: String { tr("只付月供", "Payments only", "Bayaran sahaja") }
-    /// Without anything extra the plan is what the payments alone come to: one line, and no names for it.
-    private var alone: Bool { plan.balances == baseline.balances }
-    private static func day(_ month: Int) -> Date { Calendar.app.date(byAdding: .month, value: month, to: Date()) ?? Date() }
     private func balance(_ plan: DebtPlan, at month: Int) -> Int {
         guard !plan.balances.isEmpty else { return 0 }
         return month < plan.balances.count ? plan.balances[month] : 0
     }
-    private func readoutTitle(_ month: Int) -> String { Self.day(month).appFormatted(.dateTime.month(.wide).year()) }
+    private func readoutTitle(_ month: Int) -> String {
+        tr("第 \(month) 个月", LocalizedPhrase("Month \(month)"), "Bulan \(month)")
+    }
     var body: some View {
-        let points: [DebtPoint] = Self.points(plan: plan, baseline: alone ? nil : baseline)
-        let light = LinearGradient(colors: [IslandTheme.accent.opacity(0.22), IslandTheme.accent.opacity(0.02)], startPoint: .top, endPoint: .bottom)
+        let points: [DebtPoint] = Self.points(plan: plan, baseline: baseline)
         VStack(alignment: .leading, spacing: 8) {
             if let month = picked {
                 ChartReadout(title: readoutTitle(max(0, month)), value: money(balance(plan, at: max(0, month))))
@@ -1076,9 +1056,6 @@ private struct DebtChart: View {
                 ChartReadout(title: tr("现在", "Now", "Sekarang"), value: money(balance(plan, at: 0)))
             }
             Chart {
-                ForEach(points.filter { $0.series == Self.planName }) { point in
-                    AreaMark(x: .value("Month", point.month), y: .value("RM", point.ringgit)).foregroundStyle(light)
-                }
                 ForEach(points) { point in
                     LineMark(x: .value("Month", point.month), y: .value("RM", point.ringgit))
                         .foregroundStyle(by: .value("Plan", point.series))
@@ -1088,28 +1065,19 @@ private struct DebtChart: View {
                         .foregroundStyle(Color.secondary.opacity(0.35))
                 }
             }
-            .chartForegroundStyleScale(domain: [Self.planName, Self.baseName], range: [IslandTheme.accent, IslandPalette.pebble])
-            .chartLegend(alone ? .hidden : .visible)
-            .chartXAxis {
-                AxisMarks(values: .automatic(desiredCount: 4)) { value in
-                    AxisValueLabel {
-                        if let month = value.as(Int.self) { Text(Self.day(month).appFormatted(.dateTime.month(.abbreviated).year())) }
-                    }
-                }
-            }
             .chartXSelection(value: $picked)
             .chartReveal()
             .accessibilityLabel(tr("债务余额走势", "Debt balance over time", "Baki hutang dari masa ke masa"))
         }
     }
-    static func points(plan: DebtPlan, baseline: DebtPlan?) -> [DebtPoint] {
-        let planName: String = Self.planName, baseName: String = Self.baseName
+    static func points(plan: DebtPlan, baseline: DebtPlan) -> [DebtPoint] {
+        let planName: String = tr("你的计划", "Your plan", "Pelan anda")
+        let baseName: String = tr("只付月供", "Payments only", "Bayaran sahaja")
+        let limit: Int = max(plan.balances.count, min(baseline.balances.count, plan.balances.count * 3))
         var result: [DebtPoint] = []
         for (index, cents) in plan.balances.enumerated() {
             result.append(DebtPoint(id: "plan\(index)", month: index, ringgit: Double(cents) / 100, series: planName))
         }
-        guard let baseline else { return result }
-        let limit: Int = max(plan.balances.count, min(baseline.balances.count, plan.balances.count * 3))
         for (index, cents) in baseline.balances.prefix(limit).enumerated() {
             result.append(DebtPoint(id: "base\(index)", month: index, ringgit: Double(cents) / 100, series: baseName))
         }
@@ -1140,7 +1108,7 @@ private struct DebtTermsEditor: View {
                         TextField("0.00", text: $payment).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit().frame(maxWidth: 120)
                     }
                 } footer: {
-                    FootNote(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
+                    Text(tr("准确数字在你的账单或贷款文件上。", "Your statement or loan papers have the exact figures.", "Penyata atau dokumen pinjaman anda ada angka tepat."))
                 }
             }
             .yuejiListSurface().numberPadBar().yuejiSheetSurface()

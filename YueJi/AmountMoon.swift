@@ -116,14 +116,28 @@ extension EnvironmentValues {
     }
 }
 extension View {
-    /// The row of an amount. Nothing stands beside it since 3.0.0.
+    /// The moon sits at the right of this row, beside the `EntryAmountRow` in it.
     func amountMoon(_ company: AmountCompany = AmountCompany()) -> some View { modifier(AmountMoonSeat(company: company)) }
 }
 
 private struct AmountMoonSeat: ViewModifier {
     let company: AmountCompany
+    @Environment(\.dynamicTypeSize) private var typeSize
     func body(content: Content) -> some View {
-        content.environment(\.amountRoom, 0).frame(maxWidth: .infinity, alignment: .leading)
+        // With the largest text the amount needs the whole row.
+        let here: Bool = !typeSize.isAccessibilitySize
+        content
+            .environment(\.amountRoom, here ? AmountMoon.width : 0)
+            .frame(maxWidth: .infinity, minHeight: here ? AmountMoon.size : 0, alignment: .leading)
+            .overlayPreferenceValue(AmountHereKey.self) { value in
+                GeometryReader { proxy in
+                    if here, let value {
+                        let row: CGRect = proxy[value.bounds]
+                        AmountMoon(amount: value.amount, incoming: value.incoming, company: company)
+                            .position(x: proxy.size.width - AmountMoon.width / 2, y: max(AmountMoon.size / 2, row.maxY + 4 - AmountMoon.size / 2))
+                    }
+                }
+            }
     }
 }
 

@@ -190,26 +190,12 @@ struct EntryKindSheet: View {
 
 // MARK: - Typing
 
-/// The text of an amount that may be below zero, for as long as it is being typed.
-private struct SignedAmountKey: FocusedValueKey { typealias Value = Binding<String> }
-extension FocusedValues {
-    var signedAmount: Binding<String>? {
-        get { self[SignedAmountKey.self] }
-        set { self[SignedAmountKey.self] = newValue }
-    }
-}
-private struct NumberPadBar: ViewModifier {
-    let cents: Int?
-    let action: () -> Void
-    @FocusedValue(\.signedAmount) private var signed
-    static func turned(_ text: String) -> String { text.hasPrefix("-") ? String(text.dropFirst()) : "-" + text }
-    func body(content: Content) -> some View {
-        content.toolbar {
+extension View {
+    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
+    /// amount as soon as nothing is missing. Leave `cents` nil until then.
+    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View {
+        toolbar {
             ToolbarItemGroup(placement: .keyboard) {
-                if let signed {
-                    Button { signed.wrappedValue = Self.turned(signed.wrappedValue) } label: { Image(systemName: "plus.forwardslash.minus") }
-                        .accessibilityLabel(tr("正数或负数", "Above or below zero", "Atas atau bawah sifar"))
-                }
                 if let cents, cents > 0 {
                     Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) {
                         KeyboardFocus.leave()
@@ -222,13 +208,6 @@ private struct NumberPadBar: ViewModifier {
             }
         }
     }
-}
-extension View {
-    /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
-    /// amount as soon as nothing is missing. Leave `cents` nil until then.
-    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View { modifier(NumberPadBar(cents: cents, action: action)) }
-    /// An amount that may be below zero. The number pad has no minus of its own, so its bar gets a ± key while this is typed.
-    func signedAmount(_ text: Binding<String>) -> some View { keyboardType(.decimalPad).focusedValue(\.signedAmount, text) }
     /// A new entry starts with its amount: the number pad comes up by itself, once the sheet has settled and the
     /// answer to `wanted` is still yes. VoiceOver reads the page first.
     func startsTyping(_ focus: FocusState<Bool>.Binding, form: String = "", when wanted: @escaping () -> Bool) -> some View {
@@ -436,7 +415,6 @@ struct ChoiceTile: View {
                         .animation(reduceMotion ? nil : YueJiMotion.press, value: chosen)
                         .accessibilityHidden(true)
                 }
-                .modifier(TileZoomSource())
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
                 .foregroundStyle(chosen ? Color.primary : Color.secondary)
                 .multilineTextAlignment(.center)
@@ -511,20 +489,25 @@ struct SplitFriendChips: View {
     let names: [String]
     let pick: (String) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(names, id: \.self) { name in
-                Button { FeedbackHaptics.selection(); pick(name) } label: {
-                    HStack(spacing: 6) {
-                        IslandAvatar(name: name, size: 24).accessibilityHidden(true)
-                        Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(names, id: \.self) { name in
+                    Button { pick(name) } label: {
+                        HStack(spacing: 6) {
+                            IslandAvatar(name: name, size: 24).accessibilityHidden(true)
+                            Text(name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.leading, 6).padding(.trailing, 12).padding(.vertical, 6)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
+                    .accessibilityIdentifier("transaction.split.friend")
                 }
-                .accessibilityHint(tr("加入分账", "Adds this friend to the split", "Tambah rakan ini"))
-                .accessibilityIdentifier("transaction.split.friend")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -606,21 +589,26 @@ struct IncomeSourceChips: View {
     let entries: [IncomeEntry]
     let pick: (IncomeEntry) -> Void
     var body: some View {
-        FieldChips {
-            ForEach(entries) { entry in
-                Button { FeedbackHaptics.selection(); pick(entry) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
-                            .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
-                        Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(entries) { entry in
+                    Button { pick(entry) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: entry.kind.symbol).font(.caption.weight(.semibold))
+                                .foregroundStyle(IncomeStyle.tint).accessibilityHidden(true)
+                            Text(entry.source).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
+                    .accessibilityIdentifier("income.source.suggestion")
                 }
-                .accessibilityHint(tr("填入来源、类型和账户", "Fills in the source, type and account", "Isi sumber, jenis dan akaun"))
-                .accessibilityIdentifier("income.source.suggestion")
             }
         }
+        .scrollClipDisabled()
     }
 }
 
@@ -651,7 +639,7 @@ struct CategoryField: View {
                         Image(systemName: "chevron.up.chevron.down").imageScale(.small)
                     }
                     .foregroundStyle(IslandTheme.accent)
-                    .frame(minHeight: 32).fingerRoom(12, 6)
+                    .frame(minHeight: 32).contentShape(Rectangle())
                 }
                 .accessibilityLabel(name).accessibilityValue(categoryLabel(selection)).accessibilityIdentifier(identifier)
             }
@@ -659,12 +647,9 @@ struct CategoryField: View {
     }
 }
 
-/// Every category, with the chosen one marked, and the way to add another. For a remembered shop it bears the shop's
-/// name, and the shop can be forgotten there.
+/// Every category, with the chosen one marked, and the way to add another.
 struct CategoryListPage: View {
-    var title: String? = nil
     let selection: String
-    var forget: (() -> Void)? = nil
     let pick: (String) -> Void
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.locale) private var uiLocale
@@ -689,15 +674,11 @@ struct CategoryListPage: View {
                 }
             }
             Section {
-                if let forget {
-                    Button(tr("不再记住这家店", "Forget this shop", "Lupakan kedai ini"), role: .destructive) { forget(); dismiss() }
-                } else {
-                    NavigationLink { CategoriesView() } label: { IslandRowLabel(title: tr("管理分类", "Manage categories", "Urus kategori"), symbol: "slider.horizontal.3", color: IslandPalette.pebble) }
-                }
+                NavigationLink(tr("管理分类", "Manage categories", "Urus kategori")) { CategoriesView() }
             }
         }
         .yuejiListSurface()
-        .navigationTitle(title ?? tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
+        .navigationTitle(tr("分类", "Category", "Kategori")).navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -789,20 +770,25 @@ struct MerchantSuggestionChips: View {
     let pick: (KnownMerchant) -> Void
     @EnvironmentObject private var model: LedgerModel
     var body: some View {
-        FieldChips {
-            ForEach(shops) { shop in
-                Button { pick(shop) } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
-                            .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
-                        Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(shops) { shop in
+                    Button { pick(shop) } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: model.ledger.categorySymbol(shop.category)).font(.caption.weight(.semibold))
+                                .foregroundStyle(model.ledger.categoryTint(shop.category)).accessibilityHidden(true)
+                            Text(shop.name).font(.subheadline.weight(.medium)).foregroundStyle(Color.primary).lineLimit(1)
+                        }
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(.tertiarySystemFill), in: Capsule())
+                        .contentShape(Capsule())
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 8)
-                    .modifier(FieldChipShape())
+                    .buttonStyle(.plain)
+                    .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
+                    .accessibilityIdentifier("transaction.merchant.suggestion")
                 }
-                .accessibilityHint(tr("填入商户、分类和账户", "Fills in the shop, category and account", "Isi kedai, kategori dan akaun"))
-                .accessibilityIdentifier("transaction.merchant.suggestion")
             }
         }
+        .scrollClipDisabled()
     }
 }
