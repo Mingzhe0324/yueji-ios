@@ -42,8 +42,21 @@ struct LedgerTimelineSnapshot {
     init(ledger: Ledger, month: Date, query: LedgerTimelineQuery) throws {
         expenses = try ledger.filteredEntries(in: month, search: query.search, filter: query.filter)
             .filter { query.provider == "all" || $0.source == query.provider }
-        transfers = ledger.ledgerTNGTransfers(in: month, search: query.search)
-            .filter { query.provider == "all" || $0.provider == query.provider }
+        let low: Int? = try optionalMoney(query.filter.minimum), high: Int? = try optionalMoney(query.filter.maximum)
+        let source: String = query.filter.source
+        // A category holds spending only: transfers, repayments, settlements and income have none, so choosing one hides them.
+        let everyKind: Bool = query.filter.category.isEmpty
+        func inRange(_ cents: Int?) -> Bool {
+            guard low != nil || high != nil else { return true }
+            guard let cents else { return false }
+            return cents >= (low ?? cents) && cents <= (high ?? cents)
+        }
+        if everyKind {
+            transfers = ledger.ledgerTNGTransfers(in: month, search: query.search).filter { notice in
+                (query.provider == "all" || notice.provider == query.provider) &&
+                    (source.isEmpty || notice.provider == source) && inRange(notice.cents)
+            }
+        }
         let wantedRepayments = Set(transfers.filter { $0.status == "repayment" }.flatMap { $0.repaymentIDs ?? [] })
         var purchasesByRepayment: [String: Expense] = [:]
         if !wantedRepayments.isEmpty {
@@ -65,25 +78,21 @@ struct LedgerTimelineSnapshot {
             } else { continue }
             repaymentPreviews[notice.id] = RepaymentPurchasePreview.make(entries)
         }
-        if query.provider == "all" || query.provider == "手动" {
+        if everyKind && (query.provider == "all" || query.provider == "手动") {
             settlements = try ledger.ledgerSettlements(in: month, search: query.search, filter: query.filter)
-            // Manual income has no spending category; amount filters still apply.
-            if query.filter.category.isEmpty {
-                let low = try optionalMoney(query.filter.minimum), high = try optionalMoney(query.filter.maximum)
-                incomes = ledger.incomeEntries(in: month, search: query.search).filter { entry in
-                    (low.map { entry.cents >= $0 } ?? true) && (high.map { entry.cents <= $0 } ?? true)
-                }
+            // Income added by hand belongs to the manual source.
+            if source.isEmpty || source == "手动" {
+                incomes = ledger.incomeEntries(in: month, search: query.search).filter { inRange($0.cents) }
             }
         }
-        if query.filter.category.isEmpty {
-            let low = try optionalMoney(query.filter.minimum), high = try optionalMoney(query.filter.maximum)
+        if everyKind {
             accountTransfers = ledger.bankTransfers.filter { transfer in
                 let linked = ledger.tngNotices.filter { (transfer.noticeIDs ?? []).contains($0.id) }
                 let sourceMatches = query.provider == "all" || (linked.isEmpty && query.provider == "手动") || linked.contains { $0.provider == query.provider }
-                let filterMatches = query.filter.source.isEmpty || (linked.isEmpty && query.filter.source == "手动") || linked.contains { $0.provider == query.filter.source }
+                let filterMatches = source.isEmpty || (linked.isEmpty && source == "手动") || linked.contains { $0.provider == source }
                 let names = ledger.bankAccounts.filter { $0.id == transfer.fromAccountID || $0.id == transfer.toAccountID }.map(\.name).joined(separator: " ")
                 return monthKey(transfer.date) == monthKey(month) && sourceMatches && filterMatches &&
-                    (low.map { transfer.cents >= $0 } ?? true) && (high.map { transfer.cents <= $0 } ?? true) &&
+                    inRange(transfer.cents) &&
                     (query.search.isEmpty || (names + " " + transfer.note).localizedCaseInsensitiveContains(query.search))
             }
         }
