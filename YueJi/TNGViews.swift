@@ -208,7 +208,7 @@ struct TNGInboxView: View {
         let items: [BookkeepingReviewItem] = model.readIndex.reviewItems
         let kinds: [BookkeepingReviewFilter] = BookkeepingReviewFilter.allCases.filter { kind in kind == .all || kind == reviewFilter || items.contains { $0.reason == kind } }
         return HStack(alignment: .firstTextBaseline, spacing: 12) {
-            Text(tr("\(items.count) 笔需要你确认", LocalizedPhrase("\(items.count) entries need your review"), "\(items.count) rekod perlukan semakan anda"))
+            Text(tr("\(items.count) 笔需要你确认", LocalizedPhrase("\(items.count) entries need your review"), "\(items.count) rekod perlukan semakan anda")).foregroundStyle(IslandTheme.quiet)
             Spacer(minLength: 0)
             if kinds.count > 2 {
                 Picker(tr("处理事项", "Review task", "Tugas semakan"), selection: $reviewFilter) {
@@ -482,7 +482,7 @@ struct TNGSetupView: View {
                         }
                     }.disabled(checkingBankAI)
                     if checkingBankAI { ProgressView() }
-                    Text(tr("付款和收款会马上更新对应的账户，收到的钱再由你说明用途。只处理新的通知。", "Payments and money received change the matching account at once; YueJi then asks what received money was for. New notifications only.", "Bayaran dan wang diterima terus mengubah akaun yang sepadan; kemudian YueJi bertanya tujuan wang itu. Notifikasi baharu sahaja.")).font(.caption)
+                    Text(tr("付款和收款会马上更新对应的账户，收到的钱再由你说明用途。只处理新的通知。", "Payments and money received change the matching account at once; YueJi then asks what received money was for. New notifications only.", "Bayaran dan wang diterima terus mengubah akaun yang sepadan; kemudian YueJi bertanya tujuan wang itu. Notifikasi baharu sahaja.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             }
             Section(tr("接入你的银行", "Connect your bank", "Sambungkan bank anda")) {
@@ -1162,6 +1162,18 @@ struct NamedField<Field: View>: View {
                     .accessibilityLabel(name)
             }
         }
+    }
+}
+
+/// The usual one, holding words or a number. A name that is only the box's own grey hint is gone once the box is filled.
+struct NamedTextField: View {
+    let title: String
+    @Binding var text: String
+    var hint = "0.00"
+    var keyboard: UIKeyboardType = .decimalPad
+    static var optional: String { tr("选填", "Optional", "Pilihan") }
+    var body: some View {
+        NamedField(name: title) { TextField(hint, text: $text).keyboardType(keyboard) }
     }
 }
 

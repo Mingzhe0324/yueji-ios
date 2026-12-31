@@ -295,23 +295,6 @@ extension View {
     }
 }
 
-/// Something to type with its name beside it. A name that is only the box's own grey hint is gone once the box is filled,
-/// and a number alone doesn't say what it is.
-struct NamedField: View {
-    let title: String
-    @Binding var text: String
-    var hint = "0.00"
-    var keyboard: UIKeyboardType = .decimalPad
-    static var optional: String { tr("选填", "Optional", "Pilihan") }
-    var body: some View {
-        LabeledContent {
-            TextField(hint, text: $text).keyboardType(keyboard).multilineTextAlignment(.trailing).accessibilityLabel(title)
-        } label: {
-            Text(title)
-        }
-    }
-}
-
 /// The arrow a button row draws itself when tapping it opens an editor, as a navigation row does.
 struct RowChevron: View {
     var body: some View {

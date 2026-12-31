@@ -273,7 +273,7 @@ struct TransactionScreenshotView: View {
                         if (try? toCents(amount)).map({ $0 > 0 }) != true {
                             Label(tr("请核对并填写有效金额", "Enter a valid amount from the image", "Isi amaun sah daripada imej"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(IslandPalette.pumpkin)
                         }
-                        Text(tr("金额留空表示未找到唯一的马币金额，请按原图填写。", "An empty amount means no unique MYR amount was found. Enter it from the image.", "Amaun kosong bermakna tiada amaun MYR unik ditemui. Isi berdasarkan imej.")) .font(.caption)
+                        Text(tr("金额留空表示未找到唯一的马币金额，请按原图填写。", "An empty amount means no unique MYR amount was found. Enter it from the image.", "Amaun kosong bermakna tiada amaun MYR unik ditemui. Isi berdasarkan imej.")) .font(.caption).foregroundStyle(IslandTheme.quiet)
                         DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, in: ...Date(), displayedComponents: .date)
                         if !dateRecognized {
                             Text(tr("未识别到有效日期，暂显示今天，请按原图修改。", "No valid date found. Today is shown temporarily; check the image.", "Tiada tarikh sah ditemui. Hari ini dipaparkan sementara; semak imej.")).font(.caption).foregroundStyle(IslandTheme.quiet)

@@ -1314,7 +1314,7 @@ struct ReceiptScanView: View {
                     Text(tr("新增账目", "New expense", "Belanja baharu")).tag("")
                     ForEach(matches) { entry in Text(entry.displayName + " · " + dateLabel(entry.date)).tag(entry.id) }
                 }
-                Text(tr("这笔付款已入账？选原账目，避免重复。", "Already recorded? Choose the original payment to avoid duplicates.", "Sudah direkod? Pilih bayaran asal supaya tidak berganda.")).font(.caption)
+                Text(tr("这笔付款已入账？选原账目，避免重复。", "Already recorded? Choose the original payment to avoid duplicates.", "Sudah direkod? Pilih bayaran asal supaya tidak berganda.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if existingID.isEmpty {
                     Toggle(tr("这是另一笔付款", "This is a separate payment", "Ini bayaran berasingan"), isOn: $separateReceiptPayment)
                 }

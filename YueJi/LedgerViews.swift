@@ -598,7 +598,7 @@ private struct LedgerOtherMonthHeader: View {
         let name: String = month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
         let title: String = first ? tr("其他月份 · ", "Other months · ", "Bulan lain · ") + name : name
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             Spacer(minLength: 8)
             Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
                 .font(.footnote.weight(.semibold))

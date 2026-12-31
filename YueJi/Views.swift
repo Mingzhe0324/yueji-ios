@@ -294,7 +294,7 @@ private struct YueJiNavigationSubtitle: ViewModifier {
     let text: String
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.navigationSubtitle(Text(text))
+            content.navigationSubtitle(Text(text).foregroundStyle(IslandTheme.quiet))
         } else { content }
     }
 }
