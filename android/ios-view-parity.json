@@ -220,6 +220,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:EntriesWithoutAccountView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankAccountsView",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"

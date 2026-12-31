@@ -288,6 +288,30 @@ extension Ledger {
         }
     }
 
+    /// Puts payments that name no account under one, so its balance counts them. `keepingBalance` is for a balance that was
+    /// already put right by hand: the payments are sorted in and the balance stays what it is.
+    mutating func setAccount(_ accountID: String, forExpenses ids: Set<String>, keepingBalance: Bool = false) throws {
+        guard !ids.isEmpty, let account = bankAccounts.first(where: { $0.id == accountID }) else {
+            throw LedgerError.invalid("Payment or account no longer available")
+        }
+        var copy = self
+        var found = 0
+        for index in copy.expenses.indices where ids.contains(copy.expenses[index].id) {
+            guard copy.expenses[index].lacksAccount else { continue }
+            copy.expenses[index].bankAccountID = accountID
+            found += 1
+        }
+        guard found == ids.count else {
+            throw reviewError("账目已改变，请重新选择。", "These entries changed. Choose them again.", "Rekod ini telah berubah. Pilih semula.")
+        }
+        if keepingBalance { try copy.correctBankBalance(id: accountID, to: bankBalance(account)) }
+        self = copy
+    }
+    /// The newest first.
+    var expensesWithoutAccount: [Expense] {
+        expenses.filter(\.lacksAccount).sorted { (a: Expense, b: Expense) -> Bool in a.date == b.date ? a.id < b.id : a.date > b.date }
+    }
+
     func automaticBankAccount(source: String, suffix: String?) -> String? {
         guard validFinancialSource(source), source != "银行 / TNG", source != "Apple Pay" else { return nil }
         let key = (financialProvider(source) ?? source).lowercased()
@@ -489,6 +513,8 @@ extension Ledger {
         guard bankAccounts.contains(where: { $0.id == id }) else { return }
         var copy = self
         copy.bankAccounts.removeAll { $0.id == id }
+        // A bill only names where it is paid from; it doesn't hold the account back.
+        for index in copy.recurring.indices where copy.recurring[index].bankAccountID == id { copy.recurring[index].bankAccountID = nil }
         do { self = try copy.validated() }
         catch {
             throw LedgerError.invalid(tr("此账户仍有关联账目、转账或规则。请先调整这些关联，再删除账户。", "This account still has linked entries, transfers or rules. Reassign them before deleting it.", "Akaun masih mempunyai rekod, pindahan atau peraturan berkaitan. Tetapkan semula sebelum memadam."))

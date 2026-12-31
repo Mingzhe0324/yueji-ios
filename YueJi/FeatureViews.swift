@@ -1224,6 +1224,13 @@ struct LedgerFilterEditor: View {
                     Text(tr("全部", "All", "Semua")).tag("")
                     ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
                 }
+                if !model.ledger.bankAccounts.isEmpty {
+                    Picker(tr("账户", "Account", "Akaun"), selection: $value.account) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.largestAccountsFirst) { account in Text(account.name).tag(account.id) }
+                        Text(tr("没选账户", "No account", "Tiada akaun")).tag(LedgerFilter.noAccount)
+                    }
+                }
                 NamedTextField(title: tr("最低金额 · MYR", "Minimum · MYR", "Minimum · MYR"), text: $value.minimum, hint: NamedTextField.optional)
                 NamedTextField(title: tr("最高金额 · MYR", "Maximum · MYR", "Maksimum · MYR"), text: $value.maximum, hint: NamedTextField.optional)
                 Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik.")).font(.footnote).foregroundStyle(IslandTheme.quiet)

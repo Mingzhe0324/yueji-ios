@@ -414,6 +414,8 @@ struct IncomeEditor: View {
     var initialAccountID: String? = nil
     @State private var draftID = UUID().uuidString
     @State private var bankAccountID: String?
+    /// Somebody chose the account, here or on the page this was opened from.
+    @State private var accountByHand = false
     @State private var source = ""
     @State private var amount = ""
     @State private var currency = "MYR"
@@ -494,7 +496,7 @@ struct IncomeEditor: View {
                         let known: [IncomeEntry] = IncomeSuggestions.recent(model.ledger)
                         if !known.isEmpty { IncomeSourceChips(entries: known) { fill(from: $0) } }
                     }
-                    BankAccountPicker(selection: $bankAccountID, side: .into)
+                    BankAccountPicker(selection: Binding(get: { bankAccountID }, set: { bankAccountID = $0; accountByHand = true }), side: .into, suggested: !accountByHand)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                     TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note, axis: .vertical).lineLimit(1...4)
                 } footer: {
@@ -536,10 +538,13 @@ struct IncomeEditor: View {
                 initialized = true
                 guard let original else {
                     kind = initialKind; bankAccountID = initialAccountID
+                    accountByHand = initialAccountID != nil
+                    // Each account earns its own interest, so that one is always asked.
+                    if !accountByHand, initialKind != .interest { bankAccountID = UsualAccount.receiving(model.ledger) }
                     if initialKind == .interest { source = model.ledger.bankAccounts.first { $0.id == initialAccountID }?.name ?? "" }
                     return
                 }
-                bankAccountID = original.bankAccountID
+                bankAccountID = original.bankAccountID; accountByHand = true
                 source = original.source; kind = original.kind; date = original.date; note = original.note ?? ""
                 currency = original.foreign?.currency ?? "MYR"
                 amount = Currency.input(original.foreign?.minor ?? original.cents, currency)
@@ -564,7 +569,7 @@ struct IncomeEditor: View {
     private func fill(from entry: IncomeEntry) {
         source = entry.source
         kind = entry.kind
-        if bankAccountID == nil, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { bankAccountID = last }
+        if bankAccountID == nil || !accountByHand, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { bankAccountID = last }
     }
     private func save() {
         do {

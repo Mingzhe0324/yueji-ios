@@ -225,6 +225,8 @@ struct ExpenseEditor: View {
     @State private var manualCategory = false
     @State private var place: ExpensePlace?
     @State private var bankAccountID: String?
+    /// Somebody chose the account, here or in the draft this starts from; until then it follows the shop and the category.
+    @State private var accountByHand = false
     @State private var tripID: String?
     /// The form put the entry on the trip itself and keeps that in step with the date, until somebody chooses.
     @State private var tripFollowsDate = false
@@ -389,7 +391,7 @@ struct ExpenseEditor: View {
                 merchantSection
                 Section {
                     if !friendPays {
-                        BankAccountPicker(selection: $bankAccountID, side: .from).disabled((original?.refunded ?? 0) > 0)
+                        BankAccountPicker(selection: accountChoice, side: .from, suggested: !accountByHand).disabled((original?.refunded ?? 0) > 0)
                     }
                     DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, displayedComponents: [.date, .hourAndMinute])
                         .disabled((original?.refunded ?? 0) > 0 || screenshotImport)
@@ -529,6 +531,7 @@ struct ExpenseEditor: View {
                     if recoverable == nil, amount.isEmpty, focusedField == nil { focusedField = .amount }
                 }
                 .onChange(of: snapshot) { _, _ in
+                    followUsualAccount()
                     screenshotAcknowledged.removeAll()
                     draftSaveTask?.cancel()
                     draftSaveTask = Task { @MainActor in
@@ -640,7 +643,7 @@ struct ExpenseEditor: View {
     private func restoreDraft(_ draft: SavedExpenseDraft) {
         place = draft.fields.place
         tripID = draft.fields.tripID; tripFollowsDate = false
-        bankAccountID = draft.fields.bankAccountID
+        bankAccountID = draft.fields.bankAccountID; accountByHand = true
         guard draft.supported, draft.base == original else { return }
         let t = draft.fields.text, f = draft.fields.flags
         excludedFromBudget = draft.fields.excludedFromBudget == true
@@ -716,6 +719,24 @@ struct ExpenseEditor: View {
         guard initialized, blankEntry, recoverable == nil, !resumedDraft, !manualCategory, !fuel, itemDrafts.isEmpty else { return }
         let suggested: String = model.ledger.purchaseCategory(merchant: merchant, description: description)
         if model.ledger.categoryNames.contains(suggested), suggested != category { category = suggested }
+    }
+    private var accountChoice: Binding<String?> {
+        Binding(get: { bankAccountID }, set: { bankAccountID = $0; accountByHand = true })
+    }
+    /// A new payment starts with the account this shop was last paid from, or else the one this kind of payment usually
+    /// comes from. Payments from a notification or a screenshot say it themselves.
+    private func followUsualAccount() {
+        guard original == nil, pendingNotice == nil, !screenshotImport, !accountByHand, !friendPays, !draftFinished else { return }
+        let ledger: Ledger = model.ledger
+        guard !ledger.bankAccounts.isEmpty else { return }
+        // "Other" that nobody picked says nothing about the payment.
+        let kind: String? = category == "其他" ? nil : category
+        let cache: String = "entry.account|" + (kind ?? "") + (model.isPreview ? "|preview" : "")
+        let habit: String? = DerivedCache.shared.value(cache, revision: model.ledgerRevision) { UsualAccount.paying(ledger, category: kind) }
+        let key: String = friendKey(name)
+        let last: String? = key.isEmpty ? nil : knownShops.first { $0.id == key }?.account
+        let here: String? = last.flatMap { id in ledger.bankAccounts.contains { $0.id == id } ? id : nil }
+        if let next = here ?? habit, next != bankAccountID { bankAccountID = next }
     }
     private var knownShops: [KnownMerchant] {
         let ledger: Ledger = model.ledger
@@ -1060,6 +1081,8 @@ struct ExpenseEditor: View {
             // "Split this?" on the Friends tab opens an existing payment ready to add friends.
             if original != nil && startWithSplit && !splitting && !friendPays { splitting = true; equal = true }
         }
+        accountByHand = original != nil || bankAccountID != nil
+        followUsualAccount()
     }
     private func friendPaidShare(_ total: Int) throws -> Int {
         switch friendPaidMode {
@@ -1172,7 +1195,7 @@ struct ExpenseEditor: View {
             if original == nil {
                 let hidden: Bool = SavedWords.hidden
                 model.showSaved(message: SavedWords.payment(entry, hidden: hidden), detail: SavedWords.afterPayment(entry, ledger: model.ledger, hidden: hidden), moment: .saved(cents: entry.cents), firstEntry: true,
-                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil)
+                                split: FriendTools.worthSplitting(entry, in: model.ledger) ? entry : nil, edit: entry)
             } else { model.showSaved(detail: entry.displayName, moment: .saved(cents: entry.cents)) }
         } catch { self.error = error.localizedDescription; Feedback.play(.refused) }
     }

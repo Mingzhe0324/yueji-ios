@@ -297,16 +297,20 @@ private struct LedgerFilterChip: View {
 /// Filters are chosen from the toolbar's filter menu.
 private struct LedgerActiveFilters: View {
     @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
     @Binding var filter: LedgerFilter
     @Binding var provider: String
     var body: some View {
         let _ = uiLocale.identifier
         // The category is ringed in the row right below, so it isn't said twice.
-        if provider != "all" || !filter.source.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
+        if provider != "all" || !filter.source.isEmpty || !filter.account.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
             ChipRow {
                 HStack(spacing: 8) {
                     if provider != "all" {
                         LedgerFilterChip(title: sourceLabel(provider)) { provider = "all" }
+                    }
+                    if !filter.account.isEmpty {
+                        LedgerFilterChip(title: model.ledger.bankAccounts.first { $0.id == filter.account }?.name ?? tr("没选账户", "No account", "Tiada akaun")) { filter.account = "" }
                     }
                     if !filter.source.isEmpty {
                         LedgerFilterChip(title: tr("账目来源：", "Entry source: ", "Sumber rekod: ") + sourceLabel(filter.source)) { filter.source = "" }
@@ -934,6 +938,15 @@ struct ExpensesView: View {
                             } label: {
                                 Label(tr("分类", "Category", "Kategori"), systemImage: "square.grid.2x2")
                             }.pickerStyle(.menu)
+                            if !model.ledger.bankAccounts.isEmpty {
+                                Picker(selection: $filter.account) {
+                                    Text(tr("全部账户", "All accounts", "Semua akaun")).tag("")
+                                    ForEach(model.largestAccountsFirst) { account in Text(account.name).tag(account.id) }
+                                    Text(tr("没选账户", "No account", "Tiada akaun")).tag(LedgerFilter.noAccount)
+                                } label: {
+                                    Label(tr("账户", "Account", "Akaun"), systemImage: "creditcard")
+                                }.pickerStyle(.menu)
+                            }
                             Picker(selection: $providerFilter) {
                                 Text(tr("全部来源", "All sources", "Semua sumber")).tag("all")
                                 ForEach(timeline.sources, id: \.self) { Label(sourceLabel($0), systemImage: ledgerSourceSymbol($0)).tag($0) }
