@@ -176,7 +176,7 @@ struct BankTileGrid: View {
                             .overlay(RoundedRectangle(cornerRadius: 46 * 0.28, style: .continuous)
                                 .strokeBorder(chosen ? IslandTheme.accent : Color.primary.opacity(0.12), lineWidth: chosen ? 2.5 : 1))
                         Text(bank.replacingOccurrences(of: " Bank", with: "")).font(.caption.weight(chosen ? .semibold : .medium))
-                            .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                            .foregroundStyle(chosen ? Color.primary : IslandTheme.quiet)
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity).contentShape(Rectangle())
@@ -350,9 +350,9 @@ struct HideAmountsButton: View {
             withAnimation(reduceMotion ? nil : YueJiMotion.content) { hidden.toggle() }
             FeedbackHaptics.selection()
         } label: {
-            // `Color.secondary`: in a borderless button `.secondary` would be a pale blue.
+            // `IslandTheme.quiet`: in a borderless button `.secondary` would be a pale blue.
             Image(systemName: hidden ? "eye.slash" : "eye")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
+                .font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -384,7 +384,7 @@ struct BalanceChange: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: symbol).imageScale(.small)
-                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : Color.secondary))
+                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : IslandTheme.quiet))
         }
         .labelStyle(.tight).font(.footnote.weight(.medium))
         // Its line stays, so nothing below moves when amounts are hidden.
@@ -408,7 +408,7 @@ struct AccountsHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 0) {
                     Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                     HideAmountsButton()
                 }
@@ -416,7 +416,7 @@ struct AccountsHeader: View {
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
                 BalanceChange(cents: monthChange, hidden: hidden)
-                    .foregroundStyle(.secondary).padding(.top, 2)
+                    .foregroundStyle(IslandTheme.quiet).padding(.top, 2)
             }
             if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
         }
@@ -633,7 +633,7 @@ struct BankMovementRow: View {
     @ViewBuilder private func amount(_ look: Look) -> some View {
         let direction: AccountDirection = entry.cents < 0 ? .outgoing : .incoming
         if hidden {
-            Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+            Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
         } else if look.own {
             Text(direction.formattedAmount(abs(entry.cents))).foregroundStyle(Color.primary)
         } else {
@@ -666,7 +666,7 @@ struct BankMovementRow: View {
         RecordRow(symbol: look.symbol, color: look.color, title: look.title) {
             amount(look)
         } details: {
-            facts.font(.footnote).foregroundStyle(Color.secondary)
+            facts.font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -725,12 +725,12 @@ struct WaitingReceiptRow: View {
         let when: String = [recordDay(notice.date), recordTime(notice.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: party.isEmpty ? sourceLabel(notice.provider) : party) {
             if hidden {
-                Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+                Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
             } else {
                 TransactionAmount(cents: notice.cents ?? 0, direction: .incoming)
             }
         } details: {
-            Text(when).font(.footnote).foregroundStyle(.secondary)
+            Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet)
             Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(IslandPalette.pumpkin)
         }
         .accessibilityElement(children: .combine)

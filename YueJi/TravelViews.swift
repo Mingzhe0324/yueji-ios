@@ -186,12 +186,12 @@ struct TripRow: View {
             Text(hidden ? DashboardView.maskedAmount : money(spent))
         } details: {
             Text(clock.phase == .over ? TripMath.placeAndDates(trip) : clock.words + " · " + TripMath.placeAndDates(trip))
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(IslandTheme.quiet)
             if trip.budget > 0 {
                 ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky).padding(.vertical, 3)
                 if !hidden {
                     Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : IslandTheme.quiet)
                 }
             }
         }
@@ -280,12 +280,12 @@ struct TravelBookDetail: View {
                     if trip.budget > 0 {
                         ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
                         Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : IslandTheme.quiet)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {
                         Text(tr("连同朋友的份，一共 \(money(paid))", LocalizedPhrase("\(money(paid)) altogether, with your friends' shares"), "\(money(paid)) keseluruhan, termasuk bahagian rakan").unbrokenAmounts)
-                            .font(.footnote).monospacedDigit().foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
                     }
                 }
                 HStack(spacing: 10) {
@@ -294,7 +294,7 @@ struct TravelBookDetail: View {
                         Text(TripMath.placeAndDates(trip))
                         if !trip.companions.isEmpty { Text(tr("和 ", "With ", "Bersama ") + trip.companions.joined(separator: tr("、", ", ", ", "))) }
                     }
-                    .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
                 }
                 .accessibilityElement(children: .combine)
             }
@@ -343,11 +343,11 @@ struct TravelBookDetail: View {
                 VStack(alignment: .leading, spacing: 12) {
                     TripDayBars(days: days, largest: largest) { open($0.date) }
                     Text(tr("最多的一天：\(recordDay(largest.date))，\(money(largest.cents))", LocalizedPhrase("Most on \(recordDay(largest.date)): \(money(largest.cents))"), "Paling banyak pada \(recordDay(largest.date)): \(money(largest.cents))").unbrokenAmounts)
-                        .font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 .padding(.vertical, 8)
                 .accessibilityElement(children: .combine)
-            } header: { Text(tr("每天花多少", "Each day", "Setiap hari")) }
+            } header: { Text(tr("每天花多少", "Each day", "Setiap hari")).foregroundStyle(IslandTheme.quiet) }
         }
     }
     private func categories(_ entries: [Expense]) -> some View {
@@ -375,7 +375,7 @@ struct TravelBookDetail: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(debt.friend).font(.body.weight(.semibold))
                                 Text(FriendWords.owes(debt.cents) + " · " + (debt.count == 1 ? tr("1 笔", "1 entry", "1 rekod") : tr("\(debt.count) 笔", LocalizedPhrase("\(debt.count) entries"), "\(debt.count) rekod")))
-                                    .font(.footnote).foregroundStyle(.secondary)
+                                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
                             }
                             Spacer(minLength: 8)
                             Text(money(abs(debt.cents))).font(.body.weight(.semibold)).monospacedDigit()
@@ -411,7 +411,7 @@ struct TravelBookDetail: View {
                     }
                 }
                 Section {} footer: {
-                    Text(tr("旅行的花费不算进每月预算。退款和报销照常计算。", "A trip's spending stays out of your monthly budget. Refunds and claims count as usual.", "Belanja perjalanan tidak dikira dalam bajet bulanan. Pulangan dan tuntutan dikira seperti biasa."))
+                    Text(tr("旅行的花费不算进每月预算。退款和报销照常计算。", "A trip's spending stays out of your monthly budget. Refunds and claims count as usual.", "Belanja perjalanan tidak dikira dalam bajet bulanan. Pulangan dan tuntutan dikira seperti biasa.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -500,7 +500,7 @@ private struct TripDayBars: View {
                         }
                 }
             }
-            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            .font(.caption2).monospacedDigit().foregroundStyle(IslandTheme.quiet)
             .frame(height: markHeight, alignment: .top)
         }
         .overlay {
@@ -587,13 +587,13 @@ struct TravelBookEditor: View {
                 Section {
                     DatePicker(tr("开始", "Start", "Mula"), selection: $start, displayedComponents: .date)
                     DatePicker(tr("结束", "End", "Tamat"), selection: $end, in: start..., displayedComponents: .date)
-                } footer: { Text(TripClock(start: start, end: end).length) }
+                } footer: { Text(TripClock(start: start, end: end).length).foregroundStyle(IslandTheme.quiet) }
                 Section {
                     LabeledContent(tr("预算", "Budget", "Bajet") + " · RM") {
                         TextField("0.00", text: $budget).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                             .accessibilityIdentifier("trip.budget")
                     }
-                } footer: { Text(budgetNote) }
+                } footer: { Text(budgetNote).foregroundStyle(IslandTheme.quiet) }
                 Section {
                     if !people.isEmpty { TripPeopleChips(people: people, coming: coming, toggle: toggle) }
                     HStack(spacing: 12) {
@@ -603,27 +603,27 @@ struct TravelBookEditor: View {
                             Button(tr("加入", "Add", "Tambah"), action: addName).buttonStyle(.borderless)
                         }
                     }
-                } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")) }
+                } header: { Text(tr("和谁一起去？", "Who's coming?", "Siapa ikut?")).foregroundStyle(IslandTheme.quiet) }
                 if let error { Section { Text(error).foregroundStyle(IslandPalette.coral) } }
                 if original != nil, onDelete != nil {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
+                                                isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
+                                    onDelete?()
+                                    dismiss()
+                                }
+                            } message: { Text(original.map { deletionMessage($0) } ?? "") }
                             .frame(maxWidth: .infinity)
                     } footer: {
-                        Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
+                        Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
             .yuejiListSurface().numberPadBar()
             .navigationTitle(original == nil ? tr("新增旅行", "New trip", "Perjalanan baharu") : tr("旅行资料", "Trip details", "Butiran perjalanan"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
-                                isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
-                    onDelete?()
-                    dismiss()
-                }
-            } message: { Text(original.map { deletionMessage($0) } ?? "") }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if hasChanges { confirming = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {
@@ -758,7 +758,7 @@ struct TravelEntrySelection: View {
                 ForEach(entries) { entry in row(entry) }
             } header: {
                 HStack {
-                    Text(title)
+                    Text(title).foregroundStyle(IslandTheme.quiet)
                     Spacer(minLength: 12)
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
                         selected = full ? selected.subtracting(ids) : selected.union(ids)
@@ -783,7 +783,7 @@ struct TravelEntrySelection: View {
                     PageHeadline(title: chosen.count == 1 ? tr("已选 1 笔", "1 entry chosen", "1 rekod dipilih") : tr("已选 \(chosen.count) 笔", LocalizedPhrase("\(chosen.count) entries chosen"), "\(chosen.count) rekod dipilih"),
                                  cents: chosen.reduce(0) { $0 + $1.personalSpending }) {
                         Text(tr("打勾的账目算进这趟旅行，不算进每月预算。", "Ticked entries belong to this trip and stay out of your monthly budget.", "Rekod bertanda milik perjalanan ini dan tidak dikira dalam bajet bulanan."))
-                            .font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
                     }
                     .pageRow(top: 12, bottom: 16)
                 }

@@ -192,7 +192,7 @@ struct OpeningAnimationView: View {
 
     private func welcomeWord(_ text: String, index: Int) -> some View {
         Text(verbatim: text)
-            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : IslandTheme.quiet)
             .opacity(shown >= .dusk ? 0.85 : 0)
             .offset(y: shown >= .dusk ? 0 : 10)
             .blur(radius: shown >= .dusk ? 0 : 3)
@@ -327,7 +327,7 @@ struct OpeningAnimationView: View {
         Text(tr("让每一笔，都清楚。", "Clarity in every entry.", "Jelas dalam setiap rekod."))
             .font(.subheadline)
             .tracking(0.4)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(IslandTheme.quiet)
             .opacity(shown >= .awake ? 1 : 0)
             .offset(y: shown >= .awake ? 0 : 6)
             .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .awake)

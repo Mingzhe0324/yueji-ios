@@ -283,6 +283,25 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Clear at a glance, easy to operate (3.5.0)
+
+- **One grey for small words.** `IslandTheme.quiet` is a step darker than the system's secondary label: at least 4.5 to 1 on a
+  card and on the page, in both looks (`testSmallWordsAreDarkEnoughToRead`). Write
+  `IslandTheme.quiet`, never `.secondary`, for words. `Section("title")` and `LabeledContent("name", value:)` with plain texts
+  take it by themselves; a hand-written header or footer needs it on its text.
+- **The name of a function is in the main ink**: tiles on Tools and in the rows of actions. A category in the entry form keeps
+  the grey until it is chosen.
+- **Nothing is read through the foot of a page.** `FootFade` fades the rows out before the tab bar or a page's own buttons.
+- **The chosen tab is in the accent colour.** The tab bar must not be given a `toolbarColorScheme`: that takes its tint away.
+- **What, then how much.** On the four cards of Tools the name stands above the figure, as everywhere else.
+- **Nothing only behind a swipe.** What a row can do has a `RowPillButton` or a `RowCross` in the row, or stands on the page it
+  opens; the swipe stays as the quick way. At a row that opens something, `rowActionSpot()` keeps the room and `rowAction` lays the
+  button on it.
+- **A box keeps its name once it is filled.** A number or a detail is typed in a `NamedField` (`NamedTextField` for plain text): the name on the left, what is typed
+  on the right. A name that is only the grey hint is gone with the first digit.
+- **A question grows out of what raised it.** A confirmation hangs on its row or button (`asks(about:)`), never on the page.
+- **The largest account comes first** wherever one is chosen (`largestAccountsFirst`), as on the Accounts page.
+
 ## What a list shows is what its total counts (3.4.0)
 
 - **A category in the Ledger shows only its spending.** Transfers, repayments, settlements and income have no category, so

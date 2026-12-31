@@ -383,7 +383,7 @@ struct WeekStars: View {
             HStack(spacing: 0) {
                 ForEach(0..<7, id: \.self) { index in
                     Text(letters[index])
-                        .foregroundStyle(index == place ? Color.primary : Color.secondary)
+                        .foregroundStyle(index == place ? Color.primary : IslandTheme.quiet)
                         .frame(maxWidth: .infinity)
                 }
             }

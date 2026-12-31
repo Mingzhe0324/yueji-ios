@@ -654,6 +654,8 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(snapshot.assets, 50_000 + snapshot.owedToMe + 100_000)
         XCTAssertEqual(snapshot.liabilities, 20_000 + snapshot.iOwe + 30_000)
         XCTAssertEqual(snapshot.total, 30_000 + snapshot.owedToMe - snapshot.iOwe + 70_000, "Savings goals are inside accounts and are not added")
+        ledger.bankAccounts.reverse()
+        XCTAssertEqual(ledger.netWorth().accounts.map(\.name), ["Maybank", "Card"], "The largest account is on top, whatever order they were added in")
         XCTAssertThrowsError(try NetWorthItem(name: "", group: .cash, cents: 1).validate())
         XCTAssertTrue(NetWorthItem(name: "Old", group: .cash, cents: 1, updatedAt: day(2026, 1, 1)).isStale(now: day(2026, 6, 1)))
     }

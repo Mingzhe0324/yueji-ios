@@ -80,7 +80,7 @@ struct EntryKindButton: View {
             HStack(spacing: 7) {
                 Image(systemName: look.symbol).imageScale(.small).foregroundStyle(look.color)
                 Text(Self.title(selection)).foregroundStyle(Color.primary)
-                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary)
+                Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet)
             }
             .font(.subheadline.weight(.semibold))
             .padding(.horizontal, 14).padding(.vertical, 8)
@@ -160,7 +160,7 @@ struct EntryKindSheet: View {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(Self.kinds.indices, id: \.self) { index in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                                 .accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: columns, spacing: 14) {
                                 ForEach(Self.kinds[index], id: \.self) { kind in tile(kind) }
@@ -257,12 +257,12 @@ struct EntryAmountRow<Field: View>: View {
                     Text(unit).font(.title2.weight(.semibold))
                     Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                 }
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(IslandTheme.quiet)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
             }
             .accessibilityLabel(tr("币种", "Currency", "Mata wang")).accessibilityValue(currency)
         } else {
-            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(Color.secondary)
+            Text(unit).font(.title2.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
         }
     }
     var body: some View {
@@ -403,6 +403,8 @@ struct ChoiceTile: View {
     let chosen: Bool
     /// Two where the full name is needed to choose; the room is kept, so tiles beside each other stay level.
     var lines = 1
+    /// A function rather than a choice: its name is the main word, in the main ink.
+    var named = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     var body: some View {
         VStack(spacing: 5) {
@@ -416,7 +418,7 @@ struct ChoiceTile: View {
                         .accessibilityHidden(true)
                 }
             Text(title).font(.caption.weight(chosen ? .semibold : .medium))
-                .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                .foregroundStyle(chosen || named ? Color.primary : IslandTheme.quiet)
                 .multilineTextAlignment(.center)
                 .lineLimit(lines, reservesSpace: lines > 1).minimumScaleFactor(0.75)
         }
@@ -536,7 +538,7 @@ struct FriendFaces: View {
                     .overlay(Circle().strokeBorder(IslandTheme.accent, lineWidth: 2).opacity(on ? 1 : 0))
                 Text(face.name).font(.footnote.weight(on ? .semibold : .medium)).foregroundStyle(Color.primary).lineLimit(1)
                 if !face.note.isEmpty {
-                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(Color.secondary).lineLimit(1)
+                    Text(face.note).font(.caption2).monospacedDigit().foregroundStyle(IslandTheme.quiet).lineLimit(1)
                 }
             }
             .opacity(chosen.isEmpty || on ? 1 : 0.6)
@@ -551,7 +553,7 @@ struct FriendFaces: View {
     var body: some View {
         let _ = uiLocale.identifier
         VStack(alignment: .leading, spacing: 8) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
             ScrollViewReader { row in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(alignment: .top, spacing: 6) { ForEach(faces) { item in face(item) } }

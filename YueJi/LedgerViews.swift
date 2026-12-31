@@ -94,7 +94,7 @@ struct ShareRow<Amount: View>: View {
     let total: Int
     /// A line under the bar, such as how it changed.
     var note = ""
-    var noteColor: Color = .secondary
+    var noteColor: Color = IslandTheme.quiet
     @ViewBuilder let amount: () -> Amount
     static func percent(_ cents: Int, of total: Int) -> String {
         String(format: "%.0f%%", Double(cents) / Double(max(total, 1)) * 100)
@@ -103,7 +103,7 @@ struct ShareRow<Amount: View>: View {
         RecordRow(symbol: symbol, color: color, title: title, amount: amount) {
             HStack(spacing: 10) {
                 ThinMeter(value: Double(cents) / Double(max(largest, 1)), tint: color)
-                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary)
+                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     .frame(minWidth: 32, alignment: .trailing)
             }
             .padding(.top, 1)
@@ -144,7 +144,7 @@ struct ExpenseRow: View {
             purchaseAmount
         } details: {
             // The same line in every row, right under the name, so the eye runs straight down.
-            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
+            if !facts.isEmpty { Text(facts).font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(typeSize.isAccessibilitySize ? nil : 2) }
             details
         }
         .modifier(RestoredRecordHighlight(recordID: entry.id))
@@ -153,7 +153,7 @@ struct ExpenseRow: View {
     @ViewBuilder private var details: some View {
         if !entry.merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
            let description = entry.entryDescription, !description.isEmpty {
-            Text(description).font(.footnote).foregroundStyle(.secondary)
+            Text(description).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 .lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         }
         if let preview = entry.itemPreview {
@@ -166,21 +166,21 @@ struct ExpenseRow: View {
                     Text(preview.names).lineLimit(2)
                     if preview.remaining > 0 { Text(preview.moreLabel) }
                 }
-            }.font(.footnote).foregroundStyle(.secondary)
+            }.font(.footnote).foregroundStyle(IslandTheme.quiet)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier("transaction.items.preview")
         }
         if entry.tripID == nil && entry.excludedFromBudget == true {
             Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray")
-                .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
+                .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
-        if let payer = entry.paidByFriend { Text(tr("朋友付款：", "Paid by friend: ", "Dibayar oleh rakan: ") + payer).font(.footnote).foregroundStyle(.secondary) }
+        if let payer = entry.paidByFriend { Text(tr("朋友付款：", "Paid by friend: ", "Dibayar oleh rakan: ") + payer).font(.footnote).foregroundStyle(IslandTheme.quiet) }
         if let detail = model.readIndex.detail(id: entry.id), detail.settlements.contains(where: { $0.active }) {
             let remains = detail.payableToPayer + detail.shareBalances.values.reduce(0) { $0 + abs($1) }
             Label(remains == 0 ? tr("分账已结清", "Split settled", "Bahagian selesai") : tr("结算后尚欠：", "Outstanding after settlement: ", "Baki selepas penyelesaian: ") + money(remains), systemImage: remains == 0 ? "checkmark.circle" : "clock")
-                .labelStyle(.tight).font(.footnote).foregroundStyle(.secondary)
+                .labelStyle(.tight).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
-        if entry.refunded > 0 { Text(tr("购买退款：", "Purchase refunded: ", "Pembelian dipulangkan: ") + money(entry.refunded)).font(.footnote).foregroundStyle(.secondary) }
+        if entry.refunded > 0 { Text(tr("购买退款：", "Purchase refunded: ", "Pembelian dipulangkan: ") + money(entry.refunded)).font(.footnote).foregroundStyle(IslandTheme.quiet) }
         if !entry.shares.isEmpty && !entry.isLoan {
             HStack(spacing: 4) {
                 Text(tr("我的份额：", "My share: ", "Bahagian saya: "))
@@ -246,7 +246,8 @@ struct ExpenseContextActions: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     let open: (EntryForm) -> Void
-    let delete: () -> Void
+    /// The entry the page asks about before it is deleted; the question hangs on this row.
+    @Binding var deleting: Expense?
     private var settled: Bool { model.readIndex.detail(id: entry.id)?.settlements.contains { $0.active } ?? false }
     func body(content: Content) -> some View {
         let _ = uiLocale.identifier
@@ -259,7 +260,7 @@ struct ExpenseContextActions: ViewModifier {
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = entry }
             } preview: {
                 ExpenseRow(entry: entry)
                     // Context previews are hosted separately from the navigation row.
@@ -270,6 +271,7 @@ struct ExpenseContextActions: ViewModifier {
                     .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityElement(children: .combine)
             }
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
     }
 }
 
@@ -282,7 +284,7 @@ private struct LedgerFilterChip: View {
         Button(action: remove) {
             HStack(spacing: 6) {
                 Text(title).foregroundStyle(Color.primary)
-                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true)
+                Image(systemName: "xmark").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet).accessibilityHidden(true)
             }
             .font(.subheadline.weight(.semibold))
             .modifier(ChipShape(chosen: true))
@@ -362,7 +364,7 @@ struct LedgerDayHeader: View {
                     .ledgerAmountMotion(-spent)
             }
         }
-        .foregroundStyle(pointed ? IslandTheme.accent : Color.secondary)
+        .foregroundStyle(pointed ? IslandTheme.accent : IslandTheme.quiet)
         .textCase(nil)
         .accessibilityElement(children: .combine)
     }
@@ -435,9 +437,9 @@ private struct LedgerMonthSummary: View {
         VStack(alignment: .leading, spacing: 8) {
             VStack(alignment: .leading, spacing: 2) {
                 captions {
-                    Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 8) }
-                    Text(count).font(.footnote).foregroundStyle(.secondary)
+                    Text(count).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
                     .modifier(StageMark(spot: .total(1)))
@@ -448,7 +450,7 @@ private struct LedgerMonthSummary: View {
                     .accessibilityLabel(money(shown))
                 if timeline.reimbursementOutstanding > 0 {
                     Text(tr("待报销垫付款：", "Outstanding advances: ", "Pendahuluan belum diterima: ") + money(timeline.reimbursementOutstanding))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -509,7 +511,7 @@ private struct LedgerDayStrip: View {
                         }
                 }
             }
-            .font(.caption2).monospacedDigit().foregroundStyle(.secondary)
+            .font(.caption2).monospacedDigit().foregroundStyle(IslandTheme.quiet)
             .frame(height: markHeight, alignment: .top)
         }
         .overlay {
@@ -596,7 +598,7 @@ private struct LedgerOtherMonthHeader: View {
         let name: String = month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
         let title: String = first ? tr("其他月份 · ", "Other months · ", "Bulan lain · ") + name : name
         HStack(alignment: .firstTextBaseline, spacing: 8) {
-            Text(title)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             Spacer(minLength: 8)
             Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
                 .font(.footnote.weight(.semibold))
@@ -726,7 +728,7 @@ struct ExpensesView: View {
                 }
                 if timeline.count == 0 && loadedQuery != nil && !timeline.otherMonths.isEmpty {
                     Text(tr("这个月没有符合的记录，下面是其他月份的结果。", "Nothing this month. Matches from other months are below.", "Tiada padanan bulan ini. Padanan dari bulan lain di bawah."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                         .accessibilityIdentifier("ledger.otherMonthsOnly")
                 }
@@ -762,7 +764,7 @@ struct ExpensesView: View {
                                         .modifier(RestoredRecordHighlight(recordID: notice.id, notice: true))
                                         .yuejiZoomSource(id: item.id, namespace: expenseTransition)
                                 }
-                                .modifier(AutomaticRecordDeleteActions { deletingNotice = notice })
+                                .modifier(AutomaticRecordDeleteActions(notice: notice, asked: $deletingNotice))
                             case .income(let entry):
                                 NavigationLink { IncomeDetailView(id: entry.id).yuejiZoom(id: "income:" + entry.id, namespace: expenseTransition) } label: {
                                     IncomeRow(entry: entry, timeOnly: true)
@@ -773,6 +775,10 @@ struct ExpensesView: View {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(IslandPalette.coral)
                                 }
+                                .contextMenu {
+                                    Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deletingIncome = entry }
+                                }
+                                .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deletingIncome))
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
                                 LedgerExpenseRow(entry: entry, category: loadedQuery?.filter.category ?? "")
@@ -799,7 +805,7 @@ struct ExpensesView: View {
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
                                     open: { form in if sheet == nil { sheet = .entry(form) } },
-                                    delete: { deleting = entry }))
+                                    deleting: $deleting))
                             }
                             }
                             .id(item.id)
@@ -824,7 +830,7 @@ struct ExpensesView: View {
                             }
                             .modifier(ExpenseContextActions(entry: entry,
                                 open: { form in if sheet == nil { sheet = .entry(form) } },
-                                delete: { deleting = entry }))
+                                deleting: $deleting))
                         }
                     } header: {
                         LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
@@ -834,7 +840,7 @@ struct ExpensesView: View {
                 }
                 if timeline.otherMonthsLimited {
                     Text(tr("只列出其他月份最近的 50 笔。输入更多字词可缩小范围。", "Only the 50 newest matches from other months are listed. Type more to narrow it down.", "Hanya 50 padanan terbaru dari bulan lain disenaraikan. Taip lagi untuk mengecilkan carian."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         .listRowBackground(Color.clear).listRowSeparator(.hidden)
                 }
             }
@@ -956,9 +962,6 @@ struct ExpensesView: View {
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }
-                .modifier(ExpenseDeletionConfirmation(expense: $deleting))
-                .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
-                .modifier(IncomeDeletionConfirmation(entry: $deletingIncome))
                 .onChange(of: monthRequest.wrappedValue, initial: true) { _, request in
                     guard let request else { return }
                     path = NavigationPath()
@@ -1009,15 +1012,15 @@ struct TNGTimelineRow: View {
         RecordRow(symbol: ledgerSourceSymbol(notice.provider), color: tint, title: party.isEmpty ? movementLabel : party) {
             TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
         } details: {
-            Text(facts(named: !party.isEmpty)).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(facts(named: !party.isEmpty)).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             if let repaymentPreview {
                 Text(tr("用于：", "For: ", "Untuk: ") + repaymentPreview.label)
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(3)
                     .accessibilityIdentifier("ledger.repayment.purchases")
             }
             Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle")
                 .labelStyle(.tight).font(.footnote)
-                .foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
+                .foregroundStyle(pending ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
     }
     private var tint: Color {

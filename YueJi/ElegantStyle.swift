@@ -132,12 +132,12 @@ struct QuickActionLabel: View {
         if typeSize.isAccessibilitySize {
             HStack(spacing: 14) {
                 IslandIconTile(symbol: symbol, color: ink, size: 46)
-                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : IslandTheme.quiet)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         } else {
-            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
+            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false, named: enabled)
         }
     }
 }
@@ -187,11 +187,11 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
             // The same soft wash as the app's other buttons, as wide as its row.
-            .foregroundStyle(enabled ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(enabled ? IslandTheme.accent : IslandTheme.quiet)
             .background {
                 Capsule().fill(IslandTheme.card)
-                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : Color.secondary).opacity(enabled ? 0.13 : 0.06)))
-                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : Color.secondary).opacity(0.3), lineWidth: 1))
+                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(enabled ? 0.13 : 0.06)))
+                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(0.3), lineWidth: 1))
             }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.9 : 1)
@@ -210,7 +210,7 @@ struct LedgerWorkflowHeading: View {
             IslandIconTile(symbol: symbol, color: tint, size: 46).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.headline).foregroundStyle(.primary)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }.padding(.vertical, 8).accessibilityElement(children: .combine)
@@ -234,11 +234,30 @@ extension LabelStyle where Self == TightLabelStyle {
     static var tight: TightLabelStyle { TightLabelStyle() }
 }
 
+extension Binding {
+    /// True while the question is about this one. A question belongs on the row or the button that raises it: iOS 26 lets it
+    /// grow out of the view it hangs on, and one that hangs on the page shows up in the middle, pointing at something else.
+    func asks<Item: Identifiable>(about id: Item.ID) -> Binding<Bool> where Value == Item? {
+        Binding<Bool>(get: { wrappedValue?.id == id }, set: { if !$0, wrappedValue?.id == id { wrappedValue = nil } })
+    }
+}
+
 extension View {
+    /// A finger needs more room than small words or a symbol take: the reach goes past them on every side, while the
+    /// layout stays as if it did not.
+    func fingerRoom(_ across: CGFloat = 12, _ along: CGFloat = 13) -> some View {
+        fingerRoom(EdgeInsets(top: along, leading: across, bottom: along, trailing: across))
+    }
+    /// The same with its own reach on each side, for something that stands close to another button.
+    func fingerRoom(_ room: EdgeInsets) -> some View {
+        padding(room)
+            .contentShape([.interaction, .accessibility], Rectangle())
+            .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
+    }
     /// List buttons tint their label blue, and `.primary` and `.secondary` inside it follow that tint. A row that is
     /// content rather than a command keeps the text inks with this.
     func rowInk() -> some View {
-        foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
+        foregroundStyle(Color.primary, IslandTheme.quiet, Color(uiColor: .tertiaryLabel))
     }
     /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
     /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
@@ -360,7 +379,7 @@ struct IslandRowLabel: View {
     var alert = false
     var note: String? = nil
     private var name: some View { Text(title).foregroundStyle(Color.primary) }
-    private var ink: Color { alert ? IslandPalette.pumpkin : Color.secondary }
+    private var ink: Color { alert ? IslandPalette.pumpkin : IslandTheme.quiet }
     var body: some View {
         HStack(spacing: 12) {
             // With a second line it is as tall as a record, and so is its tile.
@@ -376,7 +395,7 @@ struct IslandRowLabel: View {
         if let note {
             VStack(alignment: .leading, spacing: 2) {
                 name
-                Text(note).font(.footnote).foregroundStyle(Color.secondary)
+                Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         } else if let value, !value.isEmpty {
             // Beside each other, or under each other where one of them is long.
@@ -441,7 +460,7 @@ struct DashboardSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.headline)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(IslandTheme.quiet)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
@@ -535,7 +554,7 @@ struct IslandEmptyState<Actions: View>: View {
     private var words: some View {
         VStack(spacing: 2) {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+            if let message { Text(message).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -554,7 +573,7 @@ struct YueJiLoadingView: View {
         VStack(spacing: 16) {
             MoonFriend(mood: .think, size: 116).background { MoonGlow(size: 140) }
             Text(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
@@ -627,19 +646,19 @@ struct SpendingTrendChart: View {
                         if isSelected && !hidden && point.cents > 0 {
                             Text(money(point.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1).fixedSize()
                         }
                     }
             }
             if let average = average {
                 RuleMark(y: .value("Average", average))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         // Hidden amounts keep the line but not its value.
                         Text(hidden ? tr("平均", "Avg", "Purata") : tr("平均 ", "Avg ", "Purata ") + money(Int((average * 100).rounded())))
                             .font(.caption2.weight(.medium)).monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                     }
             }
         }
@@ -772,7 +791,7 @@ struct SpendingDonutChart: View {
                     Text(String(format: "%.0f%%", Double(picked.cents) / Double(max(total, 1)) * 100))
                         .font(.subheadline.weight(.bold)).monospacedDigit()
                     Text(categoryLabel(picked.category))
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(IslandTheme.quiet)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(width: size * 0.5)
@@ -1080,7 +1099,7 @@ struct ReceiptScanningCard: View {
                 }
             HStack(spacing: 10) {
                 ReadingMoon()
-                Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -1123,7 +1142,7 @@ struct ReadingRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .opacity(patient && !waited ? 0 : 1)
@@ -1144,7 +1163,7 @@ struct ReadingStack: View {
     var body: some View {
         VStack(spacing: 8) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
@@ -1218,7 +1237,7 @@ struct ChartReadout: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
         layout {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             if !large { Spacer(minLength: 8) }
             Text(value).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
@@ -1701,7 +1720,7 @@ struct FestivalBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(festival.countdown(from: date))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

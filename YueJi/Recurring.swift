@@ -238,7 +238,7 @@ extension Ledger {
                 return tr("已替换 \(name) 在 \(day) 的预计账目，只记一笔。", LocalizedPhrase("Replaced the scheduled \(name) entry for \(day), so it's recorded once."), "Menggantikan rekod berjadual \(name) untuk \(day), jadi ia direkod sekali.")
             case .uncertain(let name, let expected, let amount):
                 let day = dateLabel(expected)
-                return tr("可能是 \(name) 的续费（预计 \(day)，\(amount)），请在“固定”中确认。", LocalizedPhrase("May be your \(name) renewal (expected \(day), \(amount)). Confirm it in Recurring."), "Mungkin pembaharuan \(name) (dijangka \(day), \(amount)). Sahkan dalam Berulang.")
+                return tr("可能是 \(name) 的续费（预计 \(day)，\(amount)），请在「账单与订阅」中确认。", LocalizedPhrase("May be your \(name) renewal (expected \(day), \(amount)). Confirm it in Bills & subscriptions."), "Mungkin pembaharuan \(name) (dijangka \(day), \(amount)). Sahkan dalam Bil & langganan.")
             }
         }
     }
@@ -464,7 +464,7 @@ struct SubscriptionCandidate: Identifiable, Equatable {
     }
     /// A line for the notification of a payment that looks like part of one.
     var notificationHint: String {
-        kind.label + tr("，可在“固定”中确认。", ". Confirm it in Recurring if it is one.", ". Sahkan dalam Berulang jika ya.")
+        kind.label + tr("，可在「账单与订阅」中确认。", ". Confirm it in Bills & subscriptions if it is one.", ". Sahkan dalam Bil & langganan jika ya.")
     }
 }
 
@@ -676,7 +676,7 @@ struct SubscriptionChangeAlert: Identifiable {
             return name + ": " + Currency.display(previous, currency) + " → " + value +
                 tr("。请核对是否涨价或更换套餐，原固定金额未修改。", ". Check for a price or plan change; the saved amount is unchanged.", ". Semak perubahan harga atau pelan; amaun asal tidak berubah.")
         }
-        return name + " · " + value + tr("，可在固定消费中确认并添加。", ". Review and add it in Recurring expenses.", ". Semak dan tambah dalam Belanja berulang.")
+        return name + " · " + value + tr("，可在「账单与订阅」中确认并添加。", ". Review and add it in Bills & subscriptions.", ". Semak dan tambah dalam Bil & langganan.")
     }
 }
 

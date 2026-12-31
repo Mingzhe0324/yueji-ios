@@ -224,7 +224,7 @@ struct YearReviewView: View {
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(tr("\(String(year)) 年我的消费", LocalizedPhrase("My spending in \(String(year))"), "Belanja saya \(String(year))"))
-                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
             let ready: Bool = snapshot?.year == year
             let total: Int = ready ? (snapshot?.total ?? 0) : 0
             // Its space is kept, but no figure shows until the year's own is known.
@@ -239,7 +239,7 @@ struct YearReviewView: View {
                     comparison(change)
                 }
                 Text(tr("\(snapshot.entries) 笔消费", LocalizedPhrase("\(snapshot.entries) expenses"), "\(snapshot.entries) belanja"))
-                    .font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                    .font(.footnote.weight(.medium)).foregroundStyle(IslandTheme.quiet)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -262,7 +262,7 @@ struct YearReviewView: View {
                 : tr("比 \(previous) 年少 \(percent)%", LocalizedPhrase("\(percent)% less than \(previous)"), "\(percent)% kurang daripada \(previous)")
         }
         let symbol = percent == 0 ? "equal.circle.fill" : (change > 0 ? "arrow.up.right.circle.fill" : "arrow.down.right.circle.fill")
-        let tint: Color = percent == 0 ? .secondary : (change > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
+        let tint: Color = percent == 0 ? IslandTheme.quiet : (change > 0 ? IslandPalette.pumpkin : IslandPalette.mint)
         return Label(text, systemImage: symbol)
             .labelStyle(.tight)
             .font(.subheadline.weight(.medium))
@@ -285,7 +285,7 @@ struct YearReviewView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(calendar.shortStandaloneMonthSymbols[item - 1])
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(item == month ? IslandTheme.accent : Color.secondary)
+                                .foregroundStyle(item == month ? IslandTheme.accent : IslandTheme.quiet)
                             HeatMiniMonth(layout: layout, snapshot: snapshot, calendar: calendar, today: today)
                         }
                         .padding(6)
@@ -304,7 +304,7 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("每一天", "Every day", "Setiap hari"))
         } footer: {
-            Text(tr("颜色越深，当天花得越多。点按月份查看每一天。", "Darker days cost more. Tap a month to see its days.", "Hari lebih gelap kos lebih. Ketik bulan untuk melihat hari-harinya."))
+            Text(tr("颜色越深，当天花得越多。点按月份查看每一天。", "Darker days cost more. Tap a month to see its days.", "Hari lebih gelap kos lebih. Ketik bulan untuk melihat hari-harinya.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -351,7 +351,7 @@ struct YearReviewView: View {
                 // 0–6 and the days 1–31, the grid dropped days 1 to 6 as duplicates.
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(Array(100..<107), id: \.self) { index in
-                        Text(weekdays[index - 100]).font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
+                        Text(weekdays[index - 100]).font(.caption2.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                     }
                     .accessibilityHidden(true)
                     ForEach(Array(stride(from: -layout.leading, to: 0, by: 1)), id: \.self) { _ in
@@ -384,7 +384,7 @@ struct YearReviewView: View {
             DashboardSectionHeader(title: monthName(month))
         } footer: {
             if selectedDay == nil {
-                Text(tr("点按某一天，查看当天的账目。", "Tap a day to see its entries.", "Ketik satu hari untuk melihat rekodnya."))
+                Text(tr("点按某一天，查看当天的账目。", "Tap a day to see its entries.", "Ketik satu hari untuk melihat rekodnya.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -404,7 +404,7 @@ struct YearReviewView: View {
         return Button { select(date) } label: {
             Text(String(day))
                 .font(.footnote.weight(isToday ? .bold : .medium)).monospacedDigit()
-                .foregroundStyle(level >= 3 ? Color.white : (upcoming ? Color.secondary : Color.primary))
+                .foregroundStyle(level >= 3 ? Color.white : (upcoming ? IslandTheme.quiet : Color.primary))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(upcoming ? HeatPalette.upcoming : HeatPalette.color(level: level)))
@@ -460,7 +460,7 @@ struct YearReviewView: View {
         } header: {
             DashboardSectionHeader(title: tr("每个月", "By month", "Mengikut bulan"))
         } footer: {
-            Text(tr("点按柱形选择月份", "Tap a bar to choose that month", "Ketik bar untuk memilih bulan itu"))
+            Text(tr("点按柱形选择月份", "Tap a bar to choose that month", "Ketik bar untuk memilih bulan itu")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -498,7 +498,7 @@ struct YearReviewView: View {
         } footer: {
             Text(tr("与概览一致：扣除朋友份额、个人退款与报销，包括旅行账本。零消费日从你在月记的第一笔记录算起。",
                     "As in the Overview: after friends' shares, your refunds and claims, travel books included. No-spend days count from your first entry in YueJi.",
-                    "Seperti Ringkasan: selepas bahagian rakan, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam YueJi."))
+                    "Seperti Ringkasan: selepas bahagian rakan, pulangan dan tuntutan anda, termasuk buku perjalanan. Hari tanpa belanja dikira dari rekod pertama anda dalam YueJi.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -525,13 +525,13 @@ struct YearReviewView: View {
                     HStack(spacing: 12) {
                         Text(String(index + 1))
                             .font(.subheadline.weight(.bold)).monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                             .frame(width: 22)
                             .accessibilityHidden(true)
                         VStack(alignment: .leading, spacing: 2) {
                             Text(merchant.name).font(.body.weight(.semibold)).lineLimit(1)
                             Text(merchant.payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(merchant.payments) + tr(" 笔付款", " payments", " bayaran"))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                         }
                         Spacer(minLength: 8)
                         Text(amountText(merchant.cents)).font(.body.weight(.semibold)).monospacedDigit()
@@ -584,13 +584,13 @@ private struct HeatLegend: View {
     var body: some View {
         HStack(spacing: 4) {
             Spacer(minLength: 0)
-            Text(tr("少", "Less", "Kurang")).font(.caption2).foregroundStyle(.secondary)
+            Text(tr("少", "Less", "Kurang")).font(.caption2).foregroundStyle(IslandTheme.quiet)
             ForEach(0..<5, id: \.self) { level in
                 RoundedRectangle(cornerRadius: 3, style: .continuous)
                     .fill(HeatPalette.color(level: level))
                     .frame(width: 12, height: 12)
             }
-            Text(tr("多", "More", "Lebih")).font(.caption2).foregroundStyle(.secondary)
+            Text(tr("多", "More", "Lebih")).font(.caption2).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("颜色从浅到深表示消费从少到多", "Lighter to darker means less to more spending", "Lebih cerah ke lebih gelap bermaksud kurang ke lebih belanja"))
@@ -641,18 +641,18 @@ private struct YearMonthsChart: View {
                         if bar.month == emphasized && !hidden && bar.cents > 0 {
                             Text(money(bar.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1).fixedSize()
                         }
                     }
             }
             if let average, average > 0 {
                 RuleMark(y: .value("Average", Double(average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text(hidden ? tr("月均", "Avg", "Purata") : tr("月均 ", "Avg ", "Purata ") + money(average))
                             .font(.caption2.weight(.medium)).monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                     }
             }
         }
@@ -707,7 +707,7 @@ private struct YearMonthsChart: View {
 /// The Overview's "Needs attention" card: what is different about the month's spending
 /// compared with the months before it, then last month's review, the BUDI95 quota and charges
 /// worth a look. Hidden when there is nothing. Each spending line opens its category or
-/// purchase; swiping hides it for the month.
+/// purchase; its small button hides it for the month.
 struct UnusualSpendingSection: View {
     @Environment(\.locale) private var uiLocale
     @AppStorage(SpendingAlerts.dismissedKey) private var dismissed = ""
@@ -729,8 +729,10 @@ struct UnusualSpendingSection: View {
             Section {
                 ForEach(visible) { alert in
                     row(alert)
+                        .rowAction { RowPillButton(title: AlertRowLabel.hide, tint: IslandTheme.quiet) { hide(alert) }
+                            .accessibilityLabel(AlertRowLabel.hide + tr("：", ": ", ": ") + alert.title(hidden: hidden)) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(tr("隐藏", "Hide", "Sembunyi"), systemImage: "eye.slash") { hide(alert) }
+                            Button(AlertRowLabel.hide, systemImage: "eye.slash") { hide(alert) }
                                 .tint(.gray)
                         }
                         .contextMenu {
@@ -743,9 +745,9 @@ struct UnusualSpendingSection: View {
                 DashboardSectionHeader(title: tr("需要留意", "Needs attention", "Perlu perhatian"))
             } footer: {
                 if !visible.isEmpty {
-                    Text(tr("消费提醒与前 3 个月同期相比；不含旅行账本。左滑可隐藏。",
-                            "Spending is compared with the same days of the last 3 months; travel books aren't included. Swipe to hide.",
-                            "Belanja dibandingkan dengan hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Leret untuk sembunyi."))
+                    Text(tr("消费提醒与前 3 个月同期相比；不含旅行账本。隐藏后本月不再显示。",
+                            "Spending is compared with the same days of the last 3 months; travel books aren't included. Hide keeps one away for the month.",
+                            "Belanja dibandingkan dengan hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Sembunyi menyimpannya untuk bulan ini.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -779,6 +781,7 @@ private struct AlertRowLabel: View {
     @Environment(\.colorScheme) private var scheme
     let alert: SpendingAlert
     let hidden: Bool
+    static var hide: String { tr("隐藏", "Hide", "Sembunyi") }
     private var symbol: String {
         alert.kind == .overall ? "chart.line.uptrend.xyaxis" : model.ledger.categorySymbol(alert.category)
     }
@@ -794,7 +797,10 @@ private struct AlertRowLabel: View {
                 .background(IslandPalette.pumpkin.opacity(scheme == .dark ? 0.22 : 0.12), in: Capsule())
                 .accessibilityHidden(true)
         } details: {
-            Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(IslandTheme.quiet).frame(maxWidth: .infinity, alignment: .leading)
+                RowPill(title: Self.hide).rowActionSpot()
+            }
         }
         .foregroundStyle(.primary)
         .accessibilityElement(children: .combine)

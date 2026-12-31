@@ -423,10 +423,10 @@ private struct AutomaticParkingSettings: View {
             IslandRowLabel(title: tr("自动记录停车时长", "Automatic parking timer", "Pemasa parkir automatik"), symbol: "timer", color: parkingAccent)
         }
         if automation.enabled {
-            if !automation.message.isEmpty { Text(automation.message).font(.footnote).foregroundStyle(.secondary) }
+            if !automation.message.isEmpty { Text(automation.message).font(.footnote).foregroundStyle(IslandTheme.quiet) }
             DisclosureGroup {
                 Text(tr("靠定位和运动感应发现你停车。很短的路程或地下停车场可能会漏。只计时，不会扣钱。", "Notices parking from location and motion. Short drives and garages can be missed. It only keeps time; it never takes money.", "Mengesan parkir melalui lokasi dan gerakan. Perjalanan singkat dan garaj mungkin terlepas. Ia hanya mengira masa, tidak menolak wang."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 Button(tr("允许后台定位", "Allow background location", "Benarkan lokasi latar")) { automation.requestBackgroundPermission() }
                 Button(tr("打开系统权限设置", "Open permission settings", "Buka tetapan kebenaran")) {
                     if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
@@ -541,7 +541,7 @@ private struct ParkingMapCard: View {
                         Text(car.title).font(.body.weight(.semibold))
                         HStack(spacing: 6) {
                             Circle().fill(car.tint).frame(width: 12, height: 12).overlay(Circle().stroke(Color.gray.opacity(0.5)))
-                            Text(VehicleChoices.colourName(car.color)).font(.footnote).foregroundStyle(.secondary)
+                            Text(VehicleChoices.colourName(car.color)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                     Spacer(minLength: 0)
@@ -566,8 +566,8 @@ private struct ParkingGlance: View {
         VStack(spacing: 4) {
             ParkingTimerDial(session: session)
             Text(session.name.isEmpty ? tr("我的车位", "My parking spot", "Tempat kereta saya") : session.name).font(.headline)
-            if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary) }
-            Text(fee).font(.subheadline).monospacedDigit().foregroundStyle(unpaid ? IslandPalette.pumpkin : Color.secondary)
+            if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
+            Text(fee).font(.subheadline).monospacedDigit().foregroundStyle(unpaid ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 12)
         .accessibilityElement(children: .combine)
@@ -598,7 +598,7 @@ private struct ParkingTimerDial: View {
                         .contentTransition(.numericText())
                         .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: minutes)
                     Text(session.endedAt == nil ? tr("已停时长", "Time parked", "Tempoh parkir") : tr("总停车时长", "Total parking time", "Jumlah tempoh parkir"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                     if session.endedAt == nil, let end = session.paidUntil {
                         let remaining = max(0, Int(ceil(end.timeIntervalSince(context.date) / 60)))
                         Text(remaining > 0 ? tr("剩余", "Remaining", "Baki") + " " + parkingMinutes(remaining) : tr("已到期", "Expired", "Tamat"))
@@ -898,7 +898,7 @@ struct ParkingView: View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
             else { signedOut }
-        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir")).navigationBarTitleDisplayMode(.inline)
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {
@@ -924,14 +924,14 @@ private struct ParkingStatus: View {
                 let minutes = session.durationMinutes(now: context.date)
                 Label(parkingDuration(minutes), systemImage: "timer").font(.title2.monospacedDigit())
                 if session.endedAt != nil {
-                    Text(tr("已结束", "Ended", "Tamat")).foregroundStyle(.secondary)
+                    Text(tr("已结束", "Ended", "Tamat")).foregroundStyle(IslandTheme.quiet)
                 } else if let end = session.paidUntil {
                     if end <= context.date {
                         Label(tr("已确认的停车时间已到期", "Confirmed parking time expired", "Masa parkir disahkan telah tamat"), systemImage: "exclamationmark.clock")
                             .foregroundStyle(IslandPalette.coral)
                     } else {
                         Text(tr("已付费至", "Paid until", "Dibayar sehingga") + " " + end.appFormatted(date: .omitted, time: .shortened))
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                         Text(end, style: .relative).monospacedDigit()
                     }
                 } else {
@@ -1042,7 +1042,7 @@ private struct ParkingHome: View {
             }
             Button(tr("添加车辆", "Add vehicle", "Tambah kenderaan"), systemImage: "plus") { vehicleEditor = ParkingVehicleEditorRoute() }
         } label: {
-            Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary)
+            Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(tr("换车或编辑车辆", "Switch or edit car", "Tukar atau ubah kereta"))
@@ -1063,7 +1063,7 @@ private struct ParkingHome: View {
                     TextField(tr("车牌号码", "Plate number", "Nombor plat"), text: $plate)
                         .font(.body.weight(.semibold)).textInputAutocapitalization(.characters).autocorrectionDisabled()
                         .onSubmit { store.rememberPlate(plate) }
-                    if let car = store.vehicle(for: plate), !car.title.isEmpty { Text(car.title).font(.footnote).foregroundStyle(.secondary) }
+                    if let car = store.vehicle(for: plate), !car.title.isEmpty { Text(car.title).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                 }.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 carMenu
             }.padding(.vertical, 2)
@@ -1071,11 +1071,11 @@ private struct ParkingHome: View {
                 IslandIconTile(symbol: "mappin.and.ellipse", color: IslandPalette.sky, size: 44).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     TextField(tr("停车场或地区", "Car park or area", "Tempat atau kawasan"), text: $name).font(.body.weight(.semibold))
-                    Text(placeNote).font(.footnote).foregroundStyle(.secondary)
+                    Text(placeNote).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 if locator.busy { ProgressView().frame(minWidth: 44, minHeight: 44) } else {
                     Button { name = ""; locator.start(automatic: true) } label: {
-                        Image(systemName: "arrow.clockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary)
+                        Image(systemName: "arrow.clockwise").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless).accessibilityLabel(tr("重新定位", "Refresh location", "Segarkan lokasi"))
                 }
@@ -1111,7 +1111,7 @@ private struct ParkingHome: View {
             .disabled(!ready || startingID != nil)
             .pageRow(top: 3, bottom: 4)
         } footer: {
-            Text(tr("路边停车按 RM0.60／小时估算，点结束停车后自动入账；可在详情关闭。", "Street parking is estimated at RM0.60 per started hour and recorded when you finish; disable in details.", "Parkir tepi jalan dianggar RM0.60 setiap jam bermula dan direkod apabila tamat; boleh dimatikan dalam butiran."))
+            Text(tr("路边停车按 RM0.60／小时估算，点结束停车后自动入账；可在详情关闭。", "Street parking is estimated at RM0.60 per started hour and recorded when you finish; disable in details.", "Parkir tepi jalan dianggar RM0.60 setiap jam bermula dan direkod apabila tamat; boleh dimatikan dalam butiran.")).foregroundStyle(IslandTheme.quiet)
         }
     }
     @ViewBuilder private func standing(_ session: ParkingSession) -> some View {
@@ -1146,7 +1146,7 @@ private struct ParkingHome: View {
                 Text(session.paidCents.map { money($0) } ?? "—")
             } details: {
                 Text([dateLabel(session.startedAt), session.plate].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }.disabled(startingID != nil)
     }
@@ -1154,7 +1154,7 @@ private struct ParkingHome: View {
         List {
             if !error.isEmpty { Section { Text(error).font(.footnote).foregroundStyle(IslandPalette.coral) } }
             if let session = active { standing(session) } else {
-                if !notice.isEmpty { Section { Label(notice, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(.secondary) } }
+                if !notice.isEmpty { Section { Label(notice, systemImage: "checkmark.circle.fill").font(.footnote).foregroundStyle(IslandTheme.quiet) } }
                 arrival
                 startTiles
             }
@@ -1182,7 +1182,7 @@ private struct ParkingHome: View {
                     }
                 }
             } footer: {
-                Text(tr("停车资料仅保存在此设备；付款后请返回核对。", "Parking details stay on this device. Return after paying to review.", "Butiran parkir kekal pada peranti ini. Kembali selepas bayar untuk semakan."))
+                Text(tr("停车资料仅保存在此设备；付款后请返回核对。", "Parking details stay on this device. Return after paying to review.", "Butiran parkir kekal pada peranti ini. Kembali selepas bayar untuk semakan.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -1371,7 +1371,7 @@ private struct VehicleChoiceList: View {
             }
             if matches.isEmpty {
                 Text(tr("没有匹配车型，请尝试其他名称", "No match. Try another name.", "Tiada padanan. Cuba nama lain."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface().navigationTitle(title)
@@ -1436,7 +1436,7 @@ private struct ParkingVehicleEditor: View {
                         Text(tr("跑车 / 双门轿跑", "Sports / coupe", "Sport / coupe")).tag("coupe")
                     }
                     Text(tr("常见车型会自动匹配；不同年份或版本有差异时，可在这里调整车身类型。", "Common models match automatically. Adjust the body style here for a different year or variant.", "Model biasa dipadankan automatik. Laraskan jenis badan untuk tahun atau varian berbeza."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                     Picker(tr("车身颜色", "Vehicle colour", "Warna kenderaan"), selection: $vehicle.color) {
                         ForEach(VehicleChoices.colours, id: \.self) { colour in
                             Text(VehicleChoices.colourName(colour)).tag(colour)
@@ -1578,23 +1578,23 @@ private struct ParkingDetail: View {
                     Button(place) { session.name = place }
                 }
                 Text(tr("点选候选资料填入表单，不会自动确认付款。", "Tap a candidate to fill the form; this does not confirm payment.", "Tekan cadangan untuk mengisi borang; bayaran tidak disahkan automatik."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             DatePicker(tr("已付费至", "Paid until", "Dibayar sehingga"), selection: $until)
-            TextField(tr("累计付款金额 MYR（可选）", "Total paid MYR (optional)", "Jumlah dibayar MYR (pilihan)"), text: $amount).keyboardType(.decimalPad)
+            NamedTextField(title: tr("累计付款金额 · MYR", "Total paid · MYR", "Jumlah dibayar · MYR"), text: $amount, hint: NamedTextField.optional)
             Picker(tr("提前提醒", "Remind before", "Ingatkan sebelum"), selection: $session.reminderMinutes) {
                 ForEach([5, 10, 15], id: \.self) { Text(parkingMinutes($0)).tag($0) }
             }
             Button(tr("确认已付款并设置提醒", "Confirm payment and set reminder", "Sahkan bayaran dan tetapkan peringatan"), action: confirmPayment)
                 .buttonStyle(LedgerPrimaryActionStyle()).disabled(busy)
         } header: {
-            Text(tr("缴费与提醒", "Payment and reminder", "Bayaran dan peringatan"))
+            Text(tr("缴费与提醒", "Payment and reminder", "Bayaran dan peringatan")).foregroundStyle(IslandTheme.quiet)
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                if !message.isEmpty { Text(message) }
-                Text(tr("跳转不会确认付款。请按 TNG 收据核对以下资料。", "Opening TNG does not confirm payment. Check these fields against your receipt.", "Membuka TNG tidak mengesahkan bayaran. Semak medan dengan resit."))
+                if !message.isEmpty { Text(message).foregroundStyle(IslandTheme.quiet) }
+                Text(tr("跳转不会确认付款。请按 TNG 收据核对以下资料。", "Opening TNG does not confirm payment. Check these fields against your receipt.", "Membuka TNG tidak mengesahkan bayaran. Semak medan dengan resit.")).foregroundStyle(IslandTheme.quiet)
                 if session.paidCents != nil {
-                    Text(tr("续费后填写累计金额和新到期时间，再在下方更新原账目或记录续费差额。", "After renewal, enter the cumulative total and new expiry, then update an existing entry or record the difference below.", "Selepas lanjutan, isi jumlah terkumpul dan tamat baharu, kemudian kemas kini rekod atau rekod perbezaan di bawah."))
+                    Text(tr("续费后填写累计金额和新到期时间，再在下方更新原账目或记录续费差额。", "After renewal, enter the cumulative total and new expiry, then update an existing entry or record the difference below.", "Selepas lanjutan, isi jumlah terkumpul dan tamat baharu, kemudian kemas kini rekod atau rekod perbezaan di bawah.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -1605,7 +1605,7 @@ private struct ParkingDetail: View {
                 ParkingGlance(session: session)
                 if session.automaticallyDetected == true || session.automaticDeparture == true {
                     Label(tr("定位与运动识别 · 时间为估算", "Location and motion · estimated times", "Lokasi dan gerakan · anggaran masa"), systemImage: "location.circle").labelStyle(.tight)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     if session.automaticDeparture == true {
                         Button(tr("还没离开，继续计时", "Still parked — resume timer", "Masih parkir — sambung pemasa")) {
                             do {
@@ -1628,7 +1628,7 @@ private struct ParkingDetail: View {
                     .disabled(busy)
                     .modifier(ParkingEnding(asking: $ending) { finishParking() })
                     .pageRow(top: 3, bottom: 4)
-                } footer: { if !message.isEmpty { Text(message) } }
+                } footer: { if !message.isEmpty { Text(message).foregroundStyle(IslandTheme.quiet) } }
             }
             if ParkingMapCard.shows(session) { Section { ParkingMapCard(session: session) } }
             Section {
@@ -1640,26 +1640,26 @@ private struct ParkingDetail: View {
                 }
             } footer: {
                 if session.endedAt == nil, session.automaticStreetFee == true {
-                    Text(tr("RM0.60／小时，不足一小时按一小时。优先使用已确认付款金额，否则记为估算；未与 TNG 同步。", "RM0.60 per started hour. Uses confirmed payment when available, otherwise records an estimate; not synced with TNG.", "RM0.60 setiap jam bermula. Guna bayaran disahkan atau rekod anggaran; tidak disegerak dengan TNG."))
+                    Text(tr("RM0.60／小时，不足一小时按一小时。优先使用已确认付款金额，否则记为估算；未与 TNG 同步。", "RM0.60 per started hour. Uses confirmed payment when available, otherwise records an estimate; not synced with TNG.", "RM0.60 setiap jam bermula. Guna bayaran disahkan atau rekod anggaran; tidak disegerak dengan TNG.")).foregroundStyle(IslandTheme.quiet)
                 } else if session.paidUntil != nil {
-                    Text(tr("缴费由你确认，未与 TNG 同步", "Payment confirmed by you; not synced with TNG", "Bayaran disahkan oleh anda; tidak disegerak dengan TNG"))
+                    Text(tr("缴费由你确认，未与 TNG 同步", "Payment confirmed by you; not synced with TNG", "Bayaran disahkan oleh anda; tidak disegerak dengan TNG")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             if session.endedAt == nil { payment }
             Section {
                 DisclosureGroup {
-                    TextField(tr("车牌", "Plate", "Plat"), text: $session.plate)
-                    TextField(tr("停车场或地区", "Car park or area", "Tempat atau kawasan"), text: $session.name)
-                    TextField(tr("楼层", "Floor", "Tingkat"), text: Binding(get: { session.floor ?? "" }, set: { session.floor = String($0.prefix(40)) }))
-                    TextField(tr("区域", "Zone", "Zon"), text: Binding(get: { session.zone ?? "" }, set: { session.zone = String($0.prefix(60)) }))
-                    TextField(tr("车位号 / 原车位备注", "Bay / previous spot notes", "Petak / nota tempat lama"), text: $session.bay)
+                    NamedTextField(title: tr("车牌", "Plate", "Plat"), text: $session.plate, hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("停车场或地区", "Car park or area", "Tempat atau kawasan"), text: $session.name, hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("楼层", "Floor", "Tingkat"), text: Binding(get: { session.floor ?? "" }, set: { session.floor = String($0.prefix(40)) }), hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("区域", "Zone", "Zon"), text: Binding(get: { session.zone ?? "" }, set: { session.zone = String($0.prefix(60)) }), hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("车位号", "Bay", "Petak"), text: $session.bay, hint: NamedTextField.optional, keyboard: .default)
                     PhotosPicker(selection: $photo, matching: .images) { Label(tr("添加车位照片", "Add parking photo", "Tambah foto parkir"), systemImage: "photo") }.disabled(busy)
                     if let data = session.photo, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 240)
                         Button(tr("移除照片", "Remove photo", "Buang foto")) { session.photo = nil; save() }
                     }
                     Text(tr("定位无法判断楼层；请补充车位号或照片。", "GPS cannot identify the floor. Add a bay number or photo.", "GPS tidak mengenal pasti tingkat. Tambah nombor petak atau foto."))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     Button(tr("保存车位资料", "Save parking details", "Simpan butiran parkir"), action: save)
                 } label: {
                     IslandRowLabel(title: tr("车位备注与照片", "Spot notes & photo", "Nota petak dan foto"), symbol: "square.and.pencil", color: IslandPalette.lavender)
@@ -1667,7 +1667,7 @@ private struct ParkingDetail: View {
             }
             if session.endedAt != nil {
                 Section(tr("补录停车费用", "Add final parking fee", "Tambah bayaran akhir parkir")) {
-                    TextField(tr("累计付款金额 MYR", "Total paid MYR", "Jumlah dibayar MYR"), text: $amount).keyboardType(.decimalPad)
+                    NamedTextField(title: tr("累计付款金额 · MYR", "Total paid · MYR", "Jumlah dibayar · MYR"), text: $amount)
                     Button(tr("保存费用", "Save fee", "Simpan bayaran")) {
                         do {
                             let cents = try toCents(amount)
@@ -1694,7 +1694,7 @@ private struct ParkingDetail: View {
                 }
                 Button(tr("删除停车记录", "Delete parking record", "Padam rekod parkir"), role: .destructive) { deleting = true }.disabled(busy)
                 if busy { ProgressView() }
-                if !message.isEmpty, session.endedAt != nil { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                if !message.isEmpty, session.endedAt != nil { Text(message).font(.footnote).foregroundStyle(IslandTheme.quiet) }
             }
         }.yuejiListSurface().navigationTitle(tr("停车详情", "Parking details", "Butiran parkir")).numberPadBar()
         .modifier(ParkingPaymentReturn(store: store, sessionID: session.id, review: {
