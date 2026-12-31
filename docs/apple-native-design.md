@@ -495,8 +495,8 @@ A screen names the moment (`Feedback.play(.received)`) and never a sound or a vi
   flies it sounds at once. What follows from a save (a goal reached, a budget nearly used) is told 0.55 s after it, never
   over it.
 - **On a festival** a handful of small bells ring once the opening's moon has landed (`Festival.now`).
-- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick and pluck: a taller bar is higher in
-  pitch and heavier. A day without spending is felt but not heard.
+- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick in the hand, heavier for a
+  taller bar, and are never heard: no sound follows a finger (3.3.0).
 - **The system's own patterns** for "mind this" and "not possible" (`UINotificationFeedbackGenerator`), because people know
   them from every other app.
 - **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects and haptics
