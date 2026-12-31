@@ -61,126 +61,6 @@ struct BudgetPace: Equatable {
     }
 }
 
-/// A ring that fills to a share, with something in the middle. Every ring of the app is this one.
-struct ProgressRing<Center: View>: View {
-    let share: Double
-    let tint: Color
-    let size: CGFloat
-    let line: CGFloat
-    let center: Center
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var shown: Double = 0
-    init(share: Double, tint: Color, size: CGFloat, line: CGFloat? = nil, @ViewBuilder center: () -> Center) {
-        self.share = share
-        self.tint = tint
-        self.size = size
-        self.line = line ?? max(4, size * 0.09)
-        self.center = center()
-    }
-    var body: some View {
-        ZStack {
-            Circle().stroke(tint.opacity(0.16), lineWidth: line)
-            Circle().trim(from: 0, to: shown)
-                .stroke(tint, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-                .opacity(shown > 0 ? 1 : 0)
-            center.frame(width: max(0, size - line * 3.2))
-        }
-        .padding(line / 2)
-        .frame(width: size, height: size)
-        .animation(reduceMotion ? nil : YueJiMotion.tone, value: tint)
-        .onChange(of: share, initial: true) { _, now in
-            let goal: Double = min(1, max(0, now))
-            withAnimation(reduceMotion || !ElegantMotion.enabled ? nil : .smooth(duration: 0.7)) { shown = goal }
-        }
-    }
-}
-
-/// The month beside its total: how much of the budget is used, or without one how much of the month has passed.
-struct MonthRing: View {
-    let month: Date
-    let today: Date
-    /// Above 1 once it is over; nil without a budget.
-    let used: Double?
-    let tint: Color
-    let editBudget: () -> Void
-    let returnToThisMonth: () -> Void
-    static let size: CGFloat = 100
-    @Environment(\.locale) private var uiLocale
-    var body: some View {
-        let _ = uiLocale.identifier
-        let pace = BudgetPace(spent: 0, budget: 0, month: month, now: today)
-        let share: Double = used ?? pace.elapsed
-        let percent: String = String(Int((share * 100).rounded())) + "%"
-        let what: String = used == nil ? tr("已过", "passed", "berlalu") : tr("已用", "used", "digunakan")
-        let back: String = tr("回到本月", "This month", "Bulan ini")
-        VStack(spacing: 7) {
-            ProgressRing(share: share, tint: used == nil ? IslandPalette.sky : tint, size: Self.size) {
-                VStack(spacing: 0) {
-                    Text(percent).font(.title3.weight(.bold)).monospacedDigit()
-                    Text(what).font(.caption2).foregroundStyle(.secondary)
-                }
-                .lineLimit(1).minimumScaleFactor(0.6)
-            }
-            Group {
-                if pace.ongoing {
-                    Text(MonthMoonColumn.daysLeft(pace)).foregroundStyle(.secondary)
-                } else {
-                    Text(back).padding(.horizontal, 10).padding(.vertical, 4)
-                        .background(Color.primary.opacity(0.09), in: Capsule())
-                }
-            }
-            .font(.caption.weight(.semibold)).monospacedDigit().lineLimit(1).fixedSize()
-        }
-        .frame(minWidth: Self.size)
-        .contentShape(Rectangle())
-        .onTapGesture { if pace.ongoing { editBudget() } else { returnToThisMonth() } }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(percent + " " + what + ". " + (pace.ongoing ? MonthMoonColumn.daysLeft(pace) : back))
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { if pace.ongoing { editBudget() } else { returnToThisMonth() } }
-        .accessibilityIdentifier("overview.ring")
-    }
-}
-
-/// How much of a savings goal is there.
-struct GoalRing: View {
-    let share: Double
-    let size: CGFloat
-    var body: some View {
-        let reached: Bool = share >= 1
-        let tint: Color = reached ? IslandPalette.mint : IslandPalette.sky
-        ProgressRing(share: share, tint: tint, size: size) {
-            Image(systemName: reached ? "checkmark" : "target")
-                .font(.system(size: size * 0.3, weight: .semibold)).foregroundStyle(tint)
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// A ring that turns while something loads.
-struct RingSpinner: View {
-    var size: CGFloat = 28
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @State private var turned = false
-    var body: some View {
-        let line: CGFloat = max(2, size * 0.12)
-        ZStack {
-            Circle().stroke(IslandPalette.sky.opacity(0.18), lineWidth: line)
-            Circle().trim(from: 0, to: 0.28)
-                .stroke(IslandPalette.sky, style: StrokeStyle(lineWidth: line, lineCap: .round))
-                .rotationEffect(.degrees(turned ? 270 : -90))
-        }
-        .padding(line / 2)
-        .frame(width: size, height: size)
-        .onAppear {
-            guard !reduceMotion, ElegantMotion.enabled, !turned else { return }
-            withAnimation(.linear(duration: 0.9).repeatForever(autoreverses: false)) { turned = true }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 /// The month as a dial, after the opening's ring of days: a bead for each day around the
 /// outside (days gone brighter, today in gold) with a gold thread from the 1st to today,
 /// and inside it the budget used as an arc. When the arc runs ahead of the thread, the
@@ -333,31 +213,6 @@ private struct ScrolledFlag: ViewModifier {
         if #available(iOS 18.0, *) {
             content.onScrollGeometryChange(for: Bool.self) { $0.contentOffset.x > 2 } action: { _, now in scrolled = now }
         } else { content }
-    }
-}
-
-/// Suggestions under a field, one tap each, in a row that scrolls sideways. A finger may land a little above or below
-/// them, while the row takes no more room in the form than its chips do.
-struct FieldChips<Chips: View>: View {
-    @ViewBuilder let chips: () -> Chips
-    var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) { chips() }.padding(.vertical, FieldChipShape.reach)
-        }
-        .scrollClipDisabled()
-        .padding(.vertical, -FieldChipShape.reach)
-        .buttonStyle(TilePressStyle())
-    }
-}
-/// One of them: a grey capsule in the form's card, ringed where it can be chosen.
-struct FieldChipShape: ViewModifier {
-    static let reach: CGFloat = 6
-    var chosen = false
-    func body(content: Content) -> some View {
-        content
-            .background(chosen ? IslandTheme.accent.opacity(0.16) : Color(uiColor: .tertiarySystemFill), in: Capsule())
-            .overlay(Capsule().strokeBorder(IslandTheme.accent, lineWidth: 1.5).opacity(chosen ? 1 : 0))
-            .fingerRoom(0, Self.reach)
     }
 }
 
@@ -562,7 +417,7 @@ private struct TimeOfDaySpendingIcon: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @AppStorage("playfulAnimations") private var playful = true
     @State private var visible = false
-    private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion }
+    private var animate: Bool { visible && scenePhase == .active && playful && !reduceMotion && !UserDefaults.standard.bool(forKey: "previewStill") }
 
     var body: some View {
         Group {
@@ -611,7 +466,7 @@ struct TodaySpendingRow: View {
     @EnvironmentObject private var model: LedgerModel
     /// The Overview's eye hides this amount too.
     @AppStorage("hideOverviewAmounts") private var hidden = false
-    @AppStorage(DailyStars.settingKey) private var starred = false
+    @AppStorage(DailyStars.settingKey) private var starred = true
     @ObservedObject private var stars = DailyStars.shared
     /// Today's personal spending, counted as the Overview counts the month.
     private var today: Int {

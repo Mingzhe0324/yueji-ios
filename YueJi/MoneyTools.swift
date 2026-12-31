@@ -102,7 +102,7 @@ enum CarCosts {
                 guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: date)),
                       let fire = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day), fire > now else { continue }
                 let content = UNMutableNotificationContent()
-                content.title = tr("MoneyTrack · 汽车提醒", "MoneyTrack · Car reminder", "MoneyTrack · Peringatan kereta")
+                content.title = tr("月记 · 汽车提醒", "YueJi · Car reminder", "YueJi · Peringatan kereta")
                 let name = item.name
                 content.body = tr("\(name)将在 \(shown) 到期。", LocalizedPhrase("\(name) is due on \(shown)."), "\(name) tamat pada \(shown).")
                 content.sound = .default
@@ -303,23 +303,18 @@ enum SpendingChallenges {
         }
         return ChallengeWeek(start: start, deliveries: deliveries, coffees: coffees, capped: capped)
     }
-    /// Of the `weeks` before this one, eight at most and none before the first entry: those with no delivery, within the coffee
-    /// limit and within the cap.
-    static func record(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), calendar: Calendar = .app) -> (delivery: Int, coffee: Int, cap: Int, weeks: Int) {
+    /// Of the eight weeks before this one: weeks with no delivery, within the coffee limit and within the cap.
+    static func record(_ ledger: Ledger, settings: ChallengeSettings, now: Date = Date(), calendar: Calendar = .app) -> (delivery: Int, coffee: Int, cap: Int) {
         var delivery = 0
         var coffee = 0
         var cap = 0
-        var weeks = 0
-        guard let first: Date = ledger.expenses.map(\.date).min() else { return (0, 0, 0, 0) }
         for offset in 1...8 {
             let past: ChallengeWeek = Self.week(ledger, settings: settings, offset: offset, now: now, calendar: calendar)
-            guard let end = calendar.date(byAdding: .day, value: 7, to: past.start), end > first else { break }
-            weeks += 1
             if past.deliveries == 0 { delivery += 1 }
             if let limit = settings.coffeeLimit, past.coffees <= limit { coffee += 1 }
             if settings.capCategory != nil, past.capped <= settings.capCents { cap += 1 }
         }
-        return (delivery, coffee, cap, weeks)
+        return (delivery, coffee, cap)
     }
 }
 

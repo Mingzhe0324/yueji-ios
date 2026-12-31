@@ -65,9 +65,10 @@ struct PriceTrackerView: View {
                     Section {
                         ForEach(alerts.prefix(3)) { alert in
                             NavigationLink { PriceItemView(item: alert.item) } label: { PriceAlertRow(alert: alert) }
-                                .rowAction { RowPillButton(title: PriceAlertRow.seen) { markSeen(alert) } }
                                 .swipeActions {
-                                    Button { markSeen(alert) } label: { Label(PriceAlertRow.seen, systemImage: "checkmark") }
+                                    Button {
+                                        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
+                                    } label: { Label(tr("知道了", "Seen", "Dilihat"), systemImage: "checkmark") }
                                         .tint(.gray)
                                 }
                         }
@@ -87,7 +88,7 @@ struct PriceTrackerView: View {
                     } header: {
                         Text(tr("价格分析", "Price analysis", "Analisis harga"))
                     } footer: {
-                        FootNote(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil."))
+                        Text(tr("每样商品和你第一次买的价格比较；上下 5% 以内算持平。", "Each item is compared with the first time you bought it; within 5% counts as steady.", "Setiap item dibandingkan dengan kali pertama anda membelinya; dalam 5% dikira stabil."))
                     }
                 }
                 if !checks.isEmpty {
@@ -112,12 +113,14 @@ struct PriceTrackerView: View {
                 }.listSectionSpacing(8)
                 Section {
                     if let shop {
-                        ActionRow(title: tr("不再追踪 \(shop)", LocalizedPhrase("Stop tracking \(shop)"), "Berhenti menjejak \(shop)"), symbol: "eye.slash.fill", color: IslandPalette.pebble) { stopTracking(shop) }
-                            .accessibilityIdentifier("prices.hideShop")
+                        Button { stopTracking(shop) } label: {
+                            Label(tr("不再追踪 \(shop)", LocalizedPhrase("Stop tracking \(shop)"), "Berhenti menjejak \(shop)"), systemImage: "eye.slash")
+                        }
+                        .foregroundStyle(.secondary)
+                        .accessibilityIdentifier("prices.hideShop")
                     }
                     if shown.isEmpty {
-                        IslandEmptyState(title: tr("没有符合的商品", "No items match", "Tiada item sepadan"))
-                            .listRowBackground(Color.clear)
+                        Text(tr("没有符合的商品", "No items match", "Tiada item sepadan")).foregroundStyle(.secondary)
                     }
                     ForEach(shown) { item in
                         NavigationLink { PriceItemView(item: item) } label: { PriceItemRow(item: item) }
@@ -139,30 +142,30 @@ struct PriceTrackerView: View {
                 }
             } else {
                 Section {
-                    PriceStep(symbol: "doc.text.viewfinder", color: IslandPalette.leaf,
+                    PriceStep(symbol: "doc.text.viewfinder",
                               title: tr("扫描收据", "Scan a receipt", "Imbas resit"),
                               detail: tr("超市、市场或任何商店的收据都可以，包括朋友付的。", "Any shop, supermarket or market receipt, including ones a friend paid.", "Mana-mana resit kedai, pasar raya atau pasar, termasuk yang dibayar rakan."))
-                    PriceStep(symbol: "arrow.triangle.2.circlepath", color: IslandPalette.sky,
+                    PriceStep(symbol: "arrow.triangle.2.circlepath",
                               title: tr("再次买到", "Buy it again", "Beli lagi"),
                               detail: tr("同一样东西再出现时，会按名称自动配对。", "When the same item shows up again, it's matched by name.", "Apabila item yang sama muncul lagi, ia dipadankan mengikut nama."))
-                    PriceStep(symbol: "chart.line.uptrend.xyaxis", color: IslandPalette.mint,
+                    PriceStep(symbol: "chart.line.uptrend.xyaxis",
                               title: tr("看价格变化", "See the change", "Lihat perubahan"),
                               detail: tr("这里会分析价格是涨了还是降了。", "See whether each price went up or down.", "Lihat sama ada setiap harga naik atau turun."))
                 } header: {
                     Text(tr("怎么用", "How it works", "Cara ia berfungsi"))
                 } footer: {
-                    FootNote(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
+                    Text(tr("按商品记账的付款也会算进来。餐厅、咖啡馆、小贩和外卖的收据不算。", "Payments recorded with items count too. Restaurant, café, stall and food delivery receipts are left out.", "Bayaran yang direkod dengan item turut dikira. Resit restoran, kafe, gerai dan penghantaran makanan tidak dikira."))
                 }
             }
             let hiddenCount: Int = PriceHidden.names(hiddenShops).count + PriceHidden.names(hiddenItems).count
             if hiddenCount > 0 && !searching {
                 Section {
                     NavigationLink { PriceHiddenView() } label: {
-                        IslandRowLabel(title: tr("已隐藏", "Hidden", "Disembunyikan"), symbol: "eye.slash.fill", color: .gray, value: String(hiddenCount))
+                        Label(tr("已隐藏（\(hiddenCount)）", LocalizedPhrase("Hidden (\(hiddenCount))"), "Disembunyikan (\(hiddenCount))"), systemImage: "eye.slash")
                     }
                     .accessibilityIdentifier("prices.hidden")
                 } footer: {
-                    FootNote(tr("你从追踪中拿掉的商店和商品。付款记录都还在。", "Shops and items you took out of the tracker. Their payments are kept.", "Kedai dan item yang anda keluarkan daripada penjejak. Bayarannya disimpan."))
+                    Text(tr("你从追踪中拿掉的商店和商品。付款记录都还在。", "Shops and items you took out of the tracker. Their payments are kept.", "Kedai dan item yang anda keluarkan daripada penjejak. Bayarannya disimpan."))
                 }
             }
         }
@@ -191,9 +194,6 @@ struct PriceTrackerView: View {
             }
         }
         .task(id: marketState) { market = await PriceAlertMarket.prices(state: marketState) }
-    }
-    private func markSeen(_ alert: PriceAlert) {
-        withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { seenAlerts = PriceAlerts.adding(alert.id, to: seenAlerts) }
     }
     /// Takes an item out of the tracker; its payments stay.
     private func hideItem(_ name: String) {
@@ -261,8 +261,7 @@ extension PriceFilter {
     }
 }
 
-/// Up, down or steady overall, and the two items that moved most, each a tap from its page. How many went which way stands
-/// on the chips below.
+/// Up, down or steady overall, with the counts and the biggest moves.
 private struct PriceSummaryCard: View {
     let summary: PriceSummary
     private var headline: String {
@@ -272,30 +271,58 @@ private struct PriceSummaryCard: View {
         default: return tr("整体价格持平", "Prices are holding steady", "Harga kekal stabil")
         }
     }
-    private var compared: String {
-        let count: Int = summary.tracked
-        if count == 1 { return tr("目前只有一样商品可以比较", "One item to compare so far", "Satu item untuk dibandingkan setakat ini") }
-        return tr("\(count) 样商品的平均变化", LocalizedPhrase("On average across \(count) items"), "Purata bagi \(count) item")
-    }
     var body: some View {
-        RecordRow(symbol: summary.direction.symbol, color: summary.direction.color, title: headline) {
-            Text(PriceTracker.percentText(summary.averageChange)).foregroundStyle(summary.direction.color)
-        } details: {
-            Text(compared).font(.footnote).foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .combine)
-        if let rise = summary.biggestRise { extreme(tr("涨最多", "Biggest rise", "Naik paling banyak"), rise, IslandPalette.pumpkin) }
-        if let drop = summary.biggestDrop { extreme(tr("降最多", "Biggest drop", "Turun paling banyak"), drop, IslandPalette.mint) }
-    }
-    private func extreme(_ title: String, _ item: TrackedItem, _ color: Color) -> some View {
-        NavigationLink { PriceItemView(item: item) } label: {
-            LabeledContent(title) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text(item.name).lineLimit(1)
-                    Text(PriceTracker.percentText(item.change)).fontWeight(.semibold).monospacedDigit().foregroundStyle(color).fixedSize()
+        let average: String = PriceTracker.percentText(summary.averageChange)
+        let tracked: Int = summary.tracked
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(spacing: 12) {
+                Image(systemName: summary.direction.symbol)
+                    .font(.title2.weight(.bold))
+                    .foregroundStyle(summary.direction.color)
+                    .frame(width: 44, height: 44)
+                    .background(summary.direction.color.opacity(0.14), in: Circle())
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(headline).font(.headline)
+                    Text(tr("\(tracked) 样商品平均 \(average)", LocalizedPhrase("\(average) on average across \(tracked) items"), "\(average) secara purata bagi \(tracked) item"))
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
+            HStack(spacing: 8) {
+                PriceCountPill(trend: .dearer, count: summary.dearer, label: tr("变贵", "dearer", "lebih mahal"))
+                PriceCountPill(trend: .cheaper, count: summary.cheaper, label: tr("变便宜", "cheaper", "lebih murah"))
+                PriceCountPill(trend: .steady, count: summary.steady, label: tr("持平", "steady", "stabil"))
+            }
+            if let rise = summary.biggestRise {
+                LabeledContent(tr("涨最多", "Biggest rise", "Naik paling banyak")) {
+                    Text(rise.name + " " + PriceTracker.percentText(rise.change)).foregroundStyle(IslandPalette.pumpkin).lineLimit(1)
+                }
+                .font(.subheadline)
+            }
+            if let drop = summary.biggestDrop {
+                LabeledContent(tr("降最多", "Biggest drop", "Turun paling banyak")) {
+                    Text(drop.name + " " + PriceTracker.percentText(drop.change)).foregroundStyle(IslandPalette.mint).lineLimit(1)
+                }
+                .font(.subheadline)
+            }
         }
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+private struct PriceCountPill: View {
+    let trend: PriceTrend
+    let count: Int
+    let label: String
+    var body: some View {
+        HStack(spacing: 4) {
+            Image(systemName: trend.symbol).font(.caption.weight(.bold))
+            Text("\(count) " + label).font(.caption.weight(.semibold)).monospacedDigit()
+        }
+        .foregroundStyle(trend.color)
+        .padding(.horizontal, 10).padding(.vertical, 5)
+        .background(trend.color.opacity(0.12), in: Capsule())
     }
 }
 
@@ -361,11 +388,6 @@ struct PriceChecksListView: View {
     var body: some View {
         let checks: [PriceCheck] = model.ledger.priceChecks.sorted { (a: PriceCheck, b: PriceCheck) -> Bool in a.date > b.date }
         List {
-            if checks.isEmpty {
-                IslandEmptyState(title: tr("还没有扫描过的收据", "No scanned receipts yet", "Belum ada resit diimbas"),
-                                 message: tr("只为记价格而扫描的收据会放在这里。", "Receipts you scan just for their prices are kept here.", "Resit yang diimbas hanya untuk harga disimpan di sini."), symbol: "doc.viewfinder")
-                    .listRowBackground(Color.clear)
-            }
             ForEach(checks) { check in
                 NavigationLink { PriceCheckDetailView(id: check.id) } label: { PriceCheckRow(check: check) }
                     .swipeActions {
@@ -396,12 +418,11 @@ struct PriceCheckDetailView: View {
         List {
             if let check {
                 Section {
-                    PageHeadline(title: check.shop, cents: check.total) {
-                        Text(dateLabel(check.date)).font(.subheadline).foregroundStyle(.secondary)
-                        Text(tr("只记价格，不算消费。", "Kept for prices only; not counted as spending.", "Untuk harga sahaja; tidak dikira sebagai perbelanjaan."))
-                            .font(.footnote).foregroundStyle(.secondary)
-                    }
-                    .pageRow(top: 12, bottom: 12)
+                    LabeledContent(tr("商店", "Shop", "Kedai"), value: check.shop)
+                    LabeledContent(tr("日期", "Date", "Tarikh"), value: dateLabel(check.date))
+                    LabeledContent(tr("合计", "Total", "Jumlah")) { Text(money(check.total)).monospacedDigit() }
+                } footer: {
+                    Text(tr("只记价格，不算消费。", "Kept for prices only; not counted as spending.", "Untuk harga sahaja; tidak dikira sebagai perbelanjaan."))
                 }
                 if let photo {
                     Section(tr("收据照片", "Receipt photo", "Foto resit")) {
@@ -411,7 +432,7 @@ struct PriceCheckDetailView: View {
                                 .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
                                 .accessibilityLabel(tr("收据照片，点一下放大", "Receipt photo. Tap to enlarge.", "Foto resit. Ketik untuk besarkan."))
                         }
-                        .buttonStyle(ElegantPressStyle())
+                        .buttonStyle(.plain)
                     }
                 }
                 Section(tr("商品", "Items", "Item")) {
@@ -425,13 +446,8 @@ struct PriceCheckDetailView: View {
                 }
                 Section {
                     Button(role: .destructive) { confirmingDelete = true } label: {
-                        Text(tr("删除这张收据", "Delete this receipt", "Padam resit ini"))
+                        Label(tr("删除这张收据", "Delete this receipt", "Padam resit ini"), systemImage: "trash")
                     }
-                        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
-                            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
-                        } message: {
-                            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
-                        }
                 }
             } else {
                 IslandEmptyState(title: tr("这张收据已删除", "This receipt was deleted", "Resit ini telah dipadam"), mood: .sad)
@@ -439,11 +455,16 @@ struct PriceCheckDetailView: View {
             }
         }
         .yuejiListSurface()
-        .navigationTitle(tr("收据", "Receipt", "Resit"))
+        .navigationTitle(check?.shop ?? tr("收据", "Receipt", "Resit"))
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { if photo == nil { photo = PriceReceiptPhotos.image(id) } }
         .sheet(isPresented: $showingPhoto) {
             if let photo { ReceiptPhotoViewer(image: photo) }
+        }
+        .confirmationDialog(tr("删除这张收据？", "Delete this receipt?", "Padam resit ini?"), isPresented: $confirmingDelete, titleVisibility: .visible) {
+            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+        } message: {
+            Text(tr("它的价格会从追踪里移除。", "Its prices leave the tracker.", "Harganya akan dikeluarkan daripada penjejak."))
         }
     }
     private static func match(_ line: PriceCheck.Item, in items: [TrackedItem]) -> TrackedItem? {
@@ -483,14 +504,10 @@ private struct ReceiptPhotoViewer: View {
     let image: UIImage
     var body: some View {
         NavigationStack {
-            VStack(spacing: 12) {
-                ZoomPhoto(image: image)
-                    .clipShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
-                    .padding(.horizontal, 16)
-                ZoomPhotoHint()
+            ScrollView {
+                Image(uiImage: image).resizable().scaledToFit().frame(maxWidth: .infinity)
+                    .accessibilityLabel(tr("收据照片", "Receipt photo", "Foto resit"))
             }
-            .padding(.vertical, 10)
-            .yuejiPageSurface().yuejiSheetSurface()
             .navigationTitle(tr("收据照片", "Receipt photo", "Foto resit")).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
         }
@@ -516,13 +533,21 @@ extension PriceReceiptPhotos {
 /// One step of how the price tracker works, shown until there are prices to follow.
 private struct PriceStep: View {
     let symbol: String
-    let color: Color
     let title: String
     let detail: String
     var body: some View {
-        RecordRow(symbol: symbol, color: color, title: title) { EmptyView() } details: {
-            Text(detail).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: symbol)
+                .font(.body.weight(.semibold))
+                .foregroundStyle(IslandPalette.leaf)
+                .frame(width: 28)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(detail).font(.footnote).foregroundStyle(.secondary)
+            }
         }
+        .padding(.vertical, 2)
         .accessibilityElement(children: .combine)
     }
 }
@@ -531,10 +556,14 @@ private struct PriceCheckRow: View {
     let check: PriceCheck
     var body: some View {
         let count: Int = check.items.count
-        RecordRow(symbol: "doc.text.viewfinder", color: IslandPalette.leaf, title: check.shop) {
-            Text(money(check.total))
-        } details: {
-            Text(recordDay(check.date) + " · " + tr("\(count) 件商品", LocalizedPhrase("\(count) items"), "\(count) item")).font(.footnote).foregroundStyle(.secondary)
+        HStack(spacing: 12) {
+            Image(systemName: "doc.text.viewfinder").font(.title3).foregroundStyle(IslandPalette.leaf).frame(width: 28).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(check.shop).lineLimit(1)
+                Text(dateLabel(check.date) + " · " + tr("\(count) 件商品", LocalizedPhrase("\(count) items"), "\(count) item")).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Text(money(check.total)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

@@ -19,7 +19,7 @@ struct TransactionAmount: View {
 }
 
 /// Source symbols describe how a record arrived, independently of its category.
-func ledgerSourceSymbol(_ source: String) -> String {
+private func ledgerSourceSymbol(_ source: String) -> String {
     if source == "手动" { return "square.and.pencil" }
     if source == "Apple Pay" || source == "Grab Card" { return "creditcard.fill" }
     if source == "固定消费" { return "repeat" }
@@ -45,26 +45,6 @@ func recordDay(_ date: Date, now: Date = Date()) -> String {
         return tr("昨天", "Yesterday", "Semalam")
     }
     return dateLabel(date, now: now)
-}
-
-/// A day as a price list writes it ("2026-12-01"), said the way the app says every other day: in a list, and in a sentence.
-func recordDay(text: String, now: Date = Date()) -> String {
-    guard let number = DayNumber.number(text) else { return text }
-    return recordDay(DayNumber.noon(number), now: now)
-}
-func dateLabel(text: String, now: Date = Date()) -> String {
-    guard let number = DayNumber.number(text) else { return text }
-    return dateLabel(DayNumber.noon(number), now: now)
-}
-/// A moment as a server writes it ("2026-12-26T06:00:00.000Z"), said the same way.
-func momentLabel(text: String, now: Date = Date()) -> String {
-    let parser = ISO8601DateFormatter()
-    let shapes: [ISO8601DateFormatter.Options] = [[.withInternetDateTime, .withFractionalSeconds], [.withInternetDateTime]]
-    for shape in shapes {
-        parser.formatOptions = shape
-        if let date = parser.date(from: text) { return dateLabel(date, time: true, now: now) }
-    }
-    return text
 }
 
 /// The shape every record in a list shares: an icon tile, the name with its amount, then quieter lines. Rows line up,
@@ -131,36 +111,6 @@ struct ShareRow<Amount: View>: View {
         }
         .accessibilityElement(children: .combine)
     }
-}
-
-/// One of the shops that took the most, in the month's review and in the year's: its place, its name, how many payments and
-/// what they came to.
-struct ShopRow: View {
-    let place: Int
-    let name: String
-    let payments: Int
-    /// Already written out, or dots while amounts are hidden.
-    let amount: String
-    private var count: String {
-        payments == 1 ? tr("1 笔付款", "1 payment", "1 bayaran") : String(payments) + tr(" 笔付款", " payments", " bayaran")
-    }
-    var body: some View {
-        HStack(spacing: 12) {
-            Text(String(place)).font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
-                .frame(minWidth: 22)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(name).font(.body.weight(.semibold)).lineLimit(1)
-                Text(count).font(.footnote).foregroundStyle(.secondary)
-            }
-            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
-            Spacer(minLength: 8)
-            Text(amount).font(.body.weight(.semibold)).monospacedDigit().layoutPriority(1)
-        }
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-    }
-    static var heading: String { tr("花得最多的商家", "Top shops", "Kedai utama") }
 }
 
 struct ExpenseRow: View {
@@ -273,8 +223,7 @@ struct ExpenseContextActions: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     let open: (EntryForm) -> Void
-    /// The entry the page asks about before it is deleted; the question hangs on this row.
-    @Binding var deleting: Expense?
+    let delete: () -> Void
     private var settled: Bool { model.readIndex.detail(id: entry.id)?.settlements.contains { $0.active } ?? false }
     func body(content: Content) -> some View {
         let _ = uiLocale.identifier
@@ -287,7 +236,7 @@ struct ExpenseContextActions: ViewModifier {
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = entry }
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
             } preview: {
                 ExpenseRow(entry: entry)
                     // Context previews are hosted separately from the navigation row.
@@ -298,7 +247,6 @@ struct ExpenseContextActions: ViewModifier {
                     .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityElement(children: .combine)
             }
-            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
     }
 }
 
@@ -469,7 +417,7 @@ private struct LedgerMonthSummary: View {
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StageMark(spot: .total(1)))
+                    .modifier(StarLanding(tab: 1))
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
@@ -560,7 +508,7 @@ private struct LedgerDayStrip: View {
             guard active, !grown else { return }
             // The tab has only just come into view.
             if ElegantMotion.allowed(YueJiMotion.tone) != nil { try? await Task.sleep(for: .milliseconds(60)) }
-            grown = true
+            grown = true; PreviewMarks.mark("appDays")
         }
         .animation(reduceMotion ? nil : .smooth(duration: 0.16), value: looked)
         .accessibilityElement(children: .ignore)
@@ -629,7 +577,7 @@ private struct LedgerOtherMonthHeader: View {
             Spacer(minLength: 8)
             Button(tr("前往此月", "Go to month", "Pergi ke bulan"), action: show)
                 .font(.footnote.weight(.semibold))
-                .buttonStyle(RowWordStyle())
+                .buttonStyle(.borderless)
                 .accessibilityLabel(tr("前往 ", "Go to ", "Pergi ke ") + name)
         }
     }
@@ -660,7 +608,7 @@ struct ExpensesView: View {
     /// Changes when the day does, so a new month is drawn.
     @State private var today = Date()
     private var month: Date {
-        get { model.isPreview ? Date() : ShownMonth.date(monthTimestamp) }
+        get { ShownMonth.date(monthTimestamp) }
         nonmutating set { monthTimestamp = ShownMonth.stored(newValue) }
     }
     /// Heads the total; which month it is stands in the capsule above.
@@ -791,7 +739,7 @@ struct ExpensesView: View {
                                         .modifier(RestoredRecordHighlight(recordID: notice.id, notice: true))
                                         .yuejiZoomSource(id: item.id, namespace: expenseTransition)
                                 }
-                                .modifier(AutomaticRecordDeleteActions(notice: notice, asked: $deletingNotice))
+                                .modifier(AutomaticRecordDeleteActions { deletingNotice = notice })
                             case .income(let entry):
                                 NavigationLink { IncomeDetailView(id: entry.id).yuejiZoom(id: "income:" + entry.id, namespace: expenseTransition) } label: {
                                     IncomeRow(entry: entry, timeOnly: true)
@@ -802,7 +750,6 @@ struct ExpensesView: View {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(IslandPalette.coral)
                                 }
-                                .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deletingIncome))
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
                                 ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
@@ -829,7 +776,7 @@ struct ExpensesView: View {
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
                                     open: { form in if sheet == nil { sheet = .entry(form) } },
-                                    deleting: $deleting))
+                                    delete: { deleting = entry }))
                             }
                             }
                             .id(item.id)
@@ -854,7 +801,7 @@ struct ExpensesView: View {
                             }
                             .modifier(ExpenseContextActions(entry: entry,
                                 open: { form in if sheet == nil { sheet = .entry(form) } },
-                                deleting: $deleting))
+                                delete: { deleting = entry }))
                         }
                     } header: {
                         LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
@@ -946,7 +893,7 @@ struct ExpensesView: View {
                     }
                 }
                 .listSectionSpacing(12)
-                .yuejiDashboardSurface(SkyHead(title: tr("账本", "Ledger", "Lejar"))).navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
+                .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
                 .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.
@@ -986,6 +933,9 @@ struct ExpensesView: View {
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }
+                .modifier(ExpenseDeletionConfirmation(expense: $deleting))
+                .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
+                .modifier(IncomeDeletionConfirmation(entry: $deletingIncome))
                 .onChange(of: monthRequest.wrappedValue, initial: true) { _, request in
                     guard let request else { return }
                     path = NavigationPath()

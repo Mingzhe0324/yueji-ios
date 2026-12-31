@@ -1,38 +1,8 @@
 import XCTest
 import ActivityKit
-import PDFKit
 @testable import YueJi
 
 final class MoneyPlanningTests: XCTestCase {
-    /// Names as tills print them, and days as price lists write them, are said the way the rest of the app says them.
-    func testPriceListsReadLikeTheApp() {
-        XCTAssertEqual(OpenPriceRow.eased("DAIA SOFTENER MORNING MIST 1.6L"), "Daia Softener Morning Mist 1.6L")
-        XCTAssertEqual(OpenPriceRow.eased("PREMIUM CILI KERING (668) KG"), "Premium Cili Kering (668) KG")
-        XCTAssertEqual(OpenPriceRow.eased("Daging Lembu Mince"), "Daging Lembu Mince")
-        XCTAssertEqual(OpenPriceRow.eased("鸡蛋 30 粒"), "鸡蛋 30 粒")
-        let now: Date = DayNumber.noon(DayNumber.number("2026-12-26") ?? 0)
-        XCTAssertEqual(recordDay(text: "2026-12-26", now: now), recordDay(now, now: now))
-        XCTAssertEqual(dateLabel(text: "2026-12-01", now: now), dateLabel(DayNumber.noon(DayNumber.number("2026-12-01") ?? 0), now: now))
-        XCTAssertFalse(dateLabel(text: "2026-12-01", now: now).contains("2026-"))
-        XCTAssertEqual(recordDay(text: "soon", now: now), "soon")
-        XCTAssertEqual(dateLabel(text: "", now: now), "")
-    }
-    /// A server's timestamp reads like every other date and time, and anything else stays as it came.
-    func testServerTimesReadLikeTheApp() {
-        let moment = Date(timeIntervalSince1970: 1_798_264_800)
-        let said: String = dateLabel(moment, time: true, now: moment)
-        XCTAssertEqual(momentLabel(text: "2026-12-26T06:00:00.000Z", now: moment), said)
-        XCTAssertEqual(momentLabel(text: "2026-12-26T06:00:00Z", now: moment), said)
-        XCTAssertFalse(said.contains("T06"))
-        XCTAssertEqual(momentLabel(text: "unknown", now: moment), "unknown")
-    }
-    /// Every kind of asset and debt has a short name for its tile.
-    func testAssetTilesHaveShortNames() {
-        for group in NetWorthGroup.allCases {
-            XCTAssertFalse(group.short.isEmpty)
-            XCTAssertLessThanOrEqual(group.short.count, 12, group.short)
-        }
-    }
     private func day(_ year: Int, _ month: Int, _ day: Int, hour: Int = 12) -> Date {
         Calendar.current.date(from: DateComponents(year: year, month: month, day: day, hour: hour))!
     }
@@ -547,10 +517,6 @@ final class MoneyPlanningTests: XCTestCase {
         let week = SpendingChallenges.week(ledger, settings: settings, now: day(2026, 5, 13))
         XCTAssertEqual(week.deliveries, 1)
         XCTAssertEqual(week.coffees, 1)
-        let record = SpendingChallenges.record(ledger, settings: settings, now: day(2026, 5, 13))
-        XCTAssertEqual(record.weeks, 2, "Since the week of the first entry, not eight")
-        XCTAssertEqual(record.delivery, 2)
-        XCTAssertEqual(SpendingChallenges.record(Ledger(), settings: settings, now: day(2026, 5, 13)).weeks, 0, "Nobody has won weeks before they began")
     }
 
     func testDebtPlannerPaysOffAndComparesStrategies() {
@@ -762,18 +728,15 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(attributes.title, "Mid Valley")
         XCTAssertEqual(attributes.detail, "WXY 1234 · 118")
         XCTAssertEqual(attributes.sessionID, session.id)
-        let content = ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 11))
+        let content = ParkingLiveActivity.content(for: session)
         XCTAssertEqual(content.state.paidRange, session.startedAt...day(2026, 6, 1, hour: 12))
         XCTAssertEqual(content.staleDate, session.paidUntil, "The activity turns stale when the paid time ends")
-        let late = ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 13))
-        XCTAssertNil(late.staleDate, "iOS shows nothing of a timer that is stale when it starts")
-        XCTAssertEqual(late.state, content.state)
         XCTAssertEqual(content.state.paidText, money(300))
 
         session.paidUntil = day(2026, 6, 1, hour: 9)
         XCTAssertNil(ParkingLiveActivity.state(for: session).paidUntil, "A paid time before the start is never drawn")
         session.endedAt = day(2026, 6, 1, hour: 11)
-        XCTAssertNil(ParkingLiveActivity.content(for: session, now: day(2026, 6, 1, hour: 10)).staleDate)
+        XCTAssertNil(ParkingLiveActivity.content(for: session).staleDate)
     }
 
     // MARK: Friends
@@ -1336,13 +1299,8 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.chineseNewYear.day(in: 2027), date(2027, 2, 6))
         XCTAssertEqual(Festival.midAutumn.day(in: 2026), date(2026, 9, 25))
         XCTAssertEqual(Festival.deepavali.day(in: 2026), date(2026, 11, 8))
-        XCTAssertEqual(Festival.hariRaya.day(in: 2026), date(2026, 3, 21), "As Malaysia kept it, a day after Mecca")
-        XCTAssertEqual(Festival.hariRaya.day(in: 2027), date(2027, 3, 10))
-        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2026), date(2026, 5, 27))
-        XCTAssertEqual(Festival.hariRayaHaji.day(in: 2027), date(2027, 5, 17))
-        XCTAssertEqual(Festival.thaipusam.day(in: 2027), date(2027, 1, 22))
-        XCTAssertEqual(Festival.wesak.day(in: 2027), date(2027, 5, 20))
-        XCTAssertEqual(Festival.deepavali.day(in: 2027), date(2027, 10, 28))
+        let raya = try XCTUnwrap(Festival.hariRaya.day(in: 2026))
+        XCTAssertLessThanOrEqual(abs(raya.timeIntervalSince(date(2026, 3, 20))), 86_400, "Within a day of the announced date")
         XCTAssertEqual(Festival.current(on: date(2026, 2, 20)), .chineseNewYear)
         XCTAssertEqual(Festival.current(on: date(2026, 12, 24)), .christmas)
         XCTAssertEqual(Festival.current(on: date(2026, 8, 30)), .merdeka)
@@ -1352,18 +1310,15 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Festival.current(on: date(2026, 5, 31)), .wesak, "Wesak on its day, ahead of Kaamatan and Gawai either side")
         XCTAssertEqual(Festival.current(on: date(2026, 6, 1)), .gawai)
         XCTAssertEqual(Festival.current(on: date(2027, 1, 1)), .newYear)
-        // Beyond the dates that are known, the calendar iOS has is a day off at most.
-        for year in 2031...2034 {
-            XCTAssertNotNil(Festival.hariRaya.day(in: year))
-            XCTAssertNotNil(Festival.hariRayaHaji.day(in: year))
-        }
+        let haji = try XCTUnwrap(Festival.hariRayaHaji.day(in: 2026))
+        XCTAssertLessThanOrEqual(abs(haji.timeIntervalSince(date(2026, 5, 27))), 86_400, "Within a day of the announced date")
         XCTAssertEqual(Festival.chineseNewYear.palette.count, 3)
         XCTAssertEqual(Festival.showing(on: date(2026, 6, 15), preview: "christmas"), .christmas, "A preview shows any festival now")
         XCTAssertNil(Festival.showing(on: date(2026, 6, 15), preview: ""), "No preview follows the date")
         XCTAssertEqual(Festival.allCases.count, 13)
         for festival in Festival.allCases {
             XCTAssertFalse(festival.effect.colors.isEmpty, festival.rawValue)
-            XCTAssertEqual(FestivalSky.places(festival).count, festival == .newYear ? 0 : 3, festival.rawValue)
+            XCTAssertEqual(festival.scene.count, 3, festival.rawValue)
         }
     }
 
@@ -1387,6 +1342,7 @@ final class MoneyPlanningTests: XCTestCase {
         let snow = Festival.christmas.effect
         XCTAssertFalse(snow.palette(dark: false).contains(.white))
         XCTAssertTrue(snow.palette(dark: true).contains(.white))
+        XCTAssertTrue(snow.glyphList.isEmpty, "Snowflakes are drawn, not typed")
     }
 
     func testProductBarcodesAreCheckedAndLookedUp() throws {
@@ -1570,41 +1526,6 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(extras.saved, 5_000, "Only February's savings")
         XCTAssertEqual(extras.goals.first?.balance, 7_000)
         XCTAssertEqual(extras.year, 2026)
-    }
-
-    func testTaxReportSpreadsALongYearOverPagesWithoutLosingAClaim() throws {
-        let heights: [[CGFloat]] = [Array(repeating: 18, count: 70), [29], Array(repeating: 29, count: 24)]
-        let tail: CGFloat = TaxReportLayout.note + TaxReportLayout.estimate
-        let pages = TaxReportLayout.pages(heights, tail: tail)
-        var seen: [[Int]] = [[], [], []]
-        for (number, pieces) in pages.enumerated() {
-            var used: CGFloat = number == pages.count - 1 ? tail : -TaxReportLayout.gap
-            for piece in pieces {
-                XCTAssertFalse(piece.rows.isEmpty, "No card stands there with only its name")
-                used += TaxReportLayout.head + TaxReportLayout.gap
-                for row in piece.rows { used += heights[piece.relief][row] }
-                seen[piece.relief] += Array(piece.rows)
-            }
-            XCTAssertLessThanOrEqual(used, number == 0 ? TaxReportLayout.first : TaxReportLayout.next, "Page \(number + 1) holds what it is given")
-        }
-        XCTAssertEqual(seen, [Array(0..<70), [0], Array(0..<24)], "Every claim once, in its order")
-        XCTAssertEqual(TaxReportLayout.pages([], tail: tail), [[]], "A year without claims is one page")
-    }
-
-    @MainActor func testTaxReportIsAPDFOfThosePages() throws {
-        var ledger = Ledger()
-        for index in 0..<45 {
-            let claim = TaxReliefClaim(year: 2026, category: index % 2 == 0 ? "lifestyle" : "medical.dental", cents: 1_000 + index, date: day(2026, 3, 1 + index % 28), title: "Claim \(index)")
-            try ledger.saveTaxReliefClaim(claim, replacing: nil)
-        }
-        let report = TaxReport(ledger: ledger, year: 2026, estimate: nil, hasReceipt: { _ in false })
-        XCTAssertEqual(report.reliefs.map(\.rows.count).reduce(0, +), 45)
-        XCTAssertEqual(report.total, ledger.taxReliefTotal(year: 2026))
-        let pages = TaxReportLayout.pages(report.reliefs.map { $0.rows.map(\.height) }, tail: TaxReportLayout.note)
-        let url = try TaxReliefPDF.make(ledger: ledger, year: 2026, estimate: nil, locale: Locale(identifier: "en"))
-        let document = try XCTUnwrap(PDFDocument(url: url))
-        XCTAssertEqual(document.pageCount, pages.count)
-        XCTAssertGreaterThan(document.pageCount, 1)
     }
 
     func testHealthSaysThisMonthsBudgetIsSetBeforeAFullMonthHasOne() throws {

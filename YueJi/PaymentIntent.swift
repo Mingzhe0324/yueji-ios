@@ -366,7 +366,7 @@ enum YueJiAI {
 #endif
 
 struct PaymentAccountEntity: AppEntity {
-    static var typeDisplayRepresentation: TypeDisplayRepresentation = "MoneyTrack 资金账户"
+    static var typeDisplayRepresentation: TypeDisplayRepresentation = "月记资金账户"
     static var defaultQuery = PaymentAccountQuery()
     var id: String
     var name: String
@@ -410,13 +410,13 @@ struct RecordApplePayIntent: AppIntent {
                 if paymentAccount == nil {
                     return .result(dialog: "支出已保存，但未分配资金账户。请在本自动化的「扣款账户」选择对应账户，之后的付款才会更新该账户的账面余额。")
                 }
-                return .result(dialog: "已保存到 MoneyTrack。")
+                return .result(dialog: "已保存到月记。")
             }
             if result.noticeID != nil { return .result(dialog: "疑似重复，已保留待确认。") }
             return .result(dialog: "这笔付款已处理，没有重复入账。")
         } catch {
             try? LocalStore.shared.change { $0.logAutomation(source: "Apple Pay", outcome: "failed", detail: error.localizedDescription) }
-            await LedgerNotifications.result(title: tr("MoneyTrack · Apple Pay 需要处理", "MoneyTrack · Apple Pay needs attention", "MoneyTrack · Apple Pay perlu tindakan"), body: error.localizedDescription, deliveryID: delivery.id)
+            await LedgerNotifications.result(title: tr("月记 · Apple Pay 需要处理", "YueJi · Apple Pay needs attention", "YueJi · Apple Pay perlu tindakan"), body: error.localizedDescription, deliveryID: delivery.id)
             throw error
         }
     }
@@ -475,7 +475,7 @@ struct RecordTNGIntent: AppIntent {
             return .result()
         } catch {
             try? LocalStore.shared.change { $0.logAutomation(source: "银行 / TNG", outcome: "failed", detail: error.localizedDescription) }
-            await LedgerNotifications.result(title: tr("MoneyTrack · 银行 / TNG 需要处理", "MoneyTrack · Bank / TNG needs attention", "MoneyTrack · Bank / TNG perlu tindakan"), body: error.localizedDescription, deliveryID: delivery.id)
+            await LedgerNotifications.result(title: tr("月记 · 银行 / TNG 需要处理", "YueJi · Bank / TNG needs attention", "YueJi · Bank / TNG perlu tindakan"), body: error.localizedDescription, deliveryID: delivery.id)
             throw error
         }
     }

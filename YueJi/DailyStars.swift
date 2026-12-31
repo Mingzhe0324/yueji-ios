@@ -27,11 +27,6 @@ struct WrittenDays: Equatable {
     }
 
     func has(_ day: Int) -> Bool { entries.contains(day) || quiet.contains(day) }
-    /// The first day there is anything about; nil in a new ledger. Nobody missed a day before it.
-    var first: Int? {
-        guard let entry = entries.min() else { return quiet.min() }
-        return min(entry, quiet.min() ?? entry)
-    }
 
     /// Days in a row up to today. While today is still open the run stands where yesterday left it.
     func run(on today: Int) -> Int {
@@ -163,9 +158,8 @@ struct DayDone: Identifiable, Equatable {
 /// the day's card, then the star in the week. Never over an open page, and each day once.
 @MainActor final class DailyStars: ObservableObject {
     static let shared = DailyStars()
-    /// Off and without a switch since 3.0.0.
-    nonisolated static let settingKey = "dailyStar.v3"
-    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? false }
+    nonisolated static let settingKey = "dailyStar"
+    nonisolated static var enabled: Bool { UserDefaults.standard.object(forKey: settingKey) as? Bool ?? true }
     private static let seenKey = "dailyStar.seen.v1"
     private static let reachedKey = "dailyStar.reached.v1"
     /// Runs worth stopping for.
@@ -175,7 +169,7 @@ struct DayDone: Identifiable, Equatable {
     @Published private(set) var holding = false
     /// Goes up as today's star lands in the week.
     @Published private(set) var landings = 0
-    @Published private(set) var card: DayDone?
+    @Published var card: DayDone?
     @Published private(set) var milestone: Int?
 
     private var known: (day: Int, written: Bool)?
@@ -337,14 +331,12 @@ struct DayStarMark: View {
     var width: CGFloat = 26
     /// Goes up when it has just been earned, for its sparks.
     var beat = 0
-    /// Along the week, between the letters over it and the words under it.
-    var sparks: SparkWay = .sides
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.ambientActive) private var active
     @State private var waiting = false
     var body: some View {
         let height: CGFloat = width * 1.13
-        let calling: Bool = waiting && state == .open && active && !reduceMotion
+        let calling: Bool = waiting && state == .open && active && !reduceMotion && !UserDefaults.standard.bool(forKey: "previewStill")
         ZStack {
             StarShape().fill(state == .open ? StarGold.wash.opacity(0.75) : Color.primary.opacity(0.08))
                 .overlay { if state == .open { StarShape().stroke(StarGold.edge, lineWidth: max(1.2, width * 0.05)) } }
@@ -359,7 +351,7 @@ struct DayStarMark: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.46), value: state.earned)
         }
         .frame(width: width, height: height)
-        .overlay { SparkBurst(beat: beat, reach: width * 1.15, way: sparks) }
+        .overlay { SparkBurst(beat: beat, reach: width * 1.15) }
         .accessibilityHidden(true)
         .task {
             // After the page has settled, so only this grows and shrinks.

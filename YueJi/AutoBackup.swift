@@ -320,7 +320,7 @@ actor AutoBackupWriter {
         let path = url.resolvingSymlinksInPath().standardizedFileURL.path
         let home = URL(fileURLWithPath: NSHomeDirectory()).resolvingSymlinksInPath().standardizedFileURL.path
         guard path != home, !path.hasPrefix(home + "/") else {
-            throw reviewError("请选择 iCloud Drive 中的文件夹，不要选择 MoneyTrack 自己的文件夹。", "Choose a folder in iCloud Drive, outside MoneyTrack's own folder.", "Pilih folder dalam iCloud Drive, di luar folder MoneyTrack sendiri.")
+            throw reviewError("请选择 iCloud Drive 中的文件夹，不要选择月记自己的文件夹。", "Choose a folder in iCloud Drive, outside YueJi's own folder.", "Pilih folder dalam iCloud Drive, di luar folder YueJi sendiri.")
         }
         try await AutoBackupWriter.shared.validateDestination(url)
         let access = url.startAccessingSecurityScopedResource()
@@ -374,7 +374,7 @@ final class BackgroundTaskToken: @unchecked Sendable {
     private var id = UIBackgroundTaskIdentifier.invalid
     private var ended = false
     @MainActor func begin() {
-        let started = UIApplication.shared.beginBackgroundTask(withName: "MoneyTrack backup") { [weak self] in self?.end() }
+        let started = UIApplication.shared.beginBackgroundTask(withName: "YueJi backup") { [weak self] in self?.end() }
         lock.lock()
         if ended {
             lock.unlock()
@@ -536,9 +536,9 @@ private struct BackupDetailsLink: View {
     var body: some View {
         Button { showing = true } label: {
             Text(tr("备份如何运作", "How backups work", "Cara sandaran berfungsi")).font(.footnote.weight(.semibold))
-                .frame(minHeight: 32)
+                .frame(minHeight: 32).contentShape(Rectangle())
         }
-        .buttonStyle(RowWordStyle())
+        .buttonStyle(.borderless)
         .accessibilityIdentifier("backup.auto.details")
         .sheet(isPresented: $showing) { BackupDetailsView() }
     }
@@ -617,7 +617,7 @@ struct BackupRecoverySection: View {
             .accessibilityIdentifier("backup.recover")
             if reading { ReadingRow(label: tr("正在读取备份…", "Reading backup…", "Membaca sandaran…"), size: 56) }
             if restored {
-                Label(tr("账本已恢复。请选择备份文件夹，继续保护之后的更改。", "Ledger restored. Choose a backup folder to protect future changes.", "Lejar dipulihkan. Pilih folder sandaran untuk melindungi perubahan seterusnya."), systemImage: "checkmark.circle").labelStyle(.tight)
+                Label(tr("账本已恢复。请选择备份文件夹，继续保护之后的更改。", "Ledger restored. Choose a backup folder to protect future changes.", "Lejar dipulihkan. Pilih folder sandaran untuk melindungi perubahan seterusnya."), systemImage: "checkmark.circle")
                     .foregroundStyle(.secondary)
             }
         } footer: {
@@ -674,21 +674,28 @@ struct LedgerRecoveryView: View {
         NavigationStack {
             List {
                 Section {
-                    IslandEmptyState(title: tr("MoneyTrack 暂时打不开账本", "MoneyTrack can't open your ledger", "MoneyTrack tidak dapat membuka lejar anda"),
-                                     message: tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
-                                                 "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
-                                                 "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."),
-                                     mood: .sad)
-                        .listRowBackground(Color.clear)
-                }
-                .listSectionSpacing(4)
-                Section {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Image(systemName: "lock.doc")
+                            .font(.largeTitle)
+                            .foregroundStyle(IslandPalette.pumpkin)
+                            .accessibilityHidden(true)
+                        Text(tr("月记暂时打不开账本", "YueJi can't open your ledger", "YueJi tidak dapat membuka lejar anda"))
+                            .font(.title3.bold())
+                        Text(tr("没有删除或更改任何记录。可以再试一次，或回到较早的一份账本；打不开的那份会另外保留。",
+                                "Nothing has been deleted or changed. Try again, or go back to an earlier copy; the one that won't open is kept aside.",
+                                "Tiada rekod dipadam atau diubah. Cuba lagi, atau kembali ke salinan terdahulu; salinan yang tidak dapat dibuka disimpan berasingan."))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .padding(.vertical, 6)
+                    Text(failure)
+                        .font(.caption.monospaced())
+                        .foregroundStyle(.secondary)
+                        .textSelection(.enabled)
                     Button { retry() } label: {
-                        IslandRowLabel(title: tr("再试一次", "Try again", "Cuba lagi"), symbol: "arrow.clockwise", color: IslandPalette.sky)
+                        Label(tr("再试一次", "Try again", "Cuba lagi"), systemImage: "arrow.clockwise")
                     }
                     .accessibilityIdentifier("recovery.retry")
-                } footer: {
-                    Text(failure).textSelection(.enabled)
                 }
                 if checking {
                     Section {
@@ -699,7 +706,7 @@ struct LedgerRecoveryView: View {
                     if let unreadableCopy {
                         Section {
                             ShareLink(item: unreadableCopy) {
-                                IslandRowLabel(title: tr("分享打不开的账本", "Share the ledger that won't open", "Kongsi lejar yang tidak dapat dibuka"), symbol: "square.and.arrow.up", color: IslandPalette.pebble)
+                                Label(tr("分享打不开的账本", "Share the ledger that won't open", "Kongsi lejar yang tidak dapat dibuka"), systemImage: "square.and.arrow.up")
                             }
                         } footer: {
                             Text(tr("把这个文件交给开发者，就能在不丢失记录的情况下修好。", "Sending this file lets the problem be fixed without losing any records.", "Menghantar fail ini membolehkan masalah dibaiki tanpa kehilangan rekod."))
@@ -716,12 +723,11 @@ struct LedgerRecoveryView: View {
             .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
                 do { read(try result.get()) } catch { self.error = error.localizedDescription }
             }
-            .alert(tr("用这一份替换打不开的账本？", "Use this copy in place of the ledger that won't open?", "Guna salinan ini menggantikan lejar yang tidak dapat dibuka?"),
-                   isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } })) {
+            .confirmationDialog(tr("用这一份替换打不开的账本？", "Use this copy in place of the ledger that won't open?", "Guna salinan ini menggantikan lejar yang tidak dapat dibuka?"),
+                                isPresented: Binding(get: { pending != nil }, set: { if !$0 { pending = nil } }), titleVisibility: .visible) {
                 Button(tr("使用这一份", "Use this copy", "Guna salinan ini"), role: .destructive) {
                     if let data = pending?.data { replace(with: data) }
                 }
-                Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
             } message: {
                 let which: String = pending?.label ?? ""
                 let kept: String = tr("打不开的账本会另外保留，不会删除。", "The ledger that won't open is kept aside, not deleted.", "Lejar yang tidak dapat dibuka disimpan berasingan, tidak dipadam.")
@@ -742,7 +748,7 @@ struct LedgerRecoveryView: View {
                 Button {
                     pending = (snapshot.data, tr("自动副本：", "Automatic copy: ", "Salinan automatik: ") + saved)
                 } label: {
-                    IslandRowLabel(title: tr("使用这一份", "Use this copy", "Guna salinan ini"), symbol: "clock.arrow.circlepath", color: IslandPalette.mint)
+                    Label(tr("使用这一份", "Use this copy", "Guna salinan ini"), systemImage: "clock.arrow.circlepath")
                 }
                 .accessibilityIdentifier("recovery.snapshot")
             } else {
@@ -750,7 +756,7 @@ struct LedgerRecoveryView: View {
                     .foregroundStyle(.secondary)
             }
             Button { importing = true } label: {
-                IslandRowLabel(title: tr("选择备份文件…", "Choose a backup file…", "Pilih fail sandaran…"), symbol: "arrow.down.doc.fill", color: IslandPalette.sky)
+                Label(tr("选择备份文件…", "Choose a backup file…", "Pilih fail sandaran…"), systemImage: "arrow.down.doc")
             }
         } header: {
             Text(tr("回到较早的账本", "Go back to an earlier copy", "Kembali ke salinan terdahulu"))
@@ -825,9 +831,7 @@ struct BackupWelcomeView: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink { CloudAccountView() } label: {
-                        IslandRowLabel(title: tr("登录账号，恢复云端账本", "Sign in to recover your cloud ledger", "Log masuk untuk pulihkan lejar awan"), symbol: "icloud.and.arrow.down.fill", color: IslandPalette.sky)
-                    }
+                    NavigationLink(tr("登录账号，恢复云端账本", "Sign in to recover your cloud ledger", "Log masuk untuk pulihkan lejar awan")) { CloudAccountView() }
                 }
                 BackupRecoverySection()
                 AutoBackupSection()

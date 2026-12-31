@@ -29,8 +29,6 @@ enum Feel: Equatable {
     case received, reached, removed, returned, ready
     /// The opening, the moon or a star reaching its place, a finger on the moon.
     case opening, landed, moon
-    /// The sky stirs: a breath of wind that swells and is gone, with a few light touches in it.
-    case breeze
     /// So many bank cards coming to rest one after another.
     case dealt(Int)
     /// So many stars of the week, one after another, and then today's.
@@ -59,9 +57,6 @@ enum Feel: Equatable {
         case .opening: return [TouchBeat(at: 0.04, force: 0.36, edge: 0.05, length: 0.56), TouchBeat(at: 0.66, force: 0.8, edge: 0.45)]
         case .landed: return [TouchBeat(at: 0, force: 0.62, edge: 0.3)]
         case .moon: return [TouchBeat(at: 0, force: 0.5, edge: 0.05, length: 0.5), TouchBeat(at: 0.56, force: 0.42, edge: 0.7)]
-        case .breeze:
-            let touches: [TouchBeat] = [(0.24, 0.2), (0.45, 0.24), (0.66, 0.18), (0.92, 0.12)].map { TouchBeat(at: $0.0, force: $0.1, edge: 0.65) }
-            return [TouchBeat(at: 0.05, force: 0.3, edge: 0.05, length: 0.92)] + touches
         case .dealt(let count):
             return (0..<max(0, min(count, 9))).map { TouchBeat(at: 0.24 + 0.04 * Double($0), force: 0.46 - 0.025 * Double($0), edge: 0.5) }
         case .stars(let count):
@@ -109,6 +104,7 @@ enum Feel: Equatable {
     }
     static func play(_ feel: Feel) {
         guard enabled else { return }
+        PreviewMarks.card("touch", String(describing: feel))
         if let known = feel.system { notice.notificationOccurred(known); return }
         // Values passing under a finger: the generator made for quick single taps.
         if case .tick = feel, let beat = feel.beats.first {
@@ -178,8 +174,6 @@ private actor HapticHand {
         case moon = "MoonCue", ready = "ReadyCue", caution = "CautionCue", refused = "RefusedCue"
         /// A festival's small bells, once the opening's moon has landed.
         case festive = "FestiveCue"
-        /// The day's sky stirs: a breath of wind, and a few bells hung in it.
-        case breeze = "BreezeCue"
         /// Values passing under a finger, low to high.
         case pluck1 = "Pluck1", pluck2 = "Pluck2", pluck3 = "Pluck3", pluck4 = "Pluck4"
         case pluck5 = "Pluck5", pluck6 = "Pluck6", pluck7 = "Pluck7", pluck8 = "Pluck8"
@@ -200,6 +194,7 @@ private actor HapticHand {
     }
     private let voice = SoundVoice()
     private var files: [Cue: Data] = [:]
+    private var lastPluck: Double = 0
 
     private var allowed: (Cue) -> Bool {
         let enabled = UserDefaults.standard.object(forKey: "animationSounds") as? Bool ?? true
@@ -216,6 +211,7 @@ private actor HapticHand {
     func play(_ cue: Cue, volume: Float = 1) {
         guard allowed(cue), UIApplication.shared.applicationState == .active, let data = file(cue) else { return }
         let asked: Double = ProcessInfo.processInfo.systemUptime
+        PreviewMarks.card("asked", cue.rawValue)
         Task { await voice.play(cue, data: data, asked: asked, volume: volume) }
     }
     /// Gets the sounds of a moment about to come ready, so that they start with it.
@@ -223,6 +219,14 @@ private actor HapticHand {
         let wanted: [(String, Data)] = cues.filter(allowed).compactMap { cue in file(cue).map { (cue.rawValue, $0) } }
         guard !wanted.isEmpty else { return }
         Task { await voice.prepare(wanted) }
+    }
+    /// A soft pluck for a value (0–1) under the finger; a quick swipe leaves some out, so it never rattles.
+    func pluck(_ weight: Double) {
+        let now: Double = ProcessInfo.processInfo.systemUptime
+        guard now - lastPluck >= Cue.apart else { return }
+        lastPluck = now
+        let index: Int = Int((min(max(weight, 0), 1) * Double(Cue.plucks.count - 1)).rounded())
+        play(Cue.plucks[index])
     }
     func stop() { Task { await voice.stop() } }
 }
@@ -246,12 +250,12 @@ private actor SoundVoice {
     func play(_ cue: FeedbackSounds.Cue, data: Data, asked: Double, volume: Float) {
         wake()
         guard fits(cue, asked: asked), let player = free(cue.rawValue, data: data) else {
-            restLater(after: 0)
+            PreviewMarks.card("left out", cue.rawValue); restLater(after: 0)
             return
         }
         // The very first time, getting it ready can take a moment as well.
         if !player.isPlaying { player.prepareToPlay() }
-        guard fits(cue, asked: asked) else { restLater(after: 0); return }
+        guard fits(cue, asked: asked) else { PreviewMarks.card("left out, late", cue.rawValue); restLater(after: 0); return }
         if FeedbackSounds.Cue.plucks.contains(cue) { lastPluck = ProcessInfo.processInfo.systemUptime }
         player.volume = volume
         player.currentTime = 0
@@ -261,6 +265,7 @@ private actor SoundVoice {
             wake()
             player.play()
         }
+        PreviewMarks.card(player.isPlaying ? "rings" : "SILENT", cue.rawValue)
         restLater(after: player.duration)
     }
     private func fits(_ cue: FeedbackSounds.Cue, asked: Double) -> Bool {
@@ -396,10 +401,12 @@ enum Moment: Equatable {
         FeedbackHaptics.prepare()
         FeedbackSounds.shared.prepare([.saved, .savedMid, .savedDeep, .flight])
     }
-    /// The finger passes over a value, `weight` (0–1) of the largest there. It is felt and never heard: a sound that follows
-    /// the finger is a nuisance (the owner, 27 December 2026).
-    static func slide(_ weight: Double) { FeedbackHaptics.play(.tick(weight)) }
-    /// A day or a month without spending is felt faintly.
+    /// The finger passes over a value, `weight` (0–1) of the largest there.
+    static func slide(_ weight: Double) {
+        FeedbackHaptics.play(.tick(weight))
+        FeedbackSounds.shared.pluck(weight)
+    }
+    /// A day or a month without spending is felt, faintly, and not heard.
     static func slide(_ cents: Int, of largest: Int) {
         guard cents != 0, largest > 0 else { FeedbackHaptics.play(.tick(0)); return }
         slide(min(1, Double(abs(cents)) / Double(largest)))
@@ -413,7 +420,7 @@ enum Moment: Equatable {
     /// Long enough to learn whether a star sets out, too short to notice.
     static let patience: Double = 0.09
     /// A star that never lands doesn't swallow the chime. It takes a second; a busy phone may need longer.
-    nonisolated static let longest: Double = 2.6
+    nonisolated static let longest: Double = 2.6 * PreviewMarks.slow
     /// Between a chime and what follows from it.
     static let breath: Double = 0.55
     private let tell: @MainActor (Moment) -> Void

@@ -51,7 +51,7 @@ struct MoonFriend: View {
 
     private struct Life: Equatable { let moving: Bool; let mood: MoonMood }
     private var moving: Bool {
-        lively && visible && active && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled
+        lively && visible && active && phase == .active && !reduceMotion && !ProcessInfo.processInfo.isLowPowerModeEnabled && !UserDefaults.standard.bool(forKey: "previewStill")
     }
     private var breathing: Bool { moving && !settled }
     private var pose: MoonPose {
@@ -67,9 +67,40 @@ struct MoonFriend: View {
         breathing ? .easeInOut(duration: seconds).repeatForever(autoreverses: true) : .smooth(duration: 0.4)
     }
 
-    /// The app has had no mascot since 3.0.0: its icon stands where the moon used to.
     var body: some View {
-        AppIconPicture(size: size * 0.68).frame(width: size, height: Self.height(size)).accessibilityHidden(true)
+        let k: CGFloat = size / 832
+        ZStack(alignment: .topLeading) {
+            moon
+                .frame(width: 732 * k, height: 730 * k)
+                .keyframeAnimator(initialValue: MoonHop(), trigger: reduceMotion ? 0 : hops) { view, hop in
+                    view
+                        .scaleEffect(x: 1 + 0.5 * hop.squash, y: 1 - 0.5 * hop.squash, anchor: Self.feet)
+                        .offset(y: CGFloat(hop.lift) * k)
+                } keyframes: { _ in
+                    KeyframeTrack(\.squash) {
+                        CubicKeyframe(0.17 * high, duration: 0.11)
+                        CubicKeyframe(-0.1 * high, duration: 0.1)
+                        CubicKeyframe(0, duration: 0.12)
+                        CubicKeyframe(0.11 * high, duration: 0.1)
+                        SpringKeyframe(0, duration: 0.5, spring: Spring(duration: 0.34, bounce: 0.5))
+                    }
+                    KeyframeTrack(\.lift) {
+                        LinearKeyframe(0, duration: 0.11)
+                        CubicKeyframe(-58 * high, duration: 0.15)
+                        CubicKeyframe(0, duration: 0.15)
+                        LinearKeyframe(0, duration: 0.4)
+                    }
+                }
+                .offset(x: 50 * k, y: 70 * k)
+            companion(k)
+        }
+        .frame(width: size, height: Self.height(size), alignment: .topLeading)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { visible = true }
+        .onDisappear { visible = false }
+        .onChange(of: hops) { _, _ in stir() }
+        .task(id: Life(moving: moving, mood: mood)) { await live() }
     }
 
     /// The body with its face: leaning with its mood, breathing, and swaying a little.
@@ -164,9 +195,9 @@ struct MoonFriend: View {
 }
 
 extension View {
-    /// Nothing hops any more, so nothing answers a tap.
+    /// What a tap on the moon does. The moon takes no touches itself, so that it never covers what it stands on.
     func moonTap(_ action: @escaping () -> Void) -> some View {
-        self
+        overlay { Color.clear.contentShape(Rectangle()).onTapGesture(perform: action) }
     }
 }
 
@@ -175,32 +206,24 @@ struct MoonGlow: View {
     /// From edge to edge. A list row cuts off whatever leaves it, so the space around the moon has to hold all of it.
     let size: CGFloat
     @Environment(\.colorScheme) private var scheme
-    var body: some View { Color.clear.frame(width: size, height: size).allowsHitTesting(false).accessibilityHidden(true) }
+    var body: some View {
+        let dark: Bool = scheme == .dark
+        let gold: Color = dark ? Color(red: 1, green: 216 / 255, blue: 122 / 255) : Color(red: 1, green: 226 / 255, blue: 138 / 255)
+        let strong: Double = dark ? 0.34 : 0.62
+        Circle()
+            .fill(RadialGradient(stops: [
+                Gradient.Stop(color: gold.opacity(strong), location: 0),
+                Gradient.Stop(color: gold.opacity(strong * 0.92), location: 0.4),
+                Gradient.Stop(color: gold.opacity(strong * 0.34), location: 0.72),
+                Gradient.Stop(color: gold.opacity(0), location: 1),
+            ], center: .center, startRadius: 0, endRadius: size / 2))
+            .frame(width: size, height: size)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
 // MARK: - Sparks
-
-/// Where a burst of sparks flies: to where no word stands.
-enum SparkWay {
-    case around, up, left, right
-    /// Along a row, to both sides of it.
-    case sides
-    /// Up and down, along the edge of a card.
-    case edge
-
-    /// The way one of so many takes, clockwise from the right.
-    func angle(_ index: Int, of count: Int) -> Double {
-        let part: Double = Double(index) / Double(max(1, count - 1)) - 0.5
-        switch self {
-        case .around: return Double(index) / Double(max(1, count)) * 2 * Double.pi + 0.3
-        case .up: return -0.5 * Double.pi + 1.1 * Double.pi * part
-        case .left: return Double.pi + 0.86 * Double.pi * part
-        case .right: return 0.86 * Double.pi * part
-        case .sides: return (index / 2 % 2 == 0 ? 0 : Double.pi) + 0.7 * part
-        case .edge: return (index % 2 == 0 ? -0.5 : 0.5) * Double.pi + 0.4 * part
-        }
-    }
-}
 
 /// Small stars and dots leaving a point, once for each beat: where a star lands or is earned.
 struct SparkBurst: View {
@@ -208,11 +231,10 @@ struct SparkBurst: View {
     let beat: Int
     var reach: CGFloat = 34
     var count = 9
-    var way: SparkWay = .around
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var spread: Double = 1
     var body: some View {
-        SparkRing(spread: spread, count: count, reach: reach, way: way)
+        SparkRing(spread: spread, count: count, reach: reach)
             .frame(width: reach * 2 + 18, height: reach * 2 + 18)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
@@ -230,7 +252,6 @@ private struct SparkRing: View, Animatable {
     var spread: Double
     let count: Int
     let reach: CGFloat
-    let way: SparkWay
     var animatableData: Double {
         get { spread }
         set { spread = newValue }
@@ -241,7 +262,7 @@ private struct SparkRing: View, Animatable {
             let out: Double = 1 - pow(1 - spread, 2.4)
             for index in 0..<count {
                 let large: Bool = index % 2 == 0
-                let angle: Double = way.angle(index, of: count)
+                let angle: Double = Double(index) / Double(count) * 2 * Double.pi + 0.3
                 let far: CGFloat = reach * CGFloat(out) * (large ? 1 : 0.68)
                 let place = CGPoint(x: size.width / 2 + CGFloat(cos(angle)) * far, y: size.height / 2 + CGFloat(sin(angle)) * far)
                 let left: Double = 1 - spread
