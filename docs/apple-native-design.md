@@ -292,6 +292,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - **The name of a function is in the main ink**: tiles on Tools and in the rows of actions. A category in the entry form keeps
   the grey until it is chosen.
 - **Nothing is read through the foot of a page.** `FootFade` fades the rows out before the tab bar or a page's own buttons.
+  A very dark card also has to end there itself (`AboveTheBar`): the bar's glass takes its colour from the list, faded or not.
 - **The chosen tab is in the accent colour.** The tab bar must not be given a `toolbarColorScheme`: that takes its tint away.
 - **What, then how much.** On the four cards of Tools the name stands above the figure, as everywhere else.
 - **Nothing only behind a swipe.** What a row can do has a `RowPillButton` or a `RowCross` in the row, or stands on the page it
