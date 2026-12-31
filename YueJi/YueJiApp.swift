@@ -2271,22 +2271,18 @@ private struct CheerStage: View {
 /// The year's story: playing, or one moment of one scene (`-previewScreen scene -previewScene month -previewAt 2`).
 private struct StoryPreview: View {
     @EnvironmentObject private var model: LedgerModel
-    static func story(_ model: LedgerModel) -> MoonStory {
-        let asked: [Int] = (UserDefaults.standard.string(forKey: "previewStoryMonth") ?? "").split(separator: "-").compactMap { Int($0) }
-        if asked.count == 2, let month = Calendar.app.date(from: DateComponents(year: asked[0], month: asked[1], day: 1)) {
-            return MoonStory(ledger: model.ledger, review: model.ledger.monthlyReview(month))
-        }
+    static func story(_ model: LedgerModel) -> YearStory {
         let year: Int = Calendar.app.component(.year, from: Date()) - (UserDefaults.standard.bool(forKey: "previewLastYear") ? 1 : 0)
-        return MoonStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: year))
+        return YearStory(ledger: model.ledger, snapshot: YearSnapshot(ledger: model.ledger, year: year))
     }
     var body: some View {
         let kept = UserDefaults.standard
         let hidden: Bool = kept.bool(forKey: "previewHidden")
-        if PreviewDriver.screen == "scene", let card = MoonStory.Card(rawValue: kept.string(forKey: "previewScene") ?? "") {
-            let from: MoonStory.Card? = kept.string(forKey: "previewFrom").flatMap { MoonStory.Card(rawValue: $0) }
-            MoonStoryView(story: Self.story(model), hidden: hidden, still: StoryStill(card: card, time: kept.double(forKey: "previewAt"), from: from))
+        if PreviewDriver.screen == "scene", let card = YearStory.Card(rawValue: kept.string(forKey: "previewScene") ?? "") {
+            let from: YearStory.Card? = kept.string(forKey: "previewFrom").flatMap { YearStory.Card(rawValue: $0) }
+            YearStoryView(story: Self.story(model), hidden: hidden, still: StoryStill(card: card, time: kept.double(forKey: "previewAt"), from: from))
         } else {
-            MoonStoryView(story: Self.story(model), hidden: hidden)
+            YearStoryView(story: Self.story(model), hidden: hidden)
         }
     }
 }
