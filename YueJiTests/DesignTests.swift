@@ -1075,6 +1075,41 @@ final class DesignTests: XCTestCase {
         XCTAssertEqual(ledger.bankAccounts.map(\.id), ["wallet", "bank", "savings", "card"], "What is saved stays as it was")
         XCTAssertTrue(AccountOrder.largestFirst([], [:]).isEmpty)
     }
+    /// Small words need 4.5 to 1 against what they stand on, in both looks.
+    func testSmallWordsAreDarkEnoughToRead() {
+        func parts(_ color: UIColor) -> (red: CGFloat, green: CGFloat, blue: CGFloat, alpha: CGFloat) {
+            var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+            color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+            return (red, green, blue, alpha)
+        }
+        func light(_ values: [CGFloat]) -> CGFloat {
+            let linear: [CGFloat] = values.map { $0 <= 0.03928 ? $0 / 12.92 : pow(($0 + 0.055) / 1.055, 2.4) }
+            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+        }
+        for style in [UIUserInterfaceStyle.light, .dark] {
+            let traits = UITraitCollection(userInterfaceStyle: style)
+            let ink = parts(UIColor(IslandTheme.quiet).resolvedColor(with: traits))
+            for ground in [UIColor.systemGroupedBackground, UIColor.secondarySystemGroupedBackground] {
+                let under = parts(ground.resolvedColor(with: traits))
+                let seen: [CGFloat] = [(ink.red, under.red), (ink.green, under.green), (ink.blue, under.blue)].map { $0.0 * ink.alpha + $0.1 * (1 - ink.alpha) }
+                let one: CGFloat = light(seen) + 0.05
+                let other: CGFloat = light([under.red, under.green, under.blue]) + 0.05
+                XCTAssertGreaterThan(max(one, other) / min(one, other), 4.5, style == .dark ? "dark" : "light")
+            }
+        }
+    }
+    func testAQuestionIsAskedOnlyOnItsOwnRow() {
+        struct Row: Identifiable { let id: String }
+        var asked: Row? = Row(id: "a")
+        let binding = Binding<Row?>(get: { asked }, set: { asked = $0 })
+        XCTAssertTrue(binding.asks(about: "a").wrappedValue)
+        XCTAssertFalse(binding.asks(about: "b").wrappedValue)
+        // Another row going away must not close the question of this one.
+        binding.asks(about: "b").wrappedValue = false
+        XCTAssertEqual(asked?.id, "a")
+        binding.asks(about: "a").wrappedValue = false
+        XCTAssertNil(asked)
+    }
     func testAMonthThatDoubledIsComparedByItsAmount() {
         XCTAssertTrue(MonthComparison.words(spent: 140_140, previous: 10_190).contains(money(129_950)))
         XCTAssertFalse(MonthComparison.words(spent: 140_140, previous: 10_190).contains("%"))

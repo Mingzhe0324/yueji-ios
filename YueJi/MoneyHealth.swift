@@ -428,10 +428,10 @@ struct MoneyHealthView: View {
                     MoneyHealthRing(score: health.score, ready: health.ready, total: health.parts.count)
                     VStack(alignment: .leading, spacing: 4) {
                         Text(health.score.map(MoneyHealth.grade) ?? tr("还不能评分", "Not enough to score", "Belum cukup untuk dinilai")).font(.title2.bold())
-                        Text(healthBasis(health)).font(.footnote).foregroundStyle(.secondary)
+                        Text(healthBasis(health)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         if health.score == nil {
                             Text(tr("已有 \(health.ready)/\(health.parts.count) 项；补上下面标着“—”的项目就能评分。", LocalizedPhrase("\(health.ready) of \(health.parts.count) parts ready. Fill in the ones marked “—” below to get a score."), "\(health.ready) daripada \(health.parts.count) bahagian sedia. Lengkapkan yang bertanda “—” di bawah untuk mendapat skor."))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
@@ -456,7 +456,7 @@ struct MoneyHealthView: View {
                     IslandRowLabel(title: tr("净资产", "Net worth", "Nilai bersih"), symbol: "scalemass.fill", color: IslandPalette.leaf)
                 }
             } footer: {
-                Text(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja."))
+                Text(tr("记录得越完整（收入、预算、账户、债务），分数越准。只供参考。", "The more you record (income, budgets, accounts, debts), the fairer the score. A guide only.", "Lebih lengkap rekod anda (pendapatan, bajet, akaun, hutang), lebih adil skornya. Panduan sahaja.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -473,7 +473,7 @@ private struct MoneyHealthPartRow: View {
         } details: {
             if let score = part.score { ThinMeter(value: Double(score) / 100, tint: moneyHealthColor(score)).padding(.vertical, 2) }
             Text(part.summary).font(.subheadline).fixedSize(horizontal: false, vertical: true)
-            Text(part.tip).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(part.tip).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .combine)
     }
@@ -488,7 +488,7 @@ func healthBasis(_ health: MoneyHealth) -> String {
 }
 
 func moneyHealthColor(_ score: Int?) -> Color {
-    guard let score else { return Color.secondary }
+    guard let score else { return IslandTheme.quiet }
     if score >= 80 { return IslandPalette.mint }
     if score >= 60 { return IslandTheme.accent }
     if score >= 40 { return IslandPalette.pumpkin }
@@ -512,7 +512,7 @@ private struct MoneyHealthRing: View {
             if let score {
                 Text(String(score)).font(.title.bold().monospacedDigit()).contentTransition(.numericText())
             } else {
-                Text("\(ready)/\(total)").font(.title3.bold().monospacedDigit()).foregroundStyle(.secondary)
+                Text("\(ready)/\(total)").font(.title3.bold().monospacedDigit()).foregroundStyle(IslandTheme.quiet)
             }
         }
         .onAppear {
@@ -545,10 +545,10 @@ struct FuelSubsidyView: View {
             Section {
                 MonthPicker(month: $month, latest: Date(), spending: false).pageRow()
                 VStack(alignment: .leading, spacing: 8) {
-                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(tr("已用补贴油量", "Subsidised fuel used", "Minyak bersubsidi digunakan")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     HeroCount(figure: FuelSubsidy.litres(summary.used), rest: "/ " + FuelSubsidy.litres(summary.quota))
                     ThinMeter(value: summary.share, tint: quotaColor(summary.share), height: 8)
-                    Text(statusLine(summary)).font(.footnote).foregroundStyle(.secondary)
+                    Text(statusLine(summary)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -565,15 +565,15 @@ struct FuelSubsidyView: View {
             }
             Section {
                 if summary.fills.isEmpty {
-                    Text(tr("这个月没有加油站付款。", "No petrol station payments this month.", "Tiada bayaran stesen minyak bulan ini.")).foregroundStyle(.secondary)
+                    Text(tr("这个月没有加油站付款。", "No petrol station payments this month.", "Tiada bayaran stesen minyak bulan ini.")).foregroundStyle(IslandTheme.quiet)
                 }
                 ForEach(summary.fills) { fill in
                     NavigationLink { ExpenseDetailView(id: fill.expense.id, embeddedInNavigation: true) } label: { FuelFillRow(fill: fill) }
                 }
             } header: {
-                Text(tr("加油记录", "Fill-ups", "Isian minyak"))
+                Text(tr("加油记录", "Fill-ups", "Isian minyak")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain."))
+                Text(tr("按在加油站付的金额估算，实际余额以官方记录为准。在站内商店买的，请改到其他分类。", "Estimated from what you paid at petrol stations; the official balance may differ. Move station shop purchases to another category.", "Dianggar daripada bayaran di stesen minyak; baki rasmi mungkin berbeza. Pindahkan pembelian kedai stesen ke kategori lain.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 Picker(tr("每月配额", "Monthly quota", "Kuota bulanan"), selection: $quota) {
@@ -582,7 +582,7 @@ struct FuelSubsidyView: View {
                 }
                 Toggle(tr("用到 80% 和用完时提醒", "Alert at 80% and when used up", "Maklum pada 80% dan apabila habis"), isOn: $alerts)
             } footer: {
-                Text(tr("BUDI95：符合资格的公民 RON95 每升 RM1.99，每月 300 升（2026 年 4 至 8 月曾为 200 升）。超出部分按市场价。", "BUDI95: RON95 at RM1.99 a litre for eligible citizens, up to 300 L a month (200 L from April to August 2026). Fuel beyond that is at the market price.", "BUDI95: RON95 pada RM1.99 seliter untuk warganegara layak, sehingga 300 L sebulan (200 L dari April hingga Ogos 2026). Selebihnya pada harga pasaran."))
+                Text(tr("BUDI95：符合资格的公民 RON95 每升 RM1.99，每月 300 升（2026 年 4 至 8 月曾为 200 升）。超出部分按市场价。", "BUDI95: RON95 at RM1.99 a litre for eligible citizens, up to 300 L a month (200 L from April to August 2026). Fuel beyond that is at the market price.", "BUDI95: RON95 pada RM1.99 seliter untuk warganegara layak, sehingga 300 L sebulan (200 L dari April hingga Ogos 2026). Selebihnya pada harga pasaran.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -626,7 +626,7 @@ private struct FuelFillRow: View {
         RecordRow(symbol: "fuelpump.fill", color: IslandPalette.pumpkin, title: fill.expense.displayName) {
             Text(money(fill.cents))
         } details: {
-            Text(when + " · ≈ " + litres).font(.footnote).foregroundStyle(.secondary)
+            Text(when + " · ≈ " + litres).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
     }

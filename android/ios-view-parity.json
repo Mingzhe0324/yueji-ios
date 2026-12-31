@@ -538,6 +538,13 @@
       "evidence": []
     },
     {
+      "id": "ElegantStyle.swift:NamedField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "ElegantStyle.swift:RowChevron",
       "android": [],
       "behavior": "unreviewed",
@@ -1163,6 +1170,27 @@
     },
     {
       "id": "FriendsViews.swift:RowPill",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowPillButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowCross",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:SuggestionRow",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3614,6 +3642,13 @@
     },
     {
       "id": "TravelViews.swift:TravelSpendingMap",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FootFade",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

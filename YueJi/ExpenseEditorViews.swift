@@ -342,7 +342,7 @@ struct ExpenseEditor: View {
                     Image(systemName: "suitcase.rolling.fill").foregroundStyle(IslandPalette.sky).accessibilityHidden(true)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(trip.name)
-                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("算进这趟旅行", "Counts towards this trip", "Dikira dalam perjalanan ini")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -368,7 +368,7 @@ struct ExpenseEditor: View {
             Form {
                 if let saved = recoverable {
                     Section(tr("未保存的草稿", "Unsaved draft", "Draf belum disimpan")) {
-                        Text(dateLabel(saved.updated, time: true)).font(.caption).foregroundStyle(.secondary)
+                        Text(dateLabel(saved.updated, time: true)).font(.caption).foregroundStyle(IslandTheme.quiet)
                         if saved.base == original {
                             Button(tr("继续填写", "Resume draft", "Sambung draf")) { restoreDraft(saved) }
                                 .accessibilityIdentifier("transaction.draft.resume")
@@ -399,7 +399,7 @@ struct ExpenseEditor: View {
                             .accessibilityIdentifier("transaction.excludeBudget")
                     }
                 } footer: {
-                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")) }
+                        if tripID == nil && excludedFromBudget { Text(tr("账户照常扣款，支出单独列为预算外。", "Your account is still debited; spending is shown outside the budget.", "Akaun tetap ditolak; belanja dipaparkan di luar bajet.")).foregroundStyle(IslandTheme.quiet) }
                 }
                 if screenshotImport {
                     Section(tr("核对重复交易", "Review matching transactions", "Semak transaksi sepadan")) {
@@ -432,7 +432,7 @@ struct ExpenseEditor: View {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text(tr("更多账目选项", "More entry options", "Pilihan rekod lanjut")).font(.headline)
                                 Text(tr("物品、付款人、税费、地点与外币", "Items, who paid, charges, location and currency", "Item, pembayar, caj, lokasi dan mata wang"))
-                                    .font(.caption).foregroundStyle(.secondary)
+                                    .font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                             Spacer()
                             Image(systemName: moreDetails ? "chevron.up" : "chevron.down").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -451,7 +451,7 @@ struct ExpenseEditor: View {
                             ForEach(model.ledger.trips) { trip in Text(trip.name).tag(Optional(trip.id)) }
                         }
                         Text(tr("旅行只扣独立预算，个人总支出仍会保留。", "Travel uses its own budget and remains in total spending.", "Perjalanan menggunakan bajet sendiri dan kekal dalam jumlah belanja."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 ExpensePlaceField(place: $place, locator: placeLocator, notice: placeNotice) {
@@ -471,7 +471,7 @@ struct ExpenseEditor: View {
                         }
                     }
                     Section { NavigationLink(tr("退款记录", "Refunds", "Bayaran balik")) { RefundsView(expenseID: original.id) } }
-                    if original.refunded > 0 { Text(tr("已有退款，金额、日期和分账已锁定。需修改时先撤销相关退款。", "Refunds exist. Amount, date and splits are locked. Undo refunds before changing these.", "Bayaran balik wujud. Amaun, tarikh dan pembahagian dikunci. Batalkan bayaran balik sebelum mengubahnya.")).font(.footnote).foregroundStyle(.secondary) }
+                    if original.refunded > 0 { Text(tr("已有退款，金额、日期和分账已锁定。需修改时先撤销相关退款。", "Refunds exist. Amount, date and splits are locked. Undo refunds before changing these.", "Bayaran balik wujud. Amaun, tarikh dan pembahagian dikunci. Batalkan bayaran balik sebelum mengubahnya.")).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                 }
                 if let summary = (original ?? initialDraft)?.receiptSummary {
                     Section(tr("收据税费", "Receipt charges", "Caj resit")) {
@@ -486,12 +486,12 @@ struct ExpenseEditor: View {
                             Label(tr("删除这笔账目", "Delete this entry", "Padam rekod ini"), systemImage: "trash")
                                 .frame(maxWidth: .infinity, alignment: .center)
                         }
+                        .modifier(ExpenseDeletionConfirmation(entry: original, asked: $deleting, onDeleted: { dismiss() }))
                     }
                 }
                 }
             }.yuejiListSurface().entryFormSpacing().scrollDismissesKeyboard(.interactively)
                 .disabled(saving)
-                .modifier(ExpenseDeletionConfirmation(expense: $deleting, onDeleted: { dismiss() }))
                 .navigationTitle(splitOnly ? tr("分账", "Split", "Bahagi") : (original == nil ? EntryKindButton.pageTitle : tr("编辑账目", "Edit expense", "Edit belanja"))).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { requestClose() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button { beginSave() } label: {
                     EditorSaveLabel(saving: saving)
@@ -674,7 +674,7 @@ struct ExpenseEditor: View {
                 .modifier(MissingShake(progress: reduceMotion ? 0 : CGFloat(missingAmount)))
                 .animation(reduceMotion ? nil : .linear(duration: 0.4), value: missingAmount)
                 if currency != "MYR", let converted = try? total() {
-                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    Text("≈ " + money(converted)).font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
             }
             .modifier(SameAmountSearch(amount: amount, active: namesNoShop, shops: $sameAmount))
@@ -759,7 +759,7 @@ struct ExpenseEditor: View {
             } else if namesNoShop && !sameAmount.isEmpty {
                 VStack(alignment: .leading, spacing: 8) {
                     Label(tr("以前付过这个金额", "Paid this amount before", "Pernah bayar amaun ini"), systemImage: "clock.arrow.circlepath").labelStyle(.tight)
-                        .font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.caption.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     MerchantSuggestionChips(shops: sameAmount) { useShop($0) }
                 }
                 .padding(.vertical, 4)
@@ -767,7 +767,7 @@ struct ExpenseEditor: View {
             }
         } footer: {
             if !itemDrafts.isEmpty {
-                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item."))
+                Text(tr("填写物品后，消费按每件物品的分类统计。", "When items are entered, spending uses each item's category.", "Apabila item diisi, belanja menggunakan kategori setiap item.")).foregroundStyle(IslandTheme.quiet)
             }
         }.disabled(locked)
     }
@@ -836,15 +836,15 @@ struct ExpenseEditor: View {
                 }
             }
         } header: {
-            Text(tr("谁付款", "Who paid", "Siapa membayar"))
-        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. A friend's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran rakan tidak dikira sebagai wang keluar daripada akaun anda.")) }
+            Text(tr("谁付款", "Who paid", "Siapa membayar")).foregroundStyle(IslandTheme.quiet)
+        } footer: { Text(tr("消费按个人份额计算；他人代付不会计入我账户的付款。", "Spending uses your personal share. A friend's payment does not count as money leaving your account.", "Belanja menggunakan bahagian anda. Bayaran rakan tidak dikira sebagai wang keluar daripada akaun anda.")).foregroundStyle(IslandTheme.quiet) }
             .disabled((original?.refunded ?? 0) > 0 || (original.map { model.ledger.hasActiveSettlement(expenseID: $0.id) } ?? false))
     }
     private var merchantSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 12) {
-                if !typeSize.isAccessibilitySize { Image(systemName: "storefront").foregroundStyle(.secondary).frame(width: 24).accessibilityHidden(true) }
+                if !typeSize.isAccessibilitySize { Image(systemName: "storefront").foregroundStyle(IslandTheme.quiet).frame(width: 24).accessibilityHidden(true) }
                 TextField(tr("商户（选填）", "Merchant (optional)", "Peniaga (pilihan)"), text: $name)
                     .autocorrectionDisabled()
                     .accessibilityIdentifier("transaction.merchant")
@@ -859,7 +859,7 @@ struct ExpenseEditor: View {
             VStack(alignment: .leading, spacing: 8) {
                 // By their tops: a field that grows line by line reports no usable baseline.
                 HStack(alignment: .top, spacing: 12) {
-                if !typeSize.isAccessibilitySize { Image(systemName: "text.alignleft").foregroundStyle(.secondary).frame(width: 24).padding(.top, 3).accessibilityHidden(true) }
+                if !typeSize.isAccessibilitySize { Image(systemName: "text.alignleft").foregroundStyle(IslandTheme.quiet).frame(width: 24).padding(.top, 3).accessibilityHidden(true) }
                 TextField(tr("账目名称／描述（选填）", "Name / description (optional)", "Nama / penerangan (pilihan)"), text: $entryDescription, axis: .vertical)
                     .lineLimit(1...4)
                     .focused($focusedField, equals: .entryDescription)
@@ -892,10 +892,10 @@ struct ExpenseEditor: View {
                 Picker(tr("币种", "Currency", "Mata wang"), selection: Binding(get: { currency }, set: { chooseCurrency($0) })) { ForEach(Currency.codes, id: \.self) { Text($0).tag($0) } }
                 if currency != "MYR" {
                     if rateLoading { ProgressView() }
-                    if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(.secondary) }
-                    Text("1 \(currency) = ? MYR").font(.footnote).foregroundStyle(.secondary)
+                    if !rateNote.isEmpty { Text(rateNote).font(.footnote).foregroundStyle(IslandTheme.quiet) }
+                    Text("1 \(currency) = ? MYR").font(.footnote).foregroundStyle(IslandTheme.quiet)
                     TextField(tr("汇率", "Exchange rate", "Kadar pertukaran"), text: $rate).keyboardType(.decimalPad).focused($focusedField, equals: .rate).disabled(rateLoading)
-                    Text(tr("可填写银行实际汇率。保存后不会随参考汇率变化。", "You may enter your bank's actual rate. Saved entries will not change with market rates.", "Anda boleh isi kadar sebenar bank. Rekod disimpan tidak berubah mengikut kadar pasaran.")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("可填写银行实际汇率。保存后不会随参考汇率变化。", "You may enter your bank's actual rate. Saved entries will not change with market rates.", "Anda boleh isi kadar sebenar bank. Rekod disimpan tidak berubah mengikut kadar pasaran.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     if let n = try? total() { LabeledContent(tr("换算为", "Converted to", "Ditukar kepada"), value: money(n)) }
                 }
             } label: {
@@ -924,10 +924,10 @@ struct ExpenseEditor: View {
             layout {
             TextField(tr("朋友姓名", "Friend's name", "Nama rakan"), text: p.name)
             if equal {
-                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(.secondary).fixedSize() }
+                if let shares, shares.indices.contains(index) { Text(money(shares[index])).monospacedDigit().foregroundStyle(IslandTheme.quiet).fixedSize() }
             } else {
                 HStack(spacing: 4) {
-                    Text("RM").foregroundStyle(.secondary).fixedSize()
+                    Text("RM").foregroundStyle(IslandTheme.quiet).fixedSize()
                     TextField("0.00", text: p.amount).keyboardType(.decimalPad).monospacedDigit().multilineTextAlignment(.trailing)
                         .frame(minWidth: 56).fixedSize(horizontal: true, vertical: false)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
@@ -1007,7 +1007,7 @@ struct ExpenseEditor: View {
             }
         } footer: {
             if splitting && currency != "MYR" && !splitByItem {
-                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR."))
+                Text(tr("分账和还款都按 MYR 计算。", "Shares and repayments are in MYR.", "Bahagian dan bayaran balik dikira dalam MYR.")).foregroundStyle(IslandTheme.quiet)
             }
         }
             .disabled((original?.refunded ?? 0) > 0)
@@ -1187,7 +1187,7 @@ private struct UsualPaymentChips: View {
         VStack(alignment: .leading, spacing: 8) {
             Label(tr("这个时候常付的", "Usual around now", "Biasa sekitar masa ini"), systemImage: "sparkles").labelStyle(.tight)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(IslandTheme.quiet)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(payments) { payment in
@@ -1209,7 +1209,7 @@ private struct UsualPaymentChips: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(payment.merchant).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
-                Text(money(payment.cents) + " · " + reason(payment)).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                Text(money(payment.cents) + " · " + reason(payment)).font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(1)
             }
         }
         .padding(.horizontal, 12)

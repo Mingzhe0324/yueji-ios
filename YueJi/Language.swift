@@ -209,9 +209,9 @@ struct AppLanguageSettings: View {
                     languageRow(option)
                 }
             } header: {
-                Text(tr("更多语言 · 本机机器翻译", "More languages · on-device machine translation", "Bahasa tambahan · terjemahan mesin setempat"))
+                Text(tr("更多语言 · 本机机器翻译", "More languages · on-device machine translation", "Bahasa tambahan · terjemahan mesin setempat")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("首次使用需准备语言包，可能需要下载 Apple 翻译资源。只翻译 App 界面模板，不翻译账目、商户或银行通知原文。未翻译或校验失败的文案保留英文；系统不支持时使用英文。机器翻译可能不准确。", "Prepare a language pack before first use; Apple may need to download translation resources. Only app interface templates are translated, never entries, merchants or original bank notices. Missing or invalid translations stay in English; unsupported languages fall back to English. Machine translations may be inaccurate.", "Sediakan pek bahasa dahulu; Apple mungkin perlu memuat turun sumber terjemahan. Hanya templat antara muka diterjemah, bukan rekod, peniaga atau notifikasi bank asal. Terjemahan tiada atau tidak sah kekal dalam bahasa Inggeris; bahasa tidak disokong menggunakan Inggeris. Terjemahan mesin mungkin tidak tepat."))
+                Text(tr("首次使用需准备语言包，可能需要下载 Apple 翻译资源。只翻译 App 界面模板，不翻译账目、商户或银行通知原文。未翻译或校验失败的文案保留英文；系统不支持时使用英文。机器翻译可能不准确。", "Prepare a language pack before first use; Apple may need to download translation resources. Only app interface templates are translated, never entries, merchants or original bank notices. Missing or invalid translations stay in English; unsupported languages fall back to English. Machine translations may be inaccurate.", "Sediakan pek bahasa dahulu; Apple mungkin perlu memuat turun sumber terjemahan. Hanya templat antara muka diterjemah, bukan rekod, peniaga atau notifikasi bank asal. Terjemahan tiada atau tidak sah kekal dalam bahasa Inggeris; bahasa tidak disokong menggunakan Inggeris. Terjemahan mesin mungkin tidak tepat.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface().navigationTitle(tr("语言", "Language", "Bahasa"))
@@ -236,7 +236,7 @@ struct AppLanguageSettings: View {
                     Text(verbatim: option.name).foregroundStyle(.primary)
                     if !option.bundled {
                         Text(tr("机器翻译 · 需准备语言包", "Machine translation · language pack", "Terjemahan mesin · pek bahasa"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Spacer()
@@ -272,7 +272,7 @@ private struct LanguagePackPreparation: View {
                     if busy {
                         ProgressView(value: Double(progress), total: Double(max(LanguagePacks.templates.count, 1)))
                         Text(tr("正在准备，请保留此页面。取消后可继续。", "Preparing; keep this page open. You can cancel and resume later.", "Sedang menyediakan; kekalkan halaman ini. Boleh batal dan sambung kemudian."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     if let failure { Text(failure).foregroundStyle(IslandPalette.coral) }
                     if checked && !supported {
@@ -291,7 +291,7 @@ private struct LanguagePackPreparation: View {
                     }.disabled(busy || completed == 0)
                     if completed < LanguagePacks.templates.count {
                         Text(tr("未准备的文案继续显示英文。", "Unprepared strings continue to use English.", "Teks belum disediakan kekal dalam bahasa Inggeris."))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }

@@ -112,7 +112,7 @@ struct ExpenseItemsEditor: View {
                 if model.ledger.hasActiveSettlement(expenseID: original.id) {
                     Section {
                         Text(tr("修改物品前，请先撤销关联结算。原消费和历史记录会保留。", "Undo linked settlements before changing items. The original expense and history are preserved.", "Batalkan penyelesaian dipautkan sebelum mengubah item. Belanja asal dan sejarah dikekalkan."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }.yuejiListSurface()
@@ -316,7 +316,7 @@ struct ExpenseItemsFields: View {
                     .accessibilityValue("\(ordinal)")
                     .accessibilityLabel(tr("删除物品：", "Remove item: ", "Buang item: ") + item.wrappedValue.name)
             } header: {
-                Text(tr("物品", "Item", "Item") + " \((items.firstIndex(where: { $0.id == draft.id }) ?? 0) + 1)")
+                Text(tr("物品", "Item", "Item") + " \((items.firstIndex(where: { $0.id == draft.id }) ?? 0) + 1)").foregroundStyle(IslandTheme.quiet)
             }
         }
         Section {
@@ -331,7 +331,7 @@ struct ExpenseItemsFields: View {
                 .disabled(items.count >= 100)
             if !items.isEmpty {
                 LabeledContent(charges == nil ? tr("物品合计 / 交易总额", "Item total / transaction total", "Jumlah item / jumlah transaksi") : tr("物品合计 / 税前小计", "Item total / subtotal", "Jumlah item / subtotal"), value: money(itemTotal) + " / " + money(totalCents))
-                    .foregroundStyle(itemTotal == totalCents ? Color.secondary : IslandPalette.pumpkin)
+                    .foregroundStyle(itemTotal == totalCents ? IslandTheme.quiet : IslandPalette.pumpkin)
                 if itemTotal != totalCents {
                     LabeledContent(itemTotal < totalCents
                         ? tr("尚需分配", "Left to allocate", "Baki untuk diagihkan")
@@ -351,10 +351,10 @@ struct ExpenseItemsFields: View {
                 }
             } else if savedTransaction {
                 Text(tr("交易已保存，可稍后补充物品。取消编辑不会删除交易。", "This transaction is saved. Add items later; cancelling edits keeps the transaction.", "Transaksi ini telah disimpan. Tambah item kemudian; membatalkan edit mengekalkan transaksi."))
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         } header: {
-            Text(items.isEmpty ? tr("物品 · 选填", "Items · optional", "Item · pilihan") : tr("物品汇总", "Item summary", "Ringkasan item"))
+            Text(items.isEmpty ? tr("物品 · 选填", "Items · optional", "Item · pilihan") : tr("物品汇总", "Item summary", "Ringkasan item")).foregroundStyle(IslandTheme.quiet)
         }
     }
     private func updateRows(animate: Bool, _ update: () -> Void) {
@@ -412,12 +412,12 @@ struct ItemOwnershipPicker: View {
             } footer: {
                 Text(payer == nil
                      ? tr("可选一人或多人；多人按这件物品的小计均分。", "Choose one or more people. Multiple owners split this line total equally.", "Pilih seorang atau lebih. Jumlah baris dibahagi sama rata antara pemilik.")
-                     : tr("朋友付款的账目可分给自己和付款人。", "Split this friend-paid purchase between you and the payer.", "Bahagikan belanja ini antara anda dan pembayar."))
+                     : tr("朋友付款的账目可分给自己和付款人。", "Split this friend-paid purchase between you and the payer.", "Bahagikan belanja ini antara anda dan pembayar.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 choice(tr("沿用整笔分账", "Use transaction split", "Ikut pembahagian transaksi"), selected: ownership == nil) { ownership = nil }
             } footer: {
-                Text(tr("旧账目保留原分账。要按物品分账，请为每件物品选择归属。", "Existing entries keep their original split. Assign every item to switch to item-based splitting.", "Rekod lama mengekalkan pembahagian asal. Tetapkan pemilik setiap item untuk membahagi mengikut item."))
+                Text(tr("旧账目保留原分账。要按物品分账，请为每件物品选择归属。", "Existing entries keep their original split. Assign every item to switch to item-based splitting.", "Rekod lama mengekalkan pembahagian asal. Tetapkan pemilik setiap item untuk membahagi mengikut item.")).foregroundStyle(IslandTheme.quiet)
             }
             if let ownership, let lineCents, (try? ownership.validate()) != nil {
                 let amounts = ownership.friendAmounts(cents: lineCents)
@@ -485,7 +485,7 @@ struct ItemSplitSummary: View {
                     LabeledContent(names[key] ?? key) { AnimatedMoney(cents: totals[key] ?? 0) }
                 }
                 Text(charges == nil ? tr("均分精确到分，尾差会自动分配。", "Equal splits keep every cent, with rounding handled automatically.", "Pembahagian mengekalkan setiap sen dengan pembundaran automatik.") : tr("份额包含按物品金额分摊的税费，尾差自动分配。", "Shares include proportional charges, with rounding handled automatically.", "Bahagian termasuk caj berkadar dengan pembundaran automatik."))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }.font(.subheadline).monospacedDigit().padding(.vertical, 4)
         } else {
             Text(tr("请填写有效单价，并为每件物品选择至少一位归属人。", "Enter a valid unit price and choose at least one owner per item.", "Isi harga seunit yang sah dan pilih sekurang-kurangnya seorang pemilik setiap item."))
@@ -550,13 +550,13 @@ struct ExpenseItemsBreakdown: View {
                     Text("\(item.count) × \(money(item.unitCents))").monospacedDigit()
                     Spacer(minLength: 8)
                     Text(categoryLabel(item.category))
-                }.font(.caption).foregroundStyle(Color.secondary)
+                }.font(.caption).foregroundStyle(IslandTheme.quiet)
                 if entry.charges != nil, let charged = chargedAmounts[item.id] {
                     LabeledContent(tr("税费分摊", "Allocated charges", "Caj diagihkan"), value: money(charged - item.cents))
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 Label(item.ownership?.label ?? (entry.shares.isEmpty ? tr("我", "Me", "Saya") : tr("沿用整笔分账", "Uses transaction split", "Ikut pembahagian transaksi")), systemImage: "person")
-                    .labelStyle(.tight).font(.caption).foregroundStyle(Color.secondary)
+                    .labelStyle(.tight).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if !entry.shares.isEmpty || entry.refunded > 0 {
                     LabeledContent(entry.reimbursement != nil ? tr("报销前我的净份额", "My net share before reimbursement", "Bahagian bersih sebelum tuntutan") : (entry.usesItemOwnership ? tr("我的净份额", "My net share", "Bahagian bersih saya") : tr("我的净份额（按比例）", "My net share (proportional)", "Bahagian bersih saya (berkadar)"))) {
                         TransactionAmount(cents: personalAmounts[item.id] ?? 0, direction: .outgoing)
@@ -613,6 +613,9 @@ struct PendingBookkeepingCard: View {
 
 struct BookkeepingReviewRow: View {
     let item: BookkeepingReviewItem
+    /// Keeps room for the pill that puts the reminder away.
+    var ignores = false
+    static var ignore: String { tr("忽略", "Ignore", "Abaikan") }
     /// With its sign, as in the Ledger, so money in and money out are told apart before opening one.
     @ViewBuilder private var amount: some View {
         if let cents = item.cents {
@@ -620,14 +623,18 @@ struct BookkeepingReviewRow: View {
             case .notice(let notice): TransactionAmount(cents: cents, direction: notice.accountDirection)
             case .expense(let entry): TransactionAmount(cents: entry.purchaseDisplayCents, direction: entry.purchaseDirection)
             }
-        } else { Text("—").foregroundStyle(.secondary) }
+        } else { Text("—").foregroundStyle(IslandTheme.quiet) }
     }
     var body: some View {
         RecordRow(symbol: item.reason.symbol, color: IslandPalette.pumpkin, title: item.title) {
             amount
         } details: {
             // The tile already shows the reason's symbol.
-            Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if ignores { RowPill(title: Self.ignore).rowActionSpot() }
+            }
         }
         .accessibilityElement(children: .combine)
     }

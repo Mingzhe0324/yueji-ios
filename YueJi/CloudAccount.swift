@@ -946,7 +946,7 @@ private struct OverviewProfileGreeting: View {
                     .accessibilityIdentifier("overview.greeting")
             } else {
                 Text(dayGreeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("overview.greeting")
             }
@@ -989,7 +989,7 @@ private struct AccountSettingsSummary: View {
                 Text(!signedIn ? tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi") : nickname.isEmpty ? email : nickname)
                     .font(.body.weight(.semibold)).foregroundStyle(Color.primary)
                     .lineLimit(1).truncationMode(.middle)
-                Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
+                Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : IslandTheme.quiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -1060,10 +1060,10 @@ private struct AccountProfileHeader: View {
                     .font(.caption).disabled(loadingPhoto)
             }
             Text(tr("头像仅保存在本机，按账号分别保存。", "Photos stay on this device, separately for each account.", "Foto disimpan pada peranti ini, berasingan bagi setiap akaun."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(IslandTheme.quiet)
             Text(nickname.isEmpty ? tr("月记用户", "YueJi member", "Pengguna YueJi") : nickname)
                 .font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-            Text(email).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(email).font(.subheadline).foregroundStyle(IslandTheme.quiet).textSelection(.enabled)
             Button(tr("编辑昵称", "Edit name", "Edit nama")) {
                 draft = nickname; editing = true
             }.font(.subheadline).frame(minHeight: 44)
@@ -1101,7 +1101,7 @@ private struct AccountProfileHeader: View {
                                 if value.count > 40 { draft = String(value.prefix(40)) }
                             }
                     } footer: {
-                        Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah."))
+                        Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 .navigationTitle(tr("个人资料", "Profile", "Profil"))
@@ -1180,6 +1180,11 @@ struct CloudAccountView: View {
                     }
                     Button(tr("立即同步", "Sync now", "Segerakkan sekarang")) { Task { await cloud.sync() } }.disabled(cloud.busy)
                     Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { signingOut = true }.disabled(cloud.busy)
+                        .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
+                            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
+                        } message: {
+                            Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
+                        }
                 }
                 if let conflict = cloud.conflict {
                     Section(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan")) {
@@ -1212,11 +1217,6 @@ struct CloudAccountView: View {
                 guard let choice, let confirmation else { return }
                 Task { await cloud.sync(resolution: CloudResolution(choice: choice, conflict: confirmation)) }
             }
-        }
-        .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
-            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
-        } message: {
-            Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
         }
     }
     private func choose(_ choice: CloudChoice, _ conflict: CloudConflict) {

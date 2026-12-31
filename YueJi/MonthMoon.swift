@@ -109,7 +109,7 @@ struct MonthMoonColumn: View {
                 .opacity(stage.moonFlying ? 0 : 1)
             ZStack {
                 if pace.ongoing {
-                    Text(Self.daysLeft(pace)).foregroundStyle(.secondary)
+                    Text(Self.daysLeft(pace)).foregroundStyle(IslandTheme.quiet)
                         .contentTransition(.opacity)
                         .transition(.asymmetric(insertion: .opacity, removal: .identity))
                 } else {
@@ -268,7 +268,7 @@ struct HeroAmount: View {
     /// The figure's own colour: a bank's card gives it the card's ink.
     var tint: Color = .primary
     /// The currency's ink, quieter than the figure; on a bank's card it keeps the card's own.
-    var unit: Color = .secondary
+    var unit: Color = IslandTheme.quiet
     /// Off while a finger moves from figure to figure: digits still rolling can't be read.
     var rolls = true
     @Environment(\.locale) private var uiLocale
@@ -291,7 +291,7 @@ struct HeroAmount: View {
         guard let point = figure.lastIndex(of: ".") else { return (unit, String(figure), "") }
         return (unit, String(figure[..<point]), String(figure[point...]))
     }
-    static func styled(_ text: String, size: CGFloat, ink: Color = .secondary) -> AttributedString {
+    static func styled(_ text: String, size: CGFloat, ink: Color = IslandTheme.quiet) -> AttributedString {
         let split = parts(text)
         var unit = AttributedString(split.unit)
         unit.font = .system(size: size * 0.52, weight: .semibold)
@@ -318,7 +318,7 @@ struct HeroCount: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(figure).font(.system(size: size, weight: .bold)).monospacedDigit()
-            Text(rest).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+            Text(rest).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
         }
         .lineLimit(1).minimumScaleFactor(0.6)
     }
@@ -337,7 +337,7 @@ struct RecordHero: View {
             IslandIconTile(symbol: symbol, color: color, size: 72).accessibilityHidden(true).padding(.bottom, 6)
             Text(title).font(.title3.weight(.semibold))
             HeroAmount(cents: cents, size: size).minimumScaleFactor(0.5).lineLimit(1)
-            ForEach(lines, id: \.self) { line in Text(line).font(.subheadline).foregroundStyle(.secondary) }
+            ForEach(lines, id: \.self) { line in Text(line).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
         }
         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 20)
     }
@@ -356,13 +356,13 @@ struct PageHeadline<Note: View>: View {
         // Below zero the sign and the unit turn red with the figure; in grey the minus would be missed.
         let below: Bool = (cents ?? 0) < 0
         VStack(alignment: .leading, spacing: 4) {
-            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+            Text(title).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                 .fixedSize(horizontal: false, vertical: true)
             if let amount {
                 Text(HeroAmount.styled(amount, size: size)).minimumScaleFactor(0.5).lineLimit(1).accessibilityLabel(amount)
             } else {
                 HeroAmount(cents: cents, size: size, tint: below ? IslandPalette.coral : .primary,
-                           unit: below ? IslandPalette.coral : .secondary)
+                           unit: below ? IslandPalette.coral : IslandTheme.quiet)
                     .minimumScaleFactor(0.5).lineLimit(1)
                     .accessibilityLabel(cents.map { money($0) } ?? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan"))
             }
@@ -512,7 +512,7 @@ struct CategoryRibbonRow: View {
             HStack(spacing: 6) {
                 Circle().fill(part.id.isEmpty ? IslandPalette.pebble : color(part.id)).frame(width: 8, height: 8)
                 Text(name(part)).foregroundStyle(.primary)
-                Text(String(content.percent(part)) + "%").foregroundStyle(.secondary).monospacedDigit()
+                Text(String(content.percent(part)) + "%").foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     .contentTransition(.numericText())
             }
             .font(.footnote.weight(.medium))

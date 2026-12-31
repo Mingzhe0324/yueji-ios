@@ -58,7 +58,7 @@ struct AIClassificationRow: View {
                     if loading { ProgressView().controlSize(.small) }
                     else { Image(systemName: "sparkles").foregroundStyle(.tint) }
                     Text(manuallySelected ? tr("已保留手动分类", "Keeping your category", "Kategori pilihan dikekalkan") : status)
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -133,7 +133,7 @@ struct AIProviderPicker: View {
             .onChange(of: phase) { _, value in if value == .active { check() } }
             .onChange(of: provider) { _, _ in check() }
         Label(place, systemImage: apple ? "iphone" : "cloud").labelStyle(.tight)
-            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? IslandPalette.pumpkin : Color.secondary)
+            .font(.footnote).foregroundStyle(apple && !problem.isEmpty ? IslandPalette.pumpkin : IslandTheme.quiet)
             .accessibilityIdentifier("ai.processing.location")
     }
 }
@@ -153,8 +153,8 @@ struct AICategorySettings: View {
         }
         if enabled { AIProviderPicker() }
         if explains {
-            Text(Self.uses).font(.footnote).foregroundStyle(.secondary)
-            Text(Self.order).font(.footnote).foregroundStyle(.secondary)
+            Text(Self.uses).font(.footnote).foregroundStyle(IslandTheme.quiet)
+            Text(Self.order).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
     }
     private static var uses: String {

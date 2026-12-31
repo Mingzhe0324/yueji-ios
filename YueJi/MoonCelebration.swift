@@ -288,7 +288,7 @@ private struct DayCard: View {
                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(counted)))
                 .animation(reduceMotion ? nil : YueJiMotion.roll, value: counted)
             EvenLines { Text(StarWords.cheer(run: done.run, best: done.best, today: done.today)) }
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 .multilineTextAlignment(.center)
                 .padding(.top, 5)
             WeekStars(week: week, place: done.place, width: 34, plucked: plucked, beat: beat)

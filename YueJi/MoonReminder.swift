@@ -189,13 +189,13 @@ struct ReminderPreview: View {
             AppIconPicture(size: 38)
             VStack(alignment: .leading, spacing: 2) {
                 if typeSize.isAccessibilitySize {
-                    Text(when).font(.footnote).foregroundStyle(.secondary)
+                    Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     Text(item.title).font(.subheadline.weight(.semibold))
                 } else {
                     HStack(alignment: .firstTextBaseline, spacing: 10) {
                         Text(item.title).font(.subheadline.weight(.semibold))
                         Spacer(minLength: 0)
-                        Text(when).font(.footnote).foregroundStyle(.secondary).monospacedDigit().fixedSize()
+                        Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit().fixedSize()
                     }
                 }
                 Text(item.body).font(.subheadline)

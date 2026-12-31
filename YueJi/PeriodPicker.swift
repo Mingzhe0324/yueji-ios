@@ -77,7 +77,7 @@ struct MonthPicker: View {
                         .contentTransition(reduceMotion ? .identity : .numericText(countsDown: direction < 0))
                         .animation(reduceMotion ? nil : YueJiMotion.month, value: monthKey(month))
                 }
-            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(Color.secondary)
+            Image(systemName: "chevron.down").font(.caption2.weight(.bold)).foregroundStyle(IslandTheme.quiet)
         }
         .foregroundStyle(Color.primary)
         .lineLimit(1).minimumScaleFactor(0.7)
@@ -231,7 +231,7 @@ struct MonthSheet: View {
                 if figures {
                     Text(cents == 0 ? " " : MonthTotals.short(cents))
                         .font(.caption.weight(chosen ? .semibold : .medium)).monospacedDigit()
-                        .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                        .foregroundStyle(chosen ? Color.primary : IslandTheme.quiet)
                         .contentTransition(reduceMotion ? .identity : .numericText())
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }

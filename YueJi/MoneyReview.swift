@@ -460,14 +460,15 @@ struct ChargeWatchView: View {
                     Section {
                         ForEach(items) { finding in
                             NavigationLink { destination(finding) } label: { ChargeFindingRow(finding: finding) }
+                                .rowAction { RowPillButton(title: ChargeFindingRow.fine) { dismiss(finding) } }
                                 .swipeActions {
-                                    Button(tr("没问题", "It's fine", "Tiada masalah")) { dismiss(finding) }.tint(.gray)
+                                    Button(ChargeFindingRow.fine) { dismiss(finding) }.tint(.gray)
                                 }
                         }
                     } header: {
-                        Text(kind.title)
+                        Text(kind.title).foregroundStyle(IslandTheme.quiet)
                     } footer: {
-                        Text(kind.explanation)
+                        Text(kind.explanation).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -501,13 +502,18 @@ struct ChargeWatchView: View {
 
 private struct ChargeFindingRow: View {
     let finding: ChargeFinding
+    static var fine: String { tr("没问题", "It's fine", "Tiada masalah") }
     var body: some View {
         HStack(spacing: 12) {
             IslandIconTile(symbol: finding.kind.symbol, color: finding.kind == .priceRise ? IslandPalette.pumpkin : IslandPalette.coral, size: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 4) {
                 Text(finding.detail).foregroundStyle(.primary).lineLimit(3)
-                Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    Text(finding.date.appFormatted(date: .abbreviated, time: .shortened)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                    Spacer(minLength: 0)
+                    RowPill(title: Self.fine).rowActionSpot()
+                }
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
@@ -532,11 +538,11 @@ struct MonthlyReviewView: View {
                 MonthPicker(month: $month, latest: Date()).pageRow()
                 if review.entries > 0 {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        Text(tr("本月消费", "Spent this month", "Belanja bulan ini")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         HeroAmount(cents: review.spent, size: totalSize)
                             .minimumScaleFactor(0.5).lineLimit(1)
                         let line = comparison(review)
-                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
+                        if !line.isEmpty { Text(line).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true) }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityElement(children: .combine)
@@ -555,9 +561,9 @@ struct MonthlyReviewView: View {
                             ReadingRow(label: tr("本机 AI 正在写小结…", "On-device AI is writing a summary…", "AI pada peranti sedang menulis ringkasan…"), size: 56)
                         }
                     } header: {
-                        Text(tr("小结", "Summary", "Ringkasan"))
+                        Text(tr("小结", "Summary", "Ringkasan")).foregroundStyle(IslandTheme.quiet)
                     } footer: {
-                        Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik."))
+                        Text(tr("由 iPhone 上的 Apple AI 根据下面的数字写成，不会上传。", "Written by Apple's on-device AI from the figures below; nothing is uploaded.", "Ditulis oleh AI Apple pada peranti daripada angka di bawah; tiada yang dimuat naik.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Section {
@@ -572,14 +578,14 @@ struct MonthlyReviewView: View {
                     }
                     LabeledContent(tr("没有消费的日子", "Days without spending", "Hari tanpa belanja"), value: "\(review.quietDays) / \(review.days)")
                 } header: {
-                    if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")) }
+                    if review.budget > 0 || review.income > 0 { Text(tr("预算与收入", "Budget & income", "Bajet & pendapatan")).foregroundStyle(IslandTheme.quiet) }
                 }
                 Section(tr("分类", "Categories", "Kategori")) {
                     let largest: Int = review.categories.map(\.cents).max() ?? 1
                     ForEach(review.categories) { part in
                         ShareRow(symbol: model.ledger.categorySymbol(part.id), color: model.ledger.categoryTint(part.id), title: part.name,
                                  cents: part.cents, largest: largest, total: review.spent, note: change(part),
-                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : Color.secondary) {
+                                 noteColor: part.previous > 0 && part.cents > part.previous ? IslandPalette.pumpkin : IslandTheme.quiet) {
                             Text(money(part.cents))
                         }
                     }
@@ -589,9 +595,9 @@ struct MonthlyReviewView: View {
                         ForEach(review.merchants) { part in
                             HStack {
                                 Text(part.name).lineLimit(1)
-                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(.secondary) }
+                                if part.count > 1 { Text("\(part.count)×").font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet) }
                                 Spacer(minLength: 12)
-                                Text(money(part.cents)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                                Text(money(part.cents)).monospacedDigit().foregroundStyle(IslandTheme.quiet).layoutPriority(1)
                             }
                         }
                     }
@@ -602,10 +608,10 @@ struct MonthlyReviewView: View {
                             HStack {
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(entry.displayName).lineLimit(1)
-                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                                    Text(dateLabel(entry.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                                 }
                                 Spacer(minLength: 12)
-                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(.secondary).layoutPriority(1)
+                                Text(money(entry.personalSpending)).monospacedDigit().foregroundStyle(IslandTheme.quiet).layoutPriority(1)
                             }
                         }
                     }

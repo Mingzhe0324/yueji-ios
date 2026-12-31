@@ -509,7 +509,7 @@ struct TodaySpendingRow: View {
                     .accessibilityAddTraits(.isHeader)
                 if let budget, !hidden {
                     Text(Self.leftTitle(budget) + " " + money(abs(budget.left)))
-                        .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                 }
             }
             answers {
@@ -550,7 +550,7 @@ struct TodaySpendingRow: View {
                 // Without a budget there is nothing to compare with: one quiet line.
                 HStack(spacing: 8) {
                     TimeOfDaySpendingIcon()
-                    Text(spentTitle).foregroundStyle(.secondary)
+                    Text(spentTitle).foregroundStyle(IslandTheme.quiet)
                     Spacer(minLength: 8)
                     amount(spent).fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -585,7 +585,7 @@ struct TodaySpendingRow: View {
             HStack(spacing: 5) {
                 // Drawn a little smaller and no taller than its words, so both captions share a line.
                 if sun { TimeOfDaySpendingIcon().scaleEffect(0.82).frame(width: 20, height: 18) }
-                Text(title).font(.footnote.weight(.medium)).foregroundStyle(.secondary)
+                Text(title).font(.footnote.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     .contentTransition(.opacity)
             }
             .frame(minHeight: 20)
