@@ -252,6 +252,22 @@ extension Ledger {
     }
 }
 
+/// The order of the cards on the Accounts page. Only what is shown is sorted: the accounts are saved as they were.
+enum AccountOrder {
+    /// The largest balance on top, what is owed at the bottom. Equal balances keep the order they were saved in.
+    static func largestFirst(_ accounts: [BankAccount], _ summaries: [String: AccountSummary]) -> [BankAccount] {
+        let rows: [(place: Int, balance: Int, account: BankAccount)] = accounts.enumerated().map { place, account in
+            (place: place, balance: summaries[account.id]?.balance ?? account.openingCents, account: account)
+        }
+        return rows.sorted { $0.balance == $1.balance ? $0.place < $1.place : $0.balance > $1.balance }.map(\.account)
+    }
+    /// The same accounts in the order they were last shown in; one that is new comes after them.
+    static func keeping(_ order: [String], _ accounts: [BankAccount]) -> [BankAccount] {
+        let known: [BankAccount] = order.compactMap { id in accounts.first { $0.id == id } }
+        return known + accounts.filter { !order.contains($0.id) }
+    }
+}
+
 /// An account's past, worked out from its records.
 struct BankHistory {
     /// One movement, with the balance it left, as on a bank statement.

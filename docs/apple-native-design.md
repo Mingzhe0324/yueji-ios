@@ -340,6 +340,9 @@ hidden from VoiceOver. Its timing never depends on a drawing being finished.
   lands (1 s after Save) with a few sparks and a run of gold light. The page then stays where it is instead of moving
   down to the entry. Otherwise nothing waits. The flight has a clock of its own (`StarClock`) that goes on only as its
   pictures are drawn: saving can hold the screen up, and an ordinary animation is then over before anybody saw it.
+- **The cards on Accounts run from the largest balance to the smallest** (3.2.0, made from 2.2.0; `AccountOrder`). Only the
+  page is sorted, the ledger keeps its own order, and cards are no longer dragged by hand. While a star carries a transfer
+  the cards stay where they are; they take their new places once it has landed.
 - **A transfer on Accounts** (2.2.0). When both cards can be seen, their balances wait (`CardFigure`): the star dips into the
   first card, whose balance falls, swings out over the names and lands on the second, whose balance rises. Each card gives a
   little under it and light crosses it once more (`CardTouched`). The form tells the stage before it saves

@@ -1007,6 +1007,30 @@ final class DesignTests: XCTestCase {
          BankAccount(id: "savings", name: "GXBank", openingCents: 0, openingDate: start, institution: "GXBank")]
     }
 
+    func testAccountCardsStandFromTheLargestBalanceToTheSmallest() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        var ledger = Ledger()
+        ledger.bankAccounts = accounts(start) + [BankAccount(id: "card", name: "Credit card", openingCents: -20_000, openingDate: start)]
+        func order() -> [String] {
+            var summaries: [String: AccountSummary] = [:]
+            for account in ledger.bankAccounts { summaries[account.id] = ledger.accountSummary(account) }
+            return AccountOrder.largestFirst(ledger.bankAccounts, summaries).map(\.id)
+        }
+        XCTAssertEqual(order(), ["bank", "wallet", "savings", "card"], "Equal balances keep their saved order, debt comes last")
+        // The balance now counts, not the opening one.
+        ledger.bankTransfers = [BankTransfer(fromAccountID: "bank", toAccountID: "savings", cents: 70_000, date: start.addingTimeInterval(60))]
+        XCTAssertEqual(order(), ["savings", "bank", "wallet", "card"])
+        XCTAssertEqual(ledger.bankAccounts.map(\.id), ["wallet", "bank", "savings", "card"], "What is saved stays as it was")
+        XCTAssertTrue(AccountOrder.largestFirst([], [:]).isEmpty)
+    }
+    func testAccountCardsStayPutWhileAStarFlies() {
+        let start = Date(timeIntervalSince1970: 1_790_000_000)
+        let sorted: [BankAccount] = accounts(start)
+        XCTAssertEqual(AccountOrder.keeping(["bank", "savings", "wallet"], sorted).map(\.id), ["bank", "savings", "wallet"])
+        XCTAssertEqual(AccountOrder.keeping(["savings", "gone"], sorted).map(\.id), ["savings", "wallet", "bank"], "A new one follows, a deleted one is gone")
+        XCTAssertEqual(AccountOrder.keeping([], sorted).map(\.id), ["wallet", "bank", "savings"])
+    }
+
     func testLatestMovementsShowATransferOnceFromTheSideItLeft() {
         let start = Date(timeIntervalSince1970: 1_790_000_000)
         var ledger = Ledger()

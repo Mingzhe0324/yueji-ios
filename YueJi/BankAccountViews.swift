@@ -1,4 +1,5 @@
 import SwiftUI
+import Combine
 import UniformTypeIdentifiers
 import UIKit
 
@@ -133,26 +134,12 @@ struct BankAccountsPage: View {
     @State private var route: Route?
     @State private var editor: Editor?
 
-    private func moveAccount(_ id: String, by offset: Int) {
-        model.perform(key: "account-order", action: { ledger in
-            guard let index = ledger.bankAccounts.firstIndex(where: { $0.id == id }),
-                  ledger.bankAccounts.indices.contains(index + offset) else { return }
-            ledger.bankAccounts.swapAt(index, index + offset)
-        })
-    }
-    private func reorder(_ offsets: IndexSet, _ destination: Int) {
-        let originalIDs = model.ledger.bankAccounts.map(\.id)
-        var orderedIDs = originalIDs
-        orderedIDs.move(fromOffsets: offsets, toOffset: destination)
-        let savedIDs = orderedIDs
-        model.perform(key: "account-order", action: { ledger in
-            guard ledger.bankAccounts.map(\.id) == originalIDs else {
-                throw LedgerError.invalid(tr("账户已变化，请重试排序。", "Accounts changed; reorder again.", "Akaun berubah; susun semula."))
-            }
-            let byID = Dictionary(uniqueKeysWithValues: ledger.bankAccounts.map { ($0.id, $0) })
-            ledger.bankAccounts = savedIDs.compactMap { byID[$0] }
-        })
-    }
+    /// A star is taking money from one card to another.
+    @State private var starMoves = false
+    /// The cards stay where they are until it has landed: it flies to where they stand.
+    @State private var orderHeld = false
+    @State private var lastOrder: [String] = []
+
     private var latest: [LatestMovement] {
         let ledger: Ledger = model.ledger
         let key: String = (model.isPreview ? "preview|" : "") + "accounts.latest"
@@ -207,8 +194,6 @@ struct BankAccountsPage: View {
         .listRowBackground(Color.clear).listRowSeparator(.hidden)
         .accessibilityLabel(account.name + ", " + amount)
         .accessibilityHint(tr("查看账户详情", "View account details", "Lihat butiran akaun"))
-        .accessibilityAction(named: Text(tr("上移", "Move up", "Alih ke atas"))) { moveAccount(account.id, by: -1) }
-        .accessibilityAction(named: Text(tr("下移", "Move down", "Alih ke bawah"))) { moveAccount(account.id, by: 1) }
     }
     /// Only while something waits for an account.
     @ViewBuilder private var review: some View {
@@ -240,8 +225,9 @@ struct BankAccountsPage: View {
 
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.ledger.bankAccounts
         let summaries: [String: AccountSummary] = model.accountSummaries
+        let sorted: [BankAccount] = AccountOrder.largestFirst(model.ledger.bankAccounts, summaries)
+        let accounts: [BankAccount] = orderHeld ? AccountOrder.keeping(lastOrder, sorted) : sorted
         List {
             if accounts.isEmpty {
                 IslandEmptyState(title: tr("还没有账户", "No accounts yet", "Belum ada akaun"),
@@ -259,8 +245,6 @@ struct BankAccountsPage: View {
                         card(account, summaries[account.id] ?? AccountSummary(balance: account.openingCents))
                             .modifier(DealtCard(index: place, of: accounts.count))
                     }
-                    .onMove(perform: reorder)
-                    .moveDisabled(model.isWorking("account-order"))
                 }
             }
             review
@@ -268,6 +252,17 @@ struct BankAccountsPage: View {
         }
         .modifier(AccountsSurface(root: root))
         .animation(reduceMotion ? nil : YueJiMotion.rows, value: accounts.map(\.id))
+        .onChange(of: accounts.map(\.id), initial: true) { _, shown in lastOrder = shown }
+        .onReceive(MoonStage.shared.$waiting) { waiting in
+            if !waiting.isEmpty { orderHeld = true }
+            starMoves = !waiting.isEmpty
+        }
+        .task(id: starMoves) {
+            guard !starMoves, orderHeld else { return }
+            // Its sparks go out first, then the cards take their new places.
+            do { try await Task.sleep(for: .milliseconds(800)) } catch { return }
+            orderHeld = false
+        }
         .navigationTitle(tr("账户", "Accounts", "Akaun"))
         .toolbar {
             // The + in this corner records an entry on every tab.
