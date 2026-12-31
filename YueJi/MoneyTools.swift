@@ -779,6 +779,58 @@ private struct UsualTally {
     var near: [Expense] = []
 }
 
+/// The account a new record starts with: nearly always the one used for the same thing before. It shows as chosen and
+/// one tap changes it, so nobody has to pick it again for every coffee.
+enum UsualAccount {
+    /// Payments looked at: enough to see a habit, few enough that a new one shows soon.
+    static let sample = 12
+    /// What payments of this category, or payments at all, were mostly paid from. Only those typed in by hand count: the
+    /// others bring their own account along. With a single account there is nothing to choose.
+    static func paying(_ ledger: Ledger, category: String? = nil) -> String? {
+        let ids: Set<String> = Set(ledger.bankAccounts.map(\.id))
+        guard !ids.isEmpty else { return nil }
+        var typed: [Expense] = []
+        for entry in ledger.expenses where entry.source == "手动" && entry.paidByFriend == nil && !entry.isLoan {
+            guard let account = entry.bankAccountID, ids.contains(account) else { continue }
+            typed.append(entry)
+        }
+        typed.sort { (a: Expense, b: Expense) -> Bool in a.date > b.date }
+        if let category {
+            let alike: [Expense] = typed.filter { $0.category == category }
+            if let account = most(alike, least: 2) { return account }
+        }
+        return most(typed, least: 1) ?? (ids.count == 1 ? ids.first : nil)
+    }
+    /// The account used most among the newest, and of two used as often the one used last.
+    private static func most(_ newest: [Expense], least: Int) -> String? {
+        let recent: [String] = newest.prefix(sample).compactMap(\.bankAccountID)
+        var counts: [String: Int] = [:]
+        for account in recent { counts[account, default: 0] += 1 }
+        var best: String? = nil
+        var times: Int = least - 1
+        for account in recent {
+            let count: Int = counts[account] ?? 0
+            if count > times { best = account; times = count }
+        }
+        return best
+    }
+    /// Where money last came in. Bank interest says nothing: every account earns its own.
+    static func receiving(_ ledger: Ledger) -> String? {
+        let ids: Set<String> = Set(ledger.bankAccounts.map(\.id))
+        guard !ids.isEmpty else { return nil }
+        var last: (date: Date, account: String)? = nil
+        for entry in ledger.incomes where entry.kind != .interest {
+            guard let account = entry.bankAccountID, ids.contains(account), entry.date > (last?.date ?? .distantPast) else { continue }
+            last = (entry.date, account)
+        }
+        for notice in ledger.tngNotices where notice.kind == "incoming" && notice.status != "ignored" && notice.status != "ownTransfer" {
+            guard let account = notice.bankAccountID, ids.contains(account), notice.date > (last?.date ?? .distantPast) else { continue }
+            last = (notice.date, account)
+        }
+        return last?.account ?? (ids.count == 1 ? ids.first : nil)
+    }
+}
+
 enum UsualPayments {
     /// Payments within this many minutes of the time now (on a weekday or weekend alike) count as "around now".
     static let window = 90

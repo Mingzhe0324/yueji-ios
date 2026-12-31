@@ -14,6 +14,10 @@ struct RefundRecord: Codable, Identifiable, Equatable {
 }
 
 extension Expense {
+    /// I paid it, and nobody said from which account, so no balance counts it. Payments from notifications wait in the inbox instead.
+    var lacksAccount: Bool {
+        paidByFriend == nil && bankAccountID == nil && (source == "手动" || source == "固定消费")
+    }
     func refundAccountID(_ refund: RefundRecord) -> String? {
         guard refund.receivedByMe != false,
               paidByFriend == nil || refund.receivedByMe == true else { return nil }

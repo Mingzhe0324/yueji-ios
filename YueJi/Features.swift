@@ -295,6 +295,17 @@ struct LedgerFilter: Hashable {
     var source = ""
     var minimum = ""
     var maximum = ""
+    /// An account's id, or `noAccount` for what no account counts.
+    var account = ""
+    static let noAccount = "none"
+    func takes(account id: String?) -> Bool {
+        if account.isEmpty { return true }
+        return account == Self.noAccount ? id == nil : id == account
+    }
+    /// A friend's payment left none of my accounts.
+    func takes(_ entry: Expense) -> Bool {
+        account.isEmpty || (entry.paidByFriend == nil && takes(account: entry.bankAccountID))
+    }
     func validate() throws {
         let low = try optionalMoney(minimum), high = try optionalMoney(maximum)
         if let low, let high, low > high { throw reviewError("最低金额不能高于最高金额。", "Minimum cannot exceed maximum.", "Minimum tidak boleh melebihi maksimum.") }
@@ -372,7 +383,7 @@ extension Ledger {
         return expenses.filter { e in
             guard monthKey(e.date) == period,
                   filter.category.isEmpty || e.hasCategory(filter.category),
-                  filter.source.isEmpty || filter.source == e.source else { return false }
+                  filter.source.isEmpty || filter.source == e.source, filter.takes(e) else { return false }
             if let low, e.cents < low { return false }
             if let high, e.cents > high { return false }
             return query.isEmpty || Self.searchMatches(e, query: query)
@@ -411,7 +422,7 @@ extension Ledger {
         var found: [Expense] = []
         for e in expenses where monthKey(e.date) != period {
             guard filter.category.isEmpty || e.hasCategory(filter.category),
-                  filter.source.isEmpty || filter.source == e.source,
+                  filter.source.isEmpty || filter.source == e.source, filter.takes(e),
                   provider == "all" || e.source == provider else { continue }
             if let low, e.cents < low { continue }
             if let high, e.cents > high { continue }

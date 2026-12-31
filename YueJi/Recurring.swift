@@ -67,6 +67,8 @@ struct RecurringExpense: Codable, Identifiable, Equatable {
     var generation: Int? = nil
     /// Payments the user said aren't this schedule's.
     var ignoredPaymentIDs: [String]? = nil
+    /// The account it is paid from, for the entries added when it is due.
+    var bankAccountID: String? = nil
     var calendar: Calendar { var c = Calendar(identifier: .gregorian); c.timeZone = TimeZone(identifier: timeZoneID) ?? .current; return c }
     func occurrence(_ index: Int) -> Date? {
         guard index >= 0, index < 10_000 else { return nil }
@@ -108,7 +110,7 @@ struct RecurringExpense: Codable, Identifiable, Equatable {
               billingDay.map({ (1...31).contains($0) }) ?? true,
               reminderDays.map({ ReminderLead.options.contains($0) }) ?? true,
               (merchantKey?.count ?? 0) <= 200, (generation ?? 0) >= 0, (generation ?? 0) < 10_000,
-              (ignoredPaymentIDs?.count ?? 0) <= 200,
+              (ignoredPaymentIDs?.count ?? 0) <= 200, (bankAccountID?.count ?? 0) <= 200,
               cancelledAt.map({ $0.timeIntervalSince1970 >= 0 && $0.timeIntervalSince1970 < 4_102_444_800 }) ?? true else {
             throw LedgerError.invalid("固定消费资料无效。")
         }
@@ -122,6 +124,10 @@ extension Ledger {
         let fx = ForeignAmount(currency: code, minor: minor, quote: quote)
         _ = try fx.myrCents()
         return fx
+    }
+    /// Where a bill is paid from, as long as that account is still there.
+    func payingAccount(of rule: RecurringExpense) -> String? {
+        rule.bankAccountID.flatMap { id in bankAccounts.contains { $0.id == id } ? id : nil }
     }
     // Called on app activation or the explicit Shortcuts action. Never claims an exact background timer.
     mutating func postDue(now: Date = Date(), only ruleID: String? = nil, force: Bool = false) throws {
@@ -142,7 +148,7 @@ extension Ledger {
                     } else {
                         let fx = try foreignAmount(minor: rule.minor, code: rule.currency)
                         let cents = try fx?.myrCents() ?? rule.minor
-                        expenses.append(Expense(merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
+                        expenses.append(Expense(bankAccountID: payingAccount(of: rule), merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
                     }
                     postedRecurring.insert(key)
                 }
@@ -291,7 +297,11 @@ extension Ledger {
             guard canReplaceScheduled(expenses[s]) else { return unsureOutcome(rule: r, index: index) }
             let scheduled = expenses.remove(at: s)
             link(expenseID, to: key)
-            if let e = expenses.firstIndex(where: { $0.id == expenseID }) { expenses[e].category = scheduled.category }
+            if let e = expenses.firstIndex(where: { $0.id == expenseID }) {
+                expenses[e].category = scheduled.category
+                // The real payment often doesn't say where it was paid from; the bill does.
+                if expenses[e].lacksAccount { expenses[e].bankAccountID = scheduled.bankAccountID }
+            }
             return .replacedScheduled(name: rule.name, date: scheduled.date)
         }
         // The entry for that date was deleted earlier; the payment renews it.
@@ -377,7 +387,7 @@ extension Ledger {
         if !postedRecurring.contains(key) {
             let fx = try foreignAmount(minor: rule.minor, code: rule.currency)
             let cents = try fx?.myrCents() ?? rule.minor
-            expenses.append(Expense(merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
+            expenses.append(Expense(bankAccountID: payingAccount(of: rule), merchant: rule.name, cents: cents, date: date, category: rule.category, source: "固定消费", foreign: fx, recurringKey: key))
             postedRecurring.insert(key)
         }
         recurring[r].nextIndex += 1

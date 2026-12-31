@@ -223,6 +223,8 @@ struct RestoredLedgerFeedback {
     @Published private(set) var feedbackDetail = ""
     /// The payment just saved, when it looks like one to share: the message then has a Split button.
     @Published private(set) var feedbackSplit: Expense?
+    /// The payment "Saved" is about, for putting a slip right at once.
+    @Published private(set) var feedbackEdit: Expense?
     @Published var newTNGCount = 0
     @Published private(set) var newTNGToken = UUID()
     @Published private(set) var foregroundNotice: ForegroundLedgerNotice?
@@ -272,10 +274,11 @@ struct RestoredLedgerFeedback {
     func highlightSavedExpense(_ id: String) {
         restoredFeedback = RestoredLedgerFeedback(expenseIDs: [id], noticeIDs: [], savedExpenseID: id)
     }
-    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil) {
+    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil, edit: Expense? = nil) {
         feedbackMessage = message ?? tr("已保存", "Saved", "Disimpan")
         feedbackDetail = detail
         feedbackSplit = split
+        feedbackEdit = edit
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {

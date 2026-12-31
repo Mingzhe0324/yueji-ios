@@ -283,6 +283,21 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Nothing to choose twice, nothing left out (3.6.0)
+
+- **A form starts with the usual account** (`UsualAccount`): the one the shop was last paid from, or else the one most of the
+  newest payments of the category, then of all, came from. Money received starts where it last came in; interest is always asked.
+  "Your usual" stands beside the row's title while the app has chosen. Once somebody taps an account it stays theirs
+  (`accountByHand`), and the first tap on the account the app chose keeps it, because people tap their account out of habit.
+  Payments from a notification or a screenshot are never guessed.
+- **A payment no balance counts is shown, not hidden.** `Expense.lacksAccount` is one typed in, or added for a bill, without an
+  account. The Accounts page lists them (`EntriesWithoutAccountView`) and the entry's own page asks with the same row of
+  accounts. The balance before and after is said before saving; one that was already put right by hand can be kept.
+- **A bill says where it is paid from** (`RecurringExpense.bankAccountID`, asked only when it adds its own entries), so those
+  entries lower a balance like any other. Deleting the account clears it.
+- **"Saved" can be put right at once**: its button is Split when the payment looks shared, and Edit otherwise.
+- **The Ledger filters by account**, or by none; a transfer belongs to both its accounts.
+
 ## Clear at a glance, easy to operate (3.5.0)
 
 - **One grey for small words.** `IslandTheme.quiet` is a step darker than the system's secondary label: at least 4.5 to 1 on a

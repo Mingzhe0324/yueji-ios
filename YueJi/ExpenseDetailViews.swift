@@ -117,6 +117,13 @@ struct ExpenseDetailView: View {
             else { NavigationStack { detailContent }.yuejiSheetSurface() }
         }
     }
+    private func putInto(_ accountID: String, _ entry: Expense) {
+        let name: String = model.ledger.bankAccounts.first { $0.id == accountID }?.name ?? ""
+        let id: String = entry.id
+        model.perform(key: "account-" + id, action: { try $0.setAccount(accountID, forExpenses: [id]) }, completion: { _ in
+            model.showSaved(detail: entry.displayName + " · " + name)
+        })
+    }
     private var detailContent: some View {
         let liveDetail = model.expenseDetail(id: id)
         let detail = liveDetail ?? lastVisibleDetail
@@ -175,6 +182,15 @@ struct ExpenseDetailView: View {
                                     LabeledContent(tr("资金账户", "Money account", "Akaun wang"), value: account.name)
                                 }
                             }
+                        }
+                    }
+                    if entry.lacksAccount && !model.ledger.bankAccounts.isEmpty {
+                        Section {
+                            BankAccountPicker(selection: Binding(get: { nil }, set: { if let chosen = $0 { putInto(chosen, entry) } }), side: .from)
+                                .disabled(liveDetail == nil || model.isWorking("account-" + entry.id))
+                        } footer: {
+                            Text(tr("还没有账户扣这笔钱，点一下付款的账户。", "No account's balance counts this yet. Tap the one it was paid from.", "Tiada baki akaun mengira ini lagi. Ketik akaun yang membayarnya."))
+                                .foregroundStyle(IslandTheme.quiet)
                         }
                     }
                     SavedTransactionItemsSection(entry: entry, presentationAllowed: !editorPresented && deleting == nil) { selectedID in
