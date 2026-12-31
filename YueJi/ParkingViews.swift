@@ -567,7 +567,7 @@ private struct ParkingGlance: View {
             ParkingTimerDial(session: session)
             Text(session.name.isEmpty ? tr("我的车位", "My parking spot", "Tempat kereta saya") : session.name).font(.headline)
             if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary) }
-            Text(fee).font(.subheadline).monospacedDigit().foregroundStyle(unpaid ? IslandPalette.pumpkin : Color.secondary)
+            Text(fee).font(.subheadline).monospacedDigit().foregroundStyle(unpaid ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
         .multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 12)
         .accessibilityElement(children: .combine)
@@ -1042,7 +1042,7 @@ private struct ParkingHome: View {
             }
             Button(tr("添加车辆", "Add vehicle", "Tambah kenderaan"), systemImage: "plus") { vehicleEditor = ParkingVehicleEditorRoute() }
         } label: {
-            Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary)
+            Image(systemName: "chevron.up.chevron.down").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
         }
         .accessibilityLabel(tr("换车或编辑车辆", "Switch or edit car", "Tukar atau ubah kereta"))
@@ -1075,7 +1075,7 @@ private struct ParkingHome: View {
                 }.alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 if locator.busy { ProgressView().frame(minWidth: 44, minHeight: 44) } else {
                     Button { name = ""; locator.start(automatic: true) } label: {
-                        Image(systemName: "arrow.clockwise").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary)
+                        Image(systemName: "arrow.clockwise").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                             .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
                     }.buttonStyle(.borderless).accessibilityLabel(tr("重新定位", "Refresh location", "Segarkan lokasi"))
                 }

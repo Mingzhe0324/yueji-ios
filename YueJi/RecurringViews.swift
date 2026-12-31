@@ -179,7 +179,7 @@ struct RecurringView: View {
                 } else {
                     Section {
                         ForEach(active) { rule in
-                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                            RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, deleting: $deleting)
                             // Its question is answered where it is asked, not a page further on.
                             if let payment = model.ledger.possibleRenewal(for: rule) { RenewalQuestionRow(rule: rule, payment: payment) }
                         }
@@ -227,7 +227,7 @@ struct RecurringView: View {
                     if !stopped.isEmpty {
                         DisclosureGroup(isExpanded: $showingStopped) {
                             ForEach(stopped) { rule in
-                                RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, delete: { deleting = rule })
+                                RecurringScheduleRow(rule: rule, edit: { if editor == nil { editor = .edit(rule) } }, deleting: $deleting)
                             }
                         } label: {
                             IslandRowLabel(title: tr("暂停或取消", "Paused or cancelled", "Dijeda atau dibatalkan"), symbol: "pause.fill", color: IslandPalette.pebble, value: String(stopped.count))
@@ -269,9 +269,6 @@ struct RecurringView: View {
                     case .candidate(let candidate): RecurringEditor(original: nil, candidate: candidate).ledgerFeedback(modal: true)
                     }
                 }
-                .confirmationDialog(tr("删除固定项目？已入账记录会保留。", "Delete schedule? Recorded entries will stay.", "Padam jadual? Rekod sedia ada dikekalkan."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                    Button(tr("删除", "Delete", "Padam"), role: .destructive) { if let rule = deleting { model.change { $0.recurring.removeAll { $0.id == rule.id } } }; deleting = nil }
-                }
         }
     }
     private func hide(_ candidate: SubscriptionCandidate) {
@@ -302,7 +299,7 @@ struct RecurringScheduleRow: View {
     @EnvironmentObject var model: LedgerModel
     let rule: RecurringExpense
     let edit: () -> Void
-    let delete: () -> Void
+    @Binding var deleting: RecurringExpense?
     private var facts: AnyLayout {
         typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
     }
@@ -317,16 +314,19 @@ struct RecurringScheduleRow: View {
             } details: {
                 // When it comes next, and how often: the rest is on its own page.
                 facts {
-                    Text(state.text.isEmpty ? rule.displayKind.label : state.text).foregroundStyle(state.attention ? IslandPalette.pumpkin : Color.secondary)
+                    Text(state.text.isEmpty ? rule.displayKind.label : state.text).foregroundStyle(state.attention ? IslandPalette.pumpkin : IslandTheme.quiet)
                     if !typeSize.isAccessibilitySize { Spacer(minLength: 0) }
-                    Text(rule.cycle.label).foregroundStyle(Color.secondary)
+                    Text(rule.cycle.label).foregroundStyle(IslandTheme.quiet)
                 }
                 .font(.footnote)
             }
         }
         .contextMenu {
             Button(tr("编辑", "Edit", "Edit"), systemImage: "pencil", action: edit)
-            Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+            Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = rule }
+        }
+        .confirmationDialog(tr("删除固定项目？已入账记录会保留。", "Delete schedule? Recorded entries will stay.", "Padam jadual? Rekod sedia ada dikekalkan."), isPresented: $deleting.asks(about: rule.id), titleVisibility: .visible) {
+            Button(tr("删除", "Delete", "Padam"), role: .destructive) { model.change { [id = rule.id] in $0.recurring.removeAll { $0.id == id } } }
         }
     }
     /// One line: cancelled or paused, a payment to confirm or not seen, or the next expected one.
@@ -432,7 +432,7 @@ struct SubscriptionSuggestionRow: View {
             } details: {
                 Group {
                     Text(detail).foregroundStyle(.secondary)
-                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : Color.secondary)
+                    Text(timing).foregroundStyle(candidate.overdue ? IslandPalette.pumpkin : IslandTheme.quiet)
                 }
                 .font(.footnote).fixedSize(horizontal: false, vertical: true)
             }

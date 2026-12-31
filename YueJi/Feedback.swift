@@ -194,7 +194,6 @@ private actor HapticHand {
     }
     private let voice = SoundVoice()
     private var files: [Cue: Data] = [:]
-    private var lastPluck: Double = 0
 
     private var allowed: (Cue) -> Bool {
         let enabled = UserDefaults.standard.object(forKey: "animationSounds") as? Bool ?? true
@@ -219,14 +218,6 @@ private actor HapticHand {
         let wanted: [(String, Data)] = cues.filter(allowed).compactMap { cue in file(cue).map { (cue.rawValue, $0) } }
         guard !wanted.isEmpty else { return }
         Task { await voice.prepare(wanted) }
-    }
-    /// A soft pluck for a value (0–1) under the finger; a quick swipe leaves some out, so it never rattles.
-    func pluck(_ weight: Double) {
-        let now: Double = ProcessInfo.processInfo.systemUptime
-        guard now - lastPluck >= Cue.apart else { return }
-        lastPluck = now
-        let index: Int = Int((min(max(weight, 0), 1) * Double(Cue.plucks.count - 1)).rounded())
-        play(Cue.plucks[index])
     }
     func stop() { Task { await voice.stop() } }
 }
@@ -401,12 +392,10 @@ enum Moment: Equatable {
         FeedbackHaptics.prepare()
         FeedbackSounds.shared.prepare([.saved, .savedMid, .savedDeep, .flight])
     }
-    /// The finger passes over a value, `weight` (0–1) of the largest there.
-    static func slide(_ weight: Double) {
-        FeedbackHaptics.play(.tick(weight))
-        FeedbackSounds.shared.pluck(weight)
-    }
-    /// A day or a month without spending is felt, faintly, and not heard.
+    /// The finger passes over a value, `weight` (0–1) of the largest there. It is felt and never heard: no sound follows
+    /// a finger.
+    static func slide(_ weight: Double) { FeedbackHaptics.play(.tick(weight)) }
+    /// A day or a month without spending is felt faintly.
     static func slide(_ cents: Int, of largest: Int) {
         guard cents != 0, largest > 0 else { FeedbackHaptics.play(.tick(0)); return }
         slide(min(1, Double(abs(cents)) / Double(largest)))

@@ -72,7 +72,7 @@ struct BankAccountPicker: View {
     }
     var body: some View {
         let _ = uiLocale.identifier
-        let accounts: [BankAccount] = model.ledger.bankAccounts
+        let accounts: [BankAccount] = model.largestAccountsFirst
         Group {
             if accounts.isEmpty {
                 NavigationLink { BankAccountsPage() } label: {
@@ -101,6 +101,11 @@ extension LedgerModel {
             return result
         }
     }
+}
+
+extension LedgerModel {
+    /// The accounts wherever one is chosen, in the order of the cards on the Accounts page.
+    var largestAccountsFirst: [BankAccount] { AccountOrder.largestFirst(ledger.bankAccounts, accountSummaries) }
 }
 
 /// The Accounts tab.
@@ -425,6 +430,15 @@ struct BankAccountDetail: View {
                 activity(history, account)
                 Section {
                     Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) { deleting = true }
+                        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
+                            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
+                                model.perform(key: "delete-account-" + accountID, action: { ledger in
+                                    try ledger.deleteBankAccount(id: accountID)
+                                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
+                            }
+                        } message: {
+                            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
+                        }
                         .accessibilityIdentifier("bankAccount.delete")
                 }
             }
@@ -438,15 +452,6 @@ struct BankAccountDetail: View {
             }
         }
         .navigationDestination(isPresented: $reconciling) { StatementImportView(accountID: accountID) }
-        .confirmationDialog(tr("删除此账户？", "Delete this account?", "Padam akaun ini?"), isPresented: $deleting, titleVisibility: .visible) {
-            Button(tr("删除账户", "Delete account", "Padam akaun"), role: .destructive) {
-                model.perform(key: "delete-account-" + accountID, action: { ledger in
-                    try ledger.deleteBankAccount(id: accountID)
-                }, completion: { _ in dismiss() }, failure: { deletionError = $0.localizedDescription })
-            }
-        } message: {
-            Text(tr("删除账户及其期初余额。有关联记录时会阻止删除，保留原账目。", "Deletes the account and its opening balance. Linked records prevent deletion and remain intact.", "Padam akaun dan baki awalnya. Rekod berkaitan menghalang pemadaman dan kekal."))
-        }
         .alert(tr("无法删除", "Unable to delete", "Tidak dapat memadam"), isPresented: Binding(get: { deletionError != nil }, set: { if !$0 { deletionError = nil } })) {
             Button("OK") {}
         } message: { Text(deletionError ?? "") }
@@ -626,7 +631,7 @@ struct LedgerAccountTransferRow: View {
             } details: {
                 Text(tr("账户转账", "Account transfer", "Pindahan akaun") + " · "
                      + tr("不计收入或消费", "Excluded from income and spending", "Tidak dikira sebagai pendapatan atau belanja"))
-                    .font(.footnote).foregroundStyle(Color.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }.foregroundStyle(Color.primary)
         }.sheet(isPresented: $editing) { BankTransferEditor(original: transfer) }
     }
@@ -874,7 +879,7 @@ struct BankTransferForm: View {
     }
     @ViewBuilder private var routeSections: some View {
         Section {
-            TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.ledger.bankAccounts,
+            TransferRoute(from: side(fromID, sending: true), to: side(toID, sending: false), accounts: model.largestAccountsFirst,
                           pickFrom: { picked in if picked == toID { turnAround() } else { fromID = picked } },
                           pickTo: { picked in if picked == fromID { turnAround() } else { toID = picked } },
                           swap: notice == nil && !fromID.isEmpty && !toID.isEmpty ? { turnAround() } : nil,
@@ -933,6 +938,12 @@ struct BankTransferForm: View {
                 }
                 if original != nil {
                     Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) { deleting = true }
+                        .confirmationDialog(tr("删除后将重新计算两边余额。", "Deleting recalculates both balances.", "Memadam mengira semula kedua-dua baki."), isPresented: $deleting) {
+                            Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
+                                guard let original else { return }
+                                model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
+                            }
+                        }
                 }
             }.yuejiListSurface().entryFormSpacing().disabled(saving)
             .carriesAmount($amount, active: entryType != nil && original == nil && notice == nil)
@@ -983,12 +994,6 @@ struct BankTransferForm: View {
                 guard let transfer = existingTransfers.first(where: { $0.id == value }) else { return }
                 fromID = transfer.fromAccountID; toID = transfer.toAccountID
                 amount = Currency.input(transfer.cents, "MYR"); date = transfer.date; pairedID = ""
-            }
-            .confirmationDialog(tr("删除后将重新计算两边余额。", "Deleting recalculates both balances.", "Memadam mengira semula kedua-dua baki."), isPresented: $deleting) {
-                Button(tr("删除转账", "Delete transfer", "Padam pindahan"), role: .destructive) {
-                    guard let original else { return }
-                    model.perform(key: key, action: { try $0.deleteBankTransfer(original) }, completion: { _ in dismiss() }, failure: { error = $0.localizedDescription })
-                }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
                 Button("OK") {}
@@ -1225,12 +1230,12 @@ private struct TransferRoute: View {
         return HStack(spacing: 12) {
             travelling(chosen, comesFrom) { mark(side.account) }
             VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.footnote).foregroundStyle(Color.secondary)
+                Text(title).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 travelling(chosen, comesFrom) {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack(spacing: 5) {
                             Text(name(side)).font(.headline).lineLimit(2)
-                                .foregroundStyle(side.account == nil ? Color.secondary : Color.primary)
+                                .foregroundStyle(side.account == nil ? IslandTheme.quiet : Color.primary)
                             Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold))
                                 .foregroundStyle(Color(uiColor: .tertiaryLabel))
                         }
@@ -1259,7 +1264,7 @@ private struct TransferRoute: View {
                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(after)))
             }
         }
-        .font(.footnote).monospacedDigit().foregroundStyle(Color.secondary)
+        .font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
         .lineLimit(1).minimumScaleFactor(0.7)
         .animation(reduceMotion ? nil : YueJiMotion.content, value: after)
     }
@@ -1270,7 +1275,7 @@ private struct TransferRoute: View {
                 .overlay(shape.strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
         } else {
             shape.fill(Color(.tertiarySystemFill)).frame(width: Self.mark, height: Self.mark)
-                .overlay(Image(systemName: "questionmark").font(.subheadline.weight(.semibold)).foregroundStyle(Color.secondary))
+                .overlay(Image(systemName: "questionmark").font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet))
         }
     }
 }

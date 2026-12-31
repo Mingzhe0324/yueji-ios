@@ -109,7 +109,9 @@ struct TNGInboxView: View {
                 ForEach(model.readIndex.reviewItems.filter { reviewFilter == .all || $0.reason == reviewFilter }) { item in
                     NavigationLink {
                         BookkeepingReviewDestination(item: item)
-                    } label: { BookkeepingReviewRow(item: item) }
+                    } label: { BookkeepingReviewRow(item: item, ignores: true) }
+                    // Grey: answering is what the row is for, and that is a tap on it.
+                    .rowAction { RowPillButton(title: BookkeepingReviewRow.ignore, tint: .secondary) { dismiss(item) } }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button { dismiss(item) } label: {
                             Label(tr("忽略", "Ignore", "Abaikan"), systemImage: "eye.slash")
@@ -122,7 +124,7 @@ struct TNGInboxView: View {
                     if !model.readIndex.reviewItems.isEmpty { reviewHeader }
                 } footer: {
                     if !model.readIndex.reviewItems.isEmpty {
-                        Text(tr("左滑可忽略提醒，不更改账目或余额。", "Swipe left to ignore a reminder. Entries and balances stay unchanged.", "Leret kiri untuk abaikan peringatan. Rekod dan baki tidak berubah."))
+                        Text(tr("忽略只会收起提醒，不更改账目或余额。", "Ignore only puts the reminder away. Entries and balances stay unchanged.", "Abaikan hanya menyimpan peringatan. Rekod dan baki tidak berubah."))
                     }
                 }
                 .animation(reduceMotion || !ElegantMotion.enabled ? nil : YueJiMotion.rows,
@@ -137,7 +139,7 @@ struct TNGInboxView: View {
                 } label: {
                     TNGTimelineRow(notice: item)
                 }
-                    .modifier(AutomaticRecordDeleteActions { deletingNotice = item })
+                    .modifier(AutomaticRecordDeleteActions(notice: item, asked: $deletingNotice))
             }
             }
             if pendingOnly && model.readIndex.reviewItems.isEmpty {
@@ -197,7 +199,6 @@ struct TNGInboxView: View {
                         }
                 }.ledgerFeedback(modal: true)
             }
-            .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
             .confirmationDialog(tr("清理已入账或已排除的通知原文？账本消费不删除；转账、待确认及已关联退款／充值保留。清理后无法用旧原文识别重复，请先导出备份。", "Clear recorded/excluded notices? Expenses stay; transfers, pending notices and linked refunds/top-ups remain. Old texts will no longer help detect duplicates. Export a backup first.", "Kosongkan notifikasi direkod/dikecualikan? Belanja kekal; pindahan dan semakan disimpan. Teks lama tidak lagi mengesan pendua. Eksport sandaran dahulu."), isPresented: $clearing, titleVisibility: .visible) {
                 Button(tr("确认清理", "Clear", "Kosongkan"), role: .destructive) { model.change { $0.tngNotices.removeAll { $0.resolution == nil && ($0.status == "recorded" || $0.status == "ignored") } } }
             }
@@ -421,6 +422,9 @@ struct TNGNoticeView: View {
                 }
                 if notice.status != "ignored" && notice.settlementID == nil {
                     Button(tr("不计消费 / 排除此通知", "Exclude from spending", "Kecualikan daripada belanja"), role: .destructive) { excluding = true }
+                        .confirmationDialog(tr("排除此通知？如已自动入账，将移除关联消费；已有分账或退款时会阻止操作。", "Exclude this notice? Its linked expense will be removed unless splits or refunds exist.", "Kecualikan notifikasi? Belanja berkaitan dibuang kecuali bahagian atau pulangan wujud."), isPresented: $excluding, titleVisibility: .visible) {
+                            Button(tr("确认排除", "Exclude", "Kecualikan"), role: .destructive) { model.perform(key: "notice-" + id, action: { [id] in try $0.excludeTNG(id: id) }, failure: { self.error = $0.localizedDescription }) }
+                        }
                 } else if notice.status == "ignored" && notice.resolution == nil {
                     Section {
                         Button(tr("撤销排除 · 重新确认", "Undo exclusion · review again", "Batalkan pengecualian · semak semula")) {
@@ -447,9 +451,6 @@ struct TNGNoticeView: View {
                 case .items(let entry, let selectedID):
                     ExpenseItemsEditor(original: entry, selectedID: selectedID, onClose: { editing = nil })
                 }
-            }
-            .confirmationDialog(tr("排除此通知？如已自动入账，将移除关联消费；已有分账或退款时会阻止操作。", "Exclude this notice? Its linked expense will be removed unless splits or refunds exist.", "Kecualikan notifikasi? Belanja berkaitan dibuang kecuali bahagian atau pulangan wujud."), isPresented: $excluding, titleVisibility: .visible) {
-                Button(tr("确认排除", "Exclude", "Kecualikan"), role: .destructive) { model.perform(key: "notice-" + id, action: { [id] in try $0.excludeTNG(id: id) }, failure: { self.error = $0.localizedDescription }) }
             }
             .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) { Button("OK") {} } message: { Text(error ?? "") }
     }
@@ -897,7 +898,7 @@ struct NoticeHeadline: View {
                     Text(facts).font(.subheadline).foregroundStyle(.secondary)
                 }
                 Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle.fill").labelStyle(.tight)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(pending ? IslandPalette.pumpkin : IslandTheme.quiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)
@@ -1053,7 +1054,7 @@ struct NoticePurposeGrid: View {
                         Text(tr("其他用途", "Other answers", "Jawapan lain"))
                         Image(systemName: "chevron.down").font(.caption2.weight(.semibold))
                     }
-                    .font(.subheadline.weight(.medium)).foregroundStyle(Color.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     .frame(maxWidth: .infinity, minHeight: 32).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -1152,7 +1153,7 @@ struct NamedField<Field: View>: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
         layout {
-            Text(name).foregroundStyle(large ? Color.secondary : Color.primary).fixedSize(horizontal: !large, vertical: true).accessibilityHidden(true)
+            Text(name).foregroundStyle(large ? IslandTheme.quiet : Color.primary).fixedSize(horizontal: !large, vertical: true).accessibilityHidden(true)
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 if let unit { Text(unit).foregroundStyle(.secondary).frame(maxWidth: large ? nil : .infinity, alignment: .trailing) }
                 field()
@@ -1195,8 +1196,9 @@ struct NoticeResolutionSection: View {
                 } else { Text(tr("关联记录已删除或清理。", "The linked record has been deleted or cleared.", "Rekod dipautkan telah dipadam atau dikosongkan.")) }
             }
             Button(tr("撤销关联并重新确认", "Remove link and review again", "Batalkan pautan dan semak semula")) { confirm = true }
-        }.confirmationDialog(tr("撤销关联？关联退款会一并撤销；充值配对会重新待确认。", "Remove this link? Linked refunds will be undone and paired top-ups will need review again.", "Batalkan pautan ini? Bayaran balik dipautkan akan dibatalkan dan pasangan tambah nilai perlu disemak semula."), isPresented: $confirm, titleVisibility: .visible) {
-            Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                .confirmationDialog(tr("撤销关联？关联退款会一并撤销；充值配对会重新待确认。", "Remove this link? Linked refunds will be undone and paired top-ups will need review again.", "Batalkan pautan ini? Bayaran balik dipautkan akan dibatalkan dan pasangan tambah nilai perlu disemak semula."), isPresented: $confirm, titleVisibility: .visible) {
+                    Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "notice-" + notice.id, action: { [notice] in try $0.reopenResolvedNotice(id: notice.id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                }
         }
     }
 }

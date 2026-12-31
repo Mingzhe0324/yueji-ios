@@ -123,7 +123,7 @@ struct AppIconSection: View {
                     .background { if on { ring } }
                 Text(choice.title)
                     .font(.footnote.weight(on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .foregroundStyle(on ? Color.primary : IslandTheme.quiet)
                     .lineLimit(1).minimumScaleFactor(0.8)
             }
             .frame(maxWidth: .infinity)

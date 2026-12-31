@@ -950,10 +950,10 @@ struct FriendDebtRow: View {
         let _ = uiLocale.identifier
         let open: Bool = item.balance != 0
         RecordRow(symbol: model.ledger.categorySymbol(item.expense.category), color: model.ledger.categoryTint(item.expense.category), title: item.expense.displayName) {
-            Text(money(open ? abs(item.balance) : part)).foregroundStyle(open ? Color.primary : Color.secondary)
+            Text(money(open ? abs(item.balance) : part)).foregroundStyle(open ? Color.primary : IslandTheme.quiet)
         } details: {
             Text(FriendWords.owes(item.balance) + " · " + recordDay(item.expense.date)).font(.footnote)
-                .foregroundStyle(item.balance < 0 ? IslandPalette.pumpkin : Color.secondary)
+                .foregroundStyle(item.balance < 0 ? IslandPalette.pumpkin : IslandTheme.quiet)
             if left > 0 {
                 Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
             }
@@ -1203,7 +1203,7 @@ struct SettlementSelectionView: View {
             let gap: String = money(abs(abs(net) - typed)).unbrokenAmounts
             Text(typed > abs(net) ? tr("比所选账目多 ", "More than the selected items by ", "Melebihi rekod dipilih sebanyak ") + gap
                  : tr("还会剩下 ", "Still open afterwards: ", "Masih berbaki selepas ini: ") + gap)
-                .font(.subheadline).foregroundStyle(typed > abs(net) ? IslandPalette.pumpkin : Color.secondary)
+                .font(.subheadline).foregroundStyle(typed > abs(net) ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
     }
 
@@ -1570,7 +1570,7 @@ struct SettlementLineRow: View {
     var body: some View {
         let left: Int = abs(line.before - line.applied)
         RecordRow(symbol: model.ledger.categorySymbol(line.expense.category), color: model.ledger.categoryTint(line.expense.category), title: line.expense.displayName) {
-            Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? Color.secondary : Color.primary)
+            Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? IslandTheme.quiet : Color.primary)
         } details: {
             Text(owed + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
             if left > 0 {
@@ -1795,7 +1795,12 @@ struct SettlementDetailView: View {
                          : tr("结算不是消费或收入。原始消费保留。", "A settlement is neither spending nor income. Original expenses stay.", "Penyelesaian bukan belanja atau pendapatan. Belanja asal kekal."))
                 }
                 if record.active {
-                    Section { Button(tr("撤销此结算", "Undo this settlement", "Batalkan penyelesaian ini"), role: .destructive) { undo = true } }
+                    Section {
+                        Button(tr("撤销此结算", "Undo this settlement", "Batalkan penyelesaian ini"), role: .destructive) { undo = true }
+                            .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
+                                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
+                            }
+                    }
                 }
                 if let payment = record.convertedPayment {
                     Section {
@@ -1809,9 +1814,6 @@ struct SettlementDetailView: View {
                 }
             } else { Text(tr("记录不存在", "Record not found", "Rekod tidak ditemui")) }
         }.yuejiListSurface().navigationTitle(tr("结算详情", "Settlement details", "Butiran penyelesaian")).navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("恢复欠款？原消费不变，银行付款保留并恢复待确认，不会重复记账。", "Restore debts? Spending stays unchanged. The bank payment remains for review and is never duplicated.", "Pulihkan hutang? Belanja kekal. Bayaran bank kekal untuk semakan dan tidak digandakan."), isPresented: $undo, titleVisibility: .visible) {
-                Button(tr("确认撤销", "Confirm undo", "Sahkan pembatalan"), role: .destructive) { model.perform(key: "settlement-" + id, action: { [id] in try $0.undoSettlement(id: id) }, completion: { _ in model.showSaved(moment: .returned) }) }
-            }
     }
 }
 

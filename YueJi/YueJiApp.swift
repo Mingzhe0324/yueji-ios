@@ -1101,6 +1101,10 @@ struct PreviewScreens: View {
         case "priceitem": if let item = PriceItemsCache.all(model).first { NavigationStack { PriceItemView(item: item) } }
         case "budgetsaved": NavigationStack { BudgetSavingsView(initialMonth: Date(), hidden: false) }
         case "export": NavigationStack { CSVExportView() }
+        case "chargewatch": NavigationStack { ChargeWatchView() }
+        case "pricealerts": NavigationStack { PriceAlertsView() }
+        case "shops": NavigationStack { MerchantRulesView() }
+        case "hiddenprices": NavigationStack { PriceHiddenView() }
         case "months": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { MonthSheet(shown: Date(), latest: nil, spending: true) { _ in } }
         default: Text(name)
         }

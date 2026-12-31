@@ -739,7 +739,7 @@ private struct ResearchCompanyCards: View {
                         } else {
                             RoundedRectangle(cornerRadius: 4).fill(Color.secondary.opacity(0.18)).frame(height: 4).accessibilityHidden(true)
                         }
-                        Text(dimension.reason).font(.subheadline).foregroundStyle(dimension.key == "risk" ? IslandPalette.pumpkin : Color.secondary)
+                        Text(dimension.reason).font(.subheadline).foregroundStyle(dimension.key == "risk" ? IslandPalette.pumpkin : IslandTheme.quiet)
                         if !dimension.evidence.isEmpty {
                             InvestmentDisclosure(tr("引用依据", "Evidence", "Bukti")) {
                                 ForEach(Array(dimension.evidence.enumerated()), id: \.offset) { _, citation in
@@ -1158,7 +1158,7 @@ struct StockChatView: View {
                 Button { if running { task?.cancel() } else { send() } } label: {
                     Image(systemName: running ? "stop.fill" : "arrow.up")
                         .font(.body.weight(.semibold))
-                        .foregroundStyle(running || sendable ? IslandTheme.accent : Color.secondary)
+                        .foregroundStyle(running || sendable ? IslandTheme.accent : IslandTheme.quiet)
                         .frame(width: 44, height: 44)
                         .background(IslandTheme.accent.opacity(running || sendable ? 0.16 : 0.06), in: Circle())
                         .contentShape(Circle())
@@ -1168,7 +1168,7 @@ struct StockChatView: View {
             }
             if draft.utf16.count > 1800 {
                 Text(verbatim: "\(draft.utf16.count)/2000").font(.caption).monospacedDigit()
-                    .foregroundStyle(draft.utf16.count > 2000 ? IslandPalette.coral : Color.secondary)
+                    .foregroundStyle(draft.utf16.count > 2000 ? IslandPalette.coral : IslandTheme.quiet)
             }
         }
         .padding(.horizontal, 16).padding(.vertical, 10)
@@ -1533,7 +1533,7 @@ struct StockComparisonPicker: View {
                         VStack(alignment: .leading, spacing: 2) { Text(stock.title); Text(stock.symbol).font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
                         Image(systemName: selected.contains(stock.symbol) ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : Color.secondary)
+                            .foregroundStyle(selected.contains(stock.symbol) ? IslandTheme.accent : IslandTheme.quiet)
                     }.rowInk()
                 }.disabled(selected.count == 3 && !selected.contains(stock.symbol))
             }

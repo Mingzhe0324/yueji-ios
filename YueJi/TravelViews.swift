@@ -191,7 +191,7 @@ struct TripRow: View {
                 ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky).padding(.vertical, 3)
                 if !hidden {
                     Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                        .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : IslandTheme.quiet)
                 }
             }
         }
@@ -280,7 +280,7 @@ struct TravelBookDetail: View {
                     if trip.budget > 0 {
                         ThinMeter(value: Double(spent) / Double(trip.budget), tint: over ? IslandPalette.pumpkin : IslandPalette.sky, height: 8).padding(.top, 6)
                         Text(TripMath.budgetLine(spent: spent, budget: trip.budget, clock: clock))
-                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : Color.secondary)
+                            .font(.footnote).monospacedDigit().foregroundStyle(over ? IslandPalette.pumpkin : IslandTheme.quiet)
                             .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
                     }
                     if paid != spent {
@@ -608,6 +608,13 @@ struct TravelBookEditor: View {
                 if original != nil, onDelete != nil {
                     Section {
                         Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) { confirmingDelete = true }
+                            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
+                                                isPresented: $confirmingDelete, titleVisibility: .visible) {
+                                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
+                                    onDelete?()
+                                    dismiss()
+                                }
+                            } message: { Text(original.map { deletionMessage($0) } ?? "") }
                             .frame(maxWidth: .infinity)
                     } footer: {
                         Text(tr("账目会保留，回到日常消费。", "Its entries stay and return to everyday spending.", "Rekodnya kekal dan kembali ke belanja harian."))
@@ -617,13 +624,6 @@ struct TravelBookEditor: View {
             .yuejiListSurface().numberPadBar()
             .navigationTitle(original == nil ? tr("新增旅行", "New trip", "Perjalanan baharu") : tr("旅行资料", "Trip details", "Butiran perjalanan"))
             .navigationBarTitleDisplayMode(.inline)
-            .confirmationDialog(tr("删除“\(original?.name ?? "")”？", LocalizedPhrase("Delete “\(original?.name ?? "")”?"), "Padam “\(original?.name ?? "")”?"),
-                                isPresented: $confirmingDelete, titleVisibility: .visible) {
-                Button(tr("删除旅行账本", "Delete Travel Book", "Padam Buku Perjalanan"), role: .destructive) {
-                    onDelete?()
-                    dismiss()
-                }
-            } message: { Text(original.map { deletionMessage($0) } ?? "") }
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { if hasChanges { confirming = true } else { dismiss() } } }
                 ToolbarItem(placement: .confirmationAction) {

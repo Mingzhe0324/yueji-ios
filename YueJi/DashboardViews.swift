@@ -228,7 +228,6 @@ struct DashboardView: View {
             }
             .sheet(isPresented: $showingSettings) { settingsSheet }
             .sheet(item: $entryForm) { form in form.editor }
-            .modifier(ExpenseDeletionConfirmation(expense: $deletingExpense))
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
                 TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
                 Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
@@ -365,7 +364,7 @@ struct DashboardView: View {
                 .id("expense:" + entry.id)
                 .modifier(ExpenseContextActions(entry: entry,
                     open: { form in guard !adding, entryForm == nil else { return }; entryForm = form },
-                    delete: { deletingExpense = entry }))
+                    deleting: $deletingExpense))
             }
         } header: {
             DashboardSectionHeader(title: tr("最近账目", "Recent entries", "Rekod terkini"),
@@ -416,7 +415,7 @@ struct DashboardView: View {
                         .padding(.bottom, 4)
                     Group {
                         HStack(spacing: 0) {
-                            Text(tr("个人消费", "Personal spending", "Belanja peribadi"))
+                            Text(tr("我的消费", "My spending", "Belanja saya"))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             HideAmountsButton()
@@ -518,7 +517,7 @@ struct DashboardView: View {
         LandingFigure(value: personal) { shown in
             HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
         }
-            .modifier(StarLanding(tab: 0))
+            .modifier(StageMark(spot: .total(0)))
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)
@@ -966,7 +965,7 @@ struct CategoryPaymentsView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(slice.name).font(.body.weight(.semibold)).lineLimit(2)
                     Text(payments + " · " + share(slice.cents))
-                        .font(.subheadline).monospacedDigit().foregroundStyle(Color.secondary)
+                        .font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
                 Spacer(minLength: 8)

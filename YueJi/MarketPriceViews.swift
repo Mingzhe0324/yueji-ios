@@ -109,7 +109,7 @@ struct MarketComparison: View {
     private static func tint(_ change: Double) -> Color {
         if change > 0.05 { return IslandPalette.pumpkin }
         if change < -0.05 { return IslandPalette.mint }
-        return Color.secondary
+        return IslandTheme.quiet
     }
     private static func verdict(change: Double, percent: Int) -> String {
         if change > 0.05 { return tr("你付的比市场价贵 \(percent)%", LocalizedPhrase("You paid \(percent)% above the market price"), "Anda bayar \(percent)% lebih tinggi daripada harga pasaran") }

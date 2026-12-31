@@ -274,15 +274,78 @@ struct FriendBalanceRow: View {
 /// The one thing a row is for, said on a small pill at its end.
 struct RowPill: View {
     let title: String
+    var tint: Color = IslandTheme.accent
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
-        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.accent)
-            .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
-            .background(IslandTheme.accent.opacity(0.13), in: Capsule())
+        let ink: Color = enabled ? tint : IslandTheme.quiet
+        Text(title).font(.footnote.weight(.semibold)).foregroundStyle(ink)
+            .lineLimit(typeSize.isAccessibilitySize ? 2 : 1).multilineTextAlignment(.center)
+            .padding(.horizontal, 12).padding(.vertical, 5)
+            .background(ink.opacity(enabled ? 0.13 : 0.08), in: Capsule())
     }
     /// Easier to hit than it looks.
-    var target: some View {
-        padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
-            .padding(.horizontal, -12).padding(.vertical, -9)
+    var target: some View { fingerRoom(12, 9) }
+}
+/// Such a pill to press: Settle, Restore, Look up. Every small action at a row's end is one, so they all look, press
+/// and reach alike; red where something is taken back.
+struct RowPillButton: View {
+    let title: String
+    var role: ButtonRole? = nil
+    var tint: Color = IslandTheme.accent
+    let action: () -> Void
+    var body: some View {
+        Button(role: role) {
+            FeedbackHaptics.selection()
+            // What it takes away leaves the list softly, the same everywhere.
+            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
+        } label: {
+            RowPill(title: title, tint: role == .destructive ? IslandPalette.coral : tint).target
+        }
+        .buttonStyle(TilePressStyle())
+    }
+}
+/// "Not this one", beside what can be done with something the app suggests.
+struct RowCross: View {
+    let label: String
+    let action: () -> Void
+    var body: some View {
+        Button {
+            FeedbackHaptics.selection()
+            withAnimation(ElegantMotion.allowed(YueJiMotion.rows)) { action() }
+        } label: {
+            // In line with the arrows of other rows. The gap to the pill belongs to both by halves, so a tap that just
+            // misses the pill never puts the suggestion away.
+            Image(systemName: "xmark").font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
+                .frame(width: 24, height: 22, alignment: .trailing)
+                .fingerRoom(EdgeInsets(top: 11, leading: 5, bottom: 11, trailing: 15))
+        }
+        .buttonStyle(TilePressStyle())
+        .accessibilityLabel(label)
+    }
+}
+/// Something the app suggests: what it is, a pill that takes it and a cross that puts it away. At the largest text the
+/// two stand under the words instead of squeezing them.
+struct SuggestionRow<Words: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let yes: String
+    /// The pill for VoiceOver, with what it is about.
+    let yesLabel: String
+    let no: String
+    let accept: () -> Void
+    let dismiss: () -> Void
+    @ViewBuilder let words: () -> Words
+    var body: some View {
+        let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
+            words().frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 12) {
+                RowPillButton(title: yes, action: accept).accessibilityLabel(yesLabel)
+                RowCross(label: no, action: dismiss)
+            }
+            .fixedSize()
+        }
+        .accessibilityElement(children: .contain)
     }
 }
 /// Settling is what most people open this page for, so it stands in the row instead of behind a swipe.
@@ -293,8 +356,7 @@ private struct SettleButton: View {
     let name: String
     let action: () -> Void
     var body: some View {
-        Button(action: action) { RowPill(title: tr("结算", "Settle", "Selesaikan")).target }
-        .buttonStyle(TilePressStyle())
+        RowPillButton(title: tr("结算", "Settle", "Selesaikan"), action: action)
         .accessibilityLabel(tr("和 \(name) 结算", LocalizedPhrase("Settle with \(name)"), "Selesaikan dengan \(name)"))
         .accessibilityIdentifier("friends.settle")
     }

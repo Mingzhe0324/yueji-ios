@@ -331,7 +331,7 @@ struct ExpenseItemsFields: View {
                 .disabled(items.count >= 100)
             if !items.isEmpty {
                 LabeledContent(charges == nil ? tr("物品合计 / 交易总额", "Item total / transaction total", "Jumlah item / jumlah transaksi") : tr("物品合计 / 税前小计", "Item total / subtotal", "Jumlah item / subtotal"), value: money(itemTotal) + " / " + money(totalCents))
-                    .foregroundStyle(itemTotal == totalCents ? Color.secondary : IslandPalette.pumpkin)
+                    .foregroundStyle(itemTotal == totalCents ? IslandTheme.quiet : IslandPalette.pumpkin)
                 if itemTotal != totalCents {
                     LabeledContent(itemTotal < totalCents
                         ? tr("尚需分配", "Left to allocate", "Baki untuk diagihkan")
@@ -550,13 +550,13 @@ struct ExpenseItemsBreakdown: View {
                     Text("\(item.count) × \(money(item.unitCents))").monospacedDigit()
                     Spacer(minLength: 8)
                     Text(categoryLabel(item.category))
-                }.font(.caption).foregroundStyle(Color.secondary)
+                }.font(.caption).foregroundStyle(IslandTheme.quiet)
                 if entry.charges != nil, let charged = chargedAmounts[item.id] {
                     LabeledContent(tr("税费分摊", "Allocated charges", "Caj diagihkan"), value: money(charged - item.cents))
-                        .font(.caption).foregroundStyle(Color.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 Label(item.ownership?.label ?? (entry.shares.isEmpty ? tr("我", "Me", "Saya") : tr("沿用整笔分账", "Uses transaction split", "Ikut pembahagian transaksi")), systemImage: "person")
-                    .labelStyle(.tight).font(.caption).foregroundStyle(Color.secondary)
+                    .labelStyle(.tight).font(.caption).foregroundStyle(IslandTheme.quiet)
                 if !entry.shares.isEmpty || entry.refunded > 0 {
                     LabeledContent(entry.reimbursement != nil ? tr("报销前我的净份额", "My net share before reimbursement", "Bahagian bersih sebelum tuntutan") : (entry.usesItemOwnership ? tr("我的净份额", "My net share", "Bahagian bersih saya") : tr("我的净份额（按比例）", "My net share (proportional)", "Bahagian bersih saya (berkadar)"))) {
                         TransactionAmount(cents: personalAmounts[item.id] ?? 0, direction: .outgoing)
@@ -613,6 +613,9 @@ struct PendingBookkeepingCard: View {
 
 struct BookkeepingReviewRow: View {
     let item: BookkeepingReviewItem
+    /// Keeps room for the pill that puts the reminder away.
+    var ignores = false
+    static var ignore: String { tr("忽略", "Ignore", "Abaikan") }
     /// With its sign, as in the Ledger, so money in and money out are told apart before opening one.
     @ViewBuilder private var amount: some View {
         if let cents = item.cents {
@@ -627,7 +630,11 @@ struct BookkeepingReviewRow: View {
             amount
         } details: {
             // The tile already shows the reason's symbol.
-            Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(item.reason.title + " · " + recordDay(item.date)).font(.footnote).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                if ignores { RowPill(title: Self.ignore).rowActionSpot() }
+            }
         }
         .accessibilityElement(children: .combine)
     }

@@ -304,7 +304,7 @@ private struct GuideRow: View {
             Spacer(minLength: 8)
             if !value.isEmpty {
                 Text(value).font(.body.weight(ink == nil ? .regular : .semibold)).monospacedDigit()
-                    .foregroundStyle(ink ?? Color.secondary).lineLimit(1)
+                    .foregroundStyle(ink ?? IslandTheme.quiet).lineLimit(1)
             }
             if arrow { RowChevron() }
         }
@@ -346,7 +346,7 @@ private struct GuideHero: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 GuideMonth().padding(.bottom, 2)
-                GuideCaption(text: tr("个人消费", "Personal spending", "Belanja peribadi"))
+                GuideCaption(text: tr("我的消费", "My spending", "Belanja saya"))
                 HeroAmount(cents: 64_250, size: 42, rolls: false)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -547,7 +547,7 @@ private struct GuideLedger: View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
             if scene == .ledgerSearch { Text(verbatim: "Sushi") }
-            else { Text(tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan")).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
+            else { Text(tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun")).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8) }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 14).frame(height: 42)
@@ -652,7 +652,7 @@ private struct GuideReceipt: View {
                             .foregroundStyle(Color.white, IslandTheme.accent)
                     }
                 }
-            Text(name(person)).font(.caption2.weight(.medium)).foregroundStyle(on ? Color.primary : Color.secondary)
+            Text(name(person)).font(.caption2.weight(.medium)).foregroundStyle(on ? Color.primary : IslandTheme.quiet)
         }
         .frame(width: 48)
     }
@@ -824,7 +824,7 @@ private struct GuideFriends: View {
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 6) {
-                Text(money(settled ? 0 : cents)).font(.headline).monospacedDigit().foregroundStyle(settled ? Color.secondary : IslandPalette.mint)
+                Text(money(settled ? 0 : cents)).font(.headline).monospacedDigit().foregroundStyle(settled ? IslandTheme.quiet : IslandPalette.mint)
                 if !settled { pill.guideSpot(first && scene == .friendsSettle) }
             }
             RowChevron()
@@ -945,7 +945,7 @@ private struct GuideTools: View {
     private func tile(_ route: ToolRoute) -> some View {
         VStack(spacing: 5) {
             IslandIconTile(symbol: route.symbol, color: route.color, size: 46)
-            Text(route.title).font(.caption.weight(.medium)).foregroundStyle(Color.secondary).multilineTextAlignment(.center)
+            Text(route.title).font(.caption.weight(.medium)).foregroundStyle(IslandTheme.quiet).multilineTextAlignment(.center)
                 .lineLimit(TileCaption.lines(route.title)).minimumScaleFactor(0.8)
         }
         .frame(maxWidth: .infinity)

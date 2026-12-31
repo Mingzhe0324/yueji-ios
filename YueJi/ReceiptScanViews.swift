@@ -745,7 +745,7 @@ private struct ItemFaces: View {
                 if people.count > 1 {
                     Button { chosen = everyone ? [] : Set(people.map(\.id)) } label: {
                         Text(tr("大家", "All", "Semua")).font(.subheadline.weight(.medium))
-                            .foregroundStyle(everyone ? IslandTheme.accent : Color.secondary)
+                            .foregroundStyle(everyone ? IslandTheme.accent : IslandTheme.quiet)
                             .padding(.horizontal, 14).frame(height: 34)
                             .background(everyone ? IslandTheme.accent.opacity(0.14) : Color(uiColor: .tertiarySystemFill), in: Capsule())
                             .contentShape(Rectangle())
@@ -768,7 +768,7 @@ private struct ItemFaces: View {
                 IslandAvatar(name: person.name, settled: on, size: 34)
                     .saturation(on ? 1 : 0).opacity(on ? 1 : 0.42)
                 Text(person.name).font(.caption2.weight(on ? .semibold : .regular))
-                    .foregroundStyle(on ? Color.primary : Color.secondary)
+                    .foregroundStyle(on ? Color.primary : IslandTheme.quiet)
                     .lineLimit(1).frame(maxWidth: 64)
             }
             .frame(minWidth: 48).contentShape(Rectangle())
@@ -1157,7 +1157,7 @@ struct ReceiptScanView: View {
             Divider()
             Button(tr("删除商品", "Remove item", "Buang item"), systemImage: "trash", role: .destructive) { items.removeAll { $0.id == id } }
         } label: {
-            Image(systemName: "ellipsis").foregroundStyle(Color.secondary).frame(width: 34, height: 34).contentShape(Rectangle())
+            Image(systemName: "ellipsis").foregroundStyle(IslandTheme.quiet).frame(width: 34, height: 34).contentShape(Rectangle())
         }
         .accessibilityLabel(tr("商品选项", "Item options", "Pilihan item"))
     }

@@ -192,7 +192,7 @@ struct OpeningAnimationView: View {
 
     private func welcomeWord(_ text: String, index: Int) -> some View {
         Text(verbatim: text)
-            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(index % 3 == 0 ? IslandTheme.accent : IslandTheme.quiet)
             .opacity(shown >= .dusk ? 0.85 : 0)
             .offset(y: shown >= .dusk ? 0 : 10)
             .blur(radius: shown >= .dusk ? 0 : 3)

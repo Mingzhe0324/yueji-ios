@@ -176,7 +176,7 @@ struct BankTileGrid: View {
                             .overlay(RoundedRectangle(cornerRadius: 46 * 0.28, style: .continuous)
                                 .strokeBorder(chosen ? IslandTheme.accent : Color.primary.opacity(0.12), lineWidth: chosen ? 2.5 : 1))
                         Text(bank.replacingOccurrences(of: " Bank", with: "")).font(.caption.weight(chosen ? .semibold : .medium))
-                            .foregroundStyle(chosen ? Color.primary : Color.secondary)
+                            .foregroundStyle(chosen ? Color.primary : IslandTheme.quiet)
                             .lineLimit(1).minimumScaleFactor(0.75)
                     }
                     .frame(maxWidth: .infinity).contentShape(Rectangle())
@@ -350,9 +350,9 @@ struct HideAmountsButton: View {
             withAnimation(reduceMotion ? nil : YueJiMotion.content) { hidden.toggle() }
             FeedbackHaptics.selection()
         } label: {
-            // `Color.secondary`: in a borderless button `.secondary` would be a pale blue.
+            // `IslandTheme.quiet`: in a borderless button `.secondary` would be a pale blue.
             Image(systemName: hidden ? "eye.slash" : "eye")
-                .font(.footnote.weight(.semibold)).foregroundStyle(Color.secondary)
+                .font(.footnote.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                 .padding(.horizontal, 8)
                 .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
@@ -384,7 +384,7 @@ struct BalanceChange: View {
                 .fixedSize(horizontal: false, vertical: true)
         } icon: {
             Image(systemName: symbol).imageScale(.small)
-                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : Color.secondary))
+                .foregroundStyle(plain ? AnyShapeStyle(.primary) : AnyShapeStyle(cents > 0 ? IslandPalette.mint : IslandTheme.quiet))
         }
         .labelStyle(.tight).font(.footnote.weight(.medium))
         // Its line stays, so nothing below moves when amounts are hidden.
@@ -464,17 +464,34 @@ struct AccountCard: View {
             Text(fresh)
         }
     }
+    private func named(_ font: Font, lines: Int = 1) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(account.name).font(font).lineLimit(lines).multilineTextAlignment(.leading)
+            // Only the name decides which of the three fits; the note takes the room there is.
+            note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    /// The name and the note under it. All cards are equally high: a longer name is a little smaller, and a very long one
+    /// takes the note's line too.
+    @ViewBuilder private var words: some View {
+        if typeSize.isAccessibilitySize {
+            named(.headline, lines: 2)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                named(.headline)
+                named(.subheadline.weight(.semibold))
+                Text(account.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let identity: BankIdentity = BankIdentity.of(account)
         layout {
             HStack(spacing: 12) {
                 BankMark(identity: identity)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                    note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                words.frame(maxWidth: .infinity, alignment: .leading)
             }
             if inPlay {
                 CardFigure(account: account.id, value: summary.balance) { shown in figure(shown) }
@@ -616,7 +633,7 @@ struct BankMovementRow: View {
     @ViewBuilder private func amount(_ look: Look) -> some View {
         let direction: AccountDirection = entry.cents < 0 ? .outgoing : .incoming
         if hidden {
-            Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+            Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
         } else if look.own {
             Text(direction.formattedAmount(abs(entry.cents))).foregroundStyle(Color.primary)
         } else {
@@ -649,7 +666,7 @@ struct BankMovementRow: View {
         RecordRow(symbol: look.symbol, color: look.color, title: look.title) {
             amount(look)
         } details: {
-            facts.font(.footnote).foregroundStyle(Color.secondary)
+            facts.font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
     }
@@ -708,7 +725,7 @@ struct WaitingReceiptRow: View {
         let when: String = [recordDay(notice.date), recordTime(notice.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
         RecordRow(symbol: "arrow.down.left", color: IncomeStyle.tint, title: party.isEmpty ? sourceLabel(notice.provider) : party) {
             if hidden {
-                Text(DashboardView.maskedAmount).foregroundStyle(Color.secondary)
+                Text(DashboardView.maskedAmount).foregroundStyle(IslandTheme.quiet)
             } else {
                 TransactionAmount(cents: notice.cents ?? 0, direction: .incoming)
             }

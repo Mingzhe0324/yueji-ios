@@ -223,7 +223,7 @@ struct YearReviewView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
+            Text(tr("\(String(year)) 年我的消费", LocalizedPhrase("My spending in \(String(year))"), "Belanja saya \(String(year))"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             let ready: Bool = snapshot?.year == year
             let total: Int = ready ? (snapshot?.total ?? 0) : 0
@@ -285,7 +285,7 @@ struct YearReviewView: View {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(calendar.shortStandaloneMonthSymbols[item - 1])
                                 .font(.caption.weight(.semibold))
-                                .foregroundStyle(item == month ? IslandTheme.accent : Color.secondary)
+                                .foregroundStyle(item == month ? IslandTheme.accent : IslandTheme.quiet)
                             HeatMiniMonth(layout: layout, snapshot: snapshot, calendar: calendar, today: today)
                         }
                         .padding(6)
@@ -404,7 +404,7 @@ struct YearReviewView: View {
         return Button { select(date) } label: {
             Text(String(day))
                 .font(.footnote.weight(isToday ? .bold : .medium)).monospacedDigit()
-                .foregroundStyle(level >= 3 ? Color.white : (upcoming ? Color.secondary : Color.primary))
+                .foregroundStyle(level >= 3 ? Color.white : (upcoming ? IslandTheme.quiet : Color.primary))
                 .frame(maxWidth: .infinity, minHeight: 38)
                 .background(RoundedRectangle(cornerRadius: 9, style: .continuous)
                     .fill(upcoming ? HeatPalette.upcoming : HeatPalette.color(level: level)))
@@ -648,7 +648,7 @@ private struct YearMonthsChart: View {
             if let average, average > 0 {
                 RuleMark(y: .value("Average", Double(average) / 100))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         Text(hidden ? tr("月均", "Avg", "Purata") : tr("月均 ", "Avg ", "Purata ") + money(average))
                             .font(.caption2.weight(.medium)).monospacedDigit()

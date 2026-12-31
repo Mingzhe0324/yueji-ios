@@ -900,7 +900,7 @@ struct OverviewSubtitle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     private var text: String {
         let now = Date()
-        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
         guard !festive else { return day }
         let accountID: String = cloud.link?.userID.uuidString ?? cloud.email
         let stored: String = cloud.signedIn ? (UserDefaults.standard.string(forKey: "accountProfile.name." + accountID) ?? "") : ""
@@ -989,7 +989,7 @@ private struct AccountSettingsSummary: View {
                 Text(!signedIn ? tr("登录月记", "Sign in to YueJi", "Log masuk ke YueJi") : nickname.isEmpty ? email : nickname)
                     .font(.body.weight(.semibold)).foregroundStyle(Color.primary)
                     .lineLimit(1).truncationMode(.middle)
-                Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : Color.secondary)
+                Text(status).font(.footnote).foregroundStyle(attention ? IslandPalette.pumpkin : IslandTheme.quiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -1180,6 +1180,11 @@ struct CloudAccountView: View {
                     }
                     Button(tr("立即同步", "Sync now", "Segerakkan sekarang")) { Task { await cloud.sync() } }.disabled(cloud.busy)
                     Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { signingOut = true }.disabled(cloud.busy)
+                        .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
+                            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
+                        } message: {
+                            Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
+                        }
                 }
                 if let conflict = cloud.conflict {
                     Section(tr("选择保留的账本", "Choose the ledger to keep", "Pilih lejar untuk dikekalkan")) {
@@ -1212,11 +1217,6 @@ struct CloudAccountView: View {
                 guard let choice, let confirmation else { return }
                 Task { await cloud.sync(resolution: CloudResolution(choice: choice, conflict: confirmation)) }
             }
-        }
-        .confirmationDialog(tr("退出登录？", "Sign out?", "Log keluar?"), isPresented: $signingOut, titleVisibility: .visible) {
-            Button(tr("退出登录", "Sign out", "Log keluar"), role: .destructive) { cloud.signOut() }
-        } message: {
-            Text(tr("账本会留在这台设备，包括还没同步的记录。换账号后，请重新选择备份文件夹。", "The ledger stays on this device, unsynced entries too. After switching accounts, choose the backup folder again.", "Lejar kekal pada peranti ini, termasuk rekod belum disegerak. Selepas bertukar akaun, pilih semula folder sandaran."))
         }
     }
     private func choose(_ choice: CloudChoice, _ conflict: CloudConflict) {

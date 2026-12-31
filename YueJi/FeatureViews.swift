@@ -20,8 +20,8 @@ struct DuplicateReviewView: View {
             }
             ForEach(pairs) { pair in
                 Section {
-                    DuplicateEntryRow(entry: pair.first, open: { opened = pair.first.id }) { deleting = pair.first }
-                    DuplicateEntryRow(entry: pair.second, open: { opened = pair.second.id }) { deleting = pair.second }
+                    DuplicateEntryRow(entry: pair.first, asked: $deleting) { opened = pair.first.id }
+                    DuplicateEntryRow(entry: pair.second, asked: $deleting) { opened = pair.second.id }
                     Button(tr("两笔都保留", "Keep both", "Simpan kedua-duanya")) { model.change { [pair] in $0.dismissedDuplicates.insert(pair.id) } }
                 }
             }
@@ -36,17 +36,6 @@ struct DuplicateReviewView: View {
             }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
             .navigationDestination(item: $opened) { id in ExpenseDetailView(id: id, embeddedInNavigation: true) }
-            .confirmationDialog(tr("删除此账目及其分账、还款和退款？无法自动合并这些资料。", "Delete this entry and its splits, repayments and refunds? These cannot be merged automatically.", "Padam rekod serta pembahagian dan bayaran baliknya? Data ini tidak dapat digabungkan automatik."), isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }), titleVisibility: .visible) {
-                Button(tr("确认删除", "Delete", "Padam"), role: .destructive) {
-                    guard let entry = deleting else { return }
-                    deleting = nil
-                    // The same delete as everywhere else: it refuses settled entries, takes the linked notice along and offers Undo.
-                    Task {
-                        do { try await model.deleteExpense(entry) }
-                        catch { model.error = error.localizedDescription }
-                    }
-                }
-            }
     }
 }
 /// One of two entries that may be the same payment: where it came from and when tell them apart, and each has its own Delete.
@@ -54,8 +43,8 @@ private struct DuplicateEntryRow: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dynamicTypeSize) private var typeSize
     let entry: Expense
+    @Binding var asked: Expense?
     let open: () -> Void
-    let delete: () -> Void
     private var pill: some View {
         Text(tr("删除", "Delete", "Padam")).font(.footnote.weight(.semibold)).foregroundStyle(IslandPalette.coral)
             .lineLimit(1).padding(.horizontal, 12).padding(.vertical, 5)
@@ -87,13 +76,14 @@ private struct DuplicateEntryRow: View {
         .buttonStyle(ElegantPressStyle())
         .accessibilityIdentifier("duplicate.open")
         .rowAction {
-            Button(action: delete) {
+            Button { asked = entry } label: {
                 pill.padding(.horizontal, 12).padding(.vertical, 9).contentShape(Rectangle())
                     .padding(.horizontal, -12).padding(.vertical, -9)
             }
             .buttonStyle(TilePressStyle())
             .accessibilityLabel(tr("删除 ", "Delete ", "Padam ") + entry.displayName + " · " + origin)
             .accessibilityIdentifier("duplicate.delete")
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $asked))
         }
     }
 }
@@ -602,8 +592,36 @@ struct FriendSpendingView: View {
 struct MerchantRulesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
+    /// The ledger keeps a shop in small letters; here it is written as it was on the last payment.
+    private var written: [String: String] {
+        var names: [String: String] = [:]
+        for shop in MerchantSuggestions.known(model.ledger) where names[shop.id] == nil { names[shop.id] = shop.name }
+        return names
+    }
+    private func forget(_ shop: String) { model.change { [shop] in $0.merchantCategories.removeValue(forKey: shop) } }
+    private func row(_ shop: String, _ name: String) -> some View {
+        let category: String = model.ledger.merchantCategories[shop] ?? "其他"
+        return HStack(spacing: 12) {
+            IslandIconTile(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), size: 44).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(name).font(.body.weight(.semibold)).lineLimit(2)
+                Text(categoryLabel(category)).font(.footnote).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            RowPillButton(title: tr("不再记住", "Forget", "Lupakan"), role: .destructive) { forget(shop) }
+                .accessibilityLabel(tr("不再记住 ", "Forget ", "Lupakan ") + name)
+                .accessibilityIdentifier("shops.forget")
+        }
+        .padding(.vertical, 5)
+        .swipeActions {
+            Button(role: .destructive) { forget(shop) } label: { Label(tr("不再记住", "Forget", "Lupakan"), systemImage: "trash") }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let names: [String: String] = written
+        let shops: [String] = model.ledger.merchantCategories.keys.sorted()
         List {
             if model.ledger.merchantCategories.isEmpty {
                 IslandEmptyState(title: tr("还没有记住的商户", "No remembered shops yet", "Belum ada kedai diingati"),
@@ -611,9 +629,12 @@ struct MerchantRulesView: View {
                                  mood: .sleepy)
                     .listRowBackground(Color.clear)
             }
-            ForEach(model.ledger.merchantCategories.keys.sorted(), id: \.self) { merchant in
-                let category: String = model.ledger.merchantCategories[merchant] ?? "其他"
-                IslandRowLabel(title: merchant, symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), value: categoryLabel(category)).swipeActions { Button(role: .destructive) { model.change { [merchant] in $0.merchantCategories.removeValue(forKey: merchant) } } label: { Label(tr("不再记住", "Forget category", "Lupakan kategori"), systemImage: "trash") } }
+            if !shops.isEmpty {
+                Section {
+                    ForEach(shops, id: \.self) { shop in row(shop, names[shop] ?? shop) }
+                } footer: {
+                    Text(tr("不再记住只影响以后的账目，已有的账目不变。", "Forgetting a shop only affects entries to come. The ones you have stay as they are.", "Melupakan kedai hanya memberi kesan pada rekod akan datang. Rekod sedia ada tidak berubah."))
+                }
             }
         }.yuejiListSurface().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
     }
@@ -1011,6 +1032,17 @@ struct CategoryEditor: View {
     @State private var initialized = false
     @State private var saving = false
     @State private var error: String?
+    @State private var deleting: CustomCategory?
+    private var exists: Bool { model.ledger.customCategories.contains { $0.id == initial.id } }
+    private func delete() {
+        guard !saving else { return }
+        saving = true
+        Task { [id = initial.id] in
+            defer { saving = false }
+            do { try await model.mutate { try $0.deleteCategory(id) }; dismiss() }
+            catch { self.error = error.localizedDescription }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
@@ -1023,6 +1055,19 @@ struct CategoryEditor: View {
                     ForEach(CustomCategory.colors, id: \.self) { value in Label(categoryColorLabel(value), systemImage: "circle.fill").foregroundStyle(categoryColor(value)).tag(value) }
                 }
                 Label(name.isEmpty ? tr("分类预览", "Preview", "Pratonton") : name, systemImage: icon).foregroundStyle(categoryColor(color)).font(.title2).padding()
+                if exists {
+                    Section {
+                        Button(role: .destructive) { deleting = initial } label: {
+                            Label(tr("删除这个分类", "Delete this category", "Padam kategori ini"), systemImage: "trash").frame(maxWidth: .infinity, alignment: .center)
+                        }
+                        .accessibilityIdentifier("category.delete")
+                        .confirmationDialog(tr("删除这个分类？", "Delete this category?", "Padam kategori ini?"), isPresented: $deleting.asks(about: initial.id), titleVisibility: .visible) {
+                            Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
+                        }
+                    } footer: {
+                        Text(tr("还在使用的分类不能删除。", "A category in use can't be deleted.", "Kategori yang digunakan tidak boleh dipadam."))
+                    }
+                }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .onAppear { if !initialized { initialized = true; name = initial.name; icon = initial.icon; color = initial.color } }
                 .toolbar {
@@ -1079,7 +1124,7 @@ struct SpendingComparisonView: View {
     private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
         let largest: Double = Double(max(1, current, prior))
         // Spending less than the month before is good news; more is a gentle caution.
-        let ink: Color = current < prior ? IslandPalette.mint : (current > prior && prior > 0 ? IslandPalette.pumpkin : Color.secondary)
+        let ink: Color = current < prior ? IslandPalette.mint : (current > prior && prior > 0 ? IslandPalette.pumpkin : IslandTheme.quiet)
         return VStack(alignment: .leading, spacing: 5) {
             ThinMeter(value: Double(current) / largest, tint: tint)
             ThinMeter(value: Double(prior) / largest, tint: IslandPalette.pebble)

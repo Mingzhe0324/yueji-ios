@@ -132,12 +132,12 @@ struct QuickActionLabel: View {
         if typeSize.isAccessibilitySize {
             HStack(spacing: 14) {
                 IslandIconTile(symbol: symbol, color: ink, size: 46)
-                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : Color.secondary)
+                Text(title).font(.body.weight(.medium)).foregroundStyle(enabled ? Color.primary : IslandTheme.quiet)
                     .multilineTextAlignment(.leading)
             }
             .frame(maxWidth: .infinity, alignment: .leading).contentShape(Rectangle())
         } else {
-            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false)
+            ChoiceTile(title: title, symbol: symbol, color: ink, chosen: false, named: enabled)
         }
     }
 }
@@ -187,11 +187,11 @@ struct LedgerPrimaryActionStyle: ButtonStyle {
             .frame(maxWidth: .infinity, minHeight: 28)
             .padding(.horizontal, 16).padding(.vertical, 12)
             // The same soft wash as the app's other buttons, as wide as its row.
-            .foregroundStyle(enabled ? IslandTheme.accent : Color.secondary)
+            .foregroundStyle(enabled ? IslandTheme.accent : IslandTheme.quiet)
             .background {
                 Capsule().fill(IslandTheme.card)
-                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : Color.secondary).opacity(enabled ? 0.13 : 0.06)))
-                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : Color.secondary).opacity(0.3), lineWidth: 1))
+                    .overlay(Capsule().fill((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(enabled ? 0.13 : 0.06)))
+                    .overlay(Capsule().strokeBorder((enabled ? IslandTheme.accent : IslandTheme.quiet).opacity(0.3), lineWidth: 1))
             }
             .contentShape(Capsule())
             .opacity(configuration.isPressed ? 0.9 : 1)
@@ -234,11 +234,30 @@ extension LabelStyle where Self == TightLabelStyle {
     static var tight: TightLabelStyle { TightLabelStyle() }
 }
 
+extension Binding {
+    /// True while the question is about this one. A question belongs on the row or the button that raises it: iOS 26 lets it
+    /// grow out of the view it hangs on, and one that hangs on the page shows up in the middle, pointing at something else.
+    func asks<Item: Identifiable>(about id: Item.ID) -> Binding<Bool> where Value == Item? {
+        Binding<Bool>(get: { wrappedValue?.id == id }, set: { if !$0, wrappedValue?.id == id { wrappedValue = nil } })
+    }
+}
+
 extension View {
+    /// A finger needs more room than small words or a symbol take: the reach goes past them on every side, while the
+    /// layout stays as if it did not.
+    func fingerRoom(_ across: CGFloat = 12, _ along: CGFloat = 13) -> some View {
+        fingerRoom(EdgeInsets(top: along, leading: across, bottom: along, trailing: across))
+    }
+    /// The same with its own reach on each side, for something that stands close to another button.
+    func fingerRoom(_ room: EdgeInsets) -> some View {
+        padding(room)
+            .contentShape([.interaction, .accessibility], Rectangle())
+            .padding(EdgeInsets(top: -room.top, leading: -room.leading, bottom: -room.bottom, trailing: -room.trailing))
+    }
     /// List buttons tint their label blue, and `.primary` and `.secondary` inside it follow that tint. A row that is
     /// content rather than a command keeps the text inks with this.
     func rowInk() -> some View {
-        foregroundStyle(Color.primary, Color.secondary, Color(uiColor: .tertiaryLabel))
+        pageInk()
     }
     /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
     /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
@@ -360,7 +379,7 @@ struct IslandRowLabel: View {
     var alert = false
     var note: String? = nil
     private var name: some View { Text(title).foregroundStyle(Color.primary) }
-    private var ink: Color { alert ? IslandPalette.pumpkin : Color.secondary }
+    private var ink: Color { alert ? IslandPalette.pumpkin : IslandTheme.quiet }
     var body: some View {
         HStack(spacing: 12) {
             // With a second line it is as tall as a record, and so is its tile.
@@ -376,7 +395,7 @@ struct IslandRowLabel: View {
         if let note {
             VStack(alignment: .leading, spacing: 2) {
                 name
-                Text(note).font(.footnote).foregroundStyle(Color.secondary)
+                Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         } else if let value, !value.isEmpty {
             // Beside each other, or under each other where one of them is long.
@@ -441,7 +460,7 @@ struct DashboardSectionHeader: View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(title)
                 .font(.headline)
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(IslandTheme.quiet)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: 12)
             if let actionTitle {
@@ -634,7 +653,7 @@ struct SpendingTrendChart: View {
             if let average = average {
                 RuleMark(y: .value("Average", average))
                     .lineStyle(StrokeStyle(lineWidth: 1, dash: [4, 3]))
-                    .foregroundStyle(Color.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .annotation(position: .top, alignment: .leading, spacing: 2) {
                         // Hidden amounts keep the line but not its value.
                         Text(hidden ? tr("平均", "Avg", "Purata") : tr("平均 ", "Avg ", "Purata ") + money(Int((average * 100).rounded())))
@@ -1288,6 +1307,16 @@ enum Festival: String, CaseIterable, Identifiable {
     /// Thaipusam and Wesak follow lunar calendars iOS doesn't have: the announced dates, and the full moon otherwise.
     private static let thaipusamDates: [Int: (month: Int, day: Int)] = [2026: (month: 2, day: 1), 2027: (month: 1, day: 22)]
     private static let wesakDates: [Int: (month: Int, day: Int)] = [2025: (month: 5, day: 12), 2026: (month: 5, day: 31), 2027: (month: 5, day: 20)]
+    /// Both Hari Raya as Malaysia keeps them, which can be a day after the calendar of Mecca that iOS has: announced dates,
+    /// and the expected ones for the years to come. Later years fall back to that calendar.
+    private static let rayaDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 4, day: 22), 2024: (month: 4, day: 10), 2025: (month: 3, day: 31), 2026: (month: 3, day: 21), 2027: (month: 3, day: 10),
+        2028: (month: 2, day: 27), 2029: (month: 2, day: 15), 2030: (month: 2, day: 5)
+    ]
+    private static let hajiDates: [Int: (month: Int, day: Int)] = [
+        2023: (month: 6, day: 29), 2024: (month: 6, day: 17), 2025: (month: 6, day: 7), 2026: (month: 5, day: 27), 2027: (month: 5, day: 17),
+        2028: (month: 5, day: 5), 2029: (month: 4, day: 24), 2030: (month: 4, day: 14)
+    ]
     /// Days before and after the festival's day that it shows.
     var window: (before: Int, after: Int) {
         switch self {
@@ -1362,6 +1391,7 @@ enum Festival: String, CaseIterable, Identifiable {
             if let date = Festival.wesakDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 4, startDay: 20, days: 60, in: .chinese, month: 4, day: 15)
         case .hariRayaHaji:
+            if let date = Festival.hajiDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 12, day: 10)
         case .christmas: return calendar.date(from: DateComponents(year: year, month: 12, day: 25))
         case .merdeka: return calendar.date(from: DateComponents(year: year, month: 8, day: 31))
@@ -1374,6 +1404,7 @@ enum Festival: String, CaseIterable, Identifiable {
         case .midAutumn:
             return Festival.search(year: year, startMonth: 8, startDay: 25, days: 50, in: .chinese, month: 8, day: 15)
         case .hariRaya:
+            if let date = Festival.rayaDates[year] { return calendar.date(from: DateComponents(year: year, month: date.month, day: date.day)) }
             return Festival.search(year: year, startMonth: 1, startDay: 1, days: 366, in: .islamicUmmAlQura, month: 10, day: 1)
         }
     }

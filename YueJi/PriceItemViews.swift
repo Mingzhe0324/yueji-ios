@@ -378,6 +378,7 @@ private struct PriceHiddenRow: View {
 }
 
 struct PriceItemView: View {
+    @EnvironmentObject private var model: LedgerModel
     let item: TrackedItem
     @Environment(\.dismiss) private var dismiss
     @State private var shared: [OpenPrice] = []
@@ -514,6 +515,15 @@ struct PriceItemView: View {
                         NavigationLink { ExpenseDetailView(id: point.expenseID, embeddedInNavigation: true) } label: { PricePurchaseRow(point: point) }
                     }
                 }
+            }
+            Section {
+                Button {
+                    model.change { [name = item.name] in try $0.addShoppingItem(name) }
+                    model.showSaved(message: tr("已加入购物清单", "Added to the shopping list", "Ditambah ke senarai beli-belah"))
+                } label: {
+                    Label(tr("加入购物清单", "Add to the shopping list", "Tambah ke senarai beli-belah"), systemImage: "cart.badge.plus")
+                }
+                .accessibilityIdentifier("prices.item.toList")
             }
             Section {
                 Button {

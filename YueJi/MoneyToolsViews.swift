@@ -53,6 +53,8 @@ enum ToolRoute: String, Hashable, Identifiable {
             ToolGroup(id: "tax", title: tr("税务与凭证", "Tax & records", "Cukai & rekod"), routes: [.taxRelief, .warranties]),
         ]
     }
+    /// Under its tile: one long word would be cut off on a small iPhone.
+    var shortTitle: String { self == .reimbursements ? tr("报销", "Claims", "Tuntutan") : title }
     var title: String {
         switch self {
         case .receipt: return tr("拍收据", "Scan receipt", "Imbas resit")
@@ -167,11 +169,11 @@ struct ToolTile: View {
                 .yuejiZoomSource(id: ToolOpening(route: route).id, namespace: namespace, cornerRadius: 46 * 0.3)
                 .modifier(IconArrival(entrance: .tools, order: order))
                 .accessibilityHidden(true)
-            Text(route.title)
+            Text(route.shortTitle)
                 .font(.caption.weight(.medium))
-                .foregroundStyle(Color.secondary)
+                .foregroundStyle(Color.primary)
                 .multilineTextAlignment(.center)
-                .lineLimit(TileCaption.lines(route.title))
+                .lineLimit(TileCaption.lines(route.shortTitle))
                 .minimumScaleFactor(0.8)
             if let badge {
                 Text(badge)
@@ -299,8 +301,8 @@ struct ToolsGlance: View {
         LazyVGrid(columns: columns, spacing: 12) {
             Button { open(.health) } label: {
                 source(.health, GlanceTile(symbol: "heart.text.square.fill", color: IslandPalette.coral, value: healthText,
-                           caption: tr("财务健康", "Money health", "Kesihatan wang") + " · " + healthCaption,
-                           picture: .ring(healthProgress, healthScore == nil ? Color.secondary : moneyHealthColor(healthScore))))
+                           caption: tr("财务健康", "Money health", "Kesihatan wang"), note: healthCaption,
+                           picture: .ring(healthProgress, healthScore == nil ? IslandTheme.quiet : moneyHealthColor(healthScore))))
             }
             Button { open(.challenges) } label: {
                 source(.challenges, GlanceTile(symbol: "flame.fill", color: IslandPalette.pumpkin, value: streakText, caption: tr("无消费连续天数", "No-spend streak", "Rentetan tanpa belanja"),
@@ -395,6 +397,8 @@ private struct GlanceTile: View {
     let color: Color
     let value: String
     let caption: String
+    /// What the figure means, such as "Strong".
+    var note = ""
     let picture: GlancePicture
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -403,10 +407,14 @@ private struct GlanceTile: View {
                 Spacer(minLength: 4)
                 GlancePictureView(picture: picture, color: color)
             }
-            Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
-                .contentTransition(reduceMotion ? .identity : .numericText())
-                .animation(reduceMotion ? nil : YueJiMotion.content, value: value)
-            Text(caption).font(.caption).foregroundStyle(.secondary).lineLimit(2)
+            // First what it is, then how much, as everywhere else in the app.
+            VStack(alignment: .leading, spacing: 2) {
+                Text(caption).font(.subheadline.weight(.medium)).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85)
+                Text(value).font(.title2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6).foregroundStyle(.primary)
+                    .contentTransition(reduceMotion ? .identity : .numericText())
+                    .animation(reduceMotion ? nil : YueJiMotion.content, value: value)
+                if !note.isEmpty { Text(note).font(.footnote).foregroundStyle(.secondary).lineLimit(2) }
+            }
         }
         // As tall as its neighbour, also when that one's caption takes two lines.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -540,7 +548,7 @@ private struct RenewalRow: View {
         if let value = date {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: Binding(get: { value }, set: { date = $0 }), displayedComponents: .date)
             let days: Int = Calendar.app.dateComponents([.day], from: Calendar.app.startOfDay(for: Date()), to: Calendar.app.startOfDay(for: value)).day ?? 0
-            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? IslandPalette.pumpkin : Color.secondary)
+            Text(Self.daysText(days)).font(.footnote).foregroundStyle(days < 30 ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
     }
     static func daysText(_ days: Int) -> String {
@@ -660,7 +668,7 @@ struct ChallengesView: View {
             Section {
                 Toggle(tr("本周不叫外卖", "No food delivery this week", "Tiada penghantaran makanan minggu ini"), isOn: $settings.noDelivery)
                 if settings.noDelivery {
-                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery)
+                    ChallengeStatus(good: week.deliveries == 0, text: Self.deliveryText(week.deliveries), record: record.delivery, weeks: record.weeks)
                 }
                 Toggle(tr("限制咖啡店次数", "Limit coffee shop visits", "Hadkan kunjungan kedai kopi"), isOn: coffeeOn)
                 if let limit = settings.coffeeLimit {
@@ -669,7 +677,7 @@ struct ChallengesView: View {
                     }
                     ChallengeStatus(good: week.coffees <= limit,
                                     text: tr("本周 \(week.coffees) / \(limit) 次", LocalizedPhrase("\(week.coffees) of \(limit) this week"), "\(week.coffees) daripada \(limit) minggu ini"),
-                                    record: record.coffee, used: Self.share(week.coffees, of: limit))
+                                    record: record.coffee, weeks: record.weeks, used: Self.share(week.coffees, of: limit))
                 }
                 Toggle(tr("给一个分类设每周上限", "Weekly cap on a category", "Had mingguan untuk kategori"), isOn: capOn)
                 if let category = settings.capCategory {
@@ -680,7 +688,7 @@ struct ChallengesView: View {
                         LabeledContent(tr("每周上限", "Weekly cap", "Had mingguan"), value: money(settings.capCents))
                     }
                     ChallengeStatus(good: week.capped <= settings.capCents, text: Self.capText(week.capped, cap: settings.capCents),
-                                    record: record.cap, used: Self.share(week.capped, of: settings.capCents))
+                                    record: record.cap, weeks: record.weeks, used: Self.share(week.capped, of: settings.capCents))
                 }
             } header: {
                 Text(tr("每周挑战", "Weekly challenges", "Cabaran mingguan"))
@@ -760,7 +768,7 @@ private struct NoSpendHeadline: View {
                     .font(.footnote).foregroundStyle(.secondary)
             } icon: {
                 Image(systemName: current > 0 ? "flame.fill" : "flame").font(.footnote)
-                    .foregroundStyle(current > 0 ? IslandPalette.pumpkin : Color.secondary)
+                    .foregroundStyle(current > 0 ? IslandPalette.pumpkin : IslandTheme.quiet)
                     .symbolEffect(.bounce, options: .nonRepeating, value: reduceMotion ? 0 : current)
             }
             .labelStyle(.tight).padding(.top, 4)
@@ -776,6 +784,8 @@ private struct ChallengeStatus: View {
     let good: Bool
     let text: String
     let record: Int
+    /// How many weeks could be won since the first entry, eight at most.
+    let weeks: Int
     var used: Double? = nil
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4)) : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 8))
@@ -784,7 +794,9 @@ private struct ChallengeStatus: View {
                 Label(text, systemImage: good ? "checkmark.circle.fill" : "exclamationmark.circle.fill").labelStyle(.tight)
                     .font(.subheadline.weight(.medium)).foregroundStyle(Color.primary, good ? IslandPalette.mint : IslandPalette.pumpkin)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Text(tr("近 8 周赢 \(record) 周", LocalizedPhrase("Won \(record) of 8 weeks"), "Menang \(record) daripada 8 minggu")).font(.caption).foregroundStyle(.secondary)
+                if weeks > 0 {
+                    Text(tr("近 \(weeks) 周赢 \(record) 周", LocalizedPhrase("Won \(record) of \(weeks) weeks"), "Menang \(record) daripada \(weeks) minggu")).font(.caption).foregroundStyle(.secondary)
+                }
             }
             if let used { ThinMeter(value: used, tint: good ? IslandPalette.mint : IslandPalette.pumpkin) }
         }
@@ -865,7 +877,7 @@ private struct NoSpendCalendar: View {
     /// Ink on the tinted circle of a kept day; days with spending step back.
     static func textColor(kept: Bool, future: Bool) -> Color {
         if kept { return Color.primary }
-        return future ? Color.secondary.opacity(0.5) : Color.secondary
+        return future ? Color.secondary.opacity(0.5) : IslandTheme.quiet
     }
     /// One letter for each weekday, Monday first, in the app's language.
     static func weekdays(_ calendar: Calendar) -> [String] {

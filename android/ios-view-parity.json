@@ -1772,6 +1772,13 @@
       "evidence": []
     },
     {
+      "id": "LedgerViews.swift:LedgerExpenseRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:LedgerFilterChip",
       "android": [],
       "behavior": "unreviewed",
@@ -2480,6 +2487,13 @@
     },
     {
       "id": "MoonMotion.swift:CardFigure",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoonMotion.swift:RibbonLight",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

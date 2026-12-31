@@ -15,6 +15,33 @@ enum IslandTheme {
     static let paper = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
     static let line = Color(uiColor: .separator)
+    /// Small words beside the main ones: names of figures, dates, notes. The system's grey is too pale on white for their
+    /// size, so this one is a step darker, and darker still with Increase Contrast.
+    static let quiet = Color(uiColor: UIColor { traits in
+        let strong: Bool = traits.accessibilityContrast == .high
+        if traits.userInterfaceStyle == .dark { return UIColor(red: 235 / 255, green: 235 / 255, blue: 245 / 255, alpha: strong ? 0.86 : 0.7) }
+        return UIColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: strong ? 0.94 : 0.8)
+    })
+}
+extension View {
+    /// The app's three text inks, for a whole page: `.secondary` is the quiet grey wherever it is written.
+    func pageInk() -> some View { foregroundStyle(Color.primary, IslandTheme.quiet, Color(uiColor: .tertiaryLabel)) }
+}
+/// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them.
+private struct FootFade: View {
+    var body: some View {
+        GeometryReader { proxy in
+            let foot: CGFloat = proxy.safeAreaInsets.bottom
+            LinearGradient(stops: [.init(color: IslandTheme.paper.opacity(0), location: 0),
+                                   .init(color: IslandTheme.paper.opacity(0.88), location: 0.28),
+                                   .init(color: IslandTheme.paper.opacity(0.97), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+                .frame(height: foot + 16)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .offset(y: foot)
+        }
+        .allowsHitTesting(false).accessibilityHidden(true)
+    }
 }
 
 /// Icon and category colours: the system palette, as in Settings and Apple Card.
@@ -240,7 +267,8 @@ struct YueJiBarAppearance: ViewModifier {
             // Liquid Glass: the system draws floating glass bars over the content with
             // its own scroll-edge effect, exactly as in iOS 26/27. MainView also sets the
             // app's light/dark choice on the window, so the bars always follow it.
-            content.toolbarColorScheme(scheme, for: .navigationBar, .tabBar)
+            // Not for the tab bar: a scheme of its own takes the tint away, and the chosen tab looked like the others.
+            content.toolbarColorScheme(scheme, for: .navigationBar)
         } else {
             content
                 // Keep native chrome in the same resolved theme as the page. A
@@ -277,6 +305,8 @@ private struct YueJiListSurface: ViewModifier {
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
+            .pageInk()
+            .overlay { FootFade() }
             .background { if glow { FestivePage() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
             .modifier(YueJiBarAppearance())
@@ -303,6 +333,8 @@ extension View {
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
             .disclosureGroupStyle(QuietDisclosureStyle())
+            .pageInk()
+            .overlay { FootFade() }
             .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
@@ -798,7 +830,7 @@ private struct YueJiSolidButtonBody: View {
     let color: Color?
     var body: some View {
         let base: Color = color ?? Color.primary
-        let ink: Color = enabled ? base : Color.secondary
+        let ink: Color = enabled ? base : IslandTheme.quiet
         let wash: Double = color == nil ? 0.05 : 0.13
         configuration.label
             .font(.body.weight(.semibold))
@@ -1117,40 +1149,42 @@ struct AutomaticRecordDeletion: ViewModifier {
     }
 }
 
-/// Swipe only requests confirmation; the stable list owns the dialog.
+/// Swipe or hold, then a question on the row itself. The page keeps which record is asked about.
 struct AutomaticRecordDeleteActions: ViewModifier {
-    let request: () -> Void
+    let notice: TNGNotice
+    @Binding var asked: TNGNotice?
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                Button(action: request) {
+                Button { asked = notice } label: {
                     Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                 }.tint(IslandPalette.coral)
             }
             .contextMenu {
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: request)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { asked = notice }
             }
+            .modifier(AutomaticRecordDeletionConfirmation(notice: notice, asked: $asked))
     }
 }
-struct AutomaticRecordDeletionConfirmation: ViewModifier {
+private struct AutomaticRecordDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var notice: TNGNotice?
+    let notice: TNGNotice
+    @Binding var asked: TNGNotice?
     @State private var failure: String?
     func body(content: Content) -> some View {
         content.confirmationDialog(
             tr("删除这笔自动记录？", "Delete this automatic record?", "Padam rekod automatik ini?"),
-            isPresented: Binding(get: { notice != nil }, set: { if !$0 { notice = nil } }),
-            titleVisibility: .visible, presenting: notice
-        ) { selected in
+            isPresented: $asked.asks(about: notice.id), titleVisibility: .visible
+        ) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 Task {
-                    do { try await model.deleteAutomaticRecord(selected) }
+                    do { try await model.deleteAutomaticRecord(notice) }
                     catch { failure = error.localizedDescription }
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { selected in
-            Text(sourceLabel(selected.provider) + " · " + money(selected.cents ?? 0) + "\n" + tr(
+        } message: {
+            Text(sourceLabel(notice.provider) + " · " + money(notice.cents ?? 0) + "\n" + tr(
                 "关联消费及分账、退款会一并删除；此收款生成的还款也会撤销。其他银行记录保留，删除后可撤销。",
                 "Linked expenses, splits and refunds are deleted; repayments from this receipt are reversed. Other bank records stay. Deletion can be undone.",
                 "Belanja, bahagian dan pulangan berkaitan dipadam; bayaran daripada penerimaan ini dibatalkan. Rekod bank lain kekal. Pemadaman boleh dibatalkan."))

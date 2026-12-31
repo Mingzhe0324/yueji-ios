@@ -101,11 +101,18 @@ extension Ledger {
     /// Presents existing notices without creating expenses or changing balances.
     func ledgerTNGTransfers(in month: Date, search: String = "") -> [TNGNotice] {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        func found(_ notice: TNGNotice) -> Bool {
+            if query.isEmpty { return true }
+            let text: String = [notice.party ?? "", notice.recipient ?? "", notice.provider, tngSignedAmount(notice)].joined(separator: " ")
+            if text.localizedCaseInsensitiveContains(query) { return true }
+            guard let cents = notice.cents else { return false }
+            return Self.amountMatches(query, cents)
+        }
         return tngNotices.filter { notice in
             (notice.kind == "incoming" || notice.kind == "transfer" || notice.settlementID != nil || notice.status == "transfer" || notice.status == "creditReturn") &&
             ["income", "repayment", "reimbursement", "settlement", "ownTransfer", "creditReturn"].contains(notice.status) && notice.expenseID == nil &&
             Calendar.app.isDate(notice.date, equalTo: month, toGranularity: .month) &&
-            (query.isEmpty || ((notice.party ?? "") + " " + (notice.recipient ?? "") + " " + notice.provider + " " + tngSignedAmount(notice)).localizedCaseInsensitiveContains(query))
+            found(notice)
         }.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }
     }
     /// Logs delivery independently from whether a supported transaction was recognized.

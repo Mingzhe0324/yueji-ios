@@ -103,7 +103,7 @@ struct ShareRow<Amount: View>: View {
         RecordRow(symbol: symbol, color: color, title: title, amount: amount) {
             HStack(spacing: 10) {
                 ThinMeter(value: Double(cents) / Double(max(largest, 1)), tint: color)
-                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(Color.secondary)
+                Text(Self.percent(cents, of: total)).font(.footnote.weight(.medium)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     .frame(minWidth: 32, alignment: .trailing)
             }
             .padding(.top, 1)
@@ -218,12 +218,36 @@ private struct RestoredRecordHighlight: ViewModifier {
     }
 }
 
+/// An entry in the Ledger. Narrowed to a category, a mixed receipt also says how much of it that category is.
+struct LedgerExpenseRow: View {
+    let entry: Expense
+    /// The category the Ledger is narrowed to, or empty.
+    var category = ""
+    private var part: Int? {
+        guard !category.isEmpty else { return nil }
+        let cents: Int = entry.personalAmount(category: category)
+        return cents == entry.personalSpending ? nil : cents
+    }
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            ExpenseRow(entry: entry, timeOnly: true)
+            if let part {
+                LabeledContent(tr("此分类 · 我的份额", "This category · my share", "Kategori ini · bahagian saya")) {
+                    TransactionAmount(cents: part, direction: .outgoing)
+                }.font(.footnote)
+            }
+        }
+        .foregroundStyle(.primary)
+    }
+}
+
 struct ExpenseContextActions: ViewModifier {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     let entry: Expense
     let open: (EntryForm) -> Void
-    let delete: () -> Void
+    /// The entry the page asks about before it is deleted; the question hangs on this row.
+    @Binding var deleting: Expense?
     private var settled: Bool { model.readIndex.detail(id: entry.id)?.settlements.contains { $0.active } ?? false }
     func body(content: Content) -> some View {
         let _ = uiLocale.identifier
@@ -236,7 +260,7 @@ struct ExpenseContextActions: ViewModifier {
                 }
                 Button(tr("再记一笔", "Repeat", "Ulang"), systemImage: "plus.square.on.square") { open(.again(entry.duplicateDraft())) }
                 Divider()
-                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive, action: delete)
+                Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deleting = entry }
             } preview: {
                 ExpenseRow(entry: entry)
                     // Context previews are hosted separately from the navigation row.
@@ -247,6 +271,7 @@ struct ExpenseContextActions: ViewModifier {
                     .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: 20))
                     .accessibilityElement(children: .combine)
             }
+            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
     }
 }
 
@@ -339,7 +364,7 @@ struct LedgerDayHeader: View {
                     .ledgerAmountMotion(-spent)
             }
         }
-        .foregroundStyle(pointed ? IslandTheme.accent : Color.secondary)
+        .foregroundStyle(pointed ? IslandTheme.accent : IslandTheme.quiet)
         .textCase(nil)
         .accessibilityElement(children: .combine)
     }
@@ -417,7 +442,7 @@ private struct LedgerMonthSummary: View {
                     Text(count).font(.footnote).foregroundStyle(.secondary)
                 }
                 LandingFigure(value: shown) { cents in HeroAmount(cents: cents, size: totalSize, rolls: looked == nil) }
-                    .modifier(StarLanding(tab: 1))
+                    .modifier(StageMark(spot: .total(1)))
                     .foregroundStyle(.primary)
                     .id(!loaded)
                     .opacity(loaded ? 1 : 0)
@@ -739,7 +764,7 @@ struct ExpensesView: View {
                                         .modifier(RestoredRecordHighlight(recordID: notice.id, notice: true))
                                         .yuejiZoomSource(id: item.id, namespace: expenseTransition)
                                 }
-                                .modifier(AutomaticRecordDeleteActions { deletingNotice = notice })
+                                .modifier(AutomaticRecordDeleteActions(notice: notice, asked: $deletingNotice))
                             case .income(let entry):
                                 NavigationLink { IncomeDetailView(id: entry.id).yuejiZoom(id: "income:" + entry.id, namespace: expenseTransition) } label: {
                                     IncomeRow(entry: entry, timeOnly: true)
@@ -750,9 +775,13 @@ struct ExpensesView: View {
                                         Label(tr("删除", "Delete", "Padam"), systemImage: "trash")
                                     }.tint(IslandPalette.coral)
                                 }
+                                .contextMenu {
+                                    Button(tr("删除", "Delete", "Padam"), systemImage: "trash", role: .destructive) { deletingIncome = entry }
+                                }
+                                .modifier(IncomeDeletionConfirmation(entry: entry, asked: $deletingIncome))
                             case .expense(let entry):
                             NavigationLink(value: LedgerExpenseDestination(id: entry.id)) {
-                                ExpenseRow(entry: entry, timeOnly: true).foregroundStyle(.primary)
+                                LedgerExpenseRow(entry: entry, category: loadedQuery?.filter.category ?? "")
                                     .yuejiZoomSource(id: "expense:" + entry.id, namespace: expenseTransition)
                             }
                                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
@@ -776,7 +805,7 @@ struct ExpensesView: View {
                                 }
                                 .modifier(ExpenseContextActions(entry: entry,
                                     open: { form in if sheet == nil { sheet = .entry(form) } },
-                                    delete: { deleting = entry }))
+                                    deleting: $deleting))
                             }
                             }
                             .id(item.id)
@@ -801,7 +830,7 @@ struct ExpensesView: View {
                             }
                             .modifier(ExpenseContextActions(entry: entry,
                                 open: { form in if sheet == nil { sheet = .entry(form) } },
-                                delete: { deleting = entry }))
+                                deleting: $deleting))
                         }
                     } header: {
                         LedgerOtherMonthHeader(month: group.month, first: group.id == timeline.otherMonths.first?.id) {
@@ -894,7 +923,7 @@ struct ExpensesView: View {
                 }
                 .listSectionSpacing(12)
                 .yuejiDashboardSurface().navigationTitle(tr("账本", "Ledger", "Lejar")).navigationBarTitleDisplayMode(.large)
-                .searchable(text: $search, prompt: tr("商户、分类、转账对象", "Merchant, category, transfer party", "Peniaga, kategori, pihak pindahan"))
+                .searchable(text: $search, prompt: tr("商户、分类、朋友或金额", "Merchant, category, person or amount", "Peniaga, kategori, rakan atau amaun"))
                 .toolbar {
                     // A glass menu with checkmarks, like the filter menu of the kit's Messages.
                     ToolbarItem(placement: .topBarLeading) {
@@ -933,9 +962,6 @@ struct ExpensesView: View {
                             .yuejiZoomSource(id: "new-expense", namespace: expenseTransition)
                     }
                 }
-                .modifier(ExpenseDeletionConfirmation(expense: $deleting))
-                .modifier(AutomaticRecordDeletionConfirmation(notice: $deletingNotice))
-                .modifier(IncomeDeletionConfirmation(entry: $deletingIncome))
                 .onChange(of: monthRequest.wrappedValue, initial: true) { _, request in
                     guard let request else { return }
                     path = NavigationPath()
@@ -994,7 +1020,7 @@ struct TNGTimelineRow: View {
             }
             Label(tngStatus(notice), systemImage: pending ? "clock.fill" : "checkmark.circle")
                 .labelStyle(.tight).font(.footnote)
-                .foregroundStyle(pending ? IslandPalette.pumpkin : Color.secondary)
+                .foregroundStyle(pending ? IslandPalette.pumpkin : IslandTheme.quiet)
         }
     }
     private var tint: Color {

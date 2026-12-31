@@ -310,6 +310,7 @@ struct ExpenseDetailView: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).disabled(liveDetail == nil || model.deletionInFlight || editorPresented)
                             .accessibilityIdentifier("transaction.delete")
+                            .modifier(ExpenseDeletionConfirmation(entry: entry, asked: $deleting))
                     }
                     .padding(.horizontal, 20).padding(.vertical, 12)
                     .frame(maxWidth: .infinity)
@@ -346,7 +347,6 @@ struct ExpenseDetailView: View {
                 ExpensePlaceMapSheet(initial: destination.place, merchantHint: destination.merchant, transactionDate: destination.transactionDate,
                     receiptAddress: destination.receiptAddress, receiptPhone: destination.receiptPhone, onSave: nil)
             }
-            .modifier(ExpenseDeletionConfirmation(expense: $deleting))
             .onAppear { if let liveDetail, lastVisibleDetail?.entry.id != liveDetail.entry.id { lastVisibleDetail = liveDetail } }
             .onChange(of: model.ledgerRevision) { _, _ in
                 if let current = model.expenseDetail(id: id) { lastVisibleDetail = current }
@@ -421,9 +421,11 @@ private struct ExpenseDetailHero: View {
 }
 
 /// Edit and Delete at the foot of a record's page, within reach of the thumb: the same pair a payment has.
-struct RecordActionBar: View {
+struct RecordActionBar<Question: ViewModifier>: View {
     let edit: () -> Void
     let delete: () -> Void
+    /// Asked at the Delete button itself.
+    let question: Question
     @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let layout: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(spacing: 16))
@@ -434,6 +436,7 @@ struct RecordActionBar: View {
             Button(role: .destructive, action: delete) {
                 Label(tr("删除", "Delete", "Padam"), systemImage: "trash").frame(maxWidth: .infinity, minHeight: 44).fixedSize(horizontal: false, vertical: true)
             }.yuejiGlassButton().buttonBorderShape(.capsule).tint(IslandPalette.coral).accessibilityIdentifier("record.delete")
+                .modifier(question)
         }
         .padding(.horizontal, 20).padding(.vertical, 12).frame(maxWidth: .infinity)
         .modifier(YueJiActionBarSurface())
@@ -476,16 +479,16 @@ private struct ExpenseDetailTitle: View {
 /// A captured presenting value survives the dialog resetting its binding.
 struct ExpenseDeletionConfirmation: ViewModifier {
     @EnvironmentObject private var model: LedgerModel
-    @Binding var expense: Expense?
+    let entry: Expense
+    @Binding var asked: Expense?
     var onDeleted: () -> Void = {}
     @State private var failure: String?
 
     func body(content: Content) -> some View {
         content.confirmationDialog(
             tr("删除这笔账目？", "Delete this entry?", "Padam rekod ini?"),
-            isPresented: Binding(get: { expense != nil }, set: { if !$0 { expense = nil } }),
-            titleVisibility: .visible, presenting: expense
-        ) { entry in
+            isPresented: $asked.asks(about: entry.id), titleVisibility: .visible
+        ) {
             Button(tr("删除", "Delete", "Padam"), role: .destructive) {
                 guard !model.isPreview else { return }
                 Task {
@@ -494,7 +497,7 @@ struct ExpenseDeletionConfirmation: ViewModifier {
                 }
             }
             Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
-        } message: { entry in
+        } message: {
             Text(entry.displayName + " · " + money(entry.cents) + "\n" + tr(
                 "关联的分账、还款和退款也会删除，统计会同步更新。",
                 "Linked splits, repayments and refunds will also be deleted. Totals will update.",
