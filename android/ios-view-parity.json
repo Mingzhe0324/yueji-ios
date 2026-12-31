@@ -1169,6 +1169,27 @@
       "evidence": []
     },
     {
+      "id": "FriendsViews.swift:RowPillButton",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:RowCross",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FriendsViews.swift:SuggestionRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FriendsViews.swift:SettlePill",
       "android": [],
       "behavior": "unreviewed",
@@ -3614,6 +3635,13 @@
     },
     {
       "id": "TravelViews.swift:TravelSpendingMap",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "Views.swift:FootFade",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

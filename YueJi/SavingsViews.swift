@@ -86,8 +86,8 @@ struct SavingsGoalsView: View {
                 .accessibilityIdentifier("savings.budgetSavings")
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat."))
-                    Text(tr("只在这里记录：不会移动资金，也不影响收支。", "Only tracked here: no money moves, and your totals stay the same.", "Hanya dijejak di sini: tiada wang dipindahkan, dan jumlah anda tidak berubah."))
+                    Text(tr("每个月预算剩下多少，可以存进目标。", "What's left of each month's budget, to put towards a goal.", "Baki bajet setiap bulan, untuk disimpan ke matlamat.")).foregroundStyle(IslandTheme.quiet)
+                    Text(tr("只在这里记录：不会移动资金，也不影响收支。", "Only tracked here: no money moves, and your totals stay the same.", "Hanya dijejak di sini: tiada wang dipindahkan, dan jumlah anda tidak berubah.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -154,16 +154,16 @@ private struct SavingsGoalRow: View {
                 }
                 sums {
                     (Text(money(goal.balance).unbrokenAmounts).font(.title3.weight(.semibold))
-                     + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(.secondary))
+                     + Text((tr("／", " of ", " daripada ") + money(goal.target)).unbrokenAmounts).font(.footnote).foregroundColor(IslandTheme.quiet))
                         .monospacedDigit().ledgerAmountMotion(goal.balance)
                         .lineLimit(large ? 3 : 1).minimumScaleFactor(0.6).fixedSize(horizontal: false, vertical: large)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     // Rounded down, so it says 100% only when it is.
-                    Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(String(Int((max(0, share) * 100).rounded(.down))) + "%").font(.subheadline.weight(.semibold)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 ThinMeter(value: share, tint: reached ? IslandPalette.mint : IslandTheme.accent)
                 last {
-                    Text(goalLine).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    Text(goalLine).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if !reached { Self.pill.rowActionSpot() }
                 }
@@ -321,7 +321,7 @@ struct SavingsGoalEditor: View {
     private var amountSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
-                Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
                         .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
@@ -345,7 +345,7 @@ struct SavingsGoalEditor: View {
             if let projected, hasDeadline && projected > deadline {
                 Button(tr("把日期延后至预计完成日", "Move deadline to this date", "Lanjutkan ke tarikh ini")) { deadline = projected }
             }
-        } header: { Text(tr("计划", "Plan", "Pelan")) } footer: { Text(planLine) }
+        } header: { Text(tr("计划", "Plan", "Pelan")).foregroundStyle(IslandTheme.quiet) } footer: { Text(planLine).foregroundStyle(IslandTheme.quiet) }
     }
     /// For those who would rather say it in a sentence.
     private var sentenceSection: some View {
@@ -365,7 +365,7 @@ struct SavingsGoalEditor: View {
                     Text(tr("请缩短至 500 字以内，再生成草稿。", "Shorten your description to 500 characters to create a draft.", "Pendekkan penerangan kepada 500 aksara untuk mencipta draf."))
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 }
-                Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(.secondary)
+                Text(notice.isEmpty ? SavingsAIStatus.message : notice).id(aiRefresh).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -505,7 +505,7 @@ struct SavingsGoalDetail: View {
                         VStack(spacing: 2) {
                             HeroAmount(cents: goal.balance, size: figure).lineLimit(1).minimumScaleFactor(0.5)
                             Text((String(goal.percent) + "% · " + tr("目标 ", "Target ", "Sasaran ") + money(goal.target)).unbrokenAmounts)
-                                .monospacedDigit().foregroundStyle(.secondary)
+                                .monospacedDigit().foregroundStyle(IslandTheme.quiet)
                                 .contentTransition(reduceMotion ? .identity : .numericText(value: Double(goal.percent)))
                             Text(reached ? tr("已达成", "Reached", "Tercapai") : (tr("还差 ", "Remaining ", "Baki ") + money(goal.target - goal.balance)).unbrokenAmounts)
                                 .font(.subheadline).monospacedDigit()

@@ -327,7 +327,7 @@ struct OpeningAnimationView: View {
         Text(tr("让每一笔，都清楚。", "Clarity in every entry.", "Jelas dalam setiap rekod."))
             .font(.subheadline)
             .tracking(0.4)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(IslandTheme.quiet)
             .opacity(shown >= .awake ? 1 : 0)
             .offset(y: shown >= .awake ? 0 : 6)
             .animation(.smooth(duration: 0.4).delay(0.2), value: shown >= .awake)

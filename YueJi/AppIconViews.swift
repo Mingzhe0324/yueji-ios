@@ -106,9 +106,9 @@ struct AppIconSection: View {
                     Text(tr("iPhone 现在没有接受更换。重启 iPhone 后再选一次，通常就可以了。", "iPhone didn't accept the change. Restarting your iPhone and choosing it again usually helps.", "iPhone tidak menerima perubahan ini. Mulakan semula iPhone dan pilih sekali lagi, biasanya ia berjaya."))
                 }
             } header: {
-                Text(tr("应用图标", "App icon", "Ikon aplikasi"))
+                Text(tr("应用图标", "App icon", "Ikon aplikasi")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini."))
+                Text(tr("通知也用这个图标。", "Notifications show this icon too.", "Notifikasi juga menunjukkan ikon ini.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }

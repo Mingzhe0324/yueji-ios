@@ -25,7 +25,7 @@ struct ReimbursementMatchFields: View {
                 Label(tr("使用推荐账目", "Use suggested claims", "Guna tuntutan dicadangkan"), systemImage: "sparkles")
             }
             Text(model.ledger.openReimbursements().filter { suggested.contains($0.id) }.map(\.displayName).joined(separator: " · "))
-                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                .font(.caption).foregroundStyle(IslandTheme.quiet).lineLimit(2)
         }
         NavigationLink {
             ReimbursementMatchPicker(cents: cents, selected: $selected)
@@ -72,19 +72,19 @@ private struct ReimbursementMatchPicker: View {
             Section {
                 LabeledContent(tr("本次到账", "Received now", "Diterima sekarang"), value: money(cents))
             } footer: {
-                Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan."))
+                Text(tr("可选多笔，先报销较早的账目，账目日期可在到账之后。多出的金额记为额外收入。", "Select one or more; earlier entries are reimbursed first, and an entry may be dated after the money arrived. Anything extra counts as income.", "Pilih satu atau lebih; rekod terdahulu dibayar dahulu, dan rekod boleh bertarikh selepas wang diterima. Lebihan dikira sebagai pendapatan.")).foregroundStyle(IslandTheme.quiet)
             }
             ForEach(filteredEntries) { entry in
                 Toggle(isOn: Binding(get: { selected.contains(entry.id) }, set: { if $0 { selected.insert(entry.id) } else { selected.remove(entry.id) } })) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(entry.displayName)
                         Text(entrySubtitle(entry))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
             if entries.isEmpty {
-                Text(tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak")).foregroundStyle(.secondary)
+                Text(tr("没有待报销账目", "No outstanding claims", "Tiada tuntutan tertunggak")).foregroundStyle(IslandTheme.quiet)
             }
             NavigationLink { ReimbursementEntryPicker() } label: {
                 Text(tr("找不到？添加报销账目", "Missing a claim? Add it", "Tiada tuntutan? Tambah"))
@@ -143,14 +143,14 @@ struct ReimbursementDraftFields: View {
                 }
             }
         } header: {
-            Text(tr("报销 · 选填", "Reimbursement · optional", "Tuntutan · pilihan"))
+            Text(tr("报销 · 选填", "Reimbursement · optional", "Tuntutan · pilihan")).foregroundStyle(IslandTheme.quiet)
         } footer: {
             if friendPaid {
-                Text(tr("可报销我的份额；与代付朋友的欠款单独结算。", "Claim your own share; settle the debt to the friend separately.", "Tuntut bahagian anda; selesaikan hutang kepada rakan secara berasingan."))
+                Text(tr("可报销我的份额；与代付朋友的欠款单独结算。", "Claim your own share; settle the debt to the friend separately.", "Tuntut bahagian anda; selesaikan hutang kepada rakan secara berasingan.")).foregroundStyle(IslandTheme.quiet)
             } else if !canRemove {
-                Text(tr("已有到账记录。取消报销前，请在报销详情中撤销这些记录。", "Undo receipts in reimbursement details before removing this claim.", "Batalkan penerimaan dalam butiran tuntutan sebelum membuang tuntutan."))
+                Text(tr("已有到账记录。取消报销前，请在报销详情中撤销这些记录。", "Undo receipts in reimbursement details before removing this claim.", "Batalkan penerimaan dalam butiran tuntutan sebelum membuang tuntutan.")).foregroundStyle(IslandTheme.quiet)
             } else {
-                Text(tr("报销金额从个人消费和预算中排除；原付款保留，到账单独记录。", "Claimed amounts are excluded from personal spending and budgets. Original payment is kept; receipts are tracked separately.", "Amaun tuntutan dikecualikan daripada belanja peribadi dan bajet. Bayaran asal disimpan; penerimaan dijejak berasingan."))
+                Text(tr("报销金额从个人消费和预算中排除；原付款保留，到账单独记录。", "Claimed amounts are excluded from personal spending and budgets. Original payment is kept; receipts are tracked separately.", "Amaun tuntutan dikecualikan daripada belanja peribadi dan bajet. Bayaran asal disimpan; penerimaan dijejak berasingan.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -179,11 +179,11 @@ struct ReimbursementsView: View {
                 RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
                     Text(money(claim.cents))
                 } details: {
-                    Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(.secondary)
+                    Text(claim.recipient + " · " + recordDay(entry.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     // Only a claim paid in part has more to say than its amount and its state.
                     if claim.outstanding > 0 && claim.received > 0 {
                         Text(tr("待到账：", "Outstanding: ", "Belum diterima: ") + money(claim.outstanding))
-                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     }
                     ReimbursementStatusBadge(claim: claim)
                 }
@@ -204,7 +204,7 @@ struct ReimbursementsView: View {
                     if claimed > 0 {
                         ThinMeter(value: Double(received) / Double(claimed), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
                         Text(tr("已到账 ", "Received ", "Diterima ") + money(received) + " / " + money(claimed))
-                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     }
                 }
                 .pageRow(top: 12, bottom: 12)
@@ -295,13 +295,13 @@ private struct ReimbursementEntryPicker: View {
                     RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
                         Text(money(entry.cents))
                     } details: {
-                        Text(recordDay(entry.date) + " · " + sourceLabel(entry.source)).font(.footnote).foregroundStyle(.secondary)
+                        Text(recordDay(entry.date) + " · " + sourceLabel(entry.source)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
             if entries.isEmpty {
                 Text(tr("没有符合条件的账目", "No matching entries", "Tiada rekod sepadan"))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface()
             .searchable(text: $search)
@@ -334,7 +334,7 @@ struct ReimbursementDetailView: View {
                         PageHeadline(title: tr("待到账", "Outstanding", "Belum diterima") + " · " + entry.displayName, cents: claim.outstanding) {
                             ThinMeter(value: Double(claim.received) / Double(max(claim.cents, 1)), tint: IslandPalette.mint, height: 8).padding(.vertical, 4)
                             Text(tr("已到账", "Received", "Diterima") + " " + money(claim.received) + " / " + money(claim.cents))
-                                .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                                .font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                         }
                         .accessibilityElement(children: .combine)
                         .pageRow(top: 12, bottom: 12)
@@ -365,7 +365,7 @@ struct ReimbursementDetailView: View {
                         LabeledContent(tr("状态", "Status", "Status")) { ReimbursementStatusBadge(claim: claim) }
                         LabeledContent(tr("报销对象", "Reimbursed by", "Dibayar balik oleh"), value: claim.recipient)
                     } footer: {
-                        Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan."))
+                        Text(tr("到账计入收款账户，不算收入，也不会再次扣减消费；超出报销金额的部分记为额外收入。", "Receipts credit the receiving account without counting as income or reducing spending again. Anything above the claim counts as extra income.", "Penerimaan menambah akaun penerima tanpa dikira sebagai pendapatan atau mengurangkan belanja sekali lagi. Lebihan melebihi tuntutan dikira sebagai pendapatan tambahan.")).foregroundStyle(IslandTheme.quiet)
                     }
                     Section(tr("到账记录", "Receipts", "Penerimaan")) {
                         ForEach(claim.receipts.sorted { $0.date > $1.date }) { receipt in
@@ -373,13 +373,13 @@ struct ReimbursementDetailView: View {
                                 VStack(alignment: .leading, spacing: 4) {
                                     Text(money(receipt.cents + (receipt.roundingCents ?? 0))).fontWeight(.medium).monospacedDigit()
                                     if let rounding = receipt.roundingCents {
-                                        Text(tr("尾差", "Rounding", "Pembundaran") + " · " + money(rounding)).font(.caption).foregroundStyle(.secondary)
+                                        Text(tr("尾差", "Rounding", "Pembundaran") + " · " + money(rounding)).font(.caption).foregroundStyle(IslandTheme.quiet)
                                     }
                                     if let noticeID = receipt.noticeID, let notice = model.notice(id: noticeID),
                                        let rounding = notice.reimbursementRoundingCents, rounding > 0 {
-                                        Text(tr("额外收入", "Extra income", "Pendapatan tambahan") + " · " + money(rounding)).font(.caption).foregroundStyle(.secondary)
+                                        Text(tr("额外收入", "Extra income", "Pendapatan tambahan") + " · " + money(rounding)).font(.caption).foregroundStyle(IslandTheme.quiet)
                                     }
-                                    Text(dateLabel(receipt.date, time: true)).font(.caption).foregroundStyle(.secondary)
+                                    Text(dateLabel(receipt.date, time: true)).font(.caption).foregroundStyle(IslandTheme.quiet)
                                 }
                                 Spacer()
                                 Button(tr("撤销", "Undo", "Batal"), role: .destructive) { undo = receipt }
@@ -387,7 +387,7 @@ struct ReimbursementDetailView: View {
                             }.padding(.vertical, 4)
                         }
                         if claim.receipts.isEmpty {
-                            Text(tr("尚未记录到账", "No receipts yet", "Belum ada penerimaan")).foregroundStyle(.secondary)
+                            Text(tr("尚未记录到账", "No receipts yet", "Belum ada penerimaan")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 } else {
@@ -396,7 +396,7 @@ struct ReimbursementDetailView: View {
                             Label(tr("设置报销", "Set up reimbursement", "Tetapkan tuntutan"), systemImage: "doc.text")
                         }.disabled(entry.personal <= 0 || entry.isLoan)
                     } footer: {
-                        Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan."))
+                        Text(tr("报销我的费用；不改变原付款或朋友结算。", "Claim your own costs without changing the original payment or friend settlements.", "Tuntut kos anda tanpa mengubah bayaran asal atau penyelesaian rakan.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             } else {
@@ -498,7 +498,7 @@ private struct ReimbursementEditor: View {
                         }
                     } footer: {
                         if accountID == nil {
-                            Text(tr("选择收到这笔钱的账户后才能保存。", "Choose the account that received the money to save.", "Pilih akaun yang menerima wang ini untuk menyimpan."))
+                            Text(tr("选择收到这笔钱的账户后才能保存。", "Choose the account that received the money to save.", "Pilih akaun yang menerima wang ini untuk menyimpan.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 } else {

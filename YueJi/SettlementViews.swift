@@ -63,7 +63,7 @@ struct ReceiptAllocationView: View {
                             ForEach(notice.creditUses ?? []) { use in
                                 VStack(alignment: .leading, spacing: 6) {
                                     LabeledContent(use.returnNoticeID == nil ? tr("抵扣账款", "Applied to debt", "Ditolak daripada hutang") : tr("已退回", "Returned", "Dipulangkan"), value: money(use.cents))
-                                    Text(dateLabel(use.date)).font(.caption).foregroundStyle(.secondary)
+                                    Text(dateLabel(use.date)).font(.caption).foregroundStyle(IslandTheme.quiet)
                                     Button(tr("撤销这次处理", "Undo this action", "Batalkan tindakan ini"), role: .destructive) {
                                         model.perform(key: workKey, action: { try $0.undoReceiptCreditUse(receiptID: noticeID, useID: use.id) })
                                     }
@@ -86,7 +86,7 @@ struct ReceiptAllocationView: View {
                             Toggle(tr("已核对，确实是另一笔收款", "Checked: this is a separate receipt", "Disemak: penerimaan berasingan"), isOn: $distinct)
                         }
                     } footer: {
-                        Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian."))
+                        Text(tr("账户只入账一次。多收款不会计作收入，可稍后退回或抵扣。", "Credited once. Excess is not income; return it or apply it later.", "Dikreditkan sekali. Lebihan bukan pendapatan; pulangkan atau guna kemudian.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -231,7 +231,7 @@ struct ReceiptCreditList: View {
                         ForEach((notice.receiptParts ?? []).filter { $0.purpose == "credit" && notice.creditRemaining($0) > 0 }) { part in
                             LabeledContent(part.person, value: money(notice.creditRemaining(part)))
                         }
-                        Text(dateLabel(notice.date)).font(.caption).foregroundStyle(.secondary)
+                        Text(dateLabel(notice.date)).font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -463,7 +463,7 @@ struct ManualReceiptEntryView: View {
                     BankAccountPicker(selection: $accountID, side: .into)
                     DatePicker(tr("到账日期", "Received date", "Tarikh diterima"), selection: $date, in: ...Date())
                 } footer: {
-                    Text(hint)
+                    Text(hint).foregroundStyle(IslandTheme.quiet)
                 }
                 if !payback.isEmpty { paybackSection }
                 if !savesHere { Section { Button(tr("下一步：确认用途", "Next: confirm purpose", "Seterusnya: sahkan tujuan")) { goOn() }
@@ -515,7 +515,7 @@ private struct PaybackRow: View {
         RecordRow(symbol: model.ledger.categorySymbol(entry.category), color: model.ledger.categoryTint(entry.category), title: entry.displayName) {
             Text(money(line.applied))
         } details: {
-            Text(recordDay(entry.date) + " · " + state).font(.footnote).foregroundStyle(.secondary)
+            Text(recordDay(entry.date) + " · " + state).font(.footnote).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("repayment.payback")
@@ -565,7 +565,7 @@ struct LendingEntryView: View {
                 DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date())
                 BankAccountPicker(selection: $accountID, side: .from)
             } footer: {
-                Text(tr("扣除付款账户余额，记为对方欠款，不计消费。", "Deducts from the payment account and tracks money owed to you, without counting as spending.", "Tolak daripada akaun bayaran dan rekod hutang kepada anda, bukan belanja."))
+                Text(tr("扣除付款账户余额，记为对方欠款，不计消费。", "Deducts from the payment account and tracks money owed to you, without counting as spending.", "Tolak daripada akaun bayaran dan rekod hutang kepada anda, bukan belanja.")).foregroundStyle(IslandTheme.quiet)
             }
             if notice?.possibleDuplicate == true {
                 Toggle(tr("已核对，这是另一笔真实交易", "Checked: this is a separate real transaction", "Disemak: ini transaksi sebenar yang berasingan"), isOn: $distinct)
@@ -644,7 +644,7 @@ struct ManualSettlementEntryView: View {
                 people(open.filter { $0.owed > 0 && $0.payable > 0 }, title: tr("互相欠款", "You owe each other", "Saling berhutang"), direction: .neutral)
                 people(open.filter { $0.payable == 0 }, title: tr("对方欠你", "They owe you", "Mereka berhutang"), direction: .neutral)
                 Section {} footer: {
-                    Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja."))
+                    Text(tr("还款只减少欠款，不算收入或消费。", "Paying back only reduces the debt. It is not income or spending.", "Bayaran balik hanya mengurangkan hutang. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }.yuejiListSurface().entryFormSpacing().navigationTitle(EntryKindButton.pageTitle).navigationBarTitleDisplayMode(.inline)
@@ -672,10 +672,10 @@ struct SettlementPaymentRow: View {
         RecordRow(symbol: "person.2.fill", color: IslandPalette.lavender, title: record.paymentTitle + " · " + record.name) {
             TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection)
         } details: {
-            Text(facts).font(.footnote).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(facts).font(.footnote).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             if let preview = RepaymentPurchasePreview.make(record.lines.filter { $0.applied != 0 }.map(\.expense)) {
                 Text(tr("用于：", "For: ", "Untuk: ") + preview.label)
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(3)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(3)
                     .accessibilityIdentifier("ledger.repayment.purchases")
             }
         }
@@ -790,7 +790,7 @@ struct FriendDetailView: View {
                             .accessibilityHidden(true)
                         Text(friend.name).font(.title2.bold()).padding(.top, 4)
                         Text(!settled && net == 0 ? tr("双方欠款相同 · 可抵扣结清", "Equal debts · ready to offset", "Hutang sama · sedia ditolak") : FriendWords.owes(net))
-                            .font(.subheadline).foregroundStyle(.secondary)
+                            .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                         if net != 0 {
                             HeroAmount(cents: abs(net), size: amountSize).minimumScaleFactor(0.5).lineLimit(1)
                                 .accessibilityLabel(money(abs(net)))
@@ -828,7 +828,7 @@ struct FriendDetailView: View {
                         LabeledContent(tr("我欠对方", "I owe them", "Saya berhutang kepada mereka")) { AnimatedMoney(cents: friend.payable) }
                         Button(tr("只记录对方还款", "Record only their repayment", "Rekod bayaran balik mereka sahaja")) { route = .repayment }
                     } footer: {
-                        Text(tr("结算会先抵扣双方欠款，只转差额。", "Settle offsets the two first, so only the difference is paid.", "Selesaikan akan menolak kedua-duanya dahulu, jadi hanya beza dibayar."))
+                        Text(tr("结算会先抵扣双方欠款，只转差额。", "Settle offsets the two first, so only the difference is paid.", "Selesaikan akan menolak kedua-duanya dahulu, jadi hanya beza dibayar.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 let open: [FriendDebtItem] = items.filter { $0.balance != 0 }
@@ -886,7 +886,7 @@ struct FriendDetailView: View {
                                 RecordRow(symbol: record.active ? "checkmark" : "arrow.uturn.backward", color: record.active ? IslandPalette.mint : IslandPalette.pebble, title: record.paymentTitle) {
                                     TransactionAmount(cents: abs(record.transfer), direction: record.accountDirection)
                                 } details: {
-                                    Text(recordDay(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))).font(.footnote).foregroundStyle(.secondary)
+                                    Text(recordDay(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan"))).font(.footnote).foregroundStyle(IslandTheme.quiet)
                                 }
                             }
                         }
@@ -957,10 +957,10 @@ struct FriendDebtRow: View {
             if left > 0 {
                 Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
             }
-            Text(payer).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            Text(payer).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
             if let preview = item.expense.itemPreview {
                 Text(preview.names + (preview.remaining > 0 ? " · " + preview.moreLabel : ""))
-                    .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(2)
             }
         }
     }
@@ -1000,7 +1000,7 @@ struct SplitHistoryView: View {
     /// Money that has already gone back or forth for it.
     private func moved(_ title: String, _ amount: TransactionAmount, undo action: @escaping () -> Void) -> some View {
         HStack(spacing: 8) {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             amount
             Spacer(minLength: 8)
             Button(tr("撤销", "Undo", "Batal"), action: action).buttonStyle(.borderless)
@@ -1159,7 +1159,7 @@ struct SettlementSelectionView: View {
         return Section {
             VStack(alignment: .leading, spacing: 0) {
                 let heading = Text(empty ? tr("选择要结算的账目", "Choose what to settle", "Pilih rekod untuk diselesaikan") : settlementDirection(net, name: name))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                 if net != 0 || empty {
                     VStack(alignment: .leading, spacing: 0) {
                         heading
@@ -1193,7 +1193,7 @@ struct SettlementSelectionView: View {
                     Text(mine.unbrokenAmounts)
                 }
             }
-            .font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            .font(.subheadline).foregroundStyle(IslandTheme.quiet).monospacedDigit()
             .fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -1252,7 +1252,7 @@ struct SettlementSelectionView: View {
             .pageRow(top: 3, bottom: 3)
         } footer: {
             Text(net == 0 && !empty ? tr("只更新欠款，没有转账。", "Only the debts change. No money moves.", "Hanya hutang berubah. Tiada wang berpindah.")
-                 : tr("欠款和账户余额一起更新，不算消费。", "Updates the debts and the account. It isn't counted as spending.", "Hutang dan akaun dikemas kini. Tidak dikira sebagai belanja."))
+                 : tr("欠款和账户余额一起更新，不算消费。", "Updates the debts and the account. It isn't counted as spending.", "Hutang dan akaun dikemas kini. Tidak dikira sebagai belanja.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -1285,20 +1285,20 @@ struct SettlementSelectionView: View {
         let items: [FriendDebtItem] = debts.sorted { $0.expense.date > $1.expense.date }
         return Section {
             ForEach(items) { item in itemRow(item, left: left[item.id] ?? 0) }
-            if items.isEmpty { Text(tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai")).foregroundStyle(.secondary) }
+            if items.isEmpty { Text(tr("没有未结清账目", "No outstanding items", "Tiada rekod belum selesai")).foregroundStyle(IslandTheme.quiet) }
         } header: {
             if items.count > 1 {
                 let all: Set<String> = everything(items, on: date)
                 let full: Bool = !all.isEmpty && all.isSubset(of: selected)
                 HStack {
-                    Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi"))
+                    Text(tr("包括这些账目", "What it covers", "Rekod yang diliputi")).foregroundStyle(IslandTheme.quiet)
                     Spacer(minLength: 12)
                     Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) { selected = full ? [] : all }
                         .buttonStyle(.borderless).font(.subheadline)
                 }.textCase(nil)
             }
         } footer: {
-            if items.count > 1 { Text(tr("没有勾选的账目保持不变。", "Items without a tick stay as they are.", "Rekod tanpa tanda kekal seperti sedia ada.")) }
+            if items.count > 1 { Text(tr("没有勾选的账目保持不变。", "Items without a tick stay as they are.", "Rekod tanpa tanda kekal seperti sedia ada.")).foregroundStyle(IslandTheme.quiet) }
         }
     }
 
@@ -1431,7 +1431,7 @@ struct RefundFriendPaymentView: View {
             ForEach(items) { item in refundRow(item) }
             if friends.isEmpty {
                 Text(tr("暂无待退给朋友的款项。先关联商家退款与原账单，并保留朋友原来的还款记录。", "No money is due back to friends. Link the merchant refund to the original purchase and retain the friend's earlier payment.", "Tiada wang perlu dipulangkan. Pautkan bayaran balik peniaga kepada pembelian asal dan kekalkan bayaran rakan terdahulu."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -1440,7 +1440,7 @@ struct RefundFriendPaymentView: View {
         Toggle(isOn: selectionBinding(for: item.id)) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.expense.displayName).fontWeight(.semibold)
-                Text(money(-item.balance) + " · " + recordDay(item.expense.date)).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                Text(money(-item.balance) + " · " + recordDay(item.expense.date)).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
             }
         }
     }
@@ -1480,10 +1480,10 @@ struct RefundFriendPaymentView: View {
     @ViewBuilder private var paymentFields: some View {
         if let payment {
             LabeledContent(payment.provider, value: money(payment.cents ?? 0))
-            Text(dateLabel(payment.date)).foregroundStyle(.secondary)
+            Text(dateLabel(payment.date)).foregroundStyle(IslandTheme.quiet)
         } else if paymentID == nil {
             VStack(alignment: .leading, spacing: 0) {
-                Text(tr("已退金额", "Amount returned", "Amaun dipulangkan")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                Text(tr("已退金额", "Amount returned", "Amaun dipulangkan")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                 EntryAmountRow(amount: amount, currency: "MYR") {
                     TextField("0.00", text: $amount).keyboardType(.decimalPad)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
@@ -1503,7 +1503,7 @@ struct RefundFriendPaymentView: View {
         .accessibilityIdentifier("friendRefund.review")
         .pageRow(top: 3, bottom: 3)
         } footer: {
-            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja."))
+            Text(tr("原收款保留。退钱后扣减付款账户和待退余额，不计消费。", "The original receipt stays. Returning money reduces the payment account and amount due back, without counting as spending.", "Penerimaan asal kekal. Pulangan mengurangkan akaun bayaran dan baki pulangan, bukan belanja.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -1572,7 +1572,7 @@ struct SettlementLineRow: View {
         RecordRow(symbol: model.ledger.categorySymbol(line.expense.category), color: model.ledger.categoryTint(line.expense.category), title: line.expense.displayName) {
             Text(money(abs(line.applied))).foregroundStyle(line.applied == 0 ? IslandTheme.quiet : Color.primary)
         } details: {
-            Text(owed + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(.secondary)
+            Text(owed + " · " + recordDay(line.expense.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
             if left > 0 {
                 Text(tr("保留未结余额", "Left outstanding", "Baki belum selesai") + " " + money(left)).font(.footnote).foregroundStyle(IslandPalette.pumpkin).monospacedDigit()
             }
@@ -1604,7 +1604,7 @@ struct SettlementReviewView: View {
                 Form {
                     Section {
                         PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: plan.transfer == 0 ? plan.offset : abs(plan.transfer)) {
-                            Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(.secondary)
+                            Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                         }
                         .pageRow(top: 12, bottom: 12)
                     }.listSectionSpacing(8)
@@ -1636,7 +1636,7 @@ struct SettlementReviewView: View {
                         .accessibilityIdentifier("settle.confirm")
                         .pageRow(top: 3, bottom: 3)
                     } footer: {
-                        Text(tr("确认后更新欠款和所选账户，不会重复计算消费。", "Confirmation updates the debts and selected account without counting spending again.", "Pengesahan mengemas kini hutang dan akaun dipilih tanpa mengira belanja sekali lagi."))
+                        Text(tr("确认后更新欠款和所选账户，不会重复计算消费。", "Confirmation updates the debts and selected account without counting spending again.", "Pengesahan mengemas kini hutang dan akaun dipilih tanpa mengira belanja sekali lagi.")).foregroundStyle(IslandTheme.quiet)
                     }
                     let left: Int = abs(plan.fullNet - plan.transfer)
                     if plan.offset > 0 || left > 0 {
@@ -1743,7 +1743,7 @@ struct SettlementDetailView: View {
                 Section {
                     let offset: Int = record.lines.reduce(0) { $0 + max(0, $1.applied) }
                     PageHeadline(title: settlementDirection(record.transfer, name: record.name), cents: record.transfer == 0 ? offset : abs(record.transfer)) {
-                        Text(dateLabel(record.date)).font(.subheadline).foregroundStyle(.secondary)
+                        Text(dateLabel(record.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                         if record.active {
                             Label {
                                 Text(tr("已确认", "Confirmed", "Disahkan"))
@@ -1765,12 +1765,12 @@ struct SettlementDetailView: View {
                 }
                 if record.active, record.transfer != 0 {
                     Section { payment(record) } header: {
-                        Text(record.transfer > 0 ? tr("钱进了", "Went into", "Masuk ke") : tr("从哪付的", "Paid from", "Dibayar dari"))
+                        Text(record.transfer > 0 ? tr("钱进了", "Went into", "Masuk ke") : tr("从哪付的", "Paid from", "Dibayar dari")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Section {
                     ForEach(record.lines.filter { $0.applied != 0 }) { line in covered(line) }
-                } header: { Text(tr("包括这些账目", "What it covered", "Rekod yang diliputi")) }
+                } header: { Text(tr("包括这些账目", "What it covered", "Rekod yang diliputi")).foregroundStyle(IslandTheme.quiet) }
                 Section {
                     DisclosureGroup(tr("完整计算", "Full calculation", "Pengiraan penuh"),
                                     isExpanded: $calculationExpanded.animation(reduceMotion || !animations ? nil : YueJiMotion.detail)) {
@@ -1792,7 +1792,7 @@ struct SettlementDetailView: View {
                     }
                 } footer: {
                     Text(record.transfer == 0 ? tr("仅抵扣欠款，我的账户无收支", "Debts offset only · no account movement", "Hanya tolakan hutang · tiada aliran akaun")
-                         : tr("结算不是消费或收入。原始消费保留。", "A settlement is neither spending nor income. Original expenses stay.", "Penyelesaian bukan belanja atau pendapatan. Belanja asal kekal."))
+                         : tr("结算不是消费或收入。原始消费保留。", "A settlement is neither spending nor income. Original expenses stay.", "Penyelesaian bukan belanja atau pendapatan. Belanja asal kekal.")).foregroundStyle(IslandTheme.quiet)
                 }
                 if record.active {
                     Section {
@@ -1901,7 +1901,7 @@ struct NoticeSettlementFriendView: View {
             }
             if friends.isEmpty {
                 Text(tr("没有可结算的欠款，请先记录原账目及分账。", "No debts to settle. Record the original entries and shares first.", "Tiada hutang untuk diselesaikan. Rekod transaksi asal dan bahagian dahulu."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(tr("选择对象", "Choose a friend", "Pilih rakan"))
     }
@@ -1931,7 +1931,7 @@ struct NoticeNetSettlementView: View {
                     if let plan {
                         Section {
                             PageHeadline(title: settlementDirection(plan.transfer, name: plan.name), cents: abs(plan.transfer) + rounding) {
-                                Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(.secondary)
+                                Text(dateLabel(plan.date)).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                             }
                             .pageRow(top: 18, bottom: 12)
                         }.listSectionSpacing(8)
@@ -1969,7 +1969,7 @@ struct NoticeNetSettlementView: View {
                         }
                     } else {
                         if let notice = model.notice(id: noticeID) { NoticeHeadline(notice: notice); NoticeAccountSection(notice: notice) }
-                        Section { Text(planError).foregroundStyle(.secondary) }
+                        Section { Text(planError).foregroundStyle(IslandTheme.quiet) }
                     }
                 }.yuejiListSurface()
             }
@@ -2005,7 +2005,7 @@ struct SettlementNoticeSection: View {
                         ForEach(model.ledger.settlements.filter { $0.active && $0.paymentNoticeID == nil && $0.transfer != 0 && abs($0.transfer) == notice.cents && ($0.transfer > 0 ? notice.kind == "incoming" : ["payment", "transfer"].contains(notice.kind)) }) { record in
                             NavigationLink(record.name + " · " + dateLabel(record.date)) { SettlementPaymentLinkView(settlementID: record.id, initialNoticeID: notice.id) }
                         }
-                        Text(tr("先在朋友页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on the friend's page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman rakan dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("先在朋友页面预览并确认结算，再手动选择付款。", "Review and confirm a settlement on the friend's page first, then select its payment manually.", "Semak dan sahkan penyelesaian di halaman rakan dahulu, kemudian pilih bayaran secara manual.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }.yuejiListSurface().navigationTitle(tr("选择结算", "Choose settlement", "Pilih penyelesaian"))
                 }
             }

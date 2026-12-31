@@ -23,9 +23,17 @@ enum IslandTheme {
         return UIColor(red: 60 / 255, green: 60 / 255, blue: 67 / 255, alpha: strong ? 0.94 : 0.8)
     })
 }
-extension View {
-    /// The app's three text inks, for a whole page: `.secondary` is the quiet grey wherever it is written.
-    func pageInk() -> some View { foregroundStyle(Color.primary, IslandTheme.quiet, Color(uiColor: .tertiaryLabel)) }
+/// A card's title and a row's figure written as plain text take the quiet grey, like the titles and figures the app
+/// draws itself. SwiftUI's own are paler.
+extension Section where Parent == Text, Content: View, Footer == EmptyView {
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.init(content: content, header: { Text(title).foregroundStyle(IslandTheme.quiet) })
+    }
+}
+extension LabeledContent where Label == Text, Content == Text {
+    init(_ title: String, value: String) {
+        self.init(content: { Text(value).foregroundStyle(IslandTheme.quiet) }, label: { Text(title) })
+    }
 }
 /// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them.
 private struct FootFade: View {
@@ -33,8 +41,9 @@ private struct FootFade: View {
         GeometryReader { proxy in
             let foot: CGFloat = proxy.safeAreaInsets.bottom
             LinearGradient(stops: [.init(color: IslandTheme.paper.opacity(0), location: 0),
-                                   .init(color: IslandTheme.paper.opacity(0.88), location: 0.28),
-                                   .init(color: IslandTheme.paper.opacity(0.97), location: 1)],
+                                   .init(color: IslandTheme.paper.opacity(0.9), location: 0.28),
+                                   .init(color: IslandTheme.paper, location: 0.5),
+                                   .init(color: IslandTheme.paper, location: 1)],
                            startPoint: .top, endPoint: .bottom)
                 .frame(height: foot + 16)
                 .frame(maxHeight: .infinity, alignment: .bottom)
@@ -305,7 +314,6 @@ private struct YueJiListSurface: ViewModifier {
             .disclosureGroupStyle(QuietDisclosureStyle())
             .scrollDismissesKeyboard(.interactively)
             .scrollContentBackground(.hidden)
-            .pageInk()
             .overlay { FootFade() }
             .background { if glow { FestivePage() } else { IslandBackdrop() } }
             .tint(IslandTheme.accent)
@@ -333,7 +341,6 @@ extension View {
     func yuejiPageSurface(glow: Bool = false, softTop: Bool = false) -> some View {
         scrollDismissesKeyboard(.interactively)
             .disclosureGroupStyle(QuietDisclosureStyle())
-            .pageInk()
             .overlay { FootFade() }
             .modifier(YueJiScrollEdge(softTop: softTop))
             .background { if glow { FestivePage().ignoresSafeArea() } else { IslandBackdrop() } }
@@ -947,7 +954,7 @@ private struct NotificationBannerCard: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(title).font(.subheadline.weight(.semibold)).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 if !message.isEmpty && message != title {
-                    Text(message).font(.footnote).foregroundStyle(.secondary).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
+                    Text(message).font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
         }.foregroundStyle(.primary).frame(minHeight: 44)
@@ -962,7 +969,7 @@ private struct NotificationBannerCard: View {
             } else { label.accessibilityElement(children: .ignore).accessibilityLabel(title + (message.isEmpty ? "" : ". " + message)) }
             if !typeSize.isAccessibilitySize { explicitAction }
             Button { if interaction.canActivate { interaction.dismiss?() } } label: {
-                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Image(systemName: "xmark").font(.caption.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                     .frame(width: 44, height: 44).contentShape(Rectangle())
             }.buttonStyle(.plain).accessibilityLabel(tr("关闭提示", "Dismiss notice", "Tutup notis"))
                 .accessibilityAction { interaction.dismiss?() }

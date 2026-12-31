@@ -210,7 +210,7 @@ struct LedgerWorkflowHeading: View {
             IslandIconTile(symbol: symbol, color: tint, size: 46).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 5) {
                 Text(title).font(.headline).foregroundStyle(.primary)
-                Text(subtitle).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(subtitle).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 0)
         }.padding(.vertical, 8).accessibilityElement(children: .combine)
@@ -257,7 +257,7 @@ extension View {
     /// List buttons tint their label blue, and `.primary` and `.secondary` inside it follow that tint. A row that is
     /// content rather than a command keeps the text inks with this.
     func rowInk() -> some View {
-        pageInk()
+        foregroundStyle(Color.primary, IslandTheme.quiet, Color(uiColor: .tertiaryLabel))
     }
     /// A switcher or a headline that sits on the page itself, in line with the title, above the cards. The list rounds
     /// the corners of every section, unseen ones too, and cuts whatever touches them: words that start a section need
@@ -554,7 +554,7 @@ struct IslandEmptyState<Actions: View>: View {
     private var words: some View {
         VStack(spacing: 2) {
             Text(title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if let message { Text(message).font(.subheadline).foregroundStyle(.secondary) }
+            if let message { Text(message).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
         }
         .multilineTextAlignment(.center)
         .fixedSize(horizontal: false, vertical: true)
@@ -573,7 +573,7 @@ struct YueJiLoadingView: View {
         VStack(spacing: 16) {
             MoonFriend(mood: .think, size: 116).background { MoonGlow(size: 140) }
             Text(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(tr("正在读取账本", "Loading ledger", "Memuatkan lejar"))
@@ -646,7 +646,7 @@ struct SpendingTrendChart: View {
                         if isSelected && !hidden && point.cents > 0 {
                             Text(money(point.cents))
                                 .font(.caption2.weight(.semibold)).monospacedDigit()
-                                .foregroundStyle(.secondary).lineLimit(1).fixedSize()
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1).fixedSize()
                         }
                     }
             }
@@ -658,7 +658,7 @@ struct SpendingTrendChart: View {
                         // Hidden amounts keep the line but not its value.
                         Text(hidden ? tr("平均", "Avg", "Purata") : tr("平均 ", "Avg ", "Purata ") + money(Int((average * 100).rounded())))
                             .font(.caption2.weight(.medium)).monospacedDigit()
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(IslandTheme.quiet)
                     }
             }
         }
@@ -791,7 +791,7 @@ struct SpendingDonutChart: View {
                     Text(String(format: "%.0f%%", Double(picked.cents) / Double(max(total, 1)) * 100))
                         .font(.subheadline.weight(.bold)).monospacedDigit()
                     Text(categoryLabel(picked.category))
-                        .font(.caption2).foregroundStyle(.secondary)
+                        .font(.caption2).foregroundStyle(IslandTheme.quiet)
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .frame(width: size * 0.5)
@@ -1099,7 +1099,7 @@ struct ReceiptScanningCard: View {
                 }
             HStack(spacing: 10) {
                 ReadingMoon()
-                Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
         }
         .frame(maxWidth: .infinity)
@@ -1142,7 +1142,7 @@ struct ReadingRow: View {
     var body: some View {
         HStack(spacing: 10) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
         .opacity(patient && !waited ? 0 : 1)
@@ -1163,7 +1163,7 @@ struct ReadingStack: View {
     var body: some View {
         VStack(spacing: 8) {
             ReadingMoon(size: size)
-            Text(label).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(label).font(.subheadline).foregroundStyle(IslandTheme.quiet).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }
         .accessibilityElement(children: .ignore)
@@ -1237,7 +1237,7 @@ struct ChartReadout: View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(spacing: 6))
         layout {
-            Text(title).foregroundStyle(.secondary)
+            Text(title).foregroundStyle(IslandTheme.quiet)
             if !large { Spacer(minLength: 8) }
             Text(value).fontWeight(.semibold).monospacedDigit().lineLimit(1).minimumScaleFactor(0.6)
         }
@@ -1720,7 +1720,7 @@ struct FestivalBanner: View {
                     .fixedSize(horizontal: false, vertical: true)
                 Text(festival.countdown(from: date))
                     .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)

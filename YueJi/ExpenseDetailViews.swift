@@ -12,11 +12,11 @@ struct ExpenseDescriptionDetails: View {
         VStack(alignment: .leading, spacing: 8) {
             let description: String = Self.trimmed(entry.entryDescription)
             if !description.isEmpty {
-                Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("账目名称／描述", "Name / description", "Nama / penerangan")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 Text(description).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
             if let note = entry.note, !note.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                Text(tr("备注", "Note", "Nota")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("备注", "Note", "Nota")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 Text(note).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
             }
         }.frame(maxWidth: .infinity, alignment: .leading).accessibilityIdentifier(identifier)
@@ -156,7 +156,7 @@ struct ExpenseDetailView: View {
                         Section {
                             HStack {
                                 Text(tr("已隐藏“\(hidden.name)”", LocalizedPhrase("Hid “\(hidden.name)”"), "“\(hidden.name)” disembunyikan"))
-                                    .font(.subheadline).foregroundStyle(.secondary)
+                                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                                 Spacer()
                                 Button(tr("撤销", "Undo", "Buat asal")) {
                                     model.change { [id = hidden.id] in $0.dismissedSubscriptions.remove(id) }
@@ -217,7 +217,7 @@ struct ExpenseDetailView: View {
                             TransactionAmount(cents: entry.paidFromMyAccount, direction: entry.accountDirection)
                         } label: { Text(tr("我账户的原付款", "Original payment from my account", "Bayaran asal daripada akaun saya")) }
                         if entry.timeSource == "received" {
-                            Text(tr("此时间是月记收到自动化的时刻，可能稍晚于付款。若需精确到银行交易时间，可在编辑中调整。", "This is when YueJi received the automation and may be later than payment. Edit it to match the bank transaction time if needed.", "Masa ini ialah ketika YueJi menerima automasi dan mungkin lewat sedikit. Edit mengikut masa transaksi bank jika perlu.")).font(.footnote).foregroundStyle(.secondary)
+                            Text(tr("此时间是月记收到自动化的时刻，可能稍晚于付款。若需精确到银行交易时间，可在编辑中调整。", "This is when YueJi received the automation and may be later than payment. Edit it to match the bank transaction time if needed.", "Masa ini ialah ketika YueJi menerima automasi dan mungkin lewat sedikit. Edit mengikut masa transaksi bank jika perlu.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                         if let fx = entry.foreign {
                             LabeledContent(tr("原币金额", "Original amount", "Amaun asal"), value: Currency.shown(fx.minor, fx.currency))
@@ -390,20 +390,20 @@ private struct ExpenseDetailHero: View {
                 .accessibilityLabel(entry.purchaseDirection.formattedAmount(entry.purchaseDisplayCents))
             // A plain payment needs no caption; a share does.
             if entry.paidByFriend != nil {
-                Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("我的份额", "My share", "Bahagian saya")).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             if entry.paidByFriend != nil {
                 Text(tr("他人代付 · 我的账户未付款", "Friend paid · no payment from my account", "Rakan membayar · tiada bayaran daripada akaun saya"))
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             if entry.isNamed || entry.categorySummary != entry.displayName {
-                Text(entry.categorySummary).font(.subheadline).foregroundStyle(.secondary)
+                Text(entry.categorySummary).font(.subheadline).foregroundStyle(IslandTheme.quiet)
             }
             if entry.tripID == nil && entry.excludedFromBudget == true {
                 Label(tr("预算外", "Outside budget", "Luar bajet"), systemImage: "tray").labelStyle(.tight)
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
-            Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(.secondary)
+            Text(dateLabel(entry.date, time: true) + entry.timeSourceSuffix).font(.subheadline).foregroundStyle(IslandTheme.quiet)
         }.frame(maxWidth: .infinity).padding(.vertical, 20)
             // Visual-only interpolation cannot change the List row's height or
             // trigger financial projections on every scroll frame.

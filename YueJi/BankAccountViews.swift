@@ -399,7 +399,7 @@ struct BankAccountDetail: View {
                         RecordRow(symbol: "flag.fill", color: IslandPalette.pebble, title: tr("期初余额", "Opening balance", "Baki awal")) {
                             Text(hidden ? DashboardView.maskedAmount : money(account.openingCents))
                         } details: {
-                            Text(recordDay(account.openingDate)).font(.footnote).foregroundStyle(.secondary)
+                            Text(recordDay(account.openingDate)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                         RowChevron()
                     }.rowInk()
@@ -415,7 +415,7 @@ struct BankAccountDetail: View {
         } footer: {
             Text(tr("金额下的小字是该笔之后的余额。期初余额之前的收支已经算在里面，不会重复计算。",
                     "The smaller figure is the balance after each entry. The opening balance already includes everything before its date, so nothing is counted twice.",
-                    "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali."))
+                    "Angka kecil ialah baki selepas setiap rekod. Baki awal sudah termasuk semua sebelum tarikhnya, jadi tiada yang dikira dua kali.")).foregroundStyle(IslandTheme.quiet)
         }
     }
 
@@ -480,7 +480,7 @@ private struct EarlierMovementsView: View {
             Section {
                 ForEach(entries) { entry in BankMovementLink(entry: entry, hidden: hidden) { editing = $0 } }
             } footer: {
-                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi."))
+                Text(tr("这些记录早于期初时间，期初余额已经包含它们，所以不会再加减余额。", "These are from before the opening date. The opening balance already includes them, so they don't change the balance again.", "Ini sebelum tarikh awal. Baki awal sudah merangkuminya, jadi ia tidak mengubah baki lagi.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -523,7 +523,7 @@ private struct BalanceCorrectionView: View {
                 } footer: {
                     Text(tr("填写银行或钱包 App 现在显示的余额。差额会加进期初余额，记录不变。如果是漏记了一笔，请直接补记，这样消费才会算进去。",
                             "Enter the balance your bank or wallet app shows now. The difference goes into the opening balance and your entries stay as they are. If a payment is missing, add it instead, so it counts as spending.",
-                            "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja."))
+                            "Masukkan baki yang ditunjukkan oleh aplikasi bank atau dompet sekarang. Perbezaan masuk ke baki awal dan rekod kekal. Jika ada bayaran tertinggal, tambah bayaran itu supaya ia dikira sebagai belanja.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             .yuejiListSurface().disabled(saving)
@@ -587,8 +587,8 @@ private struct BankTransfersView: View {
                         }
                     } details: {
                         Text([dateLabel(transfer.date), recordTime(transfer.date) ?? ""].filter { !$0.isEmpty }.joined(separator: " · "))
-                            .font(.footnote).foregroundStyle(.secondary)
-                        if !transfer.note.isEmpty { Text(transfer.note).font(.footnote).foregroundStyle(.secondary) }
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
+                        if !transfer.note.isEmpty { Text(transfer.note).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                     }.rowInk()
                 }
             }
@@ -862,7 +862,7 @@ struct BankTransferForm: View {
             }
         } footer: {
             // The wording is shown so a reload that reads like a payment can be set to Money in.
-            Text(noticeSummary(notice)).lineLimit(4)
+            Text(noticeSummary(notice)).foregroundStyle(IslandTheme.quiet).lineLimit(4)
         }
         if !existingTransfers.isEmpty {
             Section {
@@ -873,7 +873,7 @@ struct BankTransferForm: View {
                     }
                 }
             } footer: {
-                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda."))
+                Text(tr("已记过请选择原转账，避免重复加减余额。", "Select the original transfer if already recorded to avoid duplicate balance changes.", "Pilih pindahan asal jika sudah direkod untuk mengelakkan perubahan baki berganda.")).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -899,7 +899,7 @@ struct BankTransferForm: View {
             DatePicker(tr("日期", "Date", "Tarikh"), selection: $date, in: ...Date()).disabled(fixed)
             TextField(tr("备注（可选）", "Note (optional)", "Nota (pilihan)"), text: $note)
         } footer: {
-            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja."))
+            Text(tr("两边余额会一起更新，不计入收入或消费。", "Both balances change together. It isn't income or spending.", "Kedua-dua baki berubah bersama. Ia bukan pendapatan atau belanja.")).foregroundStyle(IslandTheme.quiet)
         }.disabled(!existingID.isEmpty)
     }
     var body: some View {
@@ -932,7 +932,7 @@ struct BankTransferForm: View {
                         }
                     } footer: {
                         if canCountBeforeStart {
-                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan."))
+                            Text(tr("如果期初余额没有包含这笔钱，请打开。期初时间会改为转账时间。", "Turn this on if the opening balance didn't include this money. The opening date moves to the transfer's time.", "Hidupkan jika baki awal tidak termasuk wang ini. Tarikh awal dipindah ke masa pindahan.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
@@ -1300,7 +1300,7 @@ struct BankAccountEditor: View {
             Form {
                 Section {
                     VStack(alignment: .leading, spacing: 0) {
-                        Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        Text(tr("期初余额", "Opening balance", "Baki awal")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         EntryAmountRow(amount: amount, currency: "MYR") {
                             TextField("0.00", text: $amount).keyboardType(.numbersAndPunctuation)
                                 .accessibilityLabel(tr("期初余额", "Opening balance", "Baki awal"))
@@ -1346,9 +1346,9 @@ struct BankAccountEditor: View {
                 DatePicker(tr("期初时间", "Opening date", "Tarikh awal"), selection: $openingDate, in: ...Date())
                 } footer: {
                     VStack(alignment: .leading, spacing: 8) {
-                        Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank."))
+                        Text(tr("填写这个时间点之前的余额，可填 0 或负数。不需要银行卡号或密码。", "Enter the balance just before this time; zero or a negative amount is fine. No bank number or password needed.", "Masukkan baki sejurus sebelum masa ini; sifar atau negatif dibenarkan. Tidak perlu nombor atau kata laluan bank.")).foregroundStyle(IslandTheme.quiet)
                         if institution == "TNG Card" {
-                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar."))
+                            Text(tr("实体卡和 eWallet 分开记。填入卡里的余额，充值记为转账，付款时选这张卡。", "Separate from the eWallet. Enter what is on the card, record reloads as transfers and pick it when you pay.", "Berasingan daripada eWallet. Isi baki kad, rekod tambah nilai sebagai pindahan dan pilih kad ini apabila membayar.")).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
@@ -1367,7 +1367,7 @@ struct BankAccountEditor: View {
                 } footer: {
                     Text(automaticSource == "Grab Card"
                          ? tr("选择实际扣款的银行卡，填入 Grab 通知中的卡尾号。", "Use the charged bank card and the last four digits shown by Grab.", "Gunakan kad bank yang dicaj dan empat digit akhir dalam notifikasi Grab.")
-                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini."))
+                         : tr("通知里有尾号才填。符合的记录会归到这个账户，以前未分配的也会。", "Only if your bank's notices show them. Matching entries go to this account, earlier unassigned ones too.", "Hanya jika notis bank menunjukkannya. Rekod yang sepadan masuk ke akaun ini, termasuk yang belum ditetapkan sebelum ini.")).foregroundStyle(IslandTheme.quiet)
                 }
             }.yuejiListSurface().numberPadBar().entryFormSpacing().navigationBarTitleDisplayMode(.inline)
             .navigationTitle(tr("银行／钱包账户", "Bank / wallet account", "Akaun bank / dompet"))

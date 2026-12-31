@@ -408,7 +408,7 @@ struct AccountsHeader: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 0) {
                     Text(tr("账面总余额", "Recorded balance", "Baki direkod"))
-                        .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                        .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         .fixedSize(horizontal: false, vertical: true)
                     HideAmountsButton()
                 }
@@ -416,7 +416,7 @@ struct AccountsHeader: View {
                     .lineLimit(1).minimumScaleFactor(0.5)
                     .accessibilityLabel(hidden ? tr("金额已隐藏", "Amount hidden", "Amaun disembunyikan") : money(total))
                 BalanceChange(cents: monthChange, hidden: hidden)
-                    .foregroundStyle(.secondary).padding(.top, 2)
+                    .foregroundStyle(IslandTheme.quiet).padding(.top, 2)
             }
             if shares.parts.count > 1 { CategoryRibbon(content: shares, color: color) }
         }
@@ -730,7 +730,7 @@ struct WaitingReceiptRow: View {
                 TransactionAmount(cents: notice.cents ?? 0, direction: .incoming)
             }
         } details: {
-            Text(when).font(.footnote).foregroundStyle(.secondary)
+            Text(when).font(.footnote).foregroundStyle(IslandTheme.quiet)
             Label(state, systemImage: "clock.fill").labelStyle(.tight).font(.footnote).foregroundStyle(IslandPalette.pumpkin)
         }
         .accessibilityElement(children: .combine)

@@ -293,7 +293,7 @@ struct UsageGuideView: View {
             Text(seen ? tr("想做什么？", "What would you like to do?", "Apa yang anda mahu buat?") : tr("欢迎使用月记", "Welcome to YueJi", "Selamat datang ke YueJi"))
                 .font(.title.weight(.bold)).foregroundStyle(Color.primary)
             Text(tr("选一个，图片会告诉你点哪里。", "Pick one. The pictures show each tap.", "Pilih satu. Gambar menunjukkan setiap ketikan."))
-                .font(.subheadline).foregroundStyle(.secondary)
+                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
         }
         .fixedSize(horizontal: false, vertical: true)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -337,7 +337,7 @@ private struct GuideTopicRow: View {
             IslandIconTile(symbol: topic.symbol, color: topic.color, size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(topic.title).font(.body.weight(.semibold)).foregroundStyle(.primary)
-                Text(topic.line).font(.footnote).foregroundStyle(.secondary)
+                Text(topic.line).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             Spacer(minLength: 8)
@@ -422,7 +422,7 @@ struct GuideTopicPage: View {
                 .buttonStyle(ElegantPressStyle()).accessibilityHidden(true)
                 VStack(spacing: 6) {
                     Text(item.title).font(.title3.weight(.semibold)).foregroundStyle(Color.primary)
-                    if !item.note.isEmpty { Text(item.note).font(.subheadline).foregroundStyle(.secondary) }
+                    if !item.note.isEmpty { Text(item.note).font(.subheadline).foregroundStyle(IslandTheme.quiet) }
                 }
                 .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)

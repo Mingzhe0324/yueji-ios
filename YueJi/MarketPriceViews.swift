@@ -83,10 +83,10 @@ struct MarketComparison: View {
                         .foregroundStyle(Self.tint(change))
                     let day: String = quote.carriedFrom ?? snapshot.latestDate
                     Text(tr("\(quote.shops) 家商店 · \(day)", LocalizedPhrase("\(quote.shops) shops · \(day)"), "\(quote.shops) kedai · \(day)"))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                     if quote.carriedFrom != nil {
                         Text(tr("本周还没检查，显示上个月的价格", "Not checked this week yet, so last month's price is shown", "Belum disemak minggu ini, jadi harga bulan lepas ditunjukkan"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 .padding(.vertical, 2)
@@ -97,7 +97,7 @@ struct MarketComparison: View {
                     Task { await market.load(state: state.isEmpty ? nil : state, force: true) }
                 }
             } else {
-                Text(tr("这个地区暂时没有这项的价格", "No price for this item in this area yet", "Tiada harga untuk item ini di kawasan ini lagi")).foregroundStyle(.secondary)
+                Text(tr("这个地区暂时没有这项的价格", "No price for this item in this area yet", "Tiada harga untuk item ini di kawasan ini lagi")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .task(id: state) { await market.load(state: state.isEmpty ? nil : state) }
@@ -166,7 +166,7 @@ struct MarketLinkPicker: View {
         } label: {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).foregroundStyle(.primary)
-                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
+                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(IslandTheme.quiet)
             }.rowInk()
         }
     }
@@ -208,10 +208,10 @@ struct MarketPricesView: View {
                         Text(tr("价格日期：\(snapshot.latestDate)", LocalizedPhrase("Prices as of \(snapshot.latestDate)"), "Harga pada \(snapshot.latestDate)"))
                         Text(tr("最近检查新价格：\(checked)", LocalizedPhrase("Last checked for new prices \(checked)"), "Kali terakhir disemak untuk harga baharu \(checked)"))
                     }
-                    .font(.footnote).foregroundStyle(.secondary)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             } footer: {
-                Text(tr("来源：KPDN PriceCatcher（data.gov.my）。各商店价格的中位数，和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). The middle price across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Harga pertengahan merentas kedai, berbanding hujung bulan lepas."))
+                Text(tr("来源：KPDN PriceCatcher（data.gov.my）。各商店价格的中位数，和上个月月底比较。", "Source: KPDN PriceCatcher (data.gov.my). The middle price across shops, compared with the end of last month.", "Sumber: KPDN PriceCatcher (data.gov.my). Harga pertengahan merentas kedai, berbanding hujung bulan lepas.")).foregroundStyle(IslandTheme.quiet)
             }
             if shown.isEmpty && market.snapshot != nil { MarketNoMatches() }
             if !shown.isEmpty {
@@ -220,7 +220,7 @@ struct MarketPricesView: View {
                         MarketItemRow(item: item, quote: latest[item.code], previous: market.snapshot?.previous[item.code])
                     }
                 } header: {
-                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))"))
+                    Text(tr("商品（\(shown.count)）", LocalizedPhrase("Items (\(shown.count))"), "Item (\(shown.count))")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -265,14 +265,14 @@ private struct MarketItemRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.displayName).lineLimit(2)
-                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(.secondary)
+                Text(item.unit + " · " + marketGroupTitle(item.group)).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             Spacer(minLength: 8)
             VStack(alignment: .trailing, spacing: 2) {
                 if let quote { Text(money(quote.cents)).font(.subheadline.weight(.semibold)).monospacedDigit() }
                 if let day = quote?.carriedFrom {
                     // Last month's price stands in, so there is no change to show.
-                    Text(tr("检查于 \(day)", LocalizedPhrase("Checked \(day)"), "Disemak \(day)")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("检查于 \(day)", LocalizedPhrase("Checked \(day)"), "Disemak \(day)")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 } else if let quote, let previous, previous > 0 {
                     let change: Double = MarketPrices.compare(paid: quote.cents, market: previous)
                     Text(PriceTracker.percentText(change)).font(.caption.weight(.semibold)).monospacedDigit().foregroundStyle(Self.trend(change).color)
@@ -342,7 +342,7 @@ struct PricePurchaseRow: View {
                             .background(Capsule().fill(IslandPalette.leaf.opacity(0.15)))
                     }
                 }
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(IslandTheme.quiet)
             }
             Spacer()
             Text(money(point.unitCents)).monospacedDigit()

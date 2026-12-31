@@ -34,7 +34,7 @@ private struct PlanningExpensePicker: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(entry.displayName).foregroundStyle(.primary).lineLimit(1)
-                        Text(entry.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                        Text(entry.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     Spacer()
                     Text(money(entry.cents)).monospacedDigit().foregroundStyle(.primary)
@@ -106,7 +106,7 @@ struct NetWorthView: View {
             Section(tr("月记账户", "YueJi accounts", "Akaun YueJi")) {
                 if snapshot.accounts.isEmpty {
                     Text(tr("在「账户」页添加银行或电子钱包后会自动计入。", "Accounts you add on the Accounts tab are counted automatically.", "Akaun yang ditambah di tab Akaun dikira secara automatik."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 ForEach(snapshot.accounts) { account in
                     PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
@@ -129,9 +129,9 @@ struct NetWorthView: View {
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if snapshot.setAside > 0 && !hideAmounts {
-                        Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi."))
+                        Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi.")).foregroundStyle(IslandTheme.quiet)
                     }
-                    Text(tr("其他资产和负债由你手动更新，三个月未更新会提示。", "You update other assets and debts yourself. Values untouched for three months are marked.", "Anda mengemas kini aset dan hutang lain sendiri. Nilai yang tidak dikemas kini selama tiga bulan ditanda."))
+                    Text(tr("其他资产和负债由你手动更新，三个月未更新会提示。", "You update other assets and debts yourself. Values untouched for three months are marked.", "Anda mengemas kini aset dan hutang lain sendiri. Nilai yang tidak dikemas kini selama tiga bulan ditanda.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -168,7 +168,7 @@ private struct NetWorthItemRow: View {
                     Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
                 } else {
-                    Text(item.group.label).font(.footnote).foregroundStyle(.secondary)
+                    Text(item.group.label).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             }
             RowChevron()
@@ -325,11 +325,11 @@ struct CashForecastView: View {
                     EmptyView()
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(tr("日常消费取最近 60 天的平均，不含账单和旅行。最近三个月里至少有两个月记过的收入，才会算进来。", "Everyday spending is your average of the last 60 days, without bills and travel. Income counts once you recorded it in two of the last three months.", "Belanja harian ialah purata 60 hari lepas, tanpa bil dan perjalanan. Pendapatan dikira jika direkod dalam dua daripada tiga bulan lepas."))
+                        Text(tr("日常消费取最近 60 天的平均，不含账单和旅行。最近三个月里至少有两个月记过的收入，才会算进来。", "Everyday spending is your average of the last 60 days, without bills and travel. Income counts once you recorded it in two of the last three months.", "Belanja harian ialah purata 60 hari lepas, tanpa bil dan perjalanan. Pendapatan dikira jika direkod dalam dua daripada tiga bulan lepas.")).foregroundStyle(IslandTheme.quiet)
                         if forecast.unconvertedBills > 0 {
-                            Text(tr("\(forecast.unconvertedBills) 项外币固定消费没有汇率，未计入。", LocalizedPhrase("\(forecast.unconvertedBills) foreign-currency bills have no saved rate and aren't counted."), "\(forecast.unconvertedBills) bil mata wang asing tiada kadar dan tidak dikira."))
+                            Text(tr("\(forecast.unconvertedBills) 项外币固定消费没有汇率，未计入。", LocalizedPhrase("\(forecast.unconvertedBills) foreign-currency bills have no saved rate and aren't counted."), "\(forecast.unconvertedBills) bil mata wang asing tiada kadar dan tidak dikira.")).foregroundStyle(IslandTheme.quiet)
                         }
-                        Text(tr("这只是估算，不会改变任何记录。", "This is an estimate and changes no records.", "Ini anggaran dan tidak mengubah sebarang rekod."))
+                        Text(tr("这只是估算，不会改变任何记录。", "This is an estimate and changes no records.", "Ini anggaran dan tidak mengubah sebarang rekod.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -431,7 +431,7 @@ struct TaxReliefView: View {
                 let claimedTotal: Int = summary.reduce(0) { $0 + $1.claimable }
                 PageHeadline(title: tr("可申报合计", "Claimable so far", "Boleh dituntut setakat ini"), cents: claimedTotal) {
                     Text(tr("\(summary.count) 个项目中 \(used) 个已有记录", LocalizedPhrase("\(used) of \(summary.count) reliefs have records"), "\(used) daripada \(summary.count) pelepasan ada rekod"))
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
                 .pageRow(top: 4, bottom: 12)
             }.listSectionSpacing(8)
@@ -443,7 +443,7 @@ struct TaxReliefView: View {
                                    alert: (known?.balance ?? 0) > 0)
                 }
             } footer: {
-                Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had."))
+                Text(tr("上限参考已公布的 YA2025／YA2026 指南，报税前请到 hasil.gov.my 核对。点进项目可修改。", "Limits follow the published YA2025 and YA2026 guides. Check hasil.gov.my before filing; open an item to change its limit.", "Had mengikut panduan TT2025 dan TT2026 yang diterbitkan. Semak hasil.gov.my sebelum memfail; buka item untuk mengubah had.")).foregroundStyle(IslandTheme.quiet)
             }
             if !lastAdded.isEmpty {
                 Section {
@@ -459,7 +459,7 @@ struct TaxReliefView: View {
                         ProgressView(value: Double(scan.checked), total: Double(max(scan.total, 1)))
                         HStack {
                             Text(tr("本机 AI 正在检查 \(scan.checked)/\(scan.total)", LocalizedPhrase("On-device AI checking \(scan.checked) of \(scan.total)"), "AI pada peranti menyemak \(scan.checked) daripada \(scan.total)"))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                             Spacer()
                             Button(tr("停止", "Stop", "Henti")) { scan.cancel() }.buttonStyle(.borderless)
                         }
@@ -474,11 +474,11 @@ struct TaxReliefView: View {
                     }
                 } else {
                     Text(tr("有 \(waiting) 笔规则判断不了。", LocalizedPhrase("\(waiting) payments can't be placed by the rules."), "\(waiting) bayaran tidak dapat ditentukan oleh peraturan.") + " " + YueJiAI.availabilityText)
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
-                if let message = scan.message { Text(message).font(.footnote).foregroundStyle(.secondary) }
+                if let message = scan.message { Text(message).font(.footnote).foregroundStyle(IslandTheme.quiet) }
             } footer: {
-                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik."))
+                Text(tr("先按规则检查，判断不了的才由 iPhone 上的 AI 阅读。不会上传。", "Rules check each payment first; the AI on your iPhone reads only what they can't place. Nothing is uploaded.", "Peraturan menyemak setiap bayaran dahulu; AI pada iPhone hanya membaca yang tidak dapat ditentukan. Tiada yang dimuat naik.")).foregroundStyle(IslandTheme.quiet)
             }
             if !suggestions.isEmpty {
                 Section {
@@ -504,9 +504,9 @@ struct TaxReliefView: View {
                         .disclosureGroupStyle(.automatic).tint(Color(uiColor: .tertiaryLabel))
                     }
                 } header: {
-                    Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)"))
+                    Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan."))
+                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in
@@ -522,12 +522,12 @@ struct TaxReliefView: View {
             Section {
                 Toggle(tr("提醒我报税", "Remind me to file", "Ingatkan saya memfail"), isOn: $filingReminders)
             } footer: {
-                Text(tr("3 月 1 日 e-Filing 开放时，以及 5 月 1 日（BE 表格 e-Filing 5 月 15 日截止前）提醒。有生意收入的 B 表格截止日较晚。", "On 1 March when e-Filing opens, and on 1 May before Form BE e-Filing closes on 15 May. Form B, for business income, is due later.", "Pada 1 Mac apabila e-Filing dibuka, dan 1 Mei sebelum e-Filing Borang BE tutup pada 15 Mei. Borang B untuk pendapatan perniagaan perlu kemudian."))
+                Text(tr("3 月 1 日 e-Filing 开放时，以及 5 月 1 日（BE 表格 e-Filing 5 月 15 日截止前）提醒。有生意收入的 B 表格截止日较晚。", "On 1 March when e-Filing opens, and on 1 May before Form BE e-Filing closes on 15 May. Form B, for business income, is due later.", "Pada 1 Mac apabila e-Filing dibuka, dan 1 Mei sebelum e-Filing Borang BE tutup pada 15 Mei. Borang B untuk pendapatan perniagaan perlu kemudian.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 EmptyView()
             } footer: {
-                Text(tr("个人、配偶、子女及残障等身份类减免在报税表中直接填写，这里不记录。", "Status reliefs for yourself, your spouse, children and disability go straight on the tax form and aren't tracked here.", "Pelepasan status untuk diri, pasangan, anak dan OKU diisi terus dalam borang cukai dan tidak dijejak di sini."))
+                Text(tr("个人、配偶、子女及残障等身份类减免在报税表中直接填写，这里不记录。", "Status reliefs for yourself, your spouse, children and disability go straight on the tax form and aren't tracked here.", "Pelepasan status untuk diri, pasangan, anak dan OKU diisi terus dalam borang cukai dan tidak dijejak di sini.")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()
@@ -726,10 +726,10 @@ struct TaxEstimateView: View {
                 PageHeadline(title: estimate.balance > 0 ? tr("还需缴税", "Still to pay", "Perlu dibayar") : tr("预计退税", "Expected refund", "Jangkaan bayaran balik"),
                              cents: abs(estimate.balance)) {
                     if amount(income) == 0 {
-                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(.secondary)
+                        Text(tr("填上全年收入，就会算出来。", "Fill in the year's income to work it out.", "Isi pendapatan setahun untuk mengiranya.")).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                     } else {
                         Text(tr("税额 ", "Tax ", "Cukai ") + money(estimate.tax) + " · " + tr("已扣 PCB ", "PCB paid ", "PCB dibayar ") + money(estimate.pcb))
-                            .font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                            .font(.subheadline).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 .pageRow(top: 12, bottom: 12)
@@ -749,9 +749,9 @@ struct TaxEstimateView: View {
                 }
                 amountField(tr("工资扣的 SOCSO 与 EIS", "SOCSO and EIS from salary", "PERKESO dan SIP daripada gaji"), text: $socso)
             } header: {
-                Text(tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)"))
+                Text(tr("收入（EA 表格）", "Income (EA form)", "Pendapatan (Borang EA)")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("月记里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in YueJi is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam YueJi ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji."))
+                Text(tr("月记里的收入是到账金额；总收入、PCB、EPF 和 SOCSO 可在 EA 表格或工资单上找到。", "Income in YueJi is what reached your bank. Gross income, PCB, EPF and SOCSO are on your EA form or payslips.", "Pendapatan dalam YueJi ialah amaun yang masuk ke bank. Pendapatan kasar, PCB, KWSP dan PERKESO ada pada Borang EA atau slip gaji.")).foregroundStyle(IslandTheme.quiet)
             }
             Section(tr("家庭", "Family", "Keluarga")) {
                 Toggle(tr("配偶没有收入（RM4,000）", "Spouse with no income (RM4,000)", "Pasangan tanpa pendapatan (RM4,000)"), isOn: $spouse)
@@ -767,16 +767,16 @@ struct TaxEstimateView: View {
                 if estimate.rebate > 0 { row(tr("回扣", "Rebate", "Rebat"), -estimate.rebate) }
                 row(tr("已扣 PCB", "PCB paid", "PCB dibayar"), -estimate.pcb)
             } header: {
-                Text(tr("估算", "Estimate", "Anggaran"))
+                Text(tr("估算", "Estimate", "Anggaran")).foregroundStyle(IslandTheme.quiet)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if estimate.savedByTracked > 0 {
-                        Text(tr("月记里记录的扣税项目为你少缴 \(money(estimate.savedByTracked))。", LocalizedPhrase("The reliefs recorded in YueJi cut your tax by \(money(estimate.savedByTracked))."), "Pelepasan yang direkod dalam YueJi mengurangkan cukai sebanyak \(money(estimate.savedByTracked))."))
+                        Text(tr("月记里记录的扣税项目为你少缴 \(money(estimate.savedByTracked))。", LocalizedPhrase("The reliefs recorded in YueJi cut your tax by \(money(estimate.savedByTracked))."), "Pelepasan yang direkod dalam YueJi mengurangkan cukai sebanyak \(money(estimate.savedByTracked)).")).foregroundStyle(IslandTheme.quiet)
                     }
                     if estimate.marginalRate > 0 {
-                        Text(tr("现在每多申报 RM100，约少缴 RM\(estimate.marginalRate)。", LocalizedPhrase("Each extra RM100 of relief now saves about RM\(estimate.marginalRate)."), "Setiap RM100 pelepasan tambahan kini menjimatkan kira-kira RM\(estimate.marginalRate)."))
+                        Text(tr("现在每多申报 RM100，约少缴 RM\(estimate.marginalRate)。", LocalizedPhrase("Each extra RM100 of relief now saves about RM\(estimate.marginalRate)."), "Setiap RM100 pelepasan tambahan kini menjimatkan kira-kira RM\(estimate.marginalRate).")).foregroundStyle(IslandTheme.quiet)
                     }
-                    Text(tr("按 YA2023 起的居民税率估算，已含 RM9,000 个人减免；并非 LHDN 的正式计算，以 e-Filing 为准。", "Estimated with resident rates from YA2023, including the RM9,000 individual relief. Not LHDN's calculation; e-Filing has the final figure.", "Dianggar dengan kadar pemastautin dari TT2023, termasuk pelepasan individu RM9,000. Bukan pengiraan LHDN; e-Filing memberi angka akhir."))
+                    Text(tr("按 YA2023 起的居民税率估算，已含 RM9,000 个人减免；并非 LHDN 的正式计算，以 e-Filing 为准。", "Estimated with resident rates from YA2023, including the RM9,000 individual relief. Not LHDN's calculation; e-Filing has the final figure.", "Dianggar dengan kadar pemastautin dari TT2023, termasuk pelepasan individu RM9,000. Bukan pengiraan LHDN; e-Filing memberi angka akhir.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -797,7 +797,7 @@ struct TaxEstimateView: View {
         HStack {
             Text(title)
             Spacer()
-            Text(money(cents)).monospacedDigit().foregroundStyle(.secondary)
+            Text(money(cents)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
         }
     }
     private func load() {
@@ -990,7 +990,7 @@ private struct TaxReliefLineRow: View {
             if let limit = line.limit {
                 if limit > 0 { ThinMeter(value: Double(line.claimable) / Double(limit), tint: taxReliefColor(line)).padding(.top, 1) }
                 HStack(spacing: 6) {
-                    Text(tr("上限", "Limit", "Had") + " " + money(limit)).monospacedDigit().foregroundStyle(.secondary)
+                    Text(tr("上限", "Limit", "Had") + " " + money(limit)).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     if full {
                         Image(systemName: "checkmark.seal.fill").foregroundStyle(IslandPalette.mint)
                             .accessibilityLabel(tr("已达上限", "Limit reached", "Had dicapai"))
@@ -1014,8 +1014,8 @@ private struct TaxReliefSuggestionRow: View {
                 if !suggestion.items.isEmpty {
                     Text(suggestion.items.joined(separator: ", ")).font(.footnote).foregroundStyle(IslandTheme.accent).lineLimit(2)
                 }
-                Text(money(suggestion.cents) + " · " + recordDay(suggestion.expense.date)).foregroundStyle(.secondary).monospacedDigit().font(.footnote)
-                Text(reason).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                Text(money(suggestion.cents) + " · " + recordDay(suggestion.expense.date)).foregroundStyle(IslandTheme.quiet).monospacedDigit().font(.footnote)
+                Text(reason).font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(2)
             }
         }
         .padding(.vertical, 2)
@@ -1047,7 +1047,7 @@ private struct TaxReliefCategoryView: View {
             List {
                 Section {
                     TaxReliefLineRow(line: line)
-                    if !category.detail.isEmpty { Text(category.detail).font(.caption).foregroundStyle(.secondary) }
+                    if !category.detail.isEmpty { Text(category.detail).font(.caption).foregroundStyle(IslandTheme.quiet) }
                     limitButton(category.id, limit: line.limit)
                 }
                 ForEach([category] + TaxRelief.children(of: category.id), id: \.id) { part in
@@ -1082,7 +1082,7 @@ private struct TaxReliefCategoryView: View {
             HStack {
                 Text(tr("上限", "Limit", "Had"))
                 Spacer()
-                Text(limit.map(money) ?? "—").monospacedDigit().foregroundStyle(.secondary)
+                Text(limit.map(money) ?? "—").monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 Image(systemName: "pencil").foregroundStyle(IslandTheme.accent)
             }.rowInk()
         }
@@ -1096,22 +1096,22 @@ private struct TaxReliefCategoryView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(claim.title).foregroundStyle(.primary).lineLimit(1)
-                            Text(claim.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(.secondary)
+                            Text(claim.date.appFormatted(date: .abbreviated, time: .omitted)).font(.caption).foregroundStyle(IslandTheme.quiet)
                         }
                         Spacer()
-                        if claim.eInvoice != nil { Image(systemName: "qrcode").font(.caption).foregroundStyle(.secondary) }
-                        if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary) }
-                        if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(.secondary) }
+                        if claim.eInvoice != nil { Image(systemName: "qrcode").font(.caption).foregroundStyle(IslandTheme.quiet) }
+                        if TaxReceiptStore.has(claim.id) { Image(systemName: "paperclip").font(.caption).foregroundStyle(IslandTheme.quiet) }
+                        if claim.expenseID != nil { Image(systemName: "link").font(.caption).foregroundStyle(IslandTheme.quiet) }
                         Text(money(claim.cents)).monospacedDigit().foregroundStyle(.primary)
                         RowChevron()
                     }.rowInk()
                 }
             }
             if claims.isEmpty && isMain {
-                Text(tr("还没有记录。", "Nothing recorded yet.", "Belum ada rekod.")).font(.caption).foregroundStyle(.secondary)
+                Text(tr("还没有记录。", "Nothing recorded yet.", "Belum ada rekod.")).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
         } header: {
-            Text(isMain ? tr("记录", "Records", "Rekod") : part.name)
+            Text(isMain ? tr("记录", "Records", "Rekod") : part.name).foregroundStyle(IslandTheme.quiet)
         }
     }
     private func saveLimit(reset: Bool) {
@@ -1166,12 +1166,12 @@ private struct TaxReliefCategoryPicker: View {
                     Text(item.name).foregroundStyle(.primary)
                     if isPart, let parent = item.parent {
                         Text(tr("包含在「\(TaxRelief.name(parent))」上限内", LocalizedPhrase("Part of the \(TaxRelief.name(parent)) limit"), "Sebahagian had \(TaxRelief.name(parent))"))
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 Spacer(minLength: 8)
                 if let limit = model.ledger.taxReliefLimit(item.id, year: year) {
-                    Text(money(limit)).font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                    Text(money(limit)).font(.subheadline.monospacedDigit()).foregroundStyle(IslandTheme.quiet)
                 }
                 Image(systemName: "checkmark").fontWeight(.semibold).foregroundStyle(IslandTheme.accent)
                     .opacity(selection == item.id ? 1 : 0)
@@ -1243,7 +1243,7 @@ private struct TaxReliefClaimEditor: View {
                         HStack(spacing: 12) {
                             Text(tr("扣税项目", "Relief", "Pelepasan"))
                             Spacer(minLength: 8)
-                            Text(TaxRelief.name(category)).foregroundStyle(.secondary).lineLimit(1)
+                            Text(TaxRelief.name(category)).foregroundStyle(IslandTheme.quiet).lineLimit(1)
                         }
                     }
                     TextField(tr("项目，例如健身房会员", "What it was, for example gym membership", "Apa itu, contohnya keahlian gim"), text: $title)
@@ -1254,7 +1254,7 @@ private struct TaxReliefClaimEditor: View {
                     }
                     DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, displayedComponents: .date)
                 } footer: {
-                    Text(tr("计入 YA \(String(year))。", LocalizedPhrase("Counts toward YA \(String(year))."), "Dikira untuk TT \(String(year))."))
+                    Text(tr("计入 YA \(String(year))。", LocalizedPhrase("Counts toward YA \(String(year))."), "Dikira untuk TT \(String(year)).")).foregroundStyle(IslandTheme.quiet)
                 }
                 Section {
                     NavigationLink {
@@ -1269,14 +1269,14 @@ private struct TaxReliefClaimEditor: View {
                             Text(tr("关联账目", "Linked entry", "Rekod dipautkan"))
                             Spacer()
                             Text(linked?.displayName ?? (expenseID == nil ? tr("无", "None", "Tiada") : tr("账目已删除", "Entry deleted", "Rekod dipadam")))
-                                .foregroundStyle(.secondary).lineLimit(1)
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1)
                         }
                     }
                     if expenseID != nil {
                         Button(tr("取消关联", "Unlink", "Nyahpaut"), role: .destructive) { expenseID = nil }
                     }
                 } footer: {
-                    Text(tr("请保留收据；LHDN 可在之后七年内要求查看。", "Keep the receipt: LHDN can ask for it for seven years.", "Simpan resit: LHDN boleh memintanya selama tujuh tahun."))
+                    Text(tr("请保留收据；LHDN 可在之后七年内要求查看。", "Keep the receipt: LHDN can ask for it for seven years.", "Simpan resit: LHDN boleh memintanya selama tujuh tahun.")).foregroundStyle(IslandTheme.quiet)
                 }
                 Section {
                     if let receipt {
@@ -1291,9 +1291,9 @@ private struct TaxReliefClaimEditor: View {
                         Button { scanning = true } label: { Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder") }
                     }
                 } header: {
-                    Text(tr("收据", "Receipt", "Resit"))
+                    Text(tr("收据", "Receipt", "Resit")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan."))
+                    Text(tr("保存在这部 iPhone 上，并会放进年度 PDF。", "Kept on this iPhone and included in the yearly PDF.", "Disimpan pada iPhone ini dan dimasukkan dalam PDF tahunan.")).foregroundStyle(IslandTheme.quiet)
                 }
                 Section {
                     if let link = eInvoice.flatMap(EInvoice.parse) {
@@ -1307,12 +1307,12 @@ private struct TaxReliefClaimEditor: View {
                             Label(tr("扫描电子发票二维码", "Scan e-Invoice QR code", "Imbas kod QR e-Invois"), systemImage: "qrcode.viewfinder")
                         }
                     } else {
-                        Text(tr("这部 iPhone 无法在这里扫描二维码。", "This iPhone can't scan QR codes here.", "iPhone ini tidak dapat mengimbas kod QR di sini.")).foregroundStyle(.secondary)
+                        Text(tr("这部 iPhone 无法在这里扫描二维码。", "This iPhone can't scan QR codes here.", "iPhone ini tidak dapat mengimbas kod QR di sini.")).foregroundStyle(IslandTheme.quiet)
                     }
                 } header: {
-                    Text(tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)"))
+                    Text(tr("电子发票（MyInvois）", "e-Invoice (MyInvois)", "e-Invois (MyInvois)")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini."))
+                    Text(tr("扫描已验证电子发票上的二维码，把 LHDN 的链接留作这笔申报的凭证。", "Scan the QR code on a validated e-invoice to keep LHDN's link as proof for this claim.", "Imbas kod QR pada e-invois yang disahkan untuk menyimpan pautan LHDN sebagai bukti tuntutan ini.")).foregroundStyle(IslandTheme.quiet)
                 }
                 Section(tr("备注", "Note", "Nota")) {
                     TextField(tr("可选，例如为谁支付", "Optional, for example who it was for", "Pilihan, contohnya untuk siapa"), text: $note, axis: .vertical)
@@ -1445,9 +1445,9 @@ struct WarrantiesView: View {
                             }
                     }
                 } header: {
-                    Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini"))
+                    Text(tr("最近买的电子产品和电器", "Recent electronics and appliances", "Elektronik dan perkakas terkini")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian."))
+                    Text(tr("日期、商店和价格会按这笔账目填好。", "The date, the shop and the price are filled in from the purchase.", "Tarikh, kedai dan harga diisi daripada pembelian.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             if !active.isEmpty {
@@ -1488,7 +1488,7 @@ private struct WarrantySuggestionRow: View {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(suggestion.item).font(.body.weight(.semibold)).lineLimit(2)
                     Text([suggestion.expense.displayName, recordDay(suggestion.expense.date)].filter { !$0.isEmpty }.joined(separator: " · "))
-                        .font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet).lineLimit(2)
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
@@ -1514,15 +1514,15 @@ private struct WarrantyRow: View {
     }
     var body: some View {
         let days = record.daysLeft()
-        let tint: Color = days < 0 ? .secondary : days <= 30 ? IslandPalette.pumpkin : IslandPalette.mint
+        let tint: Color = days < 0 ? IslandTheme.quiet : days <= 30 ? IslandPalette.pumpkin : IslandPalette.mint
         let end: String = dateLabel(record.expiresAt)
         HStack(spacing: 12) {
             RecordRow(symbol: days < 0 ? "shield.slash.fill" : "checkmark.shield.fill", color: days < 0 ? IslandPalette.pebble : tint, title: record.item) {
                 Text(Self.left(days: days, until: record.expiresAt))
                     .font(.subheadline.weight(.medium)).foregroundStyle(days >= 0 && days <= 30 ? IslandPalette.pumpkin : IslandTheme.quiet)
             } details: {
-                if !record.merchant.isEmpty { Text(record.merchant).font(.footnote).foregroundStyle(.secondary) }
-                Text(tr("\(end)到期", LocalizedPhrase("Until \(end)"), "Hingga \(end)")).font(.footnote).foregroundStyle(.secondary)
+                if !record.merchant.isEmpty { Text(record.merchant).font(.footnote).foregroundStyle(IslandTheme.quiet) }
+                Text(tr("\(end)到期", LocalizedPhrase("Until \(end)"), "Hingga \(end)")).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             RowChevron()
         }
@@ -1580,7 +1580,7 @@ private struct WarrantyEditor: View {
                         HStack {
                             Text(tr("到期日", "Ends on", "Tamat pada"))
                             Spacer()
-                            Text(end.appFormatted(date: .abbreviated, time: .omitted)).foregroundStyle(.secondary)
+                            Text(end.appFormatted(date: .abbreviated, time: .omitted)).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
@@ -1604,7 +1604,7 @@ private struct WarrantyEditor: View {
                             Text(tr("购买账目", "Purchase entry", "Rekod pembelian"))
                             Spacer()
                             Text(linked?.displayName ?? (expenseID == nil ? tr("无", "None", "Tiada") : tr("账目已删除", "Entry deleted", "Rekod dipadam")))
-                                .foregroundStyle(.secondary).lineLimit(1)
+                                .foregroundStyle(IslandTheme.quiet).lineLimit(1)
                         }
                     }
                     if expenseID != nil { Button(tr("取消关联", "Unlink", "Nyahpaut"), role: .destructive) { expenseID = nil } }

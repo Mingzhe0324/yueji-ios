@@ -144,7 +144,7 @@ struct SettingsView: View {
                 Toggle(tr("每天一颗星", "A star for each day", "Satu bintang setiap hari"), isOn: $starred)
                     .accessibilityIdentifier("settings.dailyStar")
             } footer: {
-                Text(tr("每天记一笔，或点“今天没花”，就得到一颗星。关闭后，概览不再显示这个问题、星星和当天的卡片。", "Write something down each day, or say that nothing was spent, and the day gets its star. Off, the Overview shows no question, no stars and no card for the day.", "Catat sesuatu setiap hari, atau nyatakan tiada belanja, dan hari itu mendapat bintangnya. Jika dimatikan, Ringkasan tidak menunjukkan soalan, bintang atau kad hari itu."))
+                Text(tr("每天记一笔，或点“今天没花”，就得到一颗星。关闭后，概览不再显示这个问题、星星和当天的卡片。", "Write something down each day, or say that nothing was spent, and the day gets its star. Off, the Overview shows no question, no stars and no card for the day.", "Catat sesuatu setiap hari, atau nyatakan tiada belanja, dan hari itu mendapat bintangnya. Jika dimatikan, Ringkasan tidak menunjukkan soalan, bintang atau kad hari itu.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 Toggle(tr("动画", "Animations", "Animasi"), isOn: $playful)
@@ -161,21 +161,21 @@ struct SettingsView: View {
                 .accessibilityIdentifier("settings.festivalPreview")
                 if !festivalPreview.isEmpty && festivals {
                     Text(tr("正在预览：回到概览就能看到。看完记得改回“不预览”。", "Previewing now: go back to the Overview to see it. Set it back to None when you're done.", "Sedang pratonton: kembali ke Ringkasan untuk melihatnya. Tetapkan semula kepada Tiada apabila selesai."))
-                        .font(.caption).foregroundStyle(.secondary)
+                        .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
             } header: {
-                Text(tr("动画", "Motion", "Gerakan"))
+                Text(tr("动画", "Motion", "Gerakan")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah."))
+                Text(tr("开启系统“减弱动态效果”或低电量模式时，动画会自动减少。", "Animations are reduced automatically with Reduce Motion or Low Power Mode.", "Animasi dikurangkan secara automatik dengan Kurangkan Gerakan atau Mod Kuasa Rendah.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 Toggle(tr("音效", "Sound effects", "Kesan bunyi"), isOn: $sounds)
                 Toggle(tr("触感反馈", "Haptics", "Haptik"), isOn: $haptics)
                 if sounds || haptics { FeedbackSamples().padding(.vertical, 6) }
             } header: {
-                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan"))
+                Text(tr("声音与触感", "Sound & touch", "Bunyi & sentuhan")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda."))
+                Text(tr("金额越大，声音越低沉，触感越厚重。声音会听从 iPhone 的静音开关，也不会打断你的音乐。", "The more money it was, the deeper it sounds and the heavier it feels. Sounds obey your iPhone's silent switch and never stop your music.", "Lebih besar jumlahnya, lebih dalam bunyinya dan lebih berat rasanya. Bunyi mengikut suis senyap iPhone dan tidak menghentikan muzik anda.")).foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(tr("外观与语言", "Appearance & language", "Paparan & bahasa"))
             // Switched on, each says hello.
@@ -211,7 +211,7 @@ struct SettingsView: View {
                                        value: backups.isEmpty ? nil : String(backups.count))
                     }
                 } footer: {
-                    Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang."))
+                    Text(tr("换手机或卸载前，请先把完整备份存到「文件」或 iCloud Drive。", "Save a complete backup to Files or iCloud Drive before changing phones or uninstalling.", "Simpan sandaran lengkap ke Files atau iCloud Drive sebelum menukar telefon atau menyahpasang.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }.yuejiListSurface().disabled(backupBusy)
@@ -225,7 +225,7 @@ struct SettingsView: View {
                 VStack(spacing: 10) {
                     AppIconPicture(size: 92).accessibilityHidden(true)
                     Text(tr("月记", "YueJi", "YueJi")).font(.title2.weight(.bold))
-                    Text(installedVersion + " (" + installedBuild + ")").font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                    Text(installedVersion + " (" + installedBuild + ")").font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                 }
                 .frame(maxWidth: .infinity)
                 .accessibilityElement(children: .combine)
@@ -241,17 +241,17 @@ struct SettingsView: View {
                                    value: String(max(0, news.count - WhatsNew.fresh)))
                 }
             } header: {
-                Text(tr("新功能", "What's new", "Yang baharu"))
+                Text(tr("新功能", "What's new", "Yang baharu")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 let group: String? = SharedStore.connectedGroup
                 LabeledContent(tr("小组件", "Widget", "Widget"), value: group == nil ? tr("未连接", "Not connected", "Tidak bersambung") : tr("已连接", "Connected", "Bersambung"))
-                if let group { Text(group).font(.caption.monospaced()).foregroundStyle(.secondary).textSelection(.enabled) }
+                if let group { Text(group).font(.caption.monospaced()).foregroundStyle(IslandTheme.quiet).textSelection(.enabled) }
             } footer: {
-                Text(tr("请用 AltStore 按时刷新月记，否则会无法打开或停止自动记账。小组件显示“未连接”时，请重新安装（不是刷新）。", "Refresh YueJi in AltStore on time, or it stops opening and recording. If the widget says Not connected, reinstall it instead of refreshing.", "Segarkan YueJi dalam AltStore tepat pada masanya, atau ia berhenti dibuka dan merekod. Jika widget Tidak bersambung, pasang semula, bukan segarkan."))
+                Text(tr("请用 AltStore 按时刷新月记，否则会无法打开或停止自动记账。小组件显示“未连接”时，请重新安装（不是刷新）。", "Refresh YueJi in AltStore on time, or it stops opening and recording. If the widget says Not connected, reinstall it instead of refreshing.", "Segarkan YueJi dalam AltStore tepat pada masanya, atau ia berhenti dibuka dan merekod. Jika widget Tidak bersambung, pasang semula, bukan segarkan.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {} footer: {
-                Text(tr("月亮的照片来自 NASA 科学可视化工作室。", "The photographs of the moon are by NASA's Scientific Visualization Studio.", "Gambar bulan daripada Scientific Visualization Studio, NASA."))
+                Text(tr("月亮的照片来自 NASA 科学可视化工作室。", "The photographs of the moon are by NASA's Scientific Visualization Studio.", "Gambar bulan daripada Scientific Visualization Studio, NASA.")).foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(tr("关于月记", "About YueJi", "Tentang YueJi")).navigationBarTitleDisplayMode(.inline)
     }
@@ -356,7 +356,9 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("账本更容易找", "Find it in the Ledger", "Lebih mudah dicari dalam Lejar"),
+        [WhatsNew(symbol: "eye.fill", color: IslandPalette.lagoon, title: tr("看得更清楚，用得更顺手", "Clearer and easier", "Lebih jelas dan mudah"),
+                  detail: tr("小字颜色更深，内容不再透过底部的标签栏，当前标签有颜色。以前要滑动才看到的操作，现在直接有按钮。选付款账户时，余额最多的排最前。", "Small words are darker, nothing shows through the bar at the bottom, and the tab you are on is in colour. What used to hide behind a swipe now has a button. When you choose an account, the largest comes first.", "Tulisan kecil lebih gelap, tiada apa kelihatan melalui bar di bawah, dan tab semasa berwarna. Tindakan yang dahulunya perlu dileret kini ada butang. Apabila memilih akaun, yang terbesar didahulukan.")),
+         WhatsNew(symbol: "magnifyingglass", color: IslandPalette.mint, title: tr("账本更容易找", "Find it in the Ledger", "Lebih mudah dicari dalam Lejar"),
                   detail: tr("选了分类，就只显示那个分类的消费，混合账单也只算那一部分。搜索现在能找金额和朋友的名字。", "Choose a category and only its spending shows, counting just that part of a mixed receipt. Search now finds amounts and friends' names too.", "Pilih kategori dan hanya belanjanya dipaparkan, termasuk hanya bahagian itu daripada resit bercampur. Carian kini mencari amaun dan nama rakan juga.")),
          WhatsNew(symbol: "checkmark.seal.fill", color: IslandPalette.sky, title: tr("更干净的画面", "A cleaner look", "Paparan lebih kemas"),
                   detail: tr("星星和月亮不再遮住文字和金额，提示卡不再透明，账户卡片一样高，图表也不再出声。", "The moon and stars no longer cover words or amounts, notices are solid, account cards are all the same height, and charts are silent.", "Bulan dan bintang tidak lagi menutup perkataan atau jumlah, notis tidak lagi lut sinar, semua kad akaun sama tinggi, dan carta tidak berbunyi.")),
@@ -404,7 +406,7 @@ private struct WhatsNewRow: View {
             IslandIconTile(symbol: item.symbol, color: item.color, size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title).font(.headline)
-                Text(item.detail).font(.subheadline).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(item.detail).font(.subheadline).foregroundStyle(IslandTheme.quiet).fixedSize(horizontal: false, vertical: true)
             }
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
         }
@@ -437,7 +439,7 @@ struct AutomationSetupView: View {
                 NavigationLink { TNGInboxView() } label: {
                     IslandRowLabel(title: tr("银行与 TNG", "Banks and TNG", "Bank dan TNG"), symbol: "bell.badge.fill", color: IslandPalette.lagoon)
                 }
-            } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")) }
+            } footer: { Text(tr("在「快捷指令」设置一次，之后的付款会自己记进来。", "Set each up once in Shortcuts. After that, payments arrive here by themselves.", "Sediakan sekali dalam Pintasan. Selepas itu, bayaran masuk ke sini sendiri.")).foregroundStyle(IslandTheme.quiet) }
             Section(tr("已收到的付款", "Payments received", "Bayaran diterima")) {
                 NavigationLink { LedgerReviewQueue() } label: {
                     IslandRowLabel(title: tr("需要核对", "Needs review", "Perlu semakan"), symbol: "checklist", color: IslandPalette.pumpkin, value: "\(model.readIndex.reviewItems.count)")

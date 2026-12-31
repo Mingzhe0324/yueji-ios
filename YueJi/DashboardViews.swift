@@ -353,7 +353,7 @@ struct DashboardView: View {
         Section {
             if recentEntries.isEmpty {
                 Text(tr("这个月还没有账目，记下第一笔吧。", "No entries this month. Add your first expense.", "Tiada rekod bulan ini. Tambah belanja pertama anda."))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(IslandTheme.quiet)
                     .transition(.opacity)
             }
             ForEach(recentEntries) { entry in
@@ -416,7 +416,7 @@ struct DashboardView: View {
                     Group {
                         HStack(spacing: 0) {
                             Text(tr("我的消费", "My spending", "Belanja saya"))
-                                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                                .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                                 .fixedSize(horizontal: false, vertical: true)
                             HideAmountsButton()
                         }
@@ -432,7 +432,7 @@ struct DashboardView: View {
                                 offer: storyOffer, growth: navigationMotion) { returnToThisMonth() }
             }
             Text(heroFootnote)
-                .font(.footnote).foregroundStyle(.secondary)
+                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                 .contentTransition(.opacity)
                 .modifier(MonthSummaryMotion(month: loadedSummary?.month))
         }
@@ -539,13 +539,13 @@ struct DashboardView: View {
                                     .font(.title3.weight(.bold)).monospacedDigit()
                                     .contentTransition(reduceMotion ? .identity : .numericText(value: Double(budgetUsedPercent)))
                                 Text(tr("已用", "used", "digunakan"))
-                                    .font(.caption2).foregroundStyle(.secondary)
+                                    .font(.caption2).foregroundStyle(IslandTheme.quiet)
                             }
                             .lineLimit(1).minimumScaleFactor(0.7)
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(budgetSpent > budget ? tr("超出预算", "Over budget", "Melebihi bajet") : tr("预算剩余", "Remaining", "Baki bajet"))
-                                .font(.subheadline).foregroundStyle(.secondary)
+                                .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                             amount(abs(budget - budgetSpent))
                                 .font(.title2.weight(.bold)).lineLimit(1).minimumScaleFactor(0.6)
                             Label(budgetStatus, systemImage: budgetSymbol)
@@ -555,7 +555,7 @@ struct DashboardView: View {
                                 .contentTransition(reduceMotion ? .opacity : .symbolEffect(.replace))
                                 .modifier(AttentionWiggle(trigger: budgetAlertBeat))
                             Text(paceText(pace))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -582,7 +582,7 @@ struct DashboardView: View {
             }
             if travelSpent > 0 {
                 LabeledContent(tr("旅行消费 · 独立预算", "Travel · separate budget", "Perjalanan · bajet berasingan"), value: amountText(travelSpent))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
             }
             if summary.reimbursementClaimed > 0 {
                 NavigationLink { ReimbursementsView() } label: {
@@ -639,7 +639,7 @@ struct DashboardView: View {
                     } details: {
                         ThinMeter(value: Double(goal.balance) / Double(max(1, goal.target)), tint: goal.balance >= goal.target ? IslandPalette.mint : IslandPalette.berry)
                             .padding(.top, 1)
-                        Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target)).font(.footnote).monospacedDigit().foregroundStyle(.secondary)
+                        Text(tr("目标 ", "Target ", "Sasaran ") + amountText(goal.target)).font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet)
                     }
                 } else {
                     IslandRowLabel(title: tr("储蓄目标", "Savings goals", "Matlamat simpanan"), symbol: "target", color: IslandPalette.berry,
@@ -677,7 +677,7 @@ struct DashboardView: View {
                 path.append(OverviewRoute.comparison(month))
             }
         } footer: {
-            Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu"))
+            Text(tr("近六个月 · 点按柱形查看该月", "Six months · tap a bar to view that month", "Enam bulan · ketik bar untuk melihat bulan itu")).foregroundStyle(IslandTheme.quiet)
         }
     }
     /// "See the whole year · 2026", for the selected month's year.
@@ -710,7 +710,7 @@ struct DashboardView: View {
                 HStack {
                     VStack(alignment: .leading, spacing: 4) {
                         Label(tr("对方待还", "Friends owe", "Hutang rakan"), systemImage: "person.2.fill")
-                        Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(.secondary)
+                        Text(tr("全部月份", "All months", "Semua bulan")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     Spacer()
                     Text(amountText(owed)).monospacedDigit().fontWeight(.semibold)
@@ -766,7 +766,7 @@ private struct SpendingCategoryBreakdown: View {
             VStack(alignment: .leading, spacing: 2) {
                 MonthPicker(month: $month).padding(.bottom, 4)
                 Text(picked.map { categoryLabel($0) } ?? monthRange)
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                     .contentTransition(.opacity)
                 HeroAmount(cents: hidden ? nil : shown, size: totalSize)
                     .minimumScaleFactor(0.5).lineLimit(1)
@@ -790,7 +790,7 @@ private struct SpendingCategoryBreakdown: View {
             let largest: Int = rows.first?.cents ?? 1
             if rows.isEmpty {
                 Label(tr("记录消费后，这里会显示你的分类占比。", "Your category breakdown will appear here.", "Pecahan kategori anda akan dipaparkan di sini."), systemImage: "leaf")
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
             }
             ForEach(rows) { slice in
                 NavigationLink { CategoryPaymentsView(category: slice.category, month: month) } label: {
@@ -864,7 +864,7 @@ struct CategoryPaymentsView: View {
                 headerLayout {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(month.formatted(.dateTime.year().month(.wide).locale(Locale(identifier: AppLanguage.localeID))))
-                            .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                            .font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
                         // Its space is kept, but no figure shows until the month's own is known.
                         HeroAmount(cents: summary.categoryTotals[category] ?? 0, size: heroSize)
                             .lineLimit(1).minimumScaleFactor(0.5)
@@ -881,7 +881,7 @@ struct CategoryPaymentsView: View {
                             Text(tr("\(entries.count) 笔付款", LocalizedPhrase("\(entries.count) payments"), "\(entries.count) bayaran"))
                                 .opacity(loadedQuery == nil ? 0 : 1).accessibilityHidden(loadedQuery == nil)
                         }
-                        .font(.footnote).foregroundStyle(.secondary)
+                        .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     if !merchants.isEmpty { MerchantDonutChart(slices: merchants, selection: $selectedMerchant) }
@@ -916,7 +916,7 @@ struct CategoryPaymentsView: View {
             } header: {
                 DashboardSectionHeader(title: selectedSlice.map { tr("付款记录 · ", "Payments · ", "Bayaran · ") + $0.name } ?? tr("付款记录", "Payments", "Bayaran"))
             } footer: {
-                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh."))
+                Text(tr("分类合计是扣除退款后的个人份额；付款记录显示整笔金额。", "The category total is your share after refunds; payment records show the full payment amount.", "Jumlah kategori ialah bahagian anda selepas pulangan; rekod bayaran menunjukkan amaun penuh.")).foregroundStyle(IslandTheme.quiet)
             }
         }
             .yuejiListSurface()

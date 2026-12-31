@@ -289,7 +289,7 @@ struct StarPathView: View {
     private var header: some View {
         VStack(spacing: 6) {
             MonthPicker(month: $month, latest: now, spending: false)
-            Text(summary).font(.subheadline).foregroundStyle(.secondary).monospacedDigit()
+            Text(summary).font(.subheadline).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                 .multilineTextAlignment(.center)
                 .contentTransition(reduceMotion ? .identity : .numericText())
                 .animation(reduceMotion ? nil : YueJiMotion.roll, value: summary)
@@ -317,7 +317,7 @@ struct StarPathView: View {
                     .font(.headline)
                 Text(full ? tr("整个月，一天都没漏。", "A whole month, written down.", "Sebulan penuh, semuanya dicatat.")
                      : tr("已记 \(written)/\(span.count) 天，全部记下就是满月。", LocalizedPhrase("\(written) of \(span.count) days written down. It is full when none is missing."), "\(written) daripada \(span.count) hari dicatat. Ia penuh apabila tiada yang tertinggal."))
-                    .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     .multilineTextAlignment(.center)
             }
             .padding(.horizontal, 40)
@@ -382,7 +382,7 @@ struct StarPathView: View {
         return HStack(alignment: .center, spacing: 12) {
             VStack(alignment: .leading, spacing: 1) {
                 Text(tr("第 \(week.index) 周", LocalizedPhrase("Week \(week.index)"), "Minggu \(week.index)")).font(.callout.weight(.bold))
-                Text(StarPathStyle.dates(week.first, week.last)).font(.footnote).foregroundStyle(.secondary)
+                Text(StarPathStyle.dates(week.first, week.last)).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             Spacer(minLength: 8)
             if begun && !hidden {
@@ -578,7 +578,7 @@ private struct PathDay: View {
         let _ = uiLocale.identifier
         if state == .ahead {
             Text(String(DayNumber.parts(day.number).day))
-                .font(.subheadline.weight(.semibold)).foregroundStyle(.secondary).monospacedDigit()
+                .font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                 .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 .frame(width: disc, height: disc)
                 .background(Color.primary.opacity(0.07), in: Circle())
@@ -634,7 +634,7 @@ private struct PathDay: View {
         let space = StarPathPlan.words(at: day.place, isToday: isToday, width: width)
         return VStack(alignment: space.leading ? .trailing : .leading, spacing: 1) {
             Text(isToday ? tr("今天", "Today", "Hari ini") : StarWords.shortDay(day.number)).font(.subheadline.weight(.bold))
-            Text(note).font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+            Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
         }
         .lineLimit(1).minimumScaleFactor(0.7)
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
@@ -680,12 +680,12 @@ private struct StarDayCard: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 3) {
                     Text(isToday ? tr("今天", "Today", "Hari ini") : StarWords.fullDay(day)).font(.title3.weight(.bold))
-                    Text(message).font(.subheadline).foregroundStyle(.secondary)
+                    Text(message).font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button(action: close) {
-                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(.secondary)
+                    Image(systemName: "xmark").font(.footnote.weight(.bold)).foregroundStyle(IslandTheme.quiet)
                         .dynamicTypeSize(...DynamicTypeSize.xLarge)
                         .frame(width: 30, height: 30).background(Color.primary.opacity(0.07), in: Circle())
                         .frame(width: 44, height: 44).contentShape(Rectangle())
@@ -747,7 +747,7 @@ private struct StarDayEntries: View {
                 }
             }
             if spent.isEmpty && earned.isEmpty && moved.isEmpty {
-                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(.secondary)
+                Text(tr("暂无记录", "No entries", "Tiada rekod")).foregroundStyle(IslandTheme.quiet)
             }
         }
         .yuejiListSurface()

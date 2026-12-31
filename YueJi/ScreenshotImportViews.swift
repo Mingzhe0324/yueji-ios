@@ -99,7 +99,7 @@ struct TransactionScreenshotBatchView: View {
                     ProgressView(value: Double(rows.filter { !$0.loading }.count), total: Double(rows.count))
                     if let activeScreenshot, let index = rows.firstIndex(where: { $0.id == activeScreenshot }) {
                         Text(tr("正在处理", "Processing", "Memproses") + " \(index + 1)/\(rows.count)")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                     }
                     let failures = rows.filter(\.failed).count
                     if failures > 0 {
@@ -108,7 +108,7 @@ struct TransactionScreenshotBatchView: View {
                     }
                     picker(tr("重新选择", "Choose again", "Pilih semula"))
                 } footer: {
-                    Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal."))
+                    Text(tr("重新选择会替换这份清单；已保存的账目不变。", "Choosing again replaces this list. Saved entries stay.", "Memilih semula menggantikan senarai ini. Rekod yang disimpan kekal.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             ForEach(rows) { row in
@@ -121,7 +121,7 @@ struct TransactionScreenshotBatchView: View {
                         if let image = row.thumbnail {
                             Image(uiImage: image).resizable().scaledToFit().frame(width: 58, height: 76).clipShape(RoundedRectangle(cornerRadius: 9))
                         } else {
-                            Image(systemName: "doc.text.image").frame(width: 58, height: 76).foregroundStyle(.secondary)
+                            Image(systemName: "doc.text.image").frame(width: 58, height: 76).foregroundStyle(IslandTheme.quiet)
                         }
                         VStack(alignment: .leading, spacing: 6) {
                             Text(row.merchant.isEmpty ? tr("交易截图", "Transaction screenshot", "Tangkapan skrin transaksi") : row.merchant).font(.headline).lineLimit(2)
@@ -129,12 +129,12 @@ struct TransactionScreenshotBatchView: View {
                                 if row.id == activeScreenshot {
                                     ReadingRow(label: tr("本机识别中", "Reading on device", "Membaca setempat"), size: 40)
                                 } else {
-                                    Label(tr("等待处理", "Queued", "Dalam giliran"), systemImage: "clock").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
+                                    Label(tr("等待处理", "Queued", "Dalam giliran"), systemImage: "clock").labelStyle(.tight).font(.caption).foregroundStyle(IslandTheme.quiet)
                                 }
                             }
                             else {
                                 Label(row.saved ? tr("已保存", "Saved", "Disimpan") : (row.failed ? tr("识别失败，点击重试", "Reading failed; tap to retry", "Gagal membaca; ketik untuk cuba lagi") : tr("待核对", "Review needed", "Perlu semakan")), systemImage: row.saved ? "checkmark.circle.fill" : "doc.text.magnifyingglass").labelStyle(.tight)
-                                    .font(.caption).foregroundStyle(row.saved ? IncomeStyle.tint : .secondary)
+                                    .font(.caption).foregroundStyle(row.saved ? IncomeStyle.tint : IslandTheme.quiet)
                             }
                             if let cents = try? toCents(row.amount), cents > 0 {
                                 TransactionAmount(cents: cents, direction: .outgoing).font(.headline)
@@ -212,7 +212,7 @@ struct TransactionScreenshotView: View {
                         .accessibilityIdentifier("screenshot.recognizing")
                 }
             } footer: {
-                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki."))
+                Text(tr("导入单笔付款详情，例如 TNG 停车费。先在本机识别；也可选择 Gemini AI 协助，确认保存后才更新余额。", "Import one payment detail, such as TNG parking. Start with local recognition, optionally use Gemini AI, then review and save to update the balance.", "Import satu butiran bayaran seperti parkir TNG. Mulakan pengecaman setempat, pilih AI Gemini jika perlu, kemudian semak dan simpan untuk mengemas kini baki.")).foregroundStyle(IslandTheme.quiet)
             }
             if let image {
                 Section {
@@ -227,7 +227,7 @@ struct TransactionScreenshotView: View {
                                 if !blocked, let cents = try? toCents(amount), cents > 0 {
                                     TransactionAmount(cents: cents, direction: .outgoing).font(.title2.bold())
                                 }
-                                if dateRecognized { Text(dateLabel(date)).font(.caption).foregroundStyle(.secondary) }
+                                if dateRecognized { Text(dateLabel(date)).font(.caption).foregroundStyle(IslandTheme.quiet) }
                             }.frame(maxWidth: .infinity, alignment: .leading).transition(.opacity)
                         }
                     }
@@ -240,11 +240,11 @@ struct TransactionScreenshotView: View {
                     Button { aiRequest = UUID() } label: {
                         Label(tr("使用 Gemini AI 识别", "Recognize with Gemini AI", "Kenal pasti dengan AI Gemini"), systemImage: "sparkles")
                     }.disabled(busy)
-                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI.")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("点击后会将此截图发送给 Google Gemini，需要登录及联网，使用现有收据识别额度。AI 结果仍需核对。", "Tapping sends this screenshot to Google Gemini. Sign-in and internet are required; this uses your receipt recognition quota. Review the AI results.", "Mengetik menghantar tangkapan skrin ke Google Gemini. Log masuk dan internet diperlukan; menggunakan kuota pengecaman resit. Semak hasil AI.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     if !aiStatus.isEmpty { Text(aiStatus).font(.footnote).accessibilityIdentifier("screenshot.ai.status") }
                 }
                 if busy {
-                    Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(.secondary)
+                    Text(tr("正在读取商户、金额和日期", "Reading merchant, amount and date", "Membaca peniaga, amaun dan tarikh")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 } else if blocked {
                     Text(tr("截图包含转账、收款、退款或未完成状态，请到对应功能核对，不能作为消费导入。", "This image mentions a transfer, receipt, refund or incomplete status. Review it in the appropriate feature, not as a purchase.", "Imej menyebut pindahan, penerimaan, pulangan atau status belum selesai. Semak dalam ciri berkaitan, bukan sebagai belian."))
                         .foregroundStyle(IslandPalette.pumpkin)
@@ -262,7 +262,7 @@ struct TransactionScreenshotView: View {
                             if !completedPayment {
                                 Label(tr("付款状态待确认", "Confirm payment status", "Sahkan status bayaran"), systemImage: "doc.text.magnifyingglass")
                             }
-                        }.font(.caption).foregroundStyle(.secondary)
+                        }.font(.caption).foregroundStyle(IslandTheme.quiet)
                         NamedField(name: tr("商户", "Merchant", "Peniaga")) { TextField(tr("商户", "Merchant", "Peniaga"), text: $merchant) }
                         if merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Label(tr("商户待填写", "Merchant needed", "Peniaga diperlukan"), systemImage: "exclamationmark.circle").labelStyle(.tight).font(.caption).foregroundStyle(IslandPalette.pumpkin)
@@ -276,7 +276,7 @@ struct TransactionScreenshotView: View {
                         Text(tr("金额留空表示未找到唯一的马币金额，请按原图填写。", "An empty amount means no unique MYR amount was found. Enter it from the image.", "Amaun kosong bermakna tiada amaun MYR unik ditemui. Isi berdasarkan imej.")) .font(.caption)
                         DatePicker(tr("付款日期", "Payment date", "Tarikh bayaran"), selection: $date, in: ...Date(), displayedComponents: .date)
                         if !dateRecognized {
-                            Text(tr("未识别到有效日期，暂显示今天，请按原图修改。", "No valid date found. Today is shown temporarily; check the image.", "Tiada tarikh sah ditemui. Hari ini dipaparkan sementara; semak imej.")).font(.caption).foregroundStyle(.secondary)
+                            Text(tr("未识别到有效日期，暂显示今天，请按原图修改。", "No valid date found. Today is shown temporarily; check the image.", "Tiada tarikh sah ditemui. Hari ini dipaparkan sementara; semak imej.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                         }
                         Toggle(tr("已核对原图日期", "Date checked against image", "Tarikh disemak dengan imej"), isOn: $dateConfirmed)
                         BankAccountPicker(selection: $accountID, side: .from)

@@ -946,7 +946,7 @@ private struct OverviewProfileGreeting: View {
                     .accessibilityIdentifier("overview.greeting")
             } else {
                 Text(dayGreeting(at: context.date) + (name.isEmpty ? "" : tr("，", ", ", ", ") + name))
-                    .font(.subheadline).foregroundStyle(.secondary)
+                    .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("overview.greeting")
             }
@@ -1060,10 +1060,10 @@ private struct AccountProfileHeader: View {
                     .font(.caption).disabled(loadingPhoto)
             }
             Text(tr("头像仅保存在本机，按账号分别保存。", "Photos stay on this device, separately for each account.", "Foto disimpan pada peranti ini, berasingan bagi setiap akaun."))
-                .font(.caption).foregroundStyle(.secondary)
+                .font(.caption).foregroundStyle(IslandTheme.quiet)
             Text(nickname.isEmpty ? tr("月记用户", "YueJi member", "Pengguna YueJi") : nickname)
                 .font(.title2.weight(.semibold)).multilineTextAlignment(.center)
-            Text(email).font(.subheadline).foregroundStyle(.secondary).textSelection(.enabled)
+            Text(email).font(.subheadline).foregroundStyle(IslandTheme.quiet).textSelection(.enabled)
             Button(tr("编辑昵称", "Edit name", "Edit nama")) {
                 draft = nickname; editing = true
             }.font(.subheadline).frame(minHeight: 44)
@@ -1101,7 +1101,7 @@ private struct AccountProfileHeader: View {
                                 if value.count > 40 { draft = String(value.prefix(40)) }
                             }
                     } footer: {
-                        Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah."))
+                        Text(tr("昵称保存在这台设备，不会更改登录邮箱。", "Your name is saved on this device. Your sign-in email stays the same.", "Nama disimpan pada peranti ini. E-mel log masuk tidak berubah.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
                 .navigationTitle(tr("个人资料", "Profile", "Profil"))

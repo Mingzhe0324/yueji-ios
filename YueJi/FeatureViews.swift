@@ -31,7 +31,7 @@ struct DuplicateReviewView: View {
                 }
             } footer: {
                 if !pairs.isEmpty {
-                    Text(tr("金额相同，而且商户相同或来自不同来源。不会自动删除任何账目。", "The same amount, from the same shop or from two sources. Nothing is deleted by itself.", "Amaun sama, daripada kedai sama atau dua sumber. Tiada rekod dipadam sendiri."))
+                    Text(tr("金额相同，而且商户相同或来自不同来源。不会自动删除任何账目。", "The same amount, from the same shop or from two sources. Nothing is deleted by itself.", "Amaun sama, daripada kedai sama atau dua sumber. Tiada rekod dipadam sendiri.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("重复账目检查", "Duplicate review", "Semakan pendua")).navigationBarTitleDisplayMode(.inline)
@@ -64,7 +64,7 @@ private struct DuplicateEntryRow: View {
                     let large: Bool = typeSize.isAccessibilitySize
                     let line: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 6)) : AnyLayout(HStackLayout(spacing: 8))
                     line {
-                        Text(origin).font(.footnote).foregroundStyle(.secondary)
+                        Text(origin).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         if !large { Spacer(minLength: 0) }
                         pill.rowActionSpot()
                     }
@@ -120,7 +120,7 @@ struct RefundsView: View {
                             Text(payer).tag(false)
                             Text(tr("我", "Me", "Saya")).tag(true)
                         }
-                        Text(tr("退款减少个人消费。若退款进入我账户，仍需向代付朋友结清相应款项。", "Refunds reduce personal spending. A refund into my account still needs to be accounted for with the friend who paid.", "Bayaran balik mengurangkan belanja peribadi. Pulangan ke akaun saya masih perlu diambil kira dengan rakan pembayar.")).font(.footnote).foregroundStyle(.secondary)
+                        Text(tr("退款减少个人消费。若退款进入我账户，仍需向代付朋友结清相应款项。", "Refunds reduce personal spending. A refund into my account still needs to be accounted for with the friend who paid.", "Bayaran balik mengurangkan belanja peribadi. Pulangan ke akaun saya masih perlu diambil kira dengan rakan pembayar.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                     TextField(tr("实际收到的退款 · MYR", "Refund received · MYR", "Bayaran balik diterima · MYR"), text: $amount).keyboardType(.decimalPad)
                     if e.paidByFriend == nil || refundReceivedByMe {
@@ -148,8 +148,8 @@ struct RefundsView: View {
                         } catch { self.error = error.localizedDescription }
                     }.disabled(e.cents == e.refunded || (e.paidByFriend != nil && refundReceivedByMe && refundAccountID == nil) || model.isWorking("refund-" + expenseID))
                 } header: {
-                    Text(tr("新增退款", "Add refund", "Tambah bayaran balik"))
-                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还过的部分，要退给对方。", "Shared in proportion unless you type the amounts. What friends already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan dipulangkan kepada mereka.")) }
+                    Text(tr("新增退款", "Add refund", "Tambah bayaran balik")).foregroundStyle(IslandTheme.quiet)
+                } footer: { Text(tr("默认按比例分摊，也可以自己填。朋友已经还过的部分，要退给对方。", "Shared in proportion unless you type the amounts. What friends already paid you back goes back to them.", "Dikongsi mengikut kadar melainkan anda menaip amaun. Yang sudah dibayar rakan dipulangkan kepada mereka.")).foregroundStyle(IslandTheme.quiet) }
                 Section(tr("退款历史", "Refund history", "Sejarah bayaran balik")) {
                     ForEach(e.refunds ?? []) { r in
                         VStack(alignment: .leading, spacing: 5) {
@@ -161,7 +161,7 @@ struct RefundsView: View {
                             Text(tr("我的退款：", "My refund: ", "Pulangan saya: ") + money(r.personalCents)).font(.caption)
                             Text(tr("退款收款人：", "Refund received by: ", "Bayaran balik diterima oleh: ") + (r.receivedByMe == true ? tr("我", "Me", "Saya") : e.payerLabel)).font(.caption)
                             if let accountID = e.refundAccountID(r), let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }) {
-                                Label(account.name, systemImage: "creditcard").labelStyle(.tight).font(.caption).foregroundStyle(.secondary)
+                                Label(account.name, systemImage: "creditcard").labelStyle(.tight).font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                             ForEach(e.shares) { share in
                                 if let cents = r.shares[share.id], cents > 0 { Text("\(share.name): \(money(cents))").font(.caption) }
@@ -200,7 +200,7 @@ struct RefundsView: View {
                                     VStack(alignment: .leading, spacing: 4) {
                                         Text(record.name + " · " + settlementDirection(record.transfer, name: record.name))
                                         Text(money(abs(record.transfer)) + " · " + dateLabel(record.date) + (record.active ? "" : tr(" · 已撤销", " · Undone", " · Dibatalkan")))
-                                            .font(.caption).foregroundStyle(.secondary)
+                                            .font(.caption).foregroundStyle(IslandTheme.quiet)
                                     }
                                 }
                             }
@@ -329,7 +329,7 @@ struct FuelCalculatorView: View {
                 if autoPrice {
                     Picker(tr("油品 / 地区", "Fuel / region", "Minyak / wilayah"), selection: $fuelType) { ForEach(FuelPriceService.types, id: \.self) { Text(FuelPriceService.label($0)).tag($0) } }
                     if fetchingFuel { ProgressView() }
-                    Text(fuelStatus).font(.caption).foregroundStyle(.secondary)
+                    Text(fuelStatus).font(.caption).foregroundStyle(IslandTheme.quiet)
                     Text(tr("BUDI95 请仅在自己符合资格且本次适用时选择。", "Choose BUDI95 only if eligible and applicable to this purchase.", "Pilih BUDI95 hanya jika layak dan terpakai untuk pembelian ini.")).font(.caption)
                 }
                 TextField(tr("油价 MYR / L", "Fuel price MYR / L", "Harga minyak MYR / L"), text: $price).keyboardType(.decimalPad).disabled(autoPrice)
@@ -438,12 +438,12 @@ struct AutomationStatusView: View {
                     if !recoveryInputs.isEmpty {
                         LabeledContent(tr("等待保存", "Waiting to save", "Menunggu untuk disimpan"), value: String(recoveryInputs.count))
                         Text(tr("资料已保留，打开月记时会再次尝试。你也可以现在重试。", "The details are kept for another attempt when you open YueJi. You can also retry now.", "Butiran disimpan untuk dicuba semula apabila YueJi dibuka. Anda juga boleh cuba sekarang."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                     if unreadableInputs > 0 {
                         let count: Int = unreadableInputs
                         Text(tr("有 \(count) 笔资料无法读取，请对照银行记录手动补上。其他账目不受影响。", LocalizedPhrase("Couldn't read \(count) saved payments. Check your bank and add anything missing by hand. Other entries aren't affected."), "\(count) bayaran tersimpan tidak dapat dibaca. Semak bank anda dan tambah yang tiada secara manual. Rekod lain tidak terjejas."))
-                            .font(.footnote).foregroundStyle(.secondary)
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet)
                     }
                     if let recoveryError {
                         Text(localizedError(recoveryError)).font(.footnote).textSelection(.enabled)
@@ -461,7 +461,7 @@ struct AutomationStatusView: View {
                             Text(input.attempts >= 3
                                  ? tr("多次尝试后仍未保存，请查看原因后再试。", "Still unsaved after several attempts. Review the reason before retrying.", "Masih belum disimpan selepas beberapa cubaan. Semak sebab sebelum mencuba lagi.")
                                  : tr("资料已保留，等待保存。", "Details kept, waiting to save.", "Butiran disimpan, menunggu untuk direkod."))
-                                .font(.footnote).foregroundStyle(.secondary)
+                                .font(.footnote).foregroundStyle(IslandTheme.quiet)
                             if let error = input.lastError { Text(localizedError(error)).font(.footnote).textSelection(.enabled) }
                             if input.kind == "applePay" {
                                 LabeledContent(tr("收到的金额", "Received amount", "Amaun diterima"), value: input.amount.map { String($0) } ?? "—")
@@ -477,21 +477,21 @@ struct AutomationStatusView: View {
                 if model.ledger.automationEvents.isEmpty {
                     Text(tr("还没有收到付款资料", "No payment details received yet", "Belum menerima butiran bayaran")).font(.headline)
                     Text(tr("先完成自动记账设置；收到资料后，处理结果会出现在这里。", "Set up automatic recording first. Results appear here after payment details arrive.", "Sediakan rekod automatik dahulu. Hasil akan muncul selepas butiran bayaran diterima."))
-                        .font(.subheadline).foregroundStyle(.secondary)
+                        .font(.subheadline).foregroundStyle(IslandTheme.quiet)
                 }
                 ForEach(model.ledger.automationEvents) { event in
                     VStack(alignment: .leading, spacing: 6) {
                         Text(sourceLabel(event.source) + " · " + outcome(event.outcome, source: event.source)).font(.body.weight(.medium))
-                        Text(dateLabel(event.date, time: true)).font(.footnote).foregroundStyle(.secondary)
+                        Text(dateLabel(event.date, time: true)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         if !event.detail.isEmpty {
-                            Text(localizedError(event.detail)).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                            Text(localizedError(event.detail)).font(.footnote).foregroundStyle(IslandTheme.quiet).textSelection(.enabled)
                         }
                     }.padding(.vertical, 4)
                 }
             } header: {
-                Text(tr("最近记录", "Recent activity", "Aktiviti terkini"))
+                Text(tr("最近记录", "Recent activity", "Aktiviti terkini")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada."))
+                Text(tr("这里只显示月记收到的资料。若少了一笔，请检查快捷指令设置。", "Only details received by YueJi appear here. Check Shortcuts if a transaction is missing.", "Hanya butiran yang diterima YueJi dipaparkan. Semak Pintasan jika transaksi tiada.")).foregroundStyle(IslandTheme.quiet)
             }
             Section {
                 NavigationLink(tr("查看设置步骤", "Setup instructions", "Langkah persediaan")) { AutomationSetupView() }
@@ -543,7 +543,7 @@ struct FriendSpendingView: View {
                 PageHeadline(title: tr("净消费份额", "Net spending share", "Bahagian belanja bersih"), cents: breakdown.net) {
                     if breakdown.refunds > 0 {
                         Text(tr("已扣退款 ", "After refunds of ", "Selepas bayaran balik ") + money(breakdown.refunds))
-                            .font(.footnote).foregroundStyle(.secondary).monospacedDigit()
+                            .font(.footnote).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     }
                 }
                 // Hidden until known, and a view of its own then, so it never rolls up from zero.
@@ -551,7 +551,7 @@ struct FriendSpendingView: View {
                 .pageRow(top: 8, bottom: 12)
             }.listSectionSpacing(8)
             Section(tr("分别花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
-                if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(.secondary) }
+                if breakdown.net == 0 { Text(tr("暂无净消费", "No net spending", "Tiada belanja bersih")).foregroundStyle(IslandTheme.quiet) }
                 ForEach(rankedCategories, id: \.self) { category in
                     let n: Int = breakdown.categories[category] ?? 0
                     ShareRow(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), title: categoryLabel(category),
@@ -565,14 +565,14 @@ struct FriendSpendingView: View {
                         RecordRow(symbol: model.ledger.categorySymbol(e.category), color: model.ledger.categoryTint(e.category), title: e.displayName) {
                             Text(money(share))
                         } details: {
-                            Text(e.categorySummary + " · " + recordDay(e.date)).font(.footnote).foregroundStyle(.secondary)
+                            Text(e.categorySummary + " · " + recordDay(e.date)).font(.footnote).foregroundStyle(IslandTheme.quiet)
                         }
                     }
                 }
             } header: {
-                Text(tr("消费明细", "Spending entries", "Butiran belanja"))
+                Text(tr("消费明细", "Spending entries", "Butiran belanja")).foregroundStyle(IslandTheme.quiet)
             } footer: {
-                Text(tr("只算这位朋友在你账本里分摊的部分，不是对方全部的消费。", "Only this friend's share of what is in your ledger, not everything they spend.", "Hanya bahagian rakan ini dalam lejar anda, bukan semua belanja mereka."))
+                Text(tr("只算这位朋友在你账本里分摊的部分，不是对方全部的消费。", "Only this friend's share of what is in your ledger, not everything they spend.", "Hanya bahagian rakan ini dalam lejar anda, bukan semua belanja mereka.")).foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(name).navigationBarTitleDisplayMode(.inline)
             .yuejiUpdating(loadedQuery != requestedQuery)
@@ -605,7 +605,7 @@ struct MerchantRulesView: View {
             IslandIconTile(symbol: model.ledger.categorySymbol(category), color: model.ledger.categoryTint(category), size: 44).accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(name).font(.body.weight(.semibold)).lineLimit(2)
-                Text(categoryLabel(category)).font(.footnote).foregroundStyle(.secondary)
+                Text(categoryLabel(category)).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -633,7 +633,7 @@ struct MerchantRulesView: View {
                 Section {
                     ForEach(shops, id: \.self) { shop in row(shop, names[shop] ?? shop) }
                 } footer: {
-                    Text(tr("不再记住只影响以后的账目，已有的账目不变。", "Forgetting a shop only affects entries to come. The ones you have stay as they are.", "Melupakan kedai hanya memberi kesan pada rekod akan datang. Rekod sedia ada tidak berubah."))
+                    Text(tr("不再记住只影响以后的账目，已有的账目不变。", "Forgetting a shop only affects entries to come. The ones you have stay as they are.", "Melupakan kedai hanya memberi kesan pada rekod akan datang. Rekod sedia ada tidak berubah.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }.yuejiListSurface().navigationTitle(tr("记住的商户", "Remembered shops", "Kedai yang diingati")).navigationBarTitleDisplayMode(.inline)
@@ -739,7 +739,7 @@ private struct AlertSwitch: View {
         Toggle(isOn: $isOn) {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                Text(note).font(.footnote).foregroundStyle(.secondary)
+                Text(note).font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             .fixedSize(horizontal: false, vertical: true)
         }
@@ -783,8 +783,8 @@ struct NotificationSettingsView: View {
                 if busy { ProgressView() }
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")) }
-                    Text(tr("收款的提示音往上扬，扣款的往下落。", "Money in has a rising tone, money out a falling one.", "Wang masuk bernada menaik, wang keluar bernada menurun."))
+                    if results { Text(tr("待确认和处理失败仍及时提醒。摘要只在有自动入账时安排。", "Reviews and failures still alert immediately. A summary is scheduled only after an automatic entry.", "Semakan dan kegagalan masih dimaklumkan segera. Ringkasan hanya dijadualkan selepas rekod automatik.")).foregroundStyle(IslandTheme.quiet) }
+                    Text(tr("收款的提示音往上扬，扣款的往下落。", "Money in has a rising tone, money out a falling one.", "Wang masuk bernada menaik, wang keluar bernada menurun.")).foregroundStyle(IslandTheme.quiet)
                 }
             }.disabled(busy)
             Section {
@@ -805,17 +805,17 @@ struct NotificationSettingsView: View {
                 Toggle(tr("每月 1 日送上月回顾", "Monthly review on the 1st", "Ulasan bulanan pada 1hb"), isOn: $monthlyReview)
             } footer: {
                 VStack(alignment: .leading, spacing: 6) {
-                    if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")) }
+                    if budgetAlerts { Text(tr("例如预算 RM1,000，设为 80% 时，个人消费达到 RM800 就提醒。", "For a RM1,000 budget, 80% alerts at RM800 of personal spending.", "Bagi bajet RM1,000, 80% mengingatkan pada belanja peribadi RM800.")).foregroundStyle(IslandTheme.quiet) }
                 }
             }
             Section {
                 LabeledContent(tr("通知状态", "Notifications", "Notifikasi"), value: permission)
-                if !notificationHint.isEmpty { Text(notificationHint).font(.footnote).foregroundStyle(.secondary) }
+                if !notificationHint.isEmpty { Text(notificationHint).font(.footnote).foregroundStyle(IslandTheme.quiet) }
                 Button(tr("前往 iPhone 设置", "Open iPhone Settings", "Buka Tetapan iPhone")) {
                     if let url = URL(string: UIApplication.openNotificationSettingsURLString) { UIApplication.shared.open(url) }
                 }
             } footer: {
-                Text(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan."))
+                Text(tr("专注模式和通知摘要可能让提醒稍后出现。", "Focus and Scheduled Summary may delay reminders.", "Focus dan Ringkasan Berjadual mungkin melambatkan peringatan.")).foregroundStyle(IslandTheme.quiet)
             }
 
         }.yuejiListSurface().navigationTitle(tr("通知与提醒", "Notifications", "Notifikasi")).navigationBarTitleDisplayMode(.inline)
@@ -850,7 +850,7 @@ struct NotificationSettingsView: View {
                 if let next = nextReminder { ReminderPreview(item: next).listRowSeparator(.hidden, edges: .top) }
             }
         } footer: {
-            Text(tr("只在当天还没有记录时提醒。连续两周没打开月记，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open YueJi for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika YueJi tidak dibuka selama dua minggu."))
+            Text(tr("只在当天还没有记录时提醒。连续两周没打开月记，就先停下来。", "Only on days with nothing written down yet. It pauses if you don't open YueJi for two weeks.", "Hanya pada hari yang belum ada catatan. Ia berhenti seketika jika YueJi tidak dibuka selama dua minggu.")).foregroundStyle(IslandTheme.quiet)
         }.disabled(busy)
     }
     private var nextReminder: MoonReminder.Planned? {
@@ -992,9 +992,9 @@ struct CategoriesView: View {
                         .swipeActions { Button(role: .destructive) { model.change { [item] in try $0.deleteCategory(item.id) } } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") } }
                     }
                 } header: {
-                    Text(tr("自定义分类", "Custom categories", "Kategori sendiri"))
+                    Text(tr("自定义分类", "Custom categories", "Kategori sendiri")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam."))
+                    Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
@@ -1065,7 +1065,7 @@ struct CategoryEditor: View {
                             Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete() }
                         }
                     } footer: {
-                        Text(tr("还在使用的分类不能删除。", "A category in use can't be deleted.", "Kategori yang digunakan tidak boleh dipadam."))
+                        Text(tr("还在使用的分类不能删除。", "A category in use can't be deleted.", "Kategori yang digunakan tidak boleh dipadam.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }.yuejiListSurface().navigationTitle(tr("自定义分类", "Custom category", "Kategori sendiri")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
@@ -1137,7 +1137,7 @@ struct SpendingComparisonView: View {
         .padding(.vertical, 2)
     }
     private func before(_ cents: Int) -> some View {
-        Text((previousName + " " + money(cents)).unbrokenAmounts).foregroundStyle(.secondary)
+        Text((previousName + " " + money(cents)).unbrokenAmounts).foregroundStyle(IslandTheme.quiet)
     }
     private func difference(_ current: Int, _ prior: Int, _ ink: Color) -> some View {
         Text(CategoryChange.words(current, prior)).fontWeight(.medium).foregroundStyle(ink)
@@ -1175,10 +1175,10 @@ struct SpendingComparisonView: View {
                         } else { row(change) }
                     }
                 } header: {
-                    Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu"))
+                    Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
                     if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
-                        Text(tr("这个月还没过完，只算到目前为止。", "This month is still running, so it counts so far only.", "Bulan ini masih berjalan, jadi dikira setakat ini sahaja."))
+                        Text(tr("这个月还没过完，只算到目前为止。", "This month is still running, so it counts so far only.", "Bulan ini masih berjalan, jadi dikira setakat ini sahaja.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -1252,12 +1252,12 @@ struct RefundAllocationFields: View {
             LabeledContent(tr("我的退款", "My refund", "Pulangan saya")) {
                 TextField(money(expense.personal), text: binding("owner")).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
             }
-            Text(tr("我的可退上限：", "My remaining limit: ", "Had baki saya: ") + money(expense.personal)).font(.caption).foregroundStyle(.secondary)
+            Text(tr("我的可退上限：", "My remaining limit: ", "Had baki saya: ") + money(expense.personal)).font(.caption).foregroundStyle(IslandTheme.quiet)
             ForEach(expense.shares) { share in
                 LabeledContent(share.name) {
                     TextField(tr("退款金额", "Refund amount", "Amaun pulangan"), text: binding(share.id)).keyboardType(.decimalPad).multilineTextAlignment(.trailing)
                 }
-                Text(tr("可退上限：", "Remaining limit: ", "Had baki: ") + money(share.cents - share.refunded)).font(.caption).foregroundStyle(.secondary)
+                Text(tr("可退上限：", "Remaining limit: ", "Had baki: ") + money(share.cents - share.refunded)).font(.caption).foregroundStyle(IslandTheme.quiet)
             }
         }
     }
@@ -1326,7 +1326,7 @@ struct LedgerCategoryBatch: View {
                         ForEach(model.ledger.categoryNames, id: \.self) { Text(categoryLabel($0)).tag($0) }
                     }
                     Toggle(tr("以后此商户使用这个分类", "Use this category for this merchant next time", "Guna kategori ini untuk peniaga ini lain kali"), isOn: $remember)
-                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian.")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("有物品分类、退款或已结算的账目，请打开完整编辑页处理。", "Use the full editor for entries with item categories, refunds or settlements.", "Gunakan editor penuh untuk rekod dengan kategori item, pulangan atau penyelesaian.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 Section {
                     Button(selected.count == eligible.count ? tr("取消全选", "Deselect all", "Nyahpilih semua") : tr("选择可修改账目", "Select eligible entries", "Pilih rekod yang boleh diubah")) {
@@ -1370,7 +1370,7 @@ struct LedgerMonthStory: View {
                     Text(money(summary.personal)).font(.largeTitle.bold())
                     let difference = summary.personal - previous.personal
                     Text((difference >= 0 ? tr("比上月多花了 ", "More than last month: ", "Lebih daripada bulan lalu: ") : tr("比上月少花了 ", "Less than last month: ", "Kurang daripada bulan lalu: ")) + money(abs(difference)))
-                    Text(tr("按已记录账目比较；本月未结束时不代表最终结果。", "Compares recorded entries; an unfinished month is not a final result.", "Membandingkan rekod; bulan belum tamat bukan hasil akhir.")).font(.caption).foregroundStyle(.secondary)
+                    Text(tr("按已记录账目比较；本月未结束时不代表最终结果。", "Compares recorded entries; an unfinished month is not a final result.", "Membandingkan rekod; bulan belum tamat bukan hasil akhir.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     NavigationLink { LedgerStoryEntries(entries: summary.entries) } label: { Label(tr("查看这些账目", "View these entries", "Lihat rekod ini"), systemImage: "list.bullet") }
                 }
                 Section(tr("钱花在哪里", "Where the money went", "Ke mana wang dibelanjakan")) {
@@ -1381,7 +1381,7 @@ struct LedgerMonthStory: View {
                             VStack(alignment: .leading, spacing: 6) {
                                 LabeledContent(categoryLabel(category), value: money(summary.categoryTotals[category] ?? 0))
                                 let delta = (summary.categoryTotals[category] ?? 0) - (previous.categoryTotals[category] ?? 0)
-                                Text((delta >= 0 ? tr("比上月增加 ", "Increase from last month: ", "Peningkatan daripada bulan lalu: ") : tr("比上月减少 ", "Decrease from last month: ", "Penurunan daripada bulan lalu: ")) + money(abs(delta))).font(.caption).foregroundStyle(.secondary)
+                                Text((delta >= 0 ? tr("比上月增加 ", "Increase from last month: ", "Peningkatan daripada bulan lalu: ") : tr("比上月减少 ", "Decrease from last month: ", "Penurunan daripada bulan lalu: ")) + money(abs(delta))).font(.caption).foregroundStyle(IslandTheme.quiet)
                             }
                         }
                     }

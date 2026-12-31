@@ -160,7 +160,7 @@ struct EntryKindSheet: View {
                 VStack(alignment: .leading, spacing: 20) {
                     ForEach(Self.kinds.indices, id: \.self) { index in
                         VStack(alignment: .leading, spacing: 10) {
-                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
+                            Text(title(ofGroup: index)).font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet)
                                 .accessibilityAddTraits(.isHeader)
                             LazyVGrid(columns: columns, spacing: 14) {
                                 ForEach(Self.kinds[index], id: \.self) { kind in tile(kind) }
