@@ -223,7 +223,7 @@ struct YearReviewView: View {
 
     private var hero: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(tr("\(String(year)) 年个人消费", LocalizedPhrase("Personal spending in \(String(year))"), "Belanja peribadi \(String(year))"))
+            Text(tr("\(String(year)) 年我的消费", LocalizedPhrase("My spending in \(String(year))"), "Belanja saya \(String(year))"))
                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
             let ready: Bool = snapshot?.year == year
             let total: Int = ready ? (snapshot?.total ?? 0) : 0

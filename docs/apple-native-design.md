@@ -283,6 +283,20 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Nothing over the words (3.3.0)
+
+Made from 2.2.0. Where an older paragraph says something else, this section holds.
+
+- **A celebration keeps to its own window** (`MoonCard`): moon and stars stay inside a piece of sky at the top of the card,
+  the words stand below it on plain card.
+- **The star flies around the words** (`StarWay`, `MoonStage.beside`): it lands beside a figure, and from card to card it goes
+  along their edge. The light of its landing runs through the coloured bar (`RibbonLight`), never through a figure.
+- **A notice is solid** (`NotificationBannerSurface`).
+- **Bank cards are equally high** (`AccountCard.words`): a long name gets smaller, a very long one takes the note's line.
+- **Charts are felt and never heard.** The parking card gives the place the whole width.
+- **One word for one thing:** the month's total is "My spending" on every page. A month that more than doubled is compared by
+  its amount, not by a percentage (`MonthComparison`).
+
 ## Every page on the entry form's standard (2.2.0)
 
 The owner asked for the whole app to follow the page where an expense is written down. That page is the measure and stays
@@ -495,8 +509,8 @@ A screen names the moment (`Feedback.play(.received)`) and never a sound or a vi
   flies it sounds at once. What follows from a save (a goal reached, a budget nearly used) is told 0.55 s after it, never
   over it.
 - **On a festival** a handful of small bells ring once the opening's moon has landed (`Festival.now`).
-- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick and pluck: a taller bar is higher in
-  pitch and heavier. A day without spending is felt but not heard.
+- **Values under a finger** (the charts, the Ledger's days, the shopping list) tick in the hand, heavier for a
+  taller bar, and are never heard: no sound follows a finger (3.3.0).
 - **The system's own patterns** for "mind this" and "not possible" (`UINotificationFeedbackGenerator`), because people know
   them from every other app.
 - **Manners.** The audio session is ambient: silent mode keeps the app quiet, and music plays on. Sound effects and haptics
