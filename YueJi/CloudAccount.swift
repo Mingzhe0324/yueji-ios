@@ -899,7 +899,7 @@ struct OverviewSubtitle: ViewModifier {
     @Environment(\.scenePhase) private var scenePhase
     private var text: String {
         let now = Date()
-        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.wide).locale(Locale(identifier: AppLanguage.localeID)))
+        let day: String = now.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).locale(Locale(identifier: AppLanguage.localeID)))
         guard !festive else { return day }
         let accountID: String = cloud.link?.userID.uuidString ?? cloud.email
         let stored: String = cloud.signedIn ? (UserDefaults.standard.string(forKey: "accountProfile.name." + accountID) ?? "") : ""

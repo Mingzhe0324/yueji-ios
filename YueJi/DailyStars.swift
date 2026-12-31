@@ -331,6 +331,8 @@ struct DayStarMark: View {
     var width: CGFloat = 26
     /// Goes up when it has just been earned, for its sparks.
     var beat = 0
+    /// Along the week, between the letters over it and the words under it.
+    var sparks: SparkWay = .sides
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.ambientActive) private var active
     @State private var waiting = false
@@ -351,7 +353,7 @@ struct DayStarMark: View {
                 .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.46), value: state.earned)
         }
         .frame(width: width, height: height)
-        .overlay { SparkBurst(beat: beat, reach: width * 1.15) }
+        .overlay { SparkBurst(beat: beat, reach: width * 1.15, way: sparks) }
         .accessibilityHidden(true)
         .task {
             // After the page has settled, so only this grows and shrinks.

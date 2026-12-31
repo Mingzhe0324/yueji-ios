@@ -356,7 +356,9 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "arrow.down.circle.fill", color: IslandPalette.mint, title: tr("余额最多的账户排最前", "Largest account first", "Akaun terbesar dahulu"),
+        [WhatsNew(symbol: "checkmark.seal.fill", color: IslandPalette.sky, title: tr("更干净的画面", "A cleaner look", "Paparan lebih kemas"),
+                  detail: tr("星星和月亮不再遮住文字和金额，提示卡不再透明，账户卡片一样高，图表也不再出声。", "The moon and stars no longer cover words or amounts, notices are solid, account cards are all the same height, and charts are silent.", "Bulan dan bintang tidak lagi menutup perkataan atau jumlah, notis tidak lagi lut sinar, semua kad akaun sama tinggi, dan carta tidak berbunyi.")),
+         WhatsNew(symbol: "arrow.down.circle.fill", color: IslandPalette.mint, title: tr("余额最多的账户排最前", "Largest account first", "Akaun terbesar dahulu"),
                   detail: tr("账户页的卡片按余额从多到少排列，余额变了，顺序也会跟着变。", "The cards on Accounts run from the largest balance to the smallest, and move when a balance changes.", "Kad di Akaun disusun daripada baki terbesar kepada terkecil, dan berubah apabila baki berubah.")),
          WhatsNew(symbol: "square.grid.2x2.fill", color: IslandPalette.sky, title: tr("每一页都更清楚", "Every page, clearer", "Setiap halaman lebih jelas"),
                   detail: tr("一页能做的事排成一行图标，点一下就开始。点标题里的月份，就能跳到任何一个月。右上角的 + 在每个标签都是记一笔。", "What you can do on a page stands in one row of tiles, a tap each. Tap the month to go to any other month. And the + in the corner adds an entry on every tab.", "Apa yang boleh dibuat pada halaman tersusun dalam satu baris ikon, satu ketikan sahaja. Ketik bulan untuk pergi ke bulan lain. Dan + di penjuru menambah rekod pada setiap tab.")),

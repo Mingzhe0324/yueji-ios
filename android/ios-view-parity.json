@@ -2486,6 +2486,13 @@
       "evidence": []
     },
     {
+      "id": "MoonMotion.swift:RibbonLight",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoonMotion.swift:TiltLight",
       "android": [],
       "behavior": "unreviewed",

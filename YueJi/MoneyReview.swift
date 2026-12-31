@@ -645,15 +645,10 @@ struct MonthlyReviewView: View {
     private func comparison(_ review: MonthlyReview) -> String {
         var parts: [String] = []
         if review.previous > 0 {
-            let ratio: Double = Double(review.spent - review.previous) / Double(review.previous)
-            let change: Int = Int((ratio * 100).rounded())
-            let less = -change
-            parts.append(change >= 0
-                         ? tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya")
-                         : tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya"))
+            parts.append(MonthComparison.words(spent: review.spent, previous: review.previous))
         }
         if review.usual > 0 { parts.append(tr("平常约 ", "Usually about ", "Biasanya kira-kira ") + money(review.usual)) }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: "\n")
     }
     private func change(_ part: MonthlyReview.Part) -> String {
         if part.previous == 0 { return tr("上月没有", "None the month before", "Tiada bulan sebelumnya") }
@@ -688,5 +683,20 @@ struct MonthlyReviewView: View {
         guard let text = written else { return }
         summary = text
         UserDefaults.standard.set(["facts": facts, "text": text], forKey: key)
+    }
+}
+
+/// A month's spending beside the month before. Once it has doubled, a percentage says little ("1275% more"), so the
+/// amount is named instead.
+enum MonthComparison {
+    static func words(spent: Int, previous: Int) -> String {
+        let change: Int = Int((Double(spent - previous) / Double(max(1, previous)) * 100).rounded())
+        if change > 100 {
+            let more: String = money(spent - previous)
+            return tr("比上月多 \(more)", LocalizedPhrase("\(more) more than the month before"), "\(more) lebih daripada bulan sebelumnya")
+        }
+        if change >= 0 { return tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya") }
+        let less: Int = -change
+        return tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya")
     }
 }

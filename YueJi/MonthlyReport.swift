@@ -185,10 +185,7 @@ private struct MonthlyReportFirstPage: View {
     let made: Date
     private var comparison: String {
         guard review.previous > 0 else { return tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
-        let change: Int = Int((Double(review.spent - review.previous) / Double(review.previous) * 100).rounded())
-        let less: Int = -change
-        if change >= 0 { return tr("比上月多 \(change)%", LocalizedPhrase("\(change)% more than the month before"), "\(change)% lebih daripada bulan sebelumnya") }
-        return tr("比上月少 \(less)%", LocalizedPhrase("\(less)% less than the month before"), "\(less)% kurang daripada bulan sebelumnya")
+        return MonthComparison.words(spent: review.spent, previous: review.previous)
     }
     private var incomeNote: String {
         guard review.income > 0 else { return tr("这个月没有记录收入", "No income recorded this month", "Tiada pendapatan direkod bulan ini") }

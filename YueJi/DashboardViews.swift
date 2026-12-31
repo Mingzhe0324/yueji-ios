@@ -416,7 +416,7 @@ struct DashboardView: View {
                         .padding(.bottom, 4)
                     Group {
                         HStack(spacing: 0) {
-                            Text(tr("个人消费", "Personal spending", "Belanja peribadi"))
+                            Text(tr("我的消费", "My spending", "Belanja saya"))
                                 .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
                                 .fixedSize(horizontal: false, vertical: true)
                             HideAmountsButton()
@@ -518,7 +518,7 @@ struct DashboardView: View {
         LandingFigure(value: personal) { shown in
             HeroAmount(cents: hideAmounts ? nil : shown, size: heroSize)
         }
-            .modifier(StarLanding(tab: 0))
+            .modifier(StageMark(spot: .total(0)))
             // Until the ledger is read its space is kept and empty; then the total stands there, never rolled up from zero.
             .id(loadedSummary == nil)
             .opacity(loadedSummary == nil && !hideAmounts ? 0 : 1)

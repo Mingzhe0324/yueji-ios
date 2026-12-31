@@ -39,15 +39,15 @@ import CoreMotion
     private(set) var landed: CGRect?
     private var star: Task<Void, Never>?
     var holding: Bool { starGoal != nil }
-    /// Where the star sets out: from the moon beside the amount that was saved. Nil is the bottom of the screen.
+    /// Where the star sets out: from the moon beside the amount that was saved. Nil is the edge of the screen.
     private(set) var starFrom: CGPoint?
     private var lent: (place: CGPoint, at: Date)?
     /// The moon beside an amount lets its star go as the entry is saved.
     func lend(_ place: CGPoint) { lent = (place, Date()) }
     /// How long this flight takes.
     private(set) var starSeconds: Double = MoonStage.starFlight
-    /// From one card to another it swings out to the side; to a total it flies up and over.
-    private(set) var starSwings = false
+    /// It goes from one bank card to another, along their edge.
+    private(set) var starHops = false
     /// The accounts whose balance still waits for the star that moves the money.
     @Published private(set) var waiting: Set<String> = []
     /// How often the star has been to each account's card.
@@ -86,7 +86,7 @@ import CoreMotion
     @discardableResult func carrySaved(to tab: Int) -> Bool {
         guard starGoal == nil, !moonFlying, let goal = frame(of: .total(tab)), Self.inView(goal, screen: Self.screen) else { return false }
         takeUp()
-        starGoal = goal
+        starGoal = Self.beside(goal, screen: Self.screen)
         // The chime waits for the star.
         let told: Bool = ArrivalCue.shared.carry()
         star?.cancel()
@@ -95,7 +95,7 @@ import CoreMotion
             FeedbackSounds.shared.play(.flight)
             await fly(seconds: Self.starFlight)
             // The total may have moved a little since it set out.
-            landed = frame(of: .total(tab)) ?? goal
+            landed = Self.beside(frame(of: .total(tab)) ?? goal, screen: Self.screen)
             starGoal = nil
             starFlies = false
             starLandings += 1
@@ -107,7 +107,7 @@ import CoreMotion
     /// The next star sets out where a form's moon let go of its own, if one just did.
     private func takeUp() {
         starFlies = false
-        starSwings = false
+        starHops = false
         // Saving takes a moment; a star let go longer ago belonged to something else.
         starFrom = lent.flatMap { Date().timeIntervalSince($0.at) < 5 ? $0.place : nil }
         lent = nil
@@ -136,7 +136,7 @@ import CoreMotion
         guard waiting.contains(first), waiting.contains(second), starGoal == nil, !moonFlying,
               let here = card(first), let there = card(second) else { forgetMove(); return }
         takeUp()
-        starGoal = here
+        starGoal = Self.beside(here, screen: Self.screen)
         // Two flights: what follows from it waits for the second to end, also on a busy phone.
         let told: Bool = ArrivalCue.shared.carry(atMost: ArrivalCue.longest * 2)
         star?.cancel()
@@ -148,19 +148,20 @@ import CoreMotion
             touch(first, at: one)
             FeedbackSounds.shared.play(.pluck2, volume: 0.5); FeedbackHaptics.play(.tick(0.45))
             // On at once: it only dips into the first card.
-            starFrom = CGPoint(x: one.midX, y: one.midY)
-            starSwings = true
-            starGoal = frame(of: .card(second)) ?? there
+            let dip: CGRect = Self.beside(one, screen: Self.screen)
+            starFrom = CGPoint(x: dip.midX, y: dip.midY)
+            starHops = true
+            starGoal = Self.beside(frame(of: .card(second)) ?? there, screen: Self.screen)
             await fly(seconds: Self.starFlight)
             starGoal = nil
             starFlies = false
-            starSwings = false
+            starHops = false
             touch(second, at: frame(of: .card(second)) ?? there)
             if told { ArrivalCue.shared.land() } else { FeedbackHaptics.play(.landed) }
         }
     }
     private func touch(_ account: String, at place: CGRect) {
-        landed = place
+        landed = Self.beside(place, screen: Self.screen)
         starLandings += 1
         waiting.remove(account)
         touches[account, default: 0] += 1
@@ -172,6 +173,16 @@ import CoreMotion
     private static var screen: CGSize {
         let window: UIWindowScene? = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
         return window?.screen.bounds.size ?? .zero
+    }
+    /// Where a star lands for a figure: right behind its last digit, before the first where the screen ends there, or over
+    /// the last where the figure fills the line. It never covers one.
+    nonisolated static func beside(_ figure: CGRect, screen: CGSize) -> CGRect {
+        let away: CGFloat = 18, side: CGFloat = 20
+        var place = CGPoint(x: figure.maxX + away, y: figure.midY)
+        if place.x + 8 > screen.width {
+            place = figure.minX - away >= 14 ? CGPoint(x: figure.minX - away, y: figure.midY) : CGPoint(x: figure.maxX - 14, y: figure.minY - 16)
+        }
+        return CGRect(x: place.x - side / 2, y: place.y - side / 2, width: side, height: side)
     }
     /// Only a total that can be seen is worth flying to: below the bars and above the tab bar.
     nonisolated static func inView(_ frame: CGRect, screen: CGSize) -> Bool {
@@ -220,12 +231,41 @@ enum MoonPath {
         let y: CGFloat = u * u * start.y + 2 * u * t * bend.y + t * t * end.y
         return CGPoint(x: x, y: y)
     }
-    /// How the star's way bends: up and over from a moon, around from the bottom of the screen, and out over the names
-    /// from one card to another, whose balances stand below each other.
-    static func bend(from start: CGPoint?, to end: CGPoint, swings: Bool, screen: CGSize) -> CGPoint {
-        guard let start else { return CGPoint(x: screen.width * 0.98, y: screen.height * 0.44) }
-        if swings { return CGPoint(x: max(24, min(start.x, end.x) - screen.width * 0.58), y: (start.y + end.y) / 2 - 24) }
-        return CGPoint(x: (start.x + end.x) / 2, y: max(40, min(start.y, end.y) - 90))
+}
+
+/// The way a saved entry's star takes, clear of the page's words, figures and buttons: they stand on the left, so it keeps
+/// to the outer side and comes in to its place beside the figure from there.
+struct StarWay: Equatable {
+    let start: CGPoint, out: CGPoint, back: CGPoint, end: CGPoint
+
+    /// To a figure: up from the moon that let it go and down on the outer side, or in from the edge of the screen when no
+    /// moon did. A balance at the end of a bank card is reached from above, along the card's edge.
+    static func to(_ end: CGPoint, from moon: CGPoint?, screen: CGSize) -> StarWay {
+        if end.x > screen.width - 44 {
+            let start: CGPoint = moon ?? CGPoint(x: screen.width + 24, y: end.y - 120)
+            let out = CGPoint(x: moon == nil ? screen.width - 4 : max(start.x, screen.width - 26), y: max(40, min(start.y, end.y) - 90))
+            return StarWay(start: start, out: out, back: CGPoint(x: screen.width - 10, y: end.y - 120), end: end)
+        }
+        guard let moon else {
+            let level: CGFloat = end.y + 4
+            return StarWay(start: CGPoint(x: screen.width + 24, y: level), out: CGPoint(x: screen.width - 60, y: level), back: CGPoint(x: end.x + 80, y: end.y), end: end)
+        }
+        // Down the lane between the month's switcher on the left and the count of entries on the right.
+        let lane: CGFloat = max((screen.width + 148) / 2, end.x)
+        return StarWay(start: moon, out: CGPoint(x: moon.x - 40, y: max(40, min(moon.y, end.y) - 60)), back: CGPoint(x: lane + 20, y: end.y + 10), end: end)
+    }
+    /// From one bank card to the next, down (or up) the edge behind their balances.
+    static func hop(from start: CGPoint, to end: CGPoint, screen: CGSize) -> StarWay {
+        let side: CGFloat = screen.width - 7, rise: CGFloat = end.y - start.y
+        return StarWay(start: start, out: CGPoint(x: side, y: start.y + rise * 0.3), back: CGPoint(x: side, y: start.y + rise * 0.7), end: end)
+    }
+    /// 0 where it sets out, 1 beside the figure.
+    func point(at along: Double) -> CGPoint {
+        let t = CGFloat(along), u: CGFloat = 1 - CGFloat(along)
+        let a: CGFloat = u * u * u, b: CGFloat = 3 * u * u * t, c: CGFloat = 3 * u * t * t, d: CGFloat = t * t * t
+        let x: CGFloat = a * start.x + b * out.x + c * back.x + d * end.x
+        let y: CGFloat = a * start.y + b * out.y + c * back.y + d * end.y
+        return CGPoint(x: x, y: y)
     }
 }
 
@@ -247,7 +287,7 @@ struct MoonFlightLayer: View {
                     let there: CGRect = goal.offsetBy(dx: -origin.x, dy: -origin.y)
                     if stage.starFlies {
                         TimelineView(.animation) { line in
-                            FlyingStar(along: stage.starClock.along(at: line.date, seconds: stage.starSeconds), goal: there, screen: proxy.size, from: from, swings: stage.starSwings)
+                            FlyingStar(along: stage.starClock.along(at: line.date, seconds: stage.starSeconds), goal: there, screen: proxy.size, from: from, hops: stage.starHops)
                         }
                         .transition(.identity)
                     } else if let from {
@@ -258,7 +298,7 @@ struct MoonFlightLayer: View {
                     }
                 }
                 if spread < 1, let place = stage.landed, !reduceMotion {
-                    StarBurst(spread: spread, goal: place.offsetBy(dx: -origin.x, dy: -origin.y))
+                    StarBurst(spread: spread, goal: place.offsetBy(dx: -origin.x, dy: -origin.y), atEdge: place.midX > proxy.size.width - 44)
                         .transition(.identity)
                 }
             }
@@ -321,22 +361,26 @@ private struct FlyingStar: View {
     /// Where it sets out, when a moon let it go.
     var from: CGPoint? = nil
     /// From one bank card to another.
-    var swings = false
+    var hops = false
     @Environment(\.colorScheme) private var scheme
-    var body: some View {
-        let start: CGPoint = from ?? CGPoint(x: screen.width * 0.5, y: screen.height * 0.84)
+    private var way: StarWay {
         let end = CGPoint(x: goal.midX, y: goal.midY)
-        let bend: CGPoint = MoonPath.bend(from: from, to: end, swings: swings, screen: screen)
+        if hops, let from { return StarWay.hop(from: from, to: end, screen: screen) }
+        return StarWay.to(end, from: from, screen: screen)
+    }
+    var body: some View {
+        let way: StarWay = way
+        let atEdge: Bool = goal.midX > screen.width - 44
         let head: Double = along
         let dark: Bool = scheme == .dark
         // One that nobody let go grows out of nothing first.
         let grown: Double = from == nil ? min(1, 0.2 + head * 12) : 1
         Canvas { context, _ in
             guard head < 0.999 else { return }
-            let place: (Double) -> CGPoint = { MoonPath.point(from: start, to: end, bend: bend, at: $0) }
+            let place: (Double) -> CGPoint = { way.point(at: $0) }
             Self.drawTail(in: context, place: place, head: head, dark: dark)
-            Self.drawSparks(in: context, place: place, head: head, dark: dark)
-            Self.drawStar(in: context, at: place(head), head: head, grown: grown, dark: dark)
+            Self.drawSparks(in: context, place: place, head: head, aside: atEdge ? 0.4 : 1, dark: dark)
+            Self.drawStar(in: context, at: place(head), head: hops ? 1 : head, turn: head * 180, grown: grown, dark: dark)
         }
         .frame(width: screen.width, height: screen.height)
     }
@@ -365,15 +409,15 @@ private struct FlyingStar: View {
         let fade = Gradient(colors: [gold.opacity(0), gold.opacity(0.35), gold.opacity(dark ? 0.85 : 0.75)])
         context.fill(ribbon, with: .linearGradient(fade, startPoint: place(head - reach), endPoint: place(head)))
     }
-    /// Sparks left behind on the way: each drifts down a little and goes out.
-    private static func drawSparks(in context: GraphicsContext, place: (Double) -> CGPoint, head: Double, dark: Bool) {
+    /// Sparks left behind on the way: each drifts down a little and goes out. Along the edge of the cards they stay close.
+    private static func drawSparks(in context: GraphicsContext, place: (Double) -> CGPoint, head: Double, aside: CGFloat, dark: Bool) {
         for index in 0..<11 {
             let born: Double = 0.06 + 0.08 * Double(index)
             let age: Double = (head - born) / 0.3
             guard age > 0, age < 1 else { continue }
             let from: CGPoint = place(born)
             let side: CGFloat = index % 2 == 0 ? -1 : 1
-            let x: CGFloat = from.x + side * (5 + 16 * CGFloat(age))
+            let x: CGFloat = from.x + side * (5 + 16 * CGFloat(age)) * aside
             let y: CGFloat = from.y + 26 * CGFloat(age * age)
             let size: CGFloat = (index % 3 == 0 ? 8 : 5) * CGFloat(1 - 0.6 * age)
             let box = CGRect(x: x - size / 2, y: y - size / 2, width: size, height: size)
@@ -384,13 +428,15 @@ private struct FlyingStar: View {
             }
         }
     }
-    private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, grown: Double, dark: Bool) {
-        // It gives its light away as it arrives.
+    private static func drawStar(in context: GraphicsContext, at place: CGPoint, head: Double, turn: Double, grown: Double, dark: Bool) {
+        // It gives its light away as it arrives, and stays small from one card to another.
         let size: CGFloat = (40 - 12 * CGFloat(head)) * CGFloat(grown)
-        let halo = CGRect(x: place.x - size, y: place.y - size, width: size * 2, height: size * 2)
+        // Its glow ends where the figure beside it begins.
+        let around: CGFloat = size * (1 - 0.38 * CGFloat(head))
+        let halo = CGRect(x: place.x - around, y: place.y - around, width: around * 2, height: around * 2)
         let glow = Gradient(colors: [StarGold.middle.opacity(dark ? 0.7 : 0.85), StarGold.middle.opacity(0)])
-        context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: size))
-        StarGold.draw(in: context, at: place, size: size, turn: head * 180)
+        context.fill(Path(ellipseIn: halo), with: .radialGradient(glow, center: place, startRadius: 0, endRadius: around))
+        StarGold.draw(in: context, at: place, size: size, turn: turn)
     }
 }
 
@@ -407,7 +453,7 @@ private struct WaitingStar: View {
     }
 }
 
-/// Sparks leaving the total as the star lands in it.
+/// Sparks where the star lands, away from the figure beside it.
 private struct StarBurst: View, Animatable {
     var spread: Double
     var animatableData: Double {
@@ -415,17 +461,20 @@ private struct StarBurst: View, Animatable {
         set { spread = newValue }
     }
     let goal: CGRect
+    /// At the end of a bank card they go up and down its edge.
+    var atEdge = false
     @Environment(\.colorScheme) private var scheme
     var body: some View {
         let gold: Color = scheme == .dark ? StarGold.middle : StarGold.deep
+        let way: SparkWay = atEdge ? .edge : .right
         Canvas { context, _ in
             guard spread > 0.001, spread < 0.999 else { return }
             let out: Double = 1 - (1 - spread) * (1 - spread)
-            for index in 0..<14 {
-                let angle: Double = Double(index) / 14 * 2 * Double.pi + 0.2
-                let reach: Double = (index % 2 == 0 ? 1 : 0.62) * out
-                let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach) * (goal.width * 0.5 + 22)
-                let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach) * (goal.height * 0.5 + 20)
+            for index in 0..<11 {
+                let angle: Double = way.angle(index, of: 11)
+                let reach: Double = (index % 2 == 0 ? 1 : 0.62) * (4 + 28 * out)
+                let x: CGFloat = goal.midX + CGFloat(cos(angle) * reach)
+                let y: CGFloat = goal.midY + CGFloat(sin(angle) * reach)
                 if index % 2 == 0 {
                     StarGold.draw(in: context, at: CGPoint(x: x, y: y), size: 15 * CGFloat(1 - 0.65 * spread), turn: spread * 120,
                                   opacity: min(1, (1 - spread) * 1.6))
@@ -486,41 +535,35 @@ struct CardTouched: ViewModifier {
     }
 }
 
-/// Tells the stage where a tab's total is, and lets gold light run through its figures when a star lands on it.
-struct StarLanding: ViewModifier {
-    let tab: Int
+/// Light that runs once along the bar under a total as a star lands: through its colours, never through the figures, which
+/// keep their own colour.
+struct RibbonLight: View {
     @ObservedObject private var stage = MoonStage.shared
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Environment(\.ambientActive) private var active
-    @State private var light: CGFloat = 1.4
-    func body(content: Content) -> some View {
-        content
-            .overlay {
-                if light < 1.4 {
-                    GeometryReader { proxy in
-                        LinearGradient(colors: [MoonGold.deep.opacity(0), MoonGold.deep, MoonGold.glow, MoonGold.deep.opacity(0)],
-                                       startPoint: .leading, endPoint: .trailing)
-                            .frame(width: proxy.size.width * 0.7)
-                            .position(x: proxy.size.width * light, y: proxy.size.height / 2)
-                    }
-                    .mask { content }
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(true)
-                }
+    @State private var place: CGFloat = 1.3
+    var body: some View {
+        GeometryReader { proxy in
+            if place < 1.3 {
+                LinearGradient(colors: [Color.white.opacity(0), Color.white.opacity(0.9), Color.white.opacity(0)], startPoint: .leading, endPoint: .trailing)
+                    .frame(width: proxy.size.width * 0.36)
+                    .position(x: proxy.size.width * place, y: proxy.size.height / 2)
             }
-            .modifier(StageMark(spot: .total(tab)))
-            .onChange(of: stage.starLandings) { _, _ in
-                guard active, !reduceMotion else { return }
-                var still = Transaction(animation: nil)
-                still.disablesAnimations = true
-                withTransaction(still) { light = -0.4 }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(16))
-                    withAnimation(.easeInOut(duration: 0.95)) { light = 1.39 }
-                    try? await Task.sleep(for: .milliseconds(1000))
-                    light = 1.4
-                }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onChange(of: stage.starLandings) { _, _ in
+            guard active, !reduceMotion else { return }
+            var still = Transaction(animation: nil)
+            still.disablesAnimations = true
+            withTransaction(still) { place = -0.3 }
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(16))
+                withAnimation(.easeInOut(duration: 0.95)) { place = 1.29 }
+                try? await Task.sleep(for: .milliseconds(1000))
+                place = 1.3
             }
+        }
     }
 }
 

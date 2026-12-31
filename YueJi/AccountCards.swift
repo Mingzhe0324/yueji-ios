@@ -464,17 +464,34 @@ struct AccountCard: View {
             Text(fresh)
         }
     }
+    private func named(_ font: Font, lines: Int = 1) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(account.name).font(font).lineLimit(lines).multilineTextAlignment(.leading)
+            // Only the name decides which of the three fits; the note takes the room there is.
+            note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
+                .frame(minWidth: 0, idealWidth: 0, maxWidth: .infinity, alignment: .leading)
+        }
+    }
+    /// The name and the note under it. All cards are equally high: a longer name is a little smaller, and a very long one
+    /// takes the note's line too.
+    @ViewBuilder private var words: some View {
+        if typeSize.isAccessibilitySize {
+            named(.headline, lines: 2)
+        } else {
+            ViewThatFits(in: .horizontal) {
+                named(.headline)
+                named(.subheadline.weight(.semibold))
+                Text(account.name).font(.subheadline.weight(.semibold)).lineLimit(2).multilineTextAlignment(.leading)
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         let identity: BankIdentity = BankIdentity.of(account)
         layout {
             HStack(spacing: 12) {
                 BankMark(identity: identity)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(account.name).font(.headline).lineLimit(2).multilineTextAlignment(.leading)
-                    note.font(.footnote.weight(.medium)).lineLimit(1).minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                words.frame(maxWidth: .infinity, alignment: .leading)
             }
             if inPlay {
                 CardFigure(account: account.id, value: summary.balance) { shown in figure(shown) }
