@@ -923,7 +923,7 @@ struct LocalMarketScanView: View {
             if let snapshot {
                 Section(tr("文件中的采集进度", "Progress in this file", "Kemajuan dalam fail")) {
                     Text(snapshot.generatedAt).font(.caption).foregroundStyle(IslandTheme.quiet)
-                    Text(tr("离线快照，不会自动更新。下列状态以文件生成时为准。", "Offline snapshot; does not update automatically. Statuses are as of file generation.", "Petikan luar talian; tidak dikemas kini automatik. Status pada masa fail dijana.")).font(.caption)
+                    Text(tr("离线快照，不会自动更新。下列状态以文件生成时为准。", "Offline snapshot; does not update automatically. Statuses are as of file generation.", "Petikan luar talian; tidak dikemas kini automatik. Status pada masa fail dijana.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                     ForEach(snapshot.markets) { market in
                         VStack(alignment: .leading, spacing: 6) {
                             Text(market.market == "KLSE" ? tr("马股", "Malaysia", "Malaysia") : market.market == "US" ? tr("美股", "US", "AS") : tr("港股", "Hong Kong", "Hong Kong")).font(.headline)
@@ -1050,7 +1050,7 @@ struct InvestmentCoverageView: View {
                     ForEach(result.markets) { market in
                         LabeledContent(market.market, value: "\(market.readable) / \(market.configured)")
                     }
-                    Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap.")).font(.caption)
+                    Text(tr("可读取来源数／已配置来源数；读取成功不代表资料最新或完整。", "Readable / configured sources; success does not establish freshness or completeness.", "Sumber boleh dibaca / dikonfigurasi; kejayaan tidak membuktikan data terkini atau lengkap.")).font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 Section(tr("逐项结果 · 不是推荐排名", "Per-source results · Not a ranking", "Keputusan sumber · Bukan kedudukan")) {
                     ForEach(result.rows) { row in
@@ -1167,7 +1167,7 @@ struct StockChatView: View {
                 .accessibilityLabel(running ? tr("取消", "Cancel", "Batal") : tr("发送", "Send", "Hantar"))
             }
             if draft.utf16.count > 1800 {
-                Text(verbatim: "\(draft.utf16.count)/2000").font(.caption).monospacedDigit()
+                Text(verbatim: "\(draft.utf16.count)/2000").font(.caption).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     .foregroundStyle(draft.utf16.count > 2000 ? IslandPalette.coral : IslandTheme.quiet)
             }
         }

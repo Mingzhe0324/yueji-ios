@@ -297,6 +297,8 @@ its lit page, bold section headings, tinted card icons and the expenses card.
 - **Nothing only behind a swipe.** What a row can do has a `RowPillButton` or a `RowCross` in the row, or stands on the page it
   opens; the swipe stays as the quick way. At a row that opens something, `rowActionSpot()` keeps the room and `rowAction` lays the
   button on it.
+- **A box keeps its name once it is filled.** A number or a detail is typed in a `NamedField` (`NamedTextField` for plain text): the name on the left, what is typed
+  on the right. A name that is only the grey hint is gone with the first digit.
 - **A question grows out of what raised it.** A confirmation hangs on its row or button (`asks(about:)`), never on the page.
 - **The largest account comes first** wherever one is chosen (`largestAccountsFirst`), as on the Accounts page.
 

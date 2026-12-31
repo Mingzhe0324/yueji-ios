@@ -950,7 +950,7 @@ struct NextPaymentSheet: View {
                            in: Calendar.app.startOfDay(for: Date())..., displayedComponents: .date)
                     .datePickerStyle(.graphical)
                 Text(tr("之后的付款日按周期从这一天推算，提醒会随之更新。", "Later payments follow the cycle from this date, and reminders update to match.", "Bayaran seterusnya mengikut kitaran dari tarikh ini, dan peringatan dikemas kini."))
-                    .font(.footnote)
+                    .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             .yuejiListSurface().navigationTitle(rule.name).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface()
             .toolbar {
@@ -1001,7 +1001,7 @@ struct UpcomingView: View {
                 .accessibilityElement(children: .combine)
             }
             } footer: {
-            Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记项目请在固定页检查。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Review overdue entries in Recurring.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Semak rekod tertunggak dalam Berulang.")).foregroundStyle(IslandTheme.quiet)
+            Text(tr("仅预览今天及以后、未入账且未暂停的固定项目；不会计入实际花费。逾期未记的项目请在「账单与订阅」查看。", "Preview of active, unrecorded schedules from today onward; excluded from actual spending. Overdue ones are in Bills & subscriptions.", "Pratonton jadual aktif belum direkod mulai hari ini; tidak termasuk belanja sebenar. Yang tertunggak ada dalam Bil & langganan.")).foregroundStyle(IslandTheme.quiet)
             }
         }.yuejiListSurface().navigationTitle(tr("固定消费预览", "Upcoming bills", "Bil akan datang")).navigationBarTitleDisplayMode(.inline).onAppear { if !initialized { month = initialMonth; initialized = true } }
             .yuejiUpdating(loadedQuery != query)

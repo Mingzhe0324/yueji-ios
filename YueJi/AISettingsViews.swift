@@ -142,7 +142,7 @@ struct AICategorySettings: View {
     /// What it does, in a card's footer where it has a page of its own; otherwise among the rows.
     struct Explanation: View {
         var body: some View {
-            Text(AICategorySettings.uses + "\n\n" + AICategorySettings.order)
+            Text(AICategorySettings.uses + "\n\n" + AICategorySettings.order).foregroundStyle(IslandTheme.quiet)
         }
     }
     var explains = true

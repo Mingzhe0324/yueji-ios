@@ -707,7 +707,7 @@ private struct YearMonthsChart: View {
 /// The Overview's "Needs attention" card: what is different about the month's spending
 /// compared with the months before it, then last month's review, the BUDI95 quota and charges
 /// worth a look. Hidden when there is nothing. Each spending line opens its category or
-/// purchase; swiping hides it for the month.
+/// purchase; its small button hides it for the month.
 struct UnusualSpendingSection: View {
     @Environment(\.locale) private var uiLocale
     @AppStorage(SpendingAlerts.dismissedKey) private var dismissed = ""
@@ -729,8 +729,10 @@ struct UnusualSpendingSection: View {
             Section {
                 ForEach(visible) { alert in
                     row(alert)
+                        .rowAction { RowPillButton(title: AlertRowLabel.hide, tint: IslandTheme.quiet) { hide(alert) }
+                            .accessibilityLabel(AlertRowLabel.hide + tr("：", ": ", ": ") + alert.title(hidden: hidden)) }
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            Button(tr("隐藏", "Hide", "Sembunyi"), systemImage: "eye.slash") { hide(alert) }
+                            Button(AlertRowLabel.hide, systemImage: "eye.slash") { hide(alert) }
                                 .tint(.gray)
                         }
                         .contextMenu {
@@ -743,9 +745,9 @@ struct UnusualSpendingSection: View {
                 DashboardSectionHeader(title: tr("需要留意", "Needs attention", "Perlu perhatian"))
             } footer: {
                 if !visible.isEmpty {
-                    Text(tr("消费提醒与前 3 个月同期相比；不含旅行账本。左滑可隐藏。",
-                            "Spending is compared with the same days of the last 3 months; travel books aren't included. Swipe to hide.",
-                            "Belanja dibandingkan dengan hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Leret untuk sembunyi.")).foregroundStyle(IslandTheme.quiet)
+                    Text(tr("消费提醒与前 3 个月同期相比；不含旅行账本。隐藏后本月不再显示。",
+                            "Spending is compared with the same days of the last 3 months; travel books aren't included. Hide keeps one away for the month.",
+                            "Belanja dibandingkan dengan hari yang sama dalam 3 bulan lalu; buku perjalanan tidak termasuk. Sembunyi menyimpannya untuk bulan ini.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
         }
@@ -779,6 +781,7 @@ private struct AlertRowLabel: View {
     @Environment(\.colorScheme) private var scheme
     let alert: SpendingAlert
     let hidden: Bool
+    static var hide: String { tr("隐藏", "Hide", "Sembunyi") }
     private var symbol: String {
         alert.kind == .overall ? "chart.line.uptrend.xyaxis" : model.ledger.categorySymbol(alert.category)
     }
@@ -794,7 +797,10 @@ private struct AlertRowLabel: View {
                 .background(IslandPalette.pumpkin.opacity(scheme == .dark ? 0.22 : 0.12), in: Capsule())
                 .accessibilityHidden(true)
         } details: {
-            Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(alert.detail(hidden: hidden)).font(.footnote).foregroundStyle(IslandTheme.quiet).frame(maxWidth: .infinity, alignment: .leading)
+                RowPill(title: Self.hide).rowActionSpot()
+            }
         }
         .foregroundStyle(.primary)
         .accessibilityElement(children: .combine)

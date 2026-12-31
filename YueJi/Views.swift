@@ -35,19 +35,31 @@ extension LabeledContent where Label == Text, Content == Text {
         self.init(content: { Text(value).foregroundStyle(IslandTheme.quiet) }, label: { Text(title) })
     }
 }
-/// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them.
+/// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them. The page
+/// is plain again just above a bar: glass turns grey, with pale letters, as soon as something dark lies under it.
 private struct FootFade: View {
+    /// How far above the foot the fade begins, and how much of the page's height below that is still see-through.
+    static func reach(foot: CGFloat) -> (rise: CGFloat, clear: CGFloat) {
+        // Without a home indicator or a bar there is nothing to keep clear.
+        if foot < 1 { return (0, 0) }
+        // The home indicator alone, or the keyboard, which hides the page itself.
+        if foot < 44 || foot > 200 { return (8, 24) }
+        return (32, 28)
+    }
     var body: some View {
         GeometryReader { proxy in
             let foot: CGFloat = proxy.safeAreaInsets.bottom
-            LinearGradient(stops: [.init(color: IslandTheme.paper.opacity(0), location: 0),
-                                   .init(color: IslandTheme.paper.opacity(0.9), location: 0.28),
-                                   .init(color: IslandTheme.paper, location: 0.5),
-                                   .init(color: IslandTheme.paper, location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-                .frame(height: foot + 16)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-                .offset(y: foot)
+            let reach = Self.reach(foot: foot)
+            VStack(spacing: 0) {
+                LinearGradient(stops: [.init(color: IslandTheme.paper.opacity(0), location: 0),
+                                       .init(color: IslandTheme.paper.opacity(0.7), location: 0.6),
+                                       .init(color: IslandTheme.paper, location: 1)],
+                               startPoint: .top, endPoint: .bottom)
+                    .frame(height: reach.clear)
+                IslandTheme.paper.frame(height: max(0, foot + reach.rise - reach.clear))
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .offset(y: foot)
         }
         .allowsHitTesting(false).accessibilityHidden(true)
     }
@@ -294,7 +306,7 @@ private struct YueJiNavigationSubtitle: ViewModifier {
     let text: String
     @ViewBuilder func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.navigationSubtitle(Text(text))
+            content.navigationSubtitle(Text(text).foregroundStyle(IslandTheme.quiet))
         } else { content }
     }
 }

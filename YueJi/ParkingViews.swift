@@ -898,7 +898,7 @@ struct ParkingView: View {
         Group {
             if let scope = account.researchHistoryScope { ParkingHome(scope: scope).id(scope) }
             else { signedOut }
-        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir"))
+        }.navigationTitle(tr("停车助手", "Parking assistant", "Pembantu parkir")).navigationBarTitleDisplayMode(.inline)
     }
     /// Parking belongs to an account; without one, say why and open sign-in from here.
     private var signedOut: some View {
@@ -1581,7 +1581,7 @@ struct ParkingDetail: View {
                     .font(.footnote).foregroundStyle(IslandTheme.quiet)
             }
             DatePicker(tr("已付费至", "Paid until", "Dibayar sehingga"), selection: $until)
-            TextField(tr("累计付款金额 MYR（可选）", "Total paid MYR (optional)", "Jumlah dibayar MYR (pilihan)"), text: $amount).keyboardType(.decimalPad)
+            NamedTextField(title: tr("累计付款金额 · MYR", "Total paid · MYR", "Jumlah dibayar · MYR"), text: $amount, hint: NamedTextField.optional)
             Picker(tr("提前提醒", "Remind before", "Ingatkan sebelum"), selection: $session.reminderMinutes) {
                 ForEach([5, 10, 15], id: \.self) { Text(parkingMinutes($0)).tag($0) }
             }
@@ -1648,11 +1648,11 @@ struct ParkingDetail: View {
             if session.endedAt == nil { payment }
             Section {
                 DisclosureGroup {
-                    TextField(tr("车牌", "Plate", "Plat"), text: $session.plate)
-                    TextField(tr("停车场或地区", "Car park or area", "Tempat atau kawasan"), text: $session.name)
-                    TextField(tr("楼层", "Floor", "Tingkat"), text: Binding(get: { session.floor ?? "" }, set: { session.floor = String($0.prefix(40)) }))
-                    TextField(tr("区域", "Zone", "Zon"), text: Binding(get: { session.zone ?? "" }, set: { session.zone = String($0.prefix(60)) }))
-                    TextField(tr("车位号 / 原车位备注", "Bay / previous spot notes", "Petak / nota tempat lama"), text: $session.bay)
+                    NamedTextField(title: tr("车牌", "Plate", "Plat"), text: $session.plate, hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("停车场或地区", "Car park or area", "Tempat atau kawasan"), text: $session.name, hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("楼层", "Floor", "Tingkat"), text: Binding(get: { session.floor ?? "" }, set: { session.floor = String($0.prefix(40)) }), hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("区域", "Zone", "Zon"), text: Binding(get: { session.zone ?? "" }, set: { session.zone = String($0.prefix(60)) }), hint: NamedTextField.optional, keyboard: .default)
+                    NamedTextField(title: tr("车位号", "Bay", "Petak"), text: $session.bay, hint: NamedTextField.optional, keyboard: .default)
                     PhotosPicker(selection: $photo, matching: .images) { Label(tr("添加车位照片", "Add parking photo", "Tambah foto parkir"), systemImage: "photo") }.disabled(busy)
                     if let data = session.photo, let image = UIImage(data: data) {
                         Image(uiImage: image).resizable().scaledToFit().frame(maxHeight: 240)
@@ -1667,7 +1667,7 @@ struct ParkingDetail: View {
             }
             if session.endedAt != nil {
                 Section(tr("补录停车费用", "Add final parking fee", "Tambah bayaran akhir parkir")) {
-                    TextField(tr("累计付款金额 MYR", "Total paid MYR", "Jumlah dibayar MYR"), text: $amount).keyboardType(.decimalPad)
+                    NamedTextField(title: tr("累计付款金额 · MYR", "Total paid · MYR", "Jumlah dibayar · MYR"), text: $amount)
                     Button(tr("保存费用", "Save fee", "Simpan bayaran")) {
                         do {
                             let cents = try toCents(amount)

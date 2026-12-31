@@ -506,7 +506,7 @@ struct TaxReliefView: View {
                 } header: {
                     Text(tr("可能可以申报 · \(suggestions.count) 笔", LocalizedPhrase("Might qualify · \(suggestions.count)"), "Mungkin layak · \(suggestions.count)")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
-                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的向左滑；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Swipe left on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Leret ke kiri jika tidak layak, dan semak resit sebelum memfailkan.")).foregroundStyle(IslandTheme.quiet)
+                    Text(tr("根据商户、物品和你以前的申报找出来。不符合的按叉号；报税前请核对收据。", "Found from the shop, the items and your earlier claims. Tap the cross on one that doesn't count, and check your receipts before filing.", "Dicari melalui kedai, item dan tuntutan anda dahulu. Ketik pangkah jika tidak layak, dan semak resit sebelum memfailkan.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
             ForEach(TaxRelief.Theme.allCases) { theme in

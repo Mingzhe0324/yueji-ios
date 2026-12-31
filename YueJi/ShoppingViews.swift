@@ -199,7 +199,7 @@ struct ShoppingListView: View {
                     }
                 } header: {
                     HStack {
-                        Label(stop.shop, systemImage: "storefront").labelStyle(.tight)
+                        Label(stop.shop, systemImage: "storefront").labelStyle(.tight).foregroundStyle(IslandTheme.quiet)
                         Spacer()
                         Text(money(stop.total)).foregroundStyle(IslandTheme.quiet).monospacedDigit()
                     }

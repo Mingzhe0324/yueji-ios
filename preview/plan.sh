@@ -1,31 +1,24 @@
-# 3.5.0 with one clear grey: tabs and pages in light, dark, large text and on the small iPhone.
+# The foot of the pages: the tab bar over dark cards, the buttons of a page, a page without a bar.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still e_tab0 16 -previewTab 0 $N
-for t in 1 6 5 3; do still e_tab$t 8 -previewTab $t $N; done
-still e_tab0b 7 -previewTab 0 -previewScroll 600 $N
-still e_tab5b 7 -previewTab 5 -previewScroll 600 $N
-for p in detail entrynew inbox tax prices priceitem incomepage bills; do still e_$p 7 -previewScreen $p $N; done
-stamp "ink light over"
+still g_warm 16 -previewTab 0 $N
+for y in 250 300 350 400 450 500; do still g_tab0_$y 7 -previewTab 0 -previewScroll $y $N; done
+for y in 0 60 120 180; do still g_tab5_$y 7 -previewTab 5 -previewScroll $y $N; done
+for t in 1 6 3; do still g_tab$t 7 -previewTab $t $N; done
+for p in detail settings prices shopping entrynew path; do still g_$p 7 -previewScreen $p $N; done
+stamp "feet light over"
 bash preview/publish.sh
 look dark
 clock 21
-for t in 0 1 6 5 3; do still ed_tab$t 8 -previewTab $t $N; done
-for p in inbox tax settings detail entrynew account; do still ed_$p 7 -previewScreen $p $N; done
-stamp "ink dark over"
-bash preview/publish.sh
+for y in 0 350; do still gd_tab0_$y 7 -previewTab 0 -previewScroll $y $N; done
+still gd_tab5 7 -previewTab 5 $N
+still gd_detail 7 -previewScreen detail $N
 look light
 clock 13
-for p in billpage chong claimpage fuel challenges forecast review savings shopping trip health networth notice settle goal rates; do still e_$p 7 -previewScreen $p $N; done
-size accessibility-extra-large
-for t in 0 1 6 5 3; do still ex_tab$t 8 -previewTab $t $N; done
-for p in inbox tax warranties; do still ex_$p 7 -previewScreen $p $N; done
-size large
-stamp "ink looks over"
-bash preview/publish.sh
 phone "iPhone SE (3rd generation)"
-still es_warm 20 -previewTab 0 $N
-for t in 0 1 6 5 3; do still es_tab$t 8 -previewTab $t $N; done
-for p in inbox tax warranties; do still es_$p 7 -previewScreen $p $N; done
-stamp "ink small over"
+still gs_warm 20 -previewTab 0 $N
+still gs_tab0 7 -previewTab 0 -previewScroll 350 $N
+still gs_tab5 7 -previewTab 5 $N
+for p in detail settings; do still gs_$p 7 -previewScreen $p $N; done
+stamp "feet over"

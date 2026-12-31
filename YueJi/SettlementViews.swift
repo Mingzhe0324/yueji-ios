@@ -1777,7 +1777,7 @@ struct SettlementDetailView: View {
                         ForEach(record.lines) { line in
                             VStack(alignment: .leading, spacing: 6) {
                                 Text(line.expense.displayName).font(.headline)
-                                Text(dateLabel(line.expense.date) + " · " + line.expense.categorySummary).font(.caption)
+                                Text(dateLabel(line.expense.date) + " · " + line.expense.categorySummary).font(.caption).foregroundStyle(IslandTheme.quiet)
                                 LabeledContent(tr("付款人", "Paid by", "Dibayar oleh"), value: line.expense.payerLabel)
                                 LabeledContent(tr("我的消费", "My spending", "Belanja saya")) { TransactionAmount(cents: line.expense.personal, direction: .outgoing) }
                                 if !(line.expense.items ?? []).isEmpty {
@@ -1849,8 +1849,8 @@ struct SettlementPaymentLinkView: View {
                                     Text(notice.provider)
                                     TransactionAmount(cents: notice.cents ?? 0, direction: notice.accountDirection)
                                 }
-                                Text(dateLabel(notice.date) + " · " + (notice.party ?? "")).font(.caption)
-                                if let reference = notice.bankReference { Text(reference).font(.caption) }
+                                Text(dateLabel(notice.date) + " · " + (notice.party ?? "")).font(.caption).foregroundStyle(IslandTheme.quiet)
+                                if let reference = notice.bankReference { Text(reference).font(.caption).foregroundStyle(IslandTheme.quiet) }
                             }
                             Spacer()
                             if selectedID == notice.id { Image(systemName: "checkmark.circle.fill").foregroundStyle(IslandTheme.accent) }

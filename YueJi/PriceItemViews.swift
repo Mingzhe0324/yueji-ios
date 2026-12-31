@@ -85,7 +85,7 @@ struct PriceScanView: View {
                     }
                     Section {
                         ForEach(drafts) { draft in
-                            PriceDraftRow(draft: rowBinding(draft, in: $drafts))
+                            PriceDraftRow(draft: rowBinding(draft, in: $drafts)) { drafts.removeAll { $0.id == draft.id } }
                         }
                         .onDelete { offsets in drafts.remove(atOffsets: offsets) }
                         Button { drafts.append(PriceDraft(name: "", price: "")) } label: {
@@ -94,7 +94,7 @@ struct PriceScanView: View {
                     } header: {
                         Text(tr("商品单价", "Price of each item", "Harga setiap item")).foregroundStyle(IslandTheme.quiet)
                     } footer: {
-                        Text(tr("向左滑动可以删掉不想追踪的商品。", "Swipe left to remove items you don't want to follow.", "Leret ke kiri untuk buang item yang tidak mahu dijejak.")).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("不想追踪的商品，按叉号删掉。", "Tap the cross on an item you don't want to follow.", "Ketik pangkah pada item yang tidak mahu dijejak.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -273,6 +273,7 @@ struct PriceScanView: View {
 
 private struct PriceDraftRow: View {
     @Binding var draft: PriceDraft
+    let remove: () -> Void
     var body: some View {
         HStack(spacing: 8) {
             TextField(tr("商品名称", "Item name", "Nama item"), text: $draft.name)
@@ -285,6 +286,7 @@ private struct PriceDraftRow: View {
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 90)
                 .accessibilityLabel(tr("单价", "Price of one", "Harga seunit"))
+            RowCross(label: tr("删掉 ", "Remove ", "Buang ") + draft.name, action: remove)
         }
     }
 }
