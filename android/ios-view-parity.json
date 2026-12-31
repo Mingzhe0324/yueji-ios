@@ -1772,6 +1772,13 @@
       "evidence": []
     },
     {
+      "id": "LedgerViews.swift:LedgerExpenseRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "LedgerViews.swift:LedgerFilterChip",
       "android": [],
       "behavior": "unreviewed",

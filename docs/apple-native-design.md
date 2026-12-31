@@ -283,6 +283,16 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## What a list shows is what its total counts (3.4.0)
+
+- **A category in the Ledger shows only its spending.** Transfers, repayments, settlements and income have no category, so
+  choosing one hides them. The source and amount filters apply to every kind of record.
+- **A mixed receipt counts only its part.** Narrowed to a category, the month's total, each day and the strip of days add up
+  that category's share, the figure the Overview shows; the row says how much of the receipt it is (`LedgerExpenseRow`).
+- **Search** also finds an amount ("12" is RM12.00 to RM12.99, "12.50" exactly that) and friends, and ignores spaces around it.
+- **No praise for weeks before the first entry** in the weekly challenges, no "312.4 months" of cash (two years at most), no
+  fuel forecast from nothing, and both Hari Raya on Malaysia's dates.
+
 ## Nothing over the words (3.3.0)
 
 Made from 2.2.0. Where an older paragraph says something else, this section holds.

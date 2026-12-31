@@ -735,25 +735,27 @@ enum LedgerTimelineItem: Identifiable {
 struct LedgerDayGroup: Identifiable {
     let date: Date
     let entries: [LedgerTimelineItem]
+    /// The category the Ledger is narrowed to, or empty: then only that part of a mixed receipt counts.
+    var category: String = ""
     var id: Date { date }
     /// The day's personal spending: its expenses counted as the month's total counts them,
     /// so the days of a month add up to it. Transfers, settlements and income don't count.
     var spending: Int {
         entries.reduce(0) { sum, item in
-            if case .expense(let entry) = item { return sum + entry.personalSpending }
+            if case .expense(let entry) = item { return sum + entry.personalSpending(in: category) }
             return sum
         }
     }
 }
 
 extension LedgerTimelineItem {
-    static func grouped(expenses: [Expense], transfers: [TNGNotice], settlements: [FriendSettlement] = [], incomes: [IncomeEntry] = [], accountTransfers: [BankTransfer] = []) -> [LedgerDayGroup] {
+    static func grouped(expenses: [Expense], transfers: [TNGNotice], settlements: [FriendSettlement] = [], incomes: [IncomeEntry] = [], accountTransfers: [BankTransfer] = [], category: String = "") -> [LedgerDayGroup] {
         // A linked bank receipt already represents the payment. Never show a second cash record.
         let manual = settlements.filter { $0.active && $0.paymentNoticeID == nil }
         let linked = Set(accountTransfers.flatMap { $0.noticeIDs ?? [] })
         let items = expenses.map(Self.expense) + transfers.filter { !linked.contains($0.id) }.map(Self.transfer) + manual.map(Self.settlement) + incomes.map(Self.income) + accountTransfers.map(Self.accountTransfer)
         return Dictionary(grouping: items, by: { Calendar.app.startOfDay(for: $0.date) })
-            .map { LedgerDayGroup(date: $0.key, entries: $0.value.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }) }
+            .map { LedgerDayGroup(date: $0.key, entries: $0.value.sorted { $0.date == $1.date ? $0.id < $1.id : $0.date > $1.date }, category: category) }
             .sorted { $0.date > $1.date }
     }
 }

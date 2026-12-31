@@ -167,6 +167,8 @@ extension Expense {
         return result
     }
     func personalAmount(category name: String) -> Int { categoryDistribution(total: personalSpending)[name] ?? 0 }
+    /// My spending on it, or only the part in a category when one is named.
+    func personalSpending(in category: String) -> Int { category.isEmpty ? personalSpending : personalAmount(category: category) }
     func hasCategory(_ name: String) -> Bool { allocatedCategories.contains { $0.category == name } }
 }
 

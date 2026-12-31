@@ -46,6 +46,7 @@ struct LedgerTimelineSnapshot {
         let source: String = query.filter.source
         // A category holds spending only: transfers, repayments, settlements and income have none, so choosing one hides them.
         let everyKind: Bool = query.filter.category.isEmpty
+        let words: String = query.search.trimmingCharacters(in: .whitespacesAndNewlines)
         func inRange(_ cents: Int?) -> Bool {
             guard low != nil || high != nil else { return true }
             guard let cents else { return false }
@@ -91,15 +92,16 @@ struct LedgerTimelineSnapshot {
                 let sourceMatches = query.provider == "all" || (linked.isEmpty && query.provider == "手动") || linked.contains { $0.provider == query.provider }
                 let filterMatches = source.isEmpty || (linked.isEmpty && source == "手动") || linked.contains { $0.provider == source }
                 let names = ledger.bankAccounts.filter { $0.id == transfer.fromAccountID || $0.id == transfer.toAccountID }.map(\.name).joined(separator: " ")
-                return monthKey(transfer.date) == monthKey(month) && sourceMatches && filterMatches &&
-                    inRange(transfer.cents) &&
-                    (query.search.isEmpty || (names + " " + transfer.note).localizedCaseInsensitiveContains(query.search))
+                guard monthKey(transfer.date) == monthKey(month), sourceMatches, filterMatches, inRange(transfer.cents) else { return false }
+                let text: String = names + " " + transfer.note
+                return words.isEmpty || text.localizedCaseInsensitiveContains(words) || Ledger.amountMatches(words, transfer.cents)
             }
         }
         let linkedTransferNotices = Set(ledger.bankTransfers.flatMap { $0.noticeIDs ?? [] })
         transfers.removeAll { linkedTransferNotices.contains($0.id) }
-        days = LedgerTimelineItem.grouped(expenses: expenses, transfers: transfers, settlements: settlements, incomes: incomes, accountTransfers: accountTransfers)
-        personal = expenses.reduce(0) { $0 + $1.personalSpending }
+        days = LedgerTimelineItem.grouped(expenses: expenses, transfers: transfers, settlements: settlements, incomes: incomes, accountTransfers: accountTransfers,
+                                          category: query.filter.category)
+        personal = expenses.reduce(0) { $0 + $1.personalSpending(in: query.filter.category) }
         reimbursementOutstanding = expenses.reduce(0) { $0 + ($1.reimbursement?.outstanding ?? 0) }
         sources = ledger.availableSources
         if !query.search.isEmpty {
