@@ -460,6 +460,6 @@ struct RestoredLedgerFeedback {
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteIncome(entry) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
     }
 }
