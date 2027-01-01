@@ -60,17 +60,55 @@ private struct PlanningAmountRow: View {
     var sign: String = ""
     var tint: Color = .primary
     var hidden = false
+    /// An account shows its bank's logo.
+    var bank: BankIdentity? = nil
+    /// Anything else its own symbol, in the colour of its amount.
+    var symbol: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
-    var body: some View {
+    private var words: some View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
-        layout {
+        return layout {
             Text(title)
             if !large { Spacer() }
             // An amount is never broken over two lines.
             Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
                 .foregroundStyle(cents == 0 && !sign.isEmpty ? IslandTheme.quiet : tint)
         }
+    }
+    var body: some View {
+        if bank == nil && symbol == nil {
+            words
+        } else {
+            HStack(spacing: 12) {
+                if let bank {
+                    BankMark(identity: bank, size: 34)
+                        .overlay(RoundedRectangle(cornerRadius: 34 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                } else if let symbol {
+                    IslandIconTile(symbol: symbol, color: tint, size: 34).accessibilityHidden(true)
+                }
+                words.frame(maxWidth: .infinity, alignment: .leading).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+            }
+            .padding(.vertical, 1)
+        }
+    }
+}
+
+/// What is owned beside what is owed, on one bar: the longer side is the larger one.
+private struct OwnAndOweBar: View {
+    let own: Int
+    let owe: Int
+    var body: some View {
+        GeometryReader { proxy in
+            let widths: [CGFloat] = CategoryRibbonParts.widths([own, owe], across: proxy.size.width, gap: 2)
+            HStack(spacing: 2) {
+                Rectangle().fill(IslandPalette.mint).frame(width: widths.first ?? 0)
+                Rectangle().fill(IslandPalette.coral).frame(width: widths.last ?? 0)
+            }
+            .clipShape(Capsule())
+        }
+        .frame(height: 8)
+        .accessibilityHidden(true)
     }
 }
 
@@ -100,6 +138,9 @@ struct NetWorthView: View {
                     }
                     .labelStyle(.tight).font(.subheadline.monospacedDigit())
                     .accessibilityElement(children: .combine)
+                    if !hideAmounts && snapshot.assets > 0 && snapshot.liabilities > 0 {
+                        OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities).padding(.top, 8)
+                    }
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
@@ -109,13 +150,14 @@ struct NetWorthView: View {
                         .font(.caption).foregroundStyle(IslandTheme.quiet)
                 }
                 ForEach(snapshot.accounts) { account in
-                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts)
+                    PlanningAmountRow(title: account.name, cents: account.cents, tint: account.cents < 0 && !hideAmounts ? IslandPalette.coral : .primary, hidden: hideAmounts,
+                                      bank: mark(account))
                 }
             }
             if snapshot.owedToMe > 0 || snapshot.iOwe > 0 {
                 Section(tr("朋友往来", "Friends", "Rakan")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts) }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts) }
+                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("朋友欠我", "Friends owe me", "Rakan berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts, symbol: "arrow.down.left") }
+                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠朋友", "I owe friends", "Saya berhutang kepada rakan"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "arrow.up.right") }
                 }
             }
             itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
@@ -143,6 +185,10 @@ struct NetWorthView: View {
         }
         .sheet(isPresented: $adding) { NetWorthItemEditor(original: nil).ledgerFeedback(modal: true) }
         .sheet(item: $editing) { item in NetWorthItemEditor(original: item).ledgerFeedback(modal: true) }
+    }
+    private func mark(_ account: NetWorthSnapshot.Account) -> BankIdentity {
+        if let found = model.ledger.bankAccounts.first(where: { $0.id == account.id }) { return BankIdentity.of(found) }
+        return BankIdentity.of(name: account.name)
     }
     @ViewBuilder private func itemSection(_ title: String, items: [NetWorthItem]) -> some View {
         if !items.isEmpty {

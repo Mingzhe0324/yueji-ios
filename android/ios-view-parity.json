@@ -1106,6 +1106,20 @@
       "evidence": []
     },
     {
+      "id": "FeatureViews.swift:CategoryColorRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:CategoryIconGrid",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "FeatureViews.swift:CategoryEditor",
       "android": [],
       "behavior": "unreviewed",
@@ -2018,6 +2032,13 @@
     },
     {
       "id": "MoneyPlanningViews.swift:PlanningAmountRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:OwnAndOweBar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

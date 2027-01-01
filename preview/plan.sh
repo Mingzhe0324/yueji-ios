@@ -1,19 +1,14 @@
-# 3.7.0: long sums and the bar above the keys, again.
+# 3.8.0: Net worth with logos, categories with this month's amounts, the form for a category of one's own.
 look light
 clock 13
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still c_sum 18 -previewScreen sumentry $N
-still c_sumlong 12 -previewScreen sumentry -previewTyped "3*14.50+128.90+7.20" $N
-still c_ms 12 -previewScreen sumentry -previewTyped "1250.50+889.90" -appLanguage ms $N
-still c_zh 12 -previewScreen sumentry -previewTyped "12500.50+889.90" -appLanguage zh $N
-still c_one 12 -previewScreen sumentry -previewTyped "12500.50" $N
-still c_transfer 12 -previewScreen sumtransfer $N
-still c_select 8 -previewScreen selectticked $N
+still d_networth 18 -previewScreen networth $N
+still d_categories 8 -previewScreen categories $N
+still d_catnew 8 -previewScreen categorynew $N
+still d_catnewms 8 -previewScreen categorynew -appLanguage ms $N
 look dark
-still c_dark 12 -previewScreen sumentry $N
-still c_darkms 12 -previewScreen sumentry -previewTyped "1250.50+889.90" -appLanguage ms $N
+for p in networth categories categorynew; do still dd_$p 8 -previewScreen $p $N; done
 look light
 phone "iPhone SE (3rd generation)"
-still cs_ms 18 -previewScreen sumentry -previewTyped "1250.50+889.90" -appLanguage ms $N
-still cs_transfer 12 -previewScreen sumtransfer -previewTyped "1250.50+889.90" -appLanguage ms $N
-stamp "sums over"
+for p in networth categorynew; do still ds_$p 12 -previewScreen $p -appLanguage ms $N; done
+stamp "pages over"

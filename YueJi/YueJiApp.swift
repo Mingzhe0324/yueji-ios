@@ -1032,6 +1032,7 @@ struct PreviewScreens: View {
         case "ai": NavigationStack { AIFeaturesSettingsView() }
         case "notify": NavigationStack { NotificationSettingsView() }
         case "categories": NavigationStack { CategoriesView() }
+        case "categorynew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { CategoryEditor(initial: CustomCategory(name: "Coffee", icon: "cup.and.saucer.fill", color: "purple")) }
         case "income": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { IncomeEditor() }
         case "account": NavigationStack { BankAccountDetail(accountID: UserDefaults.standard.string(forKey: "previewAccount") ?? "tour-maybank") }
         case "backup": BackupWelcomeView {}
