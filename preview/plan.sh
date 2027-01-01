@@ -8,7 +8,7 @@ still bd_tab0_350 8 -previewTab 0 -previewScroll 350 $N
 look light
 still bm_sum 12 -previewScreen sumentry -previewTyped "1250.50+889.90" -appLanguage ms $N
 still bm_selectticked 8 -previewScreen selectticked -appLanguage ms $N
-still bz_selectticked 8 -previewScreen selectticked -appLanguage zh-Hans $N
+still bz_selectticked 8 -previewScreen selectticked -appLanguage zh $N
 stamp "dark over"
 bash preview/publish.sh
 phone "iPhone SE (3rd generation)"
