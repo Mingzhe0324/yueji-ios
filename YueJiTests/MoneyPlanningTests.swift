@@ -420,6 +420,10 @@ final class MoneyPlanningTests: XCTestCase {
         let over = ledger.monthlyReview(day(2026, 10, 1), now: day(2026, 11, 2))
         XCTAssertFalse(over.running)
         XCTAssertEqual(over.previous, 93_000)
+        let september = OverviewSnapshot(ledger: ledger, month: day(2026, 9, 1))
+        XCTAssertEqual(september.spending(firstDays: 3, of: day(2026, 9, 1)).personal, 3_000)
+        XCTAssertEqual(september.spending(firstDays: 3, of: day(2026, 9, 1)).categories, ["交通": 3_000])
+        XCTAssertEqual(september.spending(firstDays: 31, of: day(2026, 9, 1)).personal, september.personal)
         // The 31st has no day of its own in a shorter month before: all of it counts, and nothing of this month.
         var last = Expense(merchant: "Grab", cents: 700, date: day(2026, 12, 1)); last.category = "交通"
         ledger.expenses.append(last)

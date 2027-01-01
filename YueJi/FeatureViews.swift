@@ -1223,9 +1223,22 @@ struct SpendingComparisonView: View {
     @EnvironmentObject var model: LedgerModel
     @State var month: Date
     @State private var currentSummary = OverviewSnapshot()
-    @State private var priorSummary = OverviewSnapshot()
+    @State private var priorPersonal = 0
+    @State private var priorCategories: [String: Int] = [:]
     @State private var loadedQuery: LedgerTimelineQuery?
     private var previous: Date { shiftedMonth(month, by: -1) }
+    /// How many days of this month have begun, while it is still running; then the month before counts as many.
+    private static func daysSoFar(_ month: Date) -> Int? {
+        let now = Date()
+        return Calendar.app.isDate(month, equalTo: now, toGranularity: .month) ? Calendar.app.component(.day, from: now) : nil
+    }
+    /// "December", or "1–5 December" beside a month that has got no further.
+    private var beforeName: String {
+        guard let days = Self.daysSoFar(month) else { return previousName }
+        let last: Int = min(days, Calendar.app.range(of: .day, in: .month, for: previous)?.count ?? days)
+        let span: String = last == 1 ? "1" : "1–\(last)"
+        return tr("\(previousName)\(span)日", LocalizedPhrase("\(span) \(previousName)"), "\(span) \(previousName)")
+    }
     private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
     /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
     private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
@@ -1244,7 +1257,7 @@ struct SpendingComparisonView: View {
         .padding(.vertical, 2)
     }
     private func before(_ cents: Int) -> some View {
-        Text((previousName + " " + money(cents)).unbrokenAmounts).foregroundStyle(IslandTheme.quiet)
+        Text((beforeName + " " + money(cents)).unbrokenAmounts).foregroundStyle(IslandTheme.quiet)
     }
     private func difference(_ current: Int, _ prior: Int, _ ink: Color) -> some View {
         Text(CategoryChange.words(current, prior)).fontWeight(.medium).foregroundStyle(ink)
@@ -1261,12 +1274,12 @@ struct SpendingComparisonView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
-        let changes: [CategoryChange] = CategoryChange.list(currentSummary.categoryTotals, priorSummary.categoryTotals)
+        let changes: [CategoryChange] = CategoryChange.list(currentSummary.categoryTotals, priorCategories)
         List {
             Section {
                 MonthPicker(month: $month).pageRow()
                 PageHeadline(title: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), cents: currentSummary.personal) {
-                    pair(currentSummary.personal, priorSummary.personal, tint: IslandPalette.lagoon).padding(.top, 6)
+                    pair(currentSummary.personal, priorPersonal, tint: IslandPalette.lagoon).padding(.top, 6)
                 }
                 .pageRow(top: 8, bottom: 12)
             }.listSectionSpacing(8)
@@ -1285,7 +1298,7 @@ struct SpendingComparisonView: View {
                     Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
                     if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
-                        Text(tr("这个月还没过完，只算到目前为止。", "This month is still running, so it counts so far only.", "Bulan ini masih berjalan, jadi dikira setakat ini sahaja.")).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("这个月还没过完，所以和上个月的同一段日子比较。", "This month is still running, so it is compared with the same days of the month before.", "Bulan ini masih berjalan, jadi dibandingkan dengan hari yang sama bulan sebelumnya.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -1298,7 +1311,13 @@ struct SpendingComparisonView: View {
                     let current = try await model.preparedOverview(month: requestedMonth, query: query)
                     let prior = try await model.preparedOverview(month: previousMonth, query: model.overviewQuery(month: previousMonth))
                     guard !Task.isCancelled, model.overviewQuery(month: month) == query else { return }
-                    currentSummary = current; priorSummary = prior; loadedQuery = query
+                    if let days = Self.daysSoFar(requestedMonth) {
+                        let same = prior.spending(firstDays: days, of: previousMonth)
+                        priorPersonal = same.personal; priorCategories = same.categories
+                    } else {
+                        priorPersonal = prior.personal; priorCategories = prior.categoryTotals
+                    }
+                    currentSummary = current; loadedQuery = query
                 } catch is CancellationError { return }
                 catch { model.error = error.localizedDescription }
             }

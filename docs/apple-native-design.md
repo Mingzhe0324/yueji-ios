@@ -283,6 +283,16 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Plain lists get a face (3.8.0)
+
+- **A row that stands for an account shows its bank's logo**, anything else its own icon tile (`PlanningAmountRow(bank:symbol:note:)`). What
+  explains a figure, such as its day or how it was worked out, is a small second line and never part of the title.
+- **A running month is compared with the same days of the month before** (`MonthlyReview.running`, `OverviewSnapshot.spending(firstDays:of:)`).
+  One day of January beside the whole of December always looked like saving.
+- **A date has its year only when it could be taken for another one** (`dateLabel`): not for the four months around New Year.
+- **Few choices are laid out, not put in a menu**: the colours and icons of a category are tapped directly, with the result above them.
+- A full-width bar never ends a `pageRow`: the row's round corners cut its ends. Its figures go under it.
+
 ## Typed once, changed together (3.7.0)
 
 - **A budget goes on into the next month** (`Ledger.carryBudget`, with the bills in `postDue`). It is written down for the new month, so
