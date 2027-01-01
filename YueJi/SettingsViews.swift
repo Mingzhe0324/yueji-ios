@@ -356,7 +356,13 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "plus.forwardslash.minus", color: IslandPalette.lagoon, title: tr("边输入边加", "Add up as you type", "Campur sambil menaip"),
+        [WhatsNew(symbol: "paintbrush.fill", color: IslandPalette.lavender, title: tr("自己的分类更好做", "Make a category your own", "Buat kategori anda sendiri"),
+                  detail: tr("点一下就选颜色和图标，图标有二十个，马上看到样子。", "Tap a colour and one of twenty icons, and see it as you choose.", "Ketik warna dan satu daripada dua puluh ikon, dan lihat hasilnya serta-merta.")),
+         WhatsNew(symbol: "chart.bar.xaxis", color: IslandPalette.sky, title: tr("比较更公平", "A fairer comparison", "Perbandingan lebih adil"),
+                  detail: tr("还没过完的月份，和上个月的同一段日子比较。", "A month that isn't over is compared with the same days of the month before.", "Bulan yang belum tamat dibandingkan dengan hari yang sama bulan sebelumnya.")),
+         WhatsNew(symbol: "building.columns.fill", color: IslandPalette.mint, title: tr("页面更清楚", "Clearer pages", "Halaman lebih jelas"),
+                  detail: tr("净资产、月底预测和月度回顾有了标志、图标和进度条；分类显示本月花了多少。", "Net worth, the forecast and the monthly review have logos, icons and bars, and categories show this month's spending.", "Nilai bersih, ramalan dan ulasan bulanan kini ada logo, ikon dan bar, dan kategori menunjukkan belanja bulan ini.")),
+         WhatsNew(symbol: "plus.forwardslash.minus", color: IslandPalette.lagoon, title: tr("边输入边加", "Add up as you type", "Campur sambil menaip"),
                   detail: tr("数字键盘上方有加、减、乘。输入 12.50 + 8.90，下面就显示总数，保存的也是总数。", "Plus, minus and times stand above the number pad. Type 12.50 + 8.90 and the total shows below; the total is what gets saved.", "Tambah, tolak dan darab ada di atas pad nombor. Taip 12.50 + 8.90 dan jumlahnya dipaparkan di bawah; jumlah itulah yang disimpan.")),
          WhatsNew(symbol: "gauge.with.dots.needle.33percent", color: IslandPalette.mint, title: tr("预算自动延续", "Your budget carries on", "Bajet anda diteruskan"),
                   detail: tr("新的一个月会沿用上个月的预算，不用再输入。随时可以在概览调整或移除。", "A new month starts with last month's budget, so there is nothing to type again. Change or remove it on the Overview at any time.", "Bulan baharu bermula dengan bajet bulan lepas, jadi tiada apa perlu ditaip lagi. Ubah atau buang di Ringkasan pada bila-bila masa.")),

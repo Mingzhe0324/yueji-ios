@@ -154,7 +154,8 @@ struct CustomCategory: Codable, Identifiable, Equatable {
     var name: String
     var icon: String = "tag.fill"
     var color: String = "teal"
-    static let icons = ["tag.fill", "book.fill", "airplane", "cross.case.fill", "pawprint.fill", "house.fill", "gift.fill", "sportscourt.fill", "car.fill", "heart.fill"]
+    static let icons = ["tag.fill", "book.fill", "airplane", "cross.case.fill", "pawprint.fill", "house.fill", "gift.fill", "sportscourt.fill", "car.fill", "heart.fill",
+                        "cart.fill", "cup.and.saucer.fill", "tshirt.fill", "graduationcap.fill", "gamecontroller.fill", "fuelpump.fill", "bolt.fill", "wifi", "scissors", "leaf.fill"]
     static let colors = ["teal", "blue", "purple", "pink", "orange", "green"]
     func validate() throws {
         guard !id.isEmpty, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, name.count <= 30,

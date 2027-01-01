@@ -979,26 +979,50 @@ func categoryColorLabel(_ name: String) -> String {
 struct CategoriesView: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @State private var editing: CustomCategory?
+    /// What each category took of this month, read once for the whole page.
+    private var spent: [String: Int] {
+        let now: String = monthKey(Date())
+        var found: [String: Int] = [:]
+        for entry in model.ledger.expenses where monthKey(entry.date) == now {
+            for (name, cents) in entry.categoryDistribution(total: entry.personalSpending) { found[name, default: 0] += cents }
+        }
+        return found
+    }
+    /// The amounts are this month's, which the first list says at its right end.
+    private func header(_ title: String, month: Bool) -> some View {
+        HStack {
+            Text(title)
+            Spacer(minLength: 8)
+            if month { Text(tr("本月", "This month", "Bulan ini")).font(.footnote.weight(.medium)) }
+        }
+        .foregroundStyle(IslandTheme.quiet)
+    }
     var body: some View {
         let _ = uiLocale.identifier
+        let spent: [String: Int] = self.spent
+        let any: Bool = spent.values.contains { $0 > 0 }
+        let own: Bool = !model.ledger.customCategories.isEmpty
         List {
             if !model.ledger.customCategories.isEmpty {
                 Section {
                     ForEach(model.ledger.customCategories) { item in
                         Button { editing = item } label: {
-                            HStack(spacing: 8) { row(item.name); RowChevron() }.rowInk()
+                            HStack(spacing: 8) { row(item.name, spent); RowChevron() }.rowInk()
                         }
                         .swipeActions { Button(role: .destructive) { model.change { [item] in try $0.deleteCategory(item.id) } } label: { Label(tr("删除", "Delete", "Padam"), systemImage: "trash") } }
                     }
                 } header: {
-                    Text(tr("自定义分类", "Custom categories", "Kategori sendiri")).foregroundStyle(IslandTheme.quiet)
+                    header(tr("自定义分类", "Custom categories", "Kategori sendiri"), month: any)
                 } footer: {
                     Text(tr("改名会同步更新已有账目。还在使用的分类不能删除。", "Renaming one updates the entries that use it. A category in use can't be deleted.", "Menamakan semula akan mengemas kini rekod yang menggunakannya. Kategori yang digunakan tidak boleh dipadam.")).foregroundStyle(IslandTheme.quiet)
                 }
             }
-            Section(tr("内置分类", "Built-in categories", "Kategori terbina")) {
-                ForEach(categories, id: \.self) { row($0) }
+            Section {
+                ForEach(categories, id: \.self) { row($0, spent) }
+            } header: {
+                header(tr("内置分类", "Built-in categories", "Kategori terbina"), month: any && !own)
             }
             Section {
                 NavigationLink { MerchantRulesView() } label: {
@@ -1017,8 +1041,88 @@ struct CategoriesView: View {
             }
             .sheet(item: $editing) { CategoryEditor(initial: $0).ledgerFeedback(modal: true) }
     }
-    private func row(_ name: String) -> some View {
-        IslandRowLabel(title: categoryLabel(name), symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name))
+    private func row(_ name: String, _ spent: [String: Int]) -> some View {
+        let cents: Int = spent[name] ?? 0
+        let value: String? = cents > 0 ? (hideAmounts ? "•••" : money(cents)) : nil
+        return IslandRowLabel(title: categoryLabel(name), symbol: model.ledger.categorySymbol(name), color: model.ledger.categoryTint(name), value: value)
+    }
+}
+/// The colours of a category, one tap each.
+struct CategoryColorRow: View {
+    @Binding var selection: String
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4), count: CustomCategory.colors.count)
+    private func swatch(_ value: String) -> some View {
+        let chosen: Bool = value == selection
+        return Circle().fill(categoryColor(value).gradient).frame(width: 32, height: 32)
+            .overlay {
+                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(.white)
+                    .opacity(chosen ? 1 : 0).scaleEffect(chosen ? 1 : 0.5)
+            }
+            .overlay { Circle().strokeBorder(categoryColor(value), lineWidth: 2).padding(-5).opacity(chosen ? 1 : 0) }
+            .frame(maxWidth: .infinity, minHeight: 46).contentShape(Rectangle())
+    }
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 4) {
+            ForEach(CustomCategory.colors, id: \.self) { value in
+                Button { selection = value } label: { swatch(value) }
+                    .accessibilityLabel(categoryColorLabel(value))
+                    .accessibilityAddTraits(value == selection ? .isSelected : [])
+                    .accessibilityIdentifier("category.color." + value)
+            }
+        }
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
+    }
+}
+/// The symbols of a category, all in view, in the colour chosen for it.
+struct CategoryIconGrid: View {
+    @Binding var selection: String
+    let color: Color
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4), count: 5)
+    private static func label(_ symbol: String) -> String {
+        switch symbol {
+        case "tag.fill": return tr("标签", "Tag", "Tag")
+        case "book.fill": return tr("书", "Book", "Buku")
+        case "airplane": return tr("飞机", "Plane", "Kapal terbang")
+        case "cross.case.fill": return tr("药箱", "First aid", "Ubat")
+        case "pawprint.fill": return tr("宠物", "Pet", "Haiwan")
+        case "house.fill": return tr("房子", "House", "Rumah")
+        case "gift.fill": return tr("礼物", "Gift", "Hadiah")
+        case "sportscourt.fill": return tr("球场", "Sports", "Sukan")
+        case "car.fill": return tr("汽车", "Car", "Kereta")
+        case "heart.fill": return tr("爱心", "Heart", "Hati")
+        case "cart.fill": return tr("购物车", "Cart", "Troli")
+        case "cup.and.saucer.fill": return tr("杯子", "Cup", "Cawan")
+        case "tshirt.fill": return tr("衣服", "Clothes", "Pakaian")
+        case "graduationcap.fill": return tr("学业", "Studies", "Pelajaran")
+        case "gamecontroller.fill": return tr("游戏", "Games", "Permainan")
+        case "fuelpump.fill": return tr("加油", "Fuel", "Minyak")
+        case "bolt.fill": return tr("电", "Electricity", "Elektrik")
+        case "wifi": return "Wi-Fi"
+        case "scissors": return tr("剪刀", "Scissors", "Gunting")
+        default: return tr("叶子", "Leaf", "Daun")
+        }
+    }
+    var body: some View {
+        LazyVGrid(columns: columns, spacing: 10) {
+            ForEach(CustomCategory.icons, id: \.self) { symbol in
+                let chosen: Bool = symbol == selection
+                Button { selection = symbol } label: {
+                    IslandIconTile(symbol: symbol, color: chosen ? color : IslandPalette.pebble, size: 46, filled: chosen)
+                        .frame(maxWidth: .infinity).contentShape(Rectangle())
+                }
+                .accessibilityLabel(Self.label(symbol))
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+                .accessibilityIdentifier("category.icon." + symbol)
+            }
+        }
+        .padding(.vertical, 6)
+        .buttonStyle(TilePressStyle())
+        .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
+        .yuejiHaptic(.selection, trigger: selection)
     }
 }
 struct CategoryEditor: View {
@@ -1047,14 +1151,17 @@ struct CategoryEditor: View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
-                TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name)
-                Picker(tr("图标", "Icon", "Ikon"), selection: $icon) {
-                    ForEach(CustomCategory.icons, id: \.self) { symbol in Image(systemName: symbol).tag(symbol) }
+                // How it will look on the entry page, in the colour and with the symbol chosen below.
+                Section {
+                    HStack(spacing: 14) {
+                        IslandIconTile(symbol: icon, color: categoryColor(color), size: 56, filled: true).accessibilityHidden(true)
+                        TextField(tr("分类名称", "Category name", "Nama kategori"), text: $name).font(.title3.weight(.semibold))
+                            .accessibilityIdentifier("category.name")
+                    }
+                    .padding(.vertical, 4)
                 }
-                Picker(tr("颜色", "Color", "Warna"), selection: $color) {
-                    ForEach(CustomCategory.colors, id: \.self) { value in Label(categoryColorLabel(value), systemImage: "circle.fill").foregroundStyle(categoryColor(value)).tag(value) }
-                }
-                Label(name.isEmpty ? tr("分类预览", "Preview", "Pratonton") : name, systemImage: icon).foregroundStyle(categoryColor(color)).font(.title2).padding()
+                Section(tr("颜色", "Color", "Warna")) { CategoryColorRow(selection: $color) }
+                Section(tr("图标", "Icon", "Ikon")) { CategoryIconGrid(selection: $icon, color: categoryColor(color)) }
                 if exists {
                     Section {
                         Button(role: .destructive) { deleting = initial } label: {
@@ -1116,9 +1223,22 @@ struct SpendingComparisonView: View {
     @EnvironmentObject var model: LedgerModel
     @State var month: Date
     @State private var currentSummary = OverviewSnapshot()
-    @State private var priorSummary = OverviewSnapshot()
+    @State private var priorPersonal = 0
+    @State private var priorCategories: [String: Int] = [:]
     @State private var loadedQuery: LedgerTimelineQuery?
     private var previous: Date { shiftedMonth(month, by: -1) }
+    /// How many days of this month have begun, while it is still running; then the month before counts as many.
+    private static func daysSoFar(_ month: Date) -> Int? {
+        let now = Date()
+        return Calendar.app.isDate(month, equalTo: now, toGranularity: .month) ? Calendar.app.component(.day, from: now) : nil
+    }
+    /// "December", or "1–5 December" beside a month that has got no further.
+    private var beforeName: String {
+        guard let days = Self.daysSoFar(month) else { return previousName }
+        let last: Int = min(days, Calendar.app.range(of: .day, in: .month, for: previous)?.count ?? days)
+        let span: String = last == 1 ? "1" : "1–\(last)"
+        return tr("\(previousName)\(span)日", LocalizedPhrase("\(span) \(previousName)"), "\(span) \(previousName)")
+    }
     private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
     /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
     private func pair(_ current: Int, _ prior: Int, tint: Color) -> some View {
@@ -1137,7 +1257,7 @@ struct SpendingComparisonView: View {
         .padding(.vertical, 2)
     }
     private func before(_ cents: Int) -> some View {
-        Text((previousName + " " + money(cents)).unbrokenAmounts).foregroundStyle(IslandTheme.quiet)
+        Text((beforeName + " " + money(cents)).unbrokenAmounts).foregroundStyle(IslandTheme.quiet)
     }
     private func difference(_ current: Int, _ prior: Int, _ ink: Color) -> some View {
         Text(CategoryChange.words(current, prior)).fontWeight(.medium).foregroundStyle(ink)
@@ -1154,12 +1274,12 @@ struct SpendingComparisonView: View {
     var body: some View {
         let _ = uiLocale.identifier
         let requestedMonth = month, query = model.overviewQuery(month: month)
-        let changes: [CategoryChange] = CategoryChange.list(currentSummary.categoryTotals, priorSummary.categoryTotals)
+        let changes: [CategoryChange] = CategoryChange.list(currentSummary.categoryTotals, priorCategories)
         List {
             Section {
                 MonthPicker(month: $month).pageRow()
                 PageHeadline(title: tr("个人净消费", "Personal net spending", "Belanja bersih peribadi"), cents: currentSummary.personal) {
-                    pair(currentSummary.personal, priorSummary.personal, tint: IslandPalette.lagoon).padding(.top, 6)
+                    pair(currentSummary.personal, priorPersonal, tint: IslandPalette.lagoon).padding(.top, 6)
                 }
                 .pageRow(top: 8, bottom: 12)
             }.listSectionSpacing(8)
@@ -1178,7 +1298,7 @@ struct SpendingComparisonView: View {
                     Text(tr("变化最大的在前", "Biggest changes first", "Perubahan terbesar dahulu")).foregroundStyle(IslandTheme.quiet)
                 } footer: {
                     if Calendar.app.isDate(month, equalTo: Date(), toGranularity: .month) {
-                        Text(tr("这个月还没过完，只算到目前为止。", "This month is still running, so it counts so far only.", "Bulan ini masih berjalan, jadi dikira setakat ini sahaja.")).foregroundStyle(IslandTheme.quiet)
+                        Text(tr("这个月还没过完，所以和上个月的同一段日子比较。", "This month is still running, so it is compared with the same days of the month before.", "Bulan ini masih berjalan, jadi dibandingkan dengan hari yang sama bulan sebelumnya.")).foregroundStyle(IslandTheme.quiet)
                     }
                 }
             }
@@ -1191,7 +1311,13 @@ struct SpendingComparisonView: View {
                     let current = try await model.preparedOverview(month: requestedMonth, query: query)
                     let prior = try await model.preparedOverview(month: previousMonth, query: model.overviewQuery(month: previousMonth))
                     guard !Task.isCancelled, model.overviewQuery(month: month) == query else { return }
-                    currentSummary = current; priorSummary = prior; loadedQuery = query
+                    if let days = Self.daysSoFar(requestedMonth) {
+                        let same = prior.spending(firstDays: days, of: previousMonth)
+                        priorPersonal = same.personal; priorCategories = same.categories
+                    } else {
+                        priorPersonal = prior.personal; priorCategories = prior.categoryTotals
+                    }
+                    currentSummary = current; loadedQuery = query
                 } catch is CancellationError { return }
                 catch { model.error = error.localizedDescription }
             }

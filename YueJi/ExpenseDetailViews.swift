@@ -179,7 +179,11 @@ struct ExpenseDetailView: View {
                             if ExpenseDescriptionDetails.hasWords(entry) { ExpenseDescriptionDetails(entry: entry) }
                             if let account {
                                 NavigationLink { BankAccountDetail(accountID: account.id) } label: {
-                                    LabeledContent(tr("资金账户", "Money account", "Akaun wang"), value: account.name)
+                                    HStack(spacing: 12) {
+                                        BankMark(identity: BankIdentity.of(account), size: 34)
+                                            .overlay(RoundedRectangle(cornerRadius: 34 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
+                                        LabeledContent(tr("资金账户", "Money account", "Akaun wang"), value: account.name)
+                                    }
                                 }
                             }
                         }
