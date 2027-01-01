@@ -283,6 +283,18 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   with a status badge. Reduce Transparency, Increased Contrast and older systems fall
   back to opaque system surfaces and bordered buttons.
 
+## Typed once, changed together (3.7.0)
+
+- **A budget goes on into the next month** (`Ledger.carryBudget`, with the bills in `postDue`). It is written down for the new month, so
+  changing it later leaves the months before alone. Taking it away stops it (`budgetStopped`); one unused for more than three months
+  doesn't come back. In the first week the Overview says which month it came from. Always set it through `setBudget`.
+- **Figures add up where they are typed.** + − × stand in the bar above the number pad (`SumKeys`) while the amount is being typed in.
+  `AmountField` shows the figures, the form's own `amount` is the result all along, so nothing else has to know. Leaving the box
+  leaves the total. The box must keep its place in the view while the line with the total comes and goes, or the keyboard closes.
+- **Several entries are changed together** (`LedgerSelectionView`, from the Ledger's ··· menu). It lists what the Ledger shows, so search
+  and filters do the choosing first. What can be done stands at the foot; what can't be changed stays and is counted in the notice.
+  One Undo brings back everything that was deleted.
+
 ## Nothing to choose twice, nothing left out (3.6.0)
 
 - **A form starts with the usual account** (`UsualAccount`): the one the shop was last paid from, or else the one most of the

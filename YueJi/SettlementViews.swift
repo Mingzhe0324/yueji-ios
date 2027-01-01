@@ -316,6 +316,7 @@ struct ManualReceiptEntryView: View {
     /// What a friend's repayment pays back, shown before it is saved; empty while something is left to ask.
     @State private var payback: [IncomingRepaymentLine] = []
     @FocusState private var typing: Bool
+    @State private var sum = AmountSum()
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     /// Income, a living allowance and a repayment with clear debts have nothing left to ask after this page, so they
     /// are saved from here. The rest goes on to the page that links the money to what it was for.
@@ -371,7 +372,7 @@ struct ManualReceiptEntryView: View {
     private func fill(from entry: IncomeEntry) {
         sender = entry.source
         incomeKind = entry.kind
-        if accountID == nil, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { accountID = last }
+        if accountID == nil || !accountByHand, let last = entry.bankAccountID, model.ledger.bankAccounts.contains(where: { $0.id == last }) { accountID = last }
     }
     /// Records the money and what it was in one write. Money that looks recorded already goes to the page that shows both.
     private func saveIncome() {
@@ -445,8 +446,8 @@ struct ManualReceiptEntryView: View {
         else {
             Form {
                 ManualEntryTypeSection(selection: $entryType, company: AmountCompany(picked: incomeKind.rawValue, saving: model.isWorking(workKey))) {
-                    EntryAmountRow(amount: amount, currency: "MYR", tint: IncomeStyle.tint) {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
+                    EntryAmountRow(amount: amount, sum: sum, currency: "MYR", tint: IncomeStyle.tint) {
+                        AmountField(amount: $amount, sum: $sum, typing: typing).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("receipt.amount")
                     }
                 }
@@ -477,12 +478,18 @@ struct ManualReceiptEntryView: View {
                 .carriesAmount($amount)
                 // Who paid back comes before how much: a friend's face brings the amount along.
                 .startsTyping($typing, form: entryType) { amount.isEmpty && (entryType != "repayment" || payers.isEmpty) }
-                .numberPadBar(saves: readyCents, action: save)
+                .numberPadBar(saves: readyCents, sum: typing ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
                 .onAppear {
                     guard !initialized else { return }
                     initialized = true
                     date = min(initialDate, Date())
                     accountID = UsualAccount.receiving(model.ledger)
+                }
+                // Each account earns its own interest, so that one is always asked.
+                .onChange(of: incomeKind) { _, now in
+                    guard !accountByHand else { return }
+                    if now == .interest { accountID = nil }
+                    else if accountID == nil { accountID = UsualAccount.receiving(model.ledger) }
                 }
                 .onChange(of: paybackQuestion, initial: true) { _, _ in findPayback() }
                 .toolbar {
@@ -541,6 +548,7 @@ struct LendingEntryView: View {
     @State private var initialized = false
     @State private var error: String?
     @FocusState private var typing: Bool
+    @State private var sum = AmountSum()
     private var workKey: String { notice.map { "notice-" + $0.id } ?? original.map { "loan-" + $0.id } ?? "new-loan" }
     /// The amount, once nothing is missing.
     private var readyCents: Int? {
@@ -551,8 +559,8 @@ struct LendingEntryView: View {
     var body: some View {
         Form {
             ManualEntryTypeSection(selection: $entryType, showsType: showsTypePicker, company: AmountCompany(saving: model.isWorking(workKey))) {
-                EntryAmountRow(amount: amount, currency: "MYR") {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing).accessibilityIdentifier("loan.amount")
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR") {
+                    AmountField(amount: $amount, sum: $sum, typing: typing).focused($typing).accessibilityIdentifier("loan.amount")
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                 }
             }
@@ -575,7 +583,7 @@ struct LendingEntryView: View {
             .navigationBarTitleDisplayMode(.inline)
             .carriesAmount($amount, active: showsTypePicker)
             .startsTyping($typing) { showsTypePicker && amount.isEmpty }
-            .numberPadBar(saves: readyCents, action: save)
+            .numberPadBar(saves: readyCents, sum: typing ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             .disabled(model.isWorking(workKey))
             .onAppear {
                 guard !initialized else { return }; initialized = true
