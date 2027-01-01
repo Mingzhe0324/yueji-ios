@@ -416,6 +416,7 @@ struct EntryAmountRow<Field: View>: View {
                     .accessibilityIdentifier("amount.sum")
             }
         }
+        .frame(minHeight: alone && moon > 0 ? 82 : 0)
     }
     private var row: some View {
         HStack(alignment: .center, spacing: 8) {
@@ -426,7 +427,6 @@ struct EntryAmountRow<Field: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
         .padding(.trailing, moon)
-        .frame(minHeight: alone && moon > 0 ? 82 : 0)
         .anchorPreference(key: AmountHereKey.self, value: .bounds) { AmountHere(amount: amount, incoming: tint == IncomeStyle.tint, bounds: $0) }
     }
 }

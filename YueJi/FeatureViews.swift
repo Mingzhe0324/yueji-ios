@@ -1367,6 +1367,8 @@ struct EntryTickRow: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let entry: Expense
     let on: Bool
+    /// Under the name of its day, which it needn't say again.
+    var timeOnly = false
     let toggle: () -> Void
     var body: some View {
         Button(action: toggle) {
@@ -1375,7 +1377,7 @@ struct EntryTickRow: View {
                     .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
                     .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                     .accessibilityHidden(true)
-                ExpenseRow(entry: entry)
+                ExpenseRow(entry: entry, timeOnly: timeOnly)
             }
             .contentShape(Rectangle())
         }
@@ -1504,7 +1506,7 @@ struct LedgerSelectionView: View {
                 ForEach(days(entries)) { day in
                     Section {
                         ForEach(day.entries) { entry in
-                            EntryTickRow(entry: entry, on: selected.contains(entry.id)) { toggle(entry.id) }
+                            EntryTickRow(entry: entry, on: selected.contains(entry.id), timeOnly: true) { toggle(entry.id) }
                                 .accessibilityIdentifier("select.entry")
                         }
                     } header: {
