@@ -571,6 +571,7 @@ struct RecurringEditor: View {
     @State private var category = "账单"
     @State private var categoryChosen = false
     @FocusState private var typingAmount: Bool
+    @State private var sum = AmountSum()
     /// A new schedule's next payment date: the first payment it expects.
     @State private var start = Date()
     @State private var startEdited = false
@@ -579,6 +580,7 @@ struct RecurringEditor: View {
     @State private var lastDayOfMonth = false
     @State private var reminderDays: Int? = ReminderLead.standard
     @State private var autoPost = false
+    @State private var accountID: String?
     @State private var notificationStatus: UNAuthorizationStatus?
     @State private var rateBusy = false
     @State private var rateRequest = UUID()
@@ -622,8 +624,8 @@ struct RecurringEditor: View {
     private var amountSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
-                EntryAmountRow(amount: amount, currency: currency, pickCurrency: { currency = $0 }) {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                EntryAmountRow(amount: amount, sum: sum, currency: currency, pickCurrency: { currency = $0 }) {
+                    AmountField(amount: $amount, sum: $sum, typing: typingAmount).focused($typingAmount)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun"))
                         .accessibilityIdentifier("recurring.amount")
                 }
@@ -685,12 +687,13 @@ struct RecurringEditor: View {
                 }
                 Section {
                     Toggle(tr("到期时自动记一笔支出", "Add an expense automatically when due", "Tambah belanja secara automatik apabila tiba"), isOn: $autoPost)
+                    if autoPost { BankAccountPicker(selection: $accountID, side: .from) }
                 } header: { Text(tr("记账", "Ledger entries", "Rekod lejar")).foregroundStyle(IslandTheme.quiet) } footer: {
                     Text(autoPost
                          ? tr("到期那天自动记一笔；真实付款进来时会取代它。", "Adds the expense on each due date. The real payment takes its place when it comes in.", "Menambah belanja pada setiap tarikh. Bayaran sebenar menggantikannya apabila ia masuk.")
                          : tr("关闭时只追踪和提醒，不会记账。", "Off: YueJi only tracks it and reminds you; nothing is added to your ledger.", "Mati: YueJi hanya menjejak dan mengingatkan; tiada apa ditambah ke lejar.")).foregroundStyle(IslandTheme.quiet)
                 }
-            }.yuejiListSurface().numberPadBar().entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
+            }.yuejiListSurface().numberPadBar(sum: typingAmount ? SumKeys(sum: $sum, amount: $amount) : nil).entryFormSpacing().scrollDismissesKeyboard(.interactively).navigationTitle(tr("固定消费", "Recurring expense", "Belanja berulang")).navigationBarTitleDisplayMode(.inline).yuejiSheetSurface().disabled(saving).interactiveDismissDisabled(saving)
                 .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving) }; ToolbarItem(placement: .confirmationAction) { Button(action: save) { SaveActionLabel(saving: saving) }.yuejiPrimaryButton().disabled(rateBusy || saving || cycle == nil) } }
                 .onAppear {
                     guard !initialized else { return }
@@ -699,7 +702,11 @@ struct RecurringEditor: View {
                         name = r.name; currency = r.currency; amount = Currency.input(r.minor, r.currency); category = r.category
                         start = r.start; cycle = r.cycle; autoPost = r.autoPost; kind = r.displayKind; reminderDays = r.reminderDays
                         lastDayOfMonth = r.billingDay == 31
-                    } else if let candidate {
+                        accountID = model.ledger.payingAccount(of: r)
+                        return
+                    }
+                    accountID = UsualAccount.paying(model.ledger, category: "账单")
+                    if let candidate {
                         name = candidate.name; currency = candidate.currency; amount = Currency.input(candidate.minor, candidate.currency)
                         category = candidate.category; kind = candidate.kind.recurringKind; cycle = candidate.cycle
                         lastDayOfMonth = candidate.billingDay == 31
@@ -739,6 +746,8 @@ struct RecurringEditor: View {
             var r = original ?? RecurringExpense(name: "", minor: minor, start: start)
             r.name = name.trimmingCharacters(in: .whitespacesAndNewlines); r.minor = minor; r.currency = currency; r.category = category
             r.autoPost = autoPost; r.kind = kind; r.reminderDays = reminderDays
+            // Only what was on screen is saved.
+            if autoPost { r.bankAccountID = accountID }
             if original == nil {
                 r.cycle = cycle; r.start = start
                 let day = Calendar.app.component(.day, from: start)
@@ -862,6 +871,10 @@ struct RecurringDetailView: View {
             Section {
                 LabeledContent(tr("记账", "Ledger entries", "Rekod lejar"),
                                value: rule.autoPost ? tr("到期自动记一笔", "Added when due", "Ditambah apabila tiba") : tr("只追踪和提醒", "Track and remind only", "Jejak dan ingatkan sahaja"))
+                if rule.autoPost && !model.ledger.bankAccounts.isEmpty {
+                    let account: BankAccount? = model.ledger.bankAccounts.first { $0.id == rule.bankAccountID }
+                    LabeledContent(tr("付款账户", "Paid from", "Dibayar daripada"), value: account?.name ?? tr("没选账户", "No account", "Tiada akaun"))
+                }
             } footer: {
                 if !rule.active, rule.cancelledAt == nil {
                     Text(tr("恢复时会跳过暂停期间。", "Resuming skips the paused periods.", "Menyambung melangkau tempoh dijeda.")).foregroundStyle(IslandTheme.quiet)

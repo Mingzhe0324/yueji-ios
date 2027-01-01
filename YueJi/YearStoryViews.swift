@@ -665,6 +665,7 @@ struct StorySeasonCard: View {
         Button { play(year) } label: {
             StoryPostcard(year: year, story: ready?.year == year ? ready : nil)
                 .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .mask { AboveTheBar() }
                 .contentShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
         }
         .buttonStyle(TilePressStyle())
@@ -696,6 +697,17 @@ struct StorySeasonCard: View {
         Task {
             guard let story = await StorySeason.story(model, year: year) else { return }
             opening = StoryOpening(story: story, from: StoryOpening.card)
+        }
+    }
+}
+
+/// The card's night ends where the tab bar begins. The bar's glass takes its colour from what the list has under it, even
+/// where the page has faded out, and on this sky it turned grey with letters nobody could read.
+private struct AboveTheBar: View {
+    var body: some View {
+        GeometryReader { geometry in
+            let bar: CGFloat = UIScreen.main.bounds.height - 88
+            Color.black.frame(height: max(0, bar - geometry.frame(in: .global).minY))
         }
     }
 }

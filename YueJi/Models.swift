@@ -450,11 +450,13 @@ struct Ledger: Codable {
     var quietDays: Set<String>? = nil
     /// Only in backup files: settings kept on the iPhone, put back by a restore. Never kept in the live ledger.
     var deviceSettings: DeviceSettings? = nil
+    /// The month from which the budget was taken away, so that it doesn't come back by itself. See `carryBudget`.
+    var budgetStopped: String? = nil
     init(version: Int = 6, expenses: [Expense] = [], budgets: [String: Int] = [:], seenEvents: Set<String> = [], rates: [String: RateQuote] = [:], recurring: [RecurringExpense] = [], postedRecurring: Set<String> = []) {
         self.version = version; self.expenses = expenses; self.budgets = budgets; self.seenEvents = seenEvents
         self.rates = rates; self.recurring = recurring; self.postedRecurring = postedRecurring
     }
-    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, quietDays, deviceSettings }
+    enum CodingKeys: String, CodingKey { case version, expenses, budgets, seenEvents, rates, recurring, postedRecurring, dismissedDuplicates, dismissedSubscriptions, dismissedReviewItems, automationEvents, merchantCategories, backupCreatedAt, customCategories, tripDefaults, tngNotices, filteredNotifications, savingsGoals, settlements, trips, incomes, budgetAllocations, coolingPurchases, bankAccounts, bankTransfers, taxReliefClaims, taxReliefLimits, warranties, netWorthItems, priceChecks, shoppingList, quietDays, deviceSettings, budgetStopped }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         bankAccounts = try c.decodeIfPresent([BankAccount].self, forKey: .bankAccounts) ?? []
@@ -492,6 +494,7 @@ struct Ledger: Codable {
         shoppingList = try c.decodeIfPresent([ShoppingItem].self, forKey: .shoppingList) ?? []
         quietDays = try c.decodeIfPresent(Set<String>.self, forKey: .quietDays)
         deviceSettings = try c.decodeIfPresent(DeviceSettings.self, forKey: .deviceSettings)
+        budgetStopped = try c.decodeIfPresent(String.self, forKey: .budgetStopped)
         // A restored or merged backup can never make the same income count twice.
         self = reconcilingBudgetAllocations()
     }
@@ -791,6 +794,28 @@ extension Ledger {
         try requireUnlinkedReimbursement(expected)
         guard expenses.contains(expected) else { throw LedgerError.invalid("Record changed; reopen and try again.") }
         return try deleteLedgerRecord(noticeIDs: Set(tngNotices.filter { $0.expenseID == expected.id }.map(\.id)), expenseID: expected.id)
+    }
+    /// Those of the payments that can be deleted: one that is settled, lent and partly paid back, or claimed back holds on to others.
+    func deletable(_ entries: [Expense]) -> [Expense] {
+        var copy = self
+        return entries.filter { entry in
+            guard let current = copy.expenses.first(where: { $0.id == entry.id }) else { return false }
+            return (try? copy.deleteLedgerExpense(current)) != nil
+        }
+    }
+    /// All of them or none.
+    mutating func deleteLedgerExpenses(_ expected: [Expense]) throws -> [DeletedLedgerRecord] {
+        let known: Set<Expense.ID> = Set(expenses.filter { entry in expected.contains(entry) }.map(\.id))
+        guard !expected.isEmpty, known.count == expected.count else { throw LedgerError.invalid("Record changed; reopen and try again.") }
+        var copy = self
+        var deleted: [DeletedLedgerRecord] = []
+        for entry in expected {
+            // Deleting one may have changed another: a payment back for both goes with the first.
+            guard let current = copy.expenses.first(where: { $0.id == entry.id }) else { continue }
+            deleted.append(try copy.deleteLedgerExpense(current))
+        }
+        self = copy
+        return deleted
     }
     private mutating func deleteLedgerRecord(noticeIDs: Set<String>, expenseID: String?) throws -> DeletedLedgerRecord {
         if let expenseID, let entry = expenses.first(where: { $0.id == expenseID }) {

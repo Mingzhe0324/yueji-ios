@@ -1224,6 +1224,13 @@ struct LedgerFilterEditor: View {
                     Text(tr("全部", "All", "Semua")).tag("")
                     ForEach(model.ledger.availableSources, id: \.self) { Text(sourceLabel($0)).tag($0) }
                 }
+                if !model.ledger.bankAccounts.isEmpty {
+                    Picker(tr("账户", "Account", "Akaun"), selection: $value.account) {
+                        Text(tr("全部", "All", "Semua")).tag("")
+                        ForEach(model.largestAccountsFirst) { account in Text(account.name).tag(account.id) }
+                        Text(tr("没选账户", "No account", "Tiada akaun")).tag(LedgerFilter.noAccount)
+                    }
+                }
                 NamedTextField(title: tr("最低金额 · MYR", "Minimum · MYR", "Minimum · MYR"), text: $value.minimum, hint: NamedTextField.optional)
                 NamedTextField(title: tr("最高金额 · MYR", "Maximum · MYR", "Maksimum · MYR"), text: $value.maximum, hint: NamedTextField.optional)
                 Text(tr("按付款总额筛选这个月的账目：包含朋友的部分，退款前的金额。", "The month's entries by what was paid in full: with friends' shares, before refunds.", "Rekod bulan ini mengikut jumlah penuh: termasuk bahagian rakan, sebelum bayaran balik.")).font(.footnote).foregroundStyle(IslandTheme.quiet)
@@ -1352,6 +1359,183 @@ struct LedgerCategoryBatch: View {
                 .onAppear { if !initialized { initialized = true; if eligible.count == 1 { selected = Set(eligible.map(\.id)) } } }
                 .interactiveDismissDisabled(model.isWorking("batch-category"))
         }.yuejiSheetSurface()
+    }
+}
+
+/// An entry with a tick in front of it, wherever several are chosen at once. The whole row ticks.
+struct EntryTickRow: View {
+    @Environment(\.yuejiReduceMotion) private var reduceMotion
+    let entry: Expense
+    let on: Bool
+    let toggle: () -> Void
+    var body: some View {
+        Button(action: toggle) {
+            HStack(spacing: 12) {
+                Image(systemName: on ? "checkmark.circle.fill" : "circle")
+                    .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
+                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
+                    .accessibilityHidden(true)
+                ExpenseRow(entry: entry)
+            }
+            .contentShape(Rectangle())
+        }
+        .rowInk()
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Several entries of the Ledger changed at once: another category, another account, or deleted. It lists what the Ledger
+/// showed, so its search and filters choose the entries first. What can be done stands at the foot, within reach.
+struct LedgerSelectionView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    /// As the Ledger listed them; each is looked up again, since it changes while the page is open.
+    let ids: [String]
+    @State var selected = Set<String>()
+    @State private var deleting: [Expense]?
+    @State private var problem: String?
+    private static let workKey = "ledger-selection"
+    private struct Day: Identifiable { let id: Date; let entries: [Expense] }
+    private func days(_ entries: [Expense]) -> [Day] {
+        let groups: [Date: [Expense]] = Dictionary(grouping: entries) { Calendar.app.startOfDay(for: $0.date) }
+        return groups.keys.sorted(by: >).map { Day(id: $0, entries: groups[$0] ?? []) }
+    }
+    private func toggle(_ id: String) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+        FeedbackHaptics.selection()
+    }
+    /// How many were changed, and how many stayed as they were because something else hangs on them.
+    private func done(_ count: Int, of all: Int, _ place: String) {
+        let changed: String = tr("\(count) 笔 · \(place)", LocalizedPhrase("\(count) now in \(place)"), "\(count) kini dalam \(place)")
+        let rest: Int = all - count
+        let left: String = rest > 0 ? " · " + tr("\(rest) 笔没有改", LocalizedPhrase("\(rest) left as they were"), "\(rest) tidak diubah") : ""
+        selected = []
+        model.showSaved(detail: changed + left)
+    }
+    private func move(_ chosen: [Expense], toCategory name: String) {
+        let able: [Expense] = chosen.filter { model.ledger.canQuickCategorise($0) }
+        guard !able.isEmpty else {
+            problem = tr("这些账目有物品分类、退款或已结算，请逐笔打开修改。", "These entries have items, a refund or a settlement. Open each one to change its category.", "Rekod ini mempunyai item, bayaran balik atau penyelesaian. Buka setiap satu untuk mengubah kategorinya.")
+            return
+        }
+        model.perform(key: Self.workKey, action: { try $0.categorise(able, as: name, remember: false) },
+                      completion: { _ in done(able.count, of: chosen.count, categoryLabel(name)) }, failure: { problem = $0.localizedDescription })
+    }
+    private func move(_ chosen: [Expense], to account: BankAccount) {
+        let able: [Expense] = chosen.filter { model.ledger.canChangeAccount($0) }
+        guard !able.isEmpty else {
+            problem = tr("这些账目由朋友付款或已有退款，不能在这里改账户。", "A friend paid these, or they have a refund, so their account can't be changed here.", "Rakan membayar rekod ini, atau ia ada bayaran balik, jadi akaunnya tidak boleh diubah di sini.")
+            return
+        }
+        let id: String = account.id
+        model.perform(key: Self.workKey, action: { try $0.moveExpenses(able, toAccount: id) },
+                      completion: { _ in done(able.count, of: chosen.count, account.name) }, failure: { problem = $0.localizedDescription })
+    }
+    private func askToDelete(_ chosen: [Expense]) {
+        let able: [Expense] = model.ledger.deletable(chosen)
+        if able.isEmpty {
+            problem = tr("这些账目已结算、报销或还有借款未清，请先撤销那些记录。", "These entries are settled, claimed back or lent and not yet repaid. Undo that first.", "Rekod ini telah diselesaikan, dituntut atau dipinjamkan dan belum dibayar. Batalkan itu dahulu.")
+        } else { deleting = able }
+    }
+    private func delete(_ entries: [Expense]) {
+        guard !model.isPreview else { return }
+        Task {
+            do { try await model.deleteExpenses(entries); selected = [] } catch { problem = error.localizedDescription }
+        }
+    }
+    private func deletionTitle(_ count: Int) -> String {
+        count == 1 ? tr("删除这笔账目？", "Delete this entry?", "Padam rekod ini?")
+            : tr("删除 \(count) 笔账目？", LocalizedPhrase("Delete \(count) entries?"), "Padam \(count) rekod?")
+    }
+    private func actions(_ chosen: [Expense]) -> some View {
+        let total: Int = chosen.reduce(0) { $0 + $1.cents }
+        let asking = Binding<Bool>(get: { deleting != nil }, set: { if !$0 { deleting = nil } })
+        return VStack(spacing: 12) {
+            Text(chosen.isEmpty ? tr("点选要修改的账目", "Tap the entries you want to change", "Ketik rekod yang hendak diubah")
+                 : tr("已选 \(chosen.count) 笔 · \(money(total))", LocalizedPhrase("\(chosen.count) selected · \(money(total))"), "\(chosen.count) dipilih · \(money(total))"))
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(chosen.isEmpty ? IslandTheme.quiet : Color.primary)
+                .accessibilityIdentifier("select.count")
+            QuickActionBar(inCard: true) {
+                Menu {
+                    ForEach(model.ledger.categoryNames, id: \.self) { name in
+                        Button { move(chosen, toCategory: name) } label: { model.ledger.categoryChoice(name) }
+                    }
+                } label: { QuickActionLabel(title: tr("改分类", "Category", "Kategori"), symbol: "tag.fill", tint: IslandPalette.lagoon) }
+                .accessibilityIdentifier("select.category")
+                if !model.ledger.bankAccounts.isEmpty {
+                    Menu {
+                        ForEach(model.largestAccountsFirst) { account in
+                            Button(account.name) { move(chosen, to: account) }
+                        }
+                    } label: { QuickActionLabel(title: tr("改账户", "Account", "Akaun"), symbol: "creditcard.fill", tint: IslandPalette.sky) }
+                    .accessibilityIdentifier("select.account")
+                }
+                QuickActionButton(title: tr("删除", "Delete", "Padam"), symbol: "trash.fill", tint: IslandPalette.coral, identifier: "select.delete") { askToDelete(chosen) }
+                    .confirmationDialog(deletionTitle(deleting?.count ?? 0), isPresented: asking, titleVisibility: .visible, presenting: deleting) { entries in
+                        Button(tr("删除", "Delete", "Padam"), role: .destructive) { delete(entries) }
+                        Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
+                    } message: { entries in
+                        let rest: Int = chosen.count - entries.count
+                        let linked: String = tr("关联的分账、还款和退款也会删除，统计会同步更新。", "Linked splits, repayments and refunds will also be deleted. Totals will update.", "Pembahagian, bayaran rakan dan bayaran balik berkaitan turut dipadam. Jumlah akan dikemas kini.")
+                        Text(rest > 0 ? tr("另有 \(rest) 笔已结算或报销，会保留。", LocalizedPhrase("\(rest) more are settled or claimed back and stay."), "\(rest) lagi telah diselesaikan atau dituntut dan kekal.") + "\n" + linked : linked)
+                    }
+            }
+            .disabled(chosen.isEmpty)
+        }
+        .padding(.horizontal, 12).padding(.top, 14).padding(.bottom, 12)
+        .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 4)
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let entries: [Expense] = ids.compactMap { model.expense(id: $0) }
+        let chosen: [Expense] = entries.filter { selected.contains($0.id) }
+        let full: Bool = !entries.isEmpty && chosen.count == entries.count
+        let working: Bool = model.isWorking(Self.workKey) || model.deletionInFlight
+        let now = Date()
+        NavigationStack {
+            List {
+                if entries.isEmpty {
+                    IslandEmptyState(title: tr("没有账目可选", "No entries to choose", "Tiada rekod untuk dipilih"), mood: .sleepy)
+                        .listRowBackground(Color.clear)
+                }
+                ForEach(days(entries)) { day in
+                    Section {
+                        ForEach(day.entries) { entry in
+                            EntryTickRow(entry: entry, on: selected.contains(entry.id)) { toggle(entry.id) }
+                                .accessibilityIdentifier("select.entry")
+                        }
+                    } header: {
+                        Text(ledgerDayTitle(day.id, today: now)).font(.subheadline.weight(.semibold)).foregroundStyle(IslandTheme.quiet).textCase(nil)
+                    }
+                }
+            }
+            .yuejiListSurface()
+            .safeAreaInset(edge: .bottom, spacing: 0) { if !entries.isEmpty { actions(chosen) } }
+            .disabled(working)
+            .navigationTitle(tr("选择账目", "Select entries", "Pilih rekod"))
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button(tr("关闭", "Close", "Tutup"), systemImage: "xmark") { dismiss() }
+                }
+                if !entries.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
+                            selected = full ? [] : Set(entries.map(\.id))
+                            FeedbackHaptics.selection()
+                        }
+                        .accessibilityIdentifier("select.all")
+                    }
+                }
+            }
+            .alert(tr("无法更改", "Can't change these", "Tidak dapat mengubah"), isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: { Text(problem ?? "") }
+        }
+        .yuejiSheetSurface()
+        .ledgerFeedback(modal: true)
     }
 }
 

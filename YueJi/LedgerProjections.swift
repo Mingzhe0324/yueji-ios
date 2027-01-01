@@ -55,7 +55,7 @@ struct LedgerTimelineSnapshot {
         if everyKind {
             transfers = ledger.ledgerTNGTransfers(in: month, search: query.search).filter { notice in
                 (query.provider == "all" || notice.provider == query.provider) &&
-                    (source.isEmpty || notice.provider == source) && inRange(notice.cents)
+                    (source.isEmpty || notice.provider == source) && inRange(notice.cents) && query.filter.takes(account: notice.bankAccountID)
             }
         }
         let wantedRepayments = Set(transfers.filter { $0.status == "repayment" }.flatMap { $0.repaymentIDs ?? [] })
@@ -80,14 +80,17 @@ struct LedgerTimelineSnapshot {
             repaymentPreviews[notice.id] = RepaymentPurchasePreview.make(entries)
         }
         if everyKind && (query.provider == "all" || query.provider == "手动") {
-            settlements = try ledger.ledgerSettlements(in: month, search: query.search, filter: query.filter)
+            // One that moved money through an account is among the transfers above.
+            if query.filter.account.isEmpty { settlements = try ledger.ledgerSettlements(in: month, search: query.search, filter: query.filter) }
             // Income added by hand belongs to the manual source.
             if source.isEmpty || source == "手动" {
-                incomes = ledger.incomeEntries(in: month, search: query.search).filter { inRange($0.cents) }
+                incomes = ledger.incomeEntries(in: month, search: query.search).filter { inRange($0.cents) && query.filter.takes(account: $0.bankAccountID) }
             }
         }
         if everyKind {
+            let account: String = query.filter.account
             accountTransfers = ledger.bankTransfers.filter { transfer in
+                guard account.isEmpty || transfer.fromAccountID == account || transfer.toAccountID == account else { return false }
                 let linked = ledger.tngNotices.filter { (transfer.noticeIDs ?? []).contains($0.id) }
                 let sourceMatches = query.provider == "all" || (linked.isEmpty && query.provider == "手动") || linked.contains { $0.provider == query.provider }
                 let filterMatches = source.isEmpty || (linked.isEmpty && source == "手动") || linked.contains { $0.provider == source }

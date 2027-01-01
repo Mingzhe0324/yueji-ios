@@ -223,6 +223,8 @@ struct RestoredLedgerFeedback {
     @Published private(set) var feedbackDetail = ""
     /// The payment just saved, when it looks like one to share: the message then has a Split button.
     @Published private(set) var feedbackSplit: Expense?
+    /// The payment "Saved" is about, for putting a slip right at once.
+    @Published private(set) var feedbackEdit: Expense?
     @Published var newTNGCount = 0
     @Published private(set) var newTNGToken = UUID()
     @Published private(set) var foregroundNotice: ForegroundLedgerNotice?
@@ -238,17 +240,25 @@ struct RestoredLedgerFeedback {
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteLedgerExpense(entry) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
+    }
+    /// Several at once; one Undo brings them all back.
+    func deleteExpenses(_ entries: [Expense]) async throws {
+        guard !isPreview else { return }
+        guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
+        deletionInFlight = true; defer { deletionInFlight = false }
+        let deletions = try await mutate({ try $0.deleteLedgerExpenses(entries) }, postRecurring: false)
+        finishDeletion(deletions)
     }
     func deleteAutomaticRecord(_ notice: TNGNotice) async throws {
         guard !isPreview else { return }
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteAutomaticRecord(notice) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
     }
-    private func finishDeletion(_ deletion: DeletedLedgerRecord) {
-        undoEntries.append(deletion)
+    private func finishDeletion(_ deletions: [DeletedLedgerRecord]) {
+        undoEntries.append(contentsOf: deletions)
         undoToken = UUID()
         savedNotice = nil
         scheduleUndoExpiry()
@@ -272,10 +282,11 @@ struct RestoredLedgerFeedback {
     func highlightSavedExpense(_ id: String) {
         restoredFeedback = RestoredLedgerFeedback(expenseIDs: [id], noticeIDs: [], savedExpenseID: id)
     }
-    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil) {
+    func showSaved(message: String? = nil, detail: String = "", moment: Moment = .saved(cents: nil), firstEntry: Bool = false, split: Expense? = nil, edit: Expense? = nil) {
         feedbackMessage = message ?? tr("已保存", "Saved", "Disimpan")
         feedbackDetail = detail
         feedbackSplit = split
+        feedbackEdit = edit
         if firstEntry && !isPreview { UserDefaults.standard.set(true, forKey: "celebratedFirstEntry") }
         savedNotice = UUID()
         if !isPreview {
@@ -478,6 +489,26 @@ enum PreviewDriver {
         }
     }
 }
+/// Types into the first box of the page as a finger on the number pad would: -previewTyped "12.50 + 8.90".
+@MainActor enum PreviewTyping {
+    static func box(_ view: UIView) -> UITextField? {
+        if let field = view as? UITextField, field.keyboardType == .decimalPad { return field }
+        for child in view.subviews { if let found = box(child) { return found } }
+        return nil
+    }
+    static func run() async {
+        try? await Task.sleep(for: .seconds(2.5))
+        let windows: [UIWindow] = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.flatMap(\.windows)
+        guard let field = windows.lazy.compactMap({ box($0) }).first else { return }
+        field.becomeFirstResponder()
+        try? await Task.sleep(for: .seconds(1))
+        for character in UserDefaults.standard.string(forKey: "previewTyped") ?? "12.50+8.90" {
+            field.insertText(String(character))
+            try? await Task.sleep(for: .milliseconds(80))
+        }
+        if UserDefaults.standard.bool(forKey: "previewLeave") { try? await Task.sleep(for: .seconds(1)); field.resignFirstResponder() }
+    }
+}
 enum PreviewSample {
     static var trip: TravelBook { TravelBook(id: "more-t1", name: "Penang with friends", destination: "George Town", start: Date(), end: Date().addingTimeInterval(4 * 86_400), budget: 120_000, companions: ["Amy", "Chong Wei", "Farah"]) }
 }
@@ -578,6 +609,7 @@ enum PreviewExtras {
                 return SavingsGoal(name: names[place % 5], target: target, entries: saved == 0 ? [] : [SavingsEntry(cents: saved, date: day(3))], deadline: place == 0 ? day(-120) : nil)
             }
         }
+        ledger.budgets[monthKey(shiftedMonth(Date(), by: -1))] = 150_000
         ledger.bankAccounts += [
             BankAccount(id: "more-cimb", name: "CIMB Bank", openingCents: 1_250_000, openingDate: day(60), institution: "CIMB Bank", automaticSource: "CIMB", automaticSuffix: "8812"),
             BankAccount(id: "more-cash", name: "Cash", openingCents: 18_000, openingDate: day(60)),
@@ -1072,6 +1104,17 @@ struct PreviewScreens: View {
         case "noticefriend": NavigationStack { NoticeSettlementFriendView(noticeID: "more-n2") }
         case "flab": EffLab()
         case "entrynew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }
+        case "without": NavigationStack { EntriesWithoutAccountView() }
+        case "withoutticked": NavigationStack { EntriesWithoutAccountView(selected: Set(model.expensesWithoutAccount.prefix(3).map(\.id))) }
+        case "select": LedgerSelectionView(ids: model.ledger.expenses.sorted { $0.date > $1.date }.map(\.id))
+        case "selectticked": LedgerSelectionView(ids: model.ledger.expenses.sorted { $0.date > $1.date }.map(\.id), selected: Set(model.ledger.expenses.sorted { $0.date > $1.date }.dropFirst(1).prefix(4).map(\.id)))
+        case "sumentry": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { ExpenseEditor(original: nil) }.task { await PreviewTyping.run() }
+        case "sumtransfer": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { BankTransferEditor() }.task { await PreviewTyping.run() }
+        case "accountspage": NavigationStack { BankAccountsPage() }
+        case "detailwithout": NavigationStack { ExpenseDetailView(id: "more-f2", embeddedInNavigation: true) }
+        case "filter": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { LedgerFilterEditor(value: LedgerFilter()) { _ in } }
+        case "savededit": NavigationStack { ExpenseDetailView(id: "tour-e4", embeddedInNavigation: true) }.ledgerFeedback()
+            .task { try? await Task.sleep(for: .seconds(2)); model.didFinishLaunch = true; if let e = model.expense(id: "tour-e4") { model.showSaved(message: SavedWords.payment(e, hidden: false), detail: SavedWords.afterPayment(e, ledger: model.ledger, hidden: false), moment: .saved(cents: e.cents), edit: e) } }
         case "about": SettingsView(guideDestination: "about")
         case "looks": SettingsView(guideDestination: "appearance")
         case "backups": SettingsView(guideDestination: "backup")

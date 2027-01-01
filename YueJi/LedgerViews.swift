@@ -297,16 +297,20 @@ private struct LedgerFilterChip: View {
 /// Filters are chosen from the toolbar's filter menu.
 private struct LedgerActiveFilters: View {
     @Environment(\.locale) private var uiLocale
+    @EnvironmentObject private var model: LedgerModel
     @Binding var filter: LedgerFilter
     @Binding var provider: String
     var body: some View {
         let _ = uiLocale.identifier
         // The category is ringed in the row right below, so it isn't said twice.
-        if provider != "all" || !filter.source.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
+        if provider != "all" || !filter.source.isEmpty || !filter.account.isEmpty || !filter.minimum.isEmpty || !filter.maximum.isEmpty {
             ChipRow {
                 HStack(spacing: 8) {
                     if provider != "all" {
                         LedgerFilterChip(title: sourceLabel(provider)) { provider = "all" }
+                    }
+                    if !filter.account.isEmpty {
+                        LedgerFilterChip(title: model.ledger.bankAccounts.first { $0.id == filter.account }?.name ?? tr("没选账户", "No account", "Tiada akaun")) { filter.account = "" }
                     }
                     if !filter.source.isEmpty {
                         LedgerFilterChip(title: tr("账目来源：", "Entry source: ", "Sumber rekod: ") + sourceLabel(filter.source)) { filter.source = "" }
@@ -325,7 +329,7 @@ private struct LedgerActiveFilters: View {
 }
 
 private enum LedgerSheetRoute: Identifiable {
-    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense])
+    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense]), select([String])
     var id: String {
         switch self {
         case .new: return "manual-entry"
@@ -334,6 +338,7 @@ private enum LedgerSheetRoute: Identifiable {
         case .income: return "manual-income"
         case .transfer: return "manual-transfer"
         case .categories: return "quick-categories"
+        case .select: return "select"
         }
     }
 }
@@ -675,6 +680,12 @@ struct ExpensesView: View {
                 Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder")
             }
             Divider()
+            // What is listed below, so a search or a filter narrows it down first.
+            let listed: [String] = (timeline.expenses + timeline.otherMonths.flatMap(\.entries)).map(\.id)
+            Button { if sheet == nil { sheet = .select(listed) } } label: {
+                Label(tr("选择多笔账目", "Select entries", "Pilih rekod"), systemImage: "checkmark.circle")
+            }
+            .disabled(listed.isEmpty).accessibilityIdentifier("ledger.select")
             Button { path.append(LedgerPage.duplicates) } label: {
                 Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
             }
@@ -919,6 +930,7 @@ struct ExpensesView: View {
                     case .income: IncomeEditor()
                     case .transfer: BankTransferEditor()
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
+                    case .select(let ids): LedgerSelectionView(ids: ids)
                     }
                 }
                 .listSectionSpacing(12)
@@ -934,6 +946,15 @@ struct ExpensesView: View {
                             } label: {
                                 Label(tr("分类", "Category", "Kategori"), systemImage: "square.grid.2x2")
                             }.pickerStyle(.menu)
+                            if !model.ledger.bankAccounts.isEmpty {
+                                Picker(selection: $filter.account) {
+                                    Text(tr("全部账户", "All accounts", "Semua akaun")).tag("")
+                                    ForEach(model.largestAccountsFirst) { account in Text(account.name).tag(account.id) }
+                                    Text(tr("没选账户", "No account", "Tiada akaun")).tag(LedgerFilter.noAccount)
+                                } label: {
+                                    Label(tr("账户", "Account", "Akaun"), systemImage: "creditcard")
+                                }.pickerStyle(.menu)
+                            }
                             Picker(selection: $providerFilter) {
                                 Text(tr("全部来源", "All sources", "Semua sumber")).tag("all")
                                 ForEach(timeline.sources, id: \.self) { Label(sourceLabel($0), systemImage: ledgerSourceSymbol($0)).tag($0) }

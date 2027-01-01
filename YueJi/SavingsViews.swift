@@ -292,6 +292,7 @@ struct SavingsGoalEditor: View {
         return Calendar.app.date(byAdding: .month, value: months, to: Date())
     }
     @FocusState private var typingAmount: Bool
+    @State private var sum = AmountSum()
     @State private var describing = false
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     init(original: SavingsGoal? = nil) { self.original = original }
@@ -322,8 +323,8 @@ struct SavingsGoalEditor: View {
         Section {
             VStack(alignment: .leading, spacing: 2) {
                 Text(tr("要存多少？", "How much do you need?", "Berapa yang diperlukan?")).font(.subheadline.weight(.medium)).foregroundStyle(IslandTheme.quiet)
-                EntryAmountRow(amount: amount, currency: "MYR") {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typingAmount)
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR") {
+                    AmountField(amount: $amount, sum: $sum, typing: typingAmount).focused($typingAmount)
                         .accessibilityLabel(tr("目标金额", "Target amount", "Amaun sasaran")).accessibilityIdentifier("goal.amount")
                 }
             }
@@ -384,7 +385,7 @@ struct SavingsGoalEditor: View {
                 }.disabled(requesting)
                 sentenceSection
             }
-            .yuejiListSurface().numberPadBar(saves: readyCents) { save() }.entryFormSpacing().yuejiSheetSurface()
+            .yuejiListSurface().numberPadBar(saves: readyCents, sum: typingAmount ? SumKeys(sum: $sum, amount: $amount) : nil) { save() }.entryFormSpacing().yuejiSheetSurface()
             .startsTyping($typingAmount) { original == nil && amount.isEmpty }
             .navigationTitle(tr("储蓄目标", "Savings goal", "Matlamat simpanan"))
             .navigationBarTitleDisplayMode(.inline)

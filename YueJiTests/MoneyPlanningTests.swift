@@ -1120,6 +1120,112 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertNil(MarketPrices.link(for: "eggs", defaults: defaults))
     }
 
+    // MARK: The usual account
+
+    private var accountStart: Date { Date(timeIntervalSince1970: 1_790_000_000) }
+    private func paid(_ id: String, _ days: Double, _ account: String?, _ category: String = "餐饮", source: String = "手动", cents: Int = 1_000) -> Expense {
+        Expense(bankAccountID: account, id: id, merchant: "Shop " + id, cents: cents, date: accountStart.addingTimeInterval(days * 86_400), category: category, source: source)
+    }
+    private func twoAccounts() -> Ledger {
+        var ledger = Ledger()
+        ledger.bankAccounts = [BankAccount(id: "bank", name: "Maybank", openingCents: 100_000, openingDate: accountStart),
+                               BankAccount(id: "wallet", name: "TNG eWallet", openingCents: 10_000, openingDate: accountStart)]
+        return ledger
+    }
+    func testANewPaymentStartsWithTheAccountItIsUsuallyPaidFrom() {
+        XCTAssertNil(UsualAccount.paying(Ledger()))
+        var ledger = twoAccounts()
+        XCTAssertNil(UsualAccount.paying(ledger), "With two accounts and no habit yet, the person chooses")
+        ledger.expenses = [paid("1", 1, "bank"), paid("2", 2, "bank"), paid("3", 3, "wallet", "交通"), paid("4", 4, "wallet", "交通"), paid("5", 5, "bank")]
+        XCTAssertEqual(UsualAccount.paying(ledger), "bank")
+        XCTAssertEqual(UsualAccount.paying(ledger, category: "交通"), "wallet")
+        XCTAssertEqual(UsualAccount.paying(ledger, category: "购物"), "bank", "A category without a habit follows the rest")
+        ledger.expenses.append(paid("6", 6, "wallet", "购物"))
+        XCTAssertEqual(UsualAccount.paying(ledger), "wallet", "Used as often: the one used last")
+        XCTAssertEqual(UsualAccount.paying(ledger, category: "购物"), "wallet")
+        // What a notification recorded, what a friend paid and what is in no account say nothing.
+        ledger.expenses = [paid("7", 7, "wallet", source: "TNG"), paid("8", 8, nil), paid("9", 9, "gone"), paid("a", 1, "bank")]
+        XCTAssertEqual(UsualAccount.paying(ledger), "bank")
+        ledger.bankAccounts.removeLast()
+        ledger.expenses = []
+        XCTAssertEqual(UsualAccount.paying(ledger), "bank", "With one account there is nothing to choose")
+    }
+    func testMoneyComesInWhereItLastDid() {
+        var ledger = twoAccounts()
+        XCTAssertNil(UsualAccount.receiving(ledger))
+        func income(_ id: String, _ days: Double, _ account: String?, _ kind: IncomeKind = .salary) -> IncomeEntry {
+            IncomeEntry(bankAccountID: account, id: id, source: "Acme", cents: 1_000, date: accountStart.addingTimeInterval(days * 86_400), kind: kind)
+        }
+        ledger.incomes = [income("1", 1, "wallet"), income("2", 2, "bank"), income("3", 3, "wallet", .interest), income("4", 4, nil)]
+        XCTAssertEqual(UsualAccount.receiving(ledger), "bank")
+    }
+    func testPaymentsWithoutAnAccountArePutUnderOne() throws {
+        var ledger = twoAccounts()
+        var friends = paid("friend", 3, nil); friends.paidByFriend = "Amy"
+        ledger.expenses = [paid("early", 1, nil, cents: 2_000), paid("late", 2, nil, cents: 3_000), paid("done", 2, "bank", cents: 500),
+                           paid("inbox", 3, nil, source: "TNG"), friends, paid("bill", 4, nil, source: "固定消费", cents: 700)]
+        XCTAssertEqual(ledger.expensesWithoutAccount.map(\.id), ["bill", "late", "early"])
+        let bank: BankAccount = ledger.bankAccounts[0]
+        XCTAssertEqual(ledger.bankBalance(bank), 99_500)
+        try ledger.setAccount("bank", forExpenses: ["late", "bill"])
+        XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800)
+        try ledger.setAccount("bank", forExpenses: ["early"], keepingBalance: true)
+        XCTAssertEqual(ledger.bankBalance(ledger.bankAccounts[0]), 95_800, "A balance that was already right stays")
+        XCTAssertTrue(ledger.expensesWithoutAccount.isEmpty)
+        // Nothing half done, and never over an account that is already named.
+        let before: Ledger = ledger
+        XCTAssertThrowsError(try ledger.setAccount("wallet", forExpenses: ["late"]))
+        XCTAssertThrowsError(try ledger.setAccount("wallet", forExpenses: ["inbox"]))
+        XCTAssertThrowsError(try ledger.setAccount("gone", forExpenses: ["late"]))
+        XCTAssertThrowsError(try ledger.setAccount("wallet", forExpenses: []))
+        XCTAssertEqual(ledger.expenses, before.expenses)
+    }
+    func testABillIsPaidFromItsAccount() throws {
+        var ledger = twoAccounts()
+        var rule = RecurringExpense(id: "rent", name: "Rent", minor: 80_000, start: accountStart, autoPost: true)
+        rule.bankAccountID = "bank"
+        ledger.recurring = [rule]
+        try ledger.postDue(now: accountStart.addingTimeInterval(3_600))
+        XCTAssertEqual(ledger.expenses.first?.bankAccountID, "bank")
+        // An account that is gone is never written on an entry, and a bill doesn't keep one from being deleted.
+        ledger.expenses = []
+        try ledger.deleteBankAccount(id: "bank")
+        XCTAssertNil(ledger.recurring.first?.bankAccountID)
+        XCTAssertEqual(ledger.bankAccounts.map(\.id), ["wallet"])
+        ledger.recurring[0].bankAccountID = "bank"
+        XCTAssertNil(ledger.payingAccount(of: ledger.recurring[0]))
+        // Bills saved by an earlier version have no account.
+        let old = try JSONEncoder().encode(RecurringExpense(id: "old", name: "Old", minor: 100, start: accountStart))
+        XCTAssertNil(try JSONDecoder().decode(RecurringExpense.self, from: old).bankAccountID)
+    }
+    func testTheLedgerShowsOneAccount() throws {
+        var ledger = twoAccounts()
+        ledger.expenses = [paid("bank", 1, "bank"), paid("wallet", 1.1, "wallet"), paid("none", 1.2, nil)]
+        ledger.incomes = [IncomeEntry(bankAccountID: "bank", id: "pay", source: "Acme", cents: 5_000, date: accountStart.addingTimeInterval(86_400))]
+        ledger.bankTransfers = [BankTransfer(id: "move", fromAccountID: "bank", toAccountID: "wallet", cents: 500, date: accountStart.addingTimeInterval(90_000))]
+        let month: Date = accountStart.addingTimeInterval(86_400)
+        func shown(_ account: String) throws -> LedgerTimelineSnapshot {
+            var filter = LedgerFilter(); filter.account = account
+            return try LedgerTimelineSnapshot(ledger: ledger, month: month, query: LedgerTimelineQuery(revision: 1, month: month, search: "", filter: filter, provider: "all"))
+        }
+        let bank = try shown("bank")
+        XCTAssertEqual(bank.expenses.map(\.id), ["bank"])
+        XCTAssertEqual(bank.incomes.map(\.id), ["pay"])
+        XCTAssertEqual(bank.accountTransfers.map(\.id), ["move"])
+        let wallet = try shown("wallet")
+        XCTAssertEqual(wallet.expenses.map(\.id), ["wallet"])
+        XCTAssertTrue(wallet.incomes.isEmpty)
+        XCTAssertEqual(wallet.accountTransfers.map(\.id), ["move"], "A transfer belongs to both its accounts")
+        let none = try shown(LedgerFilter.noAccount)
+        XCTAssertEqual(none.expenses.map(\.id), ["none"])
+        XCTAssertEqual(none.count, 1)
+        XCTAssertEqual(try shown("").count, 5)
+        var filter = LedgerFilter(); filter.account = "wallet"
+        XCTAssertTrue(filter.active)
+        let elsewhere: Date = accountStart.addingTimeInterval(-90 * 86_400)
+        XCTAssertEqual(try ledger.searchOtherMonths(excluding: elsewhere, search: "Shop", filter: filter).map(\.id), ["wallet"])
+    }
+
     // MARK: Usual payments
 
     func testUsualPaymentsOfferTheMorningCoffeeAndTheShopNearby() {
@@ -1546,5 +1652,100 @@ final class MoneyPlanningTests: XCTestCase {
         let with = try XCTUnwrap(ledger.moneyHealth(now: day(2026, 12, 10)).parts.first { $0.kind == .budget })
         XCTAssertNil(with.score, "Only full months are scored")
         XCTAssertNotEqual(with.summary, without.summary, "A budget that is set isn't reported as missing")
+    }
+
+    // MARK: A budget that goes on, figures that add up, entries changed together
+
+    func testABudgetGoesOnIntoTheNextMonthUntilItIsTakenAway() throws {
+        var ledger = Ledger()
+        ledger.setBudget(150_000, month: "2026-12")
+        try ledger.postDue(now: day(2027, 1, 1))
+        XCTAssertEqual(ledger.budgets["2027-01"], 150_000, "Over the end of the year too")
+        XCTAssertEqual(ledger.budgetCarried(into: "2027-01"), "2026-12")
+        ledger.setBudget(120_000, month: "2027-01")
+        XCTAssertNil(ledger.budgetCarried(into: "2027-01"))
+        XCTAssertEqual(ledger.budgets["2026-12"], 150_000, "The month before keeps its own")
+        ledger.setBudget(nil, month: "2027-01")
+        ledger.carryBudget(now: day(2027, 1, 20))
+        XCTAssertNil(ledger.budgets["2027-01"], "Taken away stays away")
+        ledger.carryBudget(now: day(2027, 2, 1))
+        XCTAssertNil(ledger.budgets["2027-02"])
+        let restored = try JSONDecoder().decode(Ledger.self, from: try JSONEncoder().encode(ledger))
+        XCTAssertEqual(restored.budgetStopped, "2027-01", "Also after a backup")
+        ledger.setBudget(90_000, month: "2027-02")
+        ledger.carryBudget(now: day(2027, 3, 1))
+        XCTAssertEqual(ledger.budgets["2027-03"], 90_000, "Set again, it goes on again")
+    }
+
+    func testAnOldBudgetOrAMonthsOwnIsLeftAlone() {
+        var ledger = Ledger()
+        ledger.budgets = ["2026-08": 100_000]
+        ledger.carryBudget(now: day(2026, 12, 3))
+        XCTAssertNil(ledger.budgets["2026-12"], "Four months without one")
+        ledger.carryBudget(now: day(2026, 11, 3))
+        XCTAssertEqual(ledger.budgets["2026-11"], 100_000)
+        XCTAssertNil(ledger.budgets["2026-09"], "Months that are over stay as they were")
+        ledger.budgets = ["2026-11": 100_000, "2026-12": 80_000, "2027-02": 70_000]
+        ledger.carryBudget(now: day(2026, 12, 3))
+        XCTAssertEqual(ledger.budgets["2026-12"], 80_000)
+        ledger.carryBudget(now: day(2027, 1, 3))
+        XCTAssertEqual(ledger.budgets["2027-01"], 80_000, "From the month before, not from a later one")
+    }
+
+    func testFiguresAddUpInTheAmountBox() throws {
+        XCTAssertEqual(AmountSum.result("12.50 + 8.90"), "21.40")
+        XCTAssertEqual(AmountSum.result("3 × 4.50 + 2"), "15.50", "Times goes first")
+        XCTAssertEqual(AmountSum.result("20 − 2 × 3"), "14")
+        XCTAssertEqual(AmountSum.result("10 − 2 − 3"), "5")
+        XCTAssertEqual(AmountSum.result("0.1 + 0.2"), "0.30")
+        XCTAssertEqual(AmountSum.result("12.50 + "), "12.50", "A key waiting for its figure changes nothing")
+        for wrong in ["5 − 8", "5 − 5", "99999999 × 99999999", "1.234 + 1", "-5"] {
+            XCTAssertThrowsError(try toCents(AmountSum.result(wrong)), wrong)
+        }
+        var sum = AmountSum()
+        var amount = ""
+        sum.press(.plus, on: &amount)
+        XCTAssertEqual(amount, "", "Nothing to add to yet")
+        sum.enter("12.50", into: &amount)
+        XCTAssertFalse(sum.adds(upTo: amount))
+        sum.press(.plus, on: &amount)
+        sum.press(.minus, on: &amount)
+        XCTAssertEqual(sum.shown(amount), "12.50 − ", "The second key takes the first one's place")
+        XCTAssertEqual(amount, "12.50")
+        sum.enter("12.50 − 2.5", into: &amount)
+        XCTAssertEqual(amount, "10.00")
+        XCTAssertEqual(sum.shown(amount), "12.50 − 2.5")
+        XCTAssertEqual(sum.shown("7.00"), "7.00", "Filled in from elsewhere, the box shows that")
+        sum.settle()
+        XCTAssertEqual(sum.shown(amount), "10.00")
+    }
+
+    func testSeveralEntriesMoveOrGoTogether() throws {
+        let start = day(2026, 11, 1)
+        let maybank = BankAccount(name: "Maybank", openingCents: 100_000, openingDate: start)
+        let cimb = BankAccount(name: "CIMB", openingCents: 50_000, openingDate: start)
+        var ledger = Ledger()
+        ledger.bankAccounts = [maybank, cimb]
+        let lunch = Expense(bankAccountID: maybank.id, merchant: "Lunch", cents: 1_000, date: day(2026, 11, 5))
+        let fuel = Expense(merchant: "Petronas", cents: 6_000, date: day(2026, 11, 6))
+        var treat = Expense(merchant: "Cinema", cents: 3_000, date: day(2026, 11, 7))
+        treat.paidByFriend = "Amy"; treat.shares = [Share(name: "Amy", cents: 1_500)]
+        ledger.expenses = [lunch, fuel, treat]
+        XCTAssertFalse(ledger.canChangeAccount(treat), "It left none of my accounts")
+        XCTAssertThrowsError(try ledger.moveExpenses([lunch, treat], toAccount: cimb.id))
+        XCTAssertEqual(ledger.expenses, [lunch, fuel, treat], "All of them or none")
+        try ledger.moveExpenses([lunch, fuel], toAccount: cimb.id)
+        XCTAssertEqual(ledger.bankBalance(maybank), 100_000)
+        XCTAssertEqual(ledger.bankBalance(cimb), 43_000)
+        XCTAssertThrowsError(try ledger.moveExpenses([lunch], toAccount: maybank.id), "It changed since it was chosen")
+        let both = Array(ledger.expenses.prefix(2))
+        XCTAssertEqual(ledger.deletable(both).count, 2)
+        let before = ledger.expenses
+        let deleted = try ledger.deleteLedgerExpenses(both)
+        XCTAssertEqual(ledger.expenses.map(\.merchant), ["Cinema"])
+        XCTAssertThrowsError(try ledger.deleteLedgerExpenses(both), "They are gone")
+        try ledger.restoreDeletedRecords(deleted)
+        XCTAssertEqual(Set(ledger.expenses.map(\.id)), Set(before.map(\.id)))
+        XCTAssertEqual(ledger.bankBalance(cimb), 43_000)
     }
 }

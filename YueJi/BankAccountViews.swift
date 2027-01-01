@@ -22,7 +22,8 @@ struct AccountChip: View {
 }
 
 /// Which account the money went through: every account with its bank's logo, one tap each. Tapping the chosen one again
-/// leaves the entry without an account.
+/// leaves the entry without an account. While the app has chosen, a tap on that account keeps it: people tap their
+/// account out of habit, and that must not take it away.
 struct BankAccountPicker: View {
     /// Which way the money goes, so the row asks what the person knows.
     enum Side { case from, into, either }
@@ -33,6 +34,8 @@ struct BankAccountPicker: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @Binding var selection: String?
     var side: Side = .either
+    /// The app chose the usual account; nobody has picked one yet.
+    var suggested = false
     private var title: String {
         switch side {
         case .from: return tr("付款账户", "Paid from", "Dibayar daripada")
@@ -42,7 +45,10 @@ struct BankAccountPicker: View {
     }
     private func chip(_ account: BankAccount) -> some View {
         let on: Bool = account.id == selection
-        return Button { selection = on ? nil : account.id } label: {
+        return Button {
+            selection = on && !suggested ? nil : account.id
+            FeedbackHaptics.selection()
+        } label: {
             AccountChip(name: account.name, identity: BankIdentity.of(account), chosen: on)
         }
         .buttonStyle(TilePressStyle())
@@ -51,7 +57,13 @@ struct BankAccountPicker: View {
     }
     private func chips(_ accounts: [BankAccount]) -> some View {
         VStack(alignment: .leading, spacing: 9) {
-            Text(title)
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                if suggested && selection != nil {
+                    Text(tr("常用", "Your usual", "Biasa anda")).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                        .accessibilityIdentifier("account.usual")
+                }
+            }
             ScrollViewReader { row in
                 ScrollView(.horizontal, showsIndicators: false) {
                     HStack(spacing: 8) { ForEach(accounts) { account in chip(account) } }
@@ -67,7 +79,6 @@ struct BankAccountPicker: View {
         .padding(.vertical, 3)
         .opacity(enabled ? 1 : 0.5)
         .animation(reduceMotion ? nil : YueJiMotion.pop, value: selection)
-        .yuejiHaptic(.selection, trigger: selection)
         .accessibilityElement(children: .contain)
     }
     var body: some View {
@@ -106,6 +117,134 @@ extension LedgerModel {
 extension LedgerModel {
     /// The accounts wherever one is chosen, in the order of the cards on the Accounts page.
     var largestAccountsFirst: [BankAccount] { AccountOrder.largestFirst(ledger.bankAccounts, accountSummaries) }
+}
+
+extension LedgerModel {
+    /// Payments no balance counts, worked out once for each change of the ledger.
+    var expensesWithoutAccount: [Expense] {
+        let ledger: Ledger = self.ledger
+        return DerivedCache.shared.value("accounts.without" + (isPreview ? "|preview" : ""), revision: ledgerRevision) { ledger.expensesWithoutAccount }
+    }
+}
+
+/// Payments saved without saying what they were paid from: tick them, tap the account, done. What that does to the
+/// balance is said before anything is saved.
+struct EntriesWithoutAccountView: View {
+    @Environment(\.locale) private var uiLocale
+    @Environment(\.dismiss) private var dismiss
+    @EnvironmentObject private var model: LedgerModel
+    @AppStorage("hideOverviewAmounts") private var hidden = false
+    @State var selected = Set<String>()
+    @State private var accountID: String?
+    @State private var keeping = false
+    @State private var initialized = false
+    @State private var error: String?
+    private static let workKey = "entries-without-account"
+    private func toggle(_ id: String) {
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
+        FeedbackHaptics.selection()
+    }
+    private func row(_ entry: Expense) -> some View {
+        EntryTickRow(entry: entry, on: selected.contains(entry.id)) { toggle(entry.id) }
+            .accessibilityIdentifier("without.entry")
+    }
+    @ViewBuilder private func section(_ title: String, _ entries: [Expense]) -> some View {
+        if !entries.isEmpty {
+            let ids: Set<String> = Set(entries.map(\.id))
+            let full: Bool = ids.isSubset(of: selected)
+            Section {
+                ForEach(entries) { entry in row(entry) }
+            } header: {
+                HStack {
+                    Text(title).foregroundStyle(IslandTheme.quiet)
+                    Spacer(minLength: 12)
+                    Button(full ? tr("全不选", "Select none", "Nyahpilih semua") : tr("全选", "Select all", "Pilih semua")) {
+                        selected = full ? selected.subtracting(ids) : selected.union(ids)
+                    }
+                    .buttonStyle(.borderless).font(.subheadline)
+                }
+                .textCase(nil)
+            }
+        }
+    }
+    /// The account's balance now and once the ticked entries are in it.
+    private func balances(_ chosen: Set<String>) -> (now: Int, then: Int)? {
+        guard let accountID, let account = model.ledger.bankAccounts.first(where: { $0.id == accountID }), !chosen.isEmpty else { return nil }
+        let ledger: Ledger = model.ledger
+        let now: Int = ledger.bankBalance(account)
+        var copy: Ledger = ledger
+        guard (try? copy.setAccount(accountID, forExpenses: chosen)) != nil else { return nil }
+        return (now, copy.bankBalance(account))
+    }
+    private func accountSection(_ chosen: Set<String>) -> some View {
+        Section {
+            BankAccountPicker(selection: $accountID, side: .from)
+            if let change = balances(chosen), change.now != change.then {
+                if !hidden {
+                    LabeledContent(tr("余额", "Balance", "Baki"), value: keeping ? money(change.now) : money(change.now) + " → " + money(change.then))
+                        .monospacedDigit().accessibilityIdentifier("without.balance")
+                }
+                Toggle(tr("余额已经是对的，不要变", "The balance is already right: keep it", "Baki sudah betul: kekalkan"), isOn: $keeping)
+                    .accessibilityIdentifier("without.keep")
+            }
+        } footer: {
+            Text(keeping
+                 ? tr("只把这些账目归到这个账户，余额保持不变。", "The entries are sorted into this account and its balance stays as it is.", "Rekod dimasukkan ke akaun ini dan bakinya kekal.")
+                 : tr("这些账目还没从任何账户扣掉。勾选账目，再选付款的账户。", "No account's balance counts these yet. Tick the entries, then choose the account they were paid from.", "Tiada baki akaun mengira rekod ini lagi. Tandakan rekod, kemudian pilih akaun yang membayarnya."))
+                .foregroundStyle(IslandTheme.quiet)
+        }
+    }
+    private func save(_ chosen: Set<String>) {
+        guard let accountID, !chosen.isEmpty else { return }
+        let keep: Bool = keeping
+        let name: String = model.ledger.bankAccounts.first { $0.id == accountID }?.name ?? ""
+        let count: Int = chosen.count
+        let last: Bool = count == model.expensesWithoutAccount.count
+        model.perform(key: Self.workKey, action: { try $0.setAccount(accountID, forExpenses: chosen, keepingBalance: keep) }, completion: { _ in
+            selected = []
+            model.showSaved(detail: count == 1 ? tr("1 笔归入 \(name)", LocalizedPhrase("1 entry now in \(name)"), "1 rekod kini dalam \(name)")
+                                               : tr("\(count) 笔归入 \(name)", LocalizedPhrase("\(count) entries now in \(name)"), "\(count) rekod kini dalam \(name)"))
+            if last { dismiss() }
+        }, failure: { error = $0.localizedDescription })
+    }
+    var body: some View {
+        let _ = uiLocale.identifier
+        let entries: [Expense] = model.expensesWithoutAccount
+        let chosen: Set<String> = selected.intersection(entries.map(\.id))
+        let working: Bool = model.isWorking(Self.workKey)
+        let month: [Expense] = entries.filter { Calendar.app.isDate($0.date, equalTo: Date(), toGranularity: .month) }
+        let known: Set<String> = Set(month.map(\.id))
+        List {
+            if entries.isEmpty {
+                IslandEmptyState(title: tr("每笔都有账户了", "Every entry has an account", "Setiap rekod ada akaun"), mood: .happy)
+                    .listRowBackground(Color.clear)
+            } else {
+                accountSection(chosen)
+                section(tr("本月", "This month", "Bulan ini"), month)
+                section(tr("更早", "Earlier", "Lebih awal"), entries.filter { !known.contains($0.id) })
+            }
+        }
+        .yuejiListSurface()
+        .disabled(working)
+        .navigationTitle(tr("没选账户的账目", "Entries without an account", "Rekod tanpa akaun")).navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            if !entries.isEmpty {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button(tr("保存", "Save", "Simpan") + (chosen.isEmpty ? "" : " (\(chosen.count))")) { save(chosen) }
+                        .disabled(chosen.isEmpty || accountID == nil || working)
+                        .accessibilityIdentifier("without.save")
+                }
+            }
+        }
+        .onAppear {
+            guard !initialized else { return }
+            initialized = true
+            accountID = UsualAccount.paying(model.ledger)
+        }
+        .alert(tr("无法保存", "Unable to save", "Tidak dapat menyimpan"), isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+            Button("OK") {}
+        } message: { Text(error ?? "") }
+    }
 }
 
 /// The Accounts tab.
@@ -203,11 +342,20 @@ struct BankAccountsPage: View {
     /// Only while something waits for an account.
     @ViewBuilder private var review: some View {
         let waiting: Int = model.readIndex.reviewItems.filter { $0.reason == .account }.count
-        if waiting > 0 {
+        let without: Int = model.ledger.bankAccounts.isEmpty ? 0 : model.expensesWithoutAccount.count
+        if waiting > 0 || without > 0 {
             Section {
+                if without > 0 {
+                    NavigationLink { EntriesWithoutAccountView() } label: {
+                        IslandRowLabel(title: tr("没选账户的账目", "Entries without an account", "Rekod tanpa akaun"),
+                                       symbol: "questionmark.folder", color: IslandPalette.lavender, value: String(without))
+                    }.accessibilityIdentifier("bankAccount.without")
+                }
+                if waiting > 0 {
                 NavigationLink { TNGInboxView(reviewFilter: .account) } label: {
                     IslandRowLabel(title: tr("核对自动记录的账户", "Review automatic entry accounts", "Semak akaun rekod automatik"),
                                    symbol: "arrow.triangle.branch", color: IslandPalette.pumpkin, value: String(waiting), alert: true)
+                }
                 }
             }
         }
@@ -699,6 +847,7 @@ struct BankTransferForm: View {
     /// Set inside the entry form: saving closes that whole screen.
     var onSaved: (() -> Void)? = nil
     @FocusState private var amountFocused: Bool
+    @State private var sum = AmountSum()
     @State private var countBeforeStart = false
     @State private var fromID = ""
     @State private var toID = ""
@@ -839,8 +988,8 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
+                    AmountField(amount: $amount, sum: $sum, typing: amountFocused).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
                 if original == nil && notice == nil {
@@ -960,7 +1109,7 @@ struct BankTransferForm: View {
             .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
             .startsTyping($amountFocused) { original == nil && notice == nil && amount.isEmpty }
-            .numberPadBar(saves: ready ? cents : nil, action: save)
+            .numberPadBar(saves: ready ? cents : nil, sum: amountFocused ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             // An account added from here is the one that was missing.
             .onChange(of: model.ledger.bankAccounts.map(\.id)) { before, now in
                 guard let added = now.first(where: { !before.contains($0) }) else { return }

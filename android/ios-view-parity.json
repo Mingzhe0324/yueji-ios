@@ -220,6 +220,13 @@
       "evidence": []
     },
     {
+      "id": "BankAccountViews.swift:EntriesWithoutAccountView",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "BankAccountViews.swift:BankAccountsView",
       "android": [
         "android/app/src/main/java/com/yueji/android/preview/AppShell.kt"
@@ -720,6 +727,20 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:SumKeys",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:AmountField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "EntryFormViews.swift:EntryAmountRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1128,6 +1149,20 @@
     },
     {
       "id": "FeatureViews.swift:LedgerCategoryBatch",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:EntryTickRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerSelectionView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",
@@ -3851,6 +3886,13 @@
     },
     {
       "id": "YearStoryViews.swift:StorySeasonCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "YearStoryViews.swift:AboveTheBar",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

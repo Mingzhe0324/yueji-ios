@@ -38,7 +38,7 @@ extension LabeledContent where Label == Text, Content == Text {
 /// Rows fade out before they reach the tab bar or the buttons at a page's foot, so nothing is read through them. The page
 /// is plain again just above a bar: glass turns grey, with pale letters, as soon as something dark lies under it.
 private struct FootFade: View {
-    /// How far above the foot the fade begins, and how much of the page's height below that is still see-through.
+    /// How far above the foot the fade begins, and how tall its see-through part is.
     static func reach(foot: CGFloat) -> (rise: CGFloat, clear: CGFloat) {
         // Without a home indicator or a bar there is nothing to keep clear.
         if foot < 1 { return (0, 0) }
@@ -1011,6 +1011,7 @@ private struct LedgerFeedbackHost: ViewModifier {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     @State private var owner = UUID()
     @State private var splitting: Expense?
+    @State private var editing: Expense?
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     var modal = false
     private var visible: Bool { model.feedbackOwners.isVisible(modal ? owner : nil) }
@@ -1049,6 +1050,12 @@ private struct LedgerFeedbackHost: ViewModifier {
             // The income amount sheet opens over the modal screen whose prompt asked for it.
             .sheet(item: modalAllocation) { request in IncomeAllocationSheet(request: request).environmentObject(model) }
             .sheet(item: $splitting) { entry in ExpenseEditor(original: entry, startWithSplit: true).environmentObject(model) }
+            .sheet(item: $editing) { entry in ExpenseEditor(original: entry).environmentObject(model) }
+    }
+    private func edit(_ entry: Expense?, token: UUID) {
+        guard let entry, let current = model.expense(id: entry.id) else { return }
+        model.dismissSavedNotice(id: token)
+        editing = current
     }
     private func split(_ entry: Expense?, token: UUID) {
         guard let entry, let current = model.expense(id: entry.id) else { return }
@@ -1122,9 +1129,10 @@ private struct LedgerFeedbackHost: ViewModifier {
                 SwipeDismissBanner(onDismiss: { model.dismissSavedNotice(id: token) },
                     onInteraction: { model.setBannerInteraction(id: token.uuidString, active: $0) }) { interaction in
                     let shared: Expense? = model.feedbackSplit
+                    let saved: Expense? = model.feedbackEdit
                     NotificationBannerCard(title: model.feedbackMessage, message: model.feedbackDetail, interaction: interaction,
-                                           actionTitle: shared == nil ? nil : tr("分账", "Split", "Bahagi"),
-                                           action: shared == nil ? nil : { split(shared, token: token) })
+                                           actionTitle: shared != nil ? tr("分账", "Split", "Bahagi") : saved != nil ? tr("编辑", "Edit", "Edit") : nil,
+                                           action: shared != nil ? { split(shared, token: token) } : saved != nil ? { edit(saved, token: token) } : nil)
                 }.id(token).transition(bannerTransition)
             }
         }

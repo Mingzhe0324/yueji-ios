@@ -288,6 +288,45 @@ extension Ledger {
         }
     }
 
+    /// Puts payments that name no account under one, so its balance counts them. `keepingBalance` is for a balance that was
+    /// already put right by hand: the payments are sorted in and the balance stays what it is.
+    mutating func setAccount(_ accountID: String, forExpenses ids: Set<String>, keepingBalance: Bool = false) throws {
+        guard !ids.isEmpty, let account = bankAccounts.first(where: { $0.id == accountID }) else {
+            throw LedgerError.invalid("Payment or account no longer available")
+        }
+        var copy = self
+        var found = 0
+        for index in copy.expenses.indices where ids.contains(copy.expenses[index].id) {
+            guard copy.expenses[index].lacksAccount else { continue }
+            copy.expenses[index].bankAccountID = accountID
+            found += 1
+        }
+        guard found == ids.count else {
+            throw reviewError("账目已改变，请重新选择。", "These entries changed. Choose them again.", "Rekod ini telah berubah. Pilih semula.")
+        }
+        if keepingBalance { try copy.correctBankBalance(id: accountID, to: bankBalance(account)) }
+        self = copy
+    }
+    /// Whether its account can be changed from outside its own form: I paid it, and no refund went back to that account.
+    func canChangeAccount(_ entry: Expense) -> Bool { entry.paidByFriend == nil && entry.refunded == 0 }
+    /// Puts several payments under one account, whichever they were under before.
+    mutating func moveExpenses(_ expected: [Expense], toAccount accountID: String) throws {
+        let ids: Set<String> = Set(expected.map(\.id))
+        guard !expected.isEmpty, ids.count == expected.count, bankAccounts.contains(where: { $0.id == accountID }),
+              expected.allSatisfy({ canChangeAccount($0) }) else {
+            throw LedgerError.invalid("Payment or account no longer available")
+        }
+        let current: [Expense] = expenses.filter { ids.contains($0.id) }
+        guard current.count == expected.count, current.allSatisfy({ expected.contains($0) }) else {
+            throw reviewError("账目已改变，请重新选择。", "These entries changed. Choose them again.", "Rekod ini telah berubah. Pilih semula.")
+        }
+        for index in expenses.indices where ids.contains(expenses[index].id) { expenses[index].bankAccountID = accountID }
+    }
+    /// The newest first.
+    var expensesWithoutAccount: [Expense] {
+        expenses.filter(\.lacksAccount).sorted { (a: Expense, b: Expense) -> Bool in a.date == b.date ? a.id < b.id : a.date > b.date }
+    }
+
     func automaticBankAccount(source: String, suffix: String?) -> String? {
         guard validFinancialSource(source), source != "银行 / TNG", source != "Apple Pay" else { return nil }
         let key = (financialProvider(source) ?? source).lowercased()
@@ -489,6 +528,8 @@ extension Ledger {
         guard bankAccounts.contains(where: { $0.id == id }) else { return }
         var copy = self
         copy.bankAccounts.removeAll { $0.id == id }
+        // A bill only names where it is paid from; it doesn't hold the account back.
+        for index in copy.recurring.indices where copy.recurring[index].bankAccountID == id { copy.recurring[index].bankAccountID = nil }
         do { self = try copy.validated() }
         catch {
             throw LedgerError.invalid(tr("此账户仍有关联账目、转账或规则。请先调整这些关联，再删除账户。", "This account still has linked entries, transfers or rules. Reassign them before deleting it.", "Akaun masih mempunyai rekod, pindahan atau peraturan berkaitan. Tetapkan semula sebelum memadam."))
@@ -752,6 +793,36 @@ extension Ledger {
     /// total less the month's eligible spending (`dailyBudgetSpending`).
     func monthlyBudget(_ key: String) -> MonthlyBudget {
         MonthlyBudget(base: budgets[key] ?? 0, income: incomeAllocated(toMonth: key))
+    }
+    /// Sets a month's base budget, or takes it away with nil. The months after it start with the same one.
+    mutating func setBudget(_ cents: Int?, month key: String) {
+        if let cents {
+            budgets[key] = cents
+            if let stopped = budgetStopped, stopped <= key { budgetStopped = nil }
+        } else {
+            budgets.removeValue(forKey: key)
+            budgetStopped = max(budgetStopped ?? key, key)
+        }
+    }
+    /// A new month starts with the budget of the last one that had any, so it is typed once and not twelve times a year.
+    /// Written down rather than worked out: changing it later leaves the months before as they were. A budget that was
+    /// taken away stays away, and one that nobody has used for more than three months is not brought back.
+    mutating func carryBudget(now: Date = Date()) {
+        let key: String = monthKey(now)
+        guard budgets[key] == nil, let last = budgets.keys.filter({ $0 < key }).max(), let cents = budgets[last], cents > 0 else { return }
+        if let stopped = budgetStopped, stopped >= last { return }
+        guard let from = Self.monthNumber(last), let to = Self.monthNumber(key), to - from <= 3 else { return }
+        budgets[key] = cents
+    }
+    /// The month whose budget this one still has, for saying so at the start of a month.
+    func budgetCarried(into key: String) -> String? {
+        guard let cents = budgets[key], cents > 0, let last = budgets.keys.filter({ $0 < key }).max(), budgets[last] == cents,
+              let from = Self.monthNumber(last), let to = Self.monthNumber(key), to - from <= 3 else { return nil }
+        return last
+    }
+    private static func monthNumber(_ key: String) -> Int? {
+        let parts: [Int] = key.split(separator: "-").compactMap { Int($0) }
+        return parts.count == 2 ? parts[0] * 12 + parts[1] : nil
     }
     /// Another income already in a budget with the same ringgit amount within three days: the
     /// same salary seen as a manual entry and a bank notice, say. It needs a person's check.
