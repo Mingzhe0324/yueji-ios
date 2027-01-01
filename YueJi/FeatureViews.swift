@@ -1237,7 +1237,9 @@ struct SpendingComparisonView: View {
         guard let days = Self.daysSoFar(month) else { return previousName }
         let last: Int = min(days, Calendar.app.range(of: .day, in: .month, for: previous)?.count ?? days)
         let span: String = last == 1 ? "1" : "1–\(last)"
-        return tr("\(previousName)\(span)日", LocalizedPhrase("\(span) \(previousName)"), "\(span) \(previousName)")
+        // In Chinese the month is a figure beside the day's: 12月1日, not 十二月1日.
+        let number: Int = Calendar.app.component(.month, from: previous)
+        return tr("\(number)月\(span)日", LocalizedPhrase("\(span) \(previousName)"), "\(span) \(previousName)")
     }
     private var previousName: String { previous.formatted(.dateTime.month(.wide).locale(Locale(identifier: AppLanguage.localeID))) }
     /// Both months as bars on one scale, and below them what the month before was and how far apart they are.
