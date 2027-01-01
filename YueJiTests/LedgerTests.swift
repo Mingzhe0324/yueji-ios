@@ -7419,9 +7419,11 @@ final class DirectionNotificationSoundTests: XCTestCase {
             let nextYear = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 1, day: 2)))
             XCTAssertTrue(dateLabel(date, now: thisYear).contains(weekday))
             XCTAssertTrue(dateLabel(date, time: true, now: thisYear).contains(weekday))
-            // The year is written only when it isn't this one.
+            let later = try XCTUnwrap(calendar.date(from: DateComponents(year: 2027, month: 6, day: 2)))
+            // The year is written only when it isn't this one, and not for the weeks around New Year.
             XCTAssertFalse(dateLabel(date, now: thisYear).contains("2026"))
-            XCTAssertTrue(dateLabel(date, now: nextYear).contains("2026"))
+            XCTAssertFalse(dateLabel(date, now: nextYear).contains("2026"))
+            XCTAssertTrue(dateLabel(date, now: later).contains("2026"))
             XCTAssertNotEqual(dateLabel(date, now: thisYear), dateLabel(date, time: true, now: thisYear))
         }
     }

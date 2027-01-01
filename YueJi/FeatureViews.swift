@@ -1051,7 +1051,7 @@ struct CategoriesView: View {
 struct CategoryColorRow: View {
     @Binding var selection: String
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    private let columns: [GridItem] = [GridItem(.adaptive(minimum: 44), spacing: 4)]
+    private let columns: [GridItem] = Array(repeating: GridItem(.flexible(), spacing: 4), count: CustomCategory.colors.count)
     private func swatch(_ value: String) -> some View {
         let chosen: Bool = value == selection
         return Circle().fill(categoryColor(value).gradient).frame(width: 32, height: 32)

@@ -64,12 +64,19 @@ private struct PlanningAmountRow: View {
     var bank: BankIdentity? = nil
     /// Anything else its own symbol, in the colour of its amount.
     var symbol: String? = nil
+    /// The tile's colour where the amount is in plain ink.
+    var symbolTint: Color? = nil
+    /// A second line under the title, such as the day or how it was worked out.
+    var note: String? = nil
     @Environment(\.dynamicTypeSize) private var typeSize
     private var words: some View {
         let large: Bool = typeSize.isAccessibilitySize
         let layout: AnyLayout = large ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout())
         return layout {
-            Text(title)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let note { Text(note).font(.footnote).monospacedDigit().foregroundStyle(IslandTheme.quiet) }
+            }
             if !large { Spacer() }
             // An amount is never broken over two lines.
             Text(hidden ? "•••" : (cents == 0 ? "" : sign) + money(cents)).monospacedDigit().fixedSize()
@@ -85,7 +92,7 @@ private struct PlanningAmountRow: View {
                     BankMark(identity: bank, size: 34)
                         .overlay(RoundedRectangle(cornerRadius: 34 * 0.28, style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 1))
                 } else if let symbol {
-                    IslandIconTile(symbol: symbol, color: tint, size: 34).accessibilityHidden(true)
+                    IslandIconTile(symbol: symbol, color: symbolTint ?? tint, size: 34).accessibilityHidden(true)
                 }
                 words.frame(maxWidth: .infinity, alignment: .leading).alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
             }
@@ -131,6 +138,10 @@ struct NetWorthView: View {
         List {
             Section {
                 PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
+                    // Above the figures: at the foot of the row its ends were cut by the row's round corners.
+                    if !hideAmounts && snapshot.assets > 0 && snapshot.liabilities > 0 {
+                        OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities).padding(.vertical, 6)
+                    }
                     let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
                     sides {
                         Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(IslandPalette.mint)
@@ -138,9 +149,6 @@ struct NetWorthView: View {
                     }
                     .labelStyle(.tight).font(.subheadline.monospacedDigit())
                     .accessibilityElement(children: .combine)
-                    if !hideAmounts && snapshot.assets > 0 && snapshot.liabilities > 0 {
-                        OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities).padding(.top, 8)
-                    }
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
@@ -341,21 +349,23 @@ struct CashForecastView: View {
                     Section { ForecastChart(forecast: forecast).modifier(ChartHeight(height: 190)).padding(.vertical, 6) }
                 }
                 Section {
-                    PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start)
-                    PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: IslandPalette.coral)
-                    PlanningAmountRow(title: tr("日常消费（\(money(forecast.dailySpending))／天 × \(forecast.days) 天）", LocalizedPhrase("Everyday spending (\(money(forecast.dailySpending))/day × \(forecast.days) days)"), "Belanja harian (\(money(forecast.dailySpending))/hari × \(forecast.days) hari)"),
-                                      cents: forecast.spendingTotal, sign: "−", tint: IslandPalette.coral)
-                    PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint)
+                    PlanningAmountRow(title: tr("目前账户余额", "In your accounts now", "Dalam akaun sekarang"), cents: forecast.start, symbol: "building.columns.fill", symbolTint: IslandPalette.sky)
+                    PlanningAmountRow(title: tr("固定消费", "Upcoming bills", "Bil akan datang"), cents: forecast.billTotal, sign: "−", tint: IslandPalette.coral,
+                                      symbol: "doc.text.fill", symbolTint: IslandPalette.lagoon)
+                    PlanningAmountRow(title: tr("日常消费", "Everyday spending", "Belanja harian"),
+                                      cents: forecast.spendingTotal, sign: "−", tint: IslandPalette.coral,
+                                      symbol: "cart.fill", symbolTint: IslandPalette.pumpkin,
+                                      note: tr("每天 \(money(forecast.dailySpending)) × \(forecast.days) 天", LocalizedPhrase("\(money(forecast.dailySpending)) a day × \(forecast.days) days"), "\(money(forecast.dailySpending)) sehari × \(forecast.days) hari"))
+                    PlanningAmountRow(title: tr("预计收入", "Expected income", "Pendapatan dijangka"), cents: forecast.incomeTotal, sign: "+", tint: IslandPalette.mint, symbol: "arrow.down.left")
                 }
                 if !forecast.bills.isEmpty {
                     Section(tr("本月剩余固定消费", "Bills left this month", "Bil berbaki bulan ini")) {
                         ForEach(forecast.bills) { bill in
-                            let title: String = dateLabel(bill.date) + " · " + bill.name
                             if let myr = bill.myr {
-                                PlanningAmountRow(title: title, cents: myr)
+                                PlanningAmountRow(title: bill.name, cents: myr, symbol: "doc.text.fill", symbolTint: IslandPalette.lagoon, note: dateLabel(bill.date))
                             } else {
                                 // No saved exchange rate: its own currency, as it isn't in the forecast.
-                                LabeledContent(title) { Text(Currency.shown(bill.minor, bill.currency)).monospacedDigit() }
+                                LabeledContent(dateLabel(bill.date) + " · " + bill.name) { Text(Currency.shown(bill.minor, bill.currency)).monospacedDigit() }
                             }
                         }
                     }
@@ -363,7 +373,7 @@ struct CashForecastView: View {
                 if !forecast.income.isEmpty {
                     Section(tr("预计收入", "Expected income", "Pendapatan dijangka")) {
                         ForEach(forecast.income) { income in
-                            PlanningAmountRow(title: dateLabel(income.date) + " · " + income.source, cents: income.cents, tint: IslandPalette.mint)
+                            PlanningAmountRow(title: income.source, cents: income.cents, tint: IslandPalette.mint, symbol: "arrow.down.left", note: dateLabel(income.date))
                         }
                     }
                 }

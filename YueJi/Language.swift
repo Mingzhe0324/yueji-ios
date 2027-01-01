@@ -366,7 +366,9 @@ func dateLabel(_ date: Date, time: Bool = false, now: Date = Date()) -> String {
     let calendar = Calendar.app
     // Foundation reuses the formatter behind a value-based FormatStyle.
     var style = Date.FormatStyle().weekday(.abbreviated).day().month(.abbreviated)
-    if calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
+    // Around New Year "28 Dec" says enough; the year comes back once it could be taken for another one.
+    let near: Bool = abs(date.timeIntervalSince(now)) < 120 * 86_400
+    if !near, calendar.component(.year, from: date) != calendar.component(.year, from: now) { style = style.year() }
     if time { style = style.hour().minute() }
     return date.formatted(style.locale(Locale(identifier: AppLanguage.localeID)))
 }

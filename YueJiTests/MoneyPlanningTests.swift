@@ -404,6 +404,28 @@ final class MoneyPlanningTests: XCTestCase {
         XCTAssertEqual(Calendar.current.component(.month, from: previous), 12)
     }
 
+    func testARunningMonthIsComparedWithTheSameDaysOfTheMonthBefore() {
+        var ledger = Ledger()
+        var early = Expense(merchant: "Petronas", cents: 3_000, date: day(2026, 9, 2)); early.category = "交通"
+        var late = Expense(merchant: "Ikea", cents: 90_000, date: day(2026, 9, 20)); late.category = "购物"
+        var now = Expense(merchant: "Petronas", cents: 5_000, date: day(2026, 10, 1)); now.category = "交通"
+        ledger.expenses = [early, late, now]
+        let running = ledger.monthlyReview(day(2026, 10, 1), now: day(2026, 10, 3))
+        XCTAssertTrue(running.running)
+        XCTAssertEqual(running.previous, 3_000, "Only the first three days of September")
+        XCTAssertEqual(running.usual, 93_000, "A usual month is a whole one")
+        XCTAssertEqual(running.categories.first?.previous, 3_000)
+        XCTAssertEqual(running.merchants.first?.category, "交通")
+        XCTAssertTrue(MonthComparison.words(spent: running.spent, previous: running.previous, running: true).contains(money(2_000)))
+        let over = ledger.monthlyReview(day(2026, 10, 1), now: day(2026, 11, 2))
+        XCTAssertFalse(over.running)
+        XCTAssertEqual(over.previous, 93_000)
+        // The 31st has no day of its own in a shorter month before: all of it counts, and nothing of this month.
+        var last = Expense(merchant: "Grab", cents: 700, date: day(2026, 12, 1)); last.category = "交通"
+        ledger.expenses.append(last)
+        XCTAssertEqual(ledger.monthlyReview(day(2026, 12, 1), now: day(2026, 12, 31)).previous, 0)
+    }
+
     // MARK: Money health and fuel subsidy
 
     func testMoneyHealthScoresBudgetSavingSafetyNetAndDebt() {

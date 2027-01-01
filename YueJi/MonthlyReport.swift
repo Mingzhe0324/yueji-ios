@@ -184,8 +184,8 @@ private struct MonthlyReportFirstPage: View {
     let summary: String?
     let made: Date
     private var comparison: String {
-        guard review.previous > 0 else { return tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
-        return MonthComparison.words(spent: review.spent, previous: review.previous)
+        guard review.previous > 0 else { return review.running ? "" : tr("上月没有消费", "Nothing spent the month before", "Tiada belanja bulan sebelumnya") }
+        return MonthComparison.words(spent: review.spent, previous: review.previous, running: review.running)
     }
     private var incomeNote: String {
         guard review.income > 0 else { return tr("这个月没有记录收入", "No income recorded this month", "Tiada pendapatan direkod bulan ini") }
@@ -271,7 +271,7 @@ private struct MonthlyReportCategories: View {
     let review: MonthlyReview
     let ledger: Ledger
     private func change(_ part: MonthlyReview.Part) -> String {
-        if part.previous == 0 { return tr("上月没有", "new", "baharu") }
+        if part.previous == 0 { return review.running ? "" : tr("上月没有", "new", "baharu") }
         let sign: String = part.growth >= 0 ? "+" : "−"
         return sign + money(abs(part.growth))
     }
@@ -289,7 +289,8 @@ private struct MonthlyReportCategories: View {
                     ReportBar(share: review.spent > 0 ? Double(part.cents) / Double(review.spent) : 0, color: ledger.categoryTint(part.id))
                 }
             }
-            Text(tr("右边的变化和上个月比较。", "Changes are against the month before.", "Perubahan berbanding bulan sebelumnya."))
+            Text(review.running ? tr("右边的变化和上月同期比较。", "Changes are against the same days of the month before.", "Perubahan berbanding hari yang sama bulan sebelumnya.")
+                 : tr("右边的变化和上个月比较。", "Changes are against the month before.", "Perubahan berbanding bulan sebelumnya."))
                 .font(.system(size: 8.5)).foregroundStyle(ReportStyle.muted)
         }
     }
