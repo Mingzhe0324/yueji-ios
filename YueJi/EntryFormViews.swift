@@ -193,16 +193,17 @@ struct EntryKindSheet: View {
 extension View {
     /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
     /// amount as soon as nothing is missing. Leave `cents` nil until then.
-    /// `sum` brings the keys that add up, as long as the amount is the box being typed in.
+    /// `sum` brings the keys that add up, as long as the amount is the box being typed in. Save says no amount beside
+    /// them: it is in large type right above, and both together are wider than the phone from RM 1,000 on.
     func numberPadBar(saves cents: Int? = nil, sum: SumKeys? = nil, action: @escaping () -> Void = {}) -> some View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if let cents, cents > 0 {
-                    Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) {
+                    Button {
                         KeyboardFocus.leave()
                         action()
-                    }
-                    .fontWeight(.semibold).accessibilityIdentifier("entry.keyboardSave")
+                    } label: { KeyboardSaveLabel(cents: cents, short: sum != nil) }
+                    .accessibilityIdentifier("entry.keyboardSave")
                 }
                 Spacer()
                 if let sum { sum }
@@ -218,6 +219,15 @@ extension View {
             do { try await Task.sleep(for: .milliseconds(450)) } catch { return }
             if wanted() { focus.wrappedValue = true }
         }
+    }
+}
+/// Save in the bar above the keys, with the amount where there is room for it. VoiceOver always reads the amount.
+struct KeyboardSaveLabel: View {
+    let cents: Int
+    let short: Bool
+    private var full: String { tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))") }
+    var body: some View {
+        Text(short ? tr("保存", "Save", "Simpan") : full).fontWeight(.semibold).accessibilityLabel(full)
     }
 }
 @MainActor enum KeyboardFocus {
@@ -358,6 +368,8 @@ struct AmountField: View {
             if next != amount { amount = next }
         }))
         .keyboardType(.decimalPad)
+        // A long sum stays in view from its first figure on.
+        .minimumScaleFactor(0.45)
         .onChange(of: typing) { _, now in if !now { sum.settle() } }
     }
 }
