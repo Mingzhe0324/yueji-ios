@@ -503,8 +503,8 @@ struct ExpenseEditor: View {
                     ToolbarItemGroup(placement: .keyboard) {
                         // Saving without reaching for the top of the sheet.
                         if original == nil, recoverable == nil, let cents = try? total(), cents > 0 {
-                            Button(tr("保存 \(money(cents))", LocalizedPhrase("Save \(money(cents))"), "Simpan \(money(cents))")) { beginSave() }
-                                .fontWeight(.semibold).disabled(rateLoading || saving)
+                            Button { beginSave() } label: { KeyboardSaveLabel(cents: cents, short: focusedField == .amount) }
+                                .disabled(rateLoading || saving)
                                 .accessibilityIdentifier("transaction.keyboardSave")
                         }
                         Spacer()
