@@ -96,6 +96,13 @@ struct DashboardView: View {
     private var budgetSymbol: String {
         budgetSpent >= budget ? "exclamationmark.circle.fill" : (Double(budgetSpent) / Double(max(budget, 1)) >= 0.8 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
     }
+    /// In the first week of a month: the budget came along from the last one.
+    private var carriedText: String? {
+        guard showsThisMonth, Calendar.app.component(.day, from: today) <= 7,
+              let last = model.ledger.budgetCarried(into: monthKey(month)) else { return nil }
+        let name: String = budgetMonthLabel(last)
+        return tr("沿用\(name)的预算", LocalizedPhrase("Same budget as \(name)"), "Bajet sama seperti \(name)")
+    }
     private var budgetUsedPercent: Int { budget > 0 ? budgetSpent * 100 / budget : 0 }
     private struct BudgetStage: Equatable {
         let month: String
@@ -230,11 +237,13 @@ struct DashboardView: View {
             .sheet(item: $entryForm) { form in form.editor }
             .alert(tr("月度预算 · MYR", "Monthly budget · MYR", "Bajet bulanan · MYR"), isPresented: $budgeting) {
                 TextField("1500.00", text: $budgetText).keyboardType(.decimalPad)
-                Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.budgets[key] = n } } catch { model.error = error.localizedDescription } }
-                Button(tr("移除预算", "Remove budget", "Buang bajet"), role: .destructive) { let key = monthKey(month); model.change { $0.budgets.removeValue(forKey: key) } }
+                Button(tr("保存", "Save", "Simpan")) { do { let n = try toCents(budgetText); let key = monthKey(month); model.change { $0.setBudget(n, month: key) } } catch { model.error = error.localizedDescription } }
+                Button(tr("移除预算", "Remove budget", "Buang bajet"), role: .destructive) { let key = monthKey(month); model.change { $0.setBudget(nil, month: key) } }
                 Button(tr("取消", "Cancel", "Batal"), role: .cancel) {}
             } message: {
-                if monthBudget.income > 0 {
+                if monthBudget.income == 0 {
+                    if monthKey(month) >= monthKey(today) { Text(tr("之后每个月都用这个预算，直到你更改。", "Every month after this one starts with the same budget, until you change it.", "Setiap bulan selepas ini bermula dengan bajet yang sama, sehingga anda mengubahnya.")) }
+                } else {
                     Text(tr("这是基本预算。本月加入的收入 " + money(monthBudget.income) + " 另外计算，不受影响。", "This is the base budget. Income added this month (" + money(monthBudget.income) + ") stays on top of it.", "Ini bajet asas. Pendapatan yang ditambah bulan ini (" + money(monthBudget.income) + ") kekal di atasnya."))
                 }
             }
@@ -556,6 +565,10 @@ struct DashboardView: View {
                                 .modifier(AttentionWiggle(trigger: budgetAlertBeat))
                             Text(paceText(pace))
                                 .font(.footnote).foregroundStyle(IslandTheme.quiet)
+                            if let carriedText {
+                                Text(carriedText).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                                    .accessibilityIdentifier("overview.budgetCarried")
+                            }
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }

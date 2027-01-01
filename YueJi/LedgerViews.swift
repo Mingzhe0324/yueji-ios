@@ -329,7 +329,7 @@ private struct LedgerActiveFilters: View {
 }
 
 private enum LedgerSheetRoute: Identifiable {
-    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense])
+    case new(Date), filter, entry(EntryForm), income, transfer, categories([Expense]), select([String])
     var id: String {
         switch self {
         case .new: return "manual-entry"
@@ -338,6 +338,7 @@ private enum LedgerSheetRoute: Identifiable {
         case .income: return "manual-income"
         case .transfer: return "manual-transfer"
         case .categories: return "quick-categories"
+        case .select: return "select"
         }
     }
 }
@@ -679,6 +680,12 @@ struct ExpensesView: View {
                 Label(tr("扫描收据", "Scan receipt", "Imbas resit"), systemImage: "doc.viewfinder")
             }
             Divider()
+            // What is listed below, so a search or a filter narrows it down first.
+            let listed: [String] = (timeline.expenses + timeline.otherMonths.flatMap(\.entries)).map(\.id)
+            Button { if sheet == nil { sheet = .select(listed) } } label: {
+                Label(tr("选择多笔账目", "Select entries", "Pilih rekod"), systemImage: "checkmark.circle")
+            }
+            .disabled(listed.isEmpty).accessibilityIdentifier("ledger.select")
             Button { path.append(LedgerPage.duplicates) } label: {
                 Label(tr("检查重复账目", "Review possible duplicates", "Semak rekod pendua"), systemImage: "doc.on.doc")
             }
@@ -923,6 +930,7 @@ struct ExpensesView: View {
                     case .income: IncomeEditor()
                     case .transfer: BankTransferEditor()
                     case .categories(let entries): LedgerCategoryBatch(entries: entries).ledgerFeedback(modal: true)
+                    case .select(let ids): LedgerSelectionView(ids: ids)
                     }
                 }
                 .listSectionSpacing(12)

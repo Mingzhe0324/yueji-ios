@@ -240,17 +240,25 @@ struct RestoredLedgerFeedback {
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteLedgerExpense(entry) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
+    }
+    /// Several at once; one Undo brings them all back.
+    func deleteExpenses(_ entries: [Expense]) async throws {
+        guard !isPreview else { return }
+        guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
+        deletionInFlight = true; defer { deletionInFlight = false }
+        let deletions = try await mutate({ try $0.deleteLedgerExpenses(entries) }, postRecurring: false)
+        finishDeletion(deletions)
     }
     func deleteAutomaticRecord(_ notice: TNGNotice) async throws {
         guard !isPreview else { return }
         guard !deletionInFlight else { throw reviewError("请等待当前操作完成。", "Please wait for the current action.", "Tunggu tindakan semasa selesai.") }
         deletionInFlight = true; defer { deletionInFlight = false }
         let deletion = try await mutate({ try $0.deleteAutomaticRecord(notice) }, postRecurring: false)
-        finishDeletion(deletion)
+        finishDeletion([deletion])
     }
-    private func finishDeletion(_ deletion: DeletedLedgerRecord) {
-        undoEntries.append(deletion)
+    private func finishDeletion(_ deletions: [DeletedLedgerRecord]) {
+        undoEntries.append(contentsOf: deletions)
         undoToken = UUID()
         savedNotice = nil
         scheduleUndoExpiry()

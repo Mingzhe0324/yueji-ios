@@ -217,6 +217,7 @@ struct ExpenseEditor: View {
     @State private var foreignExpanded = false
     @State private var moreDetails = false
     @FocusState private var focusedField: ExpenseInputField?
+    @State private var sum = AmountSum()
     @State private var draftSaveTask: Task<Void, Never>?
     @State private var deleting: Expense?
     @State private var name = ""
@@ -507,6 +508,7 @@ struct ExpenseEditor: View {
                                 .accessibilityIdentifier("transaction.keyboardSave")
                         }
                         Spacer()
+                        if focusedField == .amount { SumKeys(sum: $sum, amount: $amount) }
                         Button(tr("完成", "Done", "Selesai")) { finishKeyboard() }
                     }
                 }
@@ -668,9 +670,9 @@ struct ExpenseEditor: View {
             VStack(alignment: .leading, spacing: 0) {
             if original == nil && initialDraft == nil { EntryKindButton(selection: $entryType) }
             VStack(alignment: .leading, spacing: 2) {
-                EntryAmountRow(amount: amount, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
-                    TextField("0.00", text: $amount)
-                        .keyboardType(.decimalPad).focused($focusedField, equals: .amount)
+                EntryAmountRow(amount: amount, sum: sum, currency: currency, pickCurrency: locked || screenshotImport ? nil : { chooseCurrency($0) }) {
+                    AmountField(amount: $amount, sum: $sum, typing: focusedField == .amount)
+                        .focused($focusedField, equals: .amount)
                         .accessibilityIdentifier("transaction.amount")
                         .accessibilityLabel(tr("付款金额", "Payment amount", "Amaun bayaran"))
                 }

@@ -193,7 +193,8 @@ struct EntryKindSheet: View {
 extension View {
     /// The bar above the number pad, which has no key of its own to leave with: Done, and in a form Save with the
     /// amount as soon as nothing is missing. Leave `cents` nil until then.
-    func numberPadBar(saves cents: Int? = nil, action: @escaping () -> Void = {}) -> some View {
+    /// `sum` brings the keys that add up, as long as the amount is the box being typed in.
+    func numberPadBar(saves cents: Int? = nil, sum: SumKeys? = nil, action: @escaping () -> Void = {}) -> some View {
         toolbar {
             ToolbarItemGroup(placement: .keyboard) {
                 if let cents, cents > 0 {
@@ -204,6 +205,7 @@ extension View {
                     .fontWeight(.semibold).accessibilityIdentifier("entry.keyboardSave")
                 }
                 Spacer()
+                if let sum { sum }
                 Button(tr("完成", "Done", "Selesai")) { KeyboardFocus.leave() }
             }
         }
@@ -222,11 +224,151 @@ extension View {
     static func leave() { UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
 }
 
+// MARK: - Adding up
+
+/// Several figures typed in one amount box: "12.50 + 8.90", "3 × 4.50 − 2". The form goes on reading `amount`, which is
+/// always the result; this only keeps what was typed to get there, until the box is left.
+struct AmountSum: Equatable {
+    enum Key: String, CaseIterable {
+        case plus = "+", minus = "−", times = "×"
+        var symbol: String {
+            switch self {
+            case .plus: return "plus"
+            case .minus: return "minus"
+            case .times: return "multiply"
+            }
+        }
+        var label: String {
+            switch self {
+            case .plus: return tr("加", "Plus", "Tambah")
+            case .minus: return tr("减", "Minus", "Tolak")
+            case .times: return tr("乘", "Times", "Darab")
+            }
+        }
+    }
+    private(set) var typed = ""
+    /// What the box shows: the figures as typed while they still make up the amount, or the amount alone.
+    func shown(_ amount: String) -> String { adds(upTo: amount) ? typed : amount }
+    /// Whether there is anything to add up behind this amount.
+    func adds(upTo amount: String) -> Bool { !typed.isEmpty && Self.result(typed) == amount }
+    mutating func enter(_ text: String, into amount: inout String) {
+        typed = Self.reads(text).count > 1 ? text : ""
+        amount = typed.isEmpty ? text : Self.result(text)
+    }
+    /// A key after a figure; a second one in a row takes the place of the first.
+    mutating func press(_ key: Key, on amount: inout String) {
+        var words: [String] = Self.reads(shown(amount))
+        guard let last = words.last else { return }
+        if Key(rawValue: last) != nil { words.removeLast() }
+        guard !words.isEmpty else { return }
+        enter(words.joined(separator: " ") + " " + key.rawValue + " ", into: &amount)
+    }
+    /// The box was left: from now on it shows the amount.
+    mutating func settle() { typed = "" }
+
+    /// Figures and keys one by one; a keyboard's own -, * and x are taken as well.
+    private static func reads(_ text: String) -> [String] {
+        var words: [String] = []
+        var figure = ""
+        for character in text where character != " " {
+            let key: String
+            switch character {
+            case "+": key = "+"
+            case "−", "-": key = "−"
+            case "×", "*", "x": key = "×"
+            default: figure.append(character); continue
+            }
+            if !figure.isEmpty { words.append(figure); figure = "" }
+            words.append(key)
+        }
+        if !figure.isEmpty { words.append(figure) }
+        return words
+    }
+    /// The amount as the form reads it. What can't be worked out stays as it was typed, so saving says what is wrong.
+    static func result(_ text: String) -> String {
+        var words: [String] = reads(text)
+        // A key that still waits for its figure changes nothing.
+        if let last = words.last, Key(rawValue: last) != nil { words.removeLast() }
+        guard !words.isEmpty else { return text }
+        if words.count == 1 { return words[0] }
+        let posix = Locale(identifier: "en_US_POSIX")
+        // Times goes before plus and minus: the finished parts, and the one being multiplied.
+        var total: Decimal = 0
+        var part: Decimal = 0
+        var adding: Decimal = 1
+        var key: Key = .plus
+        var whole = true
+        for (index, word) in words.enumerated() {
+            if index % 2 == 1 {
+                guard let next = Key(rawValue: word) else { return text }
+                key = next
+                continue
+            }
+            guard word.range(of: #"^\d{1,8}(\.\d{0,2})?$"#, options: .regularExpression) != nil,
+                  let figure = Decimal(string: word, locale: posix) else { return text }
+            if word.contains(".") { whole = false }
+            if index > 0, key == .times {
+                part *= figure
+            } else {
+                total += adding * part
+                part = figure
+                adding = key == .minus ? -1 : 1
+            }
+        }
+        total += adding * part
+        var rounded = Decimal()
+        NSDecimalRound(&rounded, &total, 2, .plain)
+        guard rounded > 0, rounded < 100_000_000 else { return text }
+        let hundredths: Int = NSDecimalNumber(decimal: rounded * 100).intValue
+        return whole ? String(hundredths / 100) : Currency.input(hundredths, "MYR")
+    }
+}
+
+/// The keys that add up, in the bar above the number pad, which has none of its own.
+struct SumKeys: View {
+    @Binding var sum: AmountSum
+    @Binding var amount: String
+    var body: some View {
+        ForEach(AmountSum.Key.allCases, id: \.self) { key in
+            Button {
+                var next: String = amount
+                sum.press(key, on: &next)
+                amount = next
+                FeedbackHaptics.selection()
+            } label: {
+                Image(systemName: key.symbol).font(.body.weight(.semibold))
+            }
+            .disabled(amount.isEmpty)
+            .accessibilityLabel(key.label)
+            .accessibilityIdentifier("amount.key." + key.symbol)
+        }
+    }
+}
+
+/// The box for the amount itself, in every form that lets figures be added up.
+struct AmountField: View {
+    @Binding var amount: String
+    @Binding var sum: AmountSum
+    /// Whether it is being typed in; once it is left only the amount stays.
+    let typing: Bool
+    var body: some View {
+        TextField("0.00", text: Binding(get: { sum.shown(amount) }, set: { text in
+            var next: String = amount
+            sum.enter(text, into: &next)
+            if next != amount { amount = next }
+        }))
+        .keyboardType(.decimalPad)
+        .onChange(of: typing) { _, now in if !now { sum.settle() } }
+    }
+}
+
 // MARK: - The amount
 
 /// The amount on the page itself, as large as a total: the currency in small grey type opens the list of currencies.
 struct EntryAmountRow<Field: View>: View {
     let amount: String
+    /// What was typed to get to it, where figures can be added up.
+    var sum = AmountSum()
     let currency: String
     var tint: Color = .primary
     /// Nil where the currency can't be changed.
@@ -266,10 +408,20 @@ struct EntryAmountRow<Field: View>: View {
         }
     }
     var body: some View {
+        // The box keeps its place in the view whether or not there is a sum under it: it is being typed in.
+        VStack(alignment: .leading, spacing: 2) {
+            row
+            if sum.adds(upTo: amount), let minor = try? Currency.parse(amount, code: currency) {
+                Text("= " + Currency.shown(minor, currency)).font(.title3.weight(.semibold)).monospacedDigit().foregroundStyle(tint)
+                    .accessibilityIdentifier("amount.sum")
+            }
+        }
+    }
+    private var row: some View {
         HStack(alignment: .center, spacing: 8) {
             unitLabel
             field()
-                .font(.system(size: Self.size(base, characters: amount.count, room: room), weight: .bold))
+                .font(.system(size: Self.size(base, characters: sum.shown(amount).count, room: room), weight: .bold))
                 .monospacedDigit().foregroundStyle(tint)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }

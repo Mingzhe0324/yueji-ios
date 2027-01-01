@@ -427,6 +427,7 @@ struct IncomeEditor: View {
     @State private var confirmingBudgetChange = false
     @State private var error: String?
     @FocusState private var typing: Bool
+    @State private var sum = AmountSum()
     private var operationKey: String { "income-" + (original?.id ?? draftID) }
     private var saving: Bool { model.isWorking(operationKey) }
     private func draft() throws -> IncomeEntry {
@@ -466,8 +467,8 @@ struct IncomeEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    EntryAmountRow(amount: amount, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($typing)
+                    EntryAmountRow(amount: amount, sum: sum, currency: currency, tint: IncomeStyle.tint, pickCurrency: { currency = $0 }) {
+                        AmountField(amount: $amount, sum: $sum, typing: typing).focused($typing)
                             .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("income.amount")
                     }
                     .amountMoon(AmountCompany(picked: kind.rawValue, saving: saving))
@@ -520,7 +521,7 @@ struct IncomeEditor: View {
             .navigationTitle(original == nil ? tr("记录收入", "Record income", "Rekod pendapatan") : tr("编辑收入", "Edit income", "Edit pendapatan"))
             .navigationBarTitleDisplayMode(.inline)
             .startsTyping($typing) { original == nil && amount.isEmpty }
-            .numberPadBar(saves: saving ? nil : (try? draft())?.cents, action: save)
+            .numberPadBar(saves: saving ? nil : (try? draft())?.cents, sum: typing ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() }.disabled(saving)

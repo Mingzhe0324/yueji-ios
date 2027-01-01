@@ -132,10 +132,9 @@ extension LedgerModel {
 struct EntriesWithoutAccountView: View {
     @Environment(\.locale) private var uiLocale
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.yuejiReduceMotion) private var reduceMotion
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hidden = false
-    @State private var selected = Set<String>()
+    @State var selected = Set<String>()
     @State private var accountID: String?
     @State private var keeping = false
     @State private var initialized = false
@@ -146,20 +145,8 @@ struct EntriesWithoutAccountView: View {
         FeedbackHaptics.selection()
     }
     private func row(_ entry: Expense) -> some View {
-        let on: Bool = selected.contains(entry.id)
-        return Button { toggle(entry.id) } label: {
-            HStack(spacing: 12) {
-                Image(systemName: on ? "checkmark.circle.fill" : "circle")
-                    .font(.title2).foregroundStyle(on ? IslandTheme.accent : Color(uiColor: .tertiaryLabel))
-                    .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
-                    .accessibilityHidden(true)
-                ExpenseRow(entry: entry)
-            }
-            .contentShape(Rectangle())
-        }
-        .rowInk()
-        .accessibilityAddTraits(on ? .isSelected : [])
-        .accessibilityIdentifier("without.entry")
+        EntryTickRow(entry: entry, on: selected.contains(entry.id)) { toggle(entry.id) }
+            .accessibilityIdentifier("without.entry")
     }
     @ViewBuilder private func section(_ title: String, _ entries: [Expense]) -> some View {
         if !entries.isEmpty {
@@ -860,6 +847,7 @@ struct BankTransferForm: View {
     /// Set inside the entry form: saving closes that whole screen.
     var onSaved: (() -> Void)? = nil
     @FocusState private var amountFocused: Bool
+    @State private var sum = AmountSum()
     @State private var countBeforeStart = false
     @State private var fromID = ""
     @State private var toID = ""
@@ -1000,8 +988,8 @@ struct BankTransferForm: View {
     @ViewBuilder private var amountSection: some View {
         ManualEntryTypeSection(selection: entryType ?? .constant("ownTransfer"), showsType: entryType != nil, company: AmountCompany(picked: fromID + ">" + toID, saving: saving)) {
             VStack(alignment: .leading, spacing: 8) {
-                EntryAmountRow(amount: amount, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
-                    TextField("0.00", text: $amount).keyboardType(.decimalPad).focused($amountFocused).disabled(fixed)
+                EntryAmountRow(amount: amount, sum: sum, currency: "MYR", alone: entryType == nil && original == nil && notice == nil) {
+                    AmountField(amount: $amount, sum: $sum, typing: amountFocused).focused($amountFocused).disabled(fixed)
                         .accessibilityLabel(tr("金额", "Amount", "Amaun")).accessibilityIdentifier("transfer.amount")
                 }
                 if original == nil && notice == nil {
@@ -1121,7 +1109,7 @@ struct BankTransferForm: View {
             .sheet(isPresented: $addingAccount) { BankAccountEditor() }
             .onAppear { initialize() }
             .startsTyping($amountFocused) { original == nil && notice == nil && amount.isEmpty }
-            .numberPadBar(saves: ready ? cents : nil, action: save)
+            .numberPadBar(saves: ready ? cents : nil, sum: amountFocused ? SumKeys(sum: $sum, amount: $amount) : nil, action: save)
             // An account added from here is the one that was missing.
             .onChange(of: model.ledger.bankAccounts.map(\.id)) { before, now in
                 guard let added = now.first(where: { !before.contains($0) }) else { return }

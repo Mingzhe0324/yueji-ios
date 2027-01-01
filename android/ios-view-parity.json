@@ -727,6 +727,20 @@
       "evidence": []
     },
     {
+      "id": "EntryFormViews.swift:SumKeys",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "EntryFormViews.swift:AmountField",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "EntryFormViews.swift:EntryAmountRow",
       "android": [],
       "behavior": "unreviewed",
@@ -1135,6 +1149,20 @@
     },
     {
       "id": "FeatureViews.swift:LedgerCategoryBatch",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:EntryTickRow",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "FeatureViews.swift:LedgerSelectionView",
       "android": [],
       "behavior": "unreviewed",
       "design": "unreviewed",

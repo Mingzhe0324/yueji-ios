@@ -131,6 +131,7 @@ extension Ledger {
     }
     // Called on app activation or the explicit Shortcuts action. Never claims an exact background timer.
     mutating func postDue(now: Date = Date(), only ruleID: String? = nil, force: Bool = false) throws {
+        if ruleID == nil { carryBudget(now: now) }
         for i in recurring.indices {
             guard recurring[i].isTracking, ruleID == nil || recurring[i].id == ruleID,
                   recurring[i].autoPost || force else { continue }
