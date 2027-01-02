@@ -289,7 +289,7 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   (`recordCashMove`), never spending or income. Cash is added the first time it is needed and never stands below zero.
 - **Somebody else's money is held, not earned** (`HeldMoney`, receipt purpose `credit`). It raises the balance, counts as a liability in
   the net worth, and leaves again with `passOn`, or pays for something bought for them (`recordPaidFor(usesHeld:)`).
-- **A receipt for several things needs one amount fewer than it has parts** (`ReceiptSplit`): the last part is always the rest, so the
+- **A receipt for several things needs one amount fewer than it has parts** (`IncomingSplit`): the last part is always the rest, so the
   parts can't miss the total. `ReceiptSplitSections` is the same on a notice and on the add screen.
 - **An answer looks the same everywhere** (`PurposeAnswer`): on a notice, on the add screen's tiles and inside a split.
 - **A bank's wording is only trusted when it was seen.** Words about cash machines offer an answer (`cashMachineMove`) and never record

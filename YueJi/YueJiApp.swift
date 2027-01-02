@@ -2574,7 +2574,7 @@ private struct ParkingStage: View {
 }
 /// RM350 paid in, RM50 of it Amy's.
 struct PreviewSplit: View {
-    @State private var split = ReceiptSplit(parts: [ReceiptPartDraft(purpose: "credit", amount: "50", person: "Amy")])
+    @State private var split = IncomingSplit(parts: [ReceiptPartDraft(purpose: "credit", amount: "50", person: "Amy")])
     var body: some View {
         NavigationStack {
             Form { ReceiptSplitSections(split: $split, total: 35_000, date: Date()) }

@@ -26,7 +26,7 @@ struct ReceiptPartDraft: Identifiable, Equatable {
 
 /// What one receipt was for: the parts with an amount of their own, and the rest, which is always what they leave. So the
 /// parts can't miss the total, and dividing RM350 into RM50 and the rest takes one amount.
-struct ReceiptSplit: Equatable {
+struct IncomingSplit: Equatable {
     var parts: [ReceiptPartDraft] = [ReceiptPartDraft(purpose: "credit")]
     var rest = ReceiptPartDraft(purpose: "income")
     func left(of total: Int) -> Int { total - parts.reduce(0) { $0 + $1.cents } }
@@ -90,7 +90,7 @@ struct ReceiptSplit: Equatable {
 struct ReceiptSplitSections: View {
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.yuejiReduceMotion) private var reduceMotion
-    @Binding var split: ReceiptSplit
+    @Binding var split: IncomingSplit
     let total: Int
     let date: Date
     var body: some View {
@@ -226,7 +226,7 @@ struct ReceiptAllocationView: View {
     let noticeID: String
     /// Opened as a question over another page: it closes once it is answered.
     var asks = false
-    @State private var split = ReceiptSplit()
+    @State private var split = IncomingSplit()
     /// What arrived, where the notice doesn't say.
     @State private var amount = ""
     @State private var date = Date()
@@ -719,7 +719,7 @@ struct ManualReceiptEntryView: View {
     }
     /// What cash paid in at a machine was; nobody but the person knows, so nothing is chosen beforehand.
     @State private var cashWas = ""
-    @State private var split = ReceiptSplit()
+    @State private var split = IncomingSplit()
     private var cashIn: Bool { entryType == "cashIn" }
     /// What the money was, whichever way it came in.
     private var answer: String {
