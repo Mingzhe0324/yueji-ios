@@ -71,7 +71,7 @@ func guessCategory(_ name: String, description: String = "") -> String {
         ("账单", ["electricity", "water bill", "utility bill", "broadband", "internet bill", "phone bill", "postpaid", "tenaga nasional", "tnb", "air selangor", "indah water", "iwk", "unifi", "maxis", "celcom", "digi", "celcomdigi", "u mobile", "yes telco", "rental", "rent", "房租", "电费", "水费", "网费", "电话费", "账单"]),
         ("餐饮", ["pan mee", "restaurant", "restoran", "kedai makan", "kopitiam", "mamak", "cafe", "coffee", "food", "grabfood", "foodpanda", "kfc", "mcdonald", "mcdonalds", "mcd", "zus", "tealive", "starbucks", "pizza", "bakery", "nasi", "ramen", "sushi", "餐", "饭", "咖啡", "面馆"]),
         ("交通", ["rfid", "toll", "parking", "petrol", "petronas", "petron", "shell", "caltex", "bhp", "grab", "rapidkl", "ktm", "lrt", "mrt", "油", "停车", "过路费"]),
-        ("购物", ["shopee", "lazada", "supermarket", "groceries", "grocery", "lotus", "aeon", "mydin", "econsave", "jaya grocer", "99 speedmart", "watsons", "guardian", "uniqlo", "购物", "超市"]),
+        ("购物", ["shopee", "lazada", "supermarket", "groceries", "grocery", "lotus", "aeon", "mydin", "econsave", "jaya grocer", "99 speedmart", "watsons", "guardian", "uniqlo", "mr diy", "mr d i y", "mrdiy", "daiso", "eco shop", "ecoshop", "ikea", "decathlon", "购物", "超市"]),
         ("娱乐", ["netflix", "spotify", "cinema", "gsc", "tgv", "steam", "disney", "youtube premium", "电影", "游戏"])
     ]
     for (category, words) in rules {
@@ -638,7 +638,7 @@ struct Ledger: Codable {
         if expenses.contains(where: { old in
             (old.source != "Apple Pay" || (explicit.isEmpty && old.transactionReference == nil)) && old.source != "手动" && old.source != "固定消费" &&
             old.cents == value && abs(old.date.timeIntervalSince(date)) <= 120 &&
-            merchantIdentity(old.merchant) == merchantIdentity(name)
+            sameShop(old.merchant, name)
         }) {
             makeRoomForNotices()
             guard tngNotices.count < 5000 else { throw LedgerError.invalid("通知记录已达上限。") }

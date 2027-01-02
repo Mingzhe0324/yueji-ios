@@ -539,6 +539,8 @@ final class BankNotificationAITests: XCTestCase {
         XCTAssertEqual(ledger.bankBalance(bank), 8750)
     }
     func testUnmatchedAccountAndDisabledAILeaveUnfamiliarPaymentPending() throws {
+        // Words no rule knows. "You made an online payment of RM12.50 to SHOP." is read without any AI.
+        let payment = "SHOP charged RM12.50 online."
         for enabled in [false, true] {
             var ledger = Ledger()
             _ = try ledger.receiveTNG(body: payment, date: stamp, eventID: nil, sourceApp: "Public Bank", analysis: proposal(payment), automaticBalances: enabled)

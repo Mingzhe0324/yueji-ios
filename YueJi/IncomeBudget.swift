@@ -30,6 +30,8 @@ struct BankAccount: Codable, Identifiable, Equatable {
     /// Explicit opt-in. Stored with the ledger, so mappings stay account-isolated.
     var automaticSource: String? = nil
     var automaticSuffix: String? = nil
+    /// The last four digits of the cards that spend from this account; they differ from the account's own.
+    var cardSuffixes: [String]? = nil
     // Legacy backup fields only. Saved routes no longer trigger automatic transfers.
     var transferDestinationID: String? = nil
     var transferOwnerName: String? = nil
@@ -522,8 +524,29 @@ extension Ledger {
         expenses.filter(\.lacksAccount).sorted { (a: Expense, b: Expense) -> Bool in a.date == b.date ? a.id < b.id : a.date > b.date }
     }
 
-    func automaticBankAccount(source: String, suffix: String?) -> String? {
-        guard validFinancialSource(source), source != "银行 / TNG", source != "Apple Pay" else { return nil }
+    func automaticBankAccount(for notice: TNGNotice) -> String? {
+        automaticBankAccount(source: notice.provider, suffix: notice.accountSuffix, words: notice.title + " " + notice.body)
+    }
+    /// Which account a notice belongs to, or nil when it isn't certain. `words` are the notice's own, to tell a card's number
+    /// from an account's.
+    func automaticBankAccount(source: String, suffix: String?, words: String? = nil) -> String? {
+        guard validFinancialSource(source), source != "Apple Pay" else { return nil }
+        // A card entered on an account, or chosen once for a payment.
+        if let suffix, suffix.count == 4 {
+            let holders: [BankAccount] = bankAccounts.filter { $0.institution != "TNG Card" && ($0.cardSuffixes ?? []).contains(suffix) }
+            let bank: String? = ["银行 / TNG", "Grab Card"].contains(source) ? nil : financialProvider(source) ?? source
+            func isOf(_ account: BankAccount) -> Bool { (account.automaticSource ?? account.institution).map { financialProvider($0) ?? $0 } == bank }
+            let own: [BankAccount] = bank == nil ? holders : holders.filter(isOf)
+            if own.count == 1 { return own[0].id }
+            // Another bank's card with the same digits doesn't count while this bank has an account here.
+            if own.isEmpty, holders.count == 1, !bankAccounts.contains(where: isOf) { return holders[0].id }
+        }
+        // The bank's name didn't come with the notice; the number of its card or account may still say which one it is.
+        if source == "银行 / TNG" {
+            guard let suffix, suffix.count == 4 else { return nil }
+            let numbered: [BankAccount] = bankAccounts.filter { $0.automaticSuffix == suffix && $0.institution != "TNG Card" }
+            return numbered.count == 1 ? numbered[0].id : nil
+        }
         let key = (financialProvider(source) ?? source).lowercased()
         if key == "grab card" {
             guard let suffix, suffix.count == 4 else { return nil }
@@ -544,8 +567,28 @@ extension Ledger {
             if !exact.isEmpty { return nil }
         }
         // A source-only rule is safe only when it is the sole configured account.
-        guard candidates.count == 1, candidates[0].automaticSuffix == nil else { return nil }
+        guard candidates.count == 1 else { return nil }
+        if let words, let suffix, !suffix.isEmpty, PaymentWords.namesCard(words) {
+            // The digits are a card's, so they don't have to be the account's. A credit card, or one this account doesn't
+            // list, is asked about once.
+            if !(candidates[0].cardSuffixes ?? []).isEmpty { return nil }
+            if candidates[0].automaticSuffix != nil { return notificationMatches(words, #"\bcredit card\b|\bkad kredit\b|信用卡"#) ? nil : candidates[0].id }
+        }
+        guard candidates[0].automaticSuffix == nil else { return nil }
         return candidates[0].id
+    }
+
+    /// A card chosen once for a payment is known from then on, and what waited with the same card finds its account.
+    mutating func rememberCard(of notice: TNGNotice, accountID: String?) {
+        guard let card = notice.cardSuffix, let accountID, let index = bankAccounts.firstIndex(where: { $0.id == accountID }),
+              !Self.isCash(bankAccounts[index]), bankAccounts[index].institution != "TNG Card", bankAccounts[index].automaticSuffix != card,
+              !(bankAccounts[index].cardSuffixes ?? []).contains(card), (bankAccounts[index].cardSuffixes ?? []).count < 10 else { return }
+        for i in bankAccounts.indices where (bankAccounts[i].cardSuffixes ?? []).contains(card) {
+            let rest: [String] = (bankAccounts[i].cardSuffixes ?? []).filter { $0 != card }
+            bankAccounts[i].cardSuffixes = rest.isEmpty ? nil : rest
+        }
+        bankAccounts[index].cardSuffixes = (bankAccounts[index].cardSuffixes ?? []) + [card]
+        _ = try? reconcileAutomaticAccounts()
     }
 
     func accountMatchExplanation(source: String, suffix: String?) -> String {
@@ -572,7 +615,7 @@ extension Ledger {
         var copy = self
         var count = 0
         for notice in tngNotices where notice.bankAccountID == nil && notice.status != "ignored" && !notice.possibleDuplicate && notice.resolution == nil && notice.settlementID == nil {
-            guard let accountID = automaticBankAccount(source: notice.provider, suffix: notice.accountSuffix),
+            guard let accountID = automaticBankAccount(for: notice),
                   let account = bankAccounts.first(where: { $0.id == accountID }), notice.date >= account.openingDate else { continue }
             if let expenseID = notice.expenseID {
                 guard let entry = expenses.first(where: { $0.id == expenseID }), entry.bankAccountID == nil,
@@ -714,6 +757,11 @@ extension Ledger {
             if let suffix = account.automaticSuffix {
                 guard account.automaticSource != nil, suffix.range(of: #"^[0-9]{4}$"#, options: .regularExpression) != nil else {
                     throw LedgerError.invalid(tr("账号尾号请输入 4 位数字。", "Enter the last four account digits.", "Masukkan empat digit akhir akaun."))
+                }
+            }
+            if let cards = account.cardSuffixes {
+                guard cards.count <= 10, Set(cards).count == cards.count, cards.allSatisfy({ $0.range(of: #"^[0-9]{4}$"#, options: .regularExpression) != nil }) else {
+                    throw LedgerError.invalid(tr("每张卡只填最后 4 位数字，最多 10 张。", "Enter only the last four digits of each card, up to ten cards.", "Masukkan empat digit akhir setiap kad sahaja, sehingga sepuluh kad."))
                 }
             }
             guard !account.id.isEmpty, account.id.count <= 200,
@@ -1655,6 +1703,7 @@ extension Ledger {
             // On the same account, keep a later notification pending for review.
             if statementEntry, let accountID, entry.bankAccountID == accountID { return true }
             if sameReference { return true }
+            if !sameName, sameShop(entry.merchant, payment.party), abs(entry.date.timeIntervalSince(date)) <= 120 { return true }
             return sameName && (accountID != nil && entry.bankAccountID == accountID || abs(entry.date.timeIntervalSince(date)) <= 120)
         }
     }

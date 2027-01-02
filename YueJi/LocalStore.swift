@@ -210,6 +210,11 @@ actor AutomationRecovery {
         if alreadyProcessed { analysis = nil }
         else { analysis = await BankNotificationAI.analyse(delivery, store: store) }
         let automaticBalances = store.isActive && BankNotificationAI.enabled(for: store)
+        // Paid in another currency: today's rate says what it comes to. Only the currency's name is asked about.
+        if !alreadyProcessed, delivery.kind == "notification", shouldReviewFinancialNotification(delivery.body, title: delivery.title),
+           let paid = PaymentWords.foreign(PaymentWords.withoutClosing(delivery.body)) {
+            _ = try? await AutomaticRates.shared.refresh(paid.code)
+        }
         var result: AutomationResult
         do { result = try store.change { try $0.applyDelivery(delivery, analysis: analysis, automaticBalances: automaticBalances) } }
         catch {

@@ -661,6 +661,9 @@ struct MainView: View {
                 // A slow exchange-rate service must not delay the local backup.
                 await AutoBackup.run()
                 await AutomaticRates.shared.refreshSaved()
+                let answers: [String: BankNotificationAnalysis] = await BankNotificationAI.readWaiting(model.ledger, store: .shared)
+                var tried: Ledger = model.ledger
+                if !answers.isEmpty, tried.takeAnalyses(answers) > 0 { _ = try? await model.mutate({ $0.takeAnalyses(answers) }, postRecurring: false) }
                 guard !Task.isCancelled else { return }
                 await model.refresh(postRecurring: false)
                 openPendingNotification()
