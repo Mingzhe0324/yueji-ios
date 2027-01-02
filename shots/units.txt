@@ -1,0 +1,30 @@
+	 Executed 10 tests, with 0 failures (0 unexpected) in 55.213 (55.222) seconds
+	 Executed 119 tests, with 1 failure (0 unexpected) in 62.911 (69.221) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 0.551 (0.552) seconds
+	 Executed 2 tests, with 0 failures (0 unexpected) in 1.003 (1.004) seconds
+	 Executed 20 tests, with 0 failures (0 unexpected) in 7.283 (7.297) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.144 (0.223) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 0.643 (0.644) seconds
+	 Executed 3 tests, with 0 failures (0 unexpected) in 1.392 (1.393) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 0.959 (8.634) seconds
+	 Executed 4 tests, with 0 failures (0 unexpected) in 1.556 (1.560) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 0.082 (0.085) seconds
+	 Executed 5 tests, with 0 failures (0 unexpected) in 1.020 (1.022) seconds
+	 Executed 537 tests, with 1 failure (0 unexpected) in 215.528 (230.601) seconds
+	 Executed 537 tests, with 1 failure (0 unexpected) in 215.528 (230.607) seconds
+	 Executed 6 tests, with 0 failures (0 unexpected) in 5.377 (5.380) seconds
+	 Executed 7 tests, with 0 failures (0 unexpected) in 12.648 (12.653) seconds
+	 Executed 72 tests, with 0 failures (0 unexpected) in 34.980 (35.077) seconds
+	 Executed 78 tests, with 0 failures (0 unexpected) in 2.388 (2.701) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.169 (0.205) seconds
+	 Executed 8 tests, with 0 failures (0 unexpected) in 0.737 (0.740) seconds
+	 Executed 84 tests, with 0 failures (0 unexpected) in 10.289 (10.334) seconds
+	 Executed 84 tests, with 0 failures (0 unexpected) in 12.400 (12.590) seconds
+	 Executed 9 tests, with 0 failures (0 unexpected) in 3.542 (3.809) seconds
+2027-01-02 12:42:32.621090+0000 YueJi[16651:49876] [Metadata] Failed to refresh AppShortcut parameters with error: Error Domain=LinkDaemon.ApplicationServiceInstance.Errors Code=2 "(null)"
+Test Case '-[YueJiTests.EverydayFlowTests testAIReadsWhatNoRuleKnows]' failed (0.273 seconds).
+YueJiTests/LedgerTests.swift:607: error: -[YueJiTests.EverydayFlowTests testAIReadsWhatNoRuleKnows] : XCTUnwrap failed: expected non-nil value of type "TNGNotice"
+Test Case '-[YueJiTests.EverydayFlowTests testEveryBanksPaymentGivesItsShop]' passed (22.727 seconds).
+Test Case '-[YueJiTests.IncomeBudgetTests testNativeTNGImagePDFRecognizesUprightAndSidewaysMultipageExport]' passed (28.033 seconds).
+Test Case '-[YueJiTests.UniversalBankAndPaymentTimeTests testAnySourceCanSaveCompletedPaymentAndRoundTrip]' passed (10.464 seconds).
+Test Case '-[YueJiTests.UniversalBankAndPaymentTimeTests testSharedPaymentWrappersAcrossEntireProviderDirectory]' passed (32.180 seconds).
