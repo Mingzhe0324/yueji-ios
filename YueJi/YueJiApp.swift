@@ -345,6 +345,7 @@ struct RestoredLedgerFeedback {
         // Edits, matched payments and restores move expected payments; reminders follow.
         Task { await RenewalReminders.sync(fresh) }
         Task { await WarrantyReminders.sync(fresh) }
+        Task { await HealthReminders.sync() }
         let days: WrittenDays = writtenDays
         Task { await MoonReminderKeeper.shared.sync(days) }
         // Opening the app on a new day or month moves the widget's figures even without a change.

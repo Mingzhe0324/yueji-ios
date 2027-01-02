@@ -40,7 +40,7 @@ enum ToolRoute: String, Hashable, Identifiable {
     case monthlyReview, yearReview, chargeWatch, duplicates
     case savings, challenges, debts, budgetSavings
     case health, netWorth, forecast, market
-    case taxRelief, warranties
+    case taxRelief, warranties, bodyHealth
     var id: String { rawValue }
 
     static var groups: [ToolGroup] {
@@ -50,7 +50,7 @@ enum ToolRoute: String, Hashable, Identifiable {
             ToolGroup(id: "review", title: tr("回顾", "Review", "Semak"), routes: [.monthlyReview, .yearReview, .chargeWatch]),
             ToolGroup(id: "goals", title: tr("目标", "Goals", "Matlamat"), routes: [.savings, .challenges, .debts]),
             ToolGroup(id: "money", title: tr("财务", "Money", "Kewangan"), routes: [.health, .netWorth, .forecast, .market]),
-            ToolGroup(id: "tax", title: tr("税务与凭证", "Tax & records", "Cukai & rekod"), routes: [.taxRelief, .warranties]),
+            ToolGroup(id: "tax", title: tr("税务与凭证", "Tax & records", "Cukai & rekod"), routes: [.taxRelief, .warranties, .bodyHealth]),
         ]
     }
     /// Under its tile: one long word would be cut off on a small iPhone.
@@ -81,6 +81,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .market: return tr("投资", "Investments", "Pelaburan")
         case .taxRelief: return tr("扣税整理", "Tax relief", "Pelepasan cukai")
         case .warranties: return tr("保修追踪", "Warranties", "Waranti")
+        case .bodyHealth: return tr("身体健康", "Body health", "Kesihatan badan")
         }
     }
     var symbol: String {
@@ -109,6 +110,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .market: return "chart.line.uptrend.xyaxis"
         case .taxRelief: return "percent"
         case .warranties: return "checkmark.shield.fill"
+        case .bodyHealth: return "stethoscope"
         }
     }
     var color: Color {
@@ -121,7 +123,7 @@ enum ToolRoute: String, Hashable, Identifiable {
         case .parking, .taxRelief: return IslandPalette.mint
         case .yearReview, .warranties: return IslandPalette.lavender
         case .chargeWatch, .debts, .health: return IslandPalette.coral
-        case .duplicates, .savings: return IslandPalette.berry
+        case .duplicates, .savings, .bodyHealth: return IslandPalette.berry
         case .market: return IslandPalette.lagoon
         }
     }

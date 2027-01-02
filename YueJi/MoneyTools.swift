@@ -457,11 +457,14 @@ struct DeviceSettings: Codable, Equatable {
     /// Payment details and DuitNow QR shown to friends.
     var payTo: String? = nil
     var payQR: Data? = nil
+    /// Body checks: kept beside the ledger and out of cloud sync.
+    var bodyHealth: HealthData? = nil
     var isValid: Bool {
         let estimates: [String: TaxEstimateInputs] = taxEstimates ?? [:]
         guard estimates.count <= 200, estimates.keys.allSatisfy({ Int($0).map { (2000...2100).contains($0) } ?? false }) else { return false }
         if let fuelQuota, !(fuelQuota.isFinite && fuelQuota > 0 && fuelQuota <= 10_000) { return false }
         if let debtExtraCents, !(0...100_000_000_000).contains(debtExtraCents) { return false }
+        guard bodyHealth?.isValid ?? true else { return false }
         return (debtStrategy?.count ?? 0) <= 40 && (payTo?.count ?? 0) <= 300 && (payQR?.count ?? 0) <= 3_000_000
     }
 }
@@ -489,6 +492,7 @@ enum DeviceSettingsStore {
         if defaults.object(forKey: TaxFilingReminders.enabledKey) != nil { settings.filingReminders = defaults.bool(forKey: TaxFilingReminders.enabledKey) }
         if let payTo = defaults.string(forKey: PaymentDetails.payToKey), !payTo.isEmpty { settings.payTo = String(payTo.prefix(300)) }
         if let qr = PaymentDetails.qrData(), qr.count <= 3_000_000 { settings.payQR = qr }
+        if let health = try? BodyHealthStore.read(folder), health.isValid { settings.bodyHealth = health }
         // A backup must never fail over a setting, so anything out of range is left out.
         guard settings.isValid, settings != DeviceSettings() else { return nil }
         return settings
@@ -509,6 +513,16 @@ enum DeviceSettingsStore {
         if let on = settings.filingReminders { defaults.set(on, forKey: TaxFilingReminders.enabledKey) }
         if let payTo = settings.payTo { defaults.set(payTo, forKey: PaymentDetails.payToKey) }
         if let qr = settings.payQR, PaymentDetails.qrData() == nil { PaymentDetails.saveQR(qr) }
+        if let health = settings.bodyHealth {
+            // A file that can't be read is left alone.
+            do {
+                var kept: HealthData = try BodyHealthStore.read(folder) ?? HealthData()
+                kept.merge(health)
+                try BodyHealthStore.write(kept, folder)
+            } catch {}
+            Task { @MainActor in BodyHealthStore.shared.load() }
+            Task { await HealthReminders.sync() }
+        }
     }
 }
 

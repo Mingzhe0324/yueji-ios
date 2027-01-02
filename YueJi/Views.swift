@@ -1304,6 +1304,12 @@ struct NotificationDestinationView: View {
                     NetWorthView()
                         .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
                 }
+            } else if target.kind == "bodyHealth" {
+                // A body check reminder opens the page its report goes into.
+                NavigationStack {
+                    BodyHealthView()
+                        .toolbar { ToolbarItem(placement: .cancellationAction) { Button(tr("完成", "Done", "Selesai"), systemImage: "xmark") { dismiss() } } }
+                }
             } else if target.kind == "recurring" {
                 // A renewal reminder opens its schedule.
                 NavigationStack {

@@ -346,7 +346,7 @@ struct WhatsNew: Identifiable {
     let color: Color
     let title: String
     let detail: String
-    var id: String { symbol }
+    var id: String { title }
     private static var iconDetail: String {
         let detail: String = tr("在主屏幕按住月记的图标：记一笔、记收入、转账或扫描小票。宽的小组件上也有这四个按钮。", "Hold the YueJi icon on the Home Screen: add an entry, income or a transfer, or scan a receipt. The wide widget has the same four buttons.", "Tekan lama ikon YueJi di Skrin Utama: tambah rekod, pendapatan atau pindahan, atau imbas resit. Widget lebar juga ada empat butang itu.")
         if IconShortcut.listening { return detail }
@@ -356,7 +356,9 @@ struct WhatsNew: Identifiable {
     /// How many of them stand open; the rest is folded away.
     static let fresh = 5
     static var latest: [WhatsNew] {
-        [WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
+        [WhatsNew(symbol: "stethoscope", color: IslandPalette.berry, title: tr("身体健康", "Body health", "Kesihatan badan"),
+                  detail: tr("在工具里选验血或体检的 PDF，月记会列出每项结果、给总分和建议，并提醒你下次体检。报告只在 iPhone 上读取，不会同步到云端。", "In Tools, choose the PDF of a blood test or body check. YueJi lists every result, gives a score and suggestions, and reminds you of the next check. Reports are read on your iPhone and never go to cloud sync.", "Di Alat, pilih PDF ujian darah atau pemeriksaan badan. YueJi menyenaraikan setiap keputusan, memberi skor dan cadangan, serta mengingatkan pemeriksaan seterusnya. Laporan dibaca pada iPhone anda dan tidak disegerakkan ke awan.")),
+         WhatsNew(symbol: "arrow.left.arrow.right", color: IslandPalette.leaf, title: tr("一笔转账，两条通知", "One transfer, two notices", "Satu pindahan, dua notifikasi"),
                   detail: tr("自己的账户之间转账，两家银行都会通知。不管是哪家银行、先后顺序，月记都会找出另一边，合成一笔，只算一次。同一个名字确认过一次，以后自动合并。", "Moving money between your own accounts makes two notices. Whichever banks they are and whichever comes first, YueJi finds the other half and counts the money once. Confirm a name as yours once, and the next ones join by themselves.", "Memindahkan wang antara akaun sendiri menghasilkan dua notifikasi. Tidak kira bank mana atau yang mana dahulu, YueJi mencari separuh lagi dan mengira wang sekali sahaja. Sahkan satu nama sekali, dan yang berikutnya bergabung sendiri.")),
          WhatsNew(symbol: "scalemass.fill", color: IslandPalette.mint, title: tr("资产与负债", "Assets and liabilities", "Aset dan liabiliti"),
                   detail: tr("账户页现在直接显示资产、负债和净资产，并列出每一项。可以记定期存款、保险、黄金、押金、个人贷款和先买后付；定存和保费到期前会提醒。", "The Accounts tab now shows your assets, liabilities and net worth, and lists each one. Fixed deposits, insurance, gold, deposits paid, personal loans and pay later have their own types, with a reminder before a deposit matures or a premium is due.", "Tab Akaun kini menunjukkan aset, liabiliti dan nilai bersih anda, serta menyenaraikan setiap satu. Deposit tetap, insurans, emas, deposit dibayar, pinjaman peribadi dan bayar kemudian ada jenisnya sendiri, dengan peringatan sebelum deposit matang atau premium perlu dibayar.")),

@@ -1005,6 +1005,12 @@ struct OverviewToolsView: View {
     @EnvironmentObject private var model: LedgerModel
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @AppStorage(ChargeWatch.dismissedKey) private var chargeDismissed = ""
+    @ObservedObject private var bodyHealth = BodyHealthStore.shared
+    /// Under Body health only that a check is due: the score itself is nobody else's business.
+    private var checkDue: String? {
+        guard let day = bodyHealth.data.nextCheck(), day < Date().addingTimeInterval(30 * 86_400) else { return nil }
+        return tr("该体检了", "Check due", "Perlu periksa")
+    }
     /// Live figures under the tool names, worked out once per ledger change, language and day.
     private var badges: [ToolRoute: String] {
         let key: String = "tools.badges|" + AppLanguage.localeID + "|" + (hideAmounts ? "h" : "s") + "|" + chargeDismissed
@@ -1034,7 +1040,7 @@ struct OverviewToolsView: View {
                 Section {
                     LazyVGrid(columns: columns, spacing: 14) {
                         ForEach(group.routes) { route in
-                            tile(route, badge: live[route])
+                            tile(route, badge: route == .bodyHealth ? checkDue : live[route])
                         }
                     }
                     .padding(.horizontal, -8).padding(.vertical, 6)
@@ -1058,6 +1064,7 @@ struct OverviewToolsView: View {
             }
         }
         .sheet(isPresented: $adding) { ExpenseEditor(original: nil) }
+        .onAppear { if !model.isPreview { bodyHealth.load() } }
     }
     private func tile(_ route: ToolRoute, badge: String?) -> some View {
         Button { open(ToolOpening(route: route)) } label: {
@@ -1100,6 +1107,7 @@ struct OverviewToolsView: View {
         case .market: return AnyView(InvestmentWatchView())
         case .taxRelief: return AnyView(TaxReliefView())
         case .warranties: return AnyView(WarrantiesView())
+        case .bodyHealth: return AnyView(BodyHealthView())
         case .travel: return AnyView(TravelBooksView())
         }
     }

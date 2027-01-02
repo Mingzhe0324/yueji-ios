@@ -495,11 +495,13 @@ func moneyHealthColor(_ score: Int?) -> Color {
     return IslandPalette.coral
 }
 
-private struct MoneyHealthRing: View {
+/// Also the ring of a body check's score.
+struct MoneyHealthRing: View {
     @Environment(\.yuejiReduceMotion) private var reduceMotion
     let score: Int?
     var ready: Int = 0
     var total: Int = 4
+    var label: String? = nil
     @State private var shown: Double = 0
     /// The score, or before there is one, how many parts are ready.
     private var target: Double { score.map { Double($0) / 100 } ?? Double(ready) / Double(max(total, 1)) }
@@ -525,7 +527,7 @@ private struct MoneyHealthRing: View {
         // The stroke is drawn on the circle's edge, half of it outside; the list would cut that half off.
         .padding(5)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
+        .accessibilityLabel(label ?? tr("财务健康分数", "Money health score", "Skor kesihatan kewangan"))
         .accessibilityValue(score.map { String($0) } ?? "\(ready)/\(total)")
     }
 }

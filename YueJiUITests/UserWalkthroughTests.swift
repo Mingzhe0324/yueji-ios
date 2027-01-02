@@ -107,6 +107,7 @@ final class UserWalkthroughTests: XCTestCase {
         ("tools.savings", "Savings goals"), ("tools.challenges", "Challenges"), ("tools.debtPayoff", "Debt payoff"),
         ("tools.moneyHealth", "Money health"), ("tools.netWorth", "Net worth"), ("tools.forecast", "Month-end forecast"),
         ("tools.market", "Investments"), ("tools.taxRelief", "Tax relief"), ("tools.warranties", "Warranties"),
+        ("tools.bodyHealth", "Body health"),
     ]
 
     private func walkTools() {
