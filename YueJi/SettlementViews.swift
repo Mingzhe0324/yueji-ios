@@ -1337,20 +1337,19 @@ struct FriendDetailView: View {
                     .multilineTextAlignment(.center)
                     .frame(maxWidth: .infinity)
                     .pageRow(top: 8, bottom: 9)
-                    // Only what can be done now: nothing to settle or ask for once a friend is settled.
+                    // The same four for everyone, each always in its place. What has nothing to do right now is grey:
+                    // settling with someone who is settled, reminding someone who owes nothing.
                     QuickActionBar {
-                        if !settled {
-                            QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "checkmark", tint: IslandPalette.mint) {
-                                route = .settle
-                            }
+                        QuickActionButton(title: tr("结算", "Settle", "Selesaikan"), symbol: "checkmark", tint: IslandPalette.mint, identifier: "friend.settle") {
+                            route = .settle
                         }
-                        if net > 0 {
-                            QuickActionButton(title: tr("提醒", "Remind", "Ingatkan"), symbol: "bubble.left.and.text.bubble.right", tint: IslandPalette.sky) {
-                                send(friend)
-                            }
-                            QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {
-                                showingQR = true
-                            }
+                        .disabled(settled)
+                        QuickActionButton(title: tr("提醒", "Remind", "Ingatkan"), symbol: "bubble.left.and.text.bubble.right", tint: IslandPalette.sky, identifier: "friend.remind") {
+                            send(friend)
+                        }
+                        .disabled(net <= 0)
+                        QuickActionButton(title: tr("收款码", "My QR", "QR saya"), symbol: "qrcode", tint: IslandPalette.pumpkin) {
+                            showingQR = true
                         }
                         QuickActionButton(title: tr("分享账单", "Statement", "Penyata"), symbol: "square.and.arrow.up", tint: IslandPalette.lavender) {
                             route = .statement

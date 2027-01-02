@@ -291,8 +291,17 @@ its lit page, bold section headings, tinted card icons and the expenses card.
   `NoticePurposeGrid`. A recorded payment: the tiles under "Was it something else?" (`NoticeOtherUses`). No link below a
   grid repeats one of its tiles. Chosen on the page before, the answer shows as one row with Change.
 - **The other half of a transfer is offered first** (`TransferMatchSection`, `Ledger.transferMatch`): same amount, another
-  account, within half an hour, and only when there is exactly one. A tap joins them; a recorded transfer isn't counted again.
+  account, and only when there is exactly one it can be. Half an hour comes first, then up to three days if the money left
+  before it arrived and the names don't speak against it. A half already recorded as spending counts too: joining removes it.
+- **Halves join by themselves only when nothing is left to ask**: a notice whose transfer is recorded already
+  (`linkWaitingTransfer`, `joinWaitingNotices`), or two clear notices in one name confirmed as the person's own before
+  (`joinOwnTransfer`). Words no rule reads may say which way money went (`transferDirection`), never what it was for.
+- **Assets and liabilities stand on the Accounts tab** (`WorthCard`, `WorthSections`), with the same two figures and the same
+  lists as the Net worth page. A fixed deposit counts at the amount placed; an insurance policy only at its cash value, its
+  sum insured is shown and never counted. Both remind a week and a day before their date (`RenewalReminders.worthPlan`).
 - **A settlement waiting for its payment** is listed only when one of exactly this amount exists.
+- **Everyone on the People tab has the same buttons**: Settle, Remind, My QR and Statement, always in that order. One
+  with nothing to do is grey, never gone.
 
 ## Every payment has an answer (3.9.0)
 

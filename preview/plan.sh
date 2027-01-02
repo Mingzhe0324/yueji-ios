@@ -1,20 +1,24 @@
-# 3.10.0: one set of answers, the other half of a transfer.
+# 3.10.0: assets and liabilities.
 look light
 clock 12
 N="-festivalThemes NO -previewStill YES -yearStory.offered.v1 2026+"
-still n_halfout 18 -previewScreen halfout -appLanguage zh -previewHalf YES -previewHalfDone YES $N
-still n_halfin 8 -previewScreen halfin -appLanguage en -previewHalf YES $N
-still n_incoming 8 -previewScreen incoming -appLanguage zh $N
-still n_notice 8 -previewScreen notice -appLanguage en $N
-still n_noticeatm 8 -previewScreen noticeatm -appLanguage zh -previewHeld YES $N
-still n_refund 8 -previewScreen incomingrefund -appLanguage en $N
-still n_recorded 8 -previewScreen recorded -appLanguage en $N
+still w_tab5 18 -previewTab 5 -appLanguage en $N
+still w_tab5_b 8 -previewTab 5 -previewScroll 620 -appLanguage zh $N
+still w_tab5_c 8 -previewTab 5 -previewScroll 1000 -appLanguage en $N
+still w_networth 8 -previewScreen networth -appLanguage en $N
+still w_networth_b 8 -previewScreen networth -previewScroll 700 -appLanguage zh $N
+still w_new 8 -previewScreen worthnew -appLanguage zh $N
+still w_fd 8 -previewScreen worthfd -appLanguage en $N
+still w_ins 8 -previewScreen worthins -appLanguage en $N
+still w_spentout 8 -previewScreen halfout -appLanguage en -previewHalf YES -previewHalfSpent YES $N
+still w_halfin 8 -previewScreen halfin -appLanguage zh -previewHalf YES $N
 look dark
-still n_recordedd 8 -previewScreen recorded -appLanguage zh $N
-still n_halfoutd 8 -previewScreen halfout -appLanguage en -previewHalf YES -previewHalfDone YES $N
+still w_tab5d 8 -previewTab 5 -appLanguage zh $N
+still w_tab5d_b 8 -previewTab 5 -previewScroll 700 -appLanguage en $N
 look light
 phone "iPhone SE (3rd generation)"
-still s_halfout 12 -previewScreen halfout -appLanguage ms -previewHalf YES -previewHalfDone YES $N
-still s_incoming 12 -previewScreen incoming -appLanguage ms $N
-still s_recorded 12 -previewScreen recorded -appLanguage ms $N
+still x_tab5 12 -previewTab 5 -appLanguage ms $N
+still x_tab5_b 12 -previewTab 5 -previewScroll 700 -appLanguage ms $N
+still x_ins 12 -previewScreen worthins -appLanguage ms $N
+still x_half 12 -previewScreen halfin -appLanguage ms -previewHalf YES $N
 stamp "pages over"

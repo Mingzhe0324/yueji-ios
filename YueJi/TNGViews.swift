@@ -535,6 +535,8 @@ struct TNGNoticeView: View {
                     }
                 }
                 if let expenseID = notice.expenseID {
+                    // Recorded by itself, and the same money then reached another account.
+                    TransferMatchSection(notice: notice, chooseAccounts: { ownTransferRoute = .notice(notice) }, onLinked: {})
                     Section {
                         if let entry = model.expense(id: expenseID) {
                             NavigationLink { ExpenseDetailView(id: entry.id, embeddedInNavigation: true) } label: { ExpenseRow(entry: entry) }

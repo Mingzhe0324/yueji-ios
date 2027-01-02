@@ -800,10 +800,37 @@ enum RenewalReminders {
         let components: DateComponents
         let title: String
         let body: String
+        /// What a tap opens.
+        var kind = "recurring"
+    }
+
+    /// A fixed deposit that matures and an insurance premium that falls due: a week before, and the day before. Most banks
+    /// renew a deposit by themselves, so the time to decide is before that day.
+    static func worthPlan(_ ledger: Ledger, now: Date = Date()) -> [Planned] {
+        var result: [Planned] = []
+        let calendar: Calendar = .app
+        for item in ledger.netWorthItems where item.group.hasDueDate {
+            guard let due = item.dueDate else { continue }
+            for lead in [7, 1] {
+                guard let day = calendar.date(byAdding: .day, value: -lead, to: calendar.startOfDay(for: due)),
+                      let fire = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day), fire > now else { continue }
+                let date: String = dateLabel(due)
+                let deposit: Bool = item.group == .fixedDeposit
+                let name: String = UserDefaults.standard.bool(forKey: "hideNotificationDetails") ? item.group.label : item.name
+                result.append(Planned(identifier: prefix + "worth." + item.id + "." + String(lead), ruleID: item.id, fire: fire,
+                                      components: calendar.triggerComponents(for: fire),
+                                      title: deposit ? tr("月记 · 定期存款到期", "YueJi · Fixed deposit matures", "YueJi · Deposit tetap matang")
+                                          : tr("月记 · 保费提醒", "YueJi · Insurance premium", "YueJi · Premium insurans"),
+                                      body: deposit ? tr("\(name) 将在 \(date) 到期。", LocalizedPhrase("\(name) matures on \(date)."), "\(name) matang pada \(date).")
+                                          : tr("\(name) 的保费应在 \(date) 缴付。", LocalizedPhrase("The premium for \(name) is due on \(date)."), "Premium \(name) perlu dibayar pada \(date)."),
+                                      kind: "worth"))
+            }
+        }
+        return result
     }
 
     static func plan(_ ledger: Ledger, now: Date = Date()) -> [Planned] {
-        var result: [Planned] = []
+        var result: [Planned] = worthPlan(ledger, now: now)
         for rule in ledger.recurring where rule.isTracking {
             guard let lead = rule.reminderDays, let first = rule.upcomingIndex(now: now) else { continue }
             let c = rule.calendar
@@ -860,7 +887,7 @@ enum RenewalReminders {
         let pending = await center.pendingNotificationRequests().filter { $0.identifier.hasPrefix(prefix) }
         let stale = pending.map(\.identifier).filter { !wantedIDs.contains($0) }
         if !stale.isEmpty { center.removePendingNotificationRequests(withIdentifiers: stale) }
-        let followed = Set(ledger.recurring.filter { $0.isTracking && $0.reminderDays != nil }.map(\.id))
+        let followed = Set(ledger.recurring.filter { $0.isTracking && $0.reminderDays != nil }.map(\.id) + ledger.netWorthItems.map(\.id))
         let delivered = await center.deliveredNotifications().map(\.request).filter {
             $0.identifier.hasPrefix(prefix) && !followed.contains($0.content.userInfo["recordID"] as? String ?? "")
         }
@@ -884,7 +911,7 @@ enum RenewalReminders {
         content.body = item.body
         content.sound = LedgerNotifications.automationSound
         content.threadIdentifier = "yueji.renewal"
-        content.userInfo = ["recordID": item.ruleID, "recordKind": "recurring"]
+        content.userInfo = ["recordID": item.ruleID, "recordKind": item.kind]
         return UNNotificationRequest(identifier: item.identifier, content: content,
                                      trigger: UNCalendarNotificationTrigger(dateMatching: item.components, repeats: false))
     }

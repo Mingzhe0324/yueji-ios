@@ -659,6 +659,15 @@ enum PreviewExtras {
                 try? ledger.resolveOwnAccountTransfer(noticeIDs: ["half-tng"], fromAccountID: "tour-maybank", toAccountID: "tour-tng", cents: 10_000, date: moved.addingTimeInterval(5))
             }
         }
+        if UserDefaults.standard.bool(forKey: "previewHalfSpent"), let i = ledger.tngNotices.firstIndex(where: { $0.id == "half-rhb" }) {
+            ledger.expenses.append(Expense(bankAccountID: "tour-maybank", id: "half-spent", merchant: "LEE MEI LING", cents: 10_000, date: ledger.tngNotices[i].date, category: "其他", source: "Maybank"))
+            ledger.tngNotices[i].kind = "payment"; ledger.tngNotices[i].status = "recorded"; ledger.tngNotices[i].expenseID = "half-spent"
+        }
+        var deposit = NetWorthItem(id: "fd-1", name: "Maybank 12-month FD", group: .fixedDeposit, cents: 1_000_000, ratePercent: 3.65)
+        deposit.startDate = day(345); deposit.dueDate = day(-20)
+        var policy = NetWorthItem(id: "ins-1", name: "AIA medical card", group: .insurance, cents: 0)
+        policy.coverCents = 100_000_000; policy.premiumCents = 21_000; policy.premiumYearly = false; policy.dueDate = day(-45)
+        ledger.netWorthItems += [deposit, policy, NetWorthItem(id: "pl-1", name: "SPayLater", group: .payLater, cents: 42_000, monthlyCents: 14_000)]
         if UserDefaults.standard.bool(forKey: "previewHeld") {
             let rows: [(String, String, Int, Int)] = [("held-1", "Amy", 5_000, 1), ("held-2", "Mei Ling", 12_000, 4)]
             for row in rows {
@@ -1082,7 +1091,11 @@ struct PreviewScreens: View {
         case "noticeloan": NavigationStack { FinancialNoticeReviewView(id: "more-n1", initialPurpose: "loan") }
         case "rates": NavigationStack { RatesView() }
         case "backupdetails": BackupDetailsView()
+        case "anyfriend": NavigationStack { FriendDetailView(key: UserDefaults.standard.string(forKey: "previewFriend") ?? "amy") }
         case "halfout": NavigationStack { NoticePage(id: "half-rhb") }
+        case "worthnew": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: nil) }
+        case "worthfd": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "fd-1" }) }
+        case "worthins": Color(uiColor: .systemGroupedBackground).sheet(isPresented: .constant(true)) { NetWorthItemEditor(original: model.ledger.netWorthItems.first { $0.id == "ins-1" }) }
         case "halfin": NavigationStack { NoticePage(id: "half-tng") }
         case "incomingrefund": NavigationStack { NoticePage(id: "more-n2", initialPurpose: "refund") }
         case "recorded": NavigationStack { TNGNoticeView(id: "more-n3") }

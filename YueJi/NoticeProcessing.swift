@@ -130,6 +130,9 @@ extension Ledger {
                 message += "\n" + tr("建议分类（用途待确认）：", "Suggested category (purpose unconfirmed): ", "Cadangan kategori (tujuan belum disahkan): ") + categoryLabel(suggested)
             }
         }
+        if tngNotices.count > previousCount, let notice = tngNotices.last, transferMatch(for: notice) != nil {
+            message += "\n" + tr("看起来是一笔转账的另一边。打开它，点一下就能合并。", "It looks like the other half of a transfer. Open it and join them with one tap.", "Nampaknya separuh lagi satu pindahan. Buka dan gabungkan dengan satu ketikan.")
+        }
         let parsed = parseFinancialNotification(body, title: title, sourceApp: sourceApp)
         let accepted = parsed != nil || (automaticBalances && analysis?.checked(body: body, title: title, source: sourceApp) != nil)
         let savedNotice = tngNotices.count > previousCount ? tngNotices.last : nil
@@ -169,10 +172,32 @@ extension Ledger {
     /// arrives within minutes with the same amount on the transfer's other account; it is linked,
     /// never counted again, because the transfer already moved both balances.
     func waitingTransfer(for notice: TNGNotice) -> BankTransfer? {
-        guard notice.bankAccountID != nil, notice.cents != nil, notice.kind != "unknown",
-              !notice.possibleDuplicate, notice.settlementID == nil, notice.resolution == nil else { return nil }
-        let matches: [BankTransfer] = bankTransfers.filter { transferAwaits($0, notice, incoming: notice.kind == "incoming") }
+        guard notice.bankAccountID != nil, !notice.possibleDuplicate, notice.settlementID == nil, notice.resolution == nil,
+              let incoming = transferWay(notice) else { return nil }
+        // Words no rule reads are enough here, unless they tell of a purchase, a refund or cash.
+        if notice.kind == "unknown" {
+            let words: String = notice.title + " " + notice.body
+            guard cashMachineMove(words) == nil,
+                  !notificationMatches(words, #"\b(?:refund|reversal|reversed|cash\s?back|purchase|spent|charged|merchant|loan|salary|dividend|interest|pulangan|pembelian|gaji)\b|退款|返现|消费|工资|利息"#),
+                  incoming || !notificationMatches(words, #"\b(?:paid|payment|bayaran|pembayaran|dibayar|membayar)\b|付款|支付"#) else { return nil }
+        }
+        let matches: [BankTransfer] = bankTransfers.filter { transferAwaits($0, notice, incoming: incoming) }
         return matches.count == 1 ? matches[0] : nil
+    }
+
+    /// Links a notice that just arrived to the transfer waiting for it, and says so. Nil when none does, or when anything
+    /// is unclear: the notice then stays in the inbox.
+    mutating func linkWaitingTransfer(_ notice: TNGNotice) -> String? {
+        guard let waiting = waitingTransfer(for: notice) else { return nil }
+        do {
+            try resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
+                                          cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
+        } catch { return nil }
+        let from = bankAccounts.first { $0.id == waiting.fromAccountID }?.name ?? "—"
+        let to = bankAccounts.first { $0.id == waiting.toAccountID }?.name ?? "—"
+        return tr("已关联到转账 \(from) → \(to)，两边余额已记过，不会重复计算。",
+                  LocalizedPhrase("Linked to your transfer \(from) → \(to). Both balances were already updated, so nothing is counted twice."),
+                  "Dipautkan ke pindahan \(from) → \(to). Kedua-dua baki sudah dikemas kini, jadi tiada yang dikira dua kali.")
     }
 
     mutating func receiveTNG(body: String, title: String = "", date: Date?, eventID: String?, now: Date = Date(), sourceApp: String? = nil, analysis: BankNotificationAnalysis? = nil, automaticBalances: Bool = false) throws -> String {
@@ -234,6 +259,7 @@ extension Ledger {
                 }
             }
             tngNotices.append(notice)
+            if let linked = linkWaitingTransfer(notice) { return linked }
             return tr("交易通知已保留待确认，未计入消费。", "Transaction notification kept for review; excluded from spending.", "Notifikasi transaksi disimpan untuk semakan; tidak dikira sebagai belanja.")
         }
         let timestamp = verified.transactionDate ?? date ?? now
@@ -310,18 +336,14 @@ extension Ledger {
         if let eventKey { seenEvents.insert(eventKey) }
         // The other side of a transfer already recorded: link it so it isn't handled twice.
         // A card payment is never taken for a transfer's evidence unless it is a top-up.
-        if notice.kind != "payment" || ownTopUp, let waiting = waitingTransfer(for: notice) {
-            do {
-                try resolveOwnAccountTransfer(noticeIDs: [notice.id], fromAccountID: waiting.fromAccountID, toAccountID: waiting.toAccountID,
-                                              cents: waiting.cents, date: waiting.date, existingTransferID: waiting.id)
-                let from = bankAccounts.first { $0.id == waiting.fromAccountID }?.name ?? "—"
-                let to = bankAccounts.first { $0.id == waiting.toAccountID }?.name ?? "—"
-                return tr("已关联到转账 \(from) → \(to)，两边余额已记过，不会重复计算。",
-                          LocalizedPhrase("Linked to your transfer \(from) → \(to). Both balances were already updated, so nothing is counted twice."),
-                          "Dipautkan ke pindahan \(from) → \(to). Kedua-dua baki sudah dikemas kini, jadi tiada yang dikira dua kali.")
-            } catch {
-                // Anything unclear stays in the inbox as before.
-            }
+        if notice.kind != "payment" || ownTopUp, let linked = linkWaitingTransfer(notice) { return linked }
+        // Both halves are here and the money is the person's own, as it was before.
+        if let joined = joinOwnTransfer(noticeID: notice.id) {
+            let from = bankAccounts.first { $0.id == joined.fromAccountID }?.name ?? "—"
+            let to = bankAccounts.first { $0.id == joined.toAccountID }?.name ?? "—"
+            return tr("已记为转账 \(from) → \(to)，两条通知合为一笔，只算一次。",
+                      LocalizedPhrase("Recorded as a transfer \(from) → \(to). Both notices are joined and counted once."),
+                      "Direkod sebagai pindahan \(from) → \(to). Kedua-dua notifikasi digabungkan dan dikira sekali.")
         }
         if notice.verifiedIncomingBalance == true {
             return tr("收款已更新匹配账户余额，用途待确认；尚未计入收入。", "Receipt updated the matched account balance. Purpose is awaiting review; not counted as income.", "Penerimaan mengemas kini baki akaun sepadan. Tujuan menunggu semakan; belum dikira sebagai pendapatan.")

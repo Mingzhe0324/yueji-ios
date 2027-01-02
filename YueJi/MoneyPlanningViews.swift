@@ -119,6 +119,119 @@ private struct OwnAndOweBar: View {
     }
 }
 
+/// What I own and what I owe, each with its name over its figure, and the bar that weighs one against the other.
+/// The Accounts tab and the Net worth page show the same two figures.
+struct AssetsAndLiabilities: View {
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
+    private func figure(_ title: String, _ cents: Int, _ color: Color, _ ink: Color) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                Circle().fill(color).frame(width: 8, height: 8).accessibilityHidden(true)
+                Text(title).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+            }
+            Text(hidden ? "•••" : money(cents)).font(.title3.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(ink).lineLimit(1).minimumScaleFactor(0.6)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+    var body: some View {
+        let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 16))
+        VStack(alignment: .leading, spacing: 10) {
+            sides {
+                figure(tr("资产", "Assets", "Aset"), snapshot.assets, IslandPalette.mint, .primary)
+                figure(tr("负债", "Liabilities", "Liabiliti"), snapshot.liabilities, IslandPalette.coral, snapshot.liabilities > 0 && !hidden ? IslandPalette.coral : .primary)
+            }
+            if !hidden && snapshot.assets > 0 && snapshot.liabilities > 0 {
+                OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities)
+            }
+        }
+    }
+}
+
+/// On the Accounts tab: assets, liabilities and what is left of one after the other. It opens the Net worth page.
+struct WorthCard: View {
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    let open: () -> Void
+    var body: some View {
+        Button(action: open) {
+            VStack(alignment: .leading, spacing: 12) {
+                AssetsAndLiabilities(snapshot: snapshot, hidden: hidden)
+                HStack(spacing: 8) {
+                    Text(tr("净资产", "Net worth", "Nilai bersih")).font(.subheadline).foregroundStyle(IslandTheme.quiet)
+                    Spacer(minLength: 8)
+                    Text(hidden ? "•••" : money(snapshot.total)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        .foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
+                    RowChevron()
+                }
+            }
+            .padding(16)
+            .background(IslandTheme.card, in: RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: YueJiShape.card, style: .continuous))
+        }
+        .buttonStyle(CardPressStyle())
+        .accessibilityIdentifier("bankAccount.netWorth")
+    }
+}
+
+/// What the two figures hold besides the accounts themselves, one list each.
+struct WorthSections: View {
+    let snapshot: NetWorthSnapshot
+    let hidden: Bool
+    /// Accounts below zero, where they aren't listed on the same page already.
+    var overdrawn: [NetWorthSnapshot.Account] = []
+    var onTab = false
+    let showsAdd: Bool
+    let edit: (NetWorthItem) -> Void
+    let add: () -> Void
+    @EnvironmentObject private var model: LedgerModel
+    @ViewBuilder private func heading(_ title: String) -> some View {
+        if onTab { DashboardSectionHeader(title: title) } else { Text(title) }
+    }
+    private func rows(_ items: [NetWorthItem]) -> some View {
+        ForEach(items) { item in
+            Button { edit(item) } label: { NetWorthItemRow(item: item, hidden: hidden).rowInk() }
+        }
+    }
+    var body: some View {
+        let assets: [NetWorthItem] = snapshot.items.filter { !$0.group.isLiability }
+        let debts: [NetWorthItem] = snapshot.items.filter(\.group.isLiability)
+        let owes: Bool = !debts.isEmpty || !overdrawn.isEmpty || snapshot.iOwe > 0 || snapshot.held > 0
+        if !assets.isEmpty || snapshot.owedToMe > 0 {
+            Section {
+                rows(assets)
+                if snapshot.owedToMe > 0 {
+                    PlanningAmountRow(title: tr("别人欠我", "Others owe me", "Orang lain berhutang kepada saya"), cents: snapshot.owedToMe, hidden: hidden, symbol: "arrow.down.left", symbolTint: IslandPalette.mint)
+                }
+            } header: { heading(tr("其他资产", "Other assets", "Aset lain")) }
+        }
+        if owes || showsAdd {
+            Section {
+                rows(debts)
+                ForEach(overdrawn) { account in
+                    PlanningAmountRow(title: account.name, cents: -account.cents, sign: "−", tint: IslandPalette.coral, hidden: hidden,
+                                      bank: model.ledger.bankAccounts.first { $0.id == account.id }.map { BankIdentity.of($0) } ?? BankIdentity.of(name: account.name))
+                }
+                if snapshot.iOwe > 0 {
+                    PlanningAmountRow(title: tr("我欠别人", "I owe others", "Saya berhutang kepada orang lain"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hidden, symbol: "arrow.up.right")
+                }
+                if snapshot.held > 0 {
+                    PlanningAmountRow(title: tr("替别人保管", "Held for others", "Dipegang untuk orang lain"), cents: snapshot.held, sign: "−", tint: IslandPalette.coral, hidden: hidden, symbol: "tray.full.fill")
+                }
+                if showsAdd {
+                    Button(action: add) {
+                        IslandRowLabel(title: tr("添加资产或负债", "Add asset or liability", "Tambah aset atau liabiliti"), symbol: "plus", color: IslandPalette.mint).rowInk()
+                    }
+                    .accessibilityIdentifier("netWorth.add")
+                }
+            } header: { heading(tr("负债", "Liabilities", "Liabiliti")) }
+        }
+    }
+}
+
 private func planningAlert(_ error: Binding<String?>) -> Binding<Bool> {
     Binding(get: { error.wrappedValue != nil }, set: { if !$0 { error.wrappedValue = nil } })
 }
@@ -131,24 +244,14 @@ struct NetWorthView: View {
     @AppStorage("hideOverviewAmounts") private var hideAmounts = false
     @State private var editing: NetWorthItem?
     @State private var adding = false
-    @Environment(\.dynamicTypeSize) private var typeSize
     var body: some View {
         let _ = uiLocale.identifier
         let snapshot = model.ledger.netWorth()
         List {
             Section {
                 PageHeadline(title: tr("资产减负债", "What you own minus what you owe", "Aset tolak hutang"), cents: hideAmounts ? nil : snapshot.total) {
-                    // Above the figures: at the foot of the row its ends were cut by the row's round corners.
-                    if !hideAmounts && snapshot.assets > 0 && snapshot.liabilities > 0 {
-                        OwnAndOweBar(own: snapshot.assets, owe: snapshot.liabilities).padding(.vertical, 6)
-                    }
-                    let sides: AnyLayout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2)) : AnyLayout(HStackLayout(spacing: 16))
-                    sides {
-                        Label(hideAmounts ? "•••" : money(snapshot.assets), systemImage: "arrow.up.circle.fill").foregroundStyle(IslandPalette.mint)
-                        Label(hideAmounts ? "•••" : money(snapshot.liabilities), systemImage: "arrow.down.circle.fill").foregroundStyle(IslandPalette.coral)
-                    }
-                    .labelStyle(.tight).font(.subheadline.monospacedDigit())
-                    .accessibilityElement(children: .combine)
+                    // Room below: a full-width bar at the foot of the row has its ends cut by the row's round corners.
+                    AssetsAndLiabilities(snapshot: snapshot, hidden: hideAmounts).padding(.top, 8).padding(.bottom, 6)
                 }
                 .pageRow(top: 12, bottom: 12)
             }.listSectionSpacing(8)
@@ -162,22 +265,8 @@ struct NetWorthView: View {
                                       bank: mark(account))
                 }
             }
-            if snapshot.owedToMe > 0 || snapshot.iOwe > 0 || snapshot.held > 0 {
-                Section(tr("和别人之间", "People", "Orang")) {
-                    if snapshot.owedToMe > 0 { PlanningAmountRow(title: tr("别人欠我", "Others owe me", "Orang lain berhutang kepada saya"), cents: snapshot.owedToMe, sign: "+", tint: IslandPalette.mint, hidden: hideAmounts, symbol: "arrow.down.left") }
-                    if snapshot.iOwe > 0 { PlanningAmountRow(title: tr("我欠别人", "I owe others", "Saya berhutang kepada orang lain"), cents: snapshot.iOwe, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "arrow.up.right") }
-                    if snapshot.held > 0 { PlanningAmountRow(title: tr("替别人保管", "Held for others", "Dipegang untuk orang lain"), cents: snapshot.held, sign: "−", tint: IslandPalette.coral, hidden: hideAmounts, symbol: "tray.full.fill") }
-                }
-            }
-            itemSection(tr("其他资产", "Other assets", "Aset lain"), items: snapshot.items.filter { !$0.group.isLiability })
-            itemSection(tr("负债", "Debts", "Hutang"), items: snapshot.items.filter(\.group.isLiability))
-            Section {
-                if snapshot.items.isEmpty {
-                    Button { adding = true } label: {
-                        IslandRowLabel(title: tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"), symbol: "plus", color: IslandPalette.mint).rowInk()
-                    }
-                }
-            } footer: {
+            WorthSections(snapshot: snapshot, hidden: hideAmounts, showsAdd: snapshot.items.isEmpty, edit: { editing = $0 }, add: { adding = true })
+            Section {} footer: {
                 VStack(alignment: .leading, spacing: 6) {
                     if snapshot.setAside > 0 && !hideAmounts {
                         Text(tr("储蓄目标中的 \(money(snapshot.setAside)) 已在账户余额内，不重复计算。", LocalizedPhrase("\(money(snapshot.setAside)) in savings goals is already in your account balances, so it isn't added again."), "\(money(snapshot.setAside)) dalam matlamat simpanan sudah termasuk dalam baki akaun, jadi tidak ditambah lagi.")).foregroundStyle(IslandTheme.quiet)
@@ -190,7 +279,7 @@ struct NetWorthView: View {
         .navigationTitle(tr("净资产", "Net worth", "Nilai bersih"))
         .toolbar {
             Button { adding = true } label: { Image(systemName: "plus") }
-                .accessibilityLabel(tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang"))
+                .accessibilityLabel(tr("添加资产或负债", "Add asset or liability", "Tambah aset atau liabiliti"))
         }
         .sheet(isPresented: $adding) { NetWorthItemEditor(original: nil).ledgerFeedback(modal: true) }
         .sheet(item: $editing) { item in NetWorthItemEditor(original: item).ledgerFeedback(modal: true) }
@@ -198,15 +287,6 @@ struct NetWorthView: View {
     private func mark(_ account: NetWorthSnapshot.Account) -> BankIdentity {
         if let found = model.ledger.bankAccounts.first(where: { $0.id == account.id }) { return BankIdentity.of(found) }
         return BankIdentity.of(name: account.name)
-    }
-    @ViewBuilder private func itemSection(_ title: String, items: [NetWorthItem]) -> some View {
-        if !items.isEmpty {
-            Section(title) {
-                ForEach(items) { item in
-                    Button { editing = item } label: { NetWorthItemRow(item: item, hidden: hideAmounts).rowInk() }
-                }
-            }
-        }
     }
 }
 
@@ -216,14 +296,17 @@ private struct NetWorthItemRow: View {
     var body: some View {
         HStack(spacing: 8) {
             RecordRow(symbol: item.group.symbol, color: item.group.isLiability ? IslandPalette.coral : IslandPalette.mint, title: item.name) {
-                Text(hidden ? "•••" : (item.group.isLiability ? "−" : "") + money(item.cents))
+                // A policy without a cash value is there for its cover: no figure, rather than a zero.
+                Text(hidden ? "•••" : item.cents == 0 && item.group == .insurance ? "—" : (item.group.isLiability ? "−" : "") + money(item.cents))
                     .foregroundStyle(item.group.isLiability ? IslandPalette.coral : Color.primary)
             } details: {
+                Text(item.facts(hidden: hidden)).font(.footnote).foregroundStyle(IslandTheme.quiet)
+                if let due = item.dueLine() {
+                    Text(due).font(.footnote).foregroundStyle((item.daysLeft() ?? 99) <= 30 ? IslandPalette.pumpkin : IslandTheme.quiet)
+                }
                 if item.isStale() {
                     Label(tr("超过三个月未更新", "Not updated for 3 months", "Tidak dikemas kini 3 bulan"), systemImage: "clock.badge.exclamationmark").labelStyle(.tight)
                         .font(.footnote).foregroundStyle(IslandPalette.pumpkin)
-                } else {
-                    Text(item.group.label).font(.footnote).foregroundStyle(IslandTheme.quiet)
                 }
             }
             RowChevron()
@@ -231,7 +314,7 @@ private struct NetWorthItemRow: View {
     }
 }
 
-private struct NetWorthItemEditor: View {
+struct NetWorthItemEditor: View {
     @Environment(\.locale) private var uiLocale
     @EnvironmentObject private var model: LedgerModel
     @Environment(\.dismiss) private var dismiss
@@ -240,29 +323,95 @@ private struct NetWorthItemEditor: View {
     @State private var group = NetWorthGroup.investment
     @State private var amount = ""
     @State private var note = ""
+    @State private var rate = ""
+    @State private var monthly = ""
+    @State private var cover = ""
+    @State private var premium = ""
+    @State private var yearly = true
+    @State private var placed = Date()
+    @State private var due = Date()
+    /// Off until a day is known, so no made-up date is saved.
+    @State private var hasDue = false
     @State private var initialized = false
     @State private var confirmingDelete = false
     @State private var error: String?
+    private var example: String {
+        switch group {
+        case .fixedDeposit: return tr("名称，例如 Maybank 12 个月定存", "Name, for example Maybank 12-month FD", "Nama, contohnya FD Maybank 12 bulan")
+        case .insurance: return tr("名称，例如 AIA 医药卡", "Name, for example AIA medical card", "Nama, contohnya kad perubatan AIA")
+        default:
+            return group.isLiability ? tr("名称，例如 PTPTN 或车贷", "Name, for example PTPTN or car loan", "Nama, contohnya PTPTN atau pinjaman kereta")
+                : tr("名称，例如 ASB 或房子", "Name, for example ASB or the house", "Nama, contohnya ASB atau rumah")
+        }
+    }
+    private var amountTitle: String {
+        if group.isLiability { return tr("尚欠金额", "Amount owed", "Amaun terhutang") }
+        switch group {
+        case .fixedDeposit: return tr("存入金额", "Amount placed", "Amaun deposit")
+        case .insurance: return tr("现金价值", "Cash value", "Nilai tunai")
+        default: return tr("目前价值", "Current value", "Nilai semasa")
+        }
+    }
+    private func amountRow(_ title: String, _ text: Binding<String>) -> some View {
+        NamedField(name: title, unit: "RM") { TextField("0.00", text: text).keyboardType(.decimalPad).monospacedDigit() }
+    }
+    private var rateRow: some View {
+        NamedField(name: tr("年利率（%）", "Yearly interest (%)", "Faedah tahunan (%)")) { TextField("0", text: $rate).keyboardType(.decimalPad).monospacedDigit() }
+    }
+    /// What the form says now, for the line about the interest.
+    private var draft: NetWorthItem? { try? filled() }
+    @ViewBuilder private var terms: some View {
+        if group == .fixedDeposit {
+            Section {
+                rateRow
+                DatePicker(tr("存入日期", "Placed on", "Tarikh deposit"), selection: $placed, displayedComponents: .date)
+                Toggle(tr("记下到期日", "Maturity date", "Tarikh matang"), isOn: $hasDue)
+                if hasDue { DatePicker(tr("到期日", "Matures on", "Matang pada"), selection: $due, displayedComponents: .date) }
+                if let interest = draft?.interestAtMaturity {
+                    LabeledContent(tr("到期利息约", "Interest at maturity, about", "Faedah semasa matang, kira-kira"), value: money(interest))
+                }
+            } footer: {
+                Text(tr("到期前 7 天和前 1 天会提醒你。存款按存入金额计入资产，利息到期后再加。", "You are reminded 7 days and 1 day before it matures. It counts as an asset at the amount placed; add the interest once it is paid.", "Anda diingatkan 7 hari dan 1 hari sebelum matang. Ia dikira sebagai aset pada amaun deposit; tambah faedah selepas dibayar.")).foregroundStyle(IslandTheme.quiet)
+            }
+        } else if group == .insurance {
+            Section {
+                amountRow(tr("保额", "Sum insured", "Jumlah perlindungan"), $cover)
+                amountRow(tr("保费", "Premium", "Premium"), $premium)
+                Picker(tr("保费多久一次", "Premium for", "Premium untuk"), selection: $yearly) {
+                    Text(tr("每月", "A month", "Sebulan")).tag(false)
+                    Text(tr("每年", "A year", "Setahun")).tag(true)
+                }
+                Toggle(tr("记下下次缴费日", "Next premium date", "Tarikh premium seterusnya"), isOn: $hasDue)
+                if hasDue { DatePicker(tr("下次缴费", "Due on", "Perlu dibayar pada"), selection: $due, displayedComponents: .date) }
+            } footer: {
+                Text(tr("只有现金价值算资产，也就是现在退保能拿回的钱。医药卡和定期寿险通常没有，留空就好。保额只显示，不计入。缴费前 7 天和前 1 天会提醒你。", "Only the cash value is an asset: what you would get back by ending the policy today. Medical cards and term cover usually have none, so leave it empty. The sum insured is shown, not counted. You are reminded 7 days and 1 day before a premium is due.", "Hanya nilai tunai ialah aset: wang yang anda dapat jika polisi ditamatkan hari ini. Kad perubatan dan perlindungan bertempoh biasanya tiada, jadi biarkan kosong. Jumlah perlindungan ditunjukkan, tidak dikira. Anda diingatkan 7 hari dan 1 hari sebelum premium perlu dibayar.")).foregroundStyle(IslandTheme.quiet)
+            }
+        } else if group.isLiability {
+            Section {
+                rateRow
+                amountRow(tr("每月还款", "Monthly payment", "Bayaran bulanan"), $monthly)
+            } footer: {
+                Text(tr("可不填。填了就能在还债计划里看到几时还清。", "Optional. With these, Debt payoff can tell when it is paid off.", "Pilihan. Dengan ini, Pelan bayar hutang boleh memberitahu bila ia selesai.")).foregroundStyle(IslandTheme.quiet)
+            }
+        }
+    }
     var body: some View {
         let _ = uiLocale.identifier
         NavigationStack {
             Form {
                 Section {
-                    TextField(tr("名称，例如 ASB 或 PTPTN", "Name, for example ASB or PTPTN", "Nama, contohnya ASB atau PTPTN"), text: $name)
                     Picker(tr("类型", "Type", "Jenis"), selection: $group) {
                         Section(tr("资产", "Assets", "Aset")) {
                             ForEach(NetWorthGroup.allCases.filter { !$0.isLiability }) { Label($0.label, systemImage: $0.symbol).tag($0) }
                         }
-                        Section(tr("负债", "Debts", "Hutang")) {
+                        Section(tr("负债", "Liabilities", "Liabiliti")) {
                             ForEach(NetWorthGroup.allCases.filter(\.isLiability)) { Label($0.label, systemImage: $0.symbol).tag($0) }
                         }
                     }
-                    HStack {
-                        Text(group.isLiability ? tr("尚欠金额", "Amount owed", "Amaun terhutang") : tr("目前价值", "Current value", "Nilai semasa"))
-                        Spacer()
-                        TextField("0.00", text: $amount).keyboardType(.decimalPad).multilineTextAlignment(.trailing).monospacedDigit()
-                    }
+                    TextField(example, text: $name)
+                    amountRow(amountTitle, $amount)
                 }
+                terms
                 Section(tr("备注", "Note", "Nota")) {
                     TextField(tr("可选", "Optional", "Pilihan"), text: $note, axis: .vertical)
                 }
@@ -276,7 +425,7 @@ private struct NetWorthItemEditor: View {
                 }
             }
             .yuejiListSurface().numberPadBar().yuejiSheetSurface()
-            .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or debt", "Tambah aset atau hutang") : tr("更新金额", "Update value", "Kemas kini nilai"))
+            .navigationTitle(original == nil ? tr("添加资产或负债", "Add asset or liability", "Tambah aset atau liabiliti") : tr("更新金额", "Update value", "Kemas kini nilai"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button(tr("取消", "Cancel", "Batal"), systemImage: "xmark") { dismiss() } }
@@ -287,18 +436,57 @@ private struct NetWorthItemEditor: View {
                 initialized = true
                 name = original.name; group = original.group; note = original.note
                 amount = Currency.input(original.cents, "MYR")
+                rate = original.ratePercent.map { String(format: "%g", $0) } ?? ""
+                monthly = original.monthlyCents.map { Currency.input($0, "MYR") } ?? ""
+                cover = original.coverCents.map { Currency.input($0, "MYR") } ?? ""
+                premium = original.premiumCents.map { Currency.input($0, "MYR") } ?? ""
+                yearly = original.premiumYearly ?? true
+                placed = original.startDate ?? original.updatedAt
+                hasDue = original.dueDate != nil
+                due = original.dueDate ?? due
+            }
+            .onChange(of: hasDue) { _, on in
+                // A year is what most deposits and premiums run for; it is there to be changed.
+                guard on, initialized, original?.dueDate == nil else { return }
+                due = Calendar.app.date(byAdding: .year, value: 1, to: group == .fixedDeposit ? placed : Date()) ?? due
             }
             .alert(tr("请检查", "Please check", "Sila semak"), isPresented: planningAlert($error)) { Button("OK") {} } message: { Text(error ?? "") }
         }
     }
+    private func optionalCents(_ text: String) throws -> Int? {
+        let value: String = text.trimmingCharacters(in: .whitespaces)
+        return value.isEmpty ? nil : try nonnegativeCents(value)
+    }
+    /// The item as the form has it. What belongs to another type is left out.
+    private func filled() throws -> NetWorthItem {
+        var item = original ?? NetWorthItem(name: "", group: group, cents: 0)
+        item.name = name.trimmingCharacters(in: .whitespacesAndNewlines)
+        item.group = group
+        item.cents = try optionalCents(amount) ?? 0
+        item.note = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        let rateText: String = rate.trimmingCharacters(in: .whitespaces).replacingOccurrences(of: ",", with: ".")
+        if rateText.isEmpty || !(group.isLiability || group == .fixedDeposit) {
+            item.ratePercent = nil
+        } else if let value = Double(rateText), value >= 0, value <= 100 {
+            item.ratePercent = value
+        } else {
+            throw reviewError("年利率请填 0 到 100。", "Enter a yearly interest from 0 to 100.", "Masukkan faedah tahunan dari 0 hingga 100.")
+        }
+        item.monthlyCents = group.isLiability ? try optionalCents(monthly) : nil
+        item.coverCents = group == .insurance ? try optionalCents(cover) : nil
+        item.premiumCents = group == .insurance ? try optionalCents(premium) : nil
+        item.premiumYearly = item.premiumCents == nil ? nil : yearly
+        item.startDate = group == .fixedDeposit ? Calendar.app.startOfDay(for: placed) : nil
+        item.dueDate = group.hasDueDate && hasDue ? Calendar.app.startOfDay(for: due) : nil
+        return item
+    }
     private func save() {
         do {
-            let cents = amount.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : try toCents(amount)
-            var item = original ?? NetWorthItem(name: "", group: group, cents: 0)
-            item.name = name.trimmingCharacters(in: .whitespacesAndNewlines); item.group = group; item.cents = cents
-            item.note = note.trimmingCharacters(in: .whitespacesAndNewlines); item.updatedAt = Date()
+            var item: NetWorthItem = try filled()
+            item.updatedAt = Date()
             try item.validate()
             let saved = item
+            if saved.dueDate != nil { Task { await RenewalReminders.requestPermissionIfNeeded() } }
             model.perform(key: "networth-editor", postRecurring: false, action: { [original] ledger in
                 try ledger.saveNetWorthItem(saved, replacing: original)
             }, completion: { _ in model.showSaved(); dismiss() }, failure: { self.error = $0.localizedDescription })

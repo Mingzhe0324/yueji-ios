@@ -190,7 +190,7 @@ extension Ledger {
     private func safetyNetPart(worth: NetWorthSnapshot, monthlySpending: Int) -> MoneyHealth.Part {
         var cash = 0
         for account in worth.accounts where account.cents > 0 { cash += account.cents }
-        for item in worth.items where item.group == .cash { cash += item.cents }
+        for item in worth.items where item.group.isReadyMoney { cash += item.cents }
         guard monthlySpending > 0, cash > 0 || !worth.accounts.isEmpty else {
             return MoneyHealth.Part(kind: .safetyNet, score: nil, summary: tr("还不能判断", "Not enough to judge yet", "Belum cukup untuk dinilai"),
                                     tip: tr("在账户或净资产里加上存款，并记录几个月的消费。", "Add your savings under Accounts or Net worth, and record a few months of spending.", "Tambah simpanan di Akaun atau Nilai bersih, dan rekod belanja beberapa bulan."))
@@ -210,7 +210,7 @@ extension Ledger {
     private func debtPart(worth: NetWorthSnapshot, monthlyIncome: Int, monthlySpending: Int) -> MoneyHealth.Part {
         var owed = worth.iOwe
         for account in worth.accounts where account.cents < 0 { owed -= account.cents }
-        for item in worth.items where item.group == .creditCard || item.group == .otherDebt { owed += item.cents }
+        for item in worth.items where [.creditCard, .payLater, .tax, .otherDebt].contains(item.group) { owed += item.cents }
         let base: Int = monthlyIncome > 0 ? monthlyIncome : monthlySpending
         guard base > 0 else {
             return MoneyHealth.Part(kind: .debt, score: nil, summary: tr("还不能判断", "Not enough to judge yet", "Belum cukup untuk dinilai"),

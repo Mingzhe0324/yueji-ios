@@ -2052,6 +2052,27 @@
       "evidence": []
     },
     {
+      "id": "MoneyPlanningViews.swift:AssetsAndLiabilities",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:WorthCard",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
+      "id": "MoneyPlanningViews.swift:WorthSections",
+      "android": [],
+      "behavior": "unreviewed",
+      "design": "unreviewed",
+      "evidence": []
+    },
+    {
       "id": "MoneyPlanningViews.swift:NetWorthView",
       "android": [],
       "behavior": "unreviewed",
